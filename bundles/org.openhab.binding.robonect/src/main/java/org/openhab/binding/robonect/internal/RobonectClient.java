@@ -23,6 +23,7 @@ import java.util.concurrent.TimeoutException;
 import org.eclipse.jetty.client.Authentication;
 import org.eclipse.jetty.client.AuthenticationStore;
 import org.eclipse.jetty.client.ContentResponse;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.http.HttpHeader;
@@ -407,6 +408,22 @@ public class RobonectClient {
      */
     public RemoteInfo getRemoteInfo() {
         return parser.parse(sendCommand(new RemoteCommand()), RemoteInfo.class);
+    }
+
+    /** Updates one or more values of a remote-start point. */
+    public RemoteInfo updateRemoteStart(int remoteStart, @Nullable String name, @Nullable Integer distance,
+            @Nullable Integer proportion) {
+        RemoteCommand command = new RemoteCommand(remoteStart);
+        if (name != null) {
+            command.withName(name);
+        }
+        if (distance != null) {
+            command.withDistance(distance);
+        }
+        if (proportion != null) {
+            command.withProportion(proportion);
+        }
+        return parser.parse(sendCommand(command), RemoteInfo.class);
     }
 
     /**
