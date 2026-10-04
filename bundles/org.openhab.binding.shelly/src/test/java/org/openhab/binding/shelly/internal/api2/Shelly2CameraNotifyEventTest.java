@@ -58,10 +58,30 @@ public class Shelly2CameraNotifyEventTest {
         verify(thing, never()).requestUpdates(anyInt(), anyBoolean());
     }
 
+    @Test
+    void zoneConfigChangedRefreshesSettings() throws ShellyApiException {
+        ShellyThingInterface thing = mockThing();
+        newRpc(thing).onNotifyEvent(eventJson("camerazone:200", 200, "config_changed"));
+        verify(thing).requestUpdates(1, true);
+        verify(thing, never()).onCameraZoneEvent(anyInt(), anyString());
+    }
+
+    @Test
+    void zoneMotionEventUpdatesZone() throws ShellyApiException {
+        ShellyThingInterface thing = mockThing();
+        newRpc(thing).onNotifyEvent(eventJson("camerazone:200", 200, "motion"));
+        verify(thing).onCameraZoneEvent(200, "motion");
+        verify(thing, never()).requestUpdates(anyInt(), anyBoolean());
+    }
+
     private static String eventJson(String event) {
+        return eventJson("camera:0", 0, event);
+    }
+
+    private static String eventJson(String component, int id, String event) {
         return """
-                {"src":"shellycamera-test","params":{"ts":1.0,"events":[{"component":"camera:0","id":0,"event":"%s"}]}}
-                """.formatted(event);
+                {"src":"shellycamera-test","params":{"ts":1.0,"events":[{"component":"%s","id":%d,"event":"%s"}]}}
+                """.formatted(component, id, event);
     }
 
     private static ShellyThingInterface mockThing() {

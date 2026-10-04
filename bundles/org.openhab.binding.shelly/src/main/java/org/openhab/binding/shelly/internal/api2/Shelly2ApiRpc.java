@@ -36,11 +36,17 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.io.EofException;
@@ -64,6 +70,7 @@ import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusLi
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusLightChannel;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor;
 import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2AuthChallenge;
+import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2AuthRsp;
 import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2NotifyEvent;
 import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2NotifyEventData;
 import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2RpcBaseMessage;
@@ -697,10 +704,15 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         for (Shelly2NotifyEvent e : events) {
             String event = getString(e.event);
             int id = getInteger(e.id);
+            String component = getString(e.component);
             // config_changed (e.g. from the Shelly app) takes the common path below, which re-reads the config
-            if (getProfile().isCamera && getString(e.component).startsWith(SHELLY2_CAMERA_COMPONENT_PREFIX)
-                    && !SHELLY2_EVENT_CFGCHANGED.equals(event)) {
+            boolean cameraEvent = getProfile().isCamera && !SHELLY2_EVENT_CFGCHANGED.equals(event);
+            if (cameraEvent && component.startsWith(SHELLY2_CAMERA_COMPONENT_PREFIX)) {
                 handleCameraEvent(event);
+                continue;
+            }
+            if (cameraEvent && component.startsWith(SHELLY2_CAMERAZONE_COMPONENT_PREFIX)) {
+                getThing().onCameraZoneEvent(id, event);
                 continue;
             }
             switch (event) {
@@ -1344,6 +1356,39 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         Shelly2CameraPlaySoundParams params = new Shelly2CameraPlaySoundParams();
         params.sound = sound;
         apiRequest(SHELLYRPC_METHOD_CAMERA_PLAYSOUND, params, String.class);
+    }
+
+    /**
+     * GET the JPEG snapshot, answering a Digest challenge from the device if required
+     */
+    public byte[] getCameraSnapshot() throws ShellyApiException {
+        String uri = SHELLY2_CAMERA_SNAPSHOT_URL;
+        String url = config.getDeviceApiUrl() + uri;
+        try {
+            ContentResponse response = newBinaryRequest(url, "");
+            String challenge = getString(response.getHeaders().get(HttpHeader.WWW_AUTHENTICATE));
+            if (response.getStatus() == HttpStatus.UNAUTHORIZED_401 && !challenge.isEmpty()) {
+                Shelly2AuthRsp rsp = buildAuthResponse(HttpMethod.GET, uri, parseAuthChallenge(challenge),
+                        SHELLY2_AUTHDEF_USER, config.getPassword());
+                response = newBinaryRequest(url, formatAuthResponse(uri, rsp));
+            }
+            if (response.getStatus() != HttpStatus.OK_200) {
+                throw new ShellyApiException(ShellyApiResult.builder(response).build());
+            }
+            return response.getContent();
+        } catch (ExecutionException | InterruptedException | TimeoutException | IllegalArgumentException e) {
+            throw new ShellyApiException(ShellyApiResult.builder(HttpMethod.GET.toString(), url).build(), e);
+        }
+    }
+
+    private ContentResponse newBinaryRequest(String url, String authHeader)
+            throws InterruptedException, TimeoutException, ExecutionException {
+        Request request = httpClient.newRequest(url).method(HttpMethod.GET).timeout(SHELLY_API_TIMEOUT_MS,
+                TimeUnit.MILLISECONDS);
+        if (!authHeader.isEmpty()) {
+            request.headers(h -> h.add(HTTP_HEADER_AUTH, authHeader));
+        }
+        return request.send();
     }
 
     /**

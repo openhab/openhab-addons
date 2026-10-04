@@ -123,6 +123,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 
 /**
@@ -519,6 +520,11 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         }
 
         profile.cameraConfig = dc.camera0;
+        if (profile.isCamera) {
+            // camerazone:<id> keys are dynamic and can't be mapped by Shelly2GetConfigResult
+            profile.cameraZones = ShellyCameraHandler.parseZones(gson,
+                    apiRequest(SHELLYRPC_METHOD_GETCONFIG, null, JsonObject.class));
+        }
 
         return dc;
     }
