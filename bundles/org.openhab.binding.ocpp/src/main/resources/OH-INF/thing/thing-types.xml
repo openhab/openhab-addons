@@ -290,6 +290,12 @@
 				<default>0</default>
 				<advanced>true</advanced>
 			</parameter>
+			<parameter name="disableSmartCharging" type="boolean">
+				<label>Disable Smart Charging</label>
+				<description>Never send charging profiles to this connector.</description>
+				<default>false</default>
+				<advanced>true</advanced>
+			</parameter>
 			<parameter name="stuckStateRecovery" type="boolean">
 				<label>Stuck State Recovery</label>
 				<description>Send an UnlockConnector if the connector stays in a transient state (Preparing/Finishing) for more than
