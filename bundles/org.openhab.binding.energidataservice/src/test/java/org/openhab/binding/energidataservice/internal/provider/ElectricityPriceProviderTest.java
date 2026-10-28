@@ -53,6 +53,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -113,6 +114,18 @@ public class ElectricityPriceProviderTest {
     void teardown() {
         provider.unsubscribe(listener1);
         provider.unsubscribe(listener2);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "1,0,0,0,0.25", "-1,0,0,0,-0.25", "0.1,0.2,0.3,0.5,0.275" })
+    void hourlyAveragesPreservePrecision(String first, String second, String third, String fourth, String expected) {
+        Instant start = Instant.parse("2026-01-01T00:00:00Z");
+        Map<Instant, BigDecimal> prices = Map.of(start, new BigDecimal(first), start.plusSeconds(900),
+                new BigDecimal(second), start.plusSeconds(1800), new BigDecimal(third), start.plusSeconds(2700),
+                new BigDecimal(fourth));
+
+        assertThat(ElectricityPriceProvider.calculateHourlyAverages(prices),
+                is(Map.of(start, new BigDecimal(expected))));
     }
 
     @Test

@@ -15,7 +15,6 @@ package org.openhab.binding.energidataservice.internal.provider;
 import static org.openhab.binding.energidataservice.internal.EnergiDataServiceBindingConstants.*;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -594,6 +593,6 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
             return null;
         }
         BigDecimal sum = nonNulls.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        return sum.divide(BigDecimal.valueOf(nonNulls.size()), RoundingMode.HALF_UP);
+        return sum.divide(BigDecimal.valueOf(nonNulls.size()));
     }
 }

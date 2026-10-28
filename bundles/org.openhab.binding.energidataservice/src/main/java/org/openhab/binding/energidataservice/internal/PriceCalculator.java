@@ -71,17 +71,16 @@ public class PriceCalculator {
      */
     public Map<String, Object> calculateCheapestPeriod(Instant earliestStart, Instant latestEnd, Duration totalDuration,
             Collection<Duration> durationPhases, QuantityType<Energy> energyUsedPerPhase) throws MissingPriceException {
-        QuantityType<Energy> energyInWattHour = energyUsedPerPhase.toUnit(Units.WATT_HOUR);
-        if (energyInWattHour == null) {
-            throw new IllegalArgumentException(
-                    "Invalid unit " + energyUsedPerPhase.getUnit() + ", expected energy unit");
-        }
-        // watts = (kWh × 1,000) ÷ hrs
-        int numerator = energyInWattHour.intValue() * 3600;
         List<QuantityType<Power>> consumptionPhases = new ArrayList<>();
         Duration remainingDuration = totalDuration;
         for (Duration phase : durationPhases) {
-            consumptionPhases.add(QuantityType.valueOf(numerator / phase.getSeconds(), Units.WATT));
+            QuantityType<?> power = energyUsedPerPhase.divide(new QuantityType<>(phase.getSeconds(), Units.SECOND))
+                    .toUnit(Units.WATT);
+            if (power == null) {
+                throw new IllegalArgumentException(
+                        "Invalid unit " + energyUsedPerPhase.getUnit() + ", expected energy unit");
+            }
+            consumptionPhases.add(new QuantityType<>(power.toBigDecimal(), Units.WATT));
             remainingDuration = remainingDuration.minus(phase);
         }
         if (remainingDuration.isNegative()) {
