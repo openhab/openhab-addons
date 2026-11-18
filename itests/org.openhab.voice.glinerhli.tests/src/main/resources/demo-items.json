@@ -1,0 +1,3835 @@
+[
+  {
+    "name": "Child1_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gChild1_HVAC",
+      "gTemperatures"
+    ],
+    "state": "21.481577496826375 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Garage_BackDoor_Lock",
+    "type": "Switch",
+    "label": "Garage Door Lock",
+    "tags": [
+      "Lock"
+    ],
+    "groupNames": [
+      "gGarage_BackDoor",
+      "gLocks"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "ON",
+          "label": "locked"
+        },
+        {
+          "value": "OFF",
+          "label": "unlocked"
+        }
+      ]
+    },
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "ON",
+          "label": "locked"
+        },
+        {
+          "command": "OFF",
+          "label": "unlocked"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Kitchen_Speaker_Playback",
+    "type": "Player",
+    "label": "Playback",
+    "tags": [
+      "Control",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gKitchen_Speaker"
+    ],
+    "state": "PLAY"
+  },
+  {
+    "name": "EMS_SelfConsumption_Day",
+    "type": "Number:Energy",
+    "label": "Daily Self-Consumption",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "6.935707784015335 kWh",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_Electricity_Tariff",
+    "type": "Number:EnergyPrice",
+    "label": "Electricity Tariff",
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "0.35 EUR/kWh",
+    "stateDescription": {
+      "pattern": "%.4f EUR/kWh",
+      "options": []
+    }
+  },
+  {
+    "name": "Sun_Azimuth",
+    "type": "Number:Angle",
+    "label": "Sun Azimuth",
+    "tags": [
+      "Calculation"
+    ],
+    "groupNames": [
+      "gSun"
+    ],
+    "state": "270.02297507865956 °",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gKitchen_Window",
+    "type": "Group",
+    "label": "Kitchen Window",
+    "tags": [
+      "Window"
+    ],
+    "groupNames": [
+      "gKitchen"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Solar_Power_East",
+    "type": "Number:Power",
+    "label": "Plane East Power",
+    "tags": [
+      "Measurement",
+      "Power"
+    ],
+    "groupNames": [
+      "gSolar",
+      "Solar_Power_Total",
+      "EMS_Solar_Power"
+    ],
+    "state": "0 kW",
+    "stateDescription": {
+      "pattern": "%.2f kW",
+      "options": []
+    }
+  },
+  {
+    "name": "Bathroom_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gBathroom_HVAC",
+      "gTemperatures"
+    ],
+    "state": "19.007398232628816 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Toilet_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gToilet_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Kitchen_Speaker_Volume",
+    "type": "Number:Dimensionless",
+    "label": "Volume",
+    "tags": [
+      "Setpoint",
+      "SoundVolume"
+    ],
+    "groupNames": [
+      "gKitchen_Speaker"
+    ],
+    "state": "25 %",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Bathroom_Window_Contact",
+    "type": "Contact",
+    "label": "Bathroom Window",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gBathroom_Window",
+      "gWindows"
+    ],
+    "state": "CLOSED",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "GroundFloor_Corridor_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gGroundFloor_Corridor_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "LivingRoom_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gLivingRoom_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "21 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gWeather_Warning1",
+    "type": "Group",
+    "label": "DWD Weather Warning",
+    "tags": [
+      "WeatherService"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gGroundFloor",
+    "type": "Group",
+    "label": "Ground Floor",
+    "tags": [
+      "GroundFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gGuestroom",
+    "type": "Group",
+    "label": "Guestroom",
+    "tags": [
+      "GuestRoom"
+    ],
+    "groupNames": [
+      "gFirstFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "LivingRoom_Window_Contact",
+    "type": "Contact",
+    "label": "Living Room Window",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gLivingRoom_Window",
+      "gWindows"
+    ],
+    "state": "CLOSED",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Oliver_Position",
+    "type": "Location",
+    "label": "Oliver's Position",
+    "state": "52.40451253264948,13.225396629036581"
+  },
+  {
+    "name": "Guestroom_Window_Contact",
+    "type": "Contact",
+    "label": "Guestroom Window",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gGuestroom_Window",
+      "gWindows"
+    ],
+    "state": "OPEN",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "gLivingRoom_HVAC",
+    "type": "Group",
+    "label": "Living Room HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gLivingRoom"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gSecondFloor_Corridor",
+    "type": "Group",
+    "label": "Second Floor Corridor",
+    "tags": [
+      "Corridor"
+    ],
+    "groupNames": [
+      "gSecondFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "GroundFloor_Corridor_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gGroundFloor_Corridor_HVAC",
+      "gHeating"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "LivingRoom_Receiver_Playback",
+    "type": "Player",
+    "label": "Playback",
+    "tags": [
+      "Control",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gLivingRoom_Receiver"
+    ],
+    "state": "PLAY"
+  },
+  {
+    "name": "Moon_Azimuth",
+    "type": "Number:Angle",
+    "label": "Moon Azimuth",
+    "tags": [
+      "Calculation"
+    ],
+    "groupNames": [
+      "gMoon"
+    ],
+    "state": "164.8782852840556 °",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Bathroom_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gBathroom_HVAC",
+      "gHeating"
+    ],
+    "state": "ON"
+  },
+  {
+    "name": "gGroundFloor_Corridor_FrontDoor",
+    "type": "Group",
+    "label": "Front Door",
+    "tags": [
+      "FrontDoor"
+    ],
+    "groupNames": [
+      "gGroundFloor_Corridor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gSecondFloor_Corridor_HVAC",
+    "type": "Group",
+    "label": "Second Floor Corridor HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gSecondFloor_Corridor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Kitchen_Speaker_Artist",
+    "type": "String",
+    "label": "Artist",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gKitchen_Speaker"
+    ],
+    "state": "Macklemore & Ryan Lewis",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "gLaundryRoom",
+    "type": "Group",
+    "label": "Laundry Room",
+    "tags": [
+      "LaundryRoom"
+    ],
+    "groupNames": [
+      "gBasement"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Solar_Forecast_Energy_Today",
+    "type": "Number:Energy",
+    "label": "Todays Energy Forecast",
+    "tags": [
+      "Energy",
+      "Forecast"
+    ],
+    "groupNames": [
+      "gSolar_Forecast"
+    ],
+    "state": "6.816 kWh",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_Speaker_Power",
+    "type": "Switch",
+    "label": "Power",
+    "tags": [
+      "Control",
+      "Power"
+    ],
+    "groupNames": [
+      "gOffice_Speaker"
+    ],
+    "state": "ON"
+  },
+  {
+    "name": "Office_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gOffice_HVAC",
+      "gTemperatures"
+    ],
+    "state": "19.641240913030263 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Garage_BackDoor_Contact",
+    "type": "Contact",
+    "label": "Garage Door",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gGarage_BackDoor",
+      "gDoors"
+    ],
+    "state": "OPEN",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Garage_Light",
+    "type": "Switch",
+    "label": "Garage Light",
+    "tags": [
+      "LightStripe"
+    ],
+    "groupNames": [
+      "gGarage",
+      "gLights"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Weather_Warning1_Headline",
+    "type": "String",
+    "label": "Headline",
+    "tags": [
+      "Alarm",
+      "Info"
+    ],
+    "groupNames": [
+      "gWeather_Warning1"
+    ],
+    "state": "UNDEF",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Bedroom_Light",
+    "type": "Dimmer",
+    "label": "Master Bedroom Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gBedroom",
+      "gLights"
+    ],
+    "state": "0",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "GroundFloor_Corridor_Light",
+    "type": "Switch",
+    "label": "Ground Floor Corridor Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gGroundFloor_Corridor",
+      "gLights"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "LivingRoom_Shutter",
+    "type": "Rollershutter",
+    "label": "Living Room Shutter",
+    "tags": [
+      "Blinds"
+    ],
+    "groupNames": [
+      "gLivingRoom",
+      "gShutters"
+    ],
+    "state": "0"
+  },
+  {
+    "name": "Child1_Window_Contact",
+    "type": "Contact",
+    "label": "Amelias's Room Window",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gChild1_Window",
+      "gWindows"
+    ],
+    "state": "CLOSED",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "gUtilityRoom",
+    "type": "Group",
+    "label": "Utility Room",
+    "tags": [
+      "Room"
+    ],
+    "groupNames": [
+      "gBasement"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gBasement_Corridor",
+    "type": "Group",
+    "label": "Basement Corridor",
+    "tags": [
+      "Corridor"
+    ],
+    "groupNames": [
+      "gBasement"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "GroundFloor_Corridor_FrontDoor_Lock",
+    "type": "Switch",
+    "label": "Front Door Lock",
+    "tags": [
+      "Lock"
+    ],
+    "groupNames": [
+      "gGroundFloor_Corridor_FrontDoor",
+      "gLocks"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "ON",
+          "label": "locked"
+        },
+        {
+          "value": "OFF",
+          "label": "unlocked"
+        }
+      ]
+    },
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "ON",
+          "label": "locked"
+        },
+        {
+          "command": "OFF",
+          "label": "unlocked"
+        }
+      ]
+    }
+  },
+  {
+    "name": "gChild1_HVAC",
+    "type": "Group",
+    "label": "Amelias's Room HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gChild1"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "EMS_Battery_Power",
+    "type": "Number:Power",
+    "label": "Battery Power",
+    "tags": [
+      "Measurement",
+      "Power"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "0 kW",
+    "stateDescription": {
+      "pattern": "%.0f W",
+      "options": []
+    }
+  },
+  {
+    "name": "SecondFloor_Corridor_Light",
+    "type": "Switch",
+    "label": "Second Floor Corridor Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gSecondFloor_Corridor",
+      "gLights"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_Grid_Power",
+    "type": "Number:Power",
+    "label": "Grid Power",
+    "tags": [
+      "Measurement",
+      "Power"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "0.365279296178621 kW",
+    "stateDescription": {
+      "pattern": "%.0f W",
+      "options": []
+    }
+  },
+  {
+    "name": "LivingRoom_Receiver_Song",
+    "type": "String",
+    "label": "Song",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gLivingRoom_Receiver"
+    ],
+    "state": "In the Air Tonight",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Kitchen_Window_Contact",
+    "type": "Contact",
+    "label": "Kitchen Window",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gKitchen_Window",
+      "gWindows"
+    ],
+    "state": "CLOSED",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "OneCall_Current_Windspeed",
+    "type": "Number:Speed",
+    "label": "Windspeed",
+    "tags": [
+      "Measurement",
+      "Wind"
+    ],
+    "groupNames": [
+      "gOWM"
+    ],
+    "state": "24.084 km/h",
+    "stateDescription": {
+      "pattern": "%.1f m/s",
+      "options": []
+    }
+  },
+  {
+    "name": "Kitchen_Speaker_Album",
+    "type": "String",
+    "label": "Album",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gKitchen_Speaker"
+    ],
+    "state": "The Heist",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_Load_Power",
+    "type": "Number:Power",
+    "label": "Load Power",
+    "tags": [
+      "Measurement",
+      "Power"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "-0.365279296178621 kW",
+    "stateDescription": {
+      "pattern": "%.0f W",
+      "options": []
+    }
+  },
+  {
+    "name": "gLocks",
+    "type": "Group",
+    "groupType": "Number",
+    "function": {
+      "name": "COUNT",
+      "params": [
+        "OFF"
+      ]
+    },
+    "label": "Locks",
+    "state": "2",
+    "stateDescription": {
+      "pattern": "%d unlocked",
+      "options": []
+    }
+  },
+  {
+    "name": "LivingRoom_Receiver_Album",
+    "type": "String",
+    "label": "Album",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gLivingRoom_Receiver"
+    ],
+    "state": "Face Value",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "LaundryRoom_Light",
+    "type": "Switch",
+    "label": "Laundry Room Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gLaundryRoom",
+      "gLights"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Cellar_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gCellar_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gBedroom_Window",
+    "type": "Group",
+    "label": "Master Bedroom Window",
+    "tags": [
+      "Window"
+    ],
+    "groupNames": [
+      "gBedroom"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Bedroom_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gBedroom_HVAC",
+      "gHeating"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "Solar_Forecast_Power_Actual_East",
+    "type": "Number:Power",
+    "label": "Plane East Power Actual",
+    "tags": [
+      "Forecast",
+      "Power"
+    ],
+    "groupNames": [
+      "gSolar_Forecast"
+    ],
+    "state": "0 kW",
+    "stateDescription": {
+      "pattern": "%.2f kW",
+      "options": []
+    }
+  },
+  {
+    "name": "LivingRoom_Receiver_Artist",
+    "type": "String",
+    "label": "Artist",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gLivingRoom_Receiver"
+    ],
+    "state": "Phil Collins",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Bedroom_Window_Contact",
+    "type": "Contact",
+    "label": "Master Bedroom Window",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gBedroom_Window",
+      "gWindows"
+    ],
+    "state": "CLOSED",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Weather_Warning1_Active",
+    "type": "Switch",
+    "label": "Warning",
+    "tags": [
+      "Alarm"
+    ],
+    "groupNames": [
+      "gWeather_Warning1"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "ON",
+          "label": "warning"
+        },
+        {
+          "value": "OFF",
+          "label": "no warning"
+        }
+      ]
+    },
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "ON",
+          "label": "warning"
+        },
+        {
+          "command": "OFF",
+          "label": "no warning"
+        }
+      ]
+    }
+  },
+  {
+    "name": "gShutters",
+    "type": "Group",
+    "groupType": "Rollershutter",
+    "function": {
+      "name": "EQUALITY"
+    },
+    "label": "Shutters",
+    "state": "0"
+  },
+  {
+    "name": "UtilityRoom_Light",
+    "type": "Switch",
+    "label": "Utility Room Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gUtilityRoom",
+      "gLights"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "gLivingRoom_Receiver",
+    "type": "Group",
+    "label": "Living Room Receiver",
+    "tags": [
+      "Receiver"
+    ],
+    "groupNames": [
+      "gLivingRoom",
+      "gSpeakers"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gLivingRoom",
+    "type": "Group",
+    "label": "Living Room",
+    "tags": [
+      "LivingRoom"
+    ],
+    "groupNames": [
+      "gGroundFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Kitchen_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gKitchen_HVAC",
+      "gTemperatures"
+    ],
+    "state": "20.667761861696373 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Toilet_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gToilet_HVAC",
+      "gHeating"
+    ],
+    "state": "ON"
+  },
+  {
+    "name": "Office_Speaker_Song",
+    "type": "String",
+    "label": "Song",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gOffice_Speaker"
+    ],
+    "state": "Sorry",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Guestroom_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gGuestroom_HVAC",
+      "gHeating"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "Guestroom_Shutter",
+    "type": "Rollershutter",
+    "label": "Guestroom Shutter",
+    "tags": [
+      "Blinds"
+    ],
+    "groupNames": [
+      "gGuestroom",
+      "gShutters"
+    ],
+    "state": "0"
+  },
+  {
+    "name": "Child2_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gChild2_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_Window_Contact",
+    "type": "Contact",
+    "label": "Office Window",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gOffice_Window",
+      "gWindows"
+    ],
+    "state": "OPEN",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Bathroom_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gBathroom_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_GridConsumption_Month",
+    "type": "Number:Energy",
+    "label": "Monthly Grid Consumption",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "38.411025406284566 kWh",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gSun",
+    "type": "Group",
+    "label": "Sun Berlin",
+    "tags": [
+      "Application"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Child1_LightStripe",
+    "type": "Color",
+    "label": "Oliver Light Stripe",
+    "tags": [
+      "LightStripe"
+    ],
+    "groupNames": [
+      "gChild2",
+      "gLights"
+    ],
+    "state": "14,89.1,0",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "gPollen_Count",
+    "type": "Group",
+    "label": "Pollen Count",
+    "tags": [
+      "WeatherService"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "LivingRoom_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gLivingRoom_HVAC",
+      "gTemperatures"
+    ],
+    "state": "20.32510718357717 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Kitchen_ShelfLight",
+    "type": "Switch",
+    "label": "Kitchen Shelf Light",
+    "tags": [
+      "LightStripe"
+    ],
+    "groupNames": [
+      "gKitchen",
+      "gLights"
+    ],
+    "state": "ON",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "gChild2_Window",
+    "type": "Group",
+    "label": "Oliver's Room Window",
+    "tags": [
+      "Window"
+    ],
+    "groupNames": [
+      "gChild2"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gCellar",
+    "type": "Group",
+    "label": "Cellar",
+    "tags": [
+      "Cellar"
+    ],
+    "groupNames": [
+      "gBasement"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "OWM_OneCall_JSON",
+    "type": "String",
+    "groupNames": [
+      "gOWM"
+    ],
+    "state": "UNDEF",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Guestroom_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gGuestroom_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Solar_Power_West",
+    "type": "Number:Power",
+    "label": "Plane West Power",
+    "tags": [
+      "Measurement",
+      "Power"
+    ],
+    "groupNames": [
+      "gSolar",
+      "Solar_Power_Total",
+      "EMS_Solar_Power"
+    ],
+    "state": "0 kW",
+    "stateDescription": {
+      "pattern": "%.2f kW",
+      "options": []
+    }
+  },
+  {
+    "name": "gGarden",
+    "type": "Group",
+    "label": "Garden",
+    "tags": [
+      "Garden"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gGuestroom_Window",
+    "type": "Group",
+    "label": "Guestroom Window",
+    "tags": [
+      "Window"
+    ],
+    "groupNames": [
+      "gGuestroom"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "TV_RemoteControl",
+    "type": "String",
+    "state": "EXIT",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Child2_HVAC_AC",
+    "type": "Switch",
+    "label": "AC",
+    "tags": [
+      "Switch",
+      "Airconditioning"
+    ],
+    "groupNames": [
+      "gChild2_HVAC",
+      "gAC"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "OneCall_Current_Temperature",
+    "type": "Number:Temperature",
+    "label": "Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gOWM"
+    ],
+    "state": "8.68 °C",
+    "stateDescription": {
+      "pattern": "%.1f °C",
+      "options": []
+    }
+  },
+  {
+    "name": "gCellar_HVAC",
+    "type": "Group",
+    "label": "Cellar HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gCellar"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Guestroom_HVAC_AC",
+    "type": "Switch",
+    "label": "AC",
+    "tags": [
+      "Switch",
+      "Airconditioning"
+    ],
+    "groupNames": [
+      "gGuestroom_HVAC",
+      "gAC"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "Child1_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gChild1_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Moon_Phase",
+    "type": "String",
+    "label": "Moon Phase",
+    "tags": [
+      "Point"
+    ],
+    "groupNames": [
+      "gMoon"
+    ],
+    "state": "WAXING_GIBBOUS",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": [
+        {
+          "value": "NEW",
+          "label": "New moon"
+        },
+        {
+          "value": "WAXING_CRESCENT",
+          "label": "Waxing crescent"
+        },
+        {
+          "value": "FIRST_QUARTER",
+          "label": "First quarter"
+        },
+        {
+          "value": "WAXING_GIBBOUS",
+          "label": "Waxing gibbous"
+        },
+        {
+          "value": "FULL",
+          "label": "Full moon"
+        },
+        {
+          "value": "WANING_GIBBOUS",
+          "label": "Waning gibbous"
+        },
+        {
+          "value": "THIRD_QUARTER",
+          "label": "Third quarter"
+        },
+        {
+          "value": "WANING_CRESCENT",
+          "label": "Waning crescent"
+        }
+      ]
+    },
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "NEW",
+          "label": "New moon"
+        },
+        {
+          "command": "WAXING_CRESCENT",
+          "label": "Waxing crescent"
+        },
+        {
+          "command": "FIRST_QUARTER",
+          "label": "First quarter"
+        },
+        {
+          "command": "WAXING_GIBBOUS",
+          "label": "Waxing gibbous"
+        },
+        {
+          "command": "FULL",
+          "label": "Full moon"
+        },
+        {
+          "command": "WANING_GIBBOUS",
+          "label": "Waning gibbous"
+        },
+        {
+          "command": "THIRD_QUARTER",
+          "label": "Third quarter"
+        },
+        {
+          "command": "WANING_CRESCENT",
+          "label": "Waning crescent"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Kitchen_Shutter",
+    "type": "Rollershutter",
+    "label": "Kitchen Shutter",
+    "tags": [
+      "Blinds"
+    ],
+    "groupNames": [
+      "gKitchen",
+      "gShutters"
+    ],
+    "state": "0"
+  },
+  {
+    "name": "gBedroom_HVAC",
+    "type": "Group",
+    "label": "Master Bedroom HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gBedroom"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Amelia_Position",
+    "type": "Location",
+    "label": "Amelia's Position",
+    "state": "52.203030331593396,13.294622948568781"
+  },
+  {
+    "name": "FirstFloor_Corridor_Light",
+    "type": "Switch",
+    "label": "First Floor Corridor Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gFirstFloor_Corridor",
+      "gLights"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "gAC",
+    "type": "Group",
+    "groupType": "Switch",
+    "function": {
+      "name": "OR",
+      "params": [
+        "ON",
+        "OFF"
+      ]
+    },
+    "label": "Air Conditioning",
+    "state": "ON"
+  },
+  {
+    "name": "LivingRoom_CeilingLight",
+    "type": "Dimmer",
+    "label": "Living Room Ceiling Light",
+    "tags": [
+      "LightStripe"
+    ],
+    "groupNames": [
+      "gLivingRoom",
+      "gLights"
+    ],
+    "state": "30",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Pollen_Count_Grasses",
+    "type": "String",
+    "label": "Grasses",
+    "tags": [
+      "Measurement"
+    ],
+    "groupNames": [
+      "gPollen_Count"
+    ],
+    "state": "0",
+    "stateDescription": {
+      "pattern": "MAP(pollencount.map):%s",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_FeedInCompensation_Month",
+    "type": "Number:Currency",
+    "label": "Monthly Grid Feed-In Compensation",
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "0.4490886459629664 EUR",
+    "stateDescription": {
+      "pattern": "%.2f EUR",
+      "options": []
+    }
+  },
+  {
+    "name": "Child2_Window_Contact",
+    "type": "Contact",
+    "label": "Oliver's Room Window",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gChild2_Window",
+      "gWindows"
+    ],
+    "state": "OPEN",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "FirstFloor_Corridor_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gFirstFloor_Corridor_HVAC",
+      "gHeating"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "Presence",
+    "type": "Switch",
+    "label": "Presence",
+    "state": "ON"
+  },
+  {
+    "name": "gFirstFloor",
+    "type": "Group",
+    "label": "First Floor",
+    "tags": [
+      "FirstFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "EMS_Solar_Power",
+    "type": "Group",
+    "groupType": "Number:Power",
+    "function": {
+      "name": "SUM"
+    },
+    "label": "Solar Power",
+    "tags": [
+      "Measurement",
+      "Power"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "0 kW",
+    "stateDescription": {
+      "pattern": "%.0f W",
+      "options": []
+    }
+  },
+  {
+    "name": "Cellar_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gCellar_HVAC",
+      "gTemperatures"
+    ],
+    "state": "21.31213141483721 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gOffice_Window",
+    "type": "Group",
+    "label": "Office Window",
+    "tags": [
+      "Window"
+    ],
+    "groupNames": [
+      "gOffice"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Child2_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gChild2_HVAC",
+      "gHeating"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "ScriptDemo",
+    "type": "String",
+    "state": "Hello from JavaScript! Open windows: 2",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_Speaker_Cover",
+    "type": "Image",
+    "label": "Cover",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gOffice_Speaker"
+    ],
+    "state": "UNDEF"
+  },
+  {
+    "name": "Bathroom_Shutter",
+    "type": "Rollershutter",
+    "label": "Bathroom Shutter",
+    "tags": [
+      "Blinds"
+    ],
+    "groupNames": [
+      "gBathroom",
+      "gShutters"
+    ],
+    "state": "0"
+  },
+  {
+    "name": "gChild1",
+    "type": "Group",
+    "label": "Amelias's Room",
+    "tags": [
+      "FamilyRoom"
+    ],
+    "groupNames": [
+      "gSecondFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gOffice",
+    "type": "Group",
+    "label": "Office",
+    "tags": [
+      "Office"
+    ],
+    "groupNames": [
+      "gFirstFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gChild2",
+    "type": "Group",
+    "label": "Oliver's Room",
+    "tags": [
+      "FamilyRoom"
+    ],
+    "groupNames": [
+      "gSecondFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Child1_CeilingLight",
+    "type": "Dimmer",
+    "label": "Oliver Ceiling Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gChild2",
+      "gLights"
+    ],
+    "state": "0",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Bedroom_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gBedroom_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "LivingRoom_FloorLamp_ColorTemperature",
+    "type": "Number:Temperature",
+    "label": "Living Room Floor Lamp",
+    "groupNames": [
+      "gLivingRoom",
+      "gLights"
+    ],
+    "state": "NULL",
+    "stateDescription": {
+      "pattern": "%d K",
+      "options": []
+    }
+  },
+  {
+    "name": "Solar_Forecast_Power_Actual_West",
+    "type": "Number:Power",
+    "label": "Plane West Power Actual",
+    "tags": [
+      "Forecast",
+      "Power"
+    ],
+    "groupNames": [
+      "gSolar_Forecast"
+    ],
+    "state": "0 kW",
+    "stateDescription": {
+      "pattern": "%.2f kW",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gOffice_HVAC",
+      "gHeating"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "gOffice_HVAC",
+    "type": "Group",
+    "label": "Office HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gOffice"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gBathroom_Window",
+    "type": "Group",
+    "label": "Bathroom Window",
+    "tags": [
+      "Window"
+    ],
+    "groupNames": [
+      "gBathroom"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gChild2_HVAC",
+    "type": "Group",
+    "label": "Oliver's Room HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gChild2"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gEMS",
+    "type": "Group",
+    "label": "Energy Management System",
+    "tags": [
+      "EnergyManagementSystem"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gSolar",
+    "type": "Group",
+    "label": "Solar Inverter",
+    "tags": [
+      "Inverter"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gGuestroom_HVAC",
+    "type": "Group",
+    "label": "Guestroom HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gGuestroom"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Office_Speaker_Input",
+    "type": "String",
+    "label": "Input",
+    "tags": [
+      "Control",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gOffice_Speaker"
+    ],
+    "state": "FM",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": [
+        {
+          "value": "FM",
+          "label": "Radio"
+        },
+        {
+          "value": "Server",
+          "label": "Media Server"
+        }
+      ]
+    },
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "FM",
+          "label": "Radio"
+        },
+        {
+          "command": "Server",
+          "label": "Media Server"
+        }
+      ]
+    }
+  },
+  {
+    "name": "gToilet",
+    "type": "Group",
+    "label": "Toilet",
+    "tags": [
+      "Bathroom"
+    ],
+    "groupNames": [
+      "gGroundFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Solar_Forecast_Power_Estimate_West",
+    "type": "Number:Power",
+    "label": "Plane West Power Estimation",
+    "tags": [
+      "Forecast",
+      "Power"
+    ],
+    "groupNames": [
+      "gSolar_Forecast",
+      "gSolar_Forecast_TimeSeries"
+    ],
+    "state": "0.002 kW",
+    "stateDescription": {
+      "pattern": "%.2f kW",
+      "options": []
+    }
+  },
+  {
+    "name": "GroundFloor_Corridor_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gGroundFloor_Corridor_HVAC",
+      "gTemperatures"
+    ],
+    "state": "20.734244061226125 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gOffice_Speaker",
+    "type": "Group",
+    "label": "Office Speaker",
+    "tags": [
+      "Speaker"
+    ],
+    "groupNames": [
+      "gOffice",
+      "gSpeakers"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "LivingRoom_HVAC_AC",
+    "type": "Switch",
+    "label": "AC",
+    "tags": [
+      "Switch",
+      "Airconditioning"
+    ],
+    "groupNames": [
+      "gLivingRoom_HVAC",
+      "gAC"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "gKitchen_HVAC",
+    "type": "Group",
+    "label": "Kitchen HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gKitchen"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Weather_Warning1_Description",
+    "type": "String",
+    "label": "Description",
+    "tags": [
+      "Alarm",
+      "Info"
+    ],
+    "groupNames": [
+      "gWeather_Warning1"
+    ],
+    "state": "UNDEF",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Solar_Forecast_Power_Estimate_Total",
+    "type": "Number:Power",
+    "label": "Total Power Estimation",
+    "tags": [
+      "Forecast",
+      "Power"
+    ],
+    "groupNames": [
+      "gSolar_Forecast",
+      "gSolar_Forecast_TimeSeries"
+    ],
+    "state": "0.003 kW",
+    "stateDescription": {
+      "pattern": "%.2f kW",
+      "options": []
+    }
+  },
+  {
+    "name": "LivingRoom_Receiver_Volume",
+    "type": "Number:Dimensionless",
+    "label": "Volume",
+    "tags": [
+      "Setpoint",
+      "SoundVolume"
+    ],
+    "groupNames": [
+      "gLivingRoom_Receiver"
+    ],
+    "state": "25 %",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gBathroom",
+    "type": "Group",
+    "label": "Bathroom",
+    "tags": [
+      "Bathroom"
+    ],
+    "groupNames": [
+      "gFirstFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "OneCall_Current_Humidity",
+    "type": "Number:Dimensionless",
+    "label": "Humidity",
+    "tags": [
+      "Measurement",
+      "Humidity"
+    ],
+    "groupNames": [
+      "gOWM"
+    ],
+    "state": "95 %",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Solar_Production_Month",
+    "type": "Number:Energy",
+    "label": "Monthly Production",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gSolar"
+    ],
+    "state": "203.84164744413582 kWh",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gToilet_HVAC",
+    "type": "Group",
+    "label": "Toilet HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gToilet"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gTemperatures",
+    "type": "Group",
+    "groupType": "Number:Temperature",
+    "function": {
+      "name": "AVG"
+    },
+    "label": "Temperatures",
+    "state": "20.60739728263052292307692307692307 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Toilet_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gToilet_HVAC",
+      "gTemperatures"
+    ],
+    "state": "20.499353010521105 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_CeilingLight",
+    "type": "Dimmer",
+    "label": "Office Ceiling Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gOffice",
+      "gLights"
+    ],
+    "state": "0",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Solar_Forecast_Power_Actual_Total",
+    "type": "Number:Power",
+    "label": "Total Power Actual",
+    "tags": [
+      "Forecast",
+      "Power"
+    ],
+    "groupNames": [
+      "gSolar_Forecast"
+    ],
+    "state": "0 kW",
+    "stateDescription": {
+      "pattern": "%.2f kW",
+      "options": []
+    }
+  },
+  {
+    "name": "Solar_Power_Total",
+    "type": "Group",
+    "groupType": "Number:Power",
+    "function": {
+      "name": "SUM"
+    },
+    "label": "Total Power",
+    "tags": [
+      "Measurement",
+      "Power"
+    ],
+    "groupNames": [
+      "gSolar"
+    ],
+    "state": "0 kW",
+    "stateDescription": {
+      "pattern": "%.2f kW",
+      "options": []
+    }
+  },
+  {
+    "name": "gLivingRoom_Window",
+    "type": "Group",
+    "label": "Living Room Window",
+    "tags": [
+      "Window"
+    ],
+    "groupNames": [
+      "gLivingRoom"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Solar_Production_Day",
+    "type": "Number:Energy",
+    "label": "Daily Production",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gSolar"
+    ],
+    "state": "6.936420994247211111111111111111111666024790650888 kWh",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Kitchen_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gKitchen_HVAC",
+      "gHeating"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "Toilet_CeilingLight",
+    "type": "Dimmer",
+    "label": "Toilet Ceiling Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gToilet",
+      "gLights"
+    ],
+    "state": "0",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Child2_CeilingLight",
+    "type": "Dimmer",
+    "label": "Amelia Ceiling Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gChild1",
+      "gLights"
+    ],
+    "state": "0",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "SecondFloor_Corridor_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gSecondFloor_Corridor_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gSolar_Forecast",
+    "type": "Group",
+    "label": "ForecastSolar Berlin",
+    "tags": [
+      "WebService"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gSecondFloor",
+    "type": "Group",
+    "label": "Second Floor",
+    "tags": [
+      "SecondFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Child2_Shutter",
+    "type": "Rollershutter",
+    "label": "Oliver's Room Shutter",
+    "tags": [
+      "Blinds"
+    ],
+    "groupNames": [
+      "gChild2",
+      "gShutters"
+    ],
+    "state": "0"
+  },
+  {
+    "name": "LivingRoom_Receiver_Input",
+    "type": "String",
+    "label": "Input",
+    "tags": [
+      "Control",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gLivingRoom_Receiver"
+    ],
+    "state": "Server",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": [
+        {
+          "value": "FM",
+          "label": "Radio"
+        },
+        {
+          "value": "Server",
+          "label": "Media Server"
+        },
+        {
+          "value": "TV",
+          "label": "TV"
+        }
+      ]
+    },
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "FM",
+          "label": "Radio"
+        },
+        {
+          "command": "Server",
+          "label": "Media Server"
+        },
+        {
+          "command": "TV",
+          "label": "TV"
+        }
+      ]
+    }
+  },
+  {
+    "name": "LivingRoom_FloorLamp",
+    "type": "Color",
+    "label": "Living Room Floor Lamp",
+    "tags": [
+      "AccentLight"
+    ],
+    "groupNames": [
+      "gLivingRoom",
+      "gLights"
+    ],
+    "state": "60,0,100",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_TotalConsumption_Month",
+    "type": "Number:Energy",
+    "label": "Monthly Consumption",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "253.95320465252288 kWh",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Pollen_Count_Birch",
+    "type": "String",
+    "label": "Birch",
+    "tags": [
+      "Measurement"
+    ],
+    "groupNames": [
+      "gPollen_Count"
+    ],
+    "state": "0",
+    "stateDescription": {
+      "pattern": "MAP(pollencount.map):%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Sun_Elevation",
+    "type": "Number:Angle",
+    "label": "Sun Elevation",
+    "tags": [
+      "Calculation"
+    ],
+    "groupNames": [
+      "gSun"
+    ],
+    "state": "-24.875328061037052 °",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_ElectricityCostSavings_Month",
+    "type": "Number:Currency",
+    "label": "Monthly Electricity Cost Savings",
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "54.933854783473215 EUR",
+    "stateDescription": {
+      "pattern": "%.2f EUR",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_ElectricityCost_Month",
+    "type": "Number:Currency",
+    "label": "Monthly Electricity Cost",
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "13.443858892199597 EUR",
+    "stateDescription": {
+      "pattern": "%.2f EUR",
+      "options": []
+    }
+  },
+  {
+    "name": "Kitchen_Speaker_Input",
+    "type": "String",
+    "label": "Input",
+    "tags": [
+      "Control",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gKitchen_Speaker"
+    ],
+    "state": "FM",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": [
+        {
+          "value": "FM",
+          "label": "Radio"
+        },
+        {
+          "value": "Server",
+          "label": "Media Server"
+        }
+      ]
+    },
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "FM",
+          "label": "Radio"
+        },
+        {
+          "command": "Server",
+          "label": "Media Server"
+        }
+      ]
+    }
+  },
+  {
+    "name": "EMS_SelfConsumption_Month",
+    "type": "Number:Energy",
+    "label": "Monthly Self-Consumption",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "197.60379418515544 kWh",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gOffice_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "21 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_Speaker_Artist",
+    "type": "String",
+    "label": "Artist",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gOffice_Speaker"
+    ],
+    "state": "Alan Walker & ISAK",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_DeskLight",
+    "type": "Switch",
+    "label": "Office Desk Light",
+    "tags": [
+      "Chandelier"
+    ],
+    "groupNames": [
+      "gOffice",
+      "gLights"
+    ],
+    "state": "ON",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "gWindows",
+    "type": "Group",
+    "groupType": "Number",
+    "function": {
+      "name": "COUNT",
+      "params": [
+        "OPEN"
+      ]
+    },
+    "label": "Windows",
+    "state": "3",
+    "stateDescription": {
+      "pattern": "%d open",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_Shutter",
+    "type": "Rollershutter",
+    "label": "Office Shutter",
+    "tags": [
+      "Blinds"
+    ],
+    "groupNames": [
+      "gOffice",
+      "gShutters"
+    ],
+    "state": "0"
+  },
+  {
+    "name": "SecondFloor_Corridor_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gSecondFloor_Corridor_HVAC",
+      "gHeating"
+    ],
+    "state": "ON"
+  },
+  {
+    "name": "Cellar_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gCellar_HVAC",
+      "gHeating"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "gGroundFloor_Corridor_HVAC",
+    "type": "Group",
+    "label": "Ground Floor Corridor HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gGroundFloor_Corridor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gTemperature_Setpoints",
+    "type": "Group",
+    "groupType": "Number:Temperature",
+    "function": {
+      "name": "AVG"
+    },
+    "label": "Temperature Setpoints",
+    "state": "20.57692307692307692307692307692307 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gBasement",
+    "type": "Group",
+    "label": "Basement",
+    "tags": [
+      "Basement"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Kitchen_CeilingLight",
+    "type": "Dimmer",
+    "label": "Kitchen Ceiling Light",
+    "tags": [
+      "LightStripe"
+    ],
+    "groupNames": [
+      "gKitchen",
+      "gLights"
+    ],
+    "state": "30",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Child1_HVAC_AC",
+    "type": "Switch",
+    "label": "AC",
+    "tags": [
+      "Switch",
+      "Airconditioning"
+    ],
+    "groupNames": [
+      "gChild1_HVAC",
+      "gAC"
+    ],
+    "state": "ON"
+  },
+  {
+    "name": "Child2_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gChild2_HVAC",
+      "gTemperatures"
+    ],
+    "state": "21.473731200952134 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gOWM",
+    "type": "Group",
+    "label": "Open Weather Map Berlin",
+    "tags": [
+      "WeatherService"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "EMS_FeedIn_Tariff",
+    "type": "Number:EnergyPrice",
+    "label": "Feed-In Tariff",
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "0.072 EUR/kWh",
+    "stateDescription": {
+      "pattern": "%.4f EUR/kWh",
+      "options": []
+    }
+  },
+  {
+    "name": "gBedroom",
+    "type": "Group",
+    "label": "Master Bedroom",
+    "tags": [
+      "Bedroom"
+    ],
+    "groupNames": [
+      "gFirstFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Guestroom_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gGuestroom_HVAC",
+      "gTemperatures"
+    ],
+    "state": "21.245237419958094 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gSolar_Forecast_TimeSeries",
+    "type": "Group",
+    "state": "NULL"
+  },
+  {
+    "name": "FirstFloor_Corridor_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gFirstFloor_Corridor_HVAC",
+      "gTemperatures"
+    ],
+    "state": "21.297540747002436 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gKitchen",
+    "type": "Group",
+    "label": "Kitchen",
+    "tags": [
+      "Kitchen"
+    ],
+    "groupNames": [
+      "gGroundFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Sunset_Time",
+    "type": "DateTime",
+    "label": "Sunset Time",
+    "tags": [
+      "Calculation",
+      "Timestamp"
+    ],
+    "groupNames": [
+      "gSun"
+    ],
+    "state": "2026-11-19T16:06:08.936+0100",
+    "stateDescription": {
+      "pattern": "%1$tH:%1$tM",
+      "options": []
+    }
+  },
+  {
+    "name": "Toilet_MirrorLight",
+    "type": "Switch",
+    "label": "Toilet Mirror Light",
+    "tags": [
+      "LightStripe"
+    ],
+    "groupNames": [
+      "gToilet",
+      "gLights"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "gKitchen_Speaker",
+    "type": "Group",
+    "label": "Kitchen Speaker",
+    "tags": [
+      "Speaker"
+    ],
+    "groupNames": [
+      "gKitchen",
+      "gSpeakers"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "FirstFloor_Corridor_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gFirstFloor_Corridor_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Child2_LightStripe",
+    "type": "Color",
+    "label": "Amelia Light Stripe",
+    "tags": [
+      "LightStripe"
+    ],
+    "groupNames": [
+      "gChild1",
+      "gLights"
+    ],
+    "state": "32,100,0",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_HVAC_AC",
+    "type": "Switch",
+    "label": "AC",
+    "tags": [
+      "Switch",
+      "Airconditioning"
+    ],
+    "groupNames": [
+      "gOffice_HVAC",
+      "gAC"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "Weather_Warning1_Severity",
+    "type": "String",
+    "label": "Severity",
+    "tags": [
+      "Point"
+    ],
+    "groupNames": [
+      "gWeather_Warning1"
+    ],
+    "state": "UNDEF",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": [
+        {
+          "value": "Minor",
+          "label": "Minor"
+        },
+        {
+          "value": "Moderate",
+          "label": "Moderate"
+        },
+        {
+          "value": "Severe",
+          "label": "Severe"
+        },
+        {
+          "value": "Extreme",
+          "label": "Extreme"
+        }
+      ]
+    },
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "Minor",
+          "label": "Minor"
+        },
+        {
+          "command": "Moderate",
+          "label": "Moderate"
+        },
+        {
+          "command": "Severe",
+          "label": "Severe"
+        },
+        {
+          "command": "Extreme",
+          "label": "Extreme"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Guestroom_Light",
+    "type": "Dimmer",
+    "label": "Guestroom Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gGuestroom",
+      "gLights"
+    ],
+    "state": "0",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "LivingRoom_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gLivingRoom_HVAC",
+      "gHeating"
+    ],
+    "state": "ON"
+  },
+  {
+    "name": "Sunrise_Time",
+    "type": "DateTime",
+    "label": "Sunrise Time",
+    "tags": [
+      "Calculation",
+      "Timestamp"
+    ],
+    "groupNames": [
+      "gSun"
+    ],
+    "state": "2026-11-19T07:36:16.936+0100",
+    "stateDescription": {
+      "pattern": "%1$tH:%1$tM",
+      "options": []
+    }
+  },
+  {
+    "name": "Bedroom_Shutter",
+    "type": "Rollershutter",
+    "label": "Master Bedroom Shutter",
+    "tags": [
+      "Blinds"
+    ],
+    "groupNames": [
+      "gBedroom",
+      "gShutters"
+    ],
+    "state": "0"
+  },
+  {
+    "name": "EMS_GridConsumption_Day",
+    "type": "Number:Energy",
+    "label": "Daily Grid Consumption",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "3.991696287781136111111111111111111430446814133602 kWh",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_FeedIn_Day",
+    "type": "Number:Energy",
+    "label": "Daily Grid Feed-In",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "0 kWh",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "EMS_TotalConsumption_Day",
+    "type": "Number:Energy",
+    "label": "Daily Consumption",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "10.847499164357133333333333333333334201133266481904 kWh",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gChild1_Window",
+    "type": "Group",
+    "label": "Amelias's Room Window",
+    "tags": [
+      "Window"
+    ],
+    "groupNames": [
+      "gChild1"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "GroundFloor_Corridor_FrontDoor_Contact",
+    "type": "Contact",
+    "label": "Front Door",
+    "tags": [
+      "Status",
+      "OpenState"
+    ],
+    "groupNames": [
+      "gGroundFloor_Corridor_FrontDoor",
+      "gDoors"
+    ],
+    "state": "CLOSED",
+    "stateDescription": {
+      "options": [
+        {
+          "value": "OPEN",
+          "label": "open"
+        },
+        {
+          "value": "CLOSED",
+          "label": "closed"
+        },
+        {
+          "value": "NULL",
+          "label": "undefined"
+        },
+        {
+          "value": "UNDEF",
+          "label": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Bathroom_Light",
+    "type": "Dimmer",
+    "label": "Bathroom Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gBathroom",
+      "gLights"
+    ],
+    "state": "0",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Child1_HVAC_Heating",
+    "type": "Switch",
+    "label": "Heating",
+    "tags": [
+      "Switch",
+      "Heating"
+    ],
+    "groupNames": [
+      "gChild1_HVAC",
+      "gHeating"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "EMS_Battery_SoC",
+    "type": "Number:Dimensionless",
+    "label": "Battery SoC",
+    "tags": [
+      "Status",
+      "Energy"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "0 %",
+    "stateDescription": {
+      "pattern": "%d %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gDoors",
+    "type": "Group",
+    "groupType": "Number",
+    "function": {
+      "name": "COUNT",
+      "params": [
+        "OPEN"
+      ]
+    },
+    "label": "Doors",
+    "state": "1",
+    "stateDescription": {
+      "pattern": "%d open",
+      "options": []
+    }
+  },
+  {
+    "name": "gLights",
+    "type": "Group",
+    "groupType": "Switch",
+    "function": {
+      "name": "AND",
+      "params": [
+        "ON",
+        "OFF"
+      ]
+    },
+    "label": "Lights",
+    "state": "OFF"
+  },
+  {
+    "name": "Kitchen_Speaker_Power",
+    "type": "Switch",
+    "label": "Power",
+    "tags": [
+      "Control",
+      "Power"
+    ],
+    "groupNames": [
+      "gKitchen_Speaker"
+    ],
+    "state": "ON"
+  },
+  {
+    "name": "Kitchen_Speaker_Song",
+    "type": "String",
+    "label": "Song",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gKitchen_Speaker"
+    ],
+    "state": "Can' Hold Us (feat. Ray Dalton)",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Kitchen_HVAC_TemperatureSet",
+    "type": "Number:Temperature",
+    "label": "Temperature Setpoint",
+    "tags": [
+      "Temperature",
+      "Setpoint"
+    ],
+    "groupNames": [
+      "gKitchen_HVAC",
+      "gTemperature_Setpoints"
+    ],
+    "state": "20.5 °C",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Bedroom_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gBedroom_HVAC",
+      "gTemperatures"
+    ],
+    "state": "21.037361052406904 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "LivingRoom_Receiver_Power",
+    "type": "Switch",
+    "label": "Power",
+    "tags": [
+      "Control",
+      "Power"
+    ],
+    "groupNames": [
+      "gLivingRoom_Receiver"
+    ],
+    "state": "ON"
+  },
+  {
+    "name": "gGarage",
+    "type": "Group",
+    "label": "Garage",
+    "tags": [
+      "Garage"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "EMS_FeedIn_Month",
+    "type": "Number:Energy",
+    "label": "Monthly Grid Feed-In",
+    "tags": [
+      "Measurement",
+      "Energy"
+    ],
+    "groupNames": [
+      "gEMS"
+    ],
+    "state": "6.2373423050412 kWh",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "gSpeakers",
+    "type": "Group",
+    "label": "Speakers",
+    "state": "NULL"
+  },
+  {
+    "name": "LivingRoom_Receiver_Cover",
+    "type": "Image",
+    "label": "Cover",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gLivingRoom_Receiver"
+    ],
+    "state": "UNDEF"
+  },
+  {
+    "name": "gFirstFloor_Corridor_HVAC",
+    "type": "Group",
+    "label": "First Floor Corridor HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gFirstFloor_Corridor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Child1_Shutter",
+    "type": "Rollershutter",
+    "label": "Amelias's Room Shutter",
+    "tags": [
+      "Blinds"
+    ],
+    "groupNames": [
+      "gChild1",
+      "gShutters"
+    ],
+    "state": "0"
+  },
+  {
+    "name": "Basement_Corridor_Light",
+    "type": "Switch",
+    "label": "Basement Corridor Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gBasement_Corridor",
+      "gLights"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "Cellar_Light",
+    "type": "Switch",
+    "label": "Cellar Light",
+    "tags": [
+      "Downlight"
+    ],
+    "groupNames": [
+      "gCellar",
+      "gLights"
+    ],
+    "state": "OFF",
+    "stateDescription": {
+      "pattern": "%d %%",
+      "options": []
+    }
+  },
+  {
+    "name": "gGroundFloor_Corridor",
+    "type": "Group",
+    "label": "Ground Floor Corridor",
+    "tags": [
+      "Corridor"
+    ],
+    "groupNames": [
+      "gGroundFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Bedroom_HVAC_AC",
+    "type": "Switch",
+    "label": "AC",
+    "tags": [
+      "Switch",
+      "Airconditioning"
+    ],
+    "groupNames": [
+      "gBedroom_HVAC",
+      "gAC"
+    ],
+    "state": "ON"
+  },
+  {
+    "name": "gHeating",
+    "type": "Group",
+    "groupType": "Switch",
+    "function": {
+      "name": "OR",
+      "params": [
+        "ON",
+        "OFF"
+      ]
+    },
+    "label": "Heating",
+    "state": "ON"
+  },
+  {
+    "name": "Office_Speaker_Album",
+    "type": "String",
+    "label": "Album",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gOffice_Speaker"
+    ],
+    "state": "Sorry",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "gBathroom_HVAC",
+    "type": "Group",
+    "label": "Bathroom HVAC",
+    "tags": [
+      "HVAC"
+    ],
+    "groupNames": [
+      "gBathroom"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "SecondFloor_Corridor_HVAC_Temperature",
+    "type": "Number:Temperature",
+    "label": "Current Temperature",
+    "tags": [
+      "Measurement",
+      "Temperature"
+    ],
+    "groupNames": [
+      "gSecondFloor_Corridor_HVAC",
+      "gTemperatures"
+    ],
+    "state": "19.173480079533793 °C",
+    "stateDescription": {
+      "pattern": "%.1f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Kitchen_Speaker_Cover",
+    "type": "Image",
+    "label": "Cover",
+    "tags": [
+      "Status",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gKitchen_Speaker"
+    ],
+    "state": "UNDEF"
+  },
+  {
+    "name": "gMoon",
+    "type": "Group",
+    "label": "Moon Berlin",
+    "tags": [
+      "Application"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "gGarage_BackDoor",
+    "type": "Group",
+    "label": "Garage Door",
+    "tags": [
+      "BackDoor"
+    ],
+    "groupNames": [
+      "gGarage"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Solar_Forecast_Power_Estimate_East",
+    "type": "Number:Power",
+    "label": "Plane East Power Estimation",
+    "tags": [
+      "Forecast",
+      "Power"
+    ],
+    "groupNames": [
+      "gSolar_Forecast",
+      "gSolar_Forecast_TimeSeries"
+    ],
+    "state": "0.001 kW",
+    "stateDescription": {
+      "pattern": "%.2f kW",
+      "options": []
+    }
+  },
+  {
+    "name": "OneCall_Current_Condition",
+    "type": "String",
+    "label": "Condition",
+    "tags": [
+      "Measurement"
+    ],
+    "groupNames": [
+      "gOWM"
+    ],
+    "state": "scattered clouds",
+    "stateDescription": {
+      "pattern": "%s",
+      "options": []
+    }
+  },
+  {
+    "name": "Office_Speaker_Playback",
+    "type": "Player",
+    "label": "Playback",
+    "tags": [
+      "Control",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gOffice_Speaker"
+    ],
+    "state": "PLAY"
+  },
+  {
+    "name": "gFirstFloor_Corridor",
+    "type": "Group",
+    "label": "First Floor Corridor",
+    "tags": [
+      "Corridor"
+    ],
+    "groupNames": [
+      "gFirstFloor"
+    ],
+    "state": "NULL"
+  },
+  {
+    "name": "Office_Speaker_Volume",
+    "type": "Number:Dimensionless",
+    "label": "Volume",
+    "tags": [
+      "Setpoint",
+      "SoundVolume"
+    ],
+    "groupNames": [
+      "gOffice_Speaker"
+    ],
+    "state": "25 %",
+    "stateDescription": {
+      "pattern": "%.0f %unit%",
+      "options": []
+    }
+  },
+  {
+    "name": "Moon_Elevation",
+    "type": "Number:Angle",
+    "label": "Moon Elevation",
+    "tags": [
+      "Calculation"
+    ],
+    "groupNames": [
+      "gMoon"
+    ],
+    "state": "35.46007478872175 °",
+    "stateDescription": {
+      "pattern": "%.2f %unit%",
+      "options": []
+    }
+  }
+]

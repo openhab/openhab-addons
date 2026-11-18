@@ -1,0 +1,162 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.voice.glinerhli.internal.retrieval;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.openhab.core.items.GenericItem;
+import org.openhab.core.items.GroupItem;
+import org.openhab.core.items.Item;
+import org.openhab.core.items.ItemRegistry;
+import org.openhab.core.library.items.NumberItem;
+import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.semantics.Location;
+import org.openhab.core.semantics.SemanticTagRegistry;
+import org.openhab.voice.glinerhli.internal.Intent;
+import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
+import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
+
+/**
+ * Tests for {@link ItemRanker}. All items have the same embedding, so that the lexical evidence decides.
+ *
+ * @author Florian Hotze - Initial contribution
+ */
+@NonNullByDefault
+class ItemRankerTest {
+
+    private static final float[] EMBEDDING = { 1.0f };
+
+    private final Map<String, Item> items = new HashMap<>();
+    private final Set<String> inaccessible = new HashSet<>();
+    private @NonNullByDefault({}) SemanticHierarchy hierarchy;
+    private @NonNullByDefault({}) ItemRanker ranker;
+
+    @BeforeEach
+    void setUp() {
+        ItemRegistry itemRegistry = mock(ItemRegistry.class);
+        when(itemRegistry.get(anyString())).thenAnswer(invocation -> items.get(invocation.<String> getArgument(0)));
+        SemanticTagRegistry tagRegistry = mock(SemanticTagRegistry.class);
+        doReturn(Location.class).when(tagRegistry).getTagClassById("Room");
+        hierarchy = new SemanticHierarchy(itemRegistry, tagRegistry);
+        Predicate<Item> accessible = item -> !inaccessible.contains(item.getName());
+        ranker = new ItemRanker(itemRegistry, hierarchy, accessible);
+
+        add(new GroupItem("Kitchen"), "Kitchen", null, "Room");
+        add(new GroupItem("LivingRoom"), "Living Room", null, "Room");
+        add(new SwitchItem("KitchenLight"), "Ceiling Light", "Kitchen", "Control", "Light");
+        add(new SwitchItem("LivingRoomLight"), "Ceiling Light", "LivingRoom", "Control", "Light");
+        add(new NumberItem("KitchenTemperature"), "Temperature", "Kitchen", "Measurement", "Temperature");
+    }
+
+    private void add(GenericItem item, String label, @Nullable String group, String... tags) {
+        item.setLabel(label);
+        item.addTags(tags);
+        if (group != null) {
+            item.addGroupName(group);
+        }
+        items.put(item.getName(), item);
+    }
+
+    private static @Nullable SearchQuery query(ParsedUtterance parsed, String utterance,
+            @Nullable String speakerLocation) {
+        return SearchQuery.of(parsed, utterance, LanguageRegistry.forLocale(Locale.ENGLISH), speakerLocation);
+    }
+
+    /**
+     * Ranks the items for a query that {@link SearchQuery} accepts, so that an empty result shows a rejection by the
+     * ranker.
+     */
+    private List<String> rank(ParsedUtterance parsed, String utterance, @Nullable String speakerLocation) {
+        SearchQuery query = query(parsed, utterance, speakerLocation);
+        if (query == null) {
+            return fail("SearchQuery rejected the utterance before ranking");
+        }
+        List<IndexedItem> indexed = new ArrayList<>();
+        for (Item item : items.values()) {
+            if (!(item instanceof GroupItem)) {
+                ItemDocument document = ItemDocument.describe(item, hierarchy, Locale.ENGLISH);
+                indexed.add(new IndexedItem(item.getName(), document.text(), EMBEDDING, document.tokens()));
+            }
+        }
+        return ranker.rank(query, EMBEDDING, indexed, 3).stream().map(ScoredItem::item).map(Item::getName).toList();
+    }
+
+    private static ParsedUtterance turnOn(String device, @Nullable String location, boolean allScope) {
+        return new ParsedUtterance(Intent.TURN_ON, 0.9f, device, location, null, allScope);
+    }
+
+    @Test
+    void selectsTheItemInTheSpokenLocation() {
+        assertEquals("KitchenLight",
+                rank(turnOn("ceiling light", "kitchen", false), "turn on the kitchen ceiling light", null).getFirst());
+    }
+
+    @Test
+    void rejectsRequestsMatchingSeveralItemsEqually() {
+        assertEquals(List.of(), rank(turnOn("ceiling light", null, false), "turn on the ceiling light", null));
+    }
+
+    @Test
+    void prefersTheSpeakersLocationUnlessAnotherLocationIsSpoken() {
+        assertEquals("LivingRoomLight",
+                rank(turnOn("ceiling light", null, false), "turn on the ceiling light", "LivingRoom").getFirst());
+        assertEquals("KitchenLight",
+                rank(turnOn("ceiling light", "kitchen", false), "turn on the kitchen ceiling light", "LivingRoom")
+                        .getFirst());
+    }
+
+    @Test
+    void limitsRequestsForThisRoomToTheSpeakersLocation() {
+        assertEquals("KitchenLight",
+                rank(turnOn("ceiling light", "here", false), "turn on the ceiling light here", "Kitchen").getFirst());
+        // Without a known speaker location, the query is rejected without falling back to other locations
+        assertNull(query(turnOn("ceiling light", "here", false), "turn on the ceiling light here", null));
+    }
+
+    @Test
+    void appliesAllRequestsToEveryMatchingItem() {
+        assertEquals(Set.of("KitchenLight", "LivingRoomLight"),
+                Set.copyOf(rank(turnOn("ceiling lights", null, true), "turn on all ceiling lights", null)));
+    }
+
+    @Test
+    void skipsItemsThatAreInaccessibleOrDoNotSupportTheIntent() {
+        inaccessible.add("KitchenLight");
+        assertEquals(List.of(),
+                rank(turnOn("ceiling light", "kitchen", false), "turn on the kitchen ceiling light", null));
+        assertEquals(List.of(), rank(turnOn("temperature", "kitchen", false), "turn on the kitchen temperature", null));
+    }
+
+    @Test
+    void rejectsStateQueriesWithWordsTheItemDoesNotExplain() {
+        ParsedUtterance known = new ParsedUtterance(Intent.QUERY_STATE, 0.9f, "temperature", "kitchen", null, false);
+        assertEquals("KitchenTemperature", rank(known, "what is the kitchen temperature", null).getFirst());
+        ParsedUtterance unknown = new ParsedUtterance(Intent.QUERY_STATE, 0.9f, "oven temperature", "kitchen", null,
+                false);
+        assertEquals(List.of(), rank(unknown, "what is the kitchen oven temperature", null));
+    }
+}

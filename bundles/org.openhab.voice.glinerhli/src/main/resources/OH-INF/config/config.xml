@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config-description:config-descriptions
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:config-description="https://openhab.org/schemas/config-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/config-description/v1.0.0
+		https://openhab.org/schemas/config-description-1.0.0.xsd">
+
+	<config-description uri="voice:glinerhli">
+		<parameter-group name="interpretation">
+			<label>Interpretation</label>
+			<description>Thresholds deciding when an utterance is rejected instead of being interpreted.</description>
+		</parameter-group>
+		<parameter-group name="models">
+			<label>Model Storage</label>
+			<description>Download and storage of the model files.</description>
+		</parameter-group>
+		<parameter-group name="gliner">
+			<label>Intent Extraction</label>
+			<description>GLiNER model used to classify the intent and extract entities.</description>
+			<advanced>true</advanced>
+		</parameter-group>
+		<parameter-group name="embedding">
+			<label>Item Retrieval</label>
+			<description>Text embedding model used to match the extracted entities against openHAB Items.</description>
+			<advanced>true</advanced>
+		</parameter-group>
+
+		<parameter name="confidenceThreshold" type="decimal" min="0.0" max="1.0" step="0.05"
+			groupName="interpretation">
+			<label>Confidence Threshold</label>
+			<description>Minimum intent classification confidence score before falling back to deterministic keyword resolution
+				or rejecting.</description>
+			<default>0.45</default>
+		</parameter>
+		<parameter name="similarityThreshold" type="decimal" min="0.0" max="2.0" step="0.05"
+			groupName="interpretation">
+			<label>Similarity Threshold</label>
+			<description>Minimum retrieval score required to match an openHAB Item: embedding cosine similarity plus bonuses for
+				matching names and locations, so scores may exceed 1.</description>
+			<default>0.55</default>
+		</parameter>
+
+		<parameter name="autoDownloadModels" type="boolean" groupName="models">
+			<label>Auto-Download Models</label>
+			<description>Automatically download missing model files from Hugging Face in the background on service activation.</description>
+			<default>true</default>
+		</parameter>
+		<parameter name="modelBasePath" type="text" groupName="models">
+			<label>Model Base Path</label>
+			<description>Local directory used to store GLiNER and ONNX embedding models, in one folder per Hugging Face
+				repository. Supports ${openhab.userdata}.</description>
+			<default>${openhab.userdata}/gliner-hli</default>
+			<advanced>true</advanced>
+		</parameter>
+
+		<parameter name="glinerRepoId" type="text" groupName="gliner">
+			<label>GLiNER Hugging Face Repository</label>
+			<description>Hugging Face repository ID providing the GLiNER 2.5 ONNX model bundle, e.g.
+				DanKau/gliner2.5-multi-v1-onnx for the full-precision model.</description>
+			<default>florian-h05/gliner2.5-multi-v1-onnx-int4</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="glinerVariant" type="text" groupName="gliner">
+			<label>GLiNER ONNX Variant</label>
+			<description>Precision key in gliner2_config.json of the repository (e.g. int4 or fp32).</description>
+			<default>int4</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="glinerMode" type="text" groupName="gliner">
+			<label>GLiNER Extraction Mode</label>
+			<description>Select dual-head mode (GLiNER 2 classifier + NER) or NER-only mode with deterministic intent fallback.</description>
+			<options>
+				<option value="GLINER2_DUAL_HEAD">GLiNER 2 Dual Head (Classifier + NER)</option>
+				<option value="GLINER_NER_ONLY">GLiNER NER Only (with Keyword Fallback)</option>
+			</options>
+			<limitToOptions>true</limitToOptions>
+			<default>GLINER2_DUAL_HEAD</default>
+			<advanced>true</advanced>
+		</parameter>
+
+		<parameter name="embeddingRepoId" type="text" groupName="embedding">
+			<label>Embedding Model Hugging Face Repository</label>
+			<description>Hugging Face repository ID providing the ONNX text embedding model.</description>
+			<default>yuiseki/granite-embedding-97m-multilingual-r2-ONNX</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="embeddingModelRelPath" type="text" groupName="embedding">
+			<label>Embedding ONNX Model Path</label>
+			<description>Relative path to the ONNX model file inside the embedding repository (e.g. onnx/model_quantized.onnx or
+				onnx/model_q4.onnx).</description>
+			<default>onnx/model_quantized.onnx</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="embeddingPooling" type="text" groupName="embedding">
+			<label>Embedding Pooling Strategy</label>
+			<description>Pooling strategy used when extracting vectors from last_hidden_state (CLS for ModernBERT/Granite, MEAN
+				for EmbeddingGemma).</description>
+			<options>
+				<option value="CLS">CLS Token Pooling</option>
+				<option value="MEAN">Attention-Masked Mean Pooling</option>
+			</options>
+			<limitToOptions>true</limitToOptions>
+			<default>CLS</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="embeddingDimension" type="integer" groupName="embedding">
+			<label>Embedding Dimension</label>
+			<description>Output vector dimension, limited to the dimension of the model (384 for the default Granite model, 768
+				for EmbeddingGemma 2). Smaller values keep their quality only with Matryoshka-trained models such as EmbeddingGemma
+				2.</description>
+			<options>
+				<option value="128">128</option>
+				<option value="256">256</option>
+				<option value="384">384</option>
+				<option value="512">512</option>
+				<option value="768">768</option>
+			</options>
+			<limitToOptions>false</limitToOptions>
+			<default>384</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="embeddingDocPrefix" type="text" groupName="embedding">
+			<label>Embedding Document Prefix</label>
+			<description>Optional prefix prepended to indexed Item documents. Supports {title} placeholder (e.g. "title: {title}
+				| text: " for EmbeddingGemma 2).</description>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="embeddingQueryPrefix" type="text" groupName="embedding">
+			<label>Embedding Query Prefix</label>
+			<description>Optional prefix prepended to search queries (e.g. "task: search result | query: " for EmbeddingGemma 2).</description>
+			<advanced>true</advanced>
+		</parameter>
+	</config-description>
+
+</config-description:config-descriptions>
