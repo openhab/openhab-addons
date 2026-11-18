@@ -1,0 +1,3 @@
+This file intentionally occupies the default GLiNER HLI model directory (${openhab.userdata}/gliner-hli) of the
+integration test runtime: the automatically activated interpreter component fails to create its model directory
+instead of downloading the models from Hugging Face. Tests needing models configure the component explicitly.

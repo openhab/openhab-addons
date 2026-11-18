@@ -537,6 +537,7 @@
 /bundles/org.openhab.transform.vat/ @jlaur
 /bundles/org.openhab.transform.xpath/ @openhab/add-ons-maintainers
 /bundles/org.openhab.transform.xslt/ @openhab/add-ons-maintainers
+/bundles/org.openhab.voice.glinerhli/ @florian-h05
 /bundles/org.openhab.voice.googlestt/ @GiviMAD
 /bundles/org.openhab.voice.googletts/ @gbicskei
 /bundles/org.openhab.voice.mactts/ @kaikreuzer
@@ -568,5 +569,6 @@
 /itests/org.openhab.binding.systeminfo.tests/ @mherwege
 /itests/org.openhab.binding.tradfri.tests/ @cweitkamp @kaikreuzer
 /itests/org.openhab.persistence.mapdb.tests/ @openhab/add-ons-maintainers
+/itests/org.openhab.voice.glinerhli.tests/ @florian-h05
 
 # PLEASE HELP ADDING FURTHER LINES HERE!

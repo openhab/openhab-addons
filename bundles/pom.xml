@@ -555,6 +555,7 @@
     <module>org.openhab.persistence.timescaledb</module>
     <module>org.openhab.persistence.victoriametrics</module>
     <!-- voice -->
+    <module>org.openhab.voice.glinerhli</module>
     <module>org.openhab.voice.googlestt</module>
     <module>org.openhab.voice.googletts</module>
     <module>org.openhab.voice.mactts</module>
