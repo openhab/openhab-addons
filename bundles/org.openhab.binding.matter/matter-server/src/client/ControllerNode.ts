@@ -35,8 +35,15 @@ import { EventType, IcdEvent, NodeState, OtaUpdateStatus } from "../MessageTypes
 import { printError } from "../util/error";
 import { dclSeed } from "./dclSeed";
 import { migrateLegacyCommissionedNodes, migrateLegacyControllerCredentials } from "./legacyStorageMigration";
+// Registers Bluetooth support, inactive until ble.enable is set
+import "@matter/nodejs-ble";
 
 const logger = Logger.get("ControllerNode");
+
+export interface ControllerNodeOptions {
+    bluetooth?: boolean;
+    wifiNetwork?: { wifiSsid: string; wifiCredentials: string };
+}
 
 // Firmware version attributes, read from the device every time a node is sent to openHAB, even when the rest of the
 // node comes from the local subscription cache. After a device reboots onto new firmware the cached value can be
@@ -96,6 +103,7 @@ export class ControllerNode {
         private readonly nodeNum: number,
         public readonly ws: WebSocketSession,
         private readonly netInterface?: string,
+        public readonly options: ControllerNodeOptions = {},
     ) {}
 
     get Store() {
@@ -196,6 +204,13 @@ export class ControllerNode {
             this.environment.vars.set("mdns.networkinterface", this.netInterface);
         }
 
+        if (this.options.bluetooth) {
+            // noble defaults to raw HCI on Linux, which needs CAP_NET_RAW
+            process.env.NOBLE_BINDINGS = "dbus";
+            this.environment.vars.set("ble.enable", true);
+            logger.info("Bluetooth commissioning enabled (BlueZ over D-Bus)");
+        }
+
         // openHAB 5.0 shipped matter.js 0.15, which stored controller data in an older layout that must be converted
         await migrateLegacyControllerCredentials(this.environment, id);
 
@@ -210,7 +225,7 @@ export class ControllerNode {
                 // Save node data right away. matter.js otherwise keeps it in memory for up to 20 minutes.
                 clientCacheFlushInterval: Instant,
             },
-            controller: { adminFabricLabel: fabricLabel },
+            controller: { adminFabricLabel: fabricLabel, ble: this.options.bluetooth === true },
             commissioning: { enabled: false },
             subscriptions: { persistenceEnabled: false },
         });

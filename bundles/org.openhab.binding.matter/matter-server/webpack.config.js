@@ -6,6 +6,8 @@ module.exports = {
     target: 'node', 
     externals: [
         {bufferutil: "bufferutil", "utf-8-validate": "utf-8-validate"},
+        // Only used by dbus-next to find a session bus
+        {x11: "x11"},
         // Exclude Bun-specific modules (we're targeting Node.js, not Bun)
         function({ request }, callback) {
             if (request && (request.startsWith('bun:') || request === 'bun')) {
@@ -19,6 +21,11 @@ module.exports = {
         new webpack.IgnorePlugin({
             resourceRegExp: /BunSqlite\.js$/,
             contextRegExp: /@matter\/nodejs\/dist\/cjs\/storage\/sqlite\/platform/
+        }),
+        // noble's native bindings cannot be bundled, D-Bus is used instead
+        new webpack.IgnorePlugin({
+            resourceRegExp: /^\.\/(hci-socket|mac|win)\/bindings$/,
+            contextRegExp: /@stoprocent[\\/]noble[\\/]lib$/
         })
     ],
     module: {
@@ -35,11 +42,13 @@ module.exports = {
         ]
     },
     resolve: {
-        extensions: ['.tsx', '.ts', '.js'],
+        // noble loads a JSON file without its extension
+        extensions: ['.tsx', '.ts', '.js', '.json'],
         // The package only exports its file loader, which reads the files from disk next to it. matter.js is
         // shipped as a single file, so its data files are imported directly.
         alias: {
-            'dcl-data': path.resolve(__dirname, 'node_modules/@matter/dcl-data')
+            'dcl-data': path.resolve(__dirname, 'node_modules/@matter/dcl-data'),
+            '@matter/nodejs-ble/require': path.resolve(__dirname, 'ble-require.js')
         }
     },
     output: {

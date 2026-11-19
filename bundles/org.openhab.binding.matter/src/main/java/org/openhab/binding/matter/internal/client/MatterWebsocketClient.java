@@ -86,6 +86,7 @@ import com.google.gson.reflect.TypeToken;
  * A client for the Matter WebSocket API for communicating with a Matter controller
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Lukas Brinias - Commission Wi-Fi devices over Bluetooth
  */
 @NonNullByDefault
 public class MatterWebsocketClient
@@ -95,6 +96,7 @@ public class MatterWebsocketClient
 
     private static final int BUFFER_SIZE = 1048576 * 2; // 2 Mb
     private static final int REQUEST_TIMEOUT_SECONDS = 60 * 3; // 3 minutes
+    private static final Set<String> SENSITIVE_PARAMETERS = Set.of("wifiPassword");
 
     private final ScheduledExecutorService scheduler = ThreadPoolManager
             .getScheduledPool("matter.MatterWebsocketClient");
@@ -497,17 +499,25 @@ public class MatterWebsocketClient
         return responseFuture;
     }
 
+    static String queryString(Map<String, String> parameters, boolean maskSensitive) {
+        return parameters.entrySet().stream()
+                .map((Map.Entry<String, String> entry) -> URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8)
+                        + "="
+                        + (maskSensitive && SENSITIVE_PARAMETERS.contains(entry.getKey()) ? "***"
+                                : URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8)))
+                .collect(Collectors.joining("&"));
+    }
+
     private void connectWebsocket(String host, int port) throws Exception {
         String dest = "ws://" + host + ":" + port;
+        String loggedDest = dest;
         Map<String, String> connectionParameters = this.connectionParameters;
         if (connectionParameters != null) {
-            dest += "?" + connectionParameters.entrySet().stream()
-                    .map((Map.Entry<String, String> entry) -> URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8)
-                            + "=" + URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8))
-                    .collect(Collectors.joining("&"));
+            dest += "?" + queryString(connectionParameters, false);
+            loggedDest += "?" + queryString(connectionParameters, true);
         }
 
-        logger.debug("Connecting {}", dest);
+        logger.debug("Connecting {}", loggedDest);
         WebSocketClient client = new WebSocketClient();
         client.setIdleTimeout(Duration.ofSeconds(Long.MAX_VALUE / 1000));
         URI uri = new URI(dest);

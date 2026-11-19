@@ -141,8 +141,9 @@ export class Nodes {
         // are already on their operational network (e.g. a Thread device joined externally beforehand) are
         // commissioned over IP without re-provisioning, so omitting the credentials here is the correct behaviour.
         const store = this.controllerNode.Store;
-        const wifiSsid = await store.get<string>("WiFiSsid", "");
-        const wifiCredentials = await store.get<string>("WiFiPassword", "");
+        const wifiNetwork = this.controllerNode.options.wifiNetwork;
+        const wifiSsid = wifiNetwork?.wifiSsid ?? (await store.get<string>("WiFiSsid", ""));
+        const wifiCredentials = wifiNetwork?.wifiCredentials ?? (await store.get<string>("WiFiPassword", ""));
         const threadName = await store.get<string>("ThreadName", "");
         const threadOperationalDataset = await store.get<string>("ThreadOperationalDataset", "");
 
@@ -172,7 +173,7 @@ export class Nodes {
         try {
             node = await this.controllerNode.node.peers.commission({
                 ...(discriminator !== undefined ? { longDiscriminator: discriminator } : { shortDiscriminator }),
-                discoveryCapabilities: { onIpNetwork: true },
+                discoveryCapabilities: { onIpNetwork: true, ble: this.controllerNode.options.bluetooth === true },
                 passcode: setupPinCode,
                 fabric: this.controllerNode.fabric,
                 regulatoryLocation: GeneralCommissioning.RegulatoryLocationType.Outdoor, // Set to the most restrictive if relevant

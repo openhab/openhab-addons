@@ -14,7 +14,10 @@ package org.openhab.binding.matter.internal.controller;
 
 import java.lang.reflect.Type;
 import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,16 +47,45 @@ import com.google.gson.reflect.TypeToken;
  * The {@link MatterControllerClient} is a client for the Matter Controller.
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Lukas Brinias - Commission Wi-Fi devices over Bluetooth
  */
 @NonNullByDefault
 public class MatterControllerClient extends MatterWebsocketClient {
 
-    public static final int PAIRING_TIMEOUT_SECONDS = 60 * 3;
+    // The default of matter.js
+    private static final int DISCOVERY_TIMEOUT_SECONDS = 60 * 3;
+    private static final int COMMISSIONING_TIMEOUT_SECONDS = 60 * 2;
+    public static final int PAIRING_TIMEOUT_SECONDS = DISCOVERY_TIMEOUT_SECONDS + COMMISSIONING_TIMEOUT_SECONDS;
+    private static final Path SYSTEM_BUS_SOCKET = Path.of("/var/run/dbus/system_bus_socket");
 
-    public void connect(MatterWebsocketService wss, BigInteger nodeId, String controllerName, String storagePath) {
-        Map<String, String> params = Map.of("nodeId", nodeId.toString(), "controllerName", controllerName,
-                "storagePath", storagePath);
-        connectWhenReady(wss, params);
+    public void connect(MatterWebsocketService wss, BigInteger nodeId, String controllerName, String storagePath,
+            boolean bluetooth, String wifiSsid, String wifiPassword) {
+        // The Matter server's own error only shows at TRACE
+        if (bluetooth && !isSystemBusAvailable(System.getenv("DBUS_SYSTEM_BUS_ADDRESS"), SYSTEM_BUS_SOCKET)) {
+            logger.warn("Bluetooth commissioning is enabled, but the D-Bus system bus is not reachable ({}). "
+                    + "Devices will not be found over Bluetooth. In a container, the host's D-Bus socket has to be "
+                    + "passed in, see the binding documentation.", SYSTEM_BUS_SOCKET);
+        }
+        connectWhenReady(wss,
+                connectionParameters(nodeId, controllerName, storagePath, bluetooth, wifiSsid, wifiPassword));
+    }
+
+    static boolean isSystemBusAvailable(@Nullable String addressVariable, Path socket) {
+        return (addressVariable != null && !addressVariable.isBlank()) || Files.exists(socket);
+    }
+
+    static Map<String, String> connectionParameters(BigInteger nodeId, String controllerName, String storagePath,
+            boolean bluetooth, String wifiSsid, String wifiPassword) {
+        Map<String, String> params = new HashMap<>(
+                Map.of("nodeId", nodeId.toString(), "controllerName", controllerName, "storagePath", storagePath));
+        if (bluetooth) {
+            params.put("bluetooth", "true");
+        }
+        if (!wifiSsid.isEmpty() && !wifiPassword.isEmpty()) {
+            params.put("wifiSsid", wifiSsid);
+            params.put("wifiPassword", wifiPassword);
+        }
+        return params;
     }
 
     /**

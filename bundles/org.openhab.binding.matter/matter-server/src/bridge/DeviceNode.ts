@@ -374,6 +374,8 @@ export class DeviceNode {
                     // Optional when operating only one device on a host, Default port is 5540
                     network: {
                         port: this.port,
+                        // Only the controller uses Bluetooth
+                        ble: false,
                     },
 
                     // Provide Commissioning relevant settings
