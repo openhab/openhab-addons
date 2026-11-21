@@ -43,6 +43,7 @@ public class FineOffsetWeatherStationBindingConstants {
     public static final ChannelTypeUID CHANNEL_TYPE_UV_INDEX = new ChannelTypeUID(BINDING_ID, "uv-index");
     public static final ChannelTypeUID CHANNEL_TYPE_UV_RADIATION = new ChannelTypeUID(BINDING_ID, "uv-radiation");
     public static final ChannelTypeUID CHANNEL_TYPE_RAIN_RATE = new ChannelTypeUID(BINDING_ID, "rain-rate");
+    public static final ChannelTypeUID CHANNEL_TYPE_BATTERY_VOLTAGE = new ChannelTypeUID(BINDING_ID, "battery-voltage");
     public static final ChannelTypeUID CHANNEL_TYPE_RAIN_GAIN = new ChannelTypeUID(BINDING_ID, "rain-gain");
     public static final ChannelTypeUID CHANNEL_TYPE_LIQUID_DEPTH = new ChannelTypeUID(BINDING_ID, "liquid-depth");
     public static final ChannelTypeUID CHANNEL_TYPE_PM1 = new ChannelTypeUID(BINDING_ID, "pm1");

@@ -64,6 +64,11 @@ public abstract class GatewayQueryService implements AutoCloseable {
     public abstract SystemInfo fetchSystemInfo();
 
     /**
+     * @return the MAC address as {@code AA:BB:CC:DD:EE:FF}, or {@code null} if it could not be read
+     */
+    public abstract @Nullable String getMacAddress();
+
+    /**
      * @return the measured values, or {@code null} if the poll failed; an empty collection is a valid response
      */
     public abstract @Nullable Collection<MeasuredValue> getMeasuredValues();
