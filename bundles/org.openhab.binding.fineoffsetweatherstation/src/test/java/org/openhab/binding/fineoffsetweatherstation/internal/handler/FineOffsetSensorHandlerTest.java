@@ -59,6 +59,7 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.thing.type.ChannelTypeUID;
+import org.openhab.core.types.UnDefType;
 
 /**
  * Tests the dynamic measurement-channel handling of {@link FineOffsetSensorHandler}.
@@ -165,6 +166,18 @@ public class FineOffsetSensorHandlerTest {
 
         ChannelUID expectedUID = new ChannelUID(SENSOR_UID, "moisture-soil-channel");
         verify(callbackMock).stateUpdated(expectedUID, new DecimalType(1));
+    }
+
+    @Test
+    void missingBatteryDataKeepsTheBatteryChannels() {
+        // the HTTP API reports battery 9 for a sensor without data; that must not remove the battery channels
+        SensorDevice device = new SensorDevice(1, SensorGatewayBinding.WH51_CH1,
+                Sensor.WH51.getHttpBatteryStatus((byte) 9), 4);
+        handler.updateSensorState(device);
+
+        verify(callbackMock, never()).thingUpdated(any());
+        verify(callbackMock).stateUpdated(new ChannelUID(SENSOR_UID, "batteryLevel"), UnDefType.UNDEF);
+        verify(callbackMock).stateUpdated(new ChannelUID(SENSOR_UID, "lowBattery"), UnDefType.UNDEF);
     }
 
     private void bridgeIs(ThingStatus status) {

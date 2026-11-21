@@ -65,7 +65,8 @@ class EcowittDataParserTest {
                         new Tuple("piezo-rain-day", "0 mm"), new Tuple("piezo-rain-week", "0 mm"),
                         new Tuple("piezo-rain-month", "0 mm"), new Tuple("piezo-rain-year", "0 mm"),
                         new Tuple("temperature-indoor", "22.3 °C"), new Tuple("humidity-indoor", "49 %"),
-                        new Tuple("pressure-absolute", "1003.8 hPa"), new Tuple("pressure-relative", "1003.8 hPa"));
+                        new Tuple("pressure-absolute", "1003.8 hPa"), new Tuple("pressure-relative", "1003.8 hPa"),
+                        new Tuple("free-heap-size", "107152 B"));
     }
 
     @Test
@@ -219,6 +220,92 @@ class EcowittDataParserTest {
     }
 
     @Test
+    void co2GroupUnitAppliesToTheTemperatureOnly() {
+        // from the HTTP API specification: the "unit" field describes "temp", the other values carry their own units
+        String json = "{\"co2\":{\"temp\":\"75.2\",\"unit\":\"F\",\"humidity\":\"50%\",\"PM25\":\"13.0\","
+                + "\"PM25_24H\":\"16.4\",\"PM10\":\"13.9\",\"PM1\":\"11.5\",\"CO2\":\"880\",\"CO2_24H\":\"656\",\"battery\":\"6\"}}";
+        Assertions.assertThat(stateByChannel(parser.parseLiveData(json)))
+                .containsEntry("sensor-co2-temperature", "24 °C").containsEntry("sensor-co2-humidity", "50 %")
+                .containsEntry("sensor-co2-pm25", "13 µg/m³")
+                .containsEntry("sensor-co2-pm25-24-hour-average", "16.4 µg/m³")
+                .containsEntry("sensor-co2-pm10", "13.9 µg/m³").containsEntry("sensor-co2-co2", "880 ppm")
+                .containsEntry("sensor-co2-co2-24-hour-average", "656 ppm")
+                .containsEntry("sensor-co2-wh46-battery-level", "100 %");
+    }
+
+    @Test
+    void liquidDepthSensorsAreMapped() {
+        String json = "{\"ch_lds\":[{\"channel\":\"2\",\"name\":\"\",\"unit\":\"mm\",\"battery\":\"5\","
+                + "\"voltage\":\"1.50\",\"air\":\"3044 mm\",\"depth\":\"955 mm\"}]}";
+        List<MeasuredValue> data = parser.parseLiveData(json);
+        Assertions.assertThat(stateByChannel(data)).containsEntry("air-distance-lds-channel-2", "3044 mm")
+                .containsEntry("liquid-depth-lds-channel-2", "955 mm");
+        Assertions.assertThat(data).extracting(MeasuredValue::getSensor).containsOnly(Sensor.WH54);
+    }
+
+    @Test
+    void unitsAreMatchedRegardlessOfCase() {
+        // the HTTP API specification shows "w/m2"
+        Assertions.assertThat(stateByChannel(parser.parseLiveData(
+                "{\"common_list\":[{\"id\":\"0x15\",\"val\":\"365.66 w/m2\"},{\"id\":\"0x0B\",\"val\":\"2.0 KN\"}]}")))
+                .containsEntry("irradiation-solar", "365.66 W/m²").containsEntry("speed-wind", "1.0289 m/s");
+    }
+
+    @Test
+    void freeHeapIsReadFromTheDebugGroup() {
+        Assertions
+                .assertThat(
+                        stateByChannel(parser.parseLiveData("{\"debug\":[{\"heap\":\"91272\",\"runtime\":\"3323\"}]}")))
+                .containsEntry("free-heap-size", "91272 B");
+    }
+
+    @Test
+    void rainGainIsNotReportedAsRainfall() {
+        Assertions.assertThat(stateByChannel(parser.parseLiveData("{\"rain\":[{\"id\":\"0x0F\",\"val\":\"1.00\"}]}")))
+                .containsExactly(Map.entry("rain-gain", "1.00"));
+    }
+
+    @Test
+    void batteryWithoutDataAndUnpairedSlotsAreHandled() {
+        // "batt": "9" marks a sensor without data; id "0" an unpaired slot (both from the specification's example)
+        Map<SensorGatewayBinding, SensorDevice> sensors = Objects.requireNonNull(parser.parseSensors(List
+                .of("[{\"img\":\"wh51\",\"type\":\"14\",\"name\":\"Soil moisture CH1\",\"id\":\"FBF08\",\"batt\":\"9\","
+                        + "\"rssi\":\"--\",\"signal\":\"0\",\"idst\":\"1\"},"
+                        + "{\"img\":\"wh51\",\"type\":\"15\",\"name\":\"Soil moisture CH2\",\"id\":\"0\",\"batt\":\"3\","
+                        + "\"rssi\":\"--\",\"signal\":\"0\",\"idst\":\"1\"}]"),
+                false));
+        Assertions.assertThat(sensors).containsOnlyKeys(SensorGatewayBinding.WH51_CH1);
+        SensorDevice device = Objects.requireNonNull(sensors.get(SensorGatewayBinding.WH51_CH1));
+        Assertions.assertThat(device.getBatteryStatus().isKnown()).isFalse();
+        Assertions.assertThat(device.getBatteryStatus().getPercentage()).isNull();
+    }
+
+    @Test
+    void sensorPagesDefaultToTwo() {
+        // the specification's get_version example has no "sensorid_page", but get_sensors_info has two pages
+        Assertions
+                .assertThat(parser.parseSensorPageCount(
+                        "{\"version\":\"Version: GW2000B_V2.1.4\",\"newVersion\":\"1\",\"platform\":\"ecowitt\"}"))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void missingOrNonNumericBatteryIsUnknown() {
+        Map<SensorGatewayBinding, SensorDevice> sensors = Objects
+                .requireNonNull(parser.parseSensors(
+                        List.of("[{\"type\":\"14\",\"id\":\"FBF08\",\"batt\":\"--\",\"signal\":\"4\",\"idst\":\"1\"},"
+                                + "{\"type\":\"15\",\"id\":\"FBF09\",\"signal\":\"4\",\"idst\":\"1\"},"
+                                + "{\"type\":\"6\",\"id\":\"FBF0A\",\"batt\":\"9\",\"signal\":\"4\",\"idst\":\"1\"}]"),
+                        false));
+        // a low battery must not be reported for a sensor without battery data, whatever its battery type
+        Assertions.assertThat(sensors).hasSize(3);
+        for (SensorDevice device : sensors.values()) {
+            Assertions.assertThat(device.getBatteryStatus().isKnown()).isFalse();
+            Assertions.assertThat(device.getBatteryStatus().isLow()).isFalse();
+        }
+    }
+
+    @Test
     void outdoorUnitIsNotGuessedWithoutSystemInfo() {
         // index 0 is a WH24 or a WH65, depending on the gateway's settings
         String page = "[{\"type\":\"0\",\"id\":\"C2\",\"batt\":\"0\",\"signal\":\"4\",\"idst\":\"1\"}]";
@@ -228,6 +315,26 @@ class EcowittDataParserTest {
         Assertions.assertThat(parser.parseSensors(
                 List.of("[{\"type\":\"14\",\"id\":\"FBF08\",\"batt\":\"5\",\"signal\":\"4\",\"idst\":\"1\"}]"), null))
                 .containsOnlyKeys(SensorGatewayBinding.WH51_CH1);
+    }
+
+    @Test
+    void co2ValuesWithoutPm1BelongToTheWh45() {
+        // only the WH46 measures PM1; a WH45's values go to its sensor Thing, its battery comes with the sensor list
+        String json = "{\"co2\":{\"temp\":\"22.0\",\"unit\":\"C\",\"humidity\":\"50%\",\"PM25\":\"13.0\","
+                + "\"CO2\":\"880\",\"battery\":\"5\"}}";
+        List<MeasuredValue> data = parser.parseLiveData(json);
+        Assertions.assertThat(data).extracting(MeasuredValue::getChannelId)
+                .doesNotContain("sensor-co2-wh46-battery-level");
+        Assertions.assertThat(data).isNotEmpty().extracting(MeasuredValue::getSensor).containsOnly(Sensor.WH45);
+    }
+
+    @Test
+    void co2ValuesWithPm4OnlyBelongToTheWh46() {
+        String json = "{\"co2\":{\"temp\":\"22.0\",\"unit\":\"C\",\"PM4\":\"13.6\",\"CO2\":\"880\","
+                + "\"battery\":\"5\"}}";
+        List<MeasuredValue> data = parser.parseLiveData(json);
+        Assertions.assertThat(data).extracting(MeasuredValue::getChannelId).contains("sensor-co2-wh46-battery-level");
+        Assertions.assertThat(data).extracting(MeasuredValue::getSensor).doesNotContain(Sensor.WH45);
     }
 
     private static Map<String, String> stateByChannel(@Nullable List<MeasuredValue> values) {

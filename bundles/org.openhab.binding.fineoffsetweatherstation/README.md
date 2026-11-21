@@ -111,13 +111,20 @@ This binding support discovery of Fine Offset gateway devices by sending a broad
 |----------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | `DEFAULT`      | The TCP binary protocol (port 45000), used by most Fine Offset gateways.                                                          |
 | `ELV`          | The TCP binary protocol variant used by ELV devices (e.g. WS980).                                                                 |
-| `HTTP_ECOWITT` | The Ecowitt HTTP API (port 80). It reports more data (e.g. the _feels like_ temperature, a piezo _raining_ indicator and solar radiation in W/m²) and is preferred automatically during discovery when the gateway answers `get_version` with `"platform": "ecowitt"`. |
+| `HTTP_ECOWITT` | The Ecowitt HTTP API (port 80), see below.                                                                                        |
 
+The HTTP API reports more data (e.g. the _feels like_ temperature, a piezo _raining_ indicator and solar radiation in W/m²) and is preferred automatically during discovery when the gateway answers `get_version` with `"platform": "ecowitt"`.
 Discovery probes the HTTP API first and falls back to the TCP protocols.
 
-Values reported by the HTTP API in the unit configured on the gateway (e.g. °F, inHg, mph) are normalized to the binding's units, so the channels are identical regardless of the transport or the gateway's display settings.
-A few channels are only available via the HTTP API and therefore only appear on gateways using the `HTTP_ECOWITT` protocol: `temperature-feels-like`, `vapor-pressure-deficit`, `irradiation-solar`, `piezo-rain-state`, `rain-24-hours` and `piezo-rain-24-hours`.
+Ecowitt no longer maintains the TCP protocol (announced January 2026): sensors introduced from then on are only reported via the HTTP API.
+Gateways that support the HTTP API should therefore use `HTTP_ECOWITT`.
+Switching an existing gateway Thing to it keeps its sensor Things, and values reported by both protocols keep their channels.
 
+Values reported by the HTTP API in the unit configured on the gateway (e.g. °F, inHg, mph) are normalized to the binding's units, so the channels are identical regardless of the transport or the gateway's display settings.
+A few channels are only available via the HTTP API and therefore only appear on gateways using the `HTTP_ECOWITT` protocol: `temperature-feels-like`, `vapor-pressure-deficit`, `irradiation-solar`, `piezo-rain-state`, `rain-24-hours`, `piezo-rain-24-hours` and the WH54 channels `air-distance-lds-channel-<n>` and `liquid-depth-lds-channel-<n>`.
+
+The gateways report the rain gauge calibration factor (rain gain) where older firmware reported the rainfall of the current hour, so `rain-gain` replaces `rain-hour` and `piezo-rain-hour`, except for the `ELV` protocol, which still reports `rain-hour`.
+The piezo rain gauge reports no gain with its readings (its per-range gains are calibration settings), so it has no gain channel.
 As far as WS85 sensor type and similar models, like WS80 and WH90, the `batteryLevel` channel is only available via the HTTP API.
 
 ### `sensor` Thing Configuration
@@ -221,7 +228,8 @@ A failed poll does not count towards this.
 | speed-gust                            | Number:Speed         | R          | Gust Speed                                     |
 | rain-event                            | Number:Length        | R          | Amount of Rainfall At the last Rain            |
 | rain-rate                             | Number:Speed         | R          | Rainfall Rate                                  |
-| rain-hour                             | Number:Length        | R          | Rainfall Current Hour                          |
+| rain-gain                             | Number               | R          | Rain gauge calibration factor (advanced)       |
+| rain-hour                             | Number:Length        | R          | Rainfall Current Hour (`ELV` protocol only)    |
 | rain-24-hours                         | Number:Length        | R          | Rainfall Last 24 Hours                         |
 | rain-day                              | Number:Length        | R          | Rainfall Today                                 |
 | rain-week                             | Number:Length        | R          | Rainfall this Week                             |
@@ -280,6 +288,14 @@ A failed poll does not count towards this.
 | moisture-soil-channel-14              | Number:Dimensionless | R          | Soil Moisture Channel 14                       |
 | moisture-soil-channel-15              | Number:Dimensionless | R          | Soil Moisture Channel 15                       |
 | moisture-soil-channel-16              | Number:Dimensionless | R          | Soil Moisture Channel 16                       |
+| air-distance-lds-channel-1            | Number:Length        | R          | Air Distance (WH54) Channel 1                  |
+| air-distance-lds-channel-2            | Number:Length        | R          | Air Distance (WH54) Channel 2                  |
+| air-distance-lds-channel-3            | Number:Length        | R          | Air Distance (WH54) Channel 3                  |
+| air-distance-lds-channel-4            | Number:Length        | R          | Air Distance (WH54) Channel 4                  |
+| liquid-depth-lds-channel-1            | Number:Length        | R          | Liquid Depth (WH54) Channel 1                  |
+| liquid-depth-lds-channel-2            | Number:Length        | R          | Liquid Depth (WH54) Channel 2                  |
+| liquid-depth-lds-channel-3            | Number:Length        | R          | Liquid Depth (WH54) Channel 3                  |
+| liquid-depth-lds-channel-4            | Number:Length        | R          | Liquid Depth (WH54) Channel 4                  |
 | air-quality-24-hour-average-channel-1 | Number:Density       | R          | PM2.5 Air Quality 24 Hour Average Channel 1    |
 | air-quality-24-hour-average-channel-2 | Number:Density       | R          | PM2.5 Air Quality 24 Hour Average Channel 2    |
 | air-quality-24-hour-average-channel-3 | Number:Density       | R          | PM2.5 Air Quality 24 Hour Average Channel 3    |
@@ -326,7 +342,6 @@ A failed poll does not count towards this.
 | leaf-wetness-channel-8                | Number:Dimensionless | R          | Leaf Moisture Channel 8                        |
 | piezo-rain-rate                       | Number:Speed         | R          | Piezo - Rainfall Rate                          |
 | piezo-rain-event                      | Number:Length        | R          | Piezo - Amount of Rainfall At the last Rain    |
-| piezo-rain-hour                       | Number:Length        | R          | Piezo - Rainfall Current Hour                  |
 | piezo-rain-24-hours                   | Number:Length        | R          | Piezo - Rainfall Last 24 Hours                 |
 | piezo-rain-day                        | Number:Length        | R          | Piezo - Rainfall Today                         |
 | piezo-rain-week                       | Number:Length        | R          | Piezo - Rainfall this Week                     |

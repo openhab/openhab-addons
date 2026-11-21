@@ -63,6 +63,7 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
         if (version == null) {
             return null;
         }
+        boolean advertised = parser.parseAdvertisedSensorPageCount(version) != null;
         int pageCount = Math.min(parser.parseSensorPageCount(version), MAX_SENSOR_PAGES);
         @Nullable
         SystemInfo systemInfo = fetchSystemInfo();
@@ -71,6 +72,11 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
         List<String> pages = new ArrayList<>();
         for (int page = 1; page <= pageCount; page++) {
             String response = get("get_sensors_info?page=" + page);
+            if (!advertised && page > 1 && (response == null || !parser.isSensorPage(response))) {
+                // the page count is only assumed: a gateway that fails this page or answers it with something other
+                // than a page has no more pages
+                break;
+            }
             if (response == null) {
                 // a missing page would make its sensors look unpaired
                 return null;
@@ -103,7 +109,9 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
         return response != null && parser.isEcowittPlatform(response);
     }
 
-    private @Nullable String get(String endpoint) {
+    // package-private so tests can answer requests without a gateway
+    @Nullable
+    String get(String endpoint) {
         String url = "http://" + config.ip + "/" + endpoint;
         try {
             String response = HttpUtil.executeUrl("GET", url, (int) TimeUnit.SECONDS.toMillis(config.timeout));
