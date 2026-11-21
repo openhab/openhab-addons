@@ -32,6 +32,7 @@ import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.Mea
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.SensorDevice;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.SystemInfo;
 import org.openhab.core.library.types.DateTimeType;
+import org.openhab.core.types.util.UnitUtils;
 
 /**
  * Tests the {@link EcowittDataParser} against payloads captured from a real gateway (GW1200A, firmware V1.4.7).
@@ -66,7 +67,7 @@ class EcowittDataParserTest {
                         new Tuple("piezo-rain-month", "0 mm"), new Tuple("piezo-rain-year", "0 mm"),
                         new Tuple("temperature-indoor", "22.3 °C"), new Tuple("humidity-indoor", "49 %"),
                         new Tuple("pressure-absolute", "1003.8 hPa"), new Tuple("pressure-relative", "1003.8 hPa"),
-                        new Tuple("free-heap-size", "107152 B"));
+                        new Tuple("free-heap-size", "107152 B"), new Tuple("uptime", "6311 s"));
     }
 
     @Test
@@ -335,6 +336,59 @@ class EcowittDataParserTest {
         List<MeasuredValue> data = parser.parseLiveData(json);
         Assertions.assertThat(data).extracting(MeasuredValue::getChannelId).contains("sensor-co2-wh46-battery-level");
         Assertions.assertThat(data).extracting(MeasuredValue::getSensor).doesNotContain(Sensor.WH45);
+    }
+
+    @Test
+    void airQualityIndexesAreMapped() {
+        String json = "{\"co2\":{\"PM1\":\"11.5\",\"PM25_RealAQI\":\"53\",\"PM25_24HAQI\":\"60\",\"PM10_RealAQI\":\"13\","
+                + "\"PM1_24HAQI\":\"52\",\"PM4_RealAQI\":\"54\"},"
+                + "\"ch_pm25\":[{\"channel\":\"1\",\"PM25\":\"6.0\",\"PM25_RealAQI\":\"25\",\"PM25_24HAQI\":\"21\"}]}";
+        Assertions.assertThat(stateByChannel(parser.parseLiveData(json))).containsEntry("sensor-co2-pm25-aqi", "53")
+                .containsEntry("sensor-co2-pm25-24-hour-aqi", "60").containsEntry("sensor-co2-pm10-aqi", "13")
+                .containsEntry("sensor-co2-pm1-24-hour-aqi", "52").containsEntry("sensor-co2-pm4-aqi", "54")
+                .containsEntry("air-quality-index-channel-1", "25")
+                .containsEntry("air-quality-24-hour-index-channel-1", "21");
+    }
+
+    @Test
+    void indoorValuesInCommonListAndUptimeAreMapped() {
+        // the specification lists the indoor values as common_list ids, too
+        String json = "{\"common_list\":[{\"id\":\"0x01\",\"val\":\"21.5\",\"unit\":\"C\"},"
+                + "{\"id\":\"0x06\",\"val\":\"45%\"},{\"id\":\"0x08\",\"val\":\"1003.8 hPa\"},"
+                + "{\"id\":\"0x09\",\"val\":\"1013.2 hPa\"}],"
+                + "\"debug\":[{\"heap\":\"91272\",\"runtime\":\"3323\",\"usr_interval\":\"60\"}]}";
+        Assertions.assertThat(stateByChannel(parser.parseLiveData(json))).containsEntry("temperature-indoor", "21.5 °C")
+                .containsEntry("humidity-indoor", "45 %").containsEntry("pressure-absolute", "1003.8 hPa")
+                .containsEntry("pressure-relative", "1013.2 hPa").containsEntry("uptime", "3323 s");
+    }
+
+    @Test
+    void soilEcSensorsAreMappedOntoTheSoilChannels() {
+        // a WH52 as reported by a GW3000 (github.com/alexlenk/ecowitt_local issue 279); get_sensors_info lists it as
+        // a WH51, so its values go to the WH51 sensor Thing of the same channel
+        String json = "{\"ch_ec\":[{\"channel\":\"3\",\"name\":\"Bed\",\"battery\":\"5\",\"voltage\":\"1.74\","
+                + "\"humidity\":\"54%\",\"temp\":\"13.8\",\"unit\":\"C\",\"ec\":\"60 uS/cm\"}]}";
+        List<MeasuredValue> data = parser.parseLiveData(json);
+        Assertions.assertThat(stateByChannel(data)).containsEntry("moisture-soil-channel-3", "54 %")
+                .containsEntry("temperature-soil-channel-3", "13.8 °C")
+                .containsEntry("ec-soil-channel-3", "60 \u03BCS/cm");
+        Assertions.assertThat(data).extracting(MeasuredValue::getSensor).containsOnly(Sensor.WH51);
+        Assertions.assertThat(parser.parseSensorNames(json)).containsEntry(SensorGatewayBinding.WH51_CH3, "Bed");
+        // the channel type's unit hint must be parseable, whichever character is used for micro
+        Assertions.assertThat(UnitUtils.parseUnit("\u00B5S/cm")).isNotNull();
+        Assertions.assertThat(UnitUtils.parseUnit("\u03BCS/cm")).isNotNull();
+        Assertions.assertThat(stateByChannel(parser.parseLiveData(json.replace("60 uS/cm", "0.06 mS/cm"))))
+                .containsEntry("ec-soil-channel-3", "60 \u03BCS/cm");
+    }
+
+    @Test
+    void sensorNamesAreReadFromTheLiveData() {
+        String json = "{\"ch_soil\":[{\"channel\":\"1\",\"name\":\"Planter\",\"humidity\":\"40%\"},"
+                + "{\"channel\":\"2\",\"name\":\"\",\"humidity\":\"0%\"}],"
+                + "\"ch_aisle\":[{\"channel\":\"3\",\"name\":\" Greenhouse \",\"temp\":\"20.0\"}]}";
+        Assertions.assertThat(parser.parseSensorNames(json)).containsOnly(
+                Map.entry(SensorGatewayBinding.WH51_CH1, "Planter"),
+                Map.entry(SensorGatewayBinding.WH31_CH3, "Greenhouse"));
     }
 
     private static Map<String, String> stateByChannel(@Nullable List<MeasuredValue> values) {

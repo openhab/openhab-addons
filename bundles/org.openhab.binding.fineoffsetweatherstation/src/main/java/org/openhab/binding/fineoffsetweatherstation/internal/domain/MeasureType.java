@@ -12,10 +12,14 @@
  */
 package org.openhab.binding.fineoffsetweatherstation.internal.domain;
 
+import static javax.measure.MetricPrefix.CENTI;
 import static javax.measure.MetricPrefix.HECTO;
 import static javax.measure.MetricPrefix.KILO;
+import static javax.measure.MetricPrefix.MICRO;
 import static javax.measure.MetricPrefix.MILLI;
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_AIR_QUALITY_INDEX;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_CO2;
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_ELECTRIC_CONDUCTIVITY;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_HUMIDITY;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_ILLUMINATION;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_LIGHTNING_COUNTER;
@@ -33,6 +37,7 @@ import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWe
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_RAIN_STATE;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_SOLAR_RADIATION;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_TEMPERATURE;
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_UPTIME;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_UV_RADIATION;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_VAPOR_PRESSURE_DEFICIT;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_WATER_LEAK_DETECTION;
@@ -70,6 +75,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.fineoffsetweatherstation.internal.Utils;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.BatteryStatus;
+import org.openhab.core.library.dimension.ElectricConductivity;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -116,8 +122,19 @@ public enum MeasureType {
             (data, offset) -> new DecimalType(BigDecimal.valueOf(toUInt16(data, offset), 2)),
             (val, unit) -> parseDecimal(val)),
 
+    // an air quality index (AQI) value (HTTP only)
+    AIR_QUALITY_INDEX(2, CHANNEL_TYPE_AIR_QUALITY_INDEX, (data, offset) -> new DecimalType(toUInt16(data, offset)),
+            (val, unit) -> parseDecimal(val)),
+
+    // the gateway's uptime in seconds (HTTP only)
+    UPTIME(Units.SECOND, 4, CHANNEL_TYPE_UPTIME, Utils::toUInt32),
+
     // a liquid level or distance in mm (HTTP only, WH54)
     LIQUID_DEPTH(MILLI(METRE), 2, CHANNEL_TYPE_LIQUID_DEPTH, Utils::toUInt16),
+
+    // the electrical conductivity of the soil in µS/cm (HTTP only, WH52)
+    ELECTRIC_CONDUCTIVITY(ConductivityUnits.MICROSIEMENS_PER_CENTIMETRE, 2, CHANNEL_TYPE_ELECTRIC_CONDUCTIVITY,
+            Utils::toUInt16),
 
     HEIGHT_PER_HOUR(MILLIMETRE_PER_HOUR, 2, CHANNEL_TYPE_RAIN_RATE, (data, offset) -> toUInt16(data, offset) / 10.),
 
@@ -194,6 +211,14 @@ public enum MeasureType {
     });
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MeasureType.class);
+
+    /** Held apart from the enum, since its constants cannot refer to the enum's own static fields. */
+    private static final class ConductivityUnits {
+        static final Unit<ElectricConductivity> MICROSIEMENS_PER_CENTIMETRE = MICRO(Units.SIEMENS)
+                .divide(CENTI(SIUnits.METRE)).asType(ElectricConductivity.class);
+        static final Unit<ElectricConductivity> MILLISIEMENS_PER_CENTIMETRE = MILLI(Units.SIEMENS)
+                .divide(CENTI(SIUnits.METRE)).asType(ElectricConductivity.class);
+    }
 
     /** one foot-candle is one lumen per square foot */
     private static final Unit<Illuminance> FOOT_CANDLE = Units.LUX.multiply(10.763910416709722);
@@ -345,6 +370,8 @@ public enum MeasureType {
             case "klux" -> KILO(Units.LUX);
             case "fc" -> FOOT_CANDLE;
             case "kfc" -> KILO(FOOT_CANDLE);
+            case "us/cm", "µs/cm" -> ConductivityUnits.MICROSIEMENS_PER_CENTIMETRE;
+            case "ms/cm" -> ConductivityUnits.MILLISIEMENS_PER_CENTIMETRE;
             case "v" -> Units.VOLT;
             case "l" -> Units.LITRE;
             case "m3", "m³" -> SIUnits.CUBIC_METRE;

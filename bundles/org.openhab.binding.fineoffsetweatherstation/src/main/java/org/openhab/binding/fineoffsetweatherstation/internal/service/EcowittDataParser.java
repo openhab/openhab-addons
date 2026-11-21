@@ -15,6 +15,7 @@ package org.openhab.binding.fineoffsetweatherstation.internal.service;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -320,6 +321,34 @@ public class EcowittDataParser {
         } catch (JsonSyntaxException e) {
             return false;
         }
+    }
+
+    /**
+     * @return the names the user gave the sensors on the gateway, from a {@code get_livedata_info} response; sensors
+     *         without a name are left out
+     */
+    public Map<SensorGatewayBinding, String> parseSensorNames(String json) {
+        Map<SensorGatewayBinding, String> names = new HashMap<>();
+        JsonObject root = parseObject(json);
+        if (root == null) {
+            return names;
+        }
+        for (HttpGroup group : HttpGroup.values()) {
+            Sensor sensor = group.getSensor();
+            JsonElement element = root.get(group.getJsonKey());
+            if (sensor == null || element == null) {
+                continue;
+            }
+            forEachObject(element, obj -> {
+                String name = asString(obj, "name").trim();
+                Integer channel = parseIntOrNull(asString(obj, "channel"));
+                SensorGatewayBinding binding = SensorGatewayBinding.forSensorAndChannel(sensor, channel);
+                if (!name.isEmpty() && binding != null) {
+                    names.put(binding, name);
+                }
+            });
+        }
+        return names;
     }
 
     /**
