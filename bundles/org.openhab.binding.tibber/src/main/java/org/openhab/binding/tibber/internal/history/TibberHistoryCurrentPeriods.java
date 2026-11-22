@@ -36,10 +36,13 @@ import com.google.gson.JsonObject;
 
 /**
  * The {@link TibberHistoryCurrentPeriods} computes the completed base of the current (running) periods from the
- * DAILY history series.
+ * stored history series.
  * <p>
  * Live values delivered by the Tibber websocket only describe today. To publish the current week, month and year,
  * the values of the completed days are summed per purpose and used as base which the live values are added to.
+ * The running year is taken from the completed MONTHLY entries plus the running month from DAILY, so gaps in the
+ * DAILY series (for example after a shutdown longer than the partial fetch window) do not shrink the yearly base.
+ * <p>
  * This class is a pure helper: it has no OSGi dependencies and does not read the clock on its own - the reference
  * time is passed in.
  * <p>
@@ -52,9 +55,6 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public final class TibberHistoryCurrentPeriods {
 
-    private static final List<TibberHistory.TimeWindow> CURRENT_PERIOD_WINDOWS = List
-            .of(TibberHistory.TimeWindow.WEEKLY, TibberHistory.TimeWindow.MONTHLY, TibberHistory.TimeWindow.ANNUAL);
-
     private static final List<String> PURPOSES = List.of(TibberHistorySeries.PURPOSE_CONSUMPTION,
             TibberHistorySeries.PURPOSE_COST, TibberHistorySeries.PURPOSE_PRODUCTION);
 
@@ -63,14 +63,17 @@ public final class TibberHistoryCurrentPeriods {
 
     /**
      * Immutable result of {@link #compute(TibberHistorySeries, ZoneId, Instant)}: the summed values per window and
-     * purpose plus the timestamp of the newest DAILY entry used as freshness marker.
+     * purpose plus the timestamps of the newest DAILY entry per purpose, which serve as freshness marker.
      */
     public static final class Values {
         private final @Nullable Instant newestDailyEntry;
+        private final Map<String, Instant> newestEntryByPurpose;
         private final Map<TibberHistory.TimeWindow, Map<String, State>> values;
 
-        Values(@Nullable Instant newestDailyEntry, Map<TibberHistory.TimeWindow, Map<String, State>> values) {
+        Values(@Nullable Instant newestDailyEntry, Map<String, Instant> newestEntryByPurpose,
+                Map<TibberHistory.TimeWindow, Map<String, State>> values) {
             this.newestDailyEntry = newestDailyEntry;
+            this.newestEntryByPurpose = Map.copyOf(newestEntryByPurpose);
             Map<TibberHistory.TimeWindow, Map<String, State>> copy = new EnumMap<>(TibberHistory.TimeWindow.class);
             values.forEach((window, windowValues) -> copy.put(window, Map.copyOf(windowValues)));
             this.values = Map.copyOf(copy);
@@ -84,16 +87,39 @@ public final class TibberHistoryCurrentPeriods {
         }
 
         /**
-         * Checks if the DAILY series contains an entry for yesterday or later.
+         * Checks if the DAILY series contains an entry for yesterday or later for every purpose the series
+         * contains at all.
          *
          * @param zone time zone of the binding
          * @param now reference time
          * @return {@code true} if the completed base covers at least all days before today
          */
         public boolean isFresh(ZoneId zone, Instant now) {
-            Instant newest = newestDailyEntry;
-            return newest != null
-                    && !newest.isBefore(now.atZone(zone).truncatedTo(ChronoUnit.DAYS).minusDays(1).toInstant());
+            if (newestDailyEntry == null) {
+                return false;
+            }
+            for (Instant newest : newestEntryByPurpose.values()) {
+                if (isBeforeYesterday(newest, zone, now)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
+         * Checks if the DAILY series contains an entry for yesterday or later for the given purpose.
+         * A purpose is only allowed to be extended by live values if its own base is complete.
+         *
+         * @param zone time zone of the binding
+         * @param now reference time
+         * @param purpose one of {@link TibberHistorySeries#PURPOSE_CONSUMPTION},
+         *            {@link TibberHistorySeries#PURPOSE_COST} or {@link TibberHistorySeries#PURPOSE_PRODUCTION}
+         * @return {@code true} if the base of the given purpose covers at least all days before today
+         */
+        public boolean isFresh(ZoneId zone, Instant now, String purpose) {
+            @Nullable
+            Instant newest = newestEntryByPurpose.get(purpose);
+            return newest != null && !isBeforeYesterday(newest, zone, now);
         }
 
         /**
@@ -106,10 +132,14 @@ public final class TibberHistoryCurrentPeriods {
             Map<String, State> windowValues = values.get(window);
             return windowValues == null ? null : windowValues.get(purpose);
         }
+
+        private static boolean isBeforeYesterday(Instant entry, ZoneId zone, Instant now) {
+            return entry.isBefore(now.atZone(zone).truncatedTo(ChronoUnit.DAYS).minusDays(1).toInstant());
+        }
     }
 
     /**
-     * Sums the DAILY entries from the start of the running week, month and year up to (but excluding) today.
+     * Sums the entries of the running week and month from the DAILY series.
      *
      * @param daily DAILY history series
      * @param zone time zone of the binding
@@ -117,46 +147,61 @@ public final class TibberHistoryCurrentPeriods {
      * @return immutable values of the completed days per window and purpose
      */
     public static Values compute(TibberHistorySeries daily, ZoneId zone, Instant now) {
+        return compute(daily, new TibberHistorySeries(null), zone, now);
+    }
+
+    /**
+     * Sums the entries of the running week, month and year up to (but excluding) today.
+     * <p>
+     * The week and the month are summed from the DAILY series. The year uses the completed MONTHLY entries for
+     * finished months (falling back to DAILY for months the MONTHLY store does not cover) and the DAILY entries of
+     * the running month.
+     *
+     * @param daily DAILY history series
+     * @param monthly MONTHLY history series
+     * @param zone time zone of the binding
+     * @param now reference time
+     * @return immutable values of the completed days per window and purpose
+     */
+    public static Values compute(TibberHistorySeries daily, TibberHistorySeries monthly, ZoneId zone, Instant now) {
         ZonedDateTime nowZdt = now.atZone(zone);
         Instant startOfToday = nowZdt.truncatedTo(ChronoUnit.DAYS).toInstant();
+        Instant startOfMonth = nowZdt.withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS).toInstant();
+        Instant startOfYear = nowZdt.withDayOfYear(1).truncatedTo(ChronoUnit.DAYS).toInstant();
+
         Map<TibberHistory.TimeWindow, Map<String, State>> values = new EnumMap<>(TibberHistory.TimeWindow.class);
+        values.put(TibberHistory.TimeWindow.WEEKLY, sumRange(daily,
+                TibberHistoryAggregator.currentPeriodStart(TibberHistory.TimeWindow.WEEKLY, nowZdt), startOfToday));
+        values.put(TibberHistory.TimeWindow.MONTHLY, sumRange(daily, startOfMonth, startOfToday));
+        values.put(TibberHistory.TimeWindow.ANNUAL,
+                sumYear(daily, monthly, startOfYear, startOfMonth, startOfToday, zone));
 
-        for (TibberHistory.TimeWindow window : CURRENT_PERIOD_WINDOWS) {
-            Instant periodStart = TibberHistoryAggregator.currentPeriodStart(window, nowZdt);
-            // Defensive copy of the live-backed tailMap view to avoid ConcurrentModificationException
-            // if another thread merges new data into the series while we iterate.
-            SortedMap<Instant, JsonObject> candidates = new TreeMap<>(daily.tailMap(periodStart));
-            Map<String, State> windowValues = new HashMap<>();
-            for (String purpose : PURPOSES) {
-                @Nullable
-                BigDecimal sum = null;
-                @Nullable
-                String unit = null;
-                for (Map.Entry<Instant, JsonObject> candidate : candidates.entrySet()) {
-                    if (!candidate.getKey().isBefore(startOfToday)) {
-                        continue;
-                    }
-                    JsonObject data = candidate.getValue();
-                    if (!data.has(purpose)) {
-                        continue;
-                    }
-                    @Nullable
-                    ParsedQuantity parsed = parseQuantity(data.get(purpose).getAsString());
-                    if (parsed == null) {
-                        continue;
-                    }
-                    sum = sum == null ? parsed.value() : sum.add(parsed.value());
-                    unit = parsed.unit();
-                }
-                if (sum != null) {
-                    windowValues.put(purpose, createState(sum, unit));
-                }
-            }
-            values.put(window, windowValues);
+        return new Values(daily.isEmpty() ? null : daily.lastKey(), newestEntryByPurpose(daily), values);
+    }
+
+    /**
+     * Adds the live value of today to a completed entry if that entry belongs to the running period.
+     *
+     * @param window time window the completed entry belongs to
+     * @param completed state of the completed entry
+     * @param entryTimestamp timestamp of the completed entry
+     * @param liveValue live value of today, may be {@code null}
+     * @param zone time zone of the binding
+     * @param now reference time
+     * @return completed value extended by the live value if the entry belongs to the running period, otherwise
+     *         the unchanged completed value
+     */
+    public static State addLiveIfCurrentPeriod(TibberHistory.TimeWindow window, State completed, Instant entryTimestamp,
+            @Nullable State liveValue, ZoneId zone, Instant now) {
+        if (liveValue == null) {
+            return completed;
         }
-
-        Instant newestDailyEntry = daily.isEmpty() ? null : daily.lastKey();
-        return new Values(newestDailyEntry, values);
+        Instant periodStart = TibberHistoryAggregator.currentPeriodStart(window, now.atZone(zone));
+        if (entryTimestamp.isBefore(periodStart)) {
+            return completed;
+        }
+        State sum = add(completed, liveValue);
+        return sum == null ? completed : sum;
     }
 
     /**
@@ -185,6 +230,91 @@ public final class TibberHistoryCurrentPeriods {
             return null;
         }
         return new QuantityType<>(completed.toBigDecimal().add(converted.toBigDecimal()), completed.getUnit());
+    }
+
+    private static Map<String, State> sumRange(TibberHistorySeries series, Instant from, Instant toExclusive) {
+        Accumulator accumulator = new Accumulator();
+        addRange(accumulator, series, from, toExclusive);
+        return accumulator.toStates();
+    }
+
+    private static Map<String, State> sumYear(TibberHistorySeries daily, TibberHistorySeries monthly, Instant yearStart,
+            Instant monthStart, Instant startOfToday, ZoneId zone) {
+        Accumulator accumulator = new Accumulator();
+        ZonedDateTime month = yearStart.atZone(zone);
+        ZonedDateTime runningMonth = monthStart.atZone(zone);
+        while (month.isBefore(runningMonth)) {
+            ZonedDateTime nextMonth = month.plusMonths(1);
+            // Defensive copy of the live-backed view to avoid ConcurrentModificationException if another thread
+            // merges new data into the series while we iterate.
+            SortedMap<Instant, JsonObject> monthlyEntries = new TreeMap<>(
+                    monthly.subMap(month.toInstant(), nextMonth.toInstant()));
+            if (monthlyEntries.isEmpty()) {
+                // a month the MONTHLY store does not cover - fall back to the DAILY days of that month
+                addRange(accumulator, daily, month.toInstant(), nextMonth.toInstant());
+            } else {
+                monthlyEntries.values().forEach(accumulator::add);
+            }
+            month = nextMonth;
+        }
+        // the running month is not stored yet, so its completed days come from DAILY
+        addRange(accumulator, daily, monthStart, startOfToday);
+        return accumulator.toStates();
+    }
+
+    private static void addRange(Accumulator accumulator, TibberHistorySeries series, Instant from,
+            Instant toExclusive) {
+        for (JsonObject data : new TreeMap<>(series.subMap(from, toExclusive)).values()) {
+            accumulator.add(data);
+        }
+    }
+
+    private static Map<String, Instant> newestEntryByPurpose(TibberHistorySeries daily) {
+        Map<String, Instant> newest = new HashMap<>();
+        for (Map.Entry<Instant, JsonObject> entry : daily.entrySet()) {
+            for (String purpose : PURPOSES) {
+                if (entry.getValue().has(purpose)) {
+                    newest.put(purpose, entry.getKey());
+                }
+            }
+        }
+        return newest;
+    }
+
+    /** Sums the values of all purposes of the added entries. */
+    private static final class Accumulator {
+        private final Map<String, BigDecimal> sums = new HashMap<>();
+        private final Map<String, String> units = new HashMap<>();
+
+        void add(JsonObject data) {
+            for (String purpose : PURPOSES) {
+                if (!data.has(purpose)) {
+                    continue;
+                }
+                ParsedQuantity parsed = parseQuantity(data.get(purpose).getAsString());
+                if (parsed == null) {
+                    continue;
+                }
+                @Nullable
+                BigDecimal sum = sums.get(purpose);
+                sums.put(purpose, sum == null ? parsed.value() : sum.add(parsed.value()));
+                @Nullable
+                String unit = parsed.unit();
+                if (unit != null) {
+                    units.put(purpose, unit);
+                }
+            }
+        }
+
+        Map<String, State> toStates() {
+            Map<String, State> states = new HashMap<>();
+            for (Map.Entry<String, BigDecimal> entry : sums.entrySet()) {
+                @Nullable
+                String unit = units.get(entry.getKey());
+                states.put(entry.getKey(), createState(entry.getValue(), unit));
+            }
+            return states;
+        }
     }
 
     private static State createState(BigDecimal sum, @Nullable String unit) {

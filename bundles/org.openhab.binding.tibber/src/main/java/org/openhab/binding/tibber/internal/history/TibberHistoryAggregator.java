@@ -45,6 +45,8 @@ import com.google.gson.JsonObject;
  * </ul>
  * WEEKLY data is not used for the current month because weekly entries are dated at the start of a
  * completed ISO week and therefore do not cover a running month.
+ * Values without a unit (cost in an unknown currency) are summed as plain numbers, the same way
+ * {@link TibberHistoryCurrentPeriods} handles them.
  * Synthetic entries are <strong>not</strong> written back to the persistent store —
  * they are transient and will be superseded by real API data once the period closes.
  *
@@ -99,6 +101,9 @@ public class TibberHistoryAggregator {
         BigDecimal totalConsumption = BigDecimal.ZERO;
         BigDecimal totalCost = BigDecimal.ZERO;
         BigDecimal totalProduction = BigDecimal.ZERO;
+        boolean consumptionSeen = false;
+        boolean costSeen = false;
+        boolean productionSeen = false;
         @Nullable
         String consumptionUnit = null;
         @Nullable
@@ -119,6 +124,7 @@ public class TibberHistoryAggregator {
                 if (pq != null) {
                     totalConsumption = totalConsumption.add(pq.value);
                     consumptionUnit = pq.unit;
+                    consumptionSeen = true;
                 }
             }
             if (data.has(TibberHistorySeries.PURPOSE_COST)) {
@@ -127,6 +133,7 @@ public class TibberHistoryAggregator {
                 if (pq != null) {
                     totalCost = totalCost.add(pq.value);
                     costUnit = pq.unit;
+                    costSeen = true;
                 }
             }
             if (data.has(TibberHistorySeries.PURPOSE_PRODUCTION)) {
@@ -135,23 +142,21 @@ public class TibberHistoryAggregator {
                 if (pq != null) {
                     totalProduction = totalProduction.add(pq.value);
                     productionUnit = pq.unit;
+                    productionSeen = true;
                 }
             }
         }
 
         // Build synthetic JsonObject (same format as TibberHistorySeries stores)
         JsonObject synthetic = new JsonObject();
-        if (consumptionUnit != null) {
-            synthetic.addProperty(TibberHistorySeries.PURPOSE_CONSUMPTION,
-                    totalConsumption.setScale(4, RoundingMode.HALF_UP) + " " + consumptionUnit);
+        if (consumptionSeen) {
+            synthetic.addProperty(TibberHistorySeries.PURPOSE_CONSUMPTION, format(totalConsumption, consumptionUnit));
         }
-        if (costUnit != null) {
-            synthetic.addProperty(TibberHistorySeries.PURPOSE_COST,
-                    totalCost.setScale(4, RoundingMode.HALF_UP) + " " + costUnit);
+        if (costSeen) {
+            synthetic.addProperty(TibberHistorySeries.PURPOSE_COST, format(totalCost, costUnit));
         }
-        if (productionUnit != null) {
-            synthetic.addProperty(TibberHistorySeries.PURPOSE_PRODUCTION,
-                    totalProduction.setScale(4, RoundingMode.HALF_UP) + " " + productionUnit);
+        if (productionSeen) {
+            synthetic.addProperty(TibberHistorySeries.PURPOSE_PRODUCTION, format(totalProduction, productionUnit));
         }
 
         if (synthetic.size() == 0) {
@@ -163,9 +168,9 @@ public class TibberHistoryAggregator {
         TibberHistorySeries enriched = new TibberHistorySeries(coarserSeries.toString());
         enriched.put(periodStart, synthetic);
         logger.debug("fillCurrentPeriod: injected synthetic {} entry at {} (consumption={} cost={} production={})",
-                coarser, periodStart, consumptionUnit != null ? totalConsumption + " " + consumptionUnit : "n/a",
-                costUnit != null ? totalCost + " " + costUnit : "n/a",
-                productionUnit != null ? totalProduction + " " + productionUnit : "n/a");
+                coarser, periodStart, consumptionSeen ? format(totalConsumption, consumptionUnit) : "n/a",
+                costSeen ? format(totalCost, costUnit) : "n/a",
+                productionSeen ? format(totalProduction, productionUnit) : "n/a");
         return enriched;
     }
 
@@ -191,31 +196,38 @@ public class TibberHistoryAggregator {
     }
 
     /**
-     * Parses a openHAB QuantityType string such as {@code "12.345 kWh"} or {@code "3.21 EUR"}.
-     * Returns null if the string cannot be parsed.
+     * Parses a stored value such as {@code "12.345 kWh"}, {@code "3.21 EUR"} or a plain number for a cost
+     * without a known currency. Returns null if the string cannot be parsed.
      */
     private @Nullable ParsedQuantity parseQuantity(String raw) {
         int lastSpace = raw.lastIndexOf(' ');
-        if (lastSpace <= 0 || lastSpace >= raw.length() - 1) {
-            logger.warn("Cannot parse quantity string: '{}'", raw);
-            return null;
+        String valuePart = raw;
+        @Nullable
+        String unitPart = null;
+        if (lastSpace > 0) {
+            valuePart = raw.substring(0, lastSpace);
+            String candidate = raw.substring(lastSpace + 1).trim();
+            unitPart = candidate.isEmpty() ? null : candidate;
         }
         try {
-            BigDecimal value = new BigDecimal(raw.substring(0, lastSpace).trim());
-            String unit = raw.substring(lastSpace + 1).trim();
-            return new ParsedQuantity(value, unit);
+            return new ParsedQuantity(new BigDecimal(valuePart.trim()), unitPart);
         } catch (NumberFormatException e) {
             logger.warn("Cannot parse numeric part of quantity '{}': {}", raw, e.getMessage());
             return null;
         }
     }
 
+    private static String format(BigDecimal value, @Nullable String unit) {
+        String number = value.setScale(4, RoundingMode.HALF_UP).toPlainString();
+        return unit == null ? number : number + " " + unit;
+    }
+
     /** Simple value holder for a parsed quantity. */
     private static final class ParsedQuantity {
         final BigDecimal value;
-        final String unit;
+        final @Nullable String unit;
 
-        ParsedQuantity(BigDecimal value, String unit) {
+        ParsedQuantity(BigDecimal value, @Nullable String unit) {
             this.value = value;
             this.unit = unit;
         }

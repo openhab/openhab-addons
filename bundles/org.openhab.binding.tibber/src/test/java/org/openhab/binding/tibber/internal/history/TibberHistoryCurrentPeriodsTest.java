@@ -23,6 +23,7 @@ import static org.openhab.binding.tibber.internal.history.TibberHistorySeries.PU
 
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.Month;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
@@ -221,6 +222,53 @@ public class TibberHistoryCurrentPeriodsTest {
         assertEquals(QuantityType.valueOf("5.5 kWh"), values.get(ANNUAL, PURPOSE_CONSUMPTION));
         assertEquals(DecimalType.valueOf("0.55"), values.get(ANNUAL, PURPOSE_COST));
         assertNull(values.get(ANNUAL, PURPOSE_PRODUCTION));
+    }
+
+    @Test
+    void whenMonthlyCoversCompletedMonthsThenAnnualUsesMonthlyInsteadOfDaily() {
+        // Arrange
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        assumeTrue(nowZdt.getMonth() != Month.JANUARY, "needs a completed month in the current year");
+        Instant now = nowZdt.toInstant();
+        ZonedDateTime previousMonthStart = startOfCurrentMonth(nowZdt).minusMonths(1);
+        TibberHistorySeries monthly = new TibberHistorySeries(null);
+        monthly.put(previousMonthStart.toInstant(), data("10.0 kWh", "1.0", null));
+        TibberHistorySeries daily = new TibberHistorySeries(null);
+        // the DAILY entry of the completed month must not be added on top of the MONTHLY entry
+        daily.put(previousMonthStart.plusDays(3).toInstant(), data("5.0 kWh", "0.5", null));
+        boolean completedDayInCurrentMonth = nowZdt.getDayOfMonth() > 1;
+        if (completedDayInCurrentMonth) {
+            daily.put(startOfToday(nowZdt).minus(1, ChronoUnit.DAYS), data("1.5 kWh", "0.15", null));
+        }
+
+        // Act
+        TibberHistoryCurrentPeriods.Values values = TibberHistoryCurrentPeriods.compute(daily, monthly, ZONE, now);
+
+        // Assert
+        assertEquals(QuantityType.valueOf((completedDayInCurrentMonth ? "11.5" : "10.0") + " kWh"),
+                values.get(ANNUAL, PURPOSE_CONSUMPTION));
+        assertEquals(DecimalType.valueOf(completedDayInCurrentMonth ? "1.15" : "1.0"),
+                values.get(ANNUAL, PURPOSE_COST));
+    }
+
+    @Test
+    void whenOnePurposeIsMissingYesterdayThenFreshnessIsReportedPerPurpose() {
+        // Arrange
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        Instant now = nowZdt.toInstant();
+        Instant yesterdayNoon = startOfToday(nowZdt).minus(1, ChronoUnit.DAYS).plus(12, ChronoUnit.HOURS);
+        Instant threeDaysAgoNoon = startOfToday(nowZdt).minus(3, ChronoUnit.DAYS).plus(12, ChronoUnit.HOURS);
+        TibberHistorySeries daily = new TibberHistorySeries(null);
+        daily.put(threeDaysAgoNoon, data("1.5 kWh", null, null));
+        daily.put(yesterdayNoon, data(null, null, "0.5 kWh"));
+
+        // Act
+        TibberHistoryCurrentPeriods.Values values = TibberHistoryCurrentPeriods.compute(daily, ZONE, now);
+
+        // Assert
+        assertTrue(values.isFresh(ZONE, now, PURPOSE_PRODUCTION));
+        assertFalse(values.isFresh(ZONE, now, PURPOSE_CONSUMPTION));
+        assertFalse(values.isFresh(ZONE, now));
     }
 
     private static void assertState(@Nullable State expected, @Nullable State actual) {

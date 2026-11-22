@@ -175,6 +175,26 @@ public class TibberHistoryAggregatorTest {
         assertFalse(result.containsKey(monthStart.toInstant()));
     }
 
+    @Test
+    void whenCostHasNoUnitThenSyntheticEntryContainsPlainNumber() {
+        // Arrange
+        assumeTrue(LocalDate.now(ZONE).getDayOfMonth() >= 3, "needs two completed days in the current month");
+        ZonedDateTime monthStart = startOfCurrentMonth();
+        ZonedDateTime todayStart = LocalDate.now(ZONE).atStartOfDay(ZONE);
+        TibberHistorySeries dailySeries = new TibberHistorySeries(null);
+        dailySeries.put(todayStart.minusDays(1).toInstant(), data(CONSUMPTION_1, "0.300", PRODUCTION_1));
+        dailySeries.put(todayStart.minusDays(2).toInstant(), data(CONSUMPTION_2, "0.150", PRODUCTION_2));
+        TibberHistorySeries monthlySeries = new TibberHistorySeries(null);
+
+        // Act
+        TibberHistorySeries result = AGGREGATOR.fillCurrentPeriod(DAILY, MONTHLY, dailySeries, monthlySeries);
+
+        // Assert
+        JsonObject synthetic = Objects.requireNonNull(result.get(monthStart.toInstant()));
+        assertEquals("0.4500", synthetic.get(PURPOSE_COST).getAsString());
+        assertEquals("2.0330 kWh", synthetic.get(PURPOSE_CONSUMPTION).getAsString());
+    }
+
     private static ZonedDateTime startOfCurrentMonth() {
         return LocalDate.now(ZONE).withDayOfMonth(1).atStartOfDay(ZONE);
     }

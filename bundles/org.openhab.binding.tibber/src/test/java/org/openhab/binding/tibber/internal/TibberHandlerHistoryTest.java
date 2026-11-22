@@ -127,6 +127,11 @@ public class TibberHandlerHistoryTest {
     @Test
     void whenHistoryChannelLinkedAfterInitializationThenHistoryIsFetched() {
         HandlerContext context = startHandler(false);
+        // a window with stored data is refreshed with a partial fetch, the empty ones are loaded completely
+        TibberHistorySeries monthly = new TibberHistorySeries(null);
+        monthly.put(TimeWindow.MONTHLY.lastCompletedPeriodStart(ZonedDateTime.now(ZONE)),
+                historyEntry("1.0 kWh", null, null));
+        context.history().put(TimeWindow.MONTHLY, monthly);
 
         ChannelUID monthlyCostChannel = historyChannelUID(CHANNEL_MONTHLY_COST);
         context.callback().setChannelLinked(monthlyCostChannel, true);
@@ -135,7 +140,29 @@ public class TibberHandlerHistoryTest {
         await(() -> windowCount(context.history()) >= TimeWindow.values().length);
         assertTrue(context.history().getRequests().stream()
                 .anyMatch(request -> request.window() == TimeWindow.MONTHLY && !request.fullUpdate()));
+        assertTrue(context.history().getRequests().stream().filter(request -> request.window() != TimeWindow.MONTHLY)
+                .allMatch(HistoryRequest::fullUpdate));
         verify(context.cronScheduler(), atLeastOnce()).schedule(any(), anyString());
+    }
+
+    /**
+     * A partial update only transfers the last part of a window. The item state is taken from the complete stored
+     * series, so the last completed period is still published even if it is older than the transfer cutoff.
+     */
+    @Test
+    void whenStoredAnnualEntryIsOlderThanTransferCutoffThenItIsStillPublishedAsState() {
+        HandlerContext context = startHandler(true);
+        await(() -> windowCount(context.history()) >= TimeWindow.values().length);
+        ZonedDateTime now = ZonedDateTime.now(ZONE);
+        Instant lastCompletedYear = now.withDayOfYear(1).truncatedTo(ChronoUnit.DAYS).minusYears(1).toInstant();
+        TibberHistorySeries annual = new TibberHistorySeries(null);
+        annual.put(lastCompletedYear, historyEntry("42.0 kWh", null, null));
+        context.history().put(TimeWindow.ANNUAL, annual);
+
+        context.handler().historyUpdated(new HistoryRequest(TimeWindow.ANNUAL, false), annual);
+
+        await(() -> QuantityType.valueOf("42.0 kWh")
+                .equals(context.callback().getStateUpdate(historyChannelUID(CHANNEL_YEARLY_CONSUMPTION))));
     }
 
     @Test
@@ -192,6 +219,29 @@ public class TibberHandlerHistoryTest {
         ZonedDateTime now = ZonedDateTime.now(ZONE);
         putFreshWindowsExcept(context, TimeWindow.DAILY, now);
         context.history().put(TimeWindow.DAILY, dailySeriesUpToDaysAgo(2));
+
+        context.handler().checkStaleHistory();
+
+        assertEquals(List.of(new HistoryRequest(TimeWindow.DAILY, false)), context.history().getRequests());
+    }
+
+    /**
+     * Consumption/cost and production are fetched by different queries. A fresh production entry must not mask a
+     * missing consumption/cost entry of the same period.
+     */
+    @Test
+    void whenOnlyProductionIsFreshThenDailyHistoryIsFetched() {
+        HandlerContext context = startHandler(true);
+        await(() -> windowCount(context.history()) >= TimeWindow.values().length);
+        context.history().clearRequests();
+        ZonedDateTime now = ZonedDateTime.now(ZONE);
+        putFreshWindowsExcept(context, TimeWindow.DAILY, now);
+        ZonedDateTime todayStart = now.truncatedTo(ChronoUnit.DAYS);
+        TibberHistorySeries daily = new TibberHistorySeries(null);
+        // production is up to date, consumption and cost are three days old
+        daily.put(todayStart.minusDays(1).toInstant(), historyEntry(null, null, "1.0 kWh"));
+        daily.put(todayStart.minusDays(3).toInstant(), historyEntry("2.0 kWh", "1.0", null));
+        context.history().put(TimeWindow.DAILY, daily);
 
         context.handler().checkStaleHistory();
 
@@ -260,6 +310,25 @@ public class TibberHandlerHistoryTest {
                 + (isInCurrentWeek(todayStart.minusDays(1).toInstant(), todayStart) ? 2.0 : 0.0);
         await(() -> QuantityType.valueOf((completedWeek + 1.5) + " kWh")
                 .equals(context.callback().getStateUpdate(historyChannelUID(CHANNEL_WEEKLY_CONSUMPTION))));
+    }
+
+    /**
+     * A history fetch refreshes the completed base. The live part of the running day must be added again so the
+     * published state does not drop until the next live message arrives.
+     */
+    @Test
+    void whenHistoryRefreshHappensAfterLiveUpdateThenLivePartIsStillPublished() {
+        HandlerContext context = prepareCurrentPeriodContext();
+        context.handler().newMessage(liveMeasurementJson("1.5", "0.75", "null"));
+        await(() -> QuantityType.valueOf("4.5 kWh")
+                .equals(context.callback().getStateUpdate(historyChannelUID(CHANNEL_MONTHLY_CONSUMPTION))));
+
+        context.callback().clearCapturedUpdates();
+        context.handler().historyUpdated(new HistoryRequest(TimeWindow.MONTHLY, false),
+                context.history().getStoredSeries(TimeWindow.MONTHLY));
+
+        await(() -> QuantityType.valueOf("4.5 kWh")
+                .equals(context.callback().getStateUpdate(historyChannelUID(CHANNEL_MONTHLY_CONSUMPTION))));
     }
 
     @Test

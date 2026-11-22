@@ -143,13 +143,14 @@ All values are read-only.
 
 The Tibber API only returns **completed** periods — for example, an annual query run in May 2026 returns data up to end of 2025.
 The binding automatically fills the gap for the current incomplete period by aggregating data bottom-up:
-daily entries are summed into the current week and the current month, and monthly entries into the current year.
+daily entries are summed into the current week and the current month, and the current year is aggregated from the completed monthly entries plus the running month.
 The current month is aggregated from daily entries because weekly entries are dated at the start of a completed ISO week and therefore rarely cover the running month.
 These synthetic entries are transient and will be replaced by real API data once the period closes.
 
 The state of an item linked to a history channel is the newest entry which is not in the future, i.e. the current (or most recently completed) period.
 The binding updates this state explicitly after every history fetch, independently of the state restored by a persistence service.
 The `weekly`, `monthly` and `yearly` states additionally include the running day: the binding adds the live consumption, cost and production of the current day received from the Tibber websocket.
+The live part of the running day is kept when a history fetch refreshes the completed values, so the state does not drop until the next live message.
 The `daily` channels show the last completed day.
 The live part is updated at most once per minute and only while the live connection (Tibber "Real Time Consumption") is enabled and at least one `live`, `statistics` or `history` channel is linked.
 
@@ -189,6 +190,7 @@ To replace the stored history of a time window with a complete fetch, trigger th
 
 Once an item is linked, the stored history is checked automatically once per hour.
 A time window is only fetched from the Tibber API if its newest completed period is still missing in the store — for example the previous day shortly after midnight.
+The check is done per value: consumption, cost and production are delivered by different queries, so a complete production series does not hide a missing consumption or cost entry.
 On a normal day no request is issued at all, and a missed or too early fetch (API lag, restart, communication error) is retried automatically.
 A window whose store is still empty (for example after a failed initial load) is retried once per day with a full fetch.
 The completed values of the running week, month and year are additionally kept up to date by the live values of the current day, as described above.

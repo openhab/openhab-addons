@@ -22,6 +22,7 @@ import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
@@ -116,6 +117,9 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
     private static final Duration STALE_HISTORY_RETRY_INTERVAL = Duration.ofHours(6);
     /** Minimum interval between two live updates of the history channels. */
     private static final Duration HISTORY_LIVE_UPDATE_INTERVAL = Duration.ofMinutes(1);
+    /** Purposes of the history channels, delivered by the consumption and the production queries. */
+    private static final List<String> HISTORY_PURPOSES = List.of(TibberHistorySeries.PURPOSE_CONSUMPTION,
+            TibberHistorySeries.PURPOSE_COST, TibberHistorySeries.PURPOSE_PRODUCTION);
 
     private final Logger logger = LoggerFactory.getLogger(TibberHandler.class);
     private final Random random = new Random();
@@ -147,6 +151,10 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
     private LocalDate staleHistoryAttemptsDate = LocalDate.MIN;
     private volatile @Nullable Values currentPeriodValues;
     private volatile Instant lastHistoryLiveUpdate = Instant.MIN;
+    private volatile @Nullable State liveTodayConsumption;
+    private volatile @Nullable State liveTodayCost;
+    private volatile @Nullable State liveTodayProduction;
+    private volatile Instant liveTodayAt = Instant.MIN;
 
     private TimeSeries priceCache = new TimeSeries(TimeSeries.Policy.REPLACE);
     private TimeSeries energyCache = new TimeSeries(TimeSeries.Policy.REPLACE);
@@ -248,8 +256,27 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
             this.history = history;
             history.dispose(false); // mark as active (default state is disposed=true)
             historyStarted = false;
+            resetHistoryState();
             updateStatus(ThingStatus.UNKNOWN);
             scheduler.execute(this::doInitialize);
+        }
+    }
+
+    /**
+     * Clears the history state of the previous lifecycle. A re-initialization (for example after a changed home ID)
+     * disposes and initializes the same handler instance, so cached values of the previous home must not survive.
+     */
+    private void resetHistoryState() {
+        currentPeriodValues = null;
+        lastHistoryLiveUpdate = Instant.MIN;
+        liveTodayConsumption = null;
+        liveTodayCost = null;
+        liveTodayProduction = null;
+        liveTodayAt = Instant.MIN;
+        synchronized (staleHistoryAttempts) {
+            staleHistoryAttempts.clear();
+            staleHistoryLastAttempt.clear();
+            staleHistoryAttemptsDate = LocalDate.MIN;
         }
     }
 
@@ -762,11 +789,12 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
      * Adds the live values of the running day (received via the websocket) to the completed part of the
      * current week/month/year and publishes the result to the history channels.
      * <p>
-     * The completed part is the sum of the stored DAILY entries strictly before today
+     * The completed part is the sum of the stored history entries strictly before today
      * ({@link TibberHistoryCurrentPeriods}); the live values are the Tibber accumulators since midnight.
      * The result is independent of the forecast restore state because {@code updateState} is used directly.
-     * Updates are throttled and skipped while the history store does not contain yesterday yet, so the
-     * displayed value never drops at midnight before the daily history fetch has completed.
+     * Updates are throttled, and a purpose is skipped while its own history store does not contain yesterday yet,
+     * so the displayed value never drops at midnight before the daily history fetch has completed.
+     * The live accumulators are retained so that a history refresh can re-add them to the refreshed base.
      */
     private void updateHistoryLiveValues(JsonObject liveMeasurement) {
         Values currentValues = this.currentPeriodValues;
@@ -774,38 +802,84 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
             return;
         }
         Instant now = Instant.now();
-        if (!currentValues.isFresh(timeZoneProvider.getTimeZone(), now)) {
-            return;
-        }
-        if (now.isBefore(lastHistoryLiveUpdate.plus(HISTORY_LIVE_UPDATE_INTERVAL))) {
-            return;
-        }
         State todayConsumption = getLiveState(liveMeasurement, "accumulatedConsumption", "kWh");
         State todayCost = getLiveCostState(Utils.getJsonValue(liveMeasurement, "accumulatedCost"));
         State todayProduction = getLiveState(liveMeasurement, "accumulatedProduction", "kWh");
         if (todayConsumption == null && todayCost == null && todayProduction == null) {
             return;
         }
+        retainLiveValues(todayConsumption, todayCost, todayProduction, now);
+        if (now.isBefore(lastHistoryLiveUpdate.plus(HISTORY_LIVE_UPDATE_INTERVAL))) {
+            return;
+        }
         lastHistoryLiveUpdate = now;
+        ZoneId zone = timeZoneProvider.getTimeZone();
         for (TibberHistory.TimeWindow window : List.of(TibberHistory.TimeWindow.WEEKLY,
                 TibberHistory.TimeWindow.MONTHLY, TibberHistory.TimeWindow.ANNUAL)) {
-            updateHistoryLiveChannel(window, TibberHistorySeries.PURPOSE_CONSUMPTION, todayConsumption, currentValues);
-            updateHistoryLiveChannel(window, TibberHistorySeries.PURPOSE_COST, todayCost, currentValues);
-            updateHistoryLiveChannel(window, TibberHistorySeries.PURPOSE_PRODUCTION, todayProduction, currentValues);
+            updateHistoryLiveChannel(window, TibberHistorySeries.PURPOSE_CONSUMPTION, todayConsumption, currentValues,
+                    zone, now);
+            updateHistoryLiveChannel(window, TibberHistorySeries.PURPOSE_COST, todayCost, currentValues, zone, now);
+            updateHistoryLiveChannel(window, TibberHistorySeries.PURPOSE_PRODUCTION, todayProduction, currentValues,
+                    zone, now);
         }
     }
 
     private void updateHistoryLiveChannel(TibberHistory.TimeWindow window, String purpose, @Nullable State today,
-            Values currentValues) {
-        if (today == null) {
+            Values currentValues, ZoneId zone, Instant now) {
+        if (today == null || !currentValues.isFresh(zone, now, purpose)) {
             return;
         }
         State completed = currentValues.get(window, purpose);
-        State state = completed == null ? today : TibberHistoryCurrentPeriods.add(completed, today);
+        updateHistoryChannel(window, purpose,
+                completed == null ? today : TibberHistoryCurrentPeriods.add(completed, today));
+    }
+
+    private void updateHistoryChannel(TibberHistory.TimeWindow window, String purpose, @Nullable State state) {
         if (state != null) {
             updateState(new ChannelUID(thing.getUID(), CHANNEL_GROUP_HISTORY, window.channelPrefix() + "-" + purpose),
                     state);
         }
+    }
+
+    private void retainLiveValues(@Nullable State consumption, @Nullable State cost, @Nullable State production,
+            Instant now) {
+        if (consumption != null) {
+            liveTodayConsumption = consumption;
+        }
+        if (cost != null) {
+            liveTodayCost = cost;
+        }
+        if (production != null) {
+            liveTodayProduction = production;
+        }
+        liveTodayAt = now;
+    }
+
+    private @Nullable State retainedLiveState(String purpose) {
+        return switch (purpose) {
+            case TibberHistorySeries.PURPOSE_CONSUMPTION -> liveTodayConsumption;
+            case TibberHistorySeries.PURPOSE_COST -> liveTodayCost;
+            case TibberHistorySeries.PURPOSE_PRODUCTION -> liveTodayProduction;
+            default -> null;
+        };
+    }
+
+    /**
+     * Adds the retained live value of today to a published completed state if the state belongs to the running
+     * period. This keeps the live part visible when a history fetch refreshes the completed values.
+     */
+    private State addRetainedLiveValues(TibberHistory.TimeWindow window, String purpose, State completed,
+            Instant entryTimestamp, Instant now) {
+        State live = retainedLiveState(purpose);
+        if (live == null) {
+            return completed;
+        }
+        ZoneId zone = timeZoneProvider.getTimeZone();
+        if (!liveTodayAt.atZone(zone).toLocalDate().equals(now.atZone(zone).toLocalDate())) {
+            // the accumulators are only valid for the day they were received
+            return completed;
+        }
+        return TibberHistoryCurrentPeriods.addLiveIfCurrentPeriod(window, completed, entryTimestamp, live, zone, now);
     }
 
     private @Nullable State getLiveState(JsonObject liveMeasurement, String key, String unit) {
@@ -916,16 +990,16 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
     /**
      * Sends the three history channels (consumption, cost, production) for the given window
      * from the persistent store, filtered to entries at or after {@code start}.
+     * The item state is published from the complete stored series so a partial update which does not transfer
+     * the last completed period still publishes it.
      */
     private void sendHistorySeries(TibberHistory history, TibberHistory.TimeWindow window, Instant start) {
         TibberHistorySeries stored = history.getStoredSeries(window);
-
-        sendHistoryChannel(window, TibberHistorySeries.PURPOSE_CONSUMPTION,
-                stored.getTimeSeries(start, TibberHistorySeries.PURPOSE_CONSUMPTION));
-        sendHistoryChannel(window, TibberHistorySeries.PURPOSE_COST,
-                stored.getTimeSeries(start, TibberHistorySeries.PURPOSE_COST));
-        sendHistoryChannel(window, TibberHistorySeries.PURPOSE_PRODUCTION,
-                stored.getTimeSeries(start, TibberHistorySeries.PURPOSE_PRODUCTION));
+        for (String purpose : HISTORY_PURPOSES) {
+            TimeSeries series = stored.getTimeSeries(start, purpose);
+            TimeSeries stateSource = start.equals(Instant.MIN) ? series : stored.getTimeSeries(Instant.MIN, purpose);
+            sendHistoryChannel(window, purpose, series, stateSource);
+        }
     }
 
     /**
@@ -952,7 +1026,8 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
         TibberHistorySeries annual = localHistory.getStoredSeries(TibberHistory.TimeWindow.ANNUAL);
 
         // cache the completed part of the running periods for the live updates of the history channels
-        currentPeriodValues = TibberHistoryCurrentPeriods.compute(daily, timeZoneProvider.getTimeZone(), Instant.now());
+        currentPeriodValues = TibberHistoryCurrentPeriods.compute(daily, monthly, timeZoneProvider.getTimeZone(),
+                Instant.now());
 
         sendEnrichedSeries(
                 agg.fillCurrentPeriod(TibberHistory.TimeWindow.DAILY, TibberHistory.TimeWindow.WEEKLY, daily, weekly),
@@ -976,12 +1051,10 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
             return;
         }
         // REPLACE policy ensures the channels receive the complete enriched series
-        sendHistoryChannel(window, TibberHistorySeries.PURPOSE_CONSUMPTION,
-                enriched.getTimeSeries(Instant.MIN, TibberHistorySeries.PURPOSE_CONSUMPTION));
-        sendHistoryChannel(window, TibberHistorySeries.PURPOSE_COST,
-                enriched.getTimeSeries(Instant.MIN, TibberHistorySeries.PURPOSE_COST));
-        sendHistoryChannel(window, TibberHistorySeries.PURPOSE_PRODUCTION,
-                enriched.getTimeSeries(Instant.MIN, TibberHistorySeries.PURPOSE_PRODUCTION));
+        for (String purpose : HISTORY_PURPOSES) {
+            TimeSeries series = enriched.getTimeSeries(Instant.MIN, purpose);
+            sendHistoryChannel(window, purpose, series, series);
+        }
     }
 
     /**
@@ -992,18 +1065,28 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
      * entries are always dated at the start of their period, so they are silently ignored for items whose
      * state was already restored. The explicit {@link #updateState(ChannelUID, State)} makes the channel
      * show the current (or most recently completed) period regardless of the restore state.
+     * <p>
+     * The state is taken from {@code stateSource} instead of the transferred series so a partial update which
+     * does not transfer the last completed period still publishes it. If the published entry belongs to the
+     * running period, the retained live value of today is added again.
      */
-    private void sendHistoryChannel(TibberHistory.TimeWindow window, String purpose, TimeSeries series) {
-        if (series.size() == 0) {
-            return;
-        }
+    private void sendHistoryChannel(TibberHistory.TimeWindow window, String purpose, TimeSeries series,
+            TimeSeries stateSource) {
         ChannelUID channelUID = new ChannelUID(thing.getUID(), CHANNEL_GROUP_HISTORY,
                 window.channelPrefix() + "-" + purpose);
-        sendTimeSeries(channelUID, series);
-        logger.debug("History {} {} series size: {}", window, purpose, series.size());
+        if (series.size() > 0) {
+            sendTimeSeries(channelUID, series);
+            logger.debug("History {} {} series size: {}", window, purpose, series.size());
+        }
         Instant now = Instant.now();
-        series.getStates().filter(entry -> !entry.timestamp().isAfter(now)).reduce((first, second) -> second)
-                .ifPresent(entry -> updateState(channelUID, entry.state()));
+        var newestEntry = stateSource.getStates().filter(entry -> !entry.timestamp().isAfter(now))
+                .reduce((first, second) -> second);
+        if (newestEntry.isEmpty()) {
+            return;
+        }
+        State state = addRetainedLiveValues(window, purpose, newestEntry.get().state(), newestEntry.get().timestamp(),
+                now);
+        updateState(channelUID, state);
     }
 
     // -------------------------------------------------------------------------
@@ -1111,6 +1194,8 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
      * <p>
      * Requests an update only for those windows whose stored series does not yet contain the newest period the
      * Tibber API can have completed (see {@link TibberHistory.TimeWindow#lastCompletedPeriodStart(ZonedDateTime)}).
+     * The freshness is checked per purpose because consumption/cost and production are delivered by different
+     * queries and can advance independently.
      * On a normal day this causes no API request at all, while a missed or too early daily fetch (API lag, restart,
      * communication error) is retried automatically. A window whose store is still empty is retried once per day
      * with a full fetch, so a failed initial load recovers. Retries per window are capped and then continue at a
@@ -1131,22 +1216,55 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
             if (stored.isEmpty()) {
                 // Retry a failed initial load once per day. A permanently empty window (for example DAILY data
                 // for a non-pulse user) must not cause hourly requests.
-                if (shouldRetryStaleHistory(window, now.toInstant(), 1)) {
+                if (claimEmptyWindowRetry(window, now.toInstant())) {
                     logger.debug("No stored {} history, retrying full fetch", window);
                     localHistory.updateHistory(window, true);
                 }
                 continue;
             }
             Instant expected = window.lastCompletedPeriodStart(now);
-            if (!stored.lastKey().isBefore(expected)) {
+            if (isWindowFresh(stored, expected)) {
                 continue;
             }
             if (!shouldRetryStaleHistory(window, now.toInstant(), MAX_STALE_HISTORY_ATTEMPTS)) {
                 continue;
             }
-            logger.debug("Stored {} history is stale (last entry {}, expected {}), requesting partial update", window,
-                    stored.lastKey(), expected);
+            logger.debug("Stored {} history is stale (expected entry for {} missing), requesting partial update",
+                    window, expected);
             localHistory.updateHistory(window, false);
+        }
+    }
+
+    /**
+     * Returns true if every purpose the stored series contains at all has an entry for the newest completed period.
+     * Purposes which never appear in the series are ignored, so a home without production does not trigger
+     * permanent refetches.
+     */
+    private boolean isWindowFresh(TibberHistorySeries stored, Instant expected) {
+        boolean hasKnownPurpose = false;
+        for (String purpose : HISTORY_PURPOSES) {
+            if (!stored.hasPurpose(purpose)) {
+                continue;
+            }
+            hasKnownPurpose = true;
+            if (!stored.hasPurposeSince(expected, purpose)) {
+                return false;
+            }
+        }
+        return hasKnownPurpose;
+    }
+
+    /**
+     * Claims the single full fetch of an empty window for the current day.
+     */
+    private boolean claimEmptyWindowRetry(TibberHistory.TimeWindow window, Instant now) {
+        synchronized (staleHistoryAttempts) {
+            if (staleHistoryAttempts.getOrDefault(window, 0) > 0) {
+                return false;
+            }
+            staleHistoryAttempts.put(window, 1);
+            staleHistoryLastAttempt.put(window, now);
+            return true;
         }
     }
 

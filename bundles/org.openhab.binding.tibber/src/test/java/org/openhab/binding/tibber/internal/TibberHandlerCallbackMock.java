@@ -17,11 +17,10 @@ import static org.mockito.Mockito.mock;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -56,9 +55,11 @@ public class TibberHandlerCallbackMock implements ThingHandlerCallback {
     private static final int STATUS_WAIT_TIME = 10;
     ThingStatusInfo thingStatusInfo = new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null);
 
-    private final Map<ChannelUID, State> stateUpdates = new HashMap<>();
-    private final Map<ChannelUID, TimeSeries> timeSeriesSends = new HashMap<>();
-    private final Set<ChannelUID> linkedChannels = new HashSet<>();
+    // The handler publishes states and time series from scheduler threads while the tests poll them, so all
+    // captured data must be visible across threads.
+    private final Map<ChannelUID, State> stateUpdates = new ConcurrentHashMap<>();
+    private final Map<ChannelUID, TimeSeries> timeSeriesSends = new ConcurrentHashMap<>();
+    private final Set<ChannelUID> linkedChannels = ConcurrentHashMap.newKeySet();
 
     @Override
     public void stateUpdated(ChannelUID channelUID, State state) {
@@ -86,6 +87,14 @@ public class TibberHandlerCallbackMock implements ThingHandlerCallback {
      */
     public @Nullable TimeSeries getTimeSeriesSend(ChannelUID channelUID) {
         return timeSeriesSends.get(channelUID);
+    }
+
+    /**
+     * Clears all captured states and time series.
+     */
+    public void clearCapturedUpdates() {
+        stateUpdates.clear();
+        timeSeriesSends.clear();
     }
 
     /**
