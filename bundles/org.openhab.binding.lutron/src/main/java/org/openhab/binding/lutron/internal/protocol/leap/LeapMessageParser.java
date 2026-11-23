@@ -117,14 +117,18 @@ public class LeapMessageParser {
         dispatchExpiredPages();
 
         try {
-            JsonObject message = (JsonObject) JsonParser.parseString(msg);
+            JsonElement root = JsonParser.parseString(msg);
+            if (!root.isJsonObject()) {
+                logger.debug("Ignoring message that is not a JSON object: {}", msg);
+                return;
+            }
+            JsonObject message = root.getAsJsonObject();
 
-            if (!message.has("CommuniqueType")) {
+            String communiqueType = stringMember(message, "CommuniqueType");
+            if (communiqueType == null) {
                 logger.debug("No CommuniqueType found in message: {}", msg);
                 return;
             }
-
-            String communiqueType = message.get("CommuniqueType").getAsString();
             // CommuniqueType type = CommuniqueType.valueOf(communiqueType);
             logger.debug("Received CommuniqueType: {}", communiqueType);
             callback.validMessageReceived(communiqueType);
@@ -166,7 +170,11 @@ public class LeapMessageParser {
         String detailMessage = "";
 
         try {
-            JsonObject header = message.get("Header").getAsJsonObject();
+            JsonObject header = objectMember(message, "Header");
+            if (header == null) {
+                logger.debug("Exception response received without a header");
+                return;
+            }
             Header headerObj = gson.fromJson(header, Header.class);
 
             if (MessageBodyType.ExceptionDetail.toString().equalsIgnoreCase(headerObj.messageBodyType)
@@ -203,7 +211,11 @@ public class LeapMessageParser {
         // Pages taken from pagedBodies and not yet merged, so that a malformed page does not lose them
         PagedBody earlier = null;
         try {
-            JsonObject header = message.get("Header").getAsJsonObject();
+            JsonObject header = objectMember(message, "Header");
+            if (header == null) {
+                logger.debug("No Header found in message");
+                return;
+            }
             Header headerObj = gson.fromJson(header, Header.class);
 
             // 102 Processing is not final: the response follows later with the same ClientTag
@@ -234,14 +246,14 @@ public class LeapMessageParser {
                 return;
             }
 
-            if (!header.has("MessageBodyType") || !message.has("Body")) {
+            String messageBodyType = stringMember(header, "MessageBodyType");
+            if (messageBodyType == null || !message.has("Body")) {
                 logger.debug("No MessageBodyType or Body found in message");
                 if (earlier != null) {
                     dispatchPages(earlier);
                 }
                 return;
             }
-            String messageBodyType = header.get("MessageBodyType").getAsString();
             logger.trace("MessageBodyType: {}", messageBodyType);
             JsonObject body = message.get("Body").getAsJsonObject();
 
@@ -389,6 +401,19 @@ public class LeapMessageParser {
     }
 
     private record PagedBody(String messageBodyType, String member, JsonArray items, int pageSize, Instant deadline) {
+    }
+
+    private static @Nullable String stringMember(JsonObject object, String memberName) {
+        JsonElement element = object.get(memberName);
+        if (element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+            return element.getAsString();
+        }
+        return null;
+    }
+
+    private static @Nullable JsonObject objectMember(JsonObject object, String memberName) {
+        JsonElement element = object.get(memberName);
+        return element != null && element.isJsonObject() ? element.getAsJsonObject() : null;
     }
 
     private @Nullable <T extends AbstractMessageBody> T parseBodySingle(JsonObject messageBody, String memberName,
