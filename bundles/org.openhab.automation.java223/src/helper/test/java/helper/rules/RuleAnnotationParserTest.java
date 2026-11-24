@@ -151,6 +151,9 @@ public class RuleAnnotationParserTest {
     private static List<Class<? extends Annotation>> discoverAnnotationsFromClassPath() {
         Set<String> classNames = new TreeSet<>();
         ClassLoader classLoader = RuleAnnotationParserTest.class.getClassLoader();
+        if (classLoader == null) { // compilation warning requires test for non-null classLoader
+            throw new IllegalStateException("Unable to discover the annotations of the helper library in the package ");
+        }
 
         // the classes are either in a directory or in the helper jar, both are handled by the URL class loader
         try {
@@ -467,6 +470,62 @@ public class RuleAnnotationParserTest {
     }
 
     /**
+     * The generic conditions need their input to be connected to the output of a trigger of the rule, otherwise they
+     * can never be satisfied and the rule never executes.
+     */
+    @Test
+    public void genericConditionsAreConnectedToTheTriggerOutput() {
+        List<org.openhab.core.automation.Rule> rules = parse(new ScriptWithGenericConditionsAndTrigger());
+
+        assertEquals(1, rules.size(), "Exactly one rule must be created");
+        org.openhab.core.automation.Rule rule = rules.getFirst();
+
+        assertEquals(1, rule.getTriggers().size(), "Exactly one trigger must be created");
+        Trigger trigger = rule.getTriggers().getFirst();
+
+        Condition compareCondition = findCondition(rules, "core.GenericCompareCondition");
+        assertNotNull(compareCondition, "The GenericCompareCondition was not created");
+        assertEquals(Map.of("input", trigger.getId() + ".event"), compareCondition.getInputs(),
+                "The input of the GenericCompareCondition must be connected to the event output of the trigger");
+
+        Condition eventCondition = findCondition(rules, "core.GenericEventCondition");
+        assertNotNull(eventCondition, "The GenericEventCondition was not created");
+        assertEquals(Map.of("event", trigger.getId() + ".event"), eventCondition.getInputs(),
+                "The input of the GenericEventCondition must be connected to the event output of the trigger");
+    }
+
+    /**
+     * The input of a generic condition is not a configuration parameter of the module type, so it must not be part of
+     * the configuration of the condition.
+     */
+    @Test
+    public void genericConditionInputIsNotPartOfTheConfiguration() {
+        List<org.openhab.core.automation.Rule> rules = parse(new ScriptWithGenericConditionsAndTrigger());
+
+        Condition compareCondition = findCondition(rules, "core.GenericCompareCondition");
+        assertNotNull(compareCondition, "The GenericCompareCondition was not created");
+
+        Map<String, Object> configuration = compareCondition.getConfiguration().getProperties();
+        assertFalse(configuration.containsKey("input"), "The input must not be part of the configuration");
+        assertEquals("==", configuration.get("operator"), "The operator of the annotation must be used");
+        assertEquals("ON", configuration.get("right"), "The right operand of the annotation must be used");
+    }
+
+    /**
+     * A generic condition used without any trigger providing the expected output cannot be connected. The condition is
+     * then created without any input, and the user is warned about it.
+     */
+    @Test
+    public void genericConditionWithoutTriggerHasNoInput() {
+        List<org.openhab.core.automation.Rule> rules = parse(new ScriptWithGenericConditionsWithoutTrigger());
+
+        Condition compareCondition = findCondition(rules, "core.GenericCompareCondition");
+        assertNotNull(compareCondition, "The GenericCompareCondition was not created");
+        assertTrue(compareCondition.getInputs().isEmpty(),
+                "The input of the condition must not be connected when no trigger provides the expected output");
+    }
+
+    /**
      * The generic automation trigger must use the type UID carried by the annotation.
      */
     @Test
@@ -719,6 +778,31 @@ public class RuleAnnotationParserTest {
         @Rule
         @ItemStateChangeTrigger(itemName = "Light")
         public Runnable itemStateChange = () -> {
+        };
+    }
+
+    /**
+     * A script using a trigger together with the generic conditions, which need their input to be connected to the
+     * output of a trigger.
+     */
+    @NonNullByDefault({})
+    public static class ScriptWithGenericConditionsAndTrigger {
+        @Rule
+        @GenericEventTrigger(topic = "openhab/items/light", source = "light", types = "ItemStateEvent", payload = "ON")
+        @GenericCompareCondition(input = "light", operator = "==", right = "ON")
+        @GenericEventCondition(topic = "openhab/items/light")
+        public Runnable genericConditions = () -> {
+        };
+    }
+
+    /**
+     * A script using the generic conditions without any trigger, so their input cannot be connected.
+     */
+    @NonNullByDefault({})
+    public static class ScriptWithGenericConditionsWithoutTrigger {
+        @Rule
+        @GenericCompareCondition(input = "light", operator = "==", right = "ON")
+        public Runnable genericCompare = () -> {
         };
     }
 

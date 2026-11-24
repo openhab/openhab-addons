@@ -35,10 +35,12 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.automation.Condition;
 import org.openhab.core.automation.Module;
 import org.openhab.core.automation.Trigger;
 import org.openhab.core.automation.module.script.rulesupport.shared.ScriptedAutomationManager;
+import org.openhab.core.automation.util.ConditionBuilder;
 import org.openhab.core.automation.util.ModuleBuilder;
 import org.openhab.core.automation.util.TriggerBuilder;
 import org.openhab.core.config.core.Configuration;
@@ -111,6 +113,41 @@ public class RuleAnnotationParser {
             Map.entry(TimeOfDayCondition.class, "core.TimeOfDayCondition"));
 
     /**
+     * The conditions that need their input to be connected to an output of one of the triggers of the rule.
+     *
+     * <p>
+     * Most of the conditions of openHAB (e.g. {@code core.ItemStateCondition}) are self-contained: they get the data
+     * they need from the registries and do not declare any input. The generic conditions on the contrary are pure: they
+     * only get their data from the output of a trigger, through an input connection. Without such a connection, the
+     * condition is never satisfied and the rule never executes its code.
+     *
+     * <p>
+     * The key of the map is the annotation, the value describes the input to connect and the output of the trigger to
+     * connect it to.
+     */
+    public static final Map<Class<? extends Annotation>, InputConnection> CONDITION_INPUT_FROM_ANNOTATION = Map
+            .ofEntries(
+                    Map.entry(GenericCompareCondition.class, new InputConnection("input", "event")),
+                    Map.entry(GenericEventCondition.class, new InputConnection("event", "event")));
+
+    /**
+     * The type UIDs of the triggers that provide an output usable by the generic conditions.
+     */
+    public static final Set<String> TRIGGER_WITH_EVENT_OUTPUT = Set.of("core.ChannelEventTrigger",
+            "core.GenericEventTrigger", "core.GroupCommandTrigger", "core.GroupStateChangeTrigger",
+            "core.GroupStateUpdateTrigger", "core.ItemCommandTrigger", "core.ItemStateChangeTrigger",
+            "core.ItemStateUpdateTrigger", "core.ThingStatusChangeTrigger", "core.ThingStatusUpdateTrigger");
+
+    /**
+     * Describes the connection of the input of a condition to an output of a trigger.
+     *
+     * @param inputName the name of the input of the condition, as declared by the module type
+     * @param outputName the name of the output of the trigger the input has to be connected to
+     */
+    public record InputConnection(String inputName, String outputName) {
+    }
+
+    /**
      * Parse annotated method in a script and create rule accordingly
      * @param script the script to parse
      * @param name the name of the caller. Used for rule id unique name generation, so should also be unique.
@@ -177,8 +214,7 @@ public class RuleAnnotationParser {
 
             // condition
             List<Condition> conditions = CONDITION_FROM_ANNOTATION.entrySet().stream()
-                    .map(annotationClazz -> getModuleForAnnotation(member, annotationClazz.getKey(),
-                            annotationClazz.getValue(), ModuleBuilder::createCondition, ruleName))
+                    .map(annotationClazz -> getConditionsForAnnotation(member, annotationClazz.getKey(), annotationClazz.getValue(), ruleName, triggers))
                     .flatMap(Collection::stream).toList();
             simpleRule.setConditions(conditions);
 
@@ -219,6 +255,63 @@ public class RuleAnnotationParser {
         }
         return TriggerBuilder.create().withTypeUID(typeUid).withId(sanitizeTriggerId(ruleName, annotation.hashCode()))
                 .withConfiguration(configuration).build();
+    }
+
+    /**
+     * Creates the conditions of a rule from the annotations of the given type found on the given member.
+     *
+     * @param member the annotated member holding the conditions
+     * @param clazz the type of the condition annotation
+     * @param typeUid the type UID of the condition to create
+     * @param ruleName the name of the rule, used to build the identifier of the module
+     * @param triggers the triggers of the rule
+     * @param <T> the type of the condition annotation
+     * @return the conditions created from the annotations
+     */
+    private static <T extends Annotation> List<Condition> getConditionsForAnnotation(AccessibleObject member,
+            Class<T> clazz, String typeUid, String ruleName, List<Trigger> triggers) {
+        T[] annotations = member.getDeclaredAnnotationsByType(clazz);
+        InputConnection inputConnection = CONDITION_INPUT_FROM_ANNOTATION.get(clazz);
+        return Arrays.stream(annotations).map(annotation -> {
+            Configuration configuration = getAnnotationConfiguration(annotation);
+            if (inputConnection != null) {
+                // the input of a generic condition is not a configuration parameter of the module type, it is an input
+                // connection to the output of a trigger. Keeping it in the configuration would be ignored by the
+                // condition handler, which reads the input from the connection.
+                configuration.remove(inputConnection.inputName());
+            }
+            ConditionBuilder conditionBuilder = ConditionBuilder.create()
+                    .withId(sanitizeTriggerId(ruleName, annotation.hashCode())).withTypeUID(typeUid)
+                    .withConfiguration(configuration);
+            if (inputConnection != null) {
+                Map<String, String> inputs = getConditionInputs(inputConnection, triggers);
+                if (inputs != null) {
+                    conditionBuilder.withInputs(inputs);
+                }
+            }
+            return conditionBuilder.build();
+        }).toList();
+    }
+
+    /**
+     * Builds the input connections of a condition, connecting its input to the output of the first trigger of the rule
+     * providing that output.
+     *
+     * @param inputConnection the description of the connection to establish
+     * @param triggers the triggers of the rule
+     * @return the connections of the condition, or {@code null} when no trigger provides the expected output
+     */
+    private static @Nullable Map<String, String> getConditionInputs(InputConnection inputConnection,
+            List<Trigger> triggers) {
+        for (Trigger trigger : triggers) {
+            if (TRIGGER_WITH_EVENT_OUTPUT.contains(trigger.getTypeUID())) {
+                return Map.of(inputConnection.inputName(), trigger.getId() + "." + inputConnection.outputName());
+            }
+        }
+        logger.warn("No trigger of the rule provides the output '{}', the input '{}' of the condition cannot be "
+                + "connected and the condition will never be satisfied", inputConnection.outputName(),
+                inputConnection.inputName());
+        return null;
     }
 
     private static <T extends Annotation, R extends Module> List<R> getModuleForAnnotation(

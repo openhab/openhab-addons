@@ -32,7 +32,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 public @interface GenericEventCondition {
     String topic() default ANNOTATION_DEFAULT;
 
-    String eventType() default ANNOTATION_DEFAULT;
+    String types() default ANNOTATION_DEFAULT;
 
     String source() default ANNOTATION_DEFAULT;
 
