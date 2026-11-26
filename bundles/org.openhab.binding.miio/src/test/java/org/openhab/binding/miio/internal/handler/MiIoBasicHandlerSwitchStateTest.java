@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -104,8 +105,9 @@ public class MiIoBasicHandlerSwitchStateTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = { "2;ON", "0;OFF", "'\"2\"';ON", "'\"1\"';ON", "'\"0\"';OFF", "'\"-1\"';OFF",
-            "'\"0.5\"';OFF", "'\"1e999999999\"';ON", "'\"on\"';ON", "'\"ON\"';ON", "true;ON", "'\"true\"';ON",
-            "false;OFF", "'\"off\"';OFF", "'\"open\"';OFF", "'\"running\"';OFF" })
+            "'\"0.5\"';OFF", "'\"1e3\"';ON", "'\"1e9999999999\"';OFF", "'\"01\"';ON", "'\"1.0\"';ON", "'\"on\"';ON",
+            "'\"ON\"';ON", "true;ON", "'\"true\"';ON", "false;OFF", "'\"off\"';OFF", "'\"open\"';OFF",
+            "'\"running\"';OFF" })
     public void switchState(String value, String expected) {
         assertEquals(OnOffType.valueOf(expected), handler.read("Switch", value));
     }
@@ -115,5 +117,12 @@ public class MiIoBasicHandlerSwitchStateTest {
             "'\"on\"';OPEN", "true;OPEN", "'\"closed\"';CLOSED" })
     public void contactState(String value, String expected) {
         assertEquals(OpenClosedType.valueOf(expected), handler.read("Contact", value));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "null", "{}", "[1]" })
+    public void valueThatIsNotAPrimitiveIsIgnored(String value) {
+        assertNull(handler.read("Switch", value));
+        assertNull(handler.read("Contact", value));
     }
 }
