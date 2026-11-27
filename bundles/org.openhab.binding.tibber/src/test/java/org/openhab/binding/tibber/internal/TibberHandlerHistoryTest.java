@@ -42,7 +42,6 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
-import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -458,8 +457,7 @@ public class TibberHandlerHistoryTest {
         when(responseMock.getContentAsString()).thenReturn(readResponse(responseFileName));
         Request requestMock = mock(Request.class);
         when(requestMock.timeout(anyLong(), any())).thenReturn(requestMock);
-        when(requestMock.header(any(HttpHeader.class), anyString())).thenReturn(requestMock);
-        when(requestMock.header(anyString(), anyString())).thenReturn(requestMock);
+        when(requestMock.headers(any())).thenReturn(requestMock);
         try {
             when(requestMock.send()).thenReturn(responseMock);
         } catch (InterruptedException | TimeoutException | ExecutionException e) {
