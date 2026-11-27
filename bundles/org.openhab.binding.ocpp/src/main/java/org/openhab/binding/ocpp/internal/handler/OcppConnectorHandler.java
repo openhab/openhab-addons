@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -183,6 +184,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     // Dedicated lock: the base class synchronizes on the handler monitor.
     private final Object lock = new Object();
+    private final Map<String, State> published = new ConcurrentHashMap<>();
 
     private double pendingLimitAmps;
     private long lastProfileSentAt;
@@ -321,6 +323,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             parent.unregisterConnector(connectorId, this);
         }
         chargePoint = null;
+        published.clear();
     }
 
     private @Nullable OcppChargePointHandler chargePointHandler() {
@@ -335,6 +338,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
+            State last = published.get(channelUID.getId());
+            if (last != null) {
+                super.updateState(channelUID, last);
+            }
             return;
         }
         switch (channelUID.getId()) {
@@ -962,6 +969,12 @@ public class OcppConnectorHandler extends BaseThingHandler {
             updateStatus(ThingStatus.ONLINE);
         }
         logger.trace("Connector {} applied {} metering states", connectorId, states.size());
+    }
+
+    @Override
+    protected void updateState(ChannelUID channelUID, State state) {
+        published.put(channelUID.getId(), state);
+        super.updateState(channelUID, state);
     }
 
     private void ensureDynamicChannels(Set<String> reportedChannelIds) {

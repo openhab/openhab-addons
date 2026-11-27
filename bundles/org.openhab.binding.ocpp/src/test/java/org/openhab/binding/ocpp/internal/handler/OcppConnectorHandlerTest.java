@@ -52,6 +52,7 @@ import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
 
 import eu.chargetime.ocpp.model.Request;
@@ -1003,5 +1004,76 @@ class OcppConnectorHandlerTest {
 
         assertChannel(CHANNEL_SESSION_ENERGY, new QuantityType<>(1500, Units.WATT_HOUR));
         assertChannel(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
+    }
+
+    @Test
+    void aRefreshRepublishesWhatTheChannelLastReported() {
+        attachReadyChargePoint();
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(16));
+        command(CHANNEL_PAUSE, OnOffType.ON);
+        startTransaction(7);
+        handler.onMeterValues(meterValues("Energy.Active.Import.Register", null, "kWh", "1.6"));
+        clearInvocations(callback);
+
+        command(CHANNEL_CHARGE_LIMIT, RefreshType.REFRESH);
+        command(CHANNEL_PAUSE, RefreshType.REFRESH);
+        command(CHANNEL_TRANSACTION_ID, RefreshType.REFRESH);
+        command(CHANNEL_ID_TAG, RefreshType.REFRESH);
+        command(CHANNEL_ENERGY_ACTIVE_IMPORT, RefreshType.REFRESH);
+
+        assertChannel(CHANNEL_CHARGE_LIMIT, new QuantityType<>(16.0, Units.AMPERE));
+        assertChannel(CHANNEL_PAUSE, OnOffType.ON);
+        assertChannel(CHANNEL_TRANSACTION_ID, new DecimalType(7));
+        assertChannel(CHANNEL_ID_TAG, new StringType("tag"));
+        assertChannel(CHANNEL_ENERGY_ACTIVE_IMPORT, new QuantityType<>(1.6, Units.KILOWATT_HOUR));
+    }
+
+    @Test
+    void aRefreshOfAChannelThatNeverReportedStaysQuiet() {
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(16));
+
+        command(CHANNEL_CHARGE_LIMIT, RefreshType.REFRESH);
+        command(CHANNEL_STATUS, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void aRefreshAfterTheStopDoesNotReviveTheTransaction() {
+        startTransaction(7);
+        endTransaction(7);
+        clearInvocations(callback);
+
+        command(CHANNEL_TRANSACTION_ID, RefreshType.REFRESH);
+        command(CHANNEL_SESSION_ENERGY, RefreshType.REFRESH);
+
+        assertChannel(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
+        assertChannel(CHANNEL_SESSION_ENERGY, new QuantityType<>(1500, Units.WATT_HOUR));
+    }
+
+    @Test
+    void aRefreshAfterDisposeDoesNotReplayTheOldSession() {
+        startTransaction(7);
+        handler.dispose();
+        when(thing.getConfiguration())
+                .thenReturn(new Configuration(Map.of("connectorId", new java.math.BigDecimal(2))));
+        handler.initialize();
+        clearInvocations(callback);
+
+        command(CHANNEL_TRANSACTION_ID, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void aRefreshNeverAsksTheCharger() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        handler.onStatusNotification(status(ChargePointStatus.Charging));
+        clearInvocations(chargePoint);
+
+        command(CHANNEL_STATUS, RefreshType.REFRESH);
+        command(CHANNEL_CHARGE_LIMIT, RefreshType.REFRESH);
+
+        verify(chargePoint, never()).send(any());
     }
 }
