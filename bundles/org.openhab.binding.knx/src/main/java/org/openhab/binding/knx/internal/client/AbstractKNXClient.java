@@ -53,6 +53,7 @@ import io.calimero.cemi.CemiTData;
 import io.calimero.datapoint.CommandDP;
 import io.calimero.datapoint.Datapoint;
 import io.calimero.device.ProcessCommunicationResponder;
+import io.calimero.link.KNXLinkClosedException;
 import io.calimero.link.KNXNetworkLink;
 import io.calimero.link.NetworkLinkListener;
 import io.calimero.mgmt.Destination;
@@ -621,6 +622,14 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
                             type, datapoint, e.getLocalizedMessage());
                     throw e;
                 }
+            } catch (IllegalStateException e) {
+                // releaseConnection() on another thread detached it after it was taken above
+                if (isConnected() && communicator.equals(current.get())) {
+                    throw e;
+                }
+                logger.warn("Value '{}' could not be sent to KNX bus using datapoint '{}': connection lost.", type,
+                        datapoint);
+                throw new KNXLinkClosedException("connection lost while sending to " + groupAddress, e);
             }
         }
     }

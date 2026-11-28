@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,12 +38,18 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.openhab.binding.knx.internal.handler.KNXBridgeBaseThingHandler.CommandExtensionData;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.types.Type;
 
 import io.calimero.CloseEvent;
 import io.calimero.GroupAddress;
+import io.calimero.KNXAddress;
+import io.calimero.KNXTimeoutException;
+import io.calimero.Priority;
+import io.calimero.link.KNXLinkClosedException;
 import io.calimero.link.KNXNetworkLink;
+import io.calimero.link.NetworkLinkListener;
 import io.calimero.secure.Security;
 
 /**
@@ -54,11 +61,35 @@ import io.calimero.secure.Security;
 class SendDuringReconnectTest {
 
     private static class ClosableLink extends DummyKNXNetworkLink {
+        final List<NetworkLinkListener> linkListeners = new CopyOnWriteArrayList<>();
         volatile boolean open = true;
 
         @Override
         public boolean isOpen() {
             return open;
+        }
+
+        @Override
+        public void addLinkListener(@Nullable NetworkLinkListener l) {
+            super.addLinkListener(l);
+            if (l != null) {
+                linkListeners.add(l);
+            }
+        }
+
+        @Override
+        public void sendRequestWait(@Nullable KNXAddress dst, @Nullable Priority p, byte @Nullable... nsdu)
+                throws KNXTimeoutException, KNXLinkClosedException {
+            if (!open) {
+                throw new KNXLinkClosedException("link closed");
+            }
+            super.sendRequestWait(dst, p, nsdu);
+        }
+
+        void lose() {
+            open = false;
+            CloseEvent event = new CloseEvent(this, CloseEvent.INTERNAL, "communication failure");
+            linkListeners.forEach(listener -> listener.linkClosed(event));
         }
     }
 
@@ -163,7 +194,74 @@ class SendDuringReconnectTest {
         }
 
         assertEquals(2, client.links.size());
-        assertNotNull(client.links.get(1).getLastFrame(), "the command was not sent on the new connection");
+        assertTrue(client.links.get(1).getLastFrame().length > 0, "the command was not sent on the new connection");
+        client.dispose();
+    }
+
+    /** A text value that runs something when it is encoded, which is after the communicator was taken. */
+    private static OutboundSpec textThatOnEncoding(Runnable action) {
+        Type text = new StringType("a") {
+            private boolean done;
+
+            @Override
+            public String toString() {
+                if (!done) {
+                    done = true;
+                    action.run();
+                }
+                return super.toString();
+            }
+        };
+        return new OutboundSpec() {
+            @Override
+            public String getDPT() {
+                return "16.001";
+            }
+
+            @Override
+            public GroupAddress getGroupAddress() {
+                return new GroupAddress(31, 0, 2);
+            }
+
+            @Override
+            public Type getValue() {
+                return text;
+            }
+
+            @Override
+            public boolean matchesDestination(GroupAddress groupAddress) {
+                return getGroupAddress().equals(groupAddress);
+            }
+        };
+    }
+
+    private static ReconnectingClient connectedClient() {
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).schedule(ArgumentMatchers.<Callable<Boolean>> any(),
+                anyLong(), any(TimeUnit.class));
+        ReconnectingClient client = new ReconnectingClient(scheduler);
+        client.initialize();
+        assertTrue(client.isConnected());
+        return client;
+    }
+
+    @Test
+    @Timeout(30)
+    void connectionReleasedAfterTheCommunicatorWasTakenIsASendFailure() {
+        ReconnectingClient client = connectedClient();
+
+        assertThrows(KNXLinkClosedException.class, () -> client.writeToKNX(textThatOnEncoding(client::dispose)));
+        assertEquals(0, client.links.get(0).getLastFrame().length);
+    }
+
+    @Test
+    @Timeout(30)
+    void linkLostAfterTheCommunicatorWasTakenIsASendFailure() {
+        ReconnectingClient client = connectedClient();
+        ClosableLink link = client.links.get(0);
+
+        assertThrows(KNXLinkClosedException.class, () -> client.writeToKNX(textThatOnEncoding(link::lose)));
+        assertEquals(0, link.getLastFrame().length);
         client.dispose();
     }
 }
