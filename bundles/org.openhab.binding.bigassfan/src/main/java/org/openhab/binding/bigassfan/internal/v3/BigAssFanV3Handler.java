@@ -239,6 +239,7 @@ public class BigAssFanV3Handler extends BaseThingHandler {
                 }
                 case MAC_ADDRESS ->
                     thingProperties.put(Thing.PROPERTY_MAC_ADDRESS, property.asString().toUpperCase(Locale.ROOT));
+                case UUID -> thingProperties.put(PROPERTY_UUID, property.asString().toLowerCase(Locale.ROOT));
                 case CAPABILITIES -> handleCapabilities(property);
                 default -> {
                     if (property.isNumeric()) {

@@ -47,6 +47,8 @@ final class BigAssFanV3Channels {
     static final List<String> LIGHT_TARGETS = List.of("ALL", "DOWN", "UP");
 
     static final String PROPERTY_DEVICE_NAME = "deviceName";
+    static final String PROPERTY_UUID = "uuid";
+    static final String CONFIG_HOST = "host";
 
     /**
      * What the device reports in its capabilities message (property 17).

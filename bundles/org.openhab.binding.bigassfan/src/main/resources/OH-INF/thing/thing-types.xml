@@ -119,7 +119,7 @@
 			<property name="vendor">Big Ass Fans</property>
 		</properties>
 
-		<representation-property>macAddress</representation-property>
+		<representation-property>uuid</representation-property>
 
 		<config-description-ref uri="thing-type:bigassfan:fan-v3"/>
 	</thing-type>

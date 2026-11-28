@@ -26,6 +26,8 @@ final class BafProperties {
     static final int MODEL = 2;
     static final int FIRMWARE_VERSION = 7;
     static final int MAC_ADDRESS = 8;
+    /** Same value the device announces as {@code uuid} over mDNS. */
+    static final int UUID = 10;
     static final int CAPABILITIES = 17;
 
     /** 0 = off, 1 = on, 2 = auto. */

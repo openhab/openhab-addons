@@ -194,7 +194,13 @@ Fans running firmware 3.x use a different protocol: a persistent TCP connection 
 The `fan-v3` thing type implements this protocol.
 It is based on the reverse-engineered protocol descriptions in [homebridge-bigassfans-2](https://github.com/applemanj/homebridge2-bigAssFans) and [aiobafi6](https://github.com/jfroy/aiobafi6).
 
-These fans are not discovered automatically; create the thing manually.
+### `fan-v3` Discovery
+
+Fans announce themselves over mDNS as an `_api._tcp` service, and are added to the inbox when found.
+Discovered things are identified by the UUID the fan announces, which is also stored in the `uuid` thing property, so a fan that was added manually is not discovered a second time.
+
+Some Wi-Fi access points do not forward multicast traffic to wireless clients, in which case fans are not discovered.
+They can still be added manually.
 
 ### `fan-v3` Thing Configuration
 
@@ -206,7 +212,7 @@ These fans are not discovered automatically; create the thing manually.
 When it connects, the fan reports which features it has.
 Channels for features the fan does not have (for example the uplight, UV-C light or humidity sensor) are then removed from the thing.
 
-The thing properties show the model, firmware version, MAC address and the name given to the fan in the Big Ass Fans app.
+The thing properties show the model, firmware version, MAC address, UUID and the name given to the fan in the Big Ass Fans app.
 
 ### `fan-v3` Channels
 
