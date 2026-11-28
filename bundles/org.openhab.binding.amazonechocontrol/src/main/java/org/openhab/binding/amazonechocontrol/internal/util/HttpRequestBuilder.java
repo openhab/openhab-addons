@@ -19,11 +19,14 @@ import static org.eclipse.jetty.http.MimeTypes.Type.APPLICATION_JSON_UTF_8;
 import static org.eclipse.jetty.http.MimeTypes.Type.FORM_ENCODED;
 import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBindingConstants.API_VERSION;
 import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBindingConstants.DI_OS_VERSION;
-import static org.openhab.binding.amazonechocontrol.internal.util.HttpRequestBuilder.FailMode.*;
+import static org.openhab.binding.amazonechocontrol.internal.util.HttpRequestBuilder.FailMode.EXCEPTION;
+import static org.openhab.binding.amazonechocontrol.internal.util.HttpRequestBuilder.FailMode.NORMAL;
+import static org.openhab.binding.amazonechocontrol.internal.util.HttpRequestBuilder.FailMode.RETRY;
 
 import java.net.CookieManager;
 import java.net.HttpCookie;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
@@ -38,17 +41,14 @@ import javax.ws.rs.core.MediaType;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.api.Request;
 import org.eclipse.jetty.client.api.Response;
-import org.eclipse.jetty.client.api.Result;
 import org.eclipse.jetty.client.util.BufferingResponseListener;
 import org.eclipse.jetty.client.util.BytesContentProvider;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.amazonechocontrol.internal.ConnectionException;
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
@@ -103,7 +103,6 @@ public class HttpRequestBuilder {
     private void createRequest(URI uri, RequestParams params, HttpResponseListener responseListener) {
         Request request = httpClient.newRequest(uri).method(params.method());
         request.header(ACCEPT_LANGUAGE, "en-US");
-        request.header("DNT", "1");
         request.header("Upgrade-Insecure-Requests", "1");
         if (!params.customHeaders().containsKey(USER_AGENT.toString())) {
             request.agent(DEFAULT_USER_AGENT);
