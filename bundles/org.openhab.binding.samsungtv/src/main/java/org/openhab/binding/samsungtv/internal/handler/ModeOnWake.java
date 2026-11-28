@@ -19,7 +19,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 /**
  * The {@link ModeOnWake} remembers the mode a power or artMode ON command asked for while the TV wakes. A Frame TV
  * wakes in the mode it was switched off from, so the commanded mode is requested if the first art mode report within
- * the next minute differs. Until the TV's reported mode is applied, or for at most 15 seconds, it counts as waking.
+ * the next minute differs. Until the TV's reported mode is applied, or for at most 15 seconds, it counts as waking,
+ * and a further ON command only changes the mode to request.
  *
  * @author Nick Waterton - Initial contribution
  */
@@ -58,35 +59,38 @@ class ModeOnWake {
     }
 
     /**
-     * A later ON command for the other mode while the TV wakes changes the mode to request, keeping the deadlines
+     * A later ON command while the TV wakes changes the mode to request, keeping the deadlines. The check and the
+     * change are one step, so a command either changes a mode that {@link #take(boolean)} has yet to use, or is told
+     * that the wake is over.
      *
      * @param artMode true for an artMode ON command, false for a power ON command
-     */
-    synchronized void retarget(boolean artMode) {
-        this.artMode = artMode;
-    }
-
-    /**
      * @return true if an ON command is waking the TV and its reported mode has not been applied yet
      */
-    synchronized boolean isWaking() {
-        return clock.getAsLong() < wakingUntil;
+    synchronized boolean retarget(boolean artMode) {
+        if (clock.getAsLong() < wakingUntil) {
+            this.artMode = artMode;
+            return true;
+        }
+        return false;
     }
 
     /**
-     * Called once the power and art mode the TV reports after waking have been applied
+     * Called once a power state that did not come from an art mode report has been applied. The TV no longer counts
+     * as waking, the commanded mode is kept for the first art mode report.
      */
     synchronized void woke() {
         wakingUntil = 0;
     }
 
     /**
-     * Only the first art mode report after a wake counts.
+     * Called once the art mode the TV reports has been applied. Only the first report after a wake counts, and it
+     * ends the wake.
      *
      * @param reportedArtMode the art mode the TV reports
      * @return true if a wake is pending and the TV is not in the commanded mode
      */
     synchronized boolean take(boolean reportedArtMode) {
+        wakingUntil = 0;
         if (clock.getAsLong() < until) {
             until = 0;
             return reportedArtMode != artMode;

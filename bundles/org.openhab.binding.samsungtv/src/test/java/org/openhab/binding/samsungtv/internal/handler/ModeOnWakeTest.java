@@ -60,28 +60,42 @@ public class ModeOnWakeTest {
     @Test
     public void wakingUntilReportedModeIsApplied() {
         modeOnWake.set(true);
-        assertTrue(modeOnWake.isWaking());
+        assertTrue(modeOnWake.retarget(true));
         modeOnWake.take(true);
-        assertTrue(modeOnWake.isWaking());
-        modeOnWake.woke();
-        assertFalse(modeOnWake.isWaking());
+        assertFalse(modeOnWake.retarget(true));
     }
 
     @Test
-    public void retargetChangesRequestedModeAndKeepsDeadlines() {
+    public void commandAfterAppliedReportDoesNotRetarget() {
+        modeOnWake.set(false);
+        assertFalse(modeOnWake.take(false));
+        assertFalse(modeOnWake.retarget(true));
+        assertFalse(modeOnWake.take(false));
+    }
+
+    @Test
+    public void wokeEndsWakingAndKeepsRequestedMode() {
+        modeOnWake.set(true);
+        modeOnWake.woke();
+        assertFalse(modeOnWake.retarget(false));
+        assertTrue(modeOnWake.take(false));
+    }
+
+    @Test
+    public void retargetKeepsDeadlines() {
         modeOnWake.set(false);
         now.addAndGet(10000);
-        modeOnWake.retarget(true);
-        assertTrue(modeOnWake.isWaking());
+        assertTrue(modeOnWake.retarget(true));
         now.addAndGet(5000);
-        assertFalse(modeOnWake.isWaking());
-        assertFalse(modeOnWake.take(true));
+        assertFalse(modeOnWake.retarget(false));
+        now.addAndGet(45000);
+        assertFalse(modeOnWake.take(false));
     }
 
     @Test
     public void retargetRequestsOtherMode() {
         modeOnWake.set(false);
-        modeOnWake.retarget(true);
+        assertTrue(modeOnWake.retarget(true));
         assertTrue(modeOnWake.take(false));
     }
 
@@ -89,21 +103,21 @@ public class ModeOnWakeTest {
     public void wakingExpires() {
         modeOnWake.set(true);
         now.addAndGet(15000);
-        assertFalse(modeOnWake.isWaking());
+        assertFalse(modeOnWake.retarget(true));
     }
 
     @Test
     public void offStopsWaking() {
         modeOnWake.set(true);
         modeOnWake.clear();
-        assertFalse(modeOnWake.isWaking());
+        assertFalse(modeOnWake.retarget(true));
     }
 
     @Test
     public void notWakingWithoutCommand() {
-        assertFalse(modeOnWake.isWaking());
+        assertFalse(modeOnWake.retarget(true));
         modeOnWake.woke();
-        assertFalse(modeOnWake.isWaking());
+        assertFalse(modeOnWake.retarget(true));
     }
 
     @Test
