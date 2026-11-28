@@ -681,6 +681,45 @@ class ForecastSolarTest {
         verify(httpMock, never()).newRequest(anyString());
     }
 
+    @Test
+    void testCalmDownClearedOnApiKeyChange() throws Exception {
+        ForecastSolarBridgeMock fsBridgeHandler = ForecastSolarMockFactory.createBridgeHandler();
+        HttpClient httpMock = mock(HttpClient.class);
+        ForecastSolarPlaneMock fsPlaneHandler = ForecastSolarMockFactory.createPlaneHandler(fsBridgeHandler, "plane1",
+                "src/test/resources/forecastsolar/result.json", httpMock);
+        ForecastSolarObject oldForecast = fsPlaneHandler.getForecast();
+        httpOkResponse(httpMock, "src/test/resources/forecastsolar/result.json");
+        // previous key ran into a 429 cooldown
+        fsBridgeHandler.getSequentialScheduler().submit(fsBridgeHandler::calmDown).get(10, TimeUnit.SECONDS);
+
+        Configuration siteConfig = new Configuration(fsBridgeHandler.getThing().getConfiguration().getProperties());
+        siteConfig.put("apiKey", "newkey");
+        newSiteConfig(fsBridgeHandler, siteConfig);
+        String newUrl = fsPlaneHandler.getURL();
+        assertTrue(newUrl.startsWith("https://api.forecast.solar/newkey/estimate/"), "URL with new API key");
+
+        verify(httpMock, timeout(10000)).newRequest(newUrl);
+        assertTrue(waitForNewForecast(fsPlaneHandler, oldForecast), "Forecast fetched with new API key");
+    }
+
+    @Test
+    void testCalmDownKeptOnOtherSiteConfigChange() throws Exception {
+        ForecastSolarBridgeMock fsBridgeHandler = ForecastSolarMockFactory.createBridgeHandler();
+        HttpClient httpMock = mock(HttpClient.class);
+        ForecastSolarPlaneMock fsPlaneHandler = ForecastSolarMockFactory.createPlaneHandler(fsBridgeHandler, "plane1",
+                "src/test/resources/forecastsolar/result.json", httpMock);
+        httpOkResponse(httpMock, "src/test/resources/forecastsolar/result.json");
+        fsBridgeHandler.getSequentialScheduler().submit(fsBridgeHandler::calmDown).get(10, TimeUnit.SECONDS);
+
+        Configuration siteConfig = new Configuration(fsBridgeHandler.getThing().getConfiguration().getProperties());
+        siteConfig.put("location", "1.234,9.876");
+        newSiteConfig(fsBridgeHandler, siteConfig);
+        waitForScheduler(fsBridgeHandler);
+
+        assertTrue(fsPlaneHandler.getForecast().isExpired(), "Forecast discarded on site config change");
+        verify(httpMock, never()).newRequest(anyString());
+    }
+
     private void httpOkResponse(HttpClient httpMock, String file) throws Exception {
         Request request = mock(Request.class);
         when(httpMock.newRequest(anyString())).thenReturn(request);
