@@ -362,6 +362,24 @@ class LevelControlConverterTest extends BaseMatterConverterTest {
     }
 
     @Test
+    void testLateRejectionKeepsANewerDeviceDefault() {
+        setDefaultConfig("2.5");
+        CompletableFuture<Void> firstWrite = new CompletableFuture<>();
+        doReturn(firstWrite, CompletableFuture.completedFuture(null)).when(mockHandler).writeAttribute(anyInt(),
+                anyString(), anyString(), anyString());
+        mockCluster.onOffTransitionTime = 10;
+        mockCluster.currentLevel = 254;
+        converter.initState();
+
+        setDefaultConfig("3.0");
+        converter.handleChannelConfigurationUpdate();
+        firstWrite.completeExceptionally(new MatterRequestException("constraint error", null, true));
+
+        verify(mockHandler, times(2)).writeAttribute(anyInt(), anyString(), anyString(), anyString());
+        verify(mockHandler, never()).updateChannelConfiguration(any(), anyMap());
+    }
+
+    @Test
     void testDeviceDefaultThatFailedToSendKeepsTheConfiguration() {
         setDefaultConfig("2.5");
         doReturn(CompletableFuture.failedFuture(new MatterRequestException("No valid session", null, false)))

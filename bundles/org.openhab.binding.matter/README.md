@@ -441,10 +441,10 @@ Other device types may be supported, but with limited or missing functionality.
 
 Transition times are in seconds.
 
-| Setting                        | Where                                                                                     | Description                                                 |
-|--------------------------------|-------------------------------------------------------------------------------------------|-------------------------------------------------------------|
-| Device Default Transition Time | Channel config `defaultTransitionTime` on the level channel, or color channel if no level | Stored on the device. Only shown if the device supports it. |
-| Transition Time                | Channel config `transitionTime` on the level, color and color temperature channels        | Overrides the device default.                               |
+| Setting                        | Where                                                                                     | Description                                                                                              |
+|--------------------------------|-------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
+| Device Default Transition Time | Channel config `defaultTransitionTime` on the level channel, or color channel if no level | Stored on the device. Used by all light channels on this endpoint. Only shown if the device supports it. |
+| Transition Time                | Channel config `transitionTime` on the level, color and color temperature channels        | Overrides the device default.                                                                            |
 
 ON, OFF and 0% commands to lights always use the device default.
 

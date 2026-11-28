@@ -104,7 +104,8 @@ class LevelTransition {
                     LevelControlCluster.ATTRIBUTE_ON_OFF_TRANSITION_TIME, String.valueOf(configured))
                     .exceptionally(e -> {
                         logger.debug("Failed to update default transition time: {}", e.getMessage());
-                        if (isRejectedByDevice(e)) {
+                        // Leave a newer edit in place
+                        if (isRejectedByDevice(e) && configured.equals(configuredDefault())) {
                             restoreDefaultConfig();
                         }
                         return Void.TYPE.cast(null);
@@ -174,6 +175,11 @@ class LevelTransition {
     private Configuration channelConfig() {
         Channel channel = handler.getThing().getChannel(channelUID());
         return channel != null ? channel.getConfiguration() : new Configuration();
+    }
+
+    private @Nullable Integer configuredDefault() {
+        Object value = channelConfig().get(CONFIG_CHANNEL_DEFAULT_TRANSITION_TIME);
+        return value != null ? toTenths(value, MAX_DEVICE_DEFAULT) : null;
     }
 
     private void restoreDefaultConfig() {
