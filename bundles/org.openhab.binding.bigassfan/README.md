@@ -12,17 +12,19 @@ When a fan or light is controlled from the remote control, Wall Controller, or s
 ### Important Notice
 
 The latest firmware for Haiku devices no longer uses the SenseMe protocol.
-As a result, this binding will not work with fans running firmware version 3.0.0 or later.
+Fans running firmware version 3.0.0 or later (including i6 and es6 fans) are supported by the separate `fan-v3` thing type described in [Fans with Firmware 3.x](#fans-with-firmware-3x).
+The `fan`, `light` and `controller` thing types do not work with these devices.
 
 ## Supported Things
 
 The binding currently supports the following devices.
 
-| Thing       | ID          |                    |
-|-------------|-------------|--------------------|
-| Fan         | fan         | BigAssFan consisting of fan and integrated LED light |
-| Light       | light       | Standalone LED light |
-| Controller  | controller  | Fan wall controller |
+| Thing        | ID          |                                                              |
+|--------------|-------------|--------------------------------------------------------------|
+| Fan          | fan         | BigAssFan consisting of fan and integrated LED light         |
+| Light        | light       | Standalone LED light                                         |
+| Controller   | controller  | Fan wall controller                                          |
+| Fan (FW 3.x) | fan-v3      | Haiku, i6 or es6 fan running firmware 3.x, see section below |
 
 ## Thing Configuration
 
@@ -184,4 +186,62 @@ The file should contain lines formatted like this.
 
 ```java
 bigassfan:fan:20F85EDAA56A [ label="Porch Fan", ipAddress="192.168.12.62", macAddress="20:F8:5E:DA:A5:6A" ]
+```
+
+## Fans with Firmware 3.x
+
+Fans running firmware 3.x use a different protocol: a persistent TCP connection on port 31415 over which the fan reports every change immediately.
+The `fan-v3` thing type implements this protocol.
+It is based on the reverse-engineered protocol descriptions in [homebridge-bigassfans-2](https://github.com/applemanj/homebridge2-bigAssFans) and [aiobafi6](https://github.com/jfroy/aiobafi6).
+
+These fans are not discovered automatically; create the thing manually.
+
+### `fan-v3` Thing Configuration
+
+| Parameter        | Parameter ID    | Required/Optional | Description                                                                                  |
+|------------------|-----------------|-------------------|----------------------------------------------------------------------------------------------|
+| Network Address  | host            | Required          | Host name or IP address of the fan.                                                          |
+| Refresh Interval | refreshInterval | Optional          | Seconds between keep-alive queries (default 60, minimum 10). Changes are reported instantly. |
+
+When it connects, the fan reports which features it has.
+Channels for features the fan does not have (for example the uplight, UV-C light or humidity sensor) are then removed from the thing.
+
+The thing properties show the model, firmware version, MAC address and the name given to the fan in the Big Ass Fans app.
+
+### `fan-v3` Channels
+
+| Channel Name            | Item Type            | Description                                                                                      |
+|-------------------------|----------------------|--------------------------------------------------------------------------------------------------|
+| fan-power               | Switch               | Turn the fan on and off                                                                          |
+| fan-speed               | Dimmer               | Speed of the fan in percent, mapped onto the 7 speed levels                                      |
+| fan-speed-level         | Number               | Speed of the fan as a level from 0 (off) to 7                                                    |
+| fan-direction           | String               | Direction of the fan: `FWD` or `REV`                                                             |
+| fan-auto                | Switch               | Fan auto mode. Turning it off turns the fan off.                                                 |
+| fan-whoosh              | Switch               | Whoosh mode                                                                                      |
+| fan-eco                 | Switch               | Eco mode                                                                                         |
+| fan-rpm                 | Number:Frequency     | Rotation speed reported by the fan (read-only, advanced, updated infrequently)                   |
+| light-power             | Switch               | Turn the light on and off                                                                        |
+| light-level             | Dimmer               | Brightness of the light                                                                          |
+| light-auto              | Switch               | Light auto mode. Turning it off turns the light off.                                             |
+| light-color-temperature | Number:Temperature   | Color temperature of the light                                                                   |
+| light-dim-to-warm       | Switch               | Make the light warmer as it is dimmed                                                            |
+| light-target            | String               | On fans with downlight and uplight: which light the light channels control (`ALL`, `DOWN`, `UP`) |
+| light-uvc               | Switch               | UV-C light                                                                                       |
+| motion                  | Switch               | The fan's occupancy sensor has detected motion (read-only)                                       |
+| temperature             | Number:Temperature   | Temperature measured by the fan (read-only)                                                      |
+| humidity                | Number:Dimensionless | Humidity measured by the fan (read-only)                                                         |
+
+Setting a speed or brightness above zero switches the fan or light on; setting it to zero switches it off.
+
+### `fan-v3` Example
+
+```java
+bigassfan:fan-v3:livingroom "Living Room Fan" [ host="192.168.1.50" ]
+```
+
+```java
+Switch LivingRoomFanPower    "Fan Power"        { channel="bigassfan:fan-v3:livingroom:fan-power" }
+Number LivingRoomFanSpeed    "Fan Speed [%d]"   { channel="bigassfan:fan-v3:livingroom:fan-speed-level" }
+Dimmer LivingRoomLightLevel  "Light [%d %%]"    { channel="bigassfan:fan-v3:livingroom:light-level" }
+Number:Temperature LivingRoomFanTemperature "Temperature [%.1f %unit%]" { channel="bigassfan:fan-v3:livingroom:temperature" }
 ```
