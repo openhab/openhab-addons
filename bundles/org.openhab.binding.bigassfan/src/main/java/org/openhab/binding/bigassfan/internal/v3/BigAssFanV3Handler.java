@@ -85,8 +85,15 @@ public class BigAssFanV3Handler extends BaseThingHandler {
     private @Nullable Connection connection;
     private @Nullable ScheduledFuture<?> connectJob;
     private @Nullable ScheduledFuture<?> refreshJob;
+    private @Nullable Socket connectingSocket;
     private int reconnectAttempts;
     private boolean disposed;
+    /**
+     * Incremented by {@link #initialize()} and {@link #dispose()}. A connection attempt only takes effect while the
+     * generation it was started in is still current, so an attempt that outlives a re-initialization (for example
+     * after a configuration change) can neither replace nor tear down the connection of its successor.
+     */
+    private int generation;
     private volatile @Nullable Capabilities capabilities;
 
     public BigAssFanV3Handler(Thing thing) {
@@ -109,7 +116,8 @@ public class BigAssFanV3Handler extends BaseThingHandler {
         synchronized (connectionLock) {
             disposed = false;
             reconnectAttempts = 0;
-            connectJob = scheduler.schedule(this::connect, 0, TimeUnit.SECONDS);
+            int currentGeneration = ++generation;
+            connectJob = scheduler.schedule(() -> connect(currentGeneration), 0, TimeUnit.SECONDS);
         }
         updateStatus(ThingStatus.UNKNOWN);
     }
@@ -117,15 +125,31 @@ public class BigAssFanV3Handler extends BaseThingHandler {
     @Override
     public void dispose() {
         Connection current;
+        Socket connecting;
         synchronized (connectionLock) {
             disposed = true;
+            generation++;
             cancelJobs();
             current = connection;
             connection = null;
+            connecting = connectingSocket;
+            connectingSocket = null;
+        }
+        if (connecting != null) {
+            // Socket.connect() does not react to interruption; closing the socket aborts it.
+            closeQuietly(connecting);
         }
         if (current != null) {
             current.close();
         }
+    }
+
+    Socket createSocket() {
+        return new Socket();
+    }
+
+    private boolean isCurrent(int connectGeneration) {
+        return !disposed && connectGeneration == generation;
     }
 
     private void cancelJobs() {
@@ -141,30 +165,41 @@ public class BigAssFanV3Handler extends BaseThingHandler {
         }
     }
 
-    private void connect() {
-        String host = config.host;
-        Socket socket = new Socket();
+    private void connect(int connectGeneration) {
+        BigAssFanV3Config connectConfig;
+        Socket socket = createSocket();
+        synchronized (connectionLock) {
+            if (!isCurrent(connectGeneration)) {
+                return;
+            }
+            connectConfig = config;
+            connectingSocket = socket;
+        }
+        String host = connectConfig.host;
         Connection newConnection;
         try {
             socket.connect(new InetSocketAddress(host, BafProtocol.PORT), CONNECT_TIMEOUT_MS);
             // The device answers the periodic query, so silence for three intervals means the link is dead.
-            socket.setSoTimeout(config.refreshInterval * 3000);
+            socket.setSoTimeout(connectConfig.refreshInterval * 3000);
             socket.setKeepAlive(true);
             newConnection = new Connection(socket);
         } catch (IOException e) {
             closeQuietly(socket);
-            handleConnectionFailure(null, e.getMessage());
+            handleConnectFailure(connectGeneration, socket, e.getMessage());
             return;
         }
 
         synchronized (connectionLock) {
-            if (disposed) {
+            if (socket.equals(connectingSocket)) {
+                connectingSocket = null;
+            }
+            if (!isCurrent(connectGeneration)) {
                 newConnection.close();
                 return;
             }
             connection = newConnection;
             connectJob = null;
-            int interval = config.refreshInterval;
+            int interval = connectConfig.refreshInterval;
             refreshJob = scheduler.scheduleWithFixedDelay(() -> refresh(newConnection), interval, interval,
                     TimeUnit.SECONDS);
         }
@@ -180,30 +215,61 @@ public class BigAssFanV3Handler extends BaseThingHandler {
     }
 
     /**
+     * Schedules a reconnect after a failed connection attempt. Ignored when the attempt belongs to an earlier
+     * generation, so a late failure cannot affect the handler after it was disposed or re-initialized.
+     */
+    private void handleConnectFailure(int connectGeneration, Socket socket, @Nullable String reason) {
+        long delay;
+        synchronized (connectionLock) {
+            if (socket.equals(connectingSocket)) {
+                connectingSocket = null;
+            }
+            if (!isCurrent(connectGeneration)) {
+                return;
+            }
+            // This runs inside the connect job, which must not cancel (and interrupt) itself.
+            delay = scheduleReconnect();
+        }
+        reportFailure(reason, delay);
+    }
+
+    /**
      * Drops the given connection and schedules a reconnect. Ignored when the connection is no longer the active one,
      * so a failure reported late by a stale connection cannot tear down its successor.
      */
-    private void handleConnectionFailure(@Nullable Connection failed, @Nullable String reason) {
+    private void handleConnectionFailure(Connection failed, @Nullable String reason) {
         long delay;
         synchronized (connectionLock) {
-            if (disposed || (failed != null && !failed.equals(connection))) {
+            if (disposed || !failed.equals(connection)) {
                 return;
             }
             connection = null;
-            // Only the refresh job can be pending here: either a connection existed, or this runs inside the
-            // connect job itself, which must not cancel (and interrupt) itself.
             ScheduledFuture<?> job = refreshJob;
             if (job != null) {
                 job.cancel(false);
                 refreshJob = null;
             }
-            delay = Math.min(MAX_RECONNECT_DELAY_S, (long) INITIAL_RECONNECT_DELAY_S << Math.min(reconnectAttempts, 5));
-            reconnectAttempts++;
-            connectJob = scheduler.schedule(this::connect, delay, TimeUnit.SECONDS);
+            delay = scheduleReconnect();
         }
-        if (failed != null) {
-            failed.close();
-        }
+        failed.close();
+        reportFailure(reason, delay);
+    }
+
+    /**
+     * Must be called while holding {@link #connectionLock}.
+     *
+     * @return the reconnect delay in seconds
+     */
+    private long scheduleReconnect() {
+        long delay = Math.min(MAX_RECONNECT_DELAY_S,
+                (long) INITIAL_RECONNECT_DELAY_S << Math.min(reconnectAttempts, 5));
+        reconnectAttempts++;
+        int currentGeneration = generation;
+        connectJob = scheduler.schedule(() -> connect(currentGeneration), delay, TimeUnit.SECONDS);
+        return delay;
+    }
+
+    private void reportFailure(@Nullable String reason, long delay) {
         logger.debug("Connection to {} failed ({}), reconnecting in {} s", config.host, reason, delay);
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, reason);
     }
@@ -343,7 +409,10 @@ public class BigAssFanV3Handler extends BaseThingHandler {
             case CHANNEL_FAN_POWER -> map(FAN_MODE, v -> OnOffType.from(v != MODE_OFF));
             case CHANNEL_FAN_AUTO -> map(FAN_MODE, v -> OnOffType.from(v == MODE_AUTO));
             case CHANNEL_FAN_SPEED -> fanSpeedState();
-            case CHANNEL_FAN_SPEED_LEVEL -> map(FAN_SPEED, DecimalType::new);
+            case CHANNEL_FAN_SPEED_LEVEL -> {
+                Long level = fanSpeedLevel();
+                yield level == null ? null : new DecimalType(level);
+            }
             case CHANNEL_FAN_DIRECTION ->
                 map(FAN_DIRECTION, v -> new StringType(v == 0 ? DIRECTION_FORWARD : DIRECTION_REVERSE));
             case CHANNEL_FAN_WHOOSH -> onOff(WHOOSH);
@@ -372,8 +441,24 @@ public class BigAssFanV3Handler extends BaseThingHandler {
         }
         // Property 45 is described as speed in percent elsewhere, but a Haiku H/I on firmware 3.3.7 reports 1 at
         // speed level 1, so the percentage is derived from the level instead.
-        return map(FAN_SPEED,
-                v -> new PercentType((int) Math.round(Math.min(v, MAX_FAN_SPEED) * 100.0 / MAX_FAN_SPEED)));
+        Long level = fanSpeedLevel();
+        return level == null ? null : new PercentType((int) Math.round(level * 100.0 / MAX_FAN_SPEED));
+    }
+
+    /**
+     * @return the reported speed level, or {@code null} if none was reported or it is outside 0 to
+     *         {@link BafProperties#MAX_FAN_SPEED}
+     */
+    private @Nullable Long fanSpeedLevel() {
+        Long level = values.get(FAN_SPEED);
+        if (level == null) {
+            return null;
+        }
+        if (level < 0 || level > MAX_FAN_SPEED) {
+            logger.debug("Ignoring invalid fan speed level {} from {}", level, config.host);
+            return null;
+        }
+        return level;
     }
 
     private @Nullable State lightLevelState() {
@@ -561,9 +646,14 @@ public class BigAssFanV3Handler extends BaseThingHandler {
             reader.start();
         }
 
+        /**
+         * Reads until the connection is closed. However the loop ends, an open connection is released, so the
+         * Thing cannot stay ONLINE with a socket and refresh job that nobody reads from.
+         */
         private void read() {
             FrameDecoder decoder = new FrameDecoder();
             byte[] buffer = new byte[2048];
+            String reason = null;
             try {
                 while (!closed) {
                     int length = input.read(buffer);
@@ -575,10 +665,15 @@ public class BigAssFanV3Handler extends BaseThingHandler {
                     }
                 }
             } catch (SocketTimeoutException e) {
-                handleConnectionFailure(this, "No data received from device");
+                reason = "No data received from device";
             } catch (IOException e) {
+                reason = e.getMessage();
+            } catch (RuntimeException e) {
+                logger.warn("Unexpected error while processing data from {}", config.host, e);
+                reason = e.getMessage();
+            } finally {
                 if (!closed) {
-                    handleConnectionFailure(this, e.getMessage());
+                    handleConnectionFailure(this, reason);
                 }
             }
         }
