@@ -13,6 +13,7 @@
 package org.openhab.automation.pythonscripting.internal.scriptengine.graal;
 
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -47,6 +48,7 @@ class GraalPythonScriptEngineTest {
 
         CancellationException cancellationException = GraalPythonScriptEngine
                 .translateGraalCancellation(polyglotException);
+        assertNotNull(cancellationException);
 
         assertSame(polyglotException, cancellationException.getCause());
     }

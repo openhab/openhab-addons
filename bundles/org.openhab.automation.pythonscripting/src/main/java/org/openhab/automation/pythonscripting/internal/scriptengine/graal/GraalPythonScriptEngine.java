@@ -345,7 +345,7 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
                 }
             }
             Throwable cause = current.getCause();
-            if (cause == current) {
+            if (cause != null && cause.equals(current)) {
                 break;
             }
             current = cause;
