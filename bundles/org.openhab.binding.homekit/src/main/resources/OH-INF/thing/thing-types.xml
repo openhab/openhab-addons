@@ -60,7 +60,7 @@
 		<config-description>
 			<parameter name="requiresCredentials" type="boolean" required="false">
 				<label>Requires Credentials</label>
-				<description>Requires openHAB credentials to open the camera page.</description>
+				<description>Follow API Security, or require a login even if anonymous access is allowed. HTTPS only.</description>
 				<default>false</default>
 			</parameter>
 		</config-description>

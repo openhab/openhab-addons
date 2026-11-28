@@ -189,8 +189,12 @@ The **Talk** button sends your browser microphone to the camera speaker.
   The default openHAB certificate is self-signed, so the browser shows a warning that you must accept.
   Otherwise, the viewer uses plain HTTP.
 - Browsers only allow microphone access on HTTPS, so **Talk** is available only when the viewer is opened over HTTPS and the browser trusts the certificate.
-- By default the viewer has **no authentication**, so anyone who can reach the host on that network can listen to and talk through the camera and view its video.
-  Set the Camera URL channel's `requiresCredentials` parameter to make the browser ask for openHAB credentials (HTTP Basic authentication).
+- Viewer and signalling requests follow openHAB API Security.
+  With the default **Implicit User Role**, anyone who can reach the host can listen to and talk through the camera and view its video.
+  Disabling **Implicit User Role**, and **Trusted Networks**, applies to these requests as well.
+  Set the Camera URL channel's `requiresCredentials` parameter to require an openHAB login even when API Security allows anonymous access.
+  The browser then asks for openHAB credentials (HTTP Basic authentication), and only over HTTPS.
+  Enter an openHAB API token as the username and leave the password empty. Username and password login requires **Allow Basic Authentication** in **Settings > API Security**.
 
 ## Integration with Apple Home App / Ecosystem
 
