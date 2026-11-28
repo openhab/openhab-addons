@@ -47,6 +47,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
@@ -55,6 +56,7 @@ import jakarta.ws.rs.core.SecurityContext;
  * therefore never contacts go2rtc directly, so its certificate and scheme do not matter to the browser.
  *
  * @author Andrew Fiddian-Green - Initial contribution
+ * @author Andrew Fiddian-Green - Apply API Security and require HTTPS for camera credentials
  */
 @NonNullByDefault
 @Component(immediate = true, service = { Servlet.class, Go2RtcCameraServlet.class }, property = {
@@ -74,7 +76,9 @@ public class Go2RtcCameraServlet extends HttpServlet {
     public interface BrowserStreamProvider {
 
         /**
-         * Whether the viewer requires an authenticated openHAB user.
+         * Whether this camera requires a logged-in user even when API Security allows anonymous access.
+         * {@code false}, including an unset value, inherits that policy, so Implicit User Role and Trusted Networks
+         * apply.
          */
         default boolean requiresCredentials() {
             return false;
@@ -116,6 +120,9 @@ public class Go2RtcCameraServlet extends HttpServlet {
     private static final int MAX_TRACKED_CLIENTS = 1000;
     private static final String WEBRTC_SUFFIX = "/webrtc";
     private static final String TALK_SUFFIX = "/talk";
+    /** Header accepted by {@link AuthFilter} in addition to {@code Authorization}. */
+    private static final String OPENHAB_TOKEN_HEADER = "X-OPENHAB-TOKEN";
+    private static final String HTTPS_REQUIRED = "HTTPS is required";
     private static final Pattern CAMERA_UID_KEY = Pattern.compile("[A-Za-z0-9._-]+");
 
     protected static final String UI_OR_DEFAULT_CONTEXT = "(|(osgi.http.whiteboard.context.name=default)"
@@ -420,50 +427,97 @@ public class Go2RtcCameraServlet extends HttpServlet {
     }
 
     /**
-     * Checks the request against openHAB's user accounts if the camera requires a login. A browser answers the Basic
-     * challenge with its own login dialog; an API token entered as the user name with an empty password is also
-     * accepted, see {@link AuthFilter}. The request is refused if the authentication service is unavailable, and
-     * anonymous access, which openHAB grants by default, does not count as a login.
+     * Applies openHAB API Security to the request. Implicit User Role and Trusted Networks are accepted unless the
+     * camera requires a login, in which case an anonymous context is refused. A browser answers the Basic challenge
+     * with its own login dialog; an API token entered as the user name with an empty password is also accepted, see
+     * {@link AuthFilter}. Credentials are challenged for and accepted only over HTTPS. The request is refused if the
+     * authentication service is unavailable.
      *
      * @return true if the request may proceed; otherwise the response has been completed
      */
     private boolean authorized(HttpServletRequest request, HttpServletResponse response, BrowserStreamProvider provider)
             throws IOException {
-        if (!provider.requiresCredentials()) {
-            return true;
-        }
         AuthFilter filter = this.authFilter;
         if (filter == null) {
             reject(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             logger.debug("authorized() authentication service unavailable");
             return false;
         }
+        boolean secure = request.isSecure();
+        boolean presentedCredentials = presentedCredentials(request);
+        // Do not parse credentials that arrived in clear text, even if API Security would allow anonymous access.
+        if (!secure && presentedCredentials) {
+            return rejectInsecure(response, "refusing credentials on an insecure connection");
+        }
         String client = request.getRemoteAddr();
-        Instant lastFailure = client == null ? null : lastLoginFailures.get(client);
-        if (lastFailure != null && lastFailure.plus(LOGIN_FAILURE_COOLDOWN).isAfter(Instant.now())) {
+        if ((provider.requiresCredentials() || presentedCredentials) && loginFailureCoolingDown(client)) {
             reject(response, 429); // Too Many Requests
             return false;
         }
+        SecurityContext context = null;
         boolean failed = false;
         try {
-            SecurityContext context = filter.getSecurityContext(request, false);
-            if (context != null && !(context instanceof AnonymousUserSecurityContext)) {
-                return true;
-            }
+            context = filter.getSecurityContext(request, false);
         } catch (AuthenticationException e) {
             failed = true;
             logger.debug("authorized() invalid credentials from {}: {}", client, e.getMessage());
         }
-        if (failed && client != null) {
-            if (lastLoginFailures.size() > MAX_TRACKED_CLIENTS) {
-                Instant expiry = Instant.now().minus(LOGIN_FAILURE_COOLDOWN);
-                lastLoginFailures.values().removeIf(time -> time.isBefore(expiry));
+        if (failed) {
+            recordLoginFailure(client);
+        }
+        if (accessGranted(context, provider.requiresCredentials())) {
+            // A real user context was built from credentials, so accept it only over HTTPS.
+            if (!secure && !(context instanceof AnonymousUserSecurityContext)) {
+                return rejectInsecure(response, "refusing an authenticated session on an insecure connection");
             }
-            lastLoginFailures.put(client, Instant.now());
+            return true;
+        }
+        if (!secure) {
+            return rejectInsecure(response, "HTTPS required before challenging for credentials");
         }
         response.setHeader("WWW-Authenticate", "Basic realm=\"openHAB camera\", charset=\"UTF-8\"");
         reject(response, HttpServletResponse.SC_UNAUTHORIZED);
         return false;
+    }
+
+    private boolean rejectInsecure(HttpServletResponse response, String reason) throws IOException {
+        reject(response, HttpServletResponse.SC_FORBIDDEN, HTTPS_REQUIRED);
+        logger.debug("authorized() {}", reason);
+        return false;
+    }
+
+    /**
+     * Returns whether API Security produced a context that is sufficient for this camera.
+     *
+     * @param context the context from API Security, or null when access was not granted
+     * @param requireLogin true when an anonymous context must be refused
+     * @return true when the request may proceed
+     */
+    private static boolean accessGranted(@Nullable SecurityContext context, boolean requireLogin) {
+        if (context == null || (requireLogin && context instanceof AnonymousUserSecurityContext)) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean presentedCredentials(HttpServletRequest request) {
+        return request.getHeader(HttpHeaders.AUTHORIZATION) != null || request.getHeader(OPENHAB_TOKEN_HEADER) != null;
+    }
+
+    private boolean loginFailureCoolingDown(@Nullable String client) {
+        Instant lastFailure = client == null ? null : lastLoginFailures.get(client);
+        return lastFailure != null && lastFailure.plus(LOGIN_FAILURE_COOLDOWN).isAfter(Instant.now());
+    }
+
+    private void recordLoginFailure(@Nullable String client) {
+        if (client == null) {
+            return;
+        }
+        if (lastLoginFailures.size() > MAX_TRACKED_CLIENTS) {
+            Instant expiry = Instant.now().minus(LOGIN_FAILURE_COOLDOWN);
+            lastLoginFailures.values().removeIf(time -> time.isBefore(expiry));
+        }
+        lastLoginFailures.put(client, Instant.now());
     }
 
     /**
@@ -471,10 +525,14 @@ public class Go2RtcCameraServlet extends HttpServlet {
      * error page, which replaces this response with the UI not-found page.
      */
     private static void reject(HttpServletResponse response, int status) throws IOException {
+        reject(response, status, "camera stream not available");
+    }
+
+    private static void reject(HttpServletResponse response, int status, String message) throws IOException {
         response.setStatus(status);
         response.setContentType("text/plain;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
-        response.getWriter().write("camera stream not available");
+        response.getWriter().write(message);
     }
 
     /**
