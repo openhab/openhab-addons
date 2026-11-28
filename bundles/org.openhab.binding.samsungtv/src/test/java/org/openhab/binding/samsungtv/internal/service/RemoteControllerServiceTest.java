@@ -136,6 +136,19 @@ public class RemoteControllerServiceTest {
     }
 
     @Test
+    public void newerRefreshReplacesArtModeStatusRetry() throws Exception {
+        when(handler.getArtModeSupported()).thenReturn(true);
+        RemoteControllerService service = new RemoteControllerService("192.168.1.10", 8002, false, handler);
+        service.refreshArtModeStatus();
+        service.refreshArtModeStatus();
+
+        verify(scheduledFuture).cancel(false);
+        // the retry of the first refresh is dropped, only the second refresh goes on to its third request
+        runScheduled();
+        verify(handler.getScheduler(), times(3)).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
     public void artModeStatusIsNotRequestedWithoutArtMode() throws Exception {
         RemoteControllerService service = new RemoteControllerService("192.168.1.10", 8002, false, handler);
         service.refreshArtModeStatus();
