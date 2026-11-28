@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
@@ -249,11 +250,12 @@ class Go2RtcCameraServletTest {
         }
     }
 
-    private static Go2RtcCameraServlet.BrowserStreamProvider loginProvider() {
+    private static Go2RtcCameraServlet.BrowserStreamProvider loginProvider() throws InterruptedException, IOException {
         return mockProvider(true);
     }
 
-    private static Go2RtcCameraServlet.BrowserStreamProvider mockProvider(boolean requiresCredentials) {
+    private static Go2RtcCameraServlet.BrowserStreamProvider mockProvider(boolean requiresCredentials)
+            throws InterruptedException, IOException {
         Go2RtcCameraServlet.BrowserStreamProvider provider = mock(Go2RtcCameraServlet.BrowserStreamProvider.class);
         when(provider.requiresCredentials()).thenReturn(requiresCredentials);
         doReturn(true).when(provider).openBrowserStream();
