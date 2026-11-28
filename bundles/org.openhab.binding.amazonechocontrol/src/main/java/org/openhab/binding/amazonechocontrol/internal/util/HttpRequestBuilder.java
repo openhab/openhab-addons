@@ -173,6 +173,7 @@ public class HttpRequestBuilder {
         private final URI uri;
         private final Map<String, String> headers = new HashMap<>();
         private boolean retry = true;
+        private boolean retryClientErrors = true;
         private boolean redirect = true;
         private boolean isJson = false;
         private @Nullable String body;
@@ -213,6 +214,11 @@ public class HttpRequestBuilder {
          */
         public Builder retry(boolean retry) {
             this.retry = retry;
+            return this;
+        }
+
+        public Builder retryClientErrors(boolean retryClientErrors) {
+            this.retryClientErrors = retryClientErrors;
             return this;
         }
 
@@ -259,7 +265,7 @@ public class HttpRequestBuilder {
             RequestParams params = new RequestParams(httpMethod, body, isJson, headers);
             CompletableFuture<HttpResponse> httpResponse = new CompletableFuture<>();
             HttpResponseListener responseListener = new HttpResponseListener(httpResponse, params, redirect,
-                    retry ? RETRY : EXCEPTION);
+                    !retry ? EXCEPTION : retryClientErrors ? RETRY : RETRY_EXCEPT_CLIENT_ERRORS);
             createRequest(uri, params, responseListener);
             return httpResponse;
         }
@@ -326,7 +332,7 @@ public class HttpRequestBuilder {
         }
     }
 
-    static boolean isThrottled(int responseStatus, @Nullable String amznErrorType) {
+    public static boolean isThrottled(int responseStatus, @Nullable String amznErrorType) {
         return responseStatus == TOO_MANY_REQUESTS_429
                 || (amznErrorType != null && amznErrorType.startsWith(THROTTLING_EXCEPTION));
     }
@@ -437,9 +443,12 @@ public class HttpRequestBuilder {
                     logger.debug("< {} to {} failed: {}, x-amzn-ErrorType = {}", params.method(), requestUri,
                             responseStatus, amznErrorType);
                 }
+                boolean clientErrorFailsFast = failMode == RETRY_EXCEPT_CLIENT_ERRORS
+                        && HttpStatus.isClientError(responseStatus);
                 boolean throttled = isThrottled(responseStatus, amznErrorType);
                 // a throttled request is not retried: every retry is itself a counted request
-                if (failMode == EXCEPTION || retryCounter == 0 || (throttled && failMode != NORMAL)) {
+                if (failMode == EXCEPTION || retryCounter == 0 || (throttled && failMode != NORMAL)
+                        || clientErrorFailsFast) {
                     if (responseStatus == 0) {
                         Throwable failure = result.getFailure();
                         httpResponse.completeExceptionally(
@@ -508,6 +517,7 @@ public class HttpRequestBuilder {
     public enum FailMode {
         NORMAL,
         EXCEPTION,
-        RETRY
+        RETRY,
+        RETRY_EXCEPT_CLIENT_ERRORS
     }
 }
