@@ -1796,40 +1796,62 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
+     * The go2rtc resources detached from this handler by {@link #detachGo2rtc()}, to be released outside the lock.
+     */
+    private record Go2RtcResources(@Nullable Go2RtcProcess process, @Nullable Go2RtcDataPump pump,
+            @Nullable ScheduledFuture<?> poller, @Nullable ScheduledFuture<?> keepalive) {
+    }
+
+    /**
      * Stops the go2rtc process and data pump, and cancels the demand poller.
      */
     private void stopGo2rtc() {
         logger.debug("{} stopGo2rtc() succeeded", thing.getUID());
-        Go2RtcProcess process;
-        Go2RtcDataPump pump;
-        ScheduledFuture<?> poller;
-        ScheduledFuture<?> keepalive;
+        Go2RtcResources resources;
         synchronized (this) {
-            String cameraUidKey = registeredCameraUidKey;
-            if (cameraUidKey != null) {
-                cameraServlet.removeProvider(cameraUidKey, this);
-            }
-            process = go2rtcProcess;
-            pump = go2rtcPump;
-            poller = go2rtcDemandPoller;
-            keepalive = go2rtcKeepalive;
-            go2rtcProcess = null;
-            go2rtcPump = null;
-            go2rtcEndpoint = null;
-            go2rtcDemandPoller = null;
-            go2rtcKeepalive = null;
-            go2rtcStarting = false;
-            go2rtcDemand.reset();
+            resources = detachGo2rtc();
         }
+        releaseGo2rtc(resources);
+    }
+
+    /**
+     * Clears all go2rtc state and returns the resources it held. Must be called while holding the lock, so that the
+     * caller can claim the state it expects in the same step. The resources must then be released with
+     * {@link #releaseGo2rtc(Go2RtcResources)} outside the lock.
+     */
+    private Go2RtcResources detachGo2rtc() {
+        String cameraUidKey = registeredCameraUidKey;
+        if (cameraUidKey != null) {
+            cameraServlet.removeProvider(cameraUidKey, this);
+        }
+        Go2RtcResources resources = new Go2RtcResources(go2rtcProcess, go2rtcPump, go2rtcDemandPoller, go2rtcKeepalive);
+        go2rtcProcess = null;
+        go2rtcPump = null;
+        go2rtcEndpoint = null;
+        go2rtcDemandPoller = null;
+        go2rtcKeepalive = null;
+        go2rtcStarting = false;
+        go2rtcDemand.reset();
+        return resources;
+    }
+
+    /**
+     * Cancels the pollers and stops the process and data pump detached by {@link #detachGo2rtc()}.
+     */
+    private void releaseGo2rtc(Go2RtcResources resources) {
+        ScheduledFuture<?> poller = resources.poller();
         if (poller != null) {
             poller.cancel(false);
         }
+        ScheduledFuture<?> keepalive = resources.keepalive();
         if (keepalive != null) {
             keepalive.cancel(false);
         }
+        Go2RtcProcess process = resources.process();
         if (process != null) {
             go2rtcExecutor.execute(process::stop);
         }
+        Go2RtcDataPump pump = resources.pump();
         if (pump != null) {
             closeCameraSession(pump, false);
             pump.close();
@@ -1971,13 +1993,16 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      * @return true if the process had exited
      */
     private boolean restartIfExited(Go2RtcProcess process) {
+        Go2RtcResources resources;
         synchronized (this) {
             if (process.isRunning() || disposing.get() || !Objects.equals(go2rtcProcess, process)) {
                 return false;
             }
+            // claim the exited process in the same step as the check, so that only one caller restarts it
+            resources = detachGo2rtc();
         }
         logger.debug("{} go2rtc process exited, restarting", thing.getUID());
-        stopGo2rtc();
+        releaseGo2rtc(resources);
         registerCamera();
         startGo2rtcIfAvailable();
         return true;
