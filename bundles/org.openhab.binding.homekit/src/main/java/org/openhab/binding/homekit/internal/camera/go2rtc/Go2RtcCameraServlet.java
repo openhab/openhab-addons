@@ -458,7 +458,7 @@ public class Go2RtcCameraServlet extends HttpServlet {
         boolean failed = false;
         try {
             context = filter.getSecurityContext(request, false);
-        } catch (AuthenticationException e) {
+        } catch (AuthenticationException | IllegalArgumentException e) {
             failed = true;
             logger.debug("authorized() invalid credentials from {}: {}", client, e.getMessage());
         }
