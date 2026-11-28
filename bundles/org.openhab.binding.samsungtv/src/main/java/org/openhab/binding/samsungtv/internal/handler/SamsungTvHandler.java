@@ -849,12 +849,13 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
      * The RemoteControllerService of a 2022 Frame TV is kept in standby, and newer firmware (art API 6000) does not
      * send go_to_standby, so its art mode would stay on and an artMode ON command would not wake the TV. UPnP can also
      * lose a TV that stays in art mode, where power is OFF too, and clearing art mode then would make artMode ON send
-     * KEY_POWER and leave art mode. So the power state is checked first, off the UPnP and handler threads.
+     * KEY_POWER and leave art mode. So art mode is only cleared once the TV confirms standby, which is checked off the
+     * UPnP and handler threads.
      */
     private void clearArtModeIfStandby() {
         findServiceInstance(RemoteControllerService.SERVICE_NAME).map(s -> (RemoteControllerService) s)
                 .filter(s -> s.artMode).ifPresent(service -> scheduler.execute(() -> {
-                    if (disposed || "on".equals(fetchPowerState())) {
+                    if (disposed || !isStandbyConfirmed()) {
                         return;
                     }
                     synchronized (this) {
@@ -864,6 +865,20 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
                         }
                     }
                 }));
+    }
+
+    /**
+     * @return true only if the TV itself reports standby. REST also reports standby in art mode on 2025 and later
+     *         Frame TV's, and a TV that does not answer says nothing about its mode, so neither confirms standby
+     */
+    private boolean isStandbyConfirmed() {
+        Optional<String> ipControlState = fetchIpControlPowerState();
+        if (ipControlState.isPresent()) {
+            return "standby".equals(ipControlState.get());
+        }
+        TVProperties properties = fetchTVProperties(0, 2);
+        int year = properties.getModelYear();
+        return "standby".equals(properties.getPowerState()) && year > 0 && year < 25;
     }
 
     private void clearStandbyState() {
