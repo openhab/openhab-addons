@@ -36,6 +36,7 @@ import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildDeviceData;
 import org.openhab.binding.tapocontrol.internal.devices.wifi.TapoBaseDeviceHandler;
 import org.openhab.binding.tapocontrol.internal.dto.TapoBaseRequestInterface;
 import org.openhab.binding.tapocontrol.internal.dto.TapoChildRequest;
+import org.openhab.binding.tapocontrol.internal.dto.TapoChildResponse;
 import org.openhab.binding.tapocontrol.internal.dto.TapoMultipleRequest;
 import org.openhab.binding.tapocontrol.internal.dto.TapoRequest;
 import org.openhab.binding.tapocontrol.internal.dto.TapoResponse;
@@ -51,6 +52,7 @@ import com.google.gson.JsonParseException;
  * This class uses asynchronous HttpClient-Requests
  *
  * @author Christian Wild - Initial contribution
+ * @author Manfred Kraemer - Add childId for child log request/response
  */
 @NonNullByDefault
 public class TapoDeviceConnector implements TapoConnectorInterface {
@@ -60,6 +62,7 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
     private final String uid;
     private TapoProtocolInterface protocolHandler;
     private TapoResponse queryResponse = new TapoResponse();
+    private TapoChildResponse queryChildResponse = new TapoChildResponse();
     private long lastQuery = 0L;
     private long lastSent = 0L;
     private long lastLogin = 0L;
@@ -265,6 +268,15 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
     }
 
     /**
+     * Send child log request to hub
+     *
+     * @param request control request to hub to get child logs
+     */
+    public void sendChildLogRequest(TapoRequest request) {
+        sendAsyncRequest(request);
+    }
+
+    /**
      * send asynchronous multi-request
      *
      * @param requests list of TapoRequests should be sent to device
@@ -350,7 +362,7 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
      * @param jso JsonOject
      * @param clazz class string should parsed to
      */
-    private <T> T getObjectFromJson(JsonObject jso, Class<T> clazz) {
+    public <T> T getObjectFromJson(JsonObject jso, Class<T> clazz) {
         return getObjectFromJson(jso.toString(), clazz);
     }
 
@@ -361,12 +373,12 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
      * @param command was sent to device belonging to response
      */
     @Override
-    public void handleResponse(TapoResponse response, String command) {
+    public void handleResponse(TapoResponse response, String command, @Nullable String childId) {
         if (!response.hasError()) {
-            if (DEVICE_CMD_MULTIPLE_REQ.equals(command)) {
-                handleMultipleRespone(response);
+            if (DEVICE_CMD_MULTIPLE_REQ.equals(command) || DEVICE_CMD_CONTROL_CHILD.equals(command)) {
+                handleMultipleRespone(response, childId);
             } else {
-                handleSingleResponse(response, command);
+                handleSingleResponse(response, command, childId);
             }
         } else {
             device.setError(new TapoErrorHandler(response.errorCode()));
@@ -379,10 +391,10 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
      * @param response response from request
      * @param command command was sent
      */
-    private void handleSingleResponse(TapoResponse response, String command) {
+    private void handleSingleResponse(TapoResponse response, String command, @Nullable String childId) {
         logger.trace("({}) handle singleResponse from command '{}'", uid, command);
         if (DEVICE_CMDLIST_QUERY.contains(command)) {
-            handleQueryResult(response, command);
+            handleQueryResult(response, command, childId);
         } else if (DEVICE_CMDLIST_SET.contains(command)) {
             handleSuccessResponse(response);
         } else {
@@ -395,10 +407,10 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
      *
      * @param response response from request
      */
-    private void handleMultipleRespone(TapoResponse response) {
+    private void handleMultipleRespone(TapoResponse response, @Nullable String childId) {
         logger.trace("({}) handle multipleResponse '{}'", uid, response);
         for (TapoResponse results : response.responses()) {
-            handleSingleResponse(results, results.method());
+            handleSingleResponse(results, results.method(), childId);
         }
     }
 
@@ -408,11 +420,17 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
      * @param response response from request
      * @param command command was sent
      */
-    private void handleQueryResult(TapoResponse response, String command) {
+    private void handleQueryResult(TapoResponse response, String command, @Nullable String childId) {
         if (!response.hasError()) {
-            logger.trace("({}) queryResponse successful '{}'", uid, response);
+            logger.trace("({}) queryResponse successfull for Child {} '{}'", uid, childId, response);
             queryResponse = response;
-            device.newDataResult(command);
+            if (childId != null) {
+                queryChildResponse = new TapoChildResponse(childId, response);
+                device.newDataResult(command);
+            } else {
+                queryResponse = response;
+                device.newDataResult(command);
+            }
         } else {
             logger.debug("({}) query response returned error: {}", uid, response);
             device.setError(new TapoErrorHandler(queryResponse.errorCode()));
@@ -495,6 +513,16 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
      */
     public <T> T getResponseData(Class<T> clazz) {
         return getObjectFromJson(queryResponse.result(), clazz);
+    }
+
+    /**
+     * Get Child Logs from response
+     *
+     * @return Child Logs
+     */
+
+    public TapoChildResponse getChildLogReponse() {
+        return queryChildResponse;
     }
 
     /**
