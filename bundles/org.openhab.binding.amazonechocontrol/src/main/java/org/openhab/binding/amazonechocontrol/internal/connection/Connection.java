@@ -681,10 +681,10 @@ public class Connection {
 
     public Map<String, JsonArray> getSmartHomeDeviceStatesJson(Set<SmartHomeBaseDevice> devices)
             throws ConnectionException {
+        Map<String, String> applianceIdByEndpointId = graphQlEndpointsOf(devices);
         try {
-            return getPhoenixStates(devices);
+            return getPhoenixStates(devices, applianceIdByEndpointId.isEmpty());
         } catch (ConnectionException phoenixFailure) {
-            Map<String, String> applianceIdByEndpointId = graphQlEndpointsOf(devices);
             if (!isRejectedByAmazon(phoenixFailure) || applianceIdByEndpointId.isEmpty()) {
                 throw phoenixFailure;
             }
@@ -717,20 +717,32 @@ public class Connection {
             throws ConnectionException {
         List<String> endpointIds = List.copyOf(applianceIdByEndpointId.keySet());
         Map<String, JsonArray> statesByApplianceId = new HashMap<>();
+        ConnectionException firstFailure = null;
         for (int from = 0; from < endpointIds.size(); from += GraphQlSmartHome.ENDPOINTS_PER_REQUEST) {
             List<String> batch = endpointIds.subList(from,
                     Math.min(endpointIds.size(), from + GraphQlSmartHome.ENDPOINTS_PER_REQUEST));
-            JsonObject response = requestBuilder.post(getAlexaServer() + GraphQlSmartHome.PATH)
-                    .withContent(GraphQlSmartHome.featuresRequest(batch)).retry(false).syncSend(JsonObject.class);
-            if (!GraphQlSmartHome.hasEndpoints(response)) {
-                throw new ConnectionException("GraphQL answered the state request without endpoints");
-            }
-            GraphQlSmartHome.phoenixStatesByEndpointId(response).forEach((endpointId, states) -> {
-                String applianceId = applianceIdByEndpointId.get(endpointId);
-                if (applianceId != null) {
-                    statesByApplianceId.put(applianceId, states);
+            try {
+                getGraphQlBatchStates(batch).forEach((endpointId, states) -> {
+                    String applianceId = applianceIdByEndpointId.get(endpointId);
+                    if (applianceId != null) {
+                        statesByApplianceId.put(applianceId, states);
+                    }
+                });
+            } catch (ConnectionException batchFailure) {
+                logger.debug("GraphQL state request for {} endpoints failed with status {}", batch.size(),
+                        batchFailure.getHttpStatus());
+                if (firstFailure == null) {
+                    firstFailure = batchFailure;
+                } else {
+                    firstFailure.addSuppressed(batchFailure);
                 }
-            });
+                if (HttpRequestBuilder.isThrottled(batchFailure.getHttpStatus(), batchFailure.getAmazonErrorType())) {
+                    break;
+                }
+            }
+        }
+        if (firstFailure != null && statesByApplianceId.isEmpty()) {
+            throw firstFailure;
         }
         Set<String> withoutState = new HashSet<>(applianceIdByEndpointId.values());
         withoutState.removeAll(statesByApplianceId.keySet());
@@ -740,12 +752,22 @@ public class Connection {
         return statesByApplianceId;
     }
 
+    private Map<String, JsonArray> getGraphQlBatchStates(List<String> endpointIds) throws ConnectionException {
+        JsonObject response = requestBuilder.post(getAlexaServer() + GraphQlSmartHome.PATH)
+                .withContent(GraphQlSmartHome.featuresRequest(endpointIds)).retry(false).syncSend(JsonObject.class);
+        if (!GraphQlSmartHome.hasEndpoints(response)) {
+            throw new ConnectionException("GraphQL answered the state request without endpoints");
+        }
+        return GraphQlSmartHome.phoenixStatesByEndpointId(response);
+    }
+
     private static boolean isRejectedByAmazon(ConnectionException failure) {
         return failure.getHttpStatus() >= 400
                 && !HttpRequestBuilder.isThrottled(failure.getHttpStatus(), failure.getAmazonErrorType());
     }
 
-    private Map<String, JsonArray> getPhoenixStates(Set<SmartHomeBaseDevice> devices) throws ConnectionException {
+    private Map<String, JsonArray> getPhoenixStates(Set<SmartHomeBaseDevice> devices, boolean retryClientErrors)
+            throws ConnectionException {
         JsonObject requestObject = new JsonObject();
         JsonArray stateRequests = new JsonArray();
         Map<String, String> mergedApplianceMap = new HashMap<>();
@@ -782,7 +804,7 @@ public class Connection {
             logger.debug("Requesting smart home states for {} entities", pendingEntityIds.size());
         }
         JsonObject responseObject = requestBuilder.post(getAlexaServer() + "/api/phoenix/state")
-                .withContent(requestObject).retry(false).syncSend(JsonObject.class);
+                .withContent(requestObject).retryClientErrors(retryClientErrors).syncSend(JsonObject.class);
 
         JsonElement deviceStatesElement = responseObject.get("deviceStates");
         if (deviceStatesElement == null || !deviceStatesElement.isJsonArray()) {
@@ -908,7 +930,7 @@ public class Connection {
         JsonObject graphQlRequest = endpointId == null ? null
                 : GraphQlSmartHome.controlRequest(endpointId, action, values);
         try {
-            JsonObject result = requestBuilder.put(url).withContent(json).retry(graphQlRequest == null)
+            JsonObject result = requestBuilder.put(url).withContent(json).retryClientErrors(graphQlRequest == null)
                     .syncSend(JsonObject.class);
             if (result == null) {
                 return;

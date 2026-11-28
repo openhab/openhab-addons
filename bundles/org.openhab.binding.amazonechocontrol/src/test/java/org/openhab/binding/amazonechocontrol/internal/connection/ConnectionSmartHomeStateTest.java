@@ -18,6 +18,7 @@ import static org.hamcrest.Matchers.anEmptyMap;
 import static org.hamcrest.Matchers.arrayWithSize;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,6 +37,8 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -177,11 +180,63 @@ public class ConnectionSmartHomeStateTest {
     }
 
     @Test
-    public void testABlockedPhoenixStateRequestStillFailsWithoutAKnownGraphQlEndpoint() {
+    public void testARejectedPhoenixStateRequestIsRetriedWithoutAKnownGraphQlEndpoint() throws Exception {
         nextStatuses.add(403);
         nextBodies.add(BLOCKED_PAGE);
 
-        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+        connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+
+        assertThat(sentContents(), contains(containsString("stateRequests"), containsString("stateRequests")));
+    }
+
+    @Test
+    public void testATemporaryPhoenixFailureIsRetriedAlthoughGraphQlCouldTakeOver() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        nextStatuses.add(503);
+        nextBodies.add(BLOCKED_PAGE);
+
+        connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+
+        assertThat(sentContents(), contains(containsString("stateRequests"), containsString("stateRequests")));
+    }
+
+    @Test
+    public void testAFailedGraphQlBatchKeepsTheStatesOfTheOtherBatches() throws Exception {
+        Set<SmartHomeBaseDevice> devices = devicesForTwoGraphQlBatches();
+        nextStatuses.add(403);
+        nextBodies.add(BLOCKED_PAGE);
+        nextStatuses.add(200);
+        nextBodies.add(GRAPHQL_POWER_ON);
+        nextStatuses.add(503);
+        nextBodies.add(BLOCKED_PAGE);
+
+        Map<String, JsonArray> states = connection.getSmartHomeDeviceStatesJson(devices);
+
+        assertThat(states.keySet(), contains(APPLIANCE_ID));
+        assertThat(sentContents(), hasSize(3));
+    }
+
+    @Test
+    public void testAThrottledGraphQlBatchStopsTheRemainingBatches() {
+        Set<SmartHomeBaseDevice> devices = devicesForTwoGraphQlBatches();
+        nextStatuses.add(403);
+        nextBodies.add(BLOCKED_PAGE);
+        nextStatuses.add(429);
+        nextBodies.add(BLOCKED_PAGE);
+
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(devices));
+        assertThat(sentContents(), hasSize(2));
+    }
+
+    private Set<SmartHomeBaseDevice> devicesForTwoGraphQlBatches() {
+        Map<String, String> endpointIdByEntityId = new HashMap<>(Map.of(ENTITY_ID, ENDPOINT_ID));
+        Set<SmartHomeBaseDevice> devices = new HashSet<>(Set.of(device(null)));
+        for (int i = 0; i < GraphQlSmartHome.ENDPOINTS_PER_REQUEST; i++) {
+            endpointIdByEntityId.put("entity" + i, "amzn1.alexa.endpoint.entity" + i);
+            devices.add(device("appliance" + i, "entity" + i));
+        }
+        connection.setSmartHomeEndpointIds(endpointIdByEntityId);
+        return devices;
     }
 
     @Test
@@ -270,6 +325,13 @@ public class ConnectionSmartHomeStateTest {
         device.applianceId = APPLIANCE_ID;
         device.entityId = ENTITY_ID;
         device.mergedApplianceIds = mergedIds;
+        return device;
+    }
+
+    private static SmartHomeBaseDevice device(String applianceId, String entityId) {
+        JsonSmartHomeDevice device = new JsonSmartHomeDevice();
+        device.applianceId = applianceId;
+        device.entityId = entityId;
         return device;
     }
 
