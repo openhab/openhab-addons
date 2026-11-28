@@ -326,7 +326,7 @@ public class HttpRequestBuilder {
         }
     }
 
-    static boolean isThrottled(int responseStatus, @Nullable String amznErrorType) {
+    public static boolean isThrottled(int responseStatus, @Nullable String amznErrorType) {
         return responseStatus == TOO_MANY_REQUESTS_429
                 || (amznErrorType != null && amznErrorType.startsWith(THROTTLING_EXCEPTION));
     }

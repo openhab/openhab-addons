@@ -12,7 +12,9 @@
  */
 package org.openhab.binding.amazonechocontrol.internal.dto.response;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -37,10 +39,25 @@ public class SmartHomeTO {
     }
 
     public List<JsonSmartHomeDevice> getLegacySmartHomeDevices() {
+        return getItems().stream().map(item -> item.legacyAppliance).filter(java.util.Objects::nonNull)
+                .map(device -> (@NonNull JsonSmartHomeDevice) device).toList();
+    }
+
+    public Map<String, String> getEndpointIdsByEntityId() {
+        Map<String, String> endpointIdByEntityId = new HashMap<>();
+        for (EndPointItemTO item : getItems()) {
+            if (item.id instanceof String endpointId && item.legacyAppliance instanceof JsonSmartHomeDevice device
+                    && device.entityId instanceof String entityId) {
+                endpointIdByEntityId.put(entityId, endpointId);
+            }
+        }
+        return endpointIdByEntityId;
+    }
+
+    private List<EndPointItemTO> getItems() {
         if (data instanceof Data data && data.endpoints != null && data.endpoints instanceof Endpoints endpoints
                 && endpoints.items instanceof List<EndPointItemTO> items) {
-            return items.stream().map(item -> item.legacyAppliance).filter(java.util.Objects::nonNull)
-                    .map(device -> (@NonNull JsonSmartHomeDevice) device).toList();
+            return items;
         }
         return List.of();
     }

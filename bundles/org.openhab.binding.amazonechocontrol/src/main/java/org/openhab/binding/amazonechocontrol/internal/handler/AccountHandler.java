@@ -981,6 +981,7 @@ public class AccountHandler extends BaseBridgeHandler implements PushConnection.
                 List<JsonSmartHomeDevice> smartHomeDevices = (networkDetails != null)
                         ? networkDetails.getLegacySmartHomeDevices()
                         : List.of();
+                connection.setSmartHomeEndpointIds(networkDetails.getEndpointIdsByEntityId());
                 Map<String, SmartHomeBaseDevice> newJsonIdSmartHomeDeviceMapping = new HashMap<>();
                 for (JsonSmartHomeDevice smartHomeDevice : smartHomeDevices) {
                     String id = smartHomeDevice.findId();
