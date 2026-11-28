@@ -19,7 +19,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 /**
  * The {@link ModeOnWake} remembers the mode a power or artMode ON command asked for while the TV wakes. A Frame TV
  * wakes in the mode it was switched off from, so the commanded mode is requested if the first art mode report within
- * the next minute differs. Until that report, or for at most 15 seconds, the TV counts as waking.
+ * the next minute differs. Until the TV's reported mode is applied, or for at most 15 seconds, it counts as waking.
  *
  * @author Nick Waterton - Initial contribution
  */
@@ -58,10 +58,26 @@ class ModeOnWake {
     }
 
     /**
-     * @return true if an ON command is waking the TV and it has not reported its art mode yet
+     * A later ON command for the other mode while the TV wakes changes the mode to request, keeping the deadlines
+     *
+     * @param artMode true for an artMode ON command, false for a power ON command
+     */
+    synchronized void retarget(boolean artMode) {
+        this.artMode = artMode;
+    }
+
+    /**
+     * @return true if an ON command is waking the TV and its reported mode has not been applied yet
      */
     synchronized boolean isWaking() {
         return clock.getAsLong() < wakingUntil;
+    }
+
+    /**
+     * Called once the power and art mode the TV reports after waking have been applied
+     */
+    synchronized void woke() {
+        wakingUntil = 0;
     }
 
     /**
@@ -71,7 +87,6 @@ class ModeOnWake {
      * @return true if a wake is pending and the TV is not in the commanded mode
      */
     synchronized boolean take(boolean reportedArtMode) {
-        wakingUntil = 0;
         if (clock.getAsLong() < until) {
             until = 0;
             return reportedArtMode != artMode;

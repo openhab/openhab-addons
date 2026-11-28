@@ -670,6 +670,20 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     }
 
     /**
+     * @param artMode true for an artMode ON command, false for a power ON command, see {@link ModeOnWake#retarget}
+     */
+    public void retargetModeOnWake(boolean artMode) {
+        modeOnWake.retarget(artMode);
+    }
+
+    /**
+     * The power and art mode the TV reports after waking have been applied, see {@link ModeOnWake#woke()}
+     */
+    public void woke() {
+        modeOnWake.woke();
+    }
+
+    /**
      * Called with each art mode report, see {@link ModeOnWake#take(boolean)}
      */
     public boolean takeModeOnWake(boolean artMode) {

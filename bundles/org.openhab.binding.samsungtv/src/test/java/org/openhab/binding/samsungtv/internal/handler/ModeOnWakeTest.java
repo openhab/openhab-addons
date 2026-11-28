@@ -58,11 +58,31 @@ public class ModeOnWakeTest {
     }
 
     @Test
-    public void wakingUntilFirstReport() {
+    public void wakingUntilReportedModeIsApplied() {
         modeOnWake.set(true);
         assertTrue(modeOnWake.isWaking());
         modeOnWake.take(true);
+        assertTrue(modeOnWake.isWaking());
+        modeOnWake.woke();
         assertFalse(modeOnWake.isWaking());
+    }
+
+    @Test
+    public void retargetChangesRequestedModeAndKeepsDeadlines() {
+        modeOnWake.set(false);
+        now.addAndGet(10000);
+        modeOnWake.retarget(true);
+        assertTrue(modeOnWake.isWaking());
+        now.addAndGet(5000);
+        assertFalse(modeOnWake.isWaking());
+        assertFalse(modeOnWake.take(true));
+    }
+
+    @Test
+    public void retargetRequestsOtherMode() {
+        modeOnWake.set(false);
+        modeOnWake.retarget(true);
+        assertTrue(modeOnWake.take(false));
     }
 
     @Test
@@ -82,7 +102,7 @@ public class ModeOnWakeTest {
     @Test
     public void notWakingWithoutCommand() {
         assertFalse(modeOnWake.isWaking());
-        modeOnWake.take(false);
+        modeOnWake.woke();
         assertFalse(modeOnWake.isWaking());
     }
 

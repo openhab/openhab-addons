@@ -257,6 +257,13 @@ public class RemoteControllerService implements SamsungTvService {
 
             case POWER:
                 if (command instanceof OnOffType) {
+                    if (OnOffType.ON.equals(command) && handler.isWaking()) {
+                        // another KEY_POWER would switch the waking TV to the other mode, request TV mode instead
+                        logger.debug("{}: TV is waking, requesting TV mode instead of sending KEY_POWER", host);
+                        handler.retargetModeOnWake(false);
+                        result = true;
+                        break;
+                    }
                     handler.clearModeOnWake();
                     if (!isUpnp()) {
                         // websocket uses KEY_POWER
@@ -312,8 +319,10 @@ public class RemoteControllerService implements SamsungTvService {
                     if (!getPowerState()) {
                         if (OnOffType.ON.equals(command)) {
                             if (handler.isWaking()) {
-                                // another KEY_POWER would switch the waking TV from art mode to TV mode
-                                logger.debug("{}: TV is waking, not sending KEY_POWER again", host);
+                                // another KEY_POWER would switch the waking TV to the other mode, request art mode
+                                logger.debug("{}: TV is waking, requesting art mode instead of sending KEY_POWER",
+                                        host);
+                                handler.retargetModeOnWake(true);
                             } else if (!artMode) {
                                 sendKeys(KeyCode.KEY_POWER);
                                 handler.setModeOnWake(true);
@@ -668,6 +677,9 @@ public class RemoteControllerService implements SamsungTvService {
         } else {
             handler.valueReceived(ART_MODE, OnOffType.from(artMode));
             handler.valueReceived(POWER, OnOffType.from(on));
+        }
+        if (on || artMode) {
+            handler.woke();
         }
     }
 
