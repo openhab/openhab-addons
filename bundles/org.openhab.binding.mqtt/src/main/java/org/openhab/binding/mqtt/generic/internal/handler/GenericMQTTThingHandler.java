@@ -93,10 +93,11 @@ public class GenericMQTTThingHandler extends AbstractMQTTThingHandler implements
         // framework reports the bridge status after the thing was initialized, and recreating the subscriptions would
         // drop the received availability until the retained message is delivered again.
         initializeAvailabilityTopicsFromConfig();
+        int generation = getStartGeneration();
         return Stream
                 .concat(Stream.of(super.start(connection)),
                         channelStateByChannelUID.values().stream().map(c -> c.start(connection, scheduler, 0)))
-                .collect(FutureCollector.allOf()).thenRun(() -> calculateAndUpdateThingStatus(false));
+                .collect(FutureCollector.allOf()).thenRun(() -> calculateAndUpdateThingStatusIfStarted(generation));
     }
 
     @Override

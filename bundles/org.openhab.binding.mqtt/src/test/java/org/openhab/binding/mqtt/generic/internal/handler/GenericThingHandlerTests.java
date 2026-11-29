@@ -193,6 +193,21 @@ public class GenericThingHandlerTests {
     }
 
     @Test
+    public void subscriptionCompletingAfterBridgeWentOfflineDoesNotUpdateStatus() {
+        configureAvailabilityTopic();
+        CompletableFuture<Boolean> availabilitySubscribed = new CompletableFuture<>();
+        doReturn(availabilitySubscribed).when(connectionMock).subscribe(eq(AVAILABILITY_TOPIC), any());
+        // the subscription is still outstanding when the subscribe timeout ends
+        thingHandler.initialize();
+
+        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        availabilitySubscribed.complete(true);
+
+        assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
+        assertThat(lastStatus().getStatusDetail(), is(ThingStatusDetail.BRIDGE_OFFLINE));
+    }
+
+    @Test
     public void disposeDoesNotUpdateStatusAfterMessageWasReceived() {
         thingHandler.initialize();
         ChannelState channelState = Objects.requireNonNull(thingHandler.channelStateByChannelUID.get(TEXT_CHANNEL_UID));

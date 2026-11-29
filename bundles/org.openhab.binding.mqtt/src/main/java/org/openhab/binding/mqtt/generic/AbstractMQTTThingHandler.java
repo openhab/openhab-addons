@@ -12,8 +12,8 @@
  */
 package org.openhab.binding.mqtt.generic;
 
-import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -86,6 +86,11 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
 
     private AtomicBoolean messageReceived = new AtomicBoolean(false);
     private Map<String, @Nullable ChannelState> availabilityStates = new ConcurrentHashMap<>();
+    // Incremented by stop(). Subscriptions of an earlier start may complete after stop(), and must not update the
+    // status then. Guarded by this.
+    private int startGeneration;
+    // Whether the availability was pending when the status was last calculated. Guarded by this.
+    private boolean availabilityPending;
     private AvailabilityMode availabilityMode = AvailabilityMode.ALL;
 
     public AbstractMQTTThingHandler(Thing thing, int subscribeTimeout) {
@@ -121,6 +126,9 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
      * You should clean up all resources that depend on a working connection.
      */
     protected void stop() {
+        synchronized (this) {
+            startGeneration++;
+        }
         clearAllAvailabilityTopics();
         // Callers set the thing status themselves, e.g. BRIDGE_OFFLINE, or the handler is being disposed. Recalculating
         // the status here would report the thing ONLINE again, as no availability topics are left.
@@ -170,15 +178,16 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
 
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
+        // stop() first, so that a start that completes in the meantime cannot overwrite the status set here
         if (bridgeStatusInfo.getStatus() == ThingStatus.OFFLINE) {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             stop();
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             connection = null;
             return;
         }
         if (bridgeStatusInfo.getStatus() != ThingStatus.ONLINE) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
             stop();
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
             return;
         }
 
@@ -366,39 +375,66 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
         // Availability messages, channel messages and subscription completions arrive on different threads. Calculating
         // and updating the status atomically keeps a calculation based on older values from overwriting a newer one.
         synchronized (this) {
+            // the availability values change on the MQTT threads, so derive everything from one reading of them
+            List<@Nullable OnOffType> values = availabilityStates.values().stream()
+                    .map(AbstractMQTTThingHandler::availability).toList();
             final Optional<Boolean> availabilityTopicsSeen;
 
-            if (availabilityStates.isEmpty()) {
+            if (values.isEmpty()) {
                 availabilityTopicsSeen = Optional.empty();
             } else {
                 availabilityTopicsSeen = switch (availabilityMode) {
-                    case ALL -> Optional
-                            .of(availabilityStates.values().stream().allMatch(c -> availability(c) == OnOffType.ON));
-                    case ANY -> Optional
-                            .of(availabilityStates.values().stream().anyMatch(c -> availability(c) == OnOffType.ON));
+                    case ALL -> Optional.of(values.stream().allMatch(v -> v == OnOffType.ON));
+                    case ANY -> Optional.of(values.stream().anyMatch(v -> v == OnOffType.ON));
                     case LATEST -> Optional.of(lastValue);
                 };
             }
+            boolean anyPending = values.contains(null);
+            availabilityPending = switch (availabilityMode) {
+                case ALL -> anyPending && !values.contains(OnOffType.OFF);
+                case ANY -> anyPending && !values.contains(OnOffType.ON);
+                case LATEST -> false;
+            };
             updateThingStatus(messageReceived.get(), availabilityTopicsSeen);
         }
     }
 
     /**
-     * Whether the availability cannot be determined yet, because an availability topic that decides it has not
-     * received a value since it was subscribed. Retained availability messages are delivered some time after the
-     * subscription, so a thing should not be reported offline in the meantime.
+     * Calculates and updates the thing status when subscriptions complete, unless {@link #stop()} was called after
+     * {@link #getStartGeneration()} returned the given generation.
+     *
+     * @param generation the result of {@link #getStartGeneration()} when the subscriptions were started
+     */
+    protected void calculateAndUpdateThingStatusIfStarted(int generation) {
+        synchronized (this) {
+            if (generation != startGeneration) {
+                logger.debug("Ignoring completed subscriptions of {}, as it was stopped since", thing.getUID());
+                return;
+            }
+            calculateAndUpdateThingStatus(false);
+        }
+    }
+
+    /**
+     * @return identifies the current start, see {@link #calculateAndUpdateThingStatusIfStarted(int)}
+     */
+    protected synchronized int getStartGeneration() {
+        return startGeneration;
+    }
+
+    /**
+     * Whether the availability could not be determined yet when the status was calculated, because an availability
+     * topic that decides it had not received a value since it was subscribed. Retained availability messages are
+     * delivered some time after the subscription, so a thing should not be reported offline in the meantime.
+     * <p>
+     * It is meant to be called from {@link #updateThingStatus(boolean, Optional)}, so that it matches the
+     * availability passed to it.
      *
      * @return {@code true} if the availability is not known yet; always {@code false} in
      *         {@link AvailabilityMode#LATEST} mode, where the caller passes the latest value
      */
-    protected boolean isAvailabilityPending() {
-        Collection<@Nullable ChannelState> states = availabilityStates.values();
-        boolean anyPending = states.stream().anyMatch(c -> availability(c) == null);
-        return switch (availabilityMode) {
-            case ALL -> anyPending && states.stream().noneMatch(c -> availability(c) == OnOffType.OFF);
-            case ANY -> anyPending && states.stream().noneMatch(c -> availability(c) == OnOffType.ON);
-            case LATEST -> false;
-        };
+    protected synchronized boolean isAvailabilityPending() {
+        return availabilityPending;
     }
 
     /**
