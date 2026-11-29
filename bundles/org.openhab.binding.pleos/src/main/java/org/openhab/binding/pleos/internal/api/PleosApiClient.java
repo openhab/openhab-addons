@@ -73,7 +73,7 @@ public class PleosApiClient {
     private static final long EXPIRY_SAFETY_BUFFER_SECONDS = 300;
 
     // Error codes for which a new token resolves the issue
-    private static final Set<String> RETRYABLE_TOKEN_CODES = Set.of("40003", "40004", "4011");
+    private static final Set<String> RETRYABLE_TOKEN_CODES = Set.of("40003", "40004", "4011", "50001", "50201");
 
     // Error codes indicating incorrect access credentials or missing permissions
     private static final Set<String> FATAL_AUTH_CODES = Set.of("401", "403", "40404", "5006");
@@ -221,13 +221,16 @@ public class PleosApiClient {
                             + "]";
                 }
 
-                boolean isAuthFatal = isLoginCall || FATAL_AUTH_CODES.contains(code);
+                boolean isAuthFatal = isLoginCall ? !RETRYABLE_TOKEN_CODES.contains(code)
+                        : FATAL_AUTH_CODES.contains(code);
+
                 return new PleosApiException("Pleos Error " + code + " (" + msg + ")" + detailText, code, isAuthFatal);
             }
         } catch (JsonSyntaxException ignored) {
             // Fallback in case no JSON was provided
         }
-        return new PleosApiException("HTTP Error " + httpStatus + ": " + body, String.valueOf(httpStatus), isLoginCall);
+        boolean isAuthFatal = isLoginCall && !RETRYABLE_TOKEN_CODES.contains(String.valueOf(httpStatus));
+        return new PleosApiException("HTTP Error " + httpStatus + ": " + body, String.valueOf(httpStatus), isAuthFatal);
     }
 
     public VehiclesResponse getVehicles() throws PleosApiException {
