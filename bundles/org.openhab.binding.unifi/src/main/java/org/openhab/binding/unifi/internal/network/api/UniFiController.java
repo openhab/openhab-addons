@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.unifi.internal.network.api;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -62,11 +63,14 @@ import com.google.gson.JsonObject;
  * @author Hilbrand Bouwkamp - Added POEPort support, moved generic cache related code to cache object
  * @author Mark Herwege - Added guest vouchers
  * @author Dan Cunningham - Refactored onto shared parent bridge session
+ * @author Arne Seime - Retry GET requests once after a server error
  */
 @NonNullByDefault
 public class UniFiController {
 
     private static final int INSIGHT_WITHIN_HOURS = 7 * 24; // scurb: Changed to 7 days.
+
+    static final Duration SERVER_ERROR_RETRY_DELAY = Duration.ofSeconds(1);
 
     private final Logger logger = LoggerFactory.getLogger(UniFiController.class);
 
@@ -248,7 +252,31 @@ public class UniFiController {
         return new UniFiControllerRequest<>(responseType, gson, httpClient, session, method, unifios, timeoutSeconds);
     }
 
+    /**
+     * Executes the request. A GET request that the controller answers with a server error is retried once after
+     * {@link #SERVER_ERROR_RETRY_DELAY}: some consoles occasionally fail a single request, e.g. the client list,
+     * with HTTP 500. Other requests are not retried, as they may change state on the controller.
+     */
     private <T> @Nullable T executeRequest(final UniFiControllerRequest<T> request) throws UniFiException {
+        try {
+            return executeWithSessionRenewal(request);
+        } catch (final UniFiServerException e) {
+            if (request.getMethod() != HttpMethod.GET) {
+                throw e;
+            }
+            logger.debug("Controller returned HTTP {} for {}; retrying in {} ms", e.getStatus(), request.getPath(),
+                    SERVER_ERROR_RETRY_DELAY.toMillis());
+            try {
+                Thread.sleep(SERVER_ERROR_RETRY_DELAY.toMillis());
+            } catch (final InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                throw new UniFiCommunicationException(ie);
+            }
+            return executeWithSessionRenewal(request);
+        }
+    }
+
+    private <T> @Nullable T executeWithSessionRenewal(final UniFiControllerRequest<T> request) throws UniFiException {
         try {
             return (T) request.execute();
         } catch (final UniFiExpiredSessionException e) {

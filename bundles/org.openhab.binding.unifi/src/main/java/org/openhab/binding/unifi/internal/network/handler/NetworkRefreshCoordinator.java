@@ -26,6 +26,8 @@ import org.openhab.binding.unifi.internal.api.UniFiSession;
 import org.openhab.binding.unifi.internal.handler.UniFiControllerBridgeHandler;
 import org.openhab.binding.unifi.internal.network.api.UniFiController;
 import org.openhab.binding.unifi.internal.network.api.UniFiException;
+import org.openhab.binding.unifi.internal.network.api.UniFiInvalidCredentialsException;
+import org.openhab.binding.unifi.internal.network.api.UniFiNotAuthorizedException;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
@@ -45,9 +47,15 @@ import org.slf4j.LoggerFactory;
  * A coordinator is bound to one bridge handler instance and rebuilds its {@link UniFiController} whenever that
  * handler publishes a new session, because the bridge replaces its HTTP client and session each time it is
  * (re-)initialized.
+ * <p>
+ * A refresh makes several requests, and consoles occasionally answer one of them with an error such as HTTP 500.
+ * Up to {@link #TOLERATED_CONSECUTIVE_FAILURES} failed refreshes in a row are therefore not reported to the
+ * subscribers, which keep their last state, so that a single failed request does not take all Network things
+ * offline. Rejected credentials or access are reported right away.
  *
  * @author Dan Cunningham - Initial contribution
  * @author Mikhail Obodnikov - Follow bridge handler replacement and re-initialization
+ * @author Arne Seime - Tolerate single failed refreshes
  */
 @NonNullByDefault
 public class NetworkRefreshCoordinator {
@@ -56,6 +64,7 @@ public class NetworkRefreshCoordinator {
 
     private static final int DEFAULT_REFRESH_SECONDS = 10;
     private static final int DEFAULT_TIMEOUT_SECONDS = 30;
+    static final int TOLERATED_CONSECUTIVE_FAILURES = 2;
 
     private final Logger logger = LoggerFactory.getLogger(NetworkRefreshCoordinator.class);
 
@@ -69,6 +78,8 @@ public class NetworkRefreshCoordinator {
     private @Nullable UniFiSession controllerSession;
     private volatile @Nullable Throwable lastError;
     private @Nullable ScheduledFuture<?> refreshJob;
+    // only used by the refresh task, which a fixed-delay schedule never runs concurrently
+    private int consecutiveFailures;
 
     private NetworkRefreshCoordinator(UniFiControllerBridgeHandler bridgeHandler) {
         this.bridgeHandler = bridgeHandler;
@@ -151,13 +162,25 @@ public class NetworkRefreshCoordinator {
             UniFiController ctrl = getOrCreateController(session);
             logger.trace("Refreshing UniFi Network cache for bridge {}", bridgeHandler.getThing().getUID());
             ctrl.refresh();
+            consecutiveFailures = 0;
             lastError = null;
             notifySubscribers();
         } catch (UniFiException | RuntimeException e) {
+            consecutiveFailures++;
+            if (consecutiveFailures <= TOLERATED_CONSECUTIVE_FAILURES && !isRejection(e)) {
+                // The cache may be incomplete now, so the subscribers are not notified until a refresh succeeds.
+                logger.debug("Network refresh for bridge {} failed ({} in a row); keeping the last state",
+                        bridgeHandler.getThing().getUID(), consecutiveFailures, e);
+                return;
+            }
             logger.debug("Unhandled error during Network refresh for bridge {}", bridgeHandler.getThing().getUID(), e);
             lastError = e;
             notifySubscribers();
         }
+    }
+
+    private static boolean isRejection(Exception e) {
+        return e instanceof UniFiInvalidCredentialsException || e instanceof UniFiNotAuthorizedException;
     }
 
     /**
