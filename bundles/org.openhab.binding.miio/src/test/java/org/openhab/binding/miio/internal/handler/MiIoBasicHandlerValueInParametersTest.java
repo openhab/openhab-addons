@@ -441,15 +441,36 @@ public class MiIoBasicHandlerValueInParametersTest {
         String powerOn = "set_properties[{\"did\":\"on1\",\"siid\":3,\"piid\":1,\"value\":true}]";
         String bright50 = "set_properties[{\"did\":\"brightness1\",\"siid\":3,\"piid\":3,\"value\":50}]";
 
-        assertEquals(
-                List.of("set_properties[{\"did\":\"color\",\"siid\":3,\"piid\":5,\"value\":128}]", bright50, powerOn),
-                handler.send("color", new HSBType("240,100,50")));
+        String color = "set_properties[{\"did\":\"color\",\"siid\":3,\"piid\":5,\"value\":255}]";
+
+        assertEquals(List.of(color, bright50, powerOn), handler.send("color", new HSBType("240,100,50")));
         assertEquals(List.of(bright50, powerOn), handler.send("color", new PercentType(50)));
         assertEquals(List.of(powerOff), handler.send("color", OnOffType.OFF));
-        // the color itself is also sent, converted with the HSB brightness (black), see the COLOR conversion
-        List<String> sent = handler.send("color", new HSBType("240,100,0"));
-        assertEquals(powerOff, sent.get(sent.size() - 1));
+        assertEquals(List.of(color, powerOff), handler.send("color", new HSBType("240,100,0")));
         assertEquals(List.of(powerOff), handler.send("brightness1", OnOffType.OFF));
+    }
+
+    @Test
+    public void legacyColorIsSentAtFullBrightnessWithBrightnessAction() throws IOException {
+        handler.loadDatabase("yeelink.light.color1.json");
+
+        assertEquals(List.of("set_rgb[255,\"smooth\",500]", "set_bright[50,\"smooth\",500]",
+                "set_power[\"on\",\"smooth\",500]"), handler.send("rgbColor", new HSBType("240,100,50")));
+    }
+
+    @Test
+    public void colorKeepsTheBrightnessWithoutBrightnessAction() throws IOException {
+        handler.loadDatabase("philips.light.strip2-miot.json");
+
+        assertEquals(List.of("set_properties[{\"did\":\"color\",\"siid\":2,\"piid\":5,\"value\":128}]"),
+                handler.send("color", new HSBType("240,100,50")));
+    }
+
+    @Test
+    public void colorWithBrightnessInTheValueIsUnchanged() throws IOException {
+        handler.loadDatabase("lumi.gateway.mieu01.json");
+
+        assertEquals(List.of("set_night_light_rgb[838860928]"), handler.send("nightlight", new HSBType("240,100,50")));
     }
 
     @ParameterizedTest

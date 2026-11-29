@@ -245,8 +245,11 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
                     } else if (paramType == CommandParameterType.COLOR) {
                         if (command instanceof HSBType) {
                             HSBType hsb = (HSBType) command;
+                            // a brightness action sends the brightness, so it must not dim the color as well
+                            float brightness = hasBrightnessAction(miIoBasicChannel) ? 1
+                                    : hsb.getBrightness().floatValue() / 100;
                             Color color = Color.getHSBColor(hsb.getHue().floatValue() / 360,
-                                    hsb.getSaturation().floatValue() / 100, hsb.getBrightness().floatValue() / 100);
+                                    hsb.getSaturation().floatValue() / 100, brightness);
                             value = new JsonPrimitive(
                                     (color.getRed() << 16) + (color.getGreen() << 8) + color.getBlue());
                         } else if (command instanceof DecimalType) {
@@ -372,6 +375,16 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
         } else {
             logger.debug("Actions not loaded yet, or none available");
         }
+    }
+
+    private static boolean hasBrightnessAction(MiIoBasicChannel channel) {
+        for (MiIoDeviceAction action : channel.getActions()) {
+            MiIoDeviceActionCondition condition = action.getCondition();
+            if (condition != null && "BrightnessExisting".equalsIgnoreCase(condition.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
