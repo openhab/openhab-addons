@@ -157,4 +157,23 @@ class PrinterHandlerTest {
         // then the AMS thing (which stayed ONLINE and is never initialized again) still gets its reports
         verify(ams).updateAms(any());
     }
+
+    @Test
+    @DisplayName("pushAllOnConnect off: no full report is requested when the connection is made")
+    void noPushAllOnConnectWhenOff() {
+        // a P2S refuses the unsigned "pushall" and shows "MQTT command verification failed" on its screen
+        printerHandler.setPushAllOnConnect(false);
+
+        printerHandler.connectComplete(false);
+
+        verify(printerHandler, after(1500).never()).refreshChannels();
+    }
+
+    @Test
+    @DisplayName("by default the full report is requested when the connection is made")
+    void pushAllOnConnectByDefault() {
+        printerHandler.connectComplete(false);
+
+        verify(printerHandler, timeout(3000)).refreshChannels();
+    }
 }

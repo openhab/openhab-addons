@@ -109,6 +109,7 @@ public class PrinterHandler extends BaseBridgeHandler
     private final PrinterWatcher printerWatcher = new PrinterWatcher();
     private @Nullable PrinterClientConfig config;
     private final Collection<AmsDeviceHandler> amses = synchronizedList(new ArrayList<>());
+    private volatile boolean pushAllOnConnect = true;
     private final AtomicReference<@Nullable Report> latestPrinterState = new AtomicReference<>();
     private @Nullable ScheduledFuture<?> validateAccessCodeSchedule;
 
@@ -184,6 +185,7 @@ public class PrinterHandler extends BaseBridgeHandler
         validateAccessCode();
 
         var config = getConfigAs(PrinterConfiguration.class);
+        pushAllOnConnect = config.pushAllOnConnect;
 
         config.validateSerial();
         logger = LoggerFactory.getLogger(PrinterHandler.class.getName() + "." + config.serial);
@@ -254,8 +256,12 @@ public class PrinterHandler extends BaseBridgeHandler
     @Override
     public void connectComplete(boolean reconnect) {
         logger.debug("connectComplete({})", reconnect);
-        // send request to update all channels
-        scheduler.schedule(this::refreshChannels, 1, SECONDS);
+        if (pushAllOnConnect) {
+            // send request to update all channels
+            scheduler.schedule(this::refreshChannels, 1, SECONDS);
+        } else {
+            logger.debug("pushAllOnConnect is off, not requesting the full report");
+        }
         reconnectTimes.set(0);
         updateStatus(ONLINE);
     }
@@ -313,6 +319,10 @@ public class PrinterHandler extends BaseBridgeHandler
 
     void refreshChannels() {
         sendCommand(defaultPushingCommand());
+    }
+
+    void setPushAllOnConnect(boolean pushAllOnConnect) {
+        this.pushAllOnConnect = pushAllOnConnect;
     }
 
     @Override
