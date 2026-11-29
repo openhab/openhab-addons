@@ -202,6 +202,7 @@
 				"channel": "color",
 				"type": "Color",
 				"refresh": true,
+				"transformation": "addBrightToHSVPower-brightness,on",
 				"actions": [
 					{
 						"command": "set_properties",
@@ -255,7 +256,8 @@
 				"tags": [
 					"Control",
 					"Color"
-				]
+				],
+				"readmeComment": "For the correct brightness, also link brightness and on"
 			},
 			{
 				"property": "init-power-opt",

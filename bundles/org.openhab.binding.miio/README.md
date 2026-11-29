@@ -14116,7 +14116,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14132,7 +14132,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14148,7 +14148,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14179,7 +14179,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | mode1                      | Number               | Ambient Light - Mode                     | Value mapping `["1"="Color","3"="HSV"]` |
 | brightness1                | Dimmer               | Ambient Light - Brightness               |            |
 | color_temperature1         | Number:Temperature   | Ambient Light - Color Temperature        |            |
-| color                      | Color                | Ambient Light - Color                    |            |
+| color                      | Color                | Ambient Light - Color                    | For the correct brightness, also link brightness1 and on1 |
 | saturability               | Number:Dimensionless | Ambient Light - Saturation               |            |
 | flow                       | Switch               | Ambient Light - Color Flow               |            |
 
@@ -14234,7 +14234,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | colorMode                  | Number               | Color Mode                               | Only CT mode can be set here, use the nightlightMode channel for the night light. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode"]` |
 | name                       | String               | Name                                     |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14254,7 +14254,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | colorMode                  | Number               | Color Mode                               | Only CT mode can be set here, use the nightlightMode channel for the night light. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode"]` |
 | name                       | String               | Name                                     |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14339,7 +14339,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | colorMode                  | Number               | Color Mode                               | Only CT mode can be set here, use the nightlightMode channel for the night light. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode"]` |
 | name                       | String               | Name                                     |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14359,7 +14359,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | colorMode                  | Number               | Color Mode                               | Only CT mode can be set here, use the nightlightMode channel for the night light. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode"]` |
 | name                       | String               | Name                                     |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14483,7 +14483,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | colorMode                  | Number               | Color Mode                               | Only CT mode can be set here, use the nightlightMode channel for the night light. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode"]` |
 | name                       | String               | Name                                     |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14503,7 +14503,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | colorMode                  | Number               | Color Mode                               | Only CT mode can be set here, use the nightlightMode channel for the night light. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode"]` |
 | name                       | String               | Name                                     |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14523,7 +14523,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | colorMode                  | Number               | Color Mode                               | Only CT mode can be set here, use the nightlightMode channel for the night light. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode"]` |
 | name                       | String               | Name                                     |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14543,7 +14543,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | colorMode                  | Number               | Color Mode                               | Only CT mode can be set here, use the nightlightMode channel for the night light. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode"]` |
 | name                       | String               | Name                                     |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14638,11 +14638,11 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | ambientBrightness          | Dimmer               | Ambient Brightness                       |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | name                       | String               | Name                                     |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14658,7 +14658,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14672,7 +14672,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14686,7 +14686,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14700,7 +14700,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14714,7 +14714,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14728,7 +14728,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14742,7 +14742,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14756,7 +14756,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14908,7 +14908,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -14927,7 +14927,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | colorMode                  | Number               | Color Mode                               | Only CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | ambientBrightness          | Dimmer               | Ambient Brightness                       |            |
 | ambientPower               | Switch               | Ambient Power                            |            |
-| ambientColor               | Color                | Ambient Color                            |            |
+| ambientColor               | Color                | Ambient Color                            | For the correct brightness, also link ambientBrightness and ambientPower |
 | ambientColorTemperature    | Number:Temperature   | Ambient Color Temperature                |            |
 | ambientColorflow           | Switch               | Ambient Color Flow                       |            |
 | ambientColorflowScene      | String               | Ambient Color Flow Scene                 | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -15017,7 +15017,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -15031,7 +15031,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -15055,7 +15055,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -15069,7 +15069,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |
@@ -15083,7 +15083,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | on                         | Switch               | Power                                    |            |
 | mode                       | Number               | Mode                                     | Value mapping `["0"="Normal","1"="Music"]` |
 | brightness                 | Dimmer               | Brightness                               |            |
-| color                      | Color                | Color                                    |            |
+| color                      | Color                | Color                                    | For the correct brightness, also link brightness and on |
 | init_power_opt             | Number               | Power-On State                           | Value mapping `["1"="On","2"="Off"]` |
 | save_state                 | Number               | Remember Last State                      | Value mapping `["0"="Disable","1"="Enable"]` |
 | strip_length               | Number               | Strip Length                             |            |
@@ -15097,7 +15097,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | delayoff                   | Number:Time          | Shutdown Timer                           |            |
 | colorTemperature           | Number:Temperature   | Color Temperature                        |            |
-| rgbColor                   | Color                | RGB Color                                |            |
+| rgbColor                   | Color                | RGB Color                                | For the correct brightness, also link brightness and power |
 | colorMode                  | Number               | Color Mode                               | Only RGB mode and CT mode can be set. Value mapping `["0"="Default","2"="CT mode","1"="RGB mode","3"="HSV mode","4"="Color Flow mode","5"="Night Light mode"]` |
 | colorflow                  | Switch               | Color Flow                               |            |
 | colorflowScene             | String               | Color Flow Scene                         | Value mapping `["sunrise"="Sunrise","sunset"="Sunset","home"="Home","tea_time"="Tea Time","date_night"="Date Night","movie"="Movie","romance"="Romance","night_mode"="Night Mode","candle_flicker"="Candle Flicker","happy_birthday"="Happy Birthday","christmas"="Christmas","disco"="Disco","rgb"="RGB","lsd"="Psychedelic","temp"="Color Temperature Cycle","strobe"="Strobe","strobe_color"="Color Strobe","alarm"="Alarm","police"="Police","police2"="Police 2"]` |

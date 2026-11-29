@@ -327,6 +327,7 @@
 				"channel": "color",
 				"type": "Color",
 				"refresh": true,
+				"transformation": "addBrightToHSVPower-brightness1,on1",
 				"actions": [
 					{
 						"command": "set_properties",
@@ -380,7 +381,8 @@
 				"tags": [
 					"Control",
 					"Color"
-				]
+				],
+				"readmeComment": "For the correct brightness, also link brightness1 and on1"
 			},
 			{
 				"property": "saturability",
