@@ -13,9 +13,7 @@
 package org.openhab.binding.gpstracker.internal.message.dto;
 
 import java.math.BigDecimal;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.util.Date;
+import java.time.Instant;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -83,22 +81,20 @@ public class LocationMessage {
      * Timestamp at which the event occurred (iOS,Android/integer/epoch/required)
      */
     @SerializedName("tst")
-    private Long timestampMillis = Long.MIN_VALUE;
+    private Long timestamp = Long.MIN_VALUE;
 
     public String getTrackerId() {
         return trackerId.replaceAll("[^a-zA-Z0-9_]", "");
     }
 
     /**
-     * Converts event timestamp onto DateTimeType
+     * Converts event timestamp onto {@link DateTimeType}
      *
      * @return Conversion result
      */
     public State getTimestamp() {
-        if (timestampMillis != Long.MIN_VALUE) {
-            ZonedDateTime zonedDateTime = ZonedDateTime.ofInstant(new Date(timestampMillis * 1000).toInstant(),
-                    ZoneId.systemDefault());
-            return new DateTimeType(zonedDateTime);
+        if (timestamp != Long.MIN_VALUE) {
+            return new DateTimeType(Instant.ofEpochSecond(timestamp));
         }
         return UnDefType.UNDEF;
     }
@@ -143,6 +139,6 @@ public class LocationMessage {
         return "LocationMessage [" + ("type=" + type + ", ") + ("trackerId=" + trackerId + ", ")
                 + ("latitude=" + latitude + ", ") + ("longitude=" + longitude + ", ") + ("altitude=" + altitude + ", ")
                 + (gpsAccuracy != null ? "gpsAccuracy=" + gpsAccuracy + ", " : "")
-                + ("batteryLevel=" + batteryLevel + ", ") + ("timestampMillis=" + timestampMillis) + "]";
+                + ("batteryLevel=" + batteryLevel + ", ") + ("timestamp=" + timestamp) + "]";
     }
 }
