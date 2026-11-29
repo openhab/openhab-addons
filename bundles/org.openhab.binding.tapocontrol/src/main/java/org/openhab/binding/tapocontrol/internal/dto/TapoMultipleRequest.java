@@ -13,15 +13,16 @@
 package org.openhab.binding.tapocontrol.internal.dto;
 
 import static org.openhab.binding.tapocontrol.internal.TapoControlHandlerFactory.GSON;
-import static org.openhab.binding.tapocontrol.internal.constants.TapoComConstants.DEVICE_CMD_MULTIPLE_REQ;
+import static org.openhab.binding.tapocontrol.internal.constants.TapoComConstants.*;
 
 import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jdt.annotation.Nullable;
 
 import com.google.gson.annotations.Expose;
+
+import io.reactivex.annotations.Nullable;
 
 /**
  * Holds multi-request-data sent to device
@@ -29,18 +30,18 @@ import com.google.gson.annotations.Expose;
  * @author Christian Wild - Changed SubRequest top MultiRequest
  */
 @NonNullByDefault
-public record TapoMultipleRequest(@Expose String method, @Expose @Nullable String childId,
-        @Expose @Nullable Object params, @Expose long requestTimeMils) implements TapoBaseRequestInterface {
+public record TapoMultipleRequest(@Expose String method, @Expose @Nullable Object params,
+        @Expose long requestTimeMils) implements TapoBaseRequestInterface {
 
     public record SubRequest(@Expose List<TapoRequest> requests) {
     }
 
     public TapoMultipleRequest(TapoRequest... requests) {
-        this(DEVICE_CMD_MULTIPLE_REQ, null, new SubRequest(Arrays.asList(requests)), System.currentTimeMillis());
+        this(DEVICE_CMD_MULTIPLE_REQ, new SubRequest(Arrays.asList(requests)), System.currentTimeMillis());
     }
 
     public TapoMultipleRequest(List<TapoRequest> requests) {
-        this(DEVICE_CMD_MULTIPLE_REQ, null, new SubRequest(requests), System.currentTimeMillis());
+        this(DEVICE_CMD_MULTIPLE_REQ, new SubRequest(requests), System.currentTimeMillis());
     }
 
     /***********************************************

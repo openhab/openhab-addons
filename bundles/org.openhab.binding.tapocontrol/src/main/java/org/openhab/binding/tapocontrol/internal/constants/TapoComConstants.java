@@ -38,7 +38,6 @@ public class TapoComConstants {
     public static final String DEVICE_CMD_GETENERGY = "get_energy_usage";
     public static final String DEVICE_CMD_GETCHILDDEVICELIST = "get_child_device_list";
     public static final String DEVICE_CMD_CONTROL_CHILD = "control_child";
-    public static final String DEVICE_CMD_GET_TRIGGER_LOGS = "get_trigger_logs";
     public static final String DEVICE_CMD_MULTIPLE_REQ = "multipleRequest";
     public static final String DEVICE_CMD_CUSTOM = "custom_command";
     public static final String DEVICE_CMD_SET_DYNAIMCLIGHT_FX = "set_dynamic_light_effect_rule_enable";
@@ -46,7 +45,7 @@ public class TapoComConstants {
 
     // Sets
     public static final Set<String> DEVICE_CMDLIST_QUERY = Set.of(DEVICE_CMD_GETINFO, DEVICE_CMD_GETENERGY,
-            DEVICE_CMD_GETCHILDDEVICELIST, DEVICE_CMD_GET_TRIGGER_LOGS);
+            DEVICE_CMD_GETCHILDDEVICELIST);
     public static final Set<String> DEVICE_CMDLIST_SET = Set.of(DEVICE_CMD_SETINFO, DEVICE_CMD_SET_DYNAIMCLIGHT_FX,
             DEVICE_CMD_CONTROL_CHILD);
 

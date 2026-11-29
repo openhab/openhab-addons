@@ -21,9 +21,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildDeviceData;
-import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildLogListData;
 import org.openhab.binding.tapocontrol.internal.devices.wifi.hub.TapoHubHandler;
 import org.openhab.binding.tapocontrol.internal.helpers.TapoErrorHandler;
 import org.openhab.core.thing.Bridge;
@@ -51,7 +49,6 @@ public abstract class TapoChildDeviceHandler extends BaseThingHandler {
     protected final String deviceId;
     protected @NonNullByDefault({}) TapoHubHandler hub;
     protected TapoChildDeviceData deviceInfo = new TapoChildDeviceData();
-    protected @Nullable TapoChildLogListData logListData = new TapoChildLogListData();
     private Map<String, Object> oldStates = new HashMap<>();
 
     /**
@@ -113,12 +110,7 @@ public abstract class TapoChildDeviceHandler extends BaseThingHandler {
     public void handleCommand(ChannelUID channelUID, Command command) {
         /* perform actions */
         if (command instanceof RefreshType) {
-            if (channelUID.getId().equals(TapoHubHandler.CHANNEL_REPRESENTATION_PROPERTIES)) {
-                setDeviceData();
-            }
-            if (channelUID.getId().equals(TapoHubHandler.CHANNEL_REPRESENTATION_LOGS)) {
-                setLogListData();
-            }
+            setDeviceData();
         } else {
             logger.warn("({}) command type '{}' not supported for channel '{}'", uid, command, channelUID.getId());
         }
@@ -132,8 +124,6 @@ public abstract class TapoChildDeviceHandler extends BaseThingHandler {
 
     /**
      * refresh child properties and data from hub data
-     *
-     * @param deviceInfo device data from child
      */
     public void setDeviceData() {
         setDeviceData(hub.getChild(deviceId));
@@ -147,17 +137,6 @@ public abstract class TapoChildDeviceHandler extends BaseThingHandler {
         triggerEvents(deviceInfo);
         devicePropertiesChanged(deviceInfo);
         handleConnectionState();
-    }
-
-    /**
-     * refresh child logs from hub data
-     *
-     */
-    public void setLogListData() {
-        this.logListData = hub.getChildTriggerLogs(deviceId);
-        if (logListData != null) {
-            logListChanged(logListData);
-        }
     }
 
     /**
@@ -181,15 +160,6 @@ public abstract class TapoChildDeviceHandler extends BaseThingHandler {
         updateState(getChannelID(CHANNEL_GROUP_DEVICE, CHANNEL_SIGNAL_STRENGTH),
                 getDecimalType(deviceInfo.getSignalLevel()));
         updateState(getChannelID(CHANNEL_GROUP_DEVICE, CHANNEL_BATTERY_LOW), getOnOffType(deviceInfo.batteryIsLow()));
-    }
-
-    /**
-     * UPDATE logs
-     *
-     * @param logListData childs loglist
-     */
-    protected void logListChanged(TapoChildLogListData logListData) {
-        logger.trace("({}) Trigger Logs changed ", uid);
     }
 
     /**

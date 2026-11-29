@@ -48,21 +48,6 @@
 		</channels>
 	</channel-group-type>
 
-    <channel-group-type id="smartSwitchModule">
-        <label>Smart Switch Module</label>
-        <description>Tapo Smart Switch Module with 2 switches</description>
-        <channels>
-            <channel id="output1" typeId="outputChannel">
-                <label>Output Switch 1</label>
-                <description>Switches the power state on/off of the first socket</description>
-            </channel>
-            <channel id="output2" typeId="outputChannel">
-                <label>Output Switch 2</label>
-                <description>Switches the power state on/off of the second socket</description>
-            </channel>
-        </channels>
-    </channel-group-type>
-
 	<channel-group-type id="powerStrip">
 		<label>SmartPlug</label>
 		<description>Tapo Smart Plug Power Outlet</description>
@@ -183,29 +168,6 @@
 			<channel id="currentHumidity" typeId="humidityChannel"></channel>
 		</channels>
 	</channel-group-type>
-
-    <!-- Smart Switch Module S112 -->
-    <channel-group-type id="smartSwitchModuleS112">
-        <label>Smart Switch Module</label>
-        <description>Channels for Smart Switch Module S112</description>
-        <channels>
-            <channel id="output1" typeId="outputChannel"></channel>
-            <channel id="output2" typeId="outputChannel"></channel>
-            <channel id="rollershutter" typeId="rollershutterChannel"></channel>
-        </channels>
-    </channel-group-type>
-
-    <!-- Smart Button S200B -->
-    <channel-group-type id="smartButtonS200B">
-        <label>Smart Button</label>
-        <description>Channels for Smart Button S200B</description>
-        <channels>
-            <channel id="singleClick" typeId="buttonClicked"></channel>
-            <channel id="doubleClick" typeId="buttonDoubleClicked"></channel>
-            <channel id="rotateRight" typeId="buttonRotadedRight"></channel>
-            <channel id="rotateLeft" typeId="buttonRotadedLeft"></channel>
-        </channels>
-    </channel-group-type>
 
 	<!-- Light Switch -->
 	<channel-group-type id="lightSwitch">

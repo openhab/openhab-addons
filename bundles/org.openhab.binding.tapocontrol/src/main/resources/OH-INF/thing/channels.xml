@@ -79,19 +79,6 @@
 		<state readOnly="false"/>
 	</channel-type>
 
-    <!-- Rollershutter Type -->
-    <channel-type id="rollershutterChannel">
-        <item-type>Rollershutter</item-type>
-        <label>Rollershutter</label>
-        <description>Rollershutter</description>
-        <category>Rollershutter</category>
-        <tags>
-            <tag>Control</tag>
-        </tags>
-        <state readOnly="false"/>
-    </channel-type>
-
-
 	<!-- SENSOR CHANNEL TYPES -->
 	<!-- SmartContact "isOpen" Channel Type -->
 	<channel-type id="isOpenChannel">
@@ -293,28 +280,6 @@
 		<label>Contact Closed</label>
 		<description>Event is fired if contact changes from open to closed</description>
 	</channel-type>
-
-   <!-- Child Log TYPES -->
-    <channel-type id="buttonClicked">
-        <kind>Trigger</kind>
-        <label>Button Clicked</label>
-        <description>Event is fired when button is single clicked</description>
-    </channel-type>
-    <channel-type id="buttonDoubleClicked">
-        <kind>Trigger</kind>
-        <label>Button Double Clicked</label>
-        <description>Event is fired when button is double clicked</description>
-    </channel-type>
-    <channel-type id="buttonRotadedRight">
-        <kind>Trigger</kind>
-        <label>Button Rotated Right</label>
-        <description>Event is fired when button is rotated right</description>
-    </channel-type>
-    <channel-type id="buttonRotadedLeft">
-        <kind>Trigger</kind>
-        <label>Button Rotated Left</label>
-        <description>Event is fired when button is rotated left</description>
-    </channel-type>
 
 	<!-- CAMERA CHANNEL TYPES -->
 	<!-- manual alarm siren -->

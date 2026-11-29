@@ -18,7 +18,6 @@ import static org.openhab.binding.tapocontrol.internal.constants.TapoErrorCode.*
 import static org.openhab.binding.tapocontrol.internal.helpers.utils.JsonUtils.getObjectFromJson;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.tapocontrol.internal.api.protocol.passthrough.PassthroughProtocol;
 import org.openhab.binding.tapocontrol.internal.devices.bridge.TapoBridgeHandler;
@@ -72,8 +71,7 @@ public class TapoCloudConnector implements TapoConnectorInterface {
      * handle received response
      */
     @Override
-    public void handleResponse(TapoResponse tapoResponse, String command, @Nullable String childId)
-            throws TapoErrorHandler {
+    public void handleResponse(TapoResponse tapoResponse, String command) throws TapoErrorHandler {
         switch (command) {
             case CLOUD_CMD_LOGIN:
                 handleLoginResult(tapoResponse);

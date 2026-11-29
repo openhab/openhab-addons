@@ -24,7 +24,6 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.openhab.binding.tapocontrol.internal.devices.bridge.TapoBridgeHandler;
 import org.openhab.binding.tapocontrol.internal.devices.camera.TapoCameraHandler;
-import org.openhab.binding.tapocontrol.internal.devices.rf.smartbutton.TapoSmartButtonHandler;
 import org.openhab.binding.tapocontrol.internal.devices.rf.smartcontact.TapoSmartContactHandler;
 import org.openhab.binding.tapocontrol.internal.devices.rf.smartswitch.TapoSmartSwitchHandler;
 import org.openhab.binding.tapocontrol.internal.devices.rf.weathersensor.TapoWeatherSensorHandler;
@@ -33,7 +32,6 @@ import org.openhab.binding.tapocontrol.internal.devices.wifi.bulb.TapoBulbHandle
 import org.openhab.binding.tapocontrol.internal.devices.wifi.hub.TapoHubHandler;
 import org.openhab.binding.tapocontrol.internal.devices.wifi.lightstrip.TapoLightStripHandler;
 import org.openhab.binding.tapocontrol.internal.devices.wifi.lightswitch.TapoLightSwitchHandler;
-import org.openhab.binding.tapocontrol.internal.devices.wifi.smartswitchmodule.TapoSmartSwitchModuleHandler;
 import org.openhab.binding.tapocontrol.internal.devices.wifi.socket.TapoSocketHandler;
 import org.openhab.binding.tapocontrol.internal.devices.wifi.socket.TapoSocketStripHandler;
 import org.openhab.core.io.net.http.HttpClientFactory;
@@ -199,10 +197,6 @@ public class TapoControlHandlerFactory extends BaseThingHandlerFactory {
                 handlersWithHttpClient.add(cameraHandler);
             }
             return cameraHandler;
-        } else if (SUPPORTED_SMART_SWITCH_MODULES.contains(thingTypeUID)) {
-            return new TapoSmartSwitchModuleHandler(thing);
-        } else if (SUPPORTED_SMART_BUTTONS.contains(thingTypeUID)) {
-            return new TapoSmartButtonHandler(thing);
         } else if (thingTypeUID.equals(UNIVERSAL_THING_TYPE)) {
             return new TapoUniversalDeviceHandler(thing);
         }
