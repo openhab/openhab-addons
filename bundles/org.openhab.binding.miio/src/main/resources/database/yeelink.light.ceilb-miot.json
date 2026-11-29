@@ -381,8 +381,7 @@
 				"tags": [
 					"Control",
 					"Color"
-				],
-				"readmeComment": "For the correct brightness, also link brightness1 and on1"
+				]
 			},
 			{
 				"property": "saturability",

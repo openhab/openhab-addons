@@ -200,8 +200,7 @@
 				"tags": [
 					"Control",
 					"Color"
-				],
-				"readmeComment": "For the correct brightness, also link brightness and power"
+				]
 			},
 			{
 				"property": "color_mode",
@@ -354,8 +353,7 @@
 				"tags": [
 					"Control",
 					"Color"
-				],
-				"readmeComment": "For the correct brightness, also link ambientBrightness and ambientPower"
+				]
 			},
 			{
 				"property": "bg_ct",

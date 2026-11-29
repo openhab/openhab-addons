@@ -256,8 +256,7 @@
 				"tags": [
 					"Control",
 					"Color"
-				],
-				"readmeComment": "For the correct brightness, also link brightness and on"
+				]
 			},
 			{
 				"property": "init-power-opt",
