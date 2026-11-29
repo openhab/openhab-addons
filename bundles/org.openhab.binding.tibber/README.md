@@ -209,7 +209,7 @@ In case of error `Instant.MIN` is returned.
 ### `listPrices`
 
 List prices in ascending or descending price order.
-Use [persistence extensions](https://www.openhab.org/docs/configuration/persistence.html#persistence-extensions-in-scripts-and-rules) if you need time ordering.
+Use [persistence extensions](/docs/configuration/persistence.html#persistence-extensions-in-scripts-and-rules) if you need time ordering.
 
 #### Parameters
 

@@ -312,7 +312,7 @@ Bridge caldav:account:ionos "CalDAV Account" [
 ::: tab YAML
 
 Save this YAML configuration under `$OPENHAB_CONF/yaml/`, for example as `caldav.yaml`.
-See the [openHAB YAML configuration documentation](https://www.openhab.org/docs/configuration/yaml/).
+See the [openHAB YAML configuration documentation](/docs/configuration/yaml/).
 
 ```yaml
 version: 1

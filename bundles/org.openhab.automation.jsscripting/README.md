@@ -153,7 +153,7 @@ This table gives an overview over the `event` object:
 
 All properties are typeof `string` except for properties contained by `raw` which are unmodified from the original types.
 
-To learn more about the structure of the event source, refer to the [Event Bus](https://www.openhab.org/docs/developer/utils/events.html#the-core-events) documentation.
+To learn more about the structure of the event source, refer to the [Event Bus](/docs/developer/utils/events.html#the-core-events) documentation.
 
 Please note that when using `GenericEventTrigger`, the available properties depend on the chosen event types.
 It is not possible for the openhab-js library to provide type conversions for all properties of all openHAB events, as those are too many.
@@ -240,7 +240,7 @@ Supported logging functions include:
 Where `obj1 ... objN` is a list of JavaScript objects to output.
 The string representations of each of these objects are appended together in the order listed and output.
 
-Script logging is enabled by default at the `INFO` level (messages from `console.debug` and `console.trace` won't be displayed), but can be configured using the [openHAB console](https://www.openhab.org/docs/administration/console.html), e.g.:
+Script logging is enabled by default at the `INFO` level (messages from `console.debug` and `console.trace` won't be displayed), but can be configured using the [openHAB console](/docs/administration/console.html), e.g.:
 
 ```text
 log:set DEBUG org.openhab.automation.jsscripting.rule.ruleUID
@@ -779,7 +779,7 @@ See [openhab-js : actions.Ephemeris](https://openhab.github.io/openhab-js/action
 Ephemeris is a way to determine what type of day today or the number of days before or after today is.
 For example, a way to determine if today is a weekend, a public holiday, someone’s birthday, trash day, etc.
 
-Additional information can be found on the [Ephemeris Actions Docs](https://www.openhab.org/docs/configuration/actions.html#ephemeris) as well as the [Ephemeris Javadoc](https://www.openhab.org/javadoc/latest/org/openhab/core/model/script/actions/ephemeris).
+Additional information can be found on the [Ephemeris Actions Docs](/docs/configuration/actions.html#ephemeris) as well as the [Ephemeris Javadoc](https://www.openhab.org/javadoc/latest/org/openhab/core/model/script/actions/ephemeris).
 
 ```javascript
 var weekend = actions.Ephemeris.isWeekend();
@@ -1226,7 +1226,7 @@ When a type or string that cannot be handled is encountered, an error is thrown.
 ### Quantity
 
 The `Quantity` class greatly simplifies Quantity handling by providing unit conversion, comparisons and mathematical operations.
-A Quantity consists of a measurement and its [Unit of Measurement (UoM)](https://www.openhab.org/docs/concepts/units-of-measurement.html#list-of-units), e.g. `5.7 m` (the measurement is `5.7`, the unit is `m` meters).
+A Quantity consists of a measurement and its [Unit of Measurement (UoM)](/docs/concepts/units-of-measurement.html#list-of-units), e.g. `5.7 m` (the measurement is `5.7`, the unit is `m` meters).
 
 Internally using the openHAB `QuantityType`, which relies on [`javax.measure`](https://unitsofmeasurement.github.io/unit-api/), it supports all units and dimensions that openHAB supports.
 If your unit is not listed in the UoM docs, it is very likely that it is still supported, e.g. the Angstrom Å for very small lengths (1 Å = 10 nm).
@@ -1248,7 +1248,7 @@ The argument `value` can be a Quantity-compatible `Item`, a string, a `Quantity`
 
 Generally, you can expect a unit consisting of two (or more) units to need a `*`, e.g. `Nm` is `N*m`,
 
-Nearly all [Units of Measurement (UoM)](https://www.openhab.org/docs/concepts/units-of-measurement.html#list-of-units) are expected to work with `Quantity`.
+Nearly all [Units of Measurement (UoM)](/docs/concepts/units-of-measurement.html#list-of-units) are expected to work with `Quantity`.
 `ɡₙ` (standard gravity) is known to not work.
 
 ```javascript
@@ -1697,7 +1697,7 @@ var { ON, OFF, QuantityType } = require('@runtime');
 // var QuantityType = runtime.QuantityType;
 ```
 
-A list of available utilities and types can be found in the [JSR223 Default Preset documentation](https://www.openhab.org/docs/configuration/jsr223.html#default-preset-importpreset-not-required).
+A list of available utilities and types can be found in the [JSR223 Default Preset documentation](/docs/configuration/jsr223.html#default-preset-importpreset-not-required).
 
 `require('@runtime')` also defines "services" such as `items`, `things`, `rules`, `events`, `actions`, `ir`, `itemRegistry`.
 You can use these services for backwards compatibility or ease migration from JSR223 scripts.

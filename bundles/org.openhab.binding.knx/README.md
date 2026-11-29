@@ -340,7 +340,7 @@ Further DPTs and subtypes may be added later once implemented and released in th
 | 8.011           | QuantityType\<> (number) (Number:Angle)            |                                   |
 | 8.012           | QuantityType\<> (number) (Number:Length)           |                                   |
 |                 |                                                     |                                   |
-| 9.xxx           | QuantityType\<> (number) (Number:...)              | See [documentation on UOM](https://www.openhab.org/docs/concepts/units-of-measurement.html) |
+| 9.xxx           | QuantityType\<> (number) (Number:...)              | See [documentation on UOM](/docs/concepts/units-of-measurement.html) |
 | 9.001           | QuantityType\<> (number) (Number:...)              | Lower values than absolute zero will be set to -273 °C |
 | 9.002-9.003     | QuantityType\<> (number) (Number:...)              |                                   |
 | 9.004-9.008     | QuantityType\<> (number) (Number:...)              | No negative values allowed        |
@@ -356,14 +356,14 @@ Further DPTs and subtypes may be added later once implemented and released in th
 | 12.100-12.102   | QuantityType\<> (number) (Number:Time)             |                                   |
 | 12.1200-12.1201 | QuantityType\<> (number) (Number:Volume)           |                                   |
 |                 |                                                     |                                   |
-| 13.xxx          | QuantityType\<> (number) (Number:...)              | See [documentation on UOM](https://www.openhab.org/docs/concepts/units-of-measurement.html) |
+| 13.xxx          | QuantityType\<> (number) (Number:...)              | See [documentation on UOM](/docs/concepts/units-of-measurement.html) |
 | 13.001          | DecimalType (number)                               |                                   |
 | 13.002          | QuantityType\<> (number) (Number:VolumetricFlowRate) |                                 |
 | 13.010-13.016   | QuantityType\<> (number) (Number:...)              |                                   |
 | 13.100          | QuantityType\<> (number) (Number:...)              |                                   |
 | 13.1200-13.1201 | QuantityType\<> (number) (Number:Time)             |                                   |
 |                 |                                                     |                                   |
-| 14.xxx          | QuantityType\<> (number) (Number:...)              | See [documentation on UOM](https://www.openhab.org/docs/concepts/units-of-measurement.html) |
+| 14.xxx          | QuantityType\<> (number) (Number:...)              | See [documentation on UOM](/docs/concepts/units-of-measurement.html) |
 | 14.000-14.080   | QuantityType\<> (number) (Number:...)              |                                   |
 | 14.1200-14.1201 | QuantityType\<> (number) (Number:...)              |                                   |
 |                 |                                                     |                                   |
