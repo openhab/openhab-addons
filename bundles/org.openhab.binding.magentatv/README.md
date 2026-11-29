@@ -127,7 +127,9 @@ For security reasons the credentials are automatically deleted from the Thing co
 |          | duration        | Number:Time | Remaining time in minutes, usually not updated for TV program              |
 
 The program `position` and `duration` channels use `Number:Time` Items with the default display pattern `%1$tT` (`HH:mm:ss`).
-When upgrading an existing setup, change any plain `Number` Items linked to these channels to `Number:Time` and set their unit metadata to `min` to retain minutes as the stored unit.
+When upgrading, change any plain `Number` or `String` Items linked to either channel to `Number:Time`.
+This includes the `String` duration Item from the previous example. Playback events now report `program#duration` as a time quantity in seconds.
+Set the unit metadata to `min` to keep minute-based values or to `s` for duration Items used by rules that expect seconds.
 Plain `Number` Items discard the time unit and cannot use the new display pattern.
 Remove any custom label or state-description pattern to inherit the channel's default time display.
 
