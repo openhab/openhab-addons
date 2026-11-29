@@ -441,21 +441,34 @@ public class MiIoBasicHandlerValueInParametersTest {
         String powerOn = "set_properties[{\"did\":\"on1\",\"siid\":3,\"piid\":1,\"value\":true}]";
         String bright50 = "set_properties[{\"did\":\"brightness1\",\"siid\":3,\"piid\":3,\"value\":50}]";
 
-        String color = "set_properties[{\"did\":\"color\",\"siid\":3,\"piid\":5,\"value\":255}]";
+        String color = "set_properties[{\"did\":\"color\",\"siid\":3,\"piid\":5,\"value\":%d}]";
 
-        assertEquals(List.of(color, bright50, powerOn), handler.send("color", new HSBType("240,100,50")));
+        // without a brightness transformation the color stays dimmed
+        assertEquals(List.of(color.formatted(128), bright50, powerOn),
+                handler.send("color", new HSBType("240,100,50")));
         assertEquals(List.of(bright50, powerOn), handler.send("color", new PercentType(50)));
         assertEquals(List.of(powerOff), handler.send("color", OnOffType.OFF));
-        assertEquals(List.of(color, powerOff), handler.send("color", new HSBType("240,100,0")));
+        assertEquals(List.of(color.formatted(0), powerOff), handler.send("color", new HSBType("240,100,0")));
         assertEquals(List.of(powerOff), handler.send("brightness1", OnOffType.OFF));
     }
 
     @Test
-    public void legacyColorIsSentAtFullBrightnessWithBrightnessAction() throws IOException {
+    public void colorIsSentAtFullBrightnessWithBrightnessActionAndTransformation() throws IOException {
         handler.loadDatabase("yeelink.light.color1.json");
 
         assertEquals(List.of("set_rgb[255,\"smooth\",500]", "set_bright[50,\"smooth\",500]",
                 "set_power[\"on\",\"smooth\",500]"), handler.send("rgbColor", new HSBType("240,100,50")));
+    }
+
+    @Test
+    public void colorStaysDimmedWhenTheBrightnessIsNotSent() throws IOException {
+        handler.loadDatabase("yeelink.light.color1.json");
+        String powerOff = "set_power[\"off\",\"smooth\",500]";
+
+        assertEquals(List.of("set_rgb[0,\"smooth\",500]", powerOff),
+                handler.send("rgbColor", new HSBType("240,100,0")));
+        assertEquals(List.of("set_rgb[1,\"smooth\",500]", powerOff),
+                handler.send("rgbColor", new HSBType("240,100,0.5")));
     }
 
     @Test

@@ -231,6 +231,7 @@ There is no reverse conversion when writing.
 
 Other property names for `addBrightToHSV` and `addBrightToHSVPower` follow a `-`: `addBrightToHSV-<brightness>` and `addBrightToHSVPower-<brightness>,<power>`, for example `addBrightToHSVPower-brightness,on`.
 An omitted name keeps its default (`bright`, `power`). The brightness is limited to 0 to 100.
+The properties used are polled together with the channel, also when their own channels are not linked; they need a channel with `refresh` and without a custom refresh command.
 
 #### Selecting Parts of a JSON Response
 
@@ -506,7 +507,7 @@ Sends the option value, for example `set_mode["auto"]`:
 
 `BrightnessExisting` passes only brightness 1 to 100 to `set_bright`; `BrightnessOnOff` turns 0/OFF into `off` and other values/ON into `on` for `set_power`.
 An HSB command is also a number, so all three actions receive it: `HSBOnly` lets only the color reach `set_rgb`, the other two get its brightness.
-When a channel has an action with `BrightnessExisting`, `COLOR` sends the color at full brightness; without one, the color is dimmed by the HSB brightness.
+When a channel has both an action with `BrightnessExisting` and an `addBrightToHSV` or `addBrightToHSVPower` transformation, `COLOR` sends the color at full brightness from 1% brightness on; otherwise the color is dimmed by the HSB brightness.
 A `Dimmer` channel uses only the last two actions.
 
 ```json

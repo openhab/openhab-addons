@@ -70,21 +70,18 @@ public class Conversions {
      *
      * @param rgbValue RGB integer
      * @param deviceVariables map with device variables containing the brightness and power info
-     * @param propertyNames brightness and power property names, comma separated. Default is {@code bright,power}
-     * @param powerDependent report brightness 0 on power off
+     * @param sources brightness property and, to report brightness 0 on power off, power property
      * @return HSV
      */
     private static JsonElement addBrightToHSV(JsonElement rgbValue, @Nullable Map<String, Object> deviceVariables,
-            String propertyNames, boolean powerDependent) throws ClassCastException, IllegalStateException {
+            List<String> sources) throws ClassCastException, IllegalStateException {
         int bright = 100;
         if (deviceVariables != null) {
-            String[] names = propertyNames.split(",", -1);
-            JsonElement lastBright = (JsonElement) deviceVariables.getOrDefault(propertyName(names, 0, "bright"),
-                    new JsonPrimitive(100));
+            JsonElement lastBright = (JsonElement) deviceVariables.getOrDefault(sources.get(0), new JsonPrimitive(100));
             bright = Math.clamp(lastBright.getAsInt(), 0, 100);
-            if (powerDependent) {
-                String lastPower = ((JsonElement) deviceVariables.getOrDefault(propertyName(names, 1, "power"),
-                        new JsonPrimitive(true))).getAsString();
+            if (sources.size() > 1) {
+                String lastPower = ((JsonElement) deviceVariables.getOrDefault(sources.get(1), new JsonPrimitive(true)))
+                        .getAsString();
                 // legacy devices report on/off, MIoT devices a boolean
                 if ("off".equalsIgnoreCase(lastPower) || "false".equalsIgnoreCase(lastPower)) {
                     bright = 0;
@@ -99,6 +96,22 @@ public class Conversions {
             return new JsonPrimitive(hsb.toFullString());
         }
         return rgbValue;
+    }
+
+    /**
+     * Returns the properties an addBrightToHSV transformation reads: the brightness and, for addBrightToHSVPower, the
+     * power property. Empty for other transformations.
+     */
+    public static List<String> getSourceProperties(String transformation) {
+        int separator = transformation.indexOf('-');
+        String name = separator < 0 ? transformation : transformation.substring(0, separator);
+        boolean powerDependent = "addBrightToHSVPower".equalsIgnoreCase(name);
+        if (!powerDependent && !"addBrightToHSV".equalsIgnoreCase(name)) {
+            return List.of();
+        }
+        String[] names = separator < 0 ? new String[0] : transformation.substring(separator + 1).split(",", -1);
+        String bright = propertyName(names, 0, "bright");
+        return powerDependent ? List.of(bright, propertyName(names, 1, "power")) : List.of(bright);
     }
 
     private static String propertyName(String[] names, int index, String defaultName) {
@@ -389,14 +402,11 @@ public class Conversions {
                     LOGGER.info("Transformation {} missing element. Returning '{}'", transformation, value.toString());
                 }
             }
-            String name = transformation.toUpperCase(Locale.ROOT);
-            String propertyNames = "";
-            int separator = name.indexOf('-');
-            if (separator >= 0 && name.startsWith("ADDBRIGHTTOHSV")) {
-                propertyNames = transformation.substring(separator + 1);
-                name = name.substring(0, separator);
+            List<String> sources = getSourceProperties(transformation);
+            if (!sources.isEmpty()) {
+                return addBrightToHSV(value, deviceVariables, sources);
             }
-            switch (name) {
+            switch (transformation.toUpperCase(Locale.ROOT)) {
                 case "YEELIGHTSCENEID":
                     return yeelightSceneConversion(value);
                 case "SECONDSTOHOURS":
@@ -407,10 +417,6 @@ public class Conversions {
                     return divideHundred(value);
                 case "TANKLEVEL":
                     return tankLevel(value);
-                case "ADDBRIGHTTOHSV":
-                    return addBrightToHSV(value, deviceVariables, propertyNames, false);
-                case "ADDBRIGHTTOHSVPOWER":
-                    return addBrightToHSV(value, deviceVariables, propertyNames, true);
                 case "BRGBTOHSV":
                     return bRGBtoHSV(value);
                 case "DEVICEDATATAB":
