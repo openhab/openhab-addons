@@ -220,8 +220,9 @@ public class FritzAhaWebInterface {
             sid = newSid;
             boolean authenticated = newSid != null;
             handler.setStatusInfo(authenticated ? ThingStatus.ONLINE : ThingStatus.OFFLINE, statusDetail, description);
-            currentAuthentication.complete(authenticated);
+            // A waiting request may need to authenticate again if this session is invalidated.
             authentication = null;
+            currentAuthentication.complete(authenticated);
         }
     }
 
@@ -332,9 +333,8 @@ public class FritzAhaWebInterface {
     private FritzAhaContentExchange sendAuthenticated(HttpMethod method, String path, String args,
             FritzAhaCallback callback) {
         FritzAhaContentExchange exchange = new FritzAhaContentExchange(callback);
-        authenticate().thenAccept(authenticated -> {
-            String requestSid = sid;
-            if (authenticated && requestSid != null && !disposed) {
+        acquireSession().thenAccept(requestSid -> {
+            if (requestSid != null && !disposed) {
                 String authenticatedArgs = (args.isEmpty() ? "" : args + "&") + "sid=" + requestSid;
                 String url = method == HttpMethod.GET ? getURL(path, authenticatedArgs) : getURL(path);
                 Request request = httpClient.newRequest(url).timeout(config.asyncTimeout, TimeUnit.MILLISECONDS)
@@ -346,6 +346,18 @@ public class FritzAhaWebInterface {
             }
         });
         return exchange;
+    }
+
+    private CompletableFuture<@Nullable String> acquireSession() {
+        if (disposed) {
+            return CompletableFuture.completedFuture(null);
+        }
+        String requestSid = sid;
+        if (requestSid != null) {
+            return CompletableFuture.completedFuture(requestSid);
+        }
+        return authenticate().thenCompose(
+                authenticated -> authenticated ? acquireSession() : CompletableFuture.completedFuture(null));
     }
 
     private void invalidateAuthentication(String requestSid) {

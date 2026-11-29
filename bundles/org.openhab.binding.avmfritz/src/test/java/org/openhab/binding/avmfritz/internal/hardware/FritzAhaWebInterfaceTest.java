@@ -222,6 +222,55 @@ public class FritzAhaWebInterfaceTest {
         }
     }
 
+    @Test
+    public void sendsCommandAfterSessionIsLostBetweenAuthenticationAndSend() throws Exception {
+        String replacementSid = "fedcba9876543210";
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/login_sid.lua", exchange -> {
+                try (exchange) {
+                    sendResponse(exchange, OK_200, "<SessionInfo><SID>" + replacementSid
+                            + "</SID><Rights><Name>HomeAuto</Name><Access>2</Access></Rights></SessionInfo>");
+                }
+            });
+            server.createContext("/" + FritzAhaReauthCallback.WEBSERVICE_PATH, exchange -> {
+                try (exchange) {
+                    sendResponse(exchange, OK_200, String.valueOf(exchange.getRequestURI().getRawQuery()));
+                }
+            });
+            server.start();
+
+            AVMFritzBoxConfiguration config = new AVMFritzBoxConfiguration();
+            config.ipAddress = "127.0.0.1";
+            config.port = server.getAddress().getPort();
+            config.password = "password";
+
+            HttpClient httpClient = new HttpClient();
+            httpClient.start();
+            FritzAhaWebInterface webInterface = new FritzAhaWebInterface(config, handler, httpClient) {
+                private final AtomicBoolean firstAuthentication = new AtomicBoolean(true);
+
+                @Override
+                public CompletableFuture<Boolean> authenticate() {
+                    if (firstAuthentication.getAndSet(false)) {
+                        // The previous login succeeded, but another request already invalidated its SID.
+                        return CompletableFuture.completedFuture(true);
+                    }
+                    return super.authenticate();
+                }
+            };
+            try {
+                assertEquals("switchcmd=getdevicelistinfos&sid=" + replacementSid,
+                        sendCommand(webInterface, "getdevicelistinfos").get(5, TimeUnit.SECONDS));
+            } finally {
+                webInterface.dispose();
+                httpClient.stop();
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private CompletableFuture<String> sendCommand(FritzAhaWebInterface webInterface, String command) {
         CompletableFuture<String> responseBody = new CompletableFuture<>();
         webInterface.asyncGet(new FritzAhaReauthCallback(FritzAhaReauthCallback.WEBSERVICE_PATH, "switchcmd=" + command,
