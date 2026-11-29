@@ -215,19 +215,23 @@ Applied to the value read, before the type conversion.
 The name is not case sensitive, only one per channel is possible, and an unknown name or unsuitable value leaves the value unchanged.
 There is no reverse conversion when writing.
 
-| Transformation          | Description                                                                                  | Example file                     |
-|-------------------------|----------------------------------------------------------------------------------------------|----------------------------------|
-| `/10`, `/100`           | Divide by 10 or 100                                                                          | `zhimi.airpurifier.m1.json`      |
-| `SecondsToHours`        | Divide by 3600                                                                               | `zhimi.airfresh.va4.json`        |
-| `tankLevel`             | Humidifier tank: 127 (no tank) gives -1, otherwise value / 1.2                               | `zhimi.humidifier.ca4.json`      |
-| `YeelightSceneId`       | Scene 1 to 6 to `color`, `hsv`, `ct`, `nightlight`, `cf`, `auto_delay_off`, others `unknown` | -                                |
-| `bRGBtoHSV`             | Integer with brightness in the highest byte and RGB in the lower bytes to HSB                | `lumi.gateway.mieu01.json`       |
-| `addBrightToHSV`        | RGB integer to HSB, with the last value of property `bright` (100 if unknown)                | -                                |
-| `addBrightToHSVPower`   | As `addBrightToHSV`, brightness 0 when the last value of property `power` is `off`           | `yeelink.light.color1.json`      |
-| `deviceDataTab`         | Cloud response of `/v2/user/getuserdevicedatatab` to a list of the `value` entries           | `lumi.lock.json`                 |
-| `getJsonElement-<name>` | Member `<name>` (case sensitive) of a JSON object, or a JSON path, see below                 | `chuangmi.plug.212a01-miot.json` |
-| `getDiDElement`         | Member of a JSON object named after the device id of the thing                               | `chuangmi.plug.212a01-miot.json` |
-| `decodeUnicode`         | Text with each character as `u` plus 4 hex digits, like `u0064u0065u006du006f`, to `demo`    | `careli.fryer.maf05a-miot.json`  |
+| Transformation          | Description                                                                                   | Example file                     |
+|-------------------------|-----------------------------------------------------------------------------------------------|----------------------------------|
+| `/10`, `/100`           | Divide by 10 or 100                                                                           | `zhimi.airpurifier.m1.json`      |
+| `SecondsToHours`        | Divide by 3600                                                                                | `zhimi.airfresh.va4.json`        |
+| `tankLevel`             | Humidifier tank: 127 (no tank) gives -1, otherwise value / 1.2                                | `zhimi.humidifier.ca4.json`      |
+| `YeelightSceneId`       | Scene 1 to 6 to `color`, `hsv`, `ct`, `nightlight`, `cf`, `auto_delay_off`, others `unknown`  | -                                |
+| `bRGBtoHSV`             | Integer with brightness in the highest byte and RGB in the lower bytes to HSB                 | `lumi.gateway.mieu01.json`       |
+| `addBrightToHSV`        | RGB integer to HSB, with the last value of property `bright` (100 if unknown), see below      | -                                |
+| `addBrightToHSVPower`   | As `addBrightToHSV`, brightness 0 when the last value of property `power` is `off` or `false` | `yeelink.light.color1.json`      |
+| `deviceDataTab`         | Cloud response of `/v2/user/getuserdevicedatatab` to a list of the `value` entries            | `lumi.lock.json`                 |
+| `getJsonElement-<name>` | Member `<name>` (case sensitive) of a JSON object, or a JSON path, see below                  | `chuangmi.plug.212a01-miot.json` |
+| `getDiDElement`         | Member of a JSON object named after the device id of the thing                                | `chuangmi.plug.212a01-miot.json` |
+| `decodeUnicode`         | Text with each character as `u` plus 4 hex digits, like `u0064u0065u006du006f`, to `demo`     | `careli.fryer.maf05a-miot.json`  |
+
+Other property names for `addBrightToHSV` and `addBrightToHSVPower` follow a `-`: `addBrightToHSV-<brightness>` and `addBrightToHSVPower-<brightness>,<power>`, for example `addBrightToHSVPower-brightness,on`.
+An omitted name keeps its default (`bright`, `power`). The brightness is limited to 0 to 100.
+The properties used are polled together with the channel, also when their own channels are not linked; they need a channel with `refresh` and without a custom refresh command.
 
 #### Selecting Parts of a JSON Response
 
@@ -307,7 +311,7 @@ For each action:
 | `ONOFFPARA`       | ON, OFF   | No value: `*` in `command` is replaced by `on`/`off`, parameter list empty.                                                                          |
 | `NUMBER`          | number    | The number.                                                                                                                                          |
 | `STRING`          | text      | The text as typed.                                                                                                                                   |
-| `COLOR`           | HSB color | RGB integer (`0xRRGGBB`). A number is passed as brightness, ON/OFF as 100/0.                                                                         |
+| `COLOR`           | HSB color | RGB integer (`0xRRGGBB`), see [Dimmer and Color with On/Off](#dimmer-and-color-with-onoff). A number is passed as brightness, ON/OFF as 100/0.       |
 | `EMPTY`           | any       | Command ignored; the `parameters` (or the condition `returnValue`) are sent, for legacy as one nested element `command[[...]]`.                      |
 | `NONE`            | any       | Value only available for the `condition`, not placed in the `parameters`.                                                                            |
 | `UNKNOWN`         | any       | No value for ON/OFF and text. Used by generated placeholder actions that never send.                                                                 |
@@ -503,6 +507,7 @@ Sends the option value, for example `set_mode["auto"]`:
 
 `BrightnessExisting` passes only brightness 1 to 100 to `set_bright`; `BrightnessOnOff` turns 0/OFF into `off` and other values/ON into `on` for `set_power`.
 An HSB command is also a number, so all three actions receive it: `HSBOnly` lets only the color reach `set_rgb`, the other two get its brightness.
+When a channel has both an action with `BrightnessExisting` and an `addBrightToHSV` or `addBrightToHSVPower` transformation, `COLOR` sends the color at full brightness from 1% brightness on; otherwise the color is dimmed by the HSB brightness.
 A `Dimmer` channel uses only the last two actions.
 
 ```json
