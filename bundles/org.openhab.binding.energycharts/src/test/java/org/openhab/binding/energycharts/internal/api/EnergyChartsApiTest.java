@@ -21,14 +21,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.SortedSet;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
+import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +50,8 @@ import org.openhab.core.test.java.JavaTest;
 @MockitoSettings(strictness = Strictness.LENIENT)
 @NonNullByDefault
 class EnergyChartsApiTest extends JavaTest {
-    private static final LocalDate TODAY = LocalDate.of(2024, 6, 15);
+    private static final Instant START = Instant.parse("2024-06-14T22:00:00Z");
+    private static final Instant END = Instant.parse("2024-06-16T22:00:00Z");
 
     private @Mock @NonNullByDefault({}) HttpClient httpClient;
     private @Mock @NonNullByDefault({}) Request request;
@@ -74,7 +74,7 @@ class EnergyChartsApiTest extends JavaTest {
 
     @Test
     void testPricesKeepIntervalsFromTimestamps() throws EnergyChartsApiException {
-        SortedSet<MarketPrice> prices = new EnergyChartsApi(httpClient, config).getData(TODAY);
+        SortedSet<MarketPrice> prices = new EnergyChartsApi(httpClient, config).getData(START, END);
 
         // the interval without a price is dropped
         assertThat(prices.size(), is(3));
@@ -87,11 +87,11 @@ class EnergyChartsApiTest extends JavaTest {
     }
 
     @Test
-    void testBiddingZoneAndDateRange() throws EnergyChartsApiException {
+    void testBiddingZoneAndTimeRange() throws EnergyChartsApiException {
         config.biddingZone = "AT";
-        new EnergyChartsApi(httpClient, config).getData(TODAY);
+        new EnergyChartsApi(httpClient, config).getData(START, END);
 
-        verify(httpClient).newRequest("https://api.energy-charts.info/price?bzn=AT&start=2024-06-15&end=2024-06-17");
+        verify(httpClient).newRequest("https://api.energy-charts.info/price?bzn=AT&start=1718402400&end=1718575200");
     }
 
     @Test
@@ -99,7 +99,7 @@ class EnergyChartsApiTest extends JavaTest {
         when(response.getStatus()).thenReturn(HttpStatus.TOO_MANY_REQUESTS_429);
 
         EnergyChartsApiException thrown = assertThrows(EnergyChartsApiException.class,
-                () -> new EnergyChartsApi(httpClient, config).getData(TODAY));
+                () -> new EnergyChartsApi(httpClient, config).getData(START, END));
         assertThat(thrown.getMessage(), is("@text/error.statuscode [\"429\"]"));
     }
 
@@ -107,6 +107,6 @@ class EnergyChartsApiTest extends JavaTest {
     void testInvalidJson() {
         when(response.getContentAsString()).thenReturn("{\"unix_seconds\":[1718400000],\"price\":[]}");
 
-        assertThrows(EnergyChartsApiException.class, () -> new EnergyChartsApi(httpClient, config).getData(TODAY));
+        assertThrows(EnergyChartsApiException.class, () -> new EnergyChartsApi(httpClient, config).getData(START, END));
     }
 }

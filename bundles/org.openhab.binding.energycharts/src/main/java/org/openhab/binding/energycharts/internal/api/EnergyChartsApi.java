@@ -17,7 +17,6 @@ import static org.eclipse.jetty.http.HttpStatus.OK_200;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
@@ -26,8 +25,8 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
 import org.openhab.binding.energycharts.internal.EnergyChartsConfiguration;
 import org.openhab.binding.energycharts.internal.MarketPrice;
 import org.openhab.binding.energycharts.internal.TimeRange;
@@ -62,16 +61,18 @@ public class EnergyChartsApi {
     }
 
     /**
-     * Get the prices from the start of the given day until the end of the following day.
+     * Get the prices of the given time range.
      *
-     * @param today the first day to request
+     * @param start the start of the range
+     * @param end the end of the range
      *
      * @return the prices, sorted by time
      *
      * @throws EnergyChartsApiException if the request fails or the response cannot be parsed
      */
-    public SortedSet<MarketPrice> getData(LocalDate today) throws EnergyChartsApiException {
-        String requestUrl = URL + "?bzn=" + biddingZone + "&start=" + today + "&end=" + today.plusDays(2);
+    public SortedSet<MarketPrice> getData(Instant start, Instant end) throws EnergyChartsApiException {
+        String requestUrl = URL + "?bzn=" + biddingZone + "&start=" + start.getEpochSecond() + "&end="
+                + end.getEpochSecond();
 
         String content = fetch(requestUrl);
         try {

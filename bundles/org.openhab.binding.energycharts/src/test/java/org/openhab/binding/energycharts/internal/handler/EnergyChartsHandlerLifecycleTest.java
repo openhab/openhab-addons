@@ -34,9 +34,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
+import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.AfterEach;
@@ -171,6 +171,18 @@ class EnergyChartsHandlerLifecycleTest {
         verify(callback, timeout(WAIT_MILLIS)).sendTimeSeries(eq(CHANNEL), any(TimeSeries.class));
         verify(callback, timeout(WAIT_MILLIS)).stateUpdated(eq(CHANNEL), any());
         verify(callback, timeout(WAIT_MILLIS)).statusUpdated(eq(thing), anyStatusBut(ThingStatus.UNKNOWN));
+    }
+
+    @Test
+    void requestCoversTodayInConfiguredTimeZone() throws Exception {
+        // 00:21 on 15.06. in Helsinki, still 14.06. in the bidding zone
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("Europe/Helsinki"));
+        pausedResponseFor("AT");
+
+        handler.initialize();
+        assertTrue(requestStarted.await(WAIT_MILLIS, TimeUnit.MILLISECONDS));
+
+        verify(httpClient).newRequest(contains("start=1718398800&end=1718571600"));
     }
 
     @Test

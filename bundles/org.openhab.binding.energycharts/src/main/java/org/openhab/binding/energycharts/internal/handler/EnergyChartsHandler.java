@@ -167,7 +167,10 @@ public class EnergyChartsHandler extends BaseThingHandler {
 
         // the request runs without the lock, so dispose() does not wait for it
         try {
-            SortedSet<MarketPrice> refreshedPrices = localApi.getData(now.toLocalDate());
+            // an instant range, the API reads a date in the bidding zone's time zone
+            Instant start = now.toLocalDate().atStartOfDay(now.getZone()).toInstant();
+            Instant end = now.toLocalDate().plusDays(2).atStartOfDay(now.getZone()).toInstant();
+            SortedSet<MarketPrice> refreshedPrices = localApi.getData(start, end);
             synchronized (lock) {
                 if (session != localSession) {
                     return;
@@ -238,7 +241,7 @@ public class EnergyChartsHandler extends BaseThingHandler {
     }
 
     private State toState(@Nullable MarketPrice price) {
-        return price == null ? UnDefType.UNDEF : new QuantityType<>(price.price(), priceUnit);
+        return price == null ? UnDefType.NULL : new QuantityType<>(price.price(), priceUnit);
     }
 
     private void sendTimeSeries(SortedSet<MarketPrice> localPrices) {
