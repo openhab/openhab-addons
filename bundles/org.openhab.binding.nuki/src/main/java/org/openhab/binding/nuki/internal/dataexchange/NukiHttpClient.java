@@ -29,10 +29,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.http.HttpStatus;
-import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.constants.NukiLinkBuilder;
-import org.openhab.binding.nuki.internal.constants.OpenerAction;
-import org.openhab.binding.nuki.internal.constants.SmartLockAction;
 import org.openhab.binding.nuki.internal.dto.BridgeApiCallbackAddDto;
 import org.openhab.binding.nuki.internal.dto.BridgeApiCallbackListCallbackDto;
 import org.openhab.binding.nuki.internal.dto.BridgeApiCallbackListDto;
@@ -275,16 +272,7 @@ public class NukiHttpClient {
         }
     }
 
-    public BridgeLockActionResponse getSmartLockAction(String nukiId, SmartLockAction action, int deviceType,
-            BooleanSupplier active) {
-        return getBridgeLockAction(nukiId, action.getAction(), deviceType, active);
-    }
-
-    public BridgeLockActionResponse getOpenerAction(String nukiId, OpenerAction action, BooleanSupplier active) {
-        return getBridgeLockAction(nukiId, action.getAction(), NukiBindingConstants.DEVICE_OPENER, active);
-    }
-
-    private BridgeLockActionResponse getBridgeLockAction(String nukiId, int lockAction, int deviceType,
+    public BridgeLockActionResponse getBridgeLockAction(String nukiId, int lockAction, int deviceType,
             BooleanSupplier active) {
         logger.debug("getBridgeLockAction({}, {}) in thread {}", nukiId, lockAction, Thread.currentThread().threadId());
         try {
