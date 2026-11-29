@@ -13,6 +13,7 @@
 package org.openhab.binding.tibber.internal.history;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -57,6 +58,12 @@ public final class TibberHistoryCurrentPeriods {
 
     private static final List<String> PURPOSES = List.of(TibberHistorySeries.PURPOSE_CONSUMPTION,
             TibberHistorySeries.PURPOSE_COST, TibberHistorySeries.PURPOSE_PRODUCTION);
+
+    /**
+     * Age after which a live value is no longer added to a published history state. A lost websocket connection
+     * must not leave a stale accumulator value in the state.
+     */
+    static final Duration LIVE_VALUE_MAX_AGE = Duration.ofMinutes(5);
 
     private TibberHistoryCurrentPeriods() {
     }
@@ -181,19 +188,30 @@ public final class TibberHistoryCurrentPeriods {
 
     /**
      * Adds the live value of today to a completed entry if that entry belongs to the running period.
+     * <p>
+     * The live value is only added while it is recent ({@link #LIVE_VALUE_MAX_AGE}) and was received on the same
+     * day: the Tibber accumulators describe the running day and a value received before midnight must not be
+     * attributed to the new day.
      *
      * @param window time window the completed entry belongs to
      * @param completed state of the completed entry
      * @param entryTimestamp timestamp of the completed entry
      * @param liveValue live value of today, may be {@code null}
+     * @param liveValueAt timestamp the live value was received, may be {@code null}
      * @param zone time zone of the binding
      * @param now reference time
      * @return completed value extended by the live value if the entry belongs to the running period, otherwise
      *         the unchanged completed value
      */
     public static State addLiveIfCurrentPeriod(TibberHistory.TimeWindow window, State completed, Instant entryTimestamp,
-            @Nullable State liveValue, ZoneId zone, Instant now) {
-        if (liveValue == null) {
+            @Nullable State liveValue, @Nullable Instant liveValueAt, ZoneId zone, Instant now) {
+        if (liveValue == null || liveValueAt == null) {
+            return completed;
+        }
+        if (liveValueAt.plus(LIVE_VALUE_MAX_AGE).isBefore(now)) {
+            return completed;
+        }
+        if (!liveValueAt.atZone(zone).toLocalDate().equals(now.atZone(zone).toLocalDate())) {
             return completed;
         }
         Instant periodStart = TibberHistoryAggregator.currentPeriodStart(window, now.atZone(zone));
@@ -271,7 +289,8 @@ public final class TibberHistoryCurrentPeriods {
 
     private static Map<String, Instant> newestEntryByPurpose(TibberHistorySeries daily) {
         Map<String, Instant> newest = new HashMap<>();
-        for (Map.Entry<Instant, JsonObject> entry : daily.entrySet()) {
+        // Defensive copy of the live-backed series so a concurrent merge cannot break the iteration
+        for (Map.Entry<Instant, JsonObject> entry : new TreeMap<>(daily).entrySet()) {
             for (String purpose : PURPOSES) {
                 if (entry.getValue().has(purpose)) {
                     newest.put(purpose, entry.getKey());

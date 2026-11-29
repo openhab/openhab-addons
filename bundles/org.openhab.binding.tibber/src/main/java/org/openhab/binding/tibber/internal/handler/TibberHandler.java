@@ -809,11 +809,15 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
             return;
         }
         retainLiveValues(todayConsumption, todayCost, todayProduction, now);
+        ZoneId zone = timeZoneProvider.getTimeZone();
+        if (!isPublishable(currentValues, todayConsumption, todayCost, todayProduction, zone, now)) {
+            // nothing would be published - do not consume the throttling interval
+            return;
+        }
         if (now.isBefore(lastHistoryLiveUpdate.plus(HISTORY_LIVE_UPDATE_INTERVAL))) {
             return;
         }
         lastHistoryLiveUpdate = now;
-        ZoneId zone = timeZoneProvider.getTimeZone();
         for (TibberHistory.TimeWindow window : List.of(TibberHistory.TimeWindow.WEEKLY,
                 TibberHistory.TimeWindow.MONTHLY, TibberHistory.TimeWindow.ANNUAL)) {
             updateHistoryLiveChannel(window, TibberHistorySeries.PURPOSE_CONSUMPTION, todayConsumption, currentValues,
@@ -832,6 +836,20 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
         State completed = currentValues.get(window, purpose);
         updateHistoryChannel(window, purpose,
                 completed == null ? today : TibberHistoryCurrentPeriods.add(completed, today));
+    }
+
+    /**
+     * Returns true if at least one of the given live values can be published, i.e. its purpose has a complete
+     * completed base in the history store.
+     */
+    private boolean isPublishable(Values currentValues, @Nullable State todayConsumption, @Nullable State todayCost,
+            @Nullable State todayProduction, ZoneId zone, Instant now) {
+        boolean consumption = todayConsumption != null
+                && currentValues.isFresh(zone, now, TibberHistorySeries.PURPOSE_CONSUMPTION);
+        boolean cost = todayCost != null && currentValues.isFresh(zone, now, TibberHistorySeries.PURPOSE_COST);
+        boolean production = todayProduction != null
+                && currentValues.isFresh(zone, now, TibberHistorySeries.PURPOSE_PRODUCTION);
+        return consumption || cost || production;
     }
 
     private void updateHistoryChannel(TibberHistory.TimeWindow window, String purpose, @Nullable State state) {
@@ -870,16 +888,8 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
      */
     private State addRetainedLiveValues(TibberHistory.TimeWindow window, String purpose, State completed,
             Instant entryTimestamp, Instant now) {
-        State live = retainedLiveState(purpose);
-        if (live == null) {
-            return completed;
-        }
-        ZoneId zone = timeZoneProvider.getTimeZone();
-        if (!liveTodayAt.atZone(zone).toLocalDate().equals(now.atZone(zone).toLocalDate())) {
-            // the accumulators are only valid for the day they were received
-            return completed;
-        }
-        return TibberHistoryCurrentPeriods.addLiveIfCurrentPeriod(window, completed, entryTimestamp, live, zone, now);
+        return TibberHistoryCurrentPeriods.addLiveIfCurrentPeriod(window, completed, entryTimestamp,
+                retainedLiveState(purpose), liveTodayAt, timeZoneProvider.getTimeZone(), now);
     }
 
     private @Nullable State getLiveState(JsonObject liveMeasurement, String key, String unit) {

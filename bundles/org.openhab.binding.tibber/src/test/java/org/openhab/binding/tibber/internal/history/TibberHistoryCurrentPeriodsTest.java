@@ -271,6 +271,43 @@ public class TibberHistoryCurrentPeriodsTest {
         assertFalse(values.isFresh(ZONE, now));
     }
 
+    @Test
+    void whenLiveValueIsOlderThanMaximumAgeThenItIsNotAdded() {
+        // Arrange
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        Instant now = nowZdt.toInstant();
+        Instant periodStart = TibberHistoryAggregator.currentPeriodStart(WEEKLY, nowZdt);
+        State completed = QuantityType.valueOf("10.0 kWh");
+        State live = QuantityType.valueOf("2.0 kWh");
+
+        // Act
+        State stale = TibberHistoryCurrentPeriods.addLiveIfCurrentPeriod(WEEKLY, completed, periodStart, live,
+                now.minus(TibberHistoryCurrentPeriods.LIVE_VALUE_MAX_AGE).minusSeconds(1), ZONE, now);
+        State fresh = TibberHistoryCurrentPeriods.addLiveIfCurrentPeriod(WEEKLY, completed, periodStart, live,
+                now.minusSeconds(1), ZONE, now);
+
+        // Assert
+        assertEquals(completed, stale);
+        assertEquals(QuantityType.valueOf("12.0 kWh"), fresh);
+    }
+
+    @Test
+    void whenLiveValueWasReceivedOnThePreviousDayThenItIsNotAdded() {
+        // Arrange - just after midnight the accumulator value of the previous day must not be attributed to today
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE).truncatedTo(ChronoUnit.DAYS).plusMinutes(1);
+        Instant now = nowZdt.toInstant();
+        Instant periodStart = TibberHistoryAggregator.currentPeriodStart(WEEKLY, nowZdt);
+        State completed = QuantityType.valueOf("10.0 kWh");
+        State live = QuantityType.valueOf("2.0 kWh");
+
+        // Act
+        State result = TibberHistoryCurrentPeriods.addLiveIfCurrentPeriod(WEEKLY, completed, periodStart, live,
+                now.minusSeconds(120), ZONE, now);
+
+        // Assert
+        assertEquals(completed, result);
+    }
+
     private static void assertState(@Nullable State expected, @Nullable State actual) {
         if (expected == null) {
             assertNull(actual);
