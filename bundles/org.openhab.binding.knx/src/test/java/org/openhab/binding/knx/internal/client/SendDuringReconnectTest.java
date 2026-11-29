@@ -29,6 +29,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -112,6 +113,7 @@ class SendDuringReconnectTest {
         final CountDownLatch releaseEntered = new CountDownLatch(1);
         final CountDownLatch releaseMayContinue = new CountDownLatch(1);
         volatile boolean holdRelease;
+        volatile boolean holdAfterRelease;
 
         ReconnectingClient(ScheduledExecutorService scheduler) {
             super(60, new ThingUID("knx:ip:test"), 2, 50, 3, scheduler, new CommandExtensionData(new TreeMap<>()),
@@ -129,14 +131,22 @@ class SendDuringReconnectTest {
         protected void releaseConnection() {
             if (holdRelease) {
                 holdRelease = false;
-                releaseEntered.countDown();
-                try {
-                    releaseMayContinue.await();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+                hold();
             }
             super.releaseConnection();
+            if (holdAfterRelease) {
+                holdAfterRelease = false;
+                hold();
+            }
+        }
+
+        private void hold() {
+            releaseEntered.countDown();
+            try {
+                releaseMayContinue.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -162,9 +172,30 @@ class SendDuringReconnectTest {
         }
     };
 
+    @FunctionalInterface
+    private interface Send {
+        void to(AbstractKNXClient client) throws Exception;
+    }
+
     @Test
     @Timeout(30)
     void commandWaitingForTheReconnectIsSentOnTheNewConnection() throws Exception {
+        sentOnTheNewConnection(client -> client.holdRelease = true, client -> client.writeToKNX(SWITCH_ON));
+    }
+
+    @Test
+    @Timeout(30)
+    void commandArrivingAfterTheOldCommunicatorWasClearedIsSentOnTheNewConnection() throws Exception {
+        sentOnTheNewConnection(client -> client.holdAfterRelease = true, client -> client.writeToKNX(SWITCH_ON));
+    }
+
+    @Test
+    @Timeout(30)
+    void responseArrivingAfterTheOldCommunicatorWasClearedIsSentOnTheNewConnection() throws Exception {
+        sentOnTheNewConnection(client -> client.holdAfterRelease = true, client -> client.respondToKNX(SWITCH_ON));
+    }
+
+    private void sentOnTheNewConnection(Consumer<ReconnectingClient> holdTheReconnect, Send send) throws Exception {
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         doReturn(mock(ScheduledFuture.class)).when(scheduler).schedule(ArgumentMatchers.<Callable<Boolean>> any(),
                 anyLong(), any(TimeUnit.class));
@@ -180,8 +211,8 @@ class SendDuringReconnectTest {
         ArgumentCaptor<Callable<Boolean>> reconnect = ArgumentCaptor.forClass(Callable.class);
         verify(scheduler).schedule(reconnect.capture(), anyLong(), eq(TimeUnit.SECONDS));
 
-        // the reconnect has started and is about to tear the old connection down
-        client.holdRelease = true;
+        // the reconnect has started and is held before or after it tears the old connection down
+        holdTheReconnect.accept(client);
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             Future<Boolean> reconnecting = executor.submit(reconnect.getValue());
@@ -191,7 +222,7 @@ class SendDuringReconnectTest {
             AtomicReference<@Nullable Thread> commandThread = new AtomicReference<>();
             Future<?> command = executor.submit(() -> {
                 commandThread.set(Thread.currentThread());
-                client.writeToKNX(SWITCH_ON);
+                send.to(client);
                 return null;
             });
             Thread waiting;

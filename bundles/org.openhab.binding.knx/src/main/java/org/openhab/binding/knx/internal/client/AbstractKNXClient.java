@@ -547,14 +547,6 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
 
     @Override
     public void writeToKNX(OutboundSpec commandSpec) throws KNXException {
-        ProcessCommunicator processCommunicator = this.processCommunicator;
-        KNXNetworkLink link = this.link;
-        if (processCommunicator == null || link == null) {
-            logger.debug("Cannot write to KNX bus (processCommunicator: {}, link: {})",
-                    processCommunicator == null ? "Not OK" : "OK",
-                    link == null ? "Not OK" : (link.isOpen() ? "Open" : "Closed"));
-            return;
-        }
         GroupAddress groupAddress = commandSpec.getGroupAddress();
 
         logger.trace("writeToKNX groupAddress '{}', commandSpec '{}:{} {}'", groupAddress, groupAddress,
@@ -565,14 +557,6 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
 
     @Override
     public void respondToKNX(OutboundSpec responseSpec) throws KNXException {
-        ProcessCommunicationResponder responseCommunicator = this.responseCommunicator;
-        KNXNetworkLink link = this.link;
-        if (responseCommunicator == null || link == null) {
-            logger.debug("Cannot write to KNX bus (responseCommunicator: {}, link: {})",
-                    responseCommunicator == null ? "Not OK" : "OK",
-                    link == null ? "Not OK" : (link.isOpen() ? "Open" : "Closed"));
-            return;
-        }
         GroupAddress groupAddress = responseSpec.getGroupAddress();
 
         logger.trace("respondToKNX groupAddress '{}', responseSpec '{}'", groupAddress, responseSpec);
@@ -582,13 +566,16 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
 
     private void sendToKNX(Supplier<@Nullable ProcessCommunication> current, GroupAddress groupAddress, String dpt,
             Type type) throws KNXException {
-        if (!connectIfNotAutomatic()) {
-            return;
+        ProcessCommunication communicator;
+        KNXNetworkLink link;
+        // under the lock a running reconnect finishes first, it replaces the communicator
+        synchronized (this) {
+            communicator = current.get() == null || !connectIfNotAutomatic() ? null : current.get();
+            link = this.link;
         }
-        // only now: waiting above for a reconnect replaces the communicator, the one from before is detached
-        ProcessCommunication communicator = current.get();
         if (communicator == null) {
-            logger.debug("Cannot write to KNX bus, connection is being replaced");
+            logger.debug("Cannot write to KNX bus (communicator: Not OK, link: {})",
+                    link == null ? "Not OK" : (link.isOpen() ? "Open" : "Closed"));
             return;
         }
 
