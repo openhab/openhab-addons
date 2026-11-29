@@ -308,7 +308,7 @@ public class BigAssFanV3Handler extends BaseThingHandler {
                 case UUID -> thingProperties.put(PROPERTY_UUID, property.asString().toLowerCase(Locale.ROOT));
                 case CAPABILITIES -> handleCapabilities(property);
                 default -> {
-                    if (property.isNumeric()) {
+                    if (property.isNumeric() && isValid(property)) {
                         Long previous = values.put(property.field(), property.value());
                         if (!Objects.equals(previous, property.value())) {
                             updateChannelsForField(property.field());
@@ -409,10 +409,7 @@ public class BigAssFanV3Handler extends BaseThingHandler {
             case CHANNEL_FAN_POWER -> map(FAN_MODE, v -> OnOffType.from(v != MODE_OFF));
             case CHANNEL_FAN_AUTO -> map(FAN_MODE, v -> OnOffType.from(v == MODE_AUTO));
             case CHANNEL_FAN_SPEED -> fanSpeedState();
-            case CHANNEL_FAN_SPEED_LEVEL -> {
-                Long level = fanSpeedLevel();
-                yield level == null ? null : new DecimalType(level);
-            }
+            case CHANNEL_FAN_SPEED_LEVEL -> map(FAN_SPEED, DecimalType::new);
             case CHANNEL_FAN_DIRECTION ->
                 map(FAN_DIRECTION, v -> new StringType(v == 0 ? DIRECTION_FORWARD : DIRECTION_REVERSE));
             case CHANNEL_FAN_WHOOSH -> onOff(WHOOSH);
@@ -441,24 +438,19 @@ public class BigAssFanV3Handler extends BaseThingHandler {
         }
         // Property 45 is described as speed in percent elsewhere, but a Haiku H/I on firmware 3.3.7 reports 1 at
         // speed level 1, so the percentage is derived from the level instead.
-        Long level = fanSpeedLevel();
-        return level == null ? null : new PercentType((int) Math.round(level * 100.0 / MAX_FAN_SPEED));
+        return map(FAN_SPEED, v -> new PercentType((int) Math.round(v * 100.0 / MAX_FAN_SPEED)));
     }
 
     /**
-     * @return the reported speed level, or {@code null} if none was reported or it is outside 0 to
-     *         {@link BafProperties#MAX_FAN_SPEED}
+     * Rejects reports that cannot be represented, so they never replace the last valid value. Commands that adjust
+     * the speed relative to the cached level rely on this.
      */
-    private @Nullable Long fanSpeedLevel() {
-        Long level = values.get(FAN_SPEED);
-        if (level == null) {
-            return null;
+    private boolean isValid(Property property) {
+        if (property.field() == FAN_SPEED && (property.value() < 0 || property.value() > MAX_FAN_SPEED)) {
+            logger.debug("Ignoring invalid fan speed level {} from {}", property.value(), config.host);
+            return false;
         }
-        if (level < 0 || level > MAX_FAN_SPEED) {
-            logger.debug("Ignoring invalid fan speed level {} from {}", level, config.host);
-            return null;
-        }
-        return level;
+        return true;
     }
 
     private @Nullable State lightLevelState() {

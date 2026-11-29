@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.thing.ChannelUID;
@@ -92,6 +93,26 @@ class BigAssFanV3HandlerTest {
 
         verify(callback, timeout(WAIT_MS)).stateUpdated(channel(testHandler, CHANNEL_FAN_SPEED), PercentType.HUNDRED);
         verify(callback, never()).stateUpdated(channel(testHandler, CHANNEL_FAN_SPEED_LEVEL), new DecimalType(-1));
+    }
+
+    @Test
+    void relativeSpeedCommandAfterInvalidReportStartsFromLastValidLevel() throws Exception {
+        FakeFan fan = fakeFan();
+        TestHandler testHandler = startHandler(new GatedSocket(fan.port(), Mode.CONNECT_IMMEDIATELY));
+        Socket device = fan.accept();
+        readQueries(device);
+        device.getOutputStream().write(stateFrame(BafProperties.FAN_MODE, BafProperties.MODE_ON));
+        device.getOutputStream().write(stateFrame(BafProperties.FAN_SPEED, 3));
+        verify(callback, timeout(WAIT_MS)).stateUpdated(channel(testHandler, CHANNEL_FAN_SPEED_LEVEL),
+                new DecimalType(3));
+
+        device.getOutputStream().write(stateFrame(BafProperties.FAN_SPEED, -1));
+        // Frames are processed in order, so this update shows that the invalid report was handled.
+        device.getOutputStream().write(stateFrame(BafProperties.FAN_MODE, BafProperties.MODE_OFF));
+        verify(callback, timeout(WAIT_MS)).stateUpdated(channel(testHandler, CHANNEL_FAN_POWER), OnOffType.OFF);
+        testHandler.handleCommand(channel(testHandler, CHANNEL_FAN_SPEED), IncreaseDecreaseType.INCREASE);
+
+        assertArrayEquals(BafProtocol.frame(BafProtocol.writeProperty(BafProperties.FAN_SPEED, 4)), readFrame(device));
     }
 
     @Test
@@ -216,6 +237,23 @@ class BigAssFanV3HandlerTest {
                 delimiters++;
             }
         }
+    }
+
+    /** Reads one frame, including its leading and trailing delimiter. */
+    private static byte[] readFrame(Socket device) throws IOException {
+        device.setSoTimeout(WAIT_MS);
+        InputStream input = device.getInputStream();
+        ByteArrayOutputStream frame = new ByteArrayOutputStream();
+        int delimiters = 0;
+        while (delimiters < 2) {
+            int b = input.read();
+            assertTrue(b >= 0, "Connection closed before a frame arrived");
+            frame.write(b);
+            if (b == 0xC0) {
+                delimiters++;
+            }
+        }
+        return frame.toByteArray();
     }
 
     private static void assertClosedByHandler(Socket device) throws IOException {
