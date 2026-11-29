@@ -23,6 +23,7 @@ import static org.openhab.binding.mqtt.generic.internal.handler.ThingChannelCons
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -46,6 +47,7 @@ import org.openhab.binding.mqtt.generic.values.ValueFactory;
 import org.openhab.binding.mqtt.handler.AbstractBrokerHandler;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
+import org.openhab.core.io.transport.mqtt.MqttMessageSubscriber;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
@@ -133,6 +135,98 @@ public class GenericThingHandlerTests {
 
         verify(callbackMock).statusUpdated(eq(thingMock), argThat(arg -> ThingStatus.ONLINE.equals(arg.getStatus())
                 && ThingStatusDetail.NONE.equals(arg.getStatusDetail())));
+    }
+
+    @Test
+    public void thingIsUnknownUntilAvailabilityIsReceived() {
+        configureAvailabilityTopic();
+        thingHandler.initialize();
+        assertThat(lastStatus().getStatus(), is(ThingStatus.UNKNOWN));
+
+        availabilitySubscriber().processMessage(AVAILABILITY_TOPIC, "online".getBytes(StandardCharsets.UTF_8));
+        assertThat(lastStatus().getStatus(), is(ThingStatus.ONLINE));
+
+        availabilitySubscriber().processMessage(AVAILABILITY_TOPIC, "offline".getBytes(StandardCharsets.UTF_8));
+        assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
+        assertThat(statuses().stream().filter(status -> status.getStatus() == ThingStatus.OFFLINE).count(), is(1L));
+    }
+
+    @Test
+    public void repeatedBridgeOnlineKeepsAvailability() {
+        configureAvailabilityTopic();
+        thingHandler.initialize();
+        availabilitySubscriber().processMessage(AVAILABILITY_TOPIC, "online".getBytes(StandardCharsets.UTF_8));
+        int updates = statuses().size();
+
+        // the framework reports the bridge status again after the thing was initialized
+        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+
+        verify(connectionMock, never()).unsubscribe(eq(AVAILABILITY_TOPIC), any());
+        verify(connectionMock, times(1)).subscribe(eq(AVAILABILITY_TOPIC), any());
+        assertThat(statuses().subList(updates, statuses().size()).stream()
+                .allMatch(status -> status.getStatus() == ThingStatus.ONLINE), is(true));
+    }
+
+    @Test
+    public void availabilityIsSubscribedAgainAfterBridgeWasOffline() {
+        configureAvailabilityTopic();
+        thingHandler.initialize();
+        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+
+        verify(connectionMock, times(2)).subscribe(eq(AVAILABILITY_TOPIC), any());
+        assertThat(lastStatus().getStatus(), is(ThingStatus.UNKNOWN));
+        availabilitySubscriber().processMessage(AVAILABILITY_TOPIC, "online".getBytes(StandardCharsets.UTF_8));
+        assertThat(lastStatus().getStatus(), is(ThingStatus.ONLINE));
+    }
+
+    @Test
+    public void bridgeOfflineIsNotOverriddenAfterMessageWasReceived() {
+        thingHandler.initialize();
+        ChannelState channelState = Objects.requireNonNull(thingHandler.channelStateByChannelUID.get(TEXT_CHANNEL_UID));
+        channelState.processMessage("test/state", "hello".getBytes(StandardCharsets.UTF_8));
+
+        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+
+        assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
+        assertThat(lastStatus().getStatusDetail(), is(ThingStatusDetail.BRIDGE_OFFLINE));
+    }
+
+    @Test
+    public void disposeDoesNotUpdateStatusAfterMessageWasReceived() {
+        thingHandler.initialize();
+        ChannelState channelState = Objects.requireNonNull(thingHandler.channelStateByChannelUID.get(TEXT_CHANNEL_UID));
+        channelState.processMessage("test/state", "hello".getBytes(StandardCharsets.UTF_8));
+        int updates = statuses().size();
+
+        thingHandler.dispose();
+
+        assertThat(statuses().size(), is(updates));
+    }
+
+    private static final String AVAILABILITY_TOPIC = "test/availability";
+
+    private void configureAvailabilityTopic() {
+        when(thingMock.getConfiguration()).thenReturn(new Configuration(Map.of("availabilityTopic", AVAILABILITY_TOPIC,
+                "payloadAvailable", "online", "payloadNotAvailable", "offline")));
+    }
+
+    private MqttMessageSubscriber availabilitySubscriber() {
+        ArgumentCaptor<MqttMessageSubscriber> captor = ArgumentCaptor.forClass(MqttMessageSubscriber.class);
+        verify(connectionMock, atLeastOnce()).subscribe(eq(AVAILABILITY_TOPIC), captor.capture());
+        return captor.getValue();
+    }
+
+    private List<ThingStatusInfo> statuses() {
+        ArgumentCaptor<ThingStatusInfo> captor = ArgumentCaptor.forClass(ThingStatusInfo.class);
+        verify(callbackMock, atLeast(0)).statusUpdated(eq(thingMock), captor.capture());
+        return captor.getAllValues();
+    }
+
+    private ThingStatusInfo lastStatus() {
+        List<ThingStatusInfo> statuses = statuses();
+        assertThat(statuses.isEmpty(), is(false));
+        return statuses.getLast();
     }
 
     @Test

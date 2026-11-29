@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.mqtt.generic;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
@@ -72,6 +73,7 @@ import org.slf4j.LoggerFactory;
  * because this base class implements {@link ChannelStateUpdateListener}.
  *
  * @author David Graeff - Initial contribution
+ * @author Arne Seime - Detect pending availability, update status atomically and not in stop()
  */
 @NonNullByDefault
 public abstract class AbstractMQTTThingHandler extends BaseThingHandler
@@ -120,7 +122,9 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
      */
     protected void stop() {
         clearAllAvailabilityTopics();
-        resetMessageReceived();
+        // Callers set the thing status themselves, e.g. BRIDGE_OFFLINE, or the handler is being disposed. Recalculating
+        // the status here would report the thing ONLINE again, as no availability topics are left.
+        messageReceived.set(false);
     }
 
     @Override
@@ -359,20 +363,49 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
     }
 
     protected void calculateAndUpdateThingStatus(boolean lastValue) {
-        final Optional<Boolean> availabilityTopicsSeen;
+        // Availability messages, channel messages and subscription completions arrive on different threads. Calculating
+        // and updating the status atomically keeps a calculation based on older values from overwriting a newer one.
+        synchronized (this) {
+            final Optional<Boolean> availabilityTopicsSeen;
 
-        if (availabilityStates.isEmpty()) {
-            availabilityTopicsSeen = Optional.empty();
-        } else {
-            availabilityTopicsSeen = switch (availabilityMode) {
-                case ALL -> Optional.of(availabilityStates.values().stream().allMatch(
-                        c -> c != null && OnOffType.ON.equals(c.getCache().getChannelState().as(OnOffType.class))));
-                case ANY -> Optional.of(availabilityStates.values().stream().anyMatch(
-                        c -> c != null && OnOffType.ON.equals(c.getCache().getChannelState().as(OnOffType.class))));
-                case LATEST -> Optional.of(lastValue);
-            };
+            if (availabilityStates.isEmpty()) {
+                availabilityTopicsSeen = Optional.empty();
+            } else {
+                availabilityTopicsSeen = switch (availabilityMode) {
+                    case ALL -> Optional
+                            .of(availabilityStates.values().stream().allMatch(c -> availability(c) == OnOffType.ON));
+                    case ANY -> Optional
+                            .of(availabilityStates.values().stream().anyMatch(c -> availability(c) == OnOffType.ON));
+                    case LATEST -> Optional.of(lastValue);
+                };
+            }
+            updateThingStatus(messageReceived.get(), availabilityTopicsSeen);
         }
-        updateThingStatus(messageReceived.get(), availabilityTopicsSeen);
+    }
+
+    /**
+     * Whether the availability cannot be determined yet, because an availability topic that decides it has not
+     * received a value since it was subscribed. Retained availability messages are delivered some time after the
+     * subscription, so a thing should not be reported offline in the meantime.
+     *
+     * @return {@code true} if the availability is not known yet; always {@code false} in
+     *         {@link AvailabilityMode#LATEST} mode, where the caller passes the latest value
+     */
+    protected boolean isAvailabilityPending() {
+        Collection<@Nullable ChannelState> states = availabilityStates.values();
+        boolean anyPending = states.stream().anyMatch(c -> availability(c) == null);
+        return switch (availabilityMode) {
+            case ALL -> anyPending && states.stream().noneMatch(c -> availability(c) == OnOffType.OFF);
+            case ANY -> anyPending && states.stream().noneMatch(c -> availability(c) == OnOffType.ON);
+            case LATEST -> false;
+        };
+    }
+
+    /**
+     * @return the availability received on the topic, or {@code null} if no value has been received yet
+     */
+    private static @Nullable OnOffType availability(@Nullable ChannelState state) {
+        return state != null ? state.getCache().getChannelState().as(OnOffType.class) : null;
     }
 
     protected abstract void updateThingStatus(boolean messageReceived, Optional<Boolean> availabilityTopicsSeen);

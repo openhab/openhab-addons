@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import javax.measure.Unit;
 
@@ -54,6 +55,7 @@ import org.slf4j.LoggerFactory;
  * This handler manages manual created Things with manually added channels to link to MQTT topics.
  *
  * @author David Graeff - Initial contribution
+ * @author Arne Seime - Keep availability subscriptions when started again
  */
 @NonNullByDefault
 public class GenericMQTTThingHandler extends AbstractMQTTThingHandler implements ChannelStateUpdateListener {
@@ -87,10 +89,13 @@ public class GenericMQTTThingHandler extends AbstractMQTTThingHandler implements
      */
     @Override
     protected CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection) {
-        // availability topics are also started asynchronously, so no problem here
-        clearAllAvailabilityTopics();
+        // Availability topics removed by stop() are added again. Existing ones are kept: start() also runs when the
+        // framework reports the bridge status after the thing was initialized, and recreating the subscriptions would
+        // drop the received availability until the retained message is delivered again.
         initializeAvailabilityTopicsFromConfig();
-        return channelStateByChannelUID.values().stream().map(c -> c.start(connection, scheduler, 0))
+        return Stream
+                .concat(Stream.of(super.start(connection)),
+                        channelStateByChannelUID.values().stream().map(c -> c.start(connection, scheduler, 0)))
                 .collect(FutureCollector.allOf()).thenRun(() -> calculateAndUpdateThingStatus(false));
     }
 
@@ -230,7 +235,9 @@ public class GenericMQTTThingHandler extends AbstractMQTTThingHandler implements
 
     @Override
     protected void updateThingStatus(boolean messageReceived, Optional<Boolean> availibilityTopicsSeen) {
-        if (availibilityTopicsSeen.orElse(true)) {
+        if (isAvailabilityPending()) {
+            updateStatus(ThingStatus.UNKNOWN);
+        } else if (availibilityTopicsSeen.orElse(true)) {
             updateStatus(ThingStatus.ONLINE);
         } else {
             updateStatus(ThingStatus.OFFLINE);
