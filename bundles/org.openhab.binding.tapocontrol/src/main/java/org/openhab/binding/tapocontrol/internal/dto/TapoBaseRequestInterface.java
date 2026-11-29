@@ -16,12 +16,9 @@ package org.openhab.binding.tapocontrol.internal.dto;
  * Interface for main requests sent to devices
  *
  * @author Christian Wild - Initial contribution
- * @author Manfred Krämer - added child reference for child trigger logs
  */
 public interface TapoBaseRequestInterface {
     public String method();
-
-    public String childId(); // extended because of child logs
 
     public Object params();
 

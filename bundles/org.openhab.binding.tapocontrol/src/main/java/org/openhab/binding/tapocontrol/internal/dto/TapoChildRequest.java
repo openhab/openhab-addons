@@ -16,11 +16,12 @@ import static org.openhab.binding.tapocontrol.internal.TapoControlHandlerFactory
 import static org.openhab.binding.tapocontrol.internal.constants.TapoComConstants.*;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildDeviceData;
 
 import com.google.gson.annotations.Expose;
 import com.google.gson.annotations.SerializedName;
+
+import io.reactivex.annotations.Nullable;
 
 /**
  * Holds child data sent to device
@@ -29,7 +30,7 @@ import com.google.gson.annotations.SerializedName;
  * @author Christian Wild - Code revision
  */
 @NonNullByDefault
-public record TapoChildRequest(@Expose String method, @Expose @Nullable String childId, @Expose @Nullable Object params,
+public record TapoChildRequest(@Expose String method, @Expose @Nullable Object params,
         @Expose long requestTimeMils) implements TapoBaseRequestInterface {
 
     private record ControlRequest(@Expose @SerializedName("device_id") String deviceId, @Expose Object requestData) {
@@ -39,7 +40,7 @@ public record TapoChildRequest(@Expose String method, @Expose @Nullable String c
      * Create request to control child devices
      */
     public TapoChildRequest(TapoChildDeviceData deviceData) {
-        this(DEVICE_CMD_CONTROL_CHILD, null,
+        this(DEVICE_CMD_CONTROL_CHILD,
                 new ControlRequest(deviceData.getDeviceId(), new TapoRequest(DEVICE_CMD_SETINFO, deviceData)),
                 System.currentTimeMillis());
     }

@@ -26,7 +26,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.BytesRequestContent;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.Request;
@@ -46,7 +45,6 @@ import org.slf4j.LoggerFactory;
  *
  * @author Christian Wild - Initial contribution
  * @author David Henshaw - Improvements to handle tapo device error states in send
- * @author Manfred Kraemer - add childId as a reference for child logs request/response
  */
 @NonNullByDefault
 public class KlapProtocol implements org.openhab.binding.tapocontrol.internal.api.protocol.TapoProtocolInterface {
@@ -104,7 +102,6 @@ public class KlapProtocol implements org.openhab.binding.tapocontrol.internal.ap
     public void sendRequest(TapoRequest tapoRequest) throws TapoErrorHandler {
         String url = getUrl();
         String command = tapoRequest.method();
-        String childId = tapoRequest.childId();
         logger.trace("({}) sending unencrypted request: '{}' to '{}' ", uid, tapoRequest, url);
 
         Request httpRequest = httpDelegator.getHttpClient().newRequest(url).method(HttpMethod.POST);
@@ -117,7 +114,7 @@ public class KlapProtocol implements org.openhab.binding.tapocontrol.internal.ap
         httpRequest.body(new StringRequestContent(CONTENT_TYPE_JSON, tapoRequest.toString()));
 
         try {
-            responseReceived(httpRequest.send(), command, childId);
+            responseReceived(httpRequest.send(), command);
         } catch (Exception e) {
             throw new TapoErrorHandler(e, "error sending content");
         }
@@ -158,7 +155,6 @@ public class KlapProtocol implements org.openhab.binding.tapocontrol.internal.ap
         int attemptCount = 0;
         String url = getUrl();
         String command = tapoRequest.method();
-        String childId = tapoRequest.childId();
         logger.trace("({}) sendRequestRetryable unencrypted request: '{}' to '{}' ", uid, tapoRequest, url);
 
         while (attemptCount < maxAttempts) {
@@ -202,7 +198,7 @@ public class KlapProtocol implements org.openhab.binding.tapocontrol.internal.ap
                         /* request successful */
                         byte[] responseBytes = response.getContent();
                         try {
-                            encryptedResponseReceived(responseBytes, ivSequence, command, childId);
+                            encryptedResponseReceived(responseBytes, ivSequence, command);
                         } catch (TapoErrorHandler tapoError) {
                             httpDelegator.handleError(tapoError);
                         }
@@ -293,11 +289,10 @@ public class KlapProtocol implements org.openhab.binding.tapocontrol.internal.ap
      * pushes (decrypted) TapoResponse to [httpDelegator.handleResponse()]-function
      */
     @Override
-    public void responseReceived(ContentResponse response, String command, @Nullable String childId)
-            throws TapoErrorHandler {
-        logger.trace("({}, Child: {}) received response content: '{}'", uid, childId, response.getContentAsString());
+    public void responseReceived(ContentResponse response, String command) throws TapoErrorHandler {
+        logger.trace("({}) received response content: '{}'", uid, response.getContentAsString());
         TapoResponse tapoResponse = getTapoResponse(response);
-        httpDelegator.handleResponse(tapoResponse, command, childId);
+        httpDelegator.handleResponse(tapoResponse, command);
         httpDelegator.responsePasstrough(response.getContentAsString(), command);
     }
 
@@ -306,12 +301,10 @@ public class KlapProtocol implements org.openhab.binding.tapocontrol.internal.ap
      * pushes (decrypted) TapoResponse to [httpDelegator.handleResponse()]-function
      */
     @Override
-    public void asyncResponseReceived(String content, String command, @Nullable String childId)
-            throws TapoErrorHandler {
+    public void asyncResponseReceived(String content, String command) throws TapoErrorHandler {
         try {
-            logger.trace("({}, Child: {}) received response content: '{}'", uid, childId, content);
             TapoResponse tapoResponse = getTapoResponse(content);
-            httpDelegator.handleResponse(tapoResponse, command, childId);
+            httpDelegator.handleResponse(tapoResponse, command);
         } catch (TapoErrorHandler tapoError) {
             httpDelegator.handleError(tapoError);
         }
@@ -325,13 +318,12 @@ public class KlapProtocol implements org.openhab.binding.tapocontrol.internal.ap
      * @param command command was sent to device
      * @throws TapoErrorHandler
      */
-    public void encryptedResponseReceived(byte[] content, Integer ivSeq, String command, String childId)
-            throws TapoErrorHandler {
+    public void encryptedResponseReceived(byte[] content, Integer ivSeq, String command) throws TapoErrorHandler {
         String stringContent = byteArrayToHex(content);
         logger.trace("({}) receivedRespose '{}'", uid, stringContent);
         String decryptedResponse = session.decryptResponse(content, ivSeq);
         logger.trace("({}) decrypted response: '{}'", uid, decryptedResponse);
-        asyncResponseReceived(decryptedResponse, command, childId);
+        asyncResponseReceived(decryptedResponse, command);
     }
 
     /**
