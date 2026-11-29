@@ -50,6 +50,7 @@ import com.zaxxer.hikari.pool.HikariPool.PoolInitializationException;
  * Mapper class
  *
  * @author Helmut Lehmeyer - Initial contribution
+ * @author Arne Seime - Do not set up a connection pool after it was released
  */
 @NonNullByDefault
 public class JdbcMapper {
@@ -62,6 +63,9 @@ public class JdbcMapper {
     protected int errCnt;
     protected boolean initialized = false;
     protected @NonNullByDefault({}) JdbcConfiguration conf;
+    // Set when the service is deactivated. Yank keeps the pool in a static field of the bundle's class loader, so a
+    // pool that is set up afterwards is never released and keeps its connections open after a bundle refresh.
+    private boolean closed;
     protected final Map<String, String> itemNameToTableNameMap = new HashMap<>();
     protected @NonNullByDefault({}) NamingStrategy namingStrategy;
     private long afterAccessMin = 10000;
@@ -257,7 +261,11 @@ public class JdbcMapper {
     /***********************
      * DATABASE CONNECTION *
      ***********************/
-    protected boolean openConnection() {
+    protected synchronized boolean openConnection() {
+        if (closed) {
+            logger.debug("JDBC::openConnection: service is deactivated, not connecting");
+            return false;
+        }
         logger.debug("JDBC::openConnection isDriverAvailable: {}", conf.isDriverAvailable());
         if (conf.isDriverAvailable() && !conf.isDbConnected()) {
             logger.info("JDBC::openConnection: Driver is available::Yank setupDataSource");
@@ -284,11 +292,17 @@ public class JdbcMapper {
         return true;
     }
 
-    protected void closeConnection() {
+    /**
+     * Releases the connection pool. Afterwards, {@link #openConnection()} does not set up a new one.
+     */
+    protected synchronized void closeConnection() {
         logger.debug("JDBC::closeConnection");
-        // Closes all open connection pools
-        Yank.releaseDefaultConnectionPool();
-        conf.setDbConnected(false);
+        closed = true;
+        JdbcConfiguration configuration = conf;
+        if (configuration != null && configuration.isDbConnected()) {
+            Yank.releaseDefaultConnectionPool();
+            configuration.setDbConnected(false);
+        }
     }
 
     protected boolean checkDBAccessability() {
