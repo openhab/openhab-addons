@@ -994,7 +994,8 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
     private void cancelTokenRefresh() {
         ScheduledFuture<?> localTokenRefreshFuture = tokenRefreshFuture;
         if (localTokenRefreshFuture != null) {
-            localTokenRefreshFuture.cancel(true);
+            // do not interrupt: the token refresh itself logs in again, and would interrupt its own requests
+            localTokenRefreshFuture.cancel(false);
             tokenRefreshFuture = null;
         }
     }
