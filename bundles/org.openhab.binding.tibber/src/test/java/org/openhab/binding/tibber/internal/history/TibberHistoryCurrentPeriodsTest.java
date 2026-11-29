@@ -308,6 +308,25 @@ public class TibberHistoryCurrentPeriodsTest {
         assertEquals(completed, result);
     }
 
+    @Test
+    void whenEntriesUseDifferentUnitsThenValuesAreConverted() {
+        // Arrange
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        assumeTrue(nowZdt.getDayOfMonth() >= 3, "needs two completed days in the current month");
+        Instant now = nowZdt.toInstant();
+        TibberHistorySeries daily = new TibberHistorySeries(null);
+        daily.put(startOfToday(nowZdt).minus(2, ChronoUnit.DAYS), data("1.5 kWh", "0.30", null));
+        daily.put(startOfToday(nowZdt).minus(1, ChronoUnit.DAYS), data("500 Wh", "0.20", null));
+
+        // Act
+        TibberHistoryCurrentPeriods.Values values = TibberHistoryCurrentPeriods.compute(daily, ZONE, now);
+
+        // Assert
+        assertEquals(QuantityType.valueOf("2.0 kWh"), values.get(MONTHLY, PURPOSE_CONSUMPTION));
+        assertEquals(DecimalType.valueOf("0.5"), values.get(MONTHLY, PURPOSE_COST));
+        assertNull(values.get(MONTHLY, PURPOSE_PRODUCTION));
+    }
+
     private static void assertState(@Nullable State expected, @Nullable State actual) {
         if (expected == null) {
             assertNull(actual);

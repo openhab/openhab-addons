@@ -72,6 +72,7 @@ public final class TibberHistoryCurrentPeriods {
      * Immutable result of {@link #compute(TibberHistorySeries, ZoneId, Instant)}: the summed values per window and
      * purpose plus the timestamps of the newest DAILY entry per purpose, which serve as freshness marker.
      */
+    @NonNullByDefault
     public static final class Values {
         private final @Nullable Instant newestDailyEntry;
         private final Map<String, Instant> newestEntryByPurpose;
@@ -301,6 +302,7 @@ public final class TibberHistoryCurrentPeriods {
     }
 
     /** Sums the values of all purposes of the added entries. */
+    @NonNullByDefault
     private static final class Accumulator {
         private final Map<String, BigDecimal> sums = new HashMap<>();
         private final Map<String, String> units = new HashMap<>();
@@ -310,18 +312,39 @@ public final class TibberHistoryCurrentPeriods {
                 if (!data.has(purpose)) {
                     continue;
                 }
-                ParsedQuantity parsed = parseQuantity(data.get(purpose).getAsString());
+                TibberQuantity.@Nullable Parsed parsed = TibberQuantity.parse(data.get(purpose).getAsString());
                 if (parsed == null) {
                     continue;
                 }
                 @Nullable
                 BigDecimal sum = sums.get(purpose);
-                sums.put(purpose, sum == null ? parsed.value() : sum.add(parsed.value()));
-                @Nullable
-                String unit = parsed.unit();
-                if (unit != null) {
-                    units.put(purpose, unit);
+                if (sum == null) {
+                    sums.put(purpose, parsed.value());
+                    @Nullable
+                    String unit = parsed.unit();
+                    if (unit != null) {
+                        units.put(purpose, unit);
+                    }
+                    continue;
                 }
+                @Nullable
+                String knownUnit = units.get(purpose);
+                @Nullable
+                String valueUnit = parsed.unit();
+                BigDecimal value = parsed.value();
+                if (knownUnit != null && valueUnit != null && !knownUnit.equals(valueUnit)) {
+                    // a value delivered in a different unit must be converted instead of summing its plain number
+                    @Nullable
+                    BigDecimal converted = TibberQuantity.convert(value, valueUnit, knownUnit);
+                    if (converted == null) {
+                        continue;
+                    }
+                    value = converted;
+                } else if (knownUnit == null && valueUnit != null) {
+                    // adopt the unit of the first entry which has one
+                    units.put(purpose, valueUnit);
+                }
+                sums.put(purpose, sum.add(value));
             }
         }
 
@@ -339,28 +362,5 @@ public final class TibberHistoryCurrentPeriods {
     private static State createState(BigDecimal sum, @Nullable String unit) {
         String value = sum.toPlainString();
         return unit == null ? DecimalType.valueOf(value) : QuantityType.valueOf(value + " " + unit);
-    }
-
-    private static @Nullable ParsedQuantity parseQuantity(String raw) {
-        int lastSpace = raw.lastIndexOf(' ');
-        String valuePart;
-        @Nullable
-        String unitPart;
-        if (lastSpace >= 0) {
-            valuePart = raw.substring(0, lastSpace);
-            String candidate = raw.substring(lastSpace + 1).trim();
-            unitPart = candidate.isEmpty() ? null : candidate;
-        } else {
-            valuePart = raw;
-            unitPart = null;
-        }
-        try {
-            return new ParsedQuantity(new BigDecimal(valuePart.trim()), unitPart);
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private record ParsedQuantity(BigDecimal value, @Nullable String unit) {
     }
 }

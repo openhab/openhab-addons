@@ -195,6 +195,28 @@ public class TibberHistoryAggregatorTest {
         assertEquals("2.0330 kWh", synthetic.get(PURPOSE_CONSUMPTION).getAsString());
     }
 
+    @Test
+    void whenEntriesUseDifferentUnitsThenValuesAreConverted() {
+        // Arrange
+        assumeTrue(LocalDate.now(ZONE).getDayOfMonth() >= 3, "needs two completed days in the current month");
+        ZonedDateTime monthStart = startOfCurrentMonth();
+        ZonedDateTime todayStart = LocalDate.now(ZONE).atStartOfDay(ZONE);
+        TibberHistorySeries dailySeries = new TibberHistorySeries(null);
+        // the first entry of the series defines the unit, later entries in another unit are converted
+        dailySeries.put(todayStart.minusDays(2).toInstant(), data("1.5 kWh", "0.20 EUR", "1.0 kWh"));
+        dailySeries.put(todayStart.minusDays(1).toInstant(), data("500 Wh", "0.30 EUR", "0 Wh"));
+        TibberHistorySeries monthlySeries = new TibberHistorySeries(null);
+
+        // Act
+        TibberHistorySeries result = AGGREGATOR.fillCurrentPeriod(DAILY, MONTHLY, dailySeries, monthlySeries);
+
+        // Assert
+        JsonObject synthetic = Objects.requireNonNull(result.get(monthStart.toInstant()));
+        assertEquals("2.0000 kWh", synthetic.get(PURPOSE_CONSUMPTION).getAsString());
+        assertEquals("0.5000 EUR", synthetic.get(PURPOSE_COST).getAsString());
+        assertEquals("1.0000 kWh", synthetic.get(PURPOSE_PRODUCTION).getAsString());
+    }
+
     private static ZonedDateTime startOfCurrentMonth() {
         return LocalDate.now(ZONE).withDayOfMonth(1).atStartOfDay(ZONE);
     }
