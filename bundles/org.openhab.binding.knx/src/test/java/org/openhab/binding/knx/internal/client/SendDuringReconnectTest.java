@@ -50,6 +50,7 @@ import io.calimero.Priority;
 import io.calimero.link.KNXLinkClosedException;
 import io.calimero.link.KNXNetworkLink;
 import io.calimero.link.NetworkLinkListener;
+import io.calimero.process.ProcessCommunicatorImpl;
 import io.calimero.secure.Security;
 
 /**
@@ -63,6 +64,7 @@ class SendDuringReconnectTest {
     private static class ClosableLink extends DummyKNXNetworkLink {
         final List<NetworkLinkListener> linkListeners = new CopyOnWriteArrayList<>();
         volatile boolean open = true;
+        volatile @Nullable Runnable onCommunicatorDetached;
 
         @Override
         public boolean isOpen() {
@@ -74,6 +76,18 @@ class SendDuringReconnectTest {
             super.addLinkListener(l);
             if (l != null) {
                 linkListeners.add(l);
+            }
+        }
+
+        @Override
+        public void removeLinkListener(@Nullable NetworkLinkListener l) {
+            super.removeLinkListener(l);
+            Runnable hook = onCommunicatorDetached;
+            // the process communicator removes its listener right after it marked itself detached
+            if (hook != null && l != null
+                    && l.getClass().getName().startsWith(ProcessCommunicatorImpl.class.getName())) {
+                onCommunicatorDetached = null;
+                hook.run();
             }
         }
 
@@ -252,6 +266,50 @@ class SendDuringReconnectTest {
 
         assertThrows(KNXLinkClosedException.class, () -> client.writeToKNX(textThatOnEncoding(client::dispose)));
         assertEquals(0, client.links.get(0).getLastFrame().length);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(10, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void writeWhileTheTeardownHasOnlyDetachedTheCommunicatorIsASendFailure() {
+        ReconnectingClient client = connectedClient();
+        ClosableLink link = client.links.get(0);
+        CountDownLatch detached = new CountDownLatch(1);
+        CountDownLatch teardownMayContinue = new CountDownLatch(1);
+        link.onCommunicatorDetached = () -> {
+            detached.countDown();
+            await(teardownMayContinue);
+        };
+        Thread writer = Thread.currentThread();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            OutboundSpec text = textThatOnEncoding(() -> {
+                executor.submit(client::dispose);
+                await(detached);
+                assertTrue(link.isOpen());
+                // the teardown goes on once the writer waits for it
+                executor.submit(() -> {
+                    while (writer.getState() != Thread.State.BLOCKED) {
+                        Thread.sleep(10);
+                    }
+                    teardownMayContinue.countDown();
+                    return null;
+                });
+            });
+
+            assertThrows(KNXLinkClosedException.class, () -> client.writeToKNX(text));
+        } finally {
+            teardownMayContinue.countDown();
+            executor.shutdownNow();
+        }
+        assertEquals(0, link.getLastFrame().length);
     }
 
     @Test

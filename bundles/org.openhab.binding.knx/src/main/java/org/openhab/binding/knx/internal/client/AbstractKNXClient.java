@@ -623,9 +623,11 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
                     throw e;
                 }
             } catch (IllegalStateException e) {
-                // releaseConnection() on another thread detached it after it was taken above
-                if (isConnected() && communicator.equals(current.get())) {
-                    throw e;
+                // a teardown on another thread detached it after it was taken above, the lock waits for its end
+                synchronized (this) {
+                    if (isConnected() && communicator.equals(current.get())) {
+                        throw e;
+                    }
                 }
                 logger.warn("Value '{}' could not be sent to KNX bus using datapoint '{}': connection lost.", type,
                         datapoint);
