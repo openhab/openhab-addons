@@ -21,6 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -61,6 +62,13 @@ class SolarmanRegisterUpdaterTest {
     private static final ChannelUID POWER_CHANNEL = new ChannelUID("solarman:logger:test:tou:power1");
     private static final int MODE_REGISTER = 0x00AC;
     private static final ChannelUID MODE_CHANNEL = new ChannelUID("solarman:logger:test:tou:mode1");
+    private static final int INT32_REGISTER = 0x1187;
+    // least significant word first (as read by SolarmanChannelUpdater)
+    private static final ChannelUID INT32_LOW_FIRST_CHANNEL = new ChannelUID("solarman:logger:test:custom:int32a");
+    // most significant word first in the inverter, registers listed in descending order
+    private static final ChannelUID INT32_HIGH_FIRST_CHANNEL = new ChannelUID("solarman:logger:test:custom:int32b");
+    private static final ChannelUID GAP_CHANNEL = new ChannelUID("solarman:logger:test:custom:gap");
+    private static final ChannelUID RAW_CHANNEL = new ChannelUID("solarman:logger:test:custom:raw");
 
     private final SolarmanLoggerConnector connector = (@NonNull SolarmanLoggerConnector) mock(
             SolarmanLoggerConnector.class);
@@ -159,6 +167,55 @@ class SolarmanRegisterUpdaterTest {
         verify(protocol, never()).writeRegisters(any(), anyInt(), any());
     }
 
+    @ParameterizedTest
+    @CsvSource({ "5000, 0x13880000", "-1000, 0xFC18FFFF", "70000, 0x11700001" })
+    void int32IsWrittenLeastSignificantWordFirstForAscendingRegisters(int value, String expected)
+            throws SolarmanException {
+        updater.updateLoggerRegisters(INT32_LOW_FIRST_CHANNEL, new DecimalType(value));
+
+        verify(protocol).writeRegisters(eq(connection), eq(INT32_REGISTER), eq(hex(expected)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "5000, 0x00001388", "-1000, 0xFFFFFC18", "70000, 0x00011170" })
+    void int32IsWrittenMostSignificantWordFirstForDescendingRegisters(int value, String expected)
+            throws SolarmanException {
+        updater.updateLoggerRegisters(INT32_HIGH_FIRST_CHANNEL, new DecimalType(value));
+
+        verify(protocol).writeRegisters(eq(connection), eq(INT32_REGISTER), eq(hex(expected)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1 })
+    void channelWithNonConsecutiveRegistersIsNotWritable(int value) throws SolarmanException {
+        updater.updateLoggerRegisters(GAP_CHANNEL, new DecimalType(value));
+
+        verify(protocol, never()).writeRegisters(any(), anyInt(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = { "[0x0000,0x1388,0x0000,0x0000,0x0000,0x0000]; 0x000000000000000013880000",
+            "0x0000, 0x1388, 0x0000, 0x0000, 0x0000, 0x0000; 0x000000000000000013880000",
+            "[0,5000,65535,64536,1,2]; 0x00020001FC18FFFF13880000", "[-1,0,0,0,0,0]; 0x00000000000000000000FFFF" })
+    void rawValueIsWrittenInOneRequest(String command, String expected) throws SolarmanException {
+        updater.updateLoggerRegisters(RAW_CHANNEL, new StringType(command));
+
+        verify(protocol).writeRegisters(eq(connection), eq(INT32_REGISTER), eq(hex(expected)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "[0x0000,0x1388]", "[0,0,0,0,0,0,0]", "[0,0,0,0,0,x]", "[0,0,0,0,0,0x10000]",
+            "[0,0,0,0,0,-32769]", "" })
+    void invalidRawValueIsRejected(String command) throws SolarmanException {
+        updater.updateLoggerRegisters(RAW_CHANNEL, new StringType(command));
+
+        verify(protocol, never()).writeRegisters(any(), anyInt(), any());
+    }
+
+    private static byte[] hex(String value) {
+        return HexFormat.of().parseHex(value.substring(2));
+    }
+
     private static byte[] toBytes(int value) {
         return new byte[] { (byte) (value >> 8), (byte) value };
     }
@@ -174,16 +231,29 @@ class SolarmanRegisterUpdaterTest {
         ParameterItem mode = createItem("Mode 1", 1, MODE_REGISTER, createValidation(0, 1));
         mode.setLookup(List.of(createLookup(0, "Charge disabled"), createLookup(1, "Grid charge"),
                 createLookup(2, "Generator charge")));
+        ParameterItem int32LowFirst = createItem("Int32 low first", 4, List.of(INT32_REGISTER, INT32_REGISTER + 1),
+                null);
+        ParameterItem int32HighFirst = createItem("Int32 high first", 4, List.of(INT32_REGISTER + 1, INT32_REGISTER),
+                null);
+        ParameterItem gap = createItem("Gap", 4, List.of(INT32_REGISTER, INT32_REGISTER + 2), null);
+        ParameterItem raw = createItem("Raw", 6, List.of(INT32_REGISTER, INT32_REGISTER + 1, INT32_REGISTER + 2,
+                INT32_REGISTER + 3, INT32_REGISTER + 4, INT32_REGISTER + 5), null);
         return new SolarmanRegisterUpdater(Map.of(time, TIME_CHANNEL, soc, SOC_CHANNEL, unbounded, UNBOUNDED_CHANNEL,
-                power, POWER_CHANNEL, mode, MODE_CHANNEL), connector, protocol);
+                power, POWER_CHANNEL, mode, MODE_CHANNEL, int32LowFirst, INT32_LOW_FIRST_CHANNEL, int32HighFirst,
+                INT32_HIGH_FIRST_CHANNEL, gap, GAP_CHANNEL, raw, RAW_CHANNEL), connector, protocol);
     }
 
     private static ParameterItem createItem(String name, int rule, int register, @Nullable Validation validation) {
+        return createItem(name, rule, List.of(register), validation);
+    }
+
+    private static ParameterItem createItem(String name, int rule, List<Integer> registers,
+            @Nullable Validation validation) {
         ParameterItem item = new ParameterItem();
         item.setName(name);
         item.setRule(rule);
         item.setIsReadOnly(false);
-        item.setRegisters(List.of(register));
+        item.setRegisters(registers);
         if (validation != null) {
             item.setValidation(validation);
         }

@@ -231,6 +231,24 @@ Thing solarman:logger:local [ hostname="x.x.x.x", inverterType="deye_sg04lp3", s
 
 Note the **readOnly="false"** part here, which will make the channel accept commands and write data to the inverter register.
 
+Values spanning several registers (rules 3 and 4) are written with the same word order that is used for reading: the first register in the `registers` list holds the least significant word.
+For inverters that store the most significant word first (e.g. Sofar), list the registers in descending order, e.g. `registers="0x1188,0x1187"`.
+The registers of a writable channel must be consecutive, in ascending or descending order, and are always written in a single request.
+
+Raw channels (rule 6) can be written as well.
+The command uses the format of the channel state, i.e. one 16 bit value per register, hexadecimal with `0x` prefix or decimal, and the first value belongs to the **last** register of the list.
+This allows to write several registers in one request, which some inverters require, e.g. the passive mode of Sofar hybrid inverters:
+
+```java
+Thing solarman:logger:local [ hostname="x.x.x.x", inverterType="sofar_g3hyd", serialNumber="1234567890", additionalRequests="0x03:0x1187-0x118C" ] {
+        Channels:
+            Type string : passive-mode [rule="6", registers="0x1187,0x1188,0x1189,0x118A,0x118B,0x118C", readOnly="false"]
+}
+```
+
+Sending `[0x1388,0x0000,0x0000,0x0000,0x0000,0x0000]` to this channel writes `0x1388` (5000) to register `0x118C` and `0x0000` to the registers `0x1187` to `0x118B` in one request.
+As Sofar stores the most significant word first, this sets the desired grid power (`0x1187`/`0x1188`) and the minimum battery power (`0x1189`/`0x118A`) to 0 W and the maximum battery power (`0x118B`/`0x118C`) to 5000 W.
+
 ## Full Example
 
 This is an example for a DEYE 12kW (SUN-12K-SG04LP3-EU) hybrid inverter
