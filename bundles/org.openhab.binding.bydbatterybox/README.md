@@ -236,6 +236,7 @@ Updated every `eventLogInterval` from the logs of the BMU and of each tower.
 `last-event` leaves out the values the battery records with an entry, such as the state of charge, voltage and current.
 It therefore takes only a limited number of different texts and is suitable for persistence and for timeline charts.
 The recorded values are part of the `event-text` payload.
+The daily `Timing record` of a BMS shows only the state of charge, because the battery stores different data with this entry depending on its firmware version.
 
 Entries with a reason are status changes of the BMU, events records (the error or the warnings that appeared or disappeared), power off and date/time calibration.
 The reasons of power off and date/time calibration and the BMU errors from `Address registration failed` on have not yet been seen in the log of a real battery.
