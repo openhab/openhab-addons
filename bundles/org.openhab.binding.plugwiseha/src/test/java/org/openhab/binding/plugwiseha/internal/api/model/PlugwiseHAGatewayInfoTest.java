@@ -87,6 +87,27 @@ class PlugwiseHAGatewayInfoTest {
         verify(request, times(3)).send();
     }
 
+    @Test
+    void gatewayMetadataDoesNotAdvanceTheNextMeasurementPoll() throws Exception {
+        ZonedDateTime measurementTime = ZonedDateTime.now().minusMinutes(2);
+        ContentResponse measurements = response("""
+                <domain_objects><appliance id="appliance"><name>Radiator</name></appliance></domain_objects>
+                """, measurementTime);
+        ContentResponse metadata = response(
+                """
+                        <domain_objects><gateway id="gateway"><firmware_version>4.0</firmware_version></gateway></domain_objects>
+                        """,
+                measurementTime.plusSeconds(30));
+        when(request.send()).thenReturn(measurements, metadata, measurements);
+        PlugwiseHAController controller = new PlugwiseHAController(client, "adam", 80, "smile", "abcdefgh", 15);
+
+        controller.refresh();
+        assertEquals("4.0", controller.getGatewayInfo().getFirmwareVersion());
+        controller.refresh();
+
+        verify(client).newRequest(contains(";@memberModifiedDate=" + measurementTime.toEpochSecond() + ";"));
+    }
+
     private ContentResponse gatewayResponse(String firmware) {
         return response("""
                 <domain_objects><gateway id="gateway"><firmware_version>%s</firmware_version></gateway></domain_objects>
@@ -94,9 +115,13 @@ class PlugwiseHAGatewayInfoTest {
     }
 
     private ContentResponse response(String xml) {
+        return response(xml, ZonedDateTime.now());
+    }
+
+    private ContentResponse response(String xml, ZonedDateTime serverTime) {
         ContentResponse response = mock(ContentResponse.class);
         HttpFields.Mutable headers = HttpFields.build();
-        headers.put(HttpHeader.DATE, ZonedDateTime.now().format(DateTimeFormatter.RFC_1123_DATE_TIME));
+        headers.put(HttpHeader.DATE, serverTime.format(DateTimeFormatter.RFC_1123_DATE_TIME));
         when(response.getStatus()).thenReturn(200);
         when(response.getHeaders()).thenReturn(headers);
         when(response.getContentAsString()).thenReturn(xml);

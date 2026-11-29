@@ -138,7 +138,7 @@ public class PlugwiseHAController {
             request.addPathParameter("class", "Gateway");
 
             DomainObjects domainObjects = executeRequest(request);
-            this.gatewayUpdateDateTime = ZonedDateTime.parse(request.getServerDateTime(), PlugwiseHAController.FORMAT);
+            // Preserve the delta cursor to include appliance and location changes in the next poll.
             domainObjects = mergeDomainObjects(domainObjects);
             return domainObjects.getGatewayInfo();
         }
