@@ -167,22 +167,65 @@ public class PleosVehicleHandler extends BaseThingHandler {
                 resolveVehicleMetadata(apiClient);
             }
 
+            // --------------------------------------------------------------------
+            // Each endpoint is called in its own try/catch so that a 4045
+            // “no data available” does NOT abort the remaining updates.
+            // --------------------------------------------------------------------
             if (vehicleType.supportsCharging()) {
-                updateBatteryStatus(apiClient.getBatteryStatus(vin));
+                try {
+                    updateBatteryStatus(apiClient.getBatteryStatus(vin));
+                } catch (PleosApiException e) {
+                    if (!e.isNoDataAvailable()) {
+                        throw e; // real error – let outer handler deal with it
+                    }
+                    logger.debug("Battery endpoint for {} not available (4045): {}", vin, e.getMessage());
+                }
             }
 
-            updatePowertrainStatus(apiClient.getPowertrainStatus(vin));
-            updateLocationStatus(apiClient.getLocationInfo(vin));
-            updateDrivingStatus(apiClient.getOperationStatus(vin));
-            updateVehicleStatus(apiClient.getVehicleStatus(vin));
+            try {
+                updatePowertrainStatus(apiClient.getPowertrainStatus(vin));
+            } catch (PleosApiException e) {
+                if (!e.isNoDataAvailable()) {
+                    throw e;
+                }
+                logger.debug("Powertrain endpoint for {} not available (4045): {}", vin, e.getMessage());
+            }
+
+            try {
+                updateLocationStatus(apiClient.getLocationInfo(vin));
+            } catch (PleosApiException e) {
+                if (!e.isNoDataAvailable()) {
+                    throw e;
+                }
+                logger.debug("Location endpoint for {} not available (4045): {}", vin, e.getMessage());
+            }
+
+            try {
+                updateDrivingStatus(apiClient.getOperationStatus(vin));
+            } catch (PleosApiException e) {
+                if (!e.isNoDataAvailable()) {
+                    throw e;
+                }
+                logger.debug("Driving endpoint for {} not available (4045): {}", vin, e.getMessage());
+            }
+
+            try {
+                updateVehicleStatus(apiClient.getVehicleStatus(vin));
+            } catch (PleosApiException e) {
+                if (!e.isNoDataAvailable()) {
+                    throw e;
+                }
+                logger.debug("Vehicle‑status endpoint for {} not available (4045): {}", vin, e.getMessage());
+            }
 
             // Freezer is an optional feature; 4045 (no data) is expected if not equipped
             try {
                 updateFreezerStatus(apiClient.getFreezerStatus(vin));
             } catch (PleosApiException e) {
                 if (!e.isNoDataAvailable()) {
-                    logger.debug("Freezer endpoint for {} not available: {}", vin, e.getMessage());
+                    throw e;
                 }
+                logger.debug("Freezer endpoint for {} not available (4045): {}", vin, e.getMessage());
             }
 
             if (getThing().getStatus() != ThingStatus.ONLINE) {
