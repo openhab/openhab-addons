@@ -26,6 +26,17 @@ def package(name, path=None):
     return module
 
 
+def group_fixtures(fixtures):
+    grouped = {}
+    for fixture in fixtures:
+        vector = {key: value for key, value in fixture.items() if key not in ("profile", "sensor")}
+        key = json.dumps(vector, sort_keys=True, ensure_ascii=True)
+        if key not in grouped:
+            grouped[key] = dict(vector, profiles={})
+        grouped[key]["profiles"].setdefault(fixture["profile"], []).append(fixture["sensor"])
+    return list(grouped.values())
+
+
 def export(source, destination):
     git = ["git", "--no-optional-locks", "-c", "safe.directory=" + source.as_posix(), "-C", str(source)]
     revision = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
@@ -108,8 +119,8 @@ def export(source, destination):
         print(name, len(items), dict(Counter(i["kind"] for i in items)))
     test_resource = Path(__file__).resolve().parent.parent / "src/test/resources/sunsynk/oracle.json"
     test_resource.parent.mkdir(parents=True, exist_ok=True)
-    test_resource.write_text(json.dumps(oracle, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
-    test_resource.with_name("write-oracle.json").write_text(json.dumps(write_oracle, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    test_resource.write_text(json.dumps(group_fixtures(oracle), indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    test_resource.with_name("write-oracle.json").write_text(json.dumps(group_fixtures(write_oracle), indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
     print("Python differential fixtures:", len(oracle))
     print("Python write fixtures:", len(write_oracle))
 

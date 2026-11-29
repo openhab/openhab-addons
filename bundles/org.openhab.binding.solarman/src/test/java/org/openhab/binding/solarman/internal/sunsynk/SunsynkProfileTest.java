@@ -20,12 +20,12 @@ import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -54,11 +54,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @NonNullByDefault
 class SunsynkProfileTest {
     static Stream<JsonNode> oracle() throws IOException {
-        try (InputStream stream = Objects
-                .requireNonNull(SunsynkProfileTest.class.getResourceAsStream("/sunsynk/oracle.json"))) {
-            JsonNode data = Objects.requireNonNull(new ObjectMapper().readTree(stream));
-            return StreamSupport.stream(data.spliterator(), false).toList().stream();
-        }
+        return fixtures("oracle.json");
     }
 
     static Stream<String> profiles() {
@@ -66,10 +62,27 @@ class SunsynkProfileTest {
     }
 
     static Stream<JsonNode> writeOracle() throws IOException {
+        return fixtures("write-oracle.json");
+    }
+
+    private static Stream<JsonNode> fixtures(String name) throws IOException {
         try (InputStream stream = Objects
-                .requireNonNull(SunsynkProfileTest.class.getResourceAsStream("/sunsynk/write-oracle.json"))) {
-            JsonNode data = Objects.requireNonNull(new ObjectMapper().readTree(stream));
-            return StreamSupport.stream(data.spliterator(), false).toList().stream();
+                .requireNonNull(SunsynkProfileTest.class.getResourceAsStream("/sunsynk/" + name))) {
+            var mapper = new ObjectMapper();
+            JsonNode data = Objects.requireNonNull(mapper.readTree(stream));
+            List<JsonNode> fixtures = new ArrayList<>();
+            for (var group : data) {
+                for (var profile : group.path("profiles").properties()) {
+                    for (var sensor : profile.getValue()) {
+                        var fixture = mapper.createObjectNode().put("profile", profile.getKey()).put("sensor",
+                                sensor.asText());
+                        group.properties().stream().filter(entry -> !"profiles".equals(entry.getKey()))
+                                .forEach(entry -> fixture.set(entry.getKey(), entry.getValue()));
+                        fixtures.add(fixture);
+                    }
+                }
+            }
+            return fixtures.stream();
         }
     }
 
@@ -78,6 +91,7 @@ class SunsynkProfileTest {
     void matchesPythonDiscreteAndTimeWrites(JsonNode fixture) throws IOException {
         SunsynkProfile profile = new SunsynkProfile(fixture.path("profile").asText());
         SunsynkSensor sensor = find(profile, fixture.path("sensor").asText());
+        assertEquals(fixture.path("kind").asText(), sensor.kind());
         String value = fixture.path("command").asText();
         org.openhab.core.types.Command command = switch (sensor.kind()) {
             case "SwitchRWSensor" -> "ON".equals(value) ? OnOffType.ON : OnOffType.OFF;
@@ -129,6 +143,7 @@ class SunsynkProfileTest {
     void matchesPythonReadConversions(JsonNode fixture) throws IOException {
         SunsynkProfile profile = new SunsynkProfile(fixture.path("profile").asText());
         SunsynkSensor sensor = find(profile, fixture.path("sensor").asText());
+        assertEquals(fixture.path("kind").asText(), sensor.kind());
         for (JsonNode sample : fixture.path("cases")) {
             Map<Integer, byte[]> raw = new HashMap<>();
             for (int i = 0; i < sensor.registers().size(); i++) {

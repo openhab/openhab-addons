@@ -1,0 +1,1521 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<update:update-descriptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:update="https://openhab.org/schemas/update-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/update-description/v1.0.0 https://openhab.org/schemas/update-description-1.0.0.xsd">
+	<thing-type uid="solarman:sunsynk-micro-hybrid-ess">
+		<instruction-set targetVersion="1">
+			<update-channel id="pv-power">
+				<type>solarman:sunsynk-single-phase-pv-power</type>
+			</update-channel>
+			<update-channel id="battery-soc">
+				<type>solarman:sunsynk-single-phase-battery-soc</type>
+			</update-channel>
+			<update-channel id="battery-voltage">
+				<type>solarman:sunsynk-single-phase-battery-voltage</type>
+			</update-channel>
+			<update-channel id="battery-current">
+				<type>solarman:sunsynk-single-phase-battery-current</type>
+			</update-channel>
+			<update-channel id="battery-power">
+				<type>solarman:sunsynk-single-phase-battery-power</type>
+			</update-channel>
+			<update-channel id="battery-charge-limit-current">
+				<type>solarman:sunsynk-single-phase-battery-charge-limit-current</type>
+			</update-channel>
+			<update-channel id="battery-discharge-limit-current">
+				<type>solarman:sunsynk-single-phase-battery-discharge-limit-current</type>
+			</update-channel>
+			<update-channel id="grid-voltage">
+				<type>solarman:sunsynk-single-phase-grid-voltage</type>
+			</update-channel>
+			<update-channel id="grid-frequency">
+				<type>solarman:sunsynk-single-phase-grid-frequency</type>
+			</update-channel>
+			<update-channel id="grid-power">
+				<type>solarman:sunsynk-single-phase-grid-power</type>
+			</update-channel>
+			<update-channel id="load-frequency">
+				<type>solarman:sunsynk-single-phase-load-frequency</type>
+			</update-channel>
+			<update-channel id="load-power">
+				<type>solarman:sunsynk-single-phase-load-power</type>
+			</update-channel>
+			<update-channel id="inverter-power">
+				<type>solarman:sunsynk-single-phase-inverter-power</type>
+			</update-channel>
+			<update-channel id="inverter-current">
+				<type>solarman:sunsynk-single-phase-inverter-current</type>
+			</update-channel>
+			<update-channel id="radiator-temperature">
+				<type>solarman:sunsynk-single-phase-radiator-temperature</type>
+			</update-channel>
+			<update-channel id="day-battery-charge">
+				<type>solarman:sunsynk-single-phase-day-battery-charge</type>
+			</update-channel>
+			<update-channel id="day-grid-import">
+				<type>solarman:sunsynk-single-phase-day-grid-import</type>
+			</update-channel>
+			<update-channel id="day-grid-export">
+				<type>solarman:sunsynk-single-phase-day-grid-export</type>
+			</update-channel>
+			<update-channel id="day-load-energy">
+				<type>solarman:sunsynk-single-phase-day-load-energy</type>
+			</update-channel>
+			<update-channel id="total-battery-charge">
+				<type>solarman:sunsynk-single-phase-total-battery-charge</type>
+			</update-channel>
+			<update-channel id="total-battery-discharge">
+				<type>solarman:sunsynk-single-phase-total-battery-discharge</type>
+			</update-channel>
+			<update-channel id="total-grid-import">
+				<type>solarman:sunsynk-single-phase-total-grid-import</type>
+			</update-channel>
+			<update-channel id="total-grid-export">
+				<type>solarman:sunsynk-single-phase-total-grid-export</type>
+			</update-channel>
+			<update-channel id="total-load-energy">
+				<type>solarman:sunsynk-single-phase-total-load-energy</type>
+			</update-channel>
+			<update-channel id="rated-power">
+				<type>solarman:sunsynk-single-phase-rated-power</type>
+			</update-channel>
+			<update-channel id="date-time">
+				<type>solarman:sunsynk-single-phase-date-time</type>
+			</update-channel>
+			<update-channel id="battery-shutdown-capacity">
+				<type>solarman:sunsynk-single-phase-battery-shutdown-capacity</type>
+			</update-channel>
+			<update-channel id="battery-low-capacity">
+				<type>solarman:sunsynk-single-phase-battery-low-capacity</type>
+			</update-channel>
+			<update-channel id="solar-export">
+				<type>solarman:sunsynk-three-phase-lv-solar-export</type>
+			</update-channel>
+			<update-channel id="max-sell-power">
+				<type>solarman:sunsynk-single-phase-max-sell-power</type>
+			</update-channel>
+			<update-channel id="prog1-time">
+				<type>solarman:sunsynk-single-phase-prog1-time</type>
+			</update-channel>
+			<update-channel id="prog2-time">
+				<type>solarman:sunsynk-single-phase-prog2-time</type>
+			</update-channel>
+			<update-channel id="prog3-time">
+				<type>solarman:sunsynk-single-phase-prog3-time</type>
+			</update-channel>
+			<update-channel id="prog4-time">
+				<type>solarman:sunsynk-single-phase-prog4-time</type>
+			</update-channel>
+			<update-channel id="prog5-time">
+				<type>solarman:sunsynk-single-phase-prog5-time</type>
+			</update-channel>
+			<update-channel id="prog6-time">
+				<type>solarman:sunsynk-single-phase-prog6-time</type>
+			</update-channel>
+			<update-channel id="prog1-power">
+				<type>solarman:sunsynk-single-phase-prog1-power</type>
+			</update-channel>
+			<update-channel id="prog2-power">
+				<type>solarman:sunsynk-single-phase-prog2-power</type>
+			</update-channel>
+			<update-channel id="prog3-power">
+				<type>solarman:sunsynk-single-phase-prog3-power</type>
+			</update-channel>
+			<update-channel id="prog4-power">
+				<type>solarman:sunsynk-single-phase-prog4-power</type>
+			</update-channel>
+			<update-channel id="prog5-power">
+				<type>solarman:sunsynk-single-phase-prog5-power</type>
+			</update-channel>
+			<update-channel id="prog6-power">
+				<type>solarman:sunsynk-single-phase-prog6-power</type>
+			</update-channel>
+			<update-channel id="prog1-capacity">
+				<type>solarman:sunsynk-single-phase-prog1-capacity</type>
+			</update-channel>
+			<update-channel id="prog2-capacity">
+				<type>solarman:sunsynk-single-phase-prog2-capacity</type>
+			</update-channel>
+			<update-channel id="prog3-capacity">
+				<type>solarman:sunsynk-single-phase-prog3-capacity</type>
+			</update-channel>
+			<update-channel id="prog4-capacity">
+				<type>solarman:sunsynk-single-phase-prog4-capacity</type>
+			</update-channel>
+			<update-channel id="prog5-capacity">
+				<type>solarman:sunsynk-single-phase-prog5-capacity</type>
+			</update-channel>
+			<update-channel id="prog6-capacity">
+				<type>solarman:sunsynk-single-phase-prog6-capacity</type>
+			</update-channel>
+		</instruction-set>
+	</thing-type>
+	<thing-type uid="solarman:sunsynk-single-phase-16kw">
+		<instruction-set targetVersion="1">
+			<update-channel id="pv-power">
+				<type>solarman:sunsynk-single-phase-pv-power</type>
+			</update-channel>
+			<update-channel id="battery-temperature">
+				<type>solarman:sunsynk-single-phase-battery-temperature</type>
+			</update-channel>
+			<update-channel id="battery-voltage">
+				<type>solarman:sunsynk-single-phase-battery-voltage</type>
+			</update-channel>
+			<update-channel id="battery-soc">
+				<type>solarman:sunsynk-single-phase-battery-soc</type>
+			</update-channel>
+			<update-channel id="battery-power">
+				<type>solarman:sunsynk-single-phase-battery-power</type>
+			</update-channel>
+			<update-channel id="battery-current">
+				<type>solarman:sunsynk-single-phase-battery-current</type>
+			</update-channel>
+			<update-channel id="battery-charge-limit-current">
+				<type>solarman:sunsynk-single-phase-battery-charge-limit-current</type>
+			</update-channel>
+			<update-channel id="battery-discharge-limit-current">
+				<type>solarman:sunsynk-single-phase-battery-discharge-limit-current</type>
+			</update-channel>
+			<update-channel id="inverter-power">
+				<type>solarman:sunsynk-single-phase-inverter-power</type>
+			</update-channel>
+			<update-channel id="inverter-voltage">
+				<type>solarman:sunsynk-single-phase-inverter-voltage</type>
+			</update-channel>
+			<update-channel id="inverter-current">
+				<type>solarman:sunsynk-single-phase-inverter-current</type>
+			</update-channel>
+			<update-channel id="inverter-frequency">
+				<type>solarman:sunsynk-single-phase-inverter-frequency</type>
+			</update-channel>
+			<update-channel id="grid-frequency">
+				<type>solarman:sunsynk-single-phase-grid-frequency</type>
+			</update-channel>
+			<update-channel id="grid-power">
+				<type>solarman:sunsynk-single-phase-grid-power</type>
+			</update-channel>
+			<update-channel id="grid-ld-power">
+				<type>solarman:sunsynk-single-phase-grid-ld-power</type>
+			</update-channel>
+			<update-channel id="grid-l2-power">
+				<type>solarman:sunsynk-single-phase-grid-l2-power</type>
+			</update-channel>
+			<update-channel id="grid-voltage">
+				<type>solarman:sunsynk-single-phase-grid-voltage</type>
+			</update-channel>
+			<update-channel id="grid-current">
+				<type>solarman:sunsynk-single-phase-grid-current</type>
+			</update-channel>
+			<update-channel id="grid-ct-power">
+				<type>solarman:sunsynk-single-phase-grid-ct-power</type>
+			</update-channel>
+			<update-channel id="grid-trickle-feed-power">
+				<type>solarman:sunsynk-single-phase-grid-trickle-feed-power</type>
+			</update-channel>
+			<update-channel id="load-power">
+				<type>solarman:sunsynk-single-phase-load-power</type>
+			</update-channel>
+			<update-channel id="load-l1-power">
+				<type>solarman:sunsynk-single-phase-load-l1-power</type>
+			</update-channel>
+			<update-channel id="load-l2-power">
+				<type>solarman:sunsynk-single-phase-load-l2-power</type>
+			</update-channel>
+			<update-channel id="load-frequency">
+				<type>solarman:sunsynk-single-phase-load-frequency</type>
+			</update-channel>
+			<update-channel id="aux-port-usage">
+				<type>solarman:sunsynk-single-phase-aux-port-usage</type>
+			</update-channel>
+			<update-channel id="generator-input">
+				<type>solarman:sunsynk-single-phase-generator-input</type>
+			</update-channel>
+			<update-channel id="gen-power">
+				<type>solarman:sunsynk-single-phase-gen-power</type>
+			</update-channel>
+			<update-channel id="aux-power">
+				<type>solarman:sunsynk-single-phase-aux-power</type>
+			</update-channel>
+			<update-channel id="pv1-power">
+				<type>solarman:sunsynk-single-phase-pv1-power</type>
+			</update-channel>
+			<update-channel id="pv1-voltage">
+				<type>solarman:sunsynk-single-phase-pv1-voltage</type>
+			</update-channel>
+			<update-channel id="pv1-current">
+				<type>solarman:sunsynk-single-phase-pv1-current</type>
+			</update-channel>
+			<update-channel id="pv2-power">
+				<type>solarman:sunsynk-single-phase-pv2-power</type>
+			</update-channel>
+			<update-channel id="pv2-voltage">
+				<type>solarman:sunsynk-single-phase-pv2-voltage</type>
+			</update-channel>
+			<update-channel id="pv2-current">
+				<type>solarman:sunsynk-single-phase-pv2-current</type>
+			</update-channel>
+			<update-channel id="pv3-power">
+				<type>solarman:sunsynk-single-phase-pv3-power</type>
+			</update-channel>
+			<update-channel id="pv3-voltage">
+				<type>solarman:sunsynk-single-phase-pv3-voltage</type>
+			</update-channel>
+			<update-channel id="pv3-current">
+				<type>solarman:sunsynk-single-phase-pv3-current</type>
+			</update-channel>
+			<update-channel id="pv4-power">
+				<type>solarman:sunsynk-single-phase-pv4-power</type>
+			</update-channel>
+			<update-channel id="pv4-voltage">
+				<type>solarman:sunsynk-single-phase-pv4-voltage</type>
+			</update-channel>
+			<update-channel id="pv4-current">
+				<type>solarman:sunsynk-single-phase-pv4-current</type>
+			</update-channel>
+			<update-channel id="essential-power">
+				<type>solarman:sunsynk-single-phase-essential-power</type>
+			</update-channel>
+			<update-channel id="essential-1-power">
+				<type>solarman:sunsynk-single-phase-essential-1-power</type>
+			</update-channel>
+			<update-channel id="essential-2-power">
+				<type>solarman:sunsynk-single-phase-essential-2-power</type>
+			</update-channel>
+			<update-channel id="non-essential-power">
+				<type>solarman:sunsynk-single-phase-non-essential-power</type>
+			</update-channel>
+			<update-channel id="day-active-energy">
+				<type>solarman:sunsynk-single-phase-day-active-energy</type>
+			</update-channel>
+			<update-channel id="day-battery-charge">
+				<type>solarman:sunsynk-single-phase-day-battery-charge</type>
+			</update-channel>
+			<update-channel id="day-battery-discharge">
+				<type>solarman:sunsynk-single-phase-day-battery-discharge</type>
+			</update-channel>
+			<update-channel id="day-grid-import">
+				<type>solarman:sunsynk-single-phase-day-grid-import</type>
+			</update-channel>
+			<update-channel id="day-grid-export">
+				<type>solarman:sunsynk-single-phase-day-grid-export</type>
+			</update-channel>
+			<update-channel id="day-load-energy">
+				<type>solarman:sunsynk-single-phase-day-load-energy</type>
+			</update-channel>
+			<update-channel id="day-pv-energy">
+				<type>solarman:sunsynk-single-phase-day-pv-energy</type>
+			</update-channel>
+			<update-channel id="day-reactive-energy">
+				<type>solarman:sunsynk-single-phase-day-reactive-energy</type>
+			</update-channel>
+			<update-channel id="month-grid-energy">
+				<type>solarman:sunsynk-single-phase-month-grid-energy</type>
+			</update-channel>
+			<update-channel id="month-load-energy">
+				<type>solarman:sunsynk-single-phase-month-load-energy</type>
+			</update-channel>
+			<update-channel id="month-pv-energy">
+				<type>solarman:sunsynk-single-phase-month-pv-energy</type>
+			</update-channel>
+			<update-channel id="total-active-energy">
+				<type>solarman:sunsynk-single-phase-total-active-energy</type>
+			</update-channel>
+			<update-channel id="total-battery-charge">
+				<type>solarman:sunsynk-single-phase-total-battery-charge</type>
+			</update-channel>
+			<update-channel id="total-battery-discharge">
+				<type>solarman:sunsynk-single-phase-total-battery-discharge</type>
+			</update-channel>
+			<update-channel id="total-grid-export">
+				<type>solarman:sunsynk-single-phase-total-grid-export</type>
+			</update-channel>
+			<update-channel id="total-grid-import">
+				<type>solarman:sunsynk-single-phase-total-grid-import</type>
+			</update-channel>
+			<update-channel id="total-load-energy">
+				<type>solarman:sunsynk-single-phase-total-load-energy</type>
+			</update-channel>
+			<update-channel id="total-pv-energy">
+				<type>solarman:sunsynk-single-phase-total-pv-energy</type>
+			</update-channel>
+			<update-channel id="year-grid-export">
+				<type>solarman:sunsynk-single-phase-year-grid-export</type>
+			</update-channel>
+			<update-channel id="year-load-energy">
+				<type>solarman:sunsynk-single-phase-year-load-energy</type>
+			</update-channel>
+			<update-channel id="year-pv-energy">
+				<type>solarman:sunsynk-single-phase-year-pv-energy</type>
+			</update-channel>
+			<update-channel id="rated-power">
+				<type>solarman:sunsynk-single-phase-rated-power</type>
+			</update-channel>
+			<update-channel id="fault">
+				<type>solarman:sunsynk-single-phase-fault</type>
+			</update-channel>
+			<update-channel id="overall-state">
+				<type>solarman:sunsynk-single-phase-overall-state</type>
+			</update-channel>
+			<update-channel id="sd-status">
+				<type>solarman:sunsynk-single-phase-sd-status</type>
+			</update-channel>
+			<update-channel id="dc-transformer-temperature">
+				<type>solarman:sunsynk-single-phase-dc-transformer-temperature</type>
+			</update-channel>
+			<update-channel id="environment-temperature">
+				<type>solarman:sunsynk-single-phase-environment-temperature</type>
+			</update-channel>
+			<update-channel id="radiator-temperature">
+				<type>solarman:sunsynk-single-phase-radiator-temperature</type>
+			</update-channel>
+			<update-channel id="grid-connected">
+				<type>solarman:sunsynk-single-phase-grid-connected</type>
+			</update-channel>
+			<update-channel id="date-time">
+				<type>solarman:sunsynk-single-phase-date-time</type>
+			</update-channel>
+			<update-channel id="inverter-enabled">
+				<type>solarman:sunsynk-single-phase-inverter-enabled</type>
+			</update-channel>
+			<update-channel id="control-mode">
+				<type>solarman:sunsynk-single-phase-control-mode</type>
+			</update-channel>
+			<update-channel id="grid-charge-enabled">
+				<type>solarman:sunsynk-single-phase-grid-charge-enabled</type>
+			</update-channel>
+			<update-channel id="battery-charging-voltage">
+				<type>solarman:sunsynk-single-phase-battery-charging-voltage</type>
+			</update-channel>
+			<update-channel id="bat1-soc">
+				<type>solarman:sunsynk-single-phase-bat1-soc</type>
+			</update-channel>
+			<update-channel id="bat1-cycle">
+				<type>solarman:sunsynk-single-phase-bat1-cycle</type>
+			</update-channel>
+			<update-channel id="battery-equalization-voltage">
+				<type>solarman:sunsynk-single-phase-battery-equalization-voltage</type>
+			</update-channel>
+			<update-channel id="battery-absorption-voltage">
+				<type>solarman:sunsynk-single-phase-battery-absorption-voltage</type>
+			</update-channel>
+			<update-channel id="battery-float-voltage">
+				<type>solarman:sunsynk-single-phase-battery-float-voltage</type>
+			</update-channel>
+			<update-channel id="battery-shutdown-capacity">
+				<type>solarman:sunsynk-single-phase-battery-shutdown-capacity</type>
+			</update-channel>
+			<update-channel id="battery-restart-capacity">
+				<type>solarman:sunsynk-single-phase-battery-restart-capacity</type>
+			</update-channel>
+			<update-channel id="battery-low-capacity">
+				<type>solarman:sunsynk-single-phase-battery-low-capacity</type>
+			</update-channel>
+			<update-channel id="battery-shutdown-voltage">
+				<type>solarman:sunsynk-single-phase-battery-shutdown-voltage</type>
+			</update-channel>
+			<update-channel id="battery-restart-voltage">
+				<type>solarman:sunsynk-single-phase-battery-restart-voltage</type>
+			</update-channel>
+			<update-channel id="battery-low-voltage">
+				<type>solarman:sunsynk-single-phase-battery-low-voltage</type>
+			</update-channel>
+			<update-channel id="priority-load">
+				<type>solarman:sunsynk-single-phase-priority-load</type>
+			</update-channel>
+			<update-channel id="load-limit">
+				<type>solarman:sunsynk-single-phase-load-limit</type>
+			</update-channel>
+			<update-channel id="max-solar-power">
+				<type>solarman:sunsynk-single-phase-max-solar-power</type>
+			</update-channel>
+			<update-channel id="max-sell-power">
+				<type>solarman:sunsynk-single-phase-max-sell-power</type>
+			</update-channel>
+			<update-channel id="solar-export">
+				<type>solarman:sunsynk-single-phase-solar-export</type>
+			</update-channel>
+			<update-channel id="use-timer">
+				<type>solarman:sunsynk-single-phase-use-timer</type>
+			</update-channel>
+			<update-channel id="peak-shaving">
+				<type>solarman:sunsynk-single-phase-peak-shaving</type>
+			</update-channel>
+			<update-channel id="gen-peak-shaving">
+				<type>solarman:sunsynk-single-phase-gen-peak-shaving</type>
+			</update-channel>
+			<update-channel id="grid-peak-shaving">
+				<type>solarman:sunsynk-single-phase-grid-peak-shaving</type>
+			</update-channel>
+			<update-channel id="grid-always-on">
+				<type>solarman:sunsynk-single-phase-grid-always-on</type>
+			</update-channel>
+			<update-channel id="gen-peak-shaving-power">
+				<type>solarman:sunsynk-single-phase-gen-peak-shaving-power</type>
+			</update-channel>
+			<update-channel id="grid-peak-shaving-power">
+				<type>solarman:sunsynk-single-phase-grid-peak-shaving-power</type>
+			</update-channel>
+			<update-channel id="prog1-time">
+				<type>solarman:sunsynk-single-phase-prog1-time</type>
+			</update-channel>
+			<update-channel id="prog2-time">
+				<type>solarman:sunsynk-single-phase-prog2-time</type>
+			</update-channel>
+			<update-channel id="prog3-time">
+				<type>solarman:sunsynk-single-phase-prog3-time</type>
+			</update-channel>
+			<update-channel id="prog4-time">
+				<type>solarman:sunsynk-single-phase-prog4-time</type>
+			</update-channel>
+			<update-channel id="prog5-time">
+				<type>solarman:sunsynk-single-phase-prog5-time</type>
+			</update-channel>
+			<update-channel id="prog6-time">
+				<type>solarman:sunsynk-single-phase-prog6-time</type>
+			</update-channel>
+			<update-channel id="prog1-power">
+				<type>solarman:sunsynk-single-phase-prog1-power</type>
+			</update-channel>
+			<update-channel id="prog2-power">
+				<type>solarman:sunsynk-single-phase-prog2-power</type>
+			</update-channel>
+			<update-channel id="prog3-power">
+				<type>solarman:sunsynk-single-phase-prog3-power</type>
+			</update-channel>
+			<update-channel id="prog4-power">
+				<type>solarman:sunsynk-single-phase-prog4-power</type>
+			</update-channel>
+			<update-channel id="prog5-power">
+				<type>solarman:sunsynk-single-phase-prog5-power</type>
+			</update-channel>
+			<update-channel id="prog6-power">
+				<type>solarman:sunsynk-single-phase-prog6-power</type>
+			</update-channel>
+			<update-channel id="prog1-capacity">
+				<type>solarman:sunsynk-single-phase-prog1-capacity</type>
+			</update-channel>
+			<update-channel id="prog2-capacity">
+				<type>solarman:sunsynk-single-phase-prog2-capacity</type>
+			</update-channel>
+			<update-channel id="prog3-capacity">
+				<type>solarman:sunsynk-single-phase-prog3-capacity</type>
+			</update-channel>
+			<update-channel id="prog4-capacity">
+				<type>solarman:sunsynk-single-phase-prog4-capacity</type>
+			</update-channel>
+			<update-channel id="prog5-capacity">
+				<type>solarman:sunsynk-single-phase-prog5-capacity</type>
+			</update-channel>
+			<update-channel id="prog6-capacity">
+				<type>solarman:sunsynk-single-phase-prog6-capacity</type>
+			</update-channel>
+			<update-channel id="prog1-charge">
+				<type>solarman:sunsynk-single-phase-prog1-charge</type>
+			</update-channel>
+			<update-channel id="prog2-charge">
+				<type>solarman:sunsynk-single-phase-prog2-charge</type>
+			</update-channel>
+			<update-channel id="prog3-charge">
+				<type>solarman:sunsynk-single-phase-prog3-charge</type>
+			</update-channel>
+			<update-channel id="prog4-charge">
+				<type>solarman:sunsynk-single-phase-prog4-charge</type>
+			</update-channel>
+			<update-channel id="prog5-charge">
+				<type>solarman:sunsynk-single-phase-prog5-charge</type>
+			</update-channel>
+			<update-channel id="prog6-charge">
+				<type>solarman:sunsynk-single-phase-prog6-charge</type>
+			</update-channel>
+			<update-channel id="prog1-mode">
+				<type>solarman:sunsynk-single-phase-prog1-mode</type>
+			</update-channel>
+			<update-channel id="prog2-mode">
+				<type>solarman:sunsynk-single-phase-prog2-mode</type>
+			</update-channel>
+			<update-channel id="prog3-mode">
+				<type>solarman:sunsynk-single-phase-prog3-mode</type>
+			</update-channel>
+			<update-channel id="prog4-mode">
+				<type>solarman:sunsynk-single-phase-prog4-mode</type>
+			</update-channel>
+			<update-channel id="prog5-mode">
+				<type>solarman:sunsynk-single-phase-prog5-mode</type>
+			</update-channel>
+			<update-channel id="prog6-mode">
+				<type>solarman:sunsynk-single-phase-prog6-mode</type>
+			</update-channel>
+			<update-channel id="prog1-sell">
+				<type>solarman:sunsynk-single-phase-prog1-sell</type>
+			</update-channel>
+			<update-channel id="prog2-sell">
+				<type>solarman:sunsynk-single-phase-prog2-sell</type>
+			</update-channel>
+			<update-channel id="prog3-sell">
+				<type>solarman:sunsynk-single-phase-prog3-sell</type>
+			</update-channel>
+			<update-channel id="prog4-sell">
+				<type>solarman:sunsynk-single-phase-prog4-sell</type>
+			</update-channel>
+			<update-channel id="prog5-sell">
+				<type>solarman:sunsynk-single-phase-prog5-sell</type>
+			</update-channel>
+			<update-channel id="prog6-sell">
+				<type>solarman:sunsynk-single-phase-prog6-sell</type>
+			</update-channel>
+			<update-channel id="prog1-voltage">
+				<type>solarman:sunsynk-single-phase-prog1-voltage</type>
+			</update-channel>
+			<update-channel id="prog2-voltage">
+				<type>solarman:sunsynk-single-phase-prog2-voltage</type>
+			</update-channel>
+			<update-channel id="prog3-voltage">
+				<type>solarman:sunsynk-single-phase-prog3-voltage</type>
+			</update-channel>
+			<update-channel id="prog4-voltage">
+				<type>solarman:sunsynk-single-phase-prog4-voltage</type>
+			</update-channel>
+			<update-channel id="prog5-voltage">
+				<type>solarman:sunsynk-single-phase-prog5-voltage</type>
+			</update-channel>
+			<update-channel id="prog6-voltage">
+				<type>solarman:sunsynk-single-phase-prog6-voltage</type>
+			</update-channel>
+			<update-channel id="bms-protocol">
+				<type>solarman:sunsynk-single-phase-bms-protocol</type>
+			</update-channel>
+		</instruction-set>
+	</thing-type>
+	<thing-type uid="solarman:sunsynk-three-phase-hv">
+		<instruction-set targetVersion="1">
+			<update-channel id="pv-power">
+				<type>solarman:sunsynk-single-phase-pv-power</type>
+			</update-channel>
+			<update-channel id="inverter-l1-power">
+				<type>solarman:sunsynk-three-phase-lv-inverter-l1-power</type>
+			</update-channel>
+			<update-channel id="inverter-l2-power">
+				<type>solarman:sunsynk-three-phase-lv-inverter-l2-power</type>
+			</update-channel>
+			<update-channel id="inverter-l3-power">
+				<type>solarman:sunsynk-three-phase-lv-inverter-l3-power</type>
+			</update-channel>
+			<update-channel id="inverter-power">
+				<type>solarman:sunsynk-three-phase-lv-inverter-power</type>
+			</update-channel>
+			<update-channel id="inverter-l1-voltage">
+				<type>solarman:sunsynk-three-phase-lv-inverter-l1-voltage</type>
+			</update-channel>
+			<update-channel id="inverter-l2-voltage">
+				<type>solarman:sunsynk-three-phase-lv-inverter-l2-voltage</type>
+			</update-channel>
+			<update-channel id="inverter-l3-voltage">
+				<type>solarman:sunsynk-three-phase-lv-inverter-l3-voltage</type>
+			</update-channel>
+			<update-channel id="inverter-l1-current">
+				<type>solarman:sunsynk-three-phase-lv-inverter-l1-current</type>
+			</update-channel>
+			<update-channel id="inverter-l2-current">
+				<type>solarman:sunsynk-three-phase-lv-inverter-l2-current</type>
+			</update-channel>
+			<update-channel id="inverter-l3-current">
+				<type>solarman:sunsynk-three-phase-lv-inverter-l3-current</type>
+			</update-channel>
+			<update-channel id="inverter-frequency">
+				<type>solarman:sunsynk-single-phase-inverter-frequency</type>
+			</update-channel>
+			<update-channel id="grid-frequency">
+				<type>solarman:sunsynk-single-phase-grid-frequency</type>
+			</update-channel>
+			<update-channel id="grid-l1-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-l1-power</type>
+			</update-channel>
+			<update-channel id="grid-l2-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-l2-power</type>
+			</update-channel>
+			<update-channel id="grid-l3-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-l3-power</type>
+			</update-channel>
+			<update-channel id="grid-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-power</type>
+			</update-channel>
+			<update-channel id="grid-l1-voltage">
+				<type>solarman:sunsynk-three-phase-lv-grid-l1-voltage</type>
+			</update-channel>
+			<update-channel id="grid-l2-voltage">
+				<type>solarman:sunsynk-three-phase-lv-grid-l2-voltage</type>
+			</update-channel>
+			<update-channel id="grid-l3-voltage">
+				<type>solarman:sunsynk-three-phase-lv-grid-l3-voltage</type>
+			</update-channel>
+			<update-channel id="grid-l1-inner-side-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-l1-inner-side-power</type>
+			</update-channel>
+			<update-channel id="grid-l2-inner-side-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-l2-inner-side-power</type>
+			</update-channel>
+			<update-channel id="grid-l3-inner-side-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-l3-inner-side-power</type>
+			</update-channel>
+			<update-channel id="total-active-power-from-side-to-side-of-the-grid">
+				<type>solarman:sunsynk-three-phase-lv-total-active-power-from-side-to-side-of-the-grid</type>
+			</update-channel>
+			<update-channel id="grid-side---inside-total-apparent-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-side---inside-total-apparent-power</type>
+			</update-channel>
+			<update-channel id="grid-current">
+				<type>solarman:sunsynk-single-phase-grid-current</type>
+			</update-channel>
+			<update-channel id="grid-ct-l1-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-ct-l1-power</type>
+			</update-channel>
+			<update-channel id="grid-ct-l2-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-ct-l2-power</type>
+			</update-channel>
+			<update-channel id="grid-ct-l3-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-ct-l3-power</type>
+			</update-channel>
+			<update-channel id="grid-ct-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-ct-power</type>
+			</update-channel>
+			<update-channel id="grid-ct-current">
+				<type>solarman:sunsynk-three-phase-lv-grid-ct-current</type>
+			</update-channel>
+			<update-channel id="load-l1-power">
+				<type>solarman:sunsynk-three-phase-lv-load-l1-power</type>
+			</update-channel>
+			<update-channel id="load-l2-power">
+				<type>solarman:sunsynk-three-phase-lv-load-l2-power</type>
+			</update-channel>
+			<update-channel id="load-l3-power">
+				<type>solarman:sunsynk-three-phase-lv-load-l3-power</type>
+			</update-channel>
+			<update-channel id="load-power">
+				<type>solarman:sunsynk-three-phase-lv-load-power</type>
+			</update-channel>
+			<update-channel id="load-l1-voltage">
+				<type>solarman:sunsynk-three-phase-lv-load-l1-voltage</type>
+			</update-channel>
+			<update-channel id="load-l2-voltage">
+				<type>solarman:sunsynk-three-phase-lv-load-l2-voltage</type>
+			</update-channel>
+			<update-channel id="load-l3-voltage">
+				<type>solarman:sunsynk-three-phase-lv-load-l3-voltage</type>
+			</update-channel>
+			<update-channel id="load-frequency">
+				<type>solarman:sunsynk-single-phase-load-frequency</type>
+			</update-channel>
+			<update-channel id="aux-port-usage">
+				<type>solarman:sunsynk-three-phase-lv-aux-port-usage</type>
+			</update-channel>
+			<update-channel id="generator-port-usage">
+				<type>solarman:sunsynk-three-phase-lv-generator-port-usage</type>
+			</update-channel>
+			<update-channel id="gen-l1-power">
+				<type>solarman:sunsynk-three-phase-lv-gen-l1-power</type>
+			</update-channel>
+			<update-channel id="aux-l1-power">
+				<type>solarman:sunsynk-three-phase-lv-aux-l1-power</type>
+			</update-channel>
+			<update-channel id="gen-l2-power">
+				<type>solarman:sunsynk-three-phase-lv-gen-l2-power</type>
+			</update-channel>
+			<update-channel id="aux-l2-power">
+				<type>solarman:sunsynk-three-phase-lv-aux-l2-power</type>
+			</update-channel>
+			<update-channel id="gen-l3-power">
+				<type>solarman:sunsynk-three-phase-lv-gen-l3-power</type>
+			</update-channel>
+			<update-channel id="aux-l3-power">
+				<type>solarman:sunsynk-three-phase-lv-aux-l3-power</type>
+			</update-channel>
+			<update-channel id="gen-power">
+				<type>solarman:sunsynk-three-phase-lv-gen-power</type>
+			</update-channel>
+			<update-channel id="aux-power">
+				<type>solarman:sunsynk-three-phase-lv-aux-power</type>
+			</update-channel>
+			<update-channel id="gen-l1-voltage">
+				<type>solarman:sunsynk-three-phase-lv-gen-l1-voltage</type>
+			</update-channel>
+			<update-channel id="aux-l1-voltage">
+				<type>solarman:sunsynk-three-phase-lv-aux-l1-voltage</type>
+			</update-channel>
+			<update-channel id="gen-l2-voltage">
+				<type>solarman:sunsynk-three-phase-lv-gen-l2-voltage</type>
+			</update-channel>
+			<update-channel id="aux-l2-voltage">
+				<type>solarman:sunsynk-three-phase-lv-aux-l2-voltage</type>
+			</update-channel>
+			<update-channel id="gen-l3-voltage">
+				<type>solarman:sunsynk-three-phase-lv-gen-l3-voltage</type>
+			</update-channel>
+			<update-channel id="aux-l3-voltage">
+				<type>solarman:sunsynk-three-phase-lv-aux-l3-voltage</type>
+			</update-channel>
+			<update-channel id="ups-load-l1-power">
+				<type>solarman:sunsynk-three-phase-lv-ups-load-l1-power</type>
+			</update-channel>
+			<update-channel id="ups-load-l2-power">
+				<type>solarman:sunsynk-three-phase-lv-ups-load-l2-power</type>
+			</update-channel>
+			<update-channel id="ups-load-l3-power">
+				<type>solarman:sunsynk-three-phase-lv-ups-load-l3-power</type>
+			</update-channel>
+			<update-channel id="ups-load-total-power">
+				<type>solarman:sunsynk-three-phase-lv-ups-load-total-power</type>
+			</update-channel>
+			<update-channel id="pv1-power">
+				<type>solarman:sunsynk-single-phase-pv1-power</type>
+			</update-channel>
+			<update-channel id="pv1-voltage">
+				<type>solarman:sunsynk-single-phase-pv1-voltage</type>
+			</update-channel>
+			<update-channel id="pv1-current">
+				<type>solarman:sunsynk-single-phase-pv1-current</type>
+			</update-channel>
+			<update-channel id="pv2-power">
+				<type>solarman:sunsynk-single-phase-pv2-power</type>
+			</update-channel>
+			<update-channel id="pv2-voltage">
+				<type>solarman:sunsynk-single-phase-pv2-voltage</type>
+			</update-channel>
+			<update-channel id="pv2-current">
+				<type>solarman:sunsynk-single-phase-pv2-current</type>
+			</update-channel>
+			<update-channel id="pv3-power">
+				<type>solarman:sunsynk-single-phase-pv3-power</type>
+			</update-channel>
+			<update-channel id="pv3-voltage">
+				<type>solarman:sunsynk-single-phase-pv3-voltage</type>
+			</update-channel>
+			<update-channel id="pv3-current">
+				<type>solarman:sunsynk-single-phase-pv3-current</type>
+			</update-channel>
+			<update-channel id="pv4-power">
+				<type>solarman:sunsynk-single-phase-pv4-power</type>
+			</update-channel>
+			<update-channel id="pv4-voltage">
+				<type>solarman:sunsynk-single-phase-pv4-voltage</type>
+			</update-channel>
+			<update-channel id="pv4-current">
+				<type>solarman:sunsynk-single-phase-pv4-current</type>
+			</update-channel>
+			<update-channel id="day-active-energy">
+				<type>solarman:sunsynk-three-phase-lv-day-active-energy</type>
+			</update-channel>
+			<update-channel id="day-battery-charge">
+				<type>solarman:sunsynk-three-phase-lv-day-battery-charge</type>
+			</update-channel>
+			<update-channel id="day-battery-discharge">
+				<type>solarman:sunsynk-three-phase-lv-day-battery-discharge</type>
+			</update-channel>
+			<update-channel id="day-grid-export">
+				<type>solarman:sunsynk-three-phase-lv-day-grid-export</type>
+			</update-channel>
+			<update-channel id="day-grid-import">
+				<type>solarman:sunsynk-three-phase-lv-day-grid-import</type>
+			</update-channel>
+			<update-channel id="day-gen-energy">
+				<type>solarman:sunsynk-three-phase-lv-day-gen-energy</type>
+			</update-channel>
+			<update-channel id="day-load-energy">
+				<type>solarman:sunsynk-three-phase-lv-day-load-energy</type>
+			</update-channel>
+			<update-channel id="day-pv-energy">
+				<type>solarman:sunsynk-three-phase-lv-day-pv-energy</type>
+			</update-channel>
+			<update-channel id="total-active-energy">
+				<type>solarman:sunsynk-three-phase-lv-total-active-energy</type>
+			</update-channel>
+			<update-channel id="total-battery-charge">
+				<type>solarman:sunsynk-three-phase-lv-total-battery-charge</type>
+			</update-channel>
+			<update-channel id="total-battery-discharge">
+				<type>solarman:sunsynk-three-phase-lv-total-battery-discharge</type>
+			</update-channel>
+			<update-channel id="total-grid-export">
+				<type>solarman:sunsynk-three-phase-lv-total-grid-export</type>
+			</update-channel>
+			<update-channel id="total-grid-import">
+				<type>solarman:sunsynk-three-phase-lv-total-grid-import</type>
+			</update-channel>
+			<update-channel id="total-load-energy">
+				<type>solarman:sunsynk-three-phase-lv-total-load-energy</type>
+			</update-channel>
+			<update-channel id="total-pv-energy">
+				<type>solarman:sunsynk-three-phase-lv-total-pv-energy</type>
+			</update-channel>
+			<update-channel id="rated-power">
+				<type>solarman:sunsynk-single-phase-rated-power</type>
+			</update-channel>
+			<update-channel id="overall-state">
+				<type>solarman:sunsynk-single-phase-overall-state</type>
+			</update-channel>
+			<update-channel id="dc-transformer-temperature">
+				<type>solarman:sunsynk-single-phase-dc-transformer-temperature</type>
+			</update-channel>
+			<update-channel id="radiator-temperature">
+				<type>solarman:sunsynk-single-phase-radiator-temperature</type>
+			</update-channel>
+			<update-channel id="date-time">
+				<type>solarman:sunsynk-three-phase-lv-date-time</type>
+			</update-channel>
+			<update-channel id="inv-relay-status">
+				<type>solarman:sunsynk-three-phase-lv-inv-relay-status</type>
+			</update-channel>
+			<update-channel id="undefined-load-relay-status">
+				<type>solarman:sunsynk-three-phase-lv-undefined-load-relay-status</type>
+			</update-channel>
+			<update-channel id="grid-connected">
+				<type>solarman:sunsynk-three-phase-lv-grid-connected</type>
+			</update-channel>
+			<update-channel id="grid-relay-status">
+				<type>solarman:sunsynk-three-phase-lv-grid-relay-status</type>
+			</update-channel>
+			<update-channel id="generator-relay-status">
+				<type>solarman:sunsynk-three-phase-lv-generator-relay-status</type>
+			</update-channel>
+			<update-channel id="grid-give-power-to-relay-status">
+				<type>solarman:sunsynk-three-phase-lv-grid-give-power-to-relay-status</type>
+			</update-channel>
+			<update-channel id="dry-contact1-status">
+				<type>solarman:sunsynk-three-phase-lv-dry-contact1-status</type>
+			</update-channel>
+			<update-channel id="dry-contact2-status">
+				<type>solarman:sunsynk-three-phase-lv-dry-contact2-status</type>
+			</update-channel>
+			<update-channel id="inverter-enabled">
+				<type>solarman:sunsynk-single-phase-inverter-enabled</type>
+			</update-channel>
+			<update-channel id="off-grid-mode">
+				<type>solarman:sunsynk-three-phase-lv-off-grid-mode</type>
+			</update-channel>
+			<update-channel id="grid-charge-battery-current">
+				<type>solarman:sunsynk-single-phase-grid-charge-battery-current</type>
+			</update-channel>
+			<update-channel id="grid-charge-start-battery-voltage">
+				<type>solarman:sunsynk-three-phase-lv-grid-charge-start-battery-voltage</type>
+			</update-channel>
+			<update-channel id="grid-charge-start-battery-soc">
+				<type>solarman:sunsynk-three-phase-lv-grid-charge-start-battery-soc</type>
+			</update-channel>
+			<update-channel id="grid-charge-enabled">
+				<type>solarman:sunsynk-three-phase-lv-grid-charge-enabled</type>
+			</update-channel>
+			<update-channel id="solar-export">
+				<type>solarman:sunsynk-three-phase-lv-solar-export</type>
+			</update-channel>
+			<update-channel id="export-limit-power">
+				<type>solarman:sunsynk-three-phase-lv-export-limit-power</type>
+			</update-channel>
+			<update-channel id="battery-max-charge-current">
+				<type>solarman:sunsynk-three-phase-lv-battery-max-charge-current</type>
+			</update-channel>
+			<update-channel id="battery-max-discharge-current">
+				<type>solarman:sunsynk-three-phase-lv-battery-max-discharge-current</type>
+			</update-channel>
+			<update-channel id="battery-capacity-current">
+				<type>solarman:sunsynk-three-phase-lv-battery-capacity-current</type>
+			</update-channel>
+			<update-channel id="grid-peak-shaving-power">
+				<type>solarman:sunsynk-three-phase-lv-grid-peak-shaving-power</type>
+			</update-channel>
+			<update-channel id="battery-low-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-low-voltage</type>
+			</update-channel>
+			<update-channel id="system-zero-export-power">
+				<type>solarman:sunsynk-three-phase-lv-system-zero-export-power</type>
+			</update-channel>
+			<update-channel id="battery-equalization-days">
+				<type>solarman:sunsynk-three-phase-lv-battery-equalization-days</type>
+			</update-channel>
+			<update-channel id="battery-equalization-hours">
+				<type>solarman:sunsynk-three-phase-lv-battery-equalization-hours</type>
+			</update-channel>
+			<update-channel id="generator-charge-battery-current">
+				<type>solarman:sunsynk-three-phase-lv-generator-charge-battery-current</type>
+			</update-channel>
+			<update-channel id="generator-charge-start-battery-voltage">
+				<type>solarman:sunsynk-three-phase-lv-generator-charge-start-battery-voltage</type>
+			</update-channel>
+			<update-channel id="generator-charge-start-battery-soc">
+				<type>solarman:sunsynk-three-phase-lv-generator-charge-start-battery-soc</type>
+			</update-channel>
+			<update-channel id="generator-charge-enabled">
+				<type>solarman:sunsynk-three-phase-lv-generator-charge-enabled</type>
+			</update-channel>
+			<update-channel id="battery-type">
+				<type>solarman:sunsynk-three-phase-lv-battery-type</type>
+			</update-channel>
+			<update-channel id="battery-resistance">
+				<type>solarman:sunsynk-three-phase-lv-battery-resistance</type>
+			</update-channel>
+			<update-channel id="battery-charge-efficiency">
+				<type>solarman:sunsynk-three-phase-lv-battery-charge-efficiency</type>
+			</update-channel>
+			<update-channel id="battery-min-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-min-voltage</type>
+			</update-channel>
+			<update-channel id="battery-max-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-max-voltage</type>
+			</update-channel>
+			<update-channel id="battery-equalization-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-equalization-voltage</type>
+			</update-channel>
+			<update-channel id="battery-absorption-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-absorption-voltage</type>
+			</update-channel>
+			<update-channel id="battery-float-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-float-voltage</type>
+			</update-channel>
+			<update-channel id="battery-shutdown-capacity">
+				<type>solarman:sunsynk-three-phase-lv-battery-shutdown-capacity</type>
+			</update-channel>
+			<update-channel id="battery-restart-capacity">
+				<type>solarman:sunsynk-three-phase-lv-battery-restart-capacity</type>
+			</update-channel>
+			<update-channel id="battery-low-capacity">
+				<type>solarman:sunsynk-three-phase-lv-battery-low-capacity</type>
+			</update-channel>
+			<update-channel id="battery-shutdown-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-shutdown-voltage</type>
+			</update-channel>
+			<update-channel id="battery-restart-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-restart-voltage</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-charging-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-charging-voltage</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-discharging-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-discharging-voltage</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-charging-current-limit">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-charging-current-limit</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-discharging-current-limit">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-discharging-current-limit</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-soc">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-soc</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-voltage</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-current">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-current</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-temperature">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-temperature</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-max-charge-current-limit">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-max-charge-current-limit</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-max-discharge-current-limit">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-max-discharge-current-limit</type>
+			</update-channel>
+			<update-channel id="battery-1-bms-alarm-flag">
+				<type>solarman:sunsynk-three-phase-lv-battery-1-bms-alarm-flag</type>
+			</update-channel>
+			<update-channel id="priority-load">
+				<type>solarman:sunsynk-three-phase-lv-priority-load</type>
+			</update-channel>
+			<update-channel id="load-limit">
+				<type>solarman:sunsynk-single-phase-load-limit</type>
+			</update-channel>
+			<update-channel id="prog1-time">
+				<type>solarman:sunsynk-single-phase-prog1-time</type>
+			</update-channel>
+			<update-channel id="prog2-time">
+				<type>solarman:sunsynk-single-phase-prog2-time</type>
+			</update-channel>
+			<update-channel id="prog3-time">
+				<type>solarman:sunsynk-single-phase-prog3-time</type>
+			</update-channel>
+			<update-channel id="prog4-time">
+				<type>solarman:sunsynk-single-phase-prog4-time</type>
+			</update-channel>
+			<update-channel id="prog5-time">
+				<type>solarman:sunsynk-single-phase-prog5-time</type>
+			</update-channel>
+			<update-channel id="prog6-time">
+				<type>solarman:sunsynk-single-phase-prog6-time</type>
+			</update-channel>
+			<update-channel id="prog-time-of-use-enabled">
+				<type>solarman:sunsynk-three-phase-lv-prog-time-of-use-enabled</type>
+			</update-channel>
+			<update-channel id="use-timer">
+				<type>solarman:sunsynk-three-phase-lv-use-timer</type>
+			</update-channel>
+			<update-channel id="prog-monday-enabled">
+				<type>solarman:sunsynk-three-phase-lv-prog-monday-enabled</type>
+			</update-channel>
+			<update-channel id="prog-tuesday-enabled">
+				<type>solarman:sunsynk-three-phase-lv-prog-tuesday-enabled</type>
+			</update-channel>
+			<update-channel id="prog-wednesday-enabled">
+				<type>solarman:sunsynk-three-phase-lv-prog-wednesday-enabled</type>
+			</update-channel>
+			<update-channel id="prog-thursday-enabled">
+				<type>solarman:sunsynk-three-phase-lv-prog-thursday-enabled</type>
+			</update-channel>
+			<update-channel id="prog-friday-enabled">
+				<type>solarman:sunsynk-three-phase-lv-prog-friday-enabled</type>
+			</update-channel>
+			<update-channel id="prog-saturday-enabled">
+				<type>solarman:sunsynk-three-phase-lv-prog-saturday-enabled</type>
+			</update-channel>
+			<update-channel id="prog-sunday-enabled">
+				<type>solarman:sunsynk-three-phase-lv-prog-sunday-enabled</type>
+			</update-channel>
+			<update-channel id="prog1-power">
+				<type>solarman:sunsynk-single-phase-prog1-power</type>
+			</update-channel>
+			<update-channel id="prog2-power">
+				<type>solarman:sunsynk-single-phase-prog2-power</type>
+			</update-channel>
+			<update-channel id="prog3-power">
+				<type>solarman:sunsynk-single-phase-prog3-power</type>
+			</update-channel>
+			<update-channel id="prog4-power">
+				<type>solarman:sunsynk-single-phase-prog4-power</type>
+			</update-channel>
+			<update-channel id="prog5-power">
+				<type>solarman:sunsynk-single-phase-prog5-power</type>
+			</update-channel>
+			<update-channel id="prog6-power">
+				<type>solarman:sunsynk-single-phase-prog6-power</type>
+			</update-channel>
+			<update-channel id="prog1-capacity">
+				<type>solarman:sunsynk-single-phase-prog1-capacity</type>
+			</update-channel>
+			<update-channel id="prog2-capacity">
+				<type>solarman:sunsynk-single-phase-prog2-capacity</type>
+			</update-channel>
+			<update-channel id="prog3-capacity">
+				<type>solarman:sunsynk-single-phase-prog3-capacity</type>
+			</update-channel>
+			<update-channel id="prog4-capacity">
+				<type>solarman:sunsynk-single-phase-prog4-capacity</type>
+			</update-channel>
+			<update-channel id="prog5-capacity">
+				<type>solarman:sunsynk-single-phase-prog5-capacity</type>
+			</update-channel>
+			<update-channel id="prog6-capacity">
+				<type>solarman:sunsynk-single-phase-prog6-capacity</type>
+			</update-channel>
+			<update-channel id="prog1-charge">
+				<type>solarman:sunsynk-single-phase-prog1-charge</type>
+			</update-channel>
+			<update-channel id="prog2-charge">
+				<type>solarman:sunsynk-single-phase-prog2-charge</type>
+			</update-channel>
+			<update-channel id="prog3-charge">
+				<type>solarman:sunsynk-single-phase-prog3-charge</type>
+			</update-channel>
+			<update-channel id="prog4-charge">
+				<type>solarman:sunsynk-single-phase-prog4-charge</type>
+			</update-channel>
+			<update-channel id="prog5-charge">
+				<type>solarman:sunsynk-single-phase-prog5-charge</type>
+			</update-channel>
+			<update-channel id="prog6-charge">
+				<type>solarman:sunsynk-single-phase-prog6-charge</type>
+			</update-channel>
+			<update-channel id="prog1-mode">
+				<type>solarman:sunsynk-single-phase-prog1-mode</type>
+			</update-channel>
+			<update-channel id="prog2-mode">
+				<type>solarman:sunsynk-single-phase-prog2-mode</type>
+			</update-channel>
+			<update-channel id="prog3-mode">
+				<type>solarman:sunsynk-single-phase-prog3-mode</type>
+			</update-channel>
+			<update-channel id="prog4-mode">
+				<type>solarman:sunsynk-single-phase-prog4-mode</type>
+			</update-channel>
+			<update-channel id="prog5-mode">
+				<type>solarman:sunsynk-single-phase-prog5-mode</type>
+			</update-channel>
+			<update-channel id="prog6-mode">
+				<type>solarman:sunsynk-single-phase-prog6-mode</type>
+			</update-channel>
+			<update-channel id="prog1-voltage">
+				<type>solarman:sunsynk-single-phase-prog1-voltage</type>
+			</update-channel>
+			<update-channel id="prog2-voltage">
+				<type>solarman:sunsynk-single-phase-prog2-voltage</type>
+			</update-channel>
+			<update-channel id="prog3-voltage">
+				<type>solarman:sunsynk-single-phase-prog3-voltage</type>
+			</update-channel>
+			<update-channel id="prog4-voltage">
+				<type>solarman:sunsynk-single-phase-prog4-voltage</type>
+			</update-channel>
+			<update-channel id="prog5-voltage">
+				<type>solarman:sunsynk-single-phase-prog5-voltage</type>
+			</update-channel>
+			<update-channel id="prog6-voltage">
+				<type>solarman:sunsynk-single-phase-prog6-voltage</type>
+			</update-channel>
+			<update-channel id="prog1-sell">
+				<type>solarman:sunsynk-three-phase-lv-prog1-sell</type>
+			</update-channel>
+			<update-channel id="prog2-sell">
+				<type>solarman:sunsynk-three-phase-lv-prog2-sell</type>
+			</update-channel>
+			<update-channel id="prog3-sell">
+				<type>solarman:sunsynk-three-phase-lv-prog3-sell</type>
+			</update-channel>
+			<update-channel id="prog4-sell">
+				<type>solarman:sunsynk-three-phase-lv-prog4-sell</type>
+			</update-channel>
+			<update-channel id="prog5-sell">
+				<type>solarman:sunsynk-three-phase-lv-prog5-sell</type>
+			</update-channel>
+			<update-channel id="prog6-sell">
+				<type>solarman:sunsynk-three-phase-lv-prog6-sell</type>
+			</update-channel>
+			<update-channel id="microinverter-export-to-grid-cutoff">
+				<type>solarman:sunsynk-three-phase-lv-microinverter-export-to-grid-cutoff</type>
+			</update-channel>
+			<update-channel id="gen-peak-shaving">
+				<type>solarman:sunsynk-three-phase-lv-gen-peak-shaving</type>
+			</update-channel>
+			<update-channel id="grid-peak-shaving">
+				<type>solarman:sunsynk-three-phase-lv-grid-peak-shaving</type>
+			</update-channel>
+			<update-channel id="on-grid-always-on">
+				<type>solarman:sunsynk-three-phase-lv-on-grid-always-on</type>
+			</update-channel>
+			<update-channel id="external-relay">
+				<type>solarman:sunsynk-three-phase-lv-external-relay</type>
+			</update-channel>
+			<update-channel id="loss-of-lithium-battery-report-fault">
+				<type>solarman:sunsynk-three-phase-lv-loss-of-lithium-battery-report-fault</type>
+			</update-channel>
+			<update-channel id="drm">
+				<type>solarman:sunsynk-three-phase-lv-drm</type>
+			</update-channel>
+			<update-channel id="us-version-grounding-fault">
+				<type>solarman:sunsynk-three-phase-lv-us-version-grounding-fault</type>
+			</update-channel>
+			<update-channel id="generator-ac-couple-frz-high">
+				<type>solarman:sunsynk-three-phase-lv-generator-ac-couple-frz-high</type>
+			</update-channel>
+			<update-channel id="generator-off-soc">
+				<type>solarman:sunsynk-three-phase-lv-generator-off-soc</type>
+			</update-channel>
+			<update-channel id="generator-on-soc">
+				<type>solarman:sunsynk-three-phase-lv-generator-on-soc</type>
+			</update-channel>
+			<update-channel id="generator-max-operating-time">
+				<type>solarman:sunsynk-three-phase-lv-generator-max-operating-time</type>
+			</update-channel>
+			<update-channel id="generator-cooling-time">
+				<type>solarman:sunsynk-three-phase-lv-generator-cooling-time</type>
+			</update-channel>
+			<update-channel id="min-pv-power-for-gen-start">
+				<type>solarman:sunsynk-three-phase-lv-min-pv-power-for-gen-start</type>
+			</update-channel>
+			<update-channel id="grid-signal-on">
+				<type>solarman:sunsynk-three-phase-lv-grid-signal-on</type>
+			</update-channel>
+			<update-channel id="gen-signal-on">
+				<type>solarman:sunsynk-three-phase-lv-gen-signal-on</type>
+			</update-channel>
+			<update-channel id="force-on-generator-as-load-function">
+				<type>solarman:sunsynk-three-phase-lv-force-on-generator-as-load-function</type>
+			</update-channel>
+			<update-channel id="generator-connected-to-grid-input">
+				<type>solarman:sunsynk-three-phase-lv-generator-connected-to-grid-input</type>
+			</update-channel>
+			<update-channel id="parallel-enable">
+				<type>solarman:sunsynk-three-phase-lv-parallel-enable</type>
+			</update-channel>
+			<update-channel id="parallel-mode">
+				<type>solarman:sunsynk-three-phase-lv-parallel-mode</type>
+			</update-channel>
+			<update-channel id="parallel-phase">
+				<type>solarman:sunsynk-three-phase-lv-parallel-phase</type>
+			</update-channel>
+			<update-channel id="parallel-modbus-sn">
+				<type>solarman:sunsynk-three-phase-lv-parallel-modbus-sn</type>
+			</update-channel>
+			<update-channel id="grid-standard">
+				<type>solarman:sunsynk-three-phase-lv-grid-standard</type>
+			</update-channel>
+			<update-channel id="configured-grid-frequency">
+				<type>solarman:sunsynk-three-phase-lv-configured-grid-frequency</type>
+			</update-channel>
+			<update-channel id="configured-grid-phases">
+				<type>solarman:sunsynk-three-phase-lv-configured-grid-phases</type>
+			</update-channel>
+			<update-channel id="time-synchronization">
+				<type>solarman:sunsynk-three-phase-lv-time-synchronization</type>
+			</update-channel>
+			<update-channel id="beep">
+				<type>solarman:sunsynk-three-phase-lv-beep</type>
+			</update-channel>
+			<update-channel id="am-pm">
+				<type>solarman:sunsynk-three-phase-lv-am-pm</type>
+			</update-channel>
+			<update-channel id="auto-dim">
+				<type>solarman:sunsynk-three-phase-lv-auto-dim</type>
+			</update-channel>
+			<update-channel id="allow-remote">
+				<type>solarman:sunsynk-three-phase-lv-allow-remote</type>
+			</update-channel>
+			<update-channel id="track-grid-phase">
+				<type>solarman:sunsynk-three-phase-lv-track-grid-phase</type>
+			</update-channel>
+			<update-channel id="ups-delay-time">
+				<type>solarman:sunsynk-three-phase-lv-ups-delay-time</type>
+			</update-channel>
+			<update-channel id="drm0-code">
+				<type>solarman:sunsynk-three-phase-lv-drm0-code</type>
+			</update-channel>
+			<update-channel id="drm1-code">
+				<type>solarman:sunsynk-three-phase-lv-drm1-code</type>
+			</update-channel>
+			<update-channel id="drm2-code">
+				<type>solarman:sunsynk-three-phase-lv-drm2-code</type>
+			</update-channel>
+			<update-channel id="drm3-code">
+				<type>solarman:sunsynk-three-phase-lv-drm3-code</type>
+			</update-channel>
+			<update-channel id="drm4-code">
+				<type>solarman:sunsynk-three-phase-lv-drm4-code</type>
+			</update-channel>
+			<update-channel id="drm5-code">
+				<type>solarman:sunsynk-three-phase-lv-drm5-code</type>
+			</update-channel>
+			<update-channel id="drm6-code">
+				<type>solarman:sunsynk-three-phase-lv-drm6-code</type>
+			</update-channel>
+			<update-channel id="drm7-code">
+				<type>solarman:sunsynk-three-phase-lv-drm7-code</type>
+			</update-channel>
+			<update-channel id="drm8-code">
+				<type>solarman:sunsynk-three-phase-lv-drm8-code</type>
+			</update-channel>
+			<update-channel id="battery-2-soc">
+				<type>solarman:sunsynk-three-phase-lv-battery-2-soc</type>
+			</update-channel>
+			<update-channel id="battery-2-voltage">
+				<type>solarman:sunsynk-three-phase-lv-battery-2-voltage</type>
+			</update-channel>
+			<update-channel id="battery-2-current">
+				<type>solarman:sunsynk-three-phase-lv-battery-2-current</type>
+			</update-channel>
+			<update-channel id="battery-2-power">
+				<type>solarman:sunsynk-three-phase-lv-battery-2-power</type>
+			</update-channel>
+			<update-channel id="battery-2-temperature">
+				<type>solarman:sunsynk-three-phase-lv-battery-2-temperature</type>
+			</update-channel>
+		</instruction-set>
+	</thing-type>
+	<thing-type uid="solarman:sunsynk-three-phase-lv">
+		<instruction-set targetVersion="1">
+			<update-channel id="pv-power">
+				<type>solarman:sunsynk-single-phase-pv-power</type>
+			</update-channel>
+			<update-channel id="inverter-frequency">
+				<type>solarman:sunsynk-single-phase-inverter-frequency</type>
+			</update-channel>
+			<update-channel id="grid-frequency">
+				<type>solarman:sunsynk-single-phase-grid-frequency</type>
+			</update-channel>
+			<update-channel id="grid-current">
+				<type>solarman:sunsynk-single-phase-grid-current</type>
+			</update-channel>
+			<update-channel id="load-frequency">
+				<type>solarman:sunsynk-single-phase-load-frequency</type>
+			</update-channel>
+			<update-channel id="pv1-power">
+				<type>solarman:sunsynk-single-phase-pv1-power</type>
+			</update-channel>
+			<update-channel id="pv1-voltage">
+				<type>solarman:sunsynk-single-phase-pv1-voltage</type>
+			</update-channel>
+			<update-channel id="pv1-current">
+				<type>solarman:sunsynk-single-phase-pv1-current</type>
+			</update-channel>
+			<update-channel id="pv2-power">
+				<type>solarman:sunsynk-single-phase-pv2-power</type>
+			</update-channel>
+			<update-channel id="pv2-voltage">
+				<type>solarman:sunsynk-single-phase-pv2-voltage</type>
+			</update-channel>
+			<update-channel id="pv2-current">
+				<type>solarman:sunsynk-single-phase-pv2-current</type>
+			</update-channel>
+			<update-channel id="pv3-power">
+				<type>solarman:sunsynk-single-phase-pv3-power</type>
+			</update-channel>
+			<update-channel id="pv3-voltage">
+				<type>solarman:sunsynk-single-phase-pv3-voltage</type>
+			</update-channel>
+			<update-channel id="pv3-current">
+				<type>solarman:sunsynk-single-phase-pv3-current</type>
+			</update-channel>
+			<update-channel id="pv4-power">
+				<type>solarman:sunsynk-single-phase-pv4-power</type>
+			</update-channel>
+			<update-channel id="pv4-voltage">
+				<type>solarman:sunsynk-single-phase-pv4-voltage</type>
+			</update-channel>
+			<update-channel id="pv4-current">
+				<type>solarman:sunsynk-single-phase-pv4-current</type>
+			</update-channel>
+			<update-channel id="rated-power">
+				<type>solarman:sunsynk-single-phase-rated-power</type>
+			</update-channel>
+			<update-channel id="fault">
+				<type>solarman:sunsynk-single-phase-fault</type>
+			</update-channel>
+			<update-channel id="overall-state">
+				<type>solarman:sunsynk-single-phase-overall-state</type>
+			</update-channel>
+			<update-channel id="dc-transformer-temperature">
+				<type>solarman:sunsynk-single-phase-dc-transformer-temperature</type>
+			</update-channel>
+			<update-channel id="radiator-temperature">
+				<type>solarman:sunsynk-single-phase-radiator-temperature</type>
+			</update-channel>
+			<update-channel id="inverter-enabled">
+				<type>solarman:sunsynk-single-phase-inverter-enabled</type>
+			</update-channel>
+			<update-channel id="grid-charge-battery-current">
+				<type>solarman:sunsynk-single-phase-grid-charge-battery-current</type>
+			</update-channel>
+			<update-channel id="load-limit">
+				<type>solarman:sunsynk-single-phase-load-limit</type>
+			</update-channel>
+			<update-channel id="prog1-time">
+				<type>solarman:sunsynk-single-phase-prog1-time</type>
+			</update-channel>
+			<update-channel id="prog2-time">
+				<type>solarman:sunsynk-single-phase-prog2-time</type>
+			</update-channel>
+			<update-channel id="prog3-time">
+				<type>solarman:sunsynk-single-phase-prog3-time</type>
+			</update-channel>
+			<update-channel id="prog4-time">
+				<type>solarman:sunsynk-single-phase-prog4-time</type>
+			</update-channel>
+			<update-channel id="prog5-time">
+				<type>solarman:sunsynk-single-phase-prog5-time</type>
+			</update-channel>
+			<update-channel id="prog6-time">
+				<type>solarman:sunsynk-single-phase-prog6-time</type>
+			</update-channel>
+			<update-channel id="prog1-power">
+				<type>solarman:sunsynk-single-phase-prog1-power</type>
+			</update-channel>
+			<update-channel id="prog2-power">
+				<type>solarman:sunsynk-single-phase-prog2-power</type>
+			</update-channel>
+			<update-channel id="prog3-power">
+				<type>solarman:sunsynk-single-phase-prog3-power</type>
+			</update-channel>
+			<update-channel id="prog4-power">
+				<type>solarman:sunsynk-single-phase-prog4-power</type>
+			</update-channel>
+			<update-channel id="prog5-power">
+				<type>solarman:sunsynk-single-phase-prog5-power</type>
+			</update-channel>
+			<update-channel id="prog6-power">
+				<type>solarman:sunsynk-single-phase-prog6-power</type>
+			</update-channel>
+			<update-channel id="prog1-capacity">
+				<type>solarman:sunsynk-single-phase-prog1-capacity</type>
+			</update-channel>
+			<update-channel id="prog2-capacity">
+				<type>solarman:sunsynk-single-phase-prog2-capacity</type>
+			</update-channel>
+			<update-channel id="prog3-capacity">
+				<type>solarman:sunsynk-single-phase-prog3-capacity</type>
+			</update-channel>
+			<update-channel id="prog4-capacity">
+				<type>solarman:sunsynk-single-phase-prog4-capacity</type>
+			</update-channel>
+			<update-channel id="prog5-capacity">
+				<type>solarman:sunsynk-single-phase-prog5-capacity</type>
+			</update-channel>
+			<update-channel id="prog6-capacity">
+				<type>solarman:sunsynk-single-phase-prog6-capacity</type>
+			</update-channel>
+			<update-channel id="prog1-charge">
+				<type>solarman:sunsynk-single-phase-prog1-charge</type>
+			</update-channel>
+			<update-channel id="prog2-charge">
+				<type>solarman:sunsynk-single-phase-prog2-charge</type>
+			</update-channel>
+			<update-channel id="prog3-charge">
+				<type>solarman:sunsynk-single-phase-prog3-charge</type>
+			</update-channel>
+			<update-channel id="prog4-charge">
+				<type>solarman:sunsynk-single-phase-prog4-charge</type>
+			</update-channel>
+			<update-channel id="prog5-charge">
+				<type>solarman:sunsynk-single-phase-prog5-charge</type>
+			</update-channel>
+			<update-channel id="prog6-charge">
+				<type>solarman:sunsynk-single-phase-prog6-charge</type>
+			</update-channel>
+			<update-channel id="prog1-mode">
+				<type>solarman:sunsynk-single-phase-prog1-mode</type>
+			</update-channel>
+			<update-channel id="prog2-mode">
+				<type>solarman:sunsynk-single-phase-prog2-mode</type>
+			</update-channel>
+			<update-channel id="prog3-mode">
+				<type>solarman:sunsynk-single-phase-prog3-mode</type>
+			</update-channel>
+			<update-channel id="prog4-mode">
+				<type>solarman:sunsynk-single-phase-prog4-mode</type>
+			</update-channel>
+			<update-channel id="prog5-mode">
+				<type>solarman:sunsynk-single-phase-prog5-mode</type>
+			</update-channel>
+			<update-channel id="prog6-mode">
+				<type>solarman:sunsynk-single-phase-prog6-mode</type>
+			</update-channel>
+			<update-channel id="prog1-voltage">
+				<type>solarman:sunsynk-single-phase-prog1-voltage</type>
+			</update-channel>
+			<update-channel id="prog2-voltage">
+				<type>solarman:sunsynk-single-phase-prog2-voltage</type>
+			</update-channel>
+			<update-channel id="prog3-voltage">
+				<type>solarman:sunsynk-single-phase-prog3-voltage</type>
+			</update-channel>
+			<update-channel id="prog4-voltage">
+				<type>solarman:sunsynk-single-phase-prog4-voltage</type>
+			</update-channel>
+			<update-channel id="prog5-voltage">
+				<type>solarman:sunsynk-single-phase-prog5-voltage</type>
+			</update-channel>
+			<update-channel id="prog6-voltage">
+				<type>solarman:sunsynk-single-phase-prog6-voltage</type>
+			</update-channel>
+			<update-channel id="battery-temperature">
+				<type>solarman:sunsynk-single-phase-battery-temperature</type>
+			</update-channel>
+			<update-channel id="battery-voltage">
+				<type>solarman:sunsynk-single-phase-battery-voltage</type>
+			</update-channel>
+			<update-channel id="battery-soc">
+				<type>solarman:sunsynk-single-phase-battery-soc</type>
+			</update-channel>
+			<update-channel id="battery-power">
+				<type>solarman:sunsynk-single-phase-battery-power</type>
+			</update-channel>
+			<update-channel id="battery-current">
+				<type>solarman:sunsynk-single-phase-battery-current</type>
+			</update-channel>
+		</instruction-set>
+	</thing-type>
+</update:update-descriptions>

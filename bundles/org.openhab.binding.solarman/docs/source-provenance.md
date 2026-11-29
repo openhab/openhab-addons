@@ -4,7 +4,7 @@
 
 The advanced profile definitions derive from [kellerza/sunsynk revision f1ecbc28e3ccf2b9f87b1ccee85a41628567da43](https://github.com/kellerza/sunsynk/tree/f1ecbc28e3ccf2b9f87b1ccee85a41628567da43).
 Its project metadata identifies Johann Kellerman and Apache-2.0 licensing.
-NOTICE retains attribution, and src/main/resources/sunsynk/LICENSE is the original complete upstream license, packaged as sunsynk/LICENSE.
+The binding's `NOTICE` retains attribution and the complete original upstream license. It is included in both the binding JAR and the source JAR.
 The pinned source tree has no root NOTICE file to copy.
 
 | Material                                                          | Source and treatment                                                                                                                    |
@@ -18,7 +18,7 @@ The pinned source tree has no root NOTICE file to copy.
 
 The Java interpreter uses the openHAB runtime; Python is development tooling only.
 A profile match or generated fixture is software evidence, not hardware qualification.
-See the README's hardware table for the reported device scope.
+See the README's Hardware Test Coverage section for the reported device scope.
 
 ## Building
 
@@ -45,9 +45,14 @@ mvn spotless:apply
 ```
 
 The pinned set contains 925 Kellerza entries.
-The three separate binding additions bring the combined catalog to 928 profile-specific channel types and 351 distinct channel IDs.
+The three separate binding additions bring the combined catalog to 928 profile channel entries and 351 distinct channel IDs.
+These entries use 428 channel types, shared only where the function, name, sensor kind, unit, access, ordered options, bounds and masks agree.
+Thing declarations are in `OH-INF/thing/sunsynk.xml`; each profile's channel types are in its `sunsynk-*-channel-types.xml` file.
+The single-phase profile retains its type IDs. Versioned instructions in `OH-INF/update/sunsynk.xml` update the other four hidden compatibility Thing types without changing channel IDs.
 Definitions with aliases can share register reads.
 The read/write fixture sources remain independent of current Java output.
+Each distinct captured test vector is stored once in `oracle.json` or `write-oracle.json`, with the applicable sensor IDs listed by profile.
+The parameterized tests expand those lists to exercise every original sensor and command. Read sequences retain their order and repeated samples, including `Sensor16` history cases.
 
 ## Regenerating Examples and Register Reviews
 
@@ -60,7 +65,9 @@ python tools/review_single_phase_migration.py --definitions-only
 python tools/validate_documentation.py
 ```
 
-The copyable configuration examples are maintained in the binding README.
+The runnable configuration example is maintained in the binding README.
+The profile comparison writes `profile-comparison.json` and `profile-comparison.csv` under `target/profile-comparison/`.
+These exports retain input hashes, register-tuple candidates and per-profile summaries; they are not runtime resources.
 The example generator writes complete channel lists, Item templates and migration reports to `target/profile-channel-lists` and refreshes the marked legacy README tables.
 The definition review adds its reports to the same directory.
 These generated reports are development output and are not published as a separate examples directory.
@@ -85,3 +92,7 @@ The documentation validator checks the README examples' Item/channel types and u
 With `--generated`, it also checks the complete generated Item lists, channel CSV and migration map.
 It also checks that the selected warning and source attribution are present.
 This static review does not install the files, execute commands, validate every model's operating conditions or replace an openHAB UI/runtime test.
+
+`SolarmanExistingThingTest` checks initialization, `thingUpdated` and handler replacement against the archived 147-channel single-phase structure.
+It verifies the three added String channels, existing channel identities and repeated initialization with controlled callbacks and scheduling.
+It does not exercise JSONDB persistence, asynchronous framework callbacks, Item-link storage or UI caching.

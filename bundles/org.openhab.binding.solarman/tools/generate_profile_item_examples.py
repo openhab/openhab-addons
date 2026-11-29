@@ -14,7 +14,7 @@ from markdown_format import format_markdown
 import yaml
 
 from compare_profile_definitions import legacy_items, numeric_signature
-from profile_resources import load_profile
+from profile_resources import load_legacy_baseline, load_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "target/profile-channel-lists"
@@ -39,7 +39,7 @@ def legacy_type(item):
 
 
 def generate_legacy_readme_tables():
-    baseline = json.loads((ROOT / "src/test/resources/legacy/main-baseline.json").read_text(encoding="utf-8"))["profiles"]
+    baseline = load_legacy_baseline(ROOT / "src/test/resources/legacy/main-baseline.json")["profiles"]
     readme = ROOT / "README.md"
     text = readme.read_text(encoding="utf-8")
     for profile in ("deye_sg04lp3", "deye_2mppt"):
@@ -81,7 +81,8 @@ def generate():
                            "unit": item.get("uom") or "", "writable": item.get("isReadOnly") is False,
                            "registers": item.get("registers", []), "options": [entry["value"] for entry in item.get("lookup", [])]})
     metadata = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk.xml").getroot()
-    types = {node.attrib["id"]: node.findtext("item-type") for node in metadata.findall("channel-type")}
+    channel_types = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk-single-phase-channel-types.xml").getroot()
+    types = {node.attrib["id"]: node.findtext("item-type") for node in channel_types.findall("channel-type")}
     thing = next(node for node in metadata.findall("thing-type") if node.attrib["id"] == "sunsynk-single-phase")
     channels = {node.attrib["id"]: node.attrib["typeId"] for node in thing.findall("./channels/channel")}
     advanced = []
@@ -205,7 +206,7 @@ def generate():
              "Computed sensors are excluded from direct matches; shared input registers do not make a computed value a replacement. See migration-map.csv for complete numeric/control models, masks, limits and auto_link_allowed decisions.",
              "Automatic links require a unique exact register tuple, matching numeric sign/scale/offset/unit and matching Item type. Partial tuples, lookup/type changes, signedness changes and source-undefined channels require review. Even matching read models do not establish identical write bounds or hardware behavior.",
              "Registers are profile-specific: deye_hybrid inverter L1 power uses 173 (0x00AD), while the three-phase legacy profiles use 633 (0x0279); advanced three-phase inverter-l1-power uses 633 and 691. These are not interchangeable addresses on a single-phase device.",
-             "Keep existing Item names where the Item type remains compatible. See Legacy-to-Advanced Migration in the binding README.", "",
+             "Keep existing Item names where the Item type remains compatible. See Profile Selection and Compatibility in the binding README.", "",
              "| Legacy channel | Legacy registers (decimal / hex) | Legacy Item type / access | Advanced candidate(s) | Advanced registers (decimal / hex) | Advanced Item type / access | Review / automatic link |",
              "| --- | --- | --- | --- | --- | --- | --- |"]
     for row in mapping:

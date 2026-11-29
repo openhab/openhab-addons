@@ -1,0 +1,1104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="solarman"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+	<channel-type id="sunsynk-single-phase-pv-power">
+		<item-type>Number:Power</item-type>
+		<label>PV power</label>
+		<description>PV power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Battery temperature</label>
+		<description>Battery temperature.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery voltage</label>
+		<description>Battery voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-soc">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Battery SOC</label>
+		<description>Battery SOC.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-power">
+		<item-type>Number:Power</item-type>
+		<label>Battery power</label>
+		<description>Battery power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery current</label>
+		<description>Battery current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-charge-limit-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery charge limit current</label>
+		<description>Battery charge limit current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-discharge-limit-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery discharge limit current</label>
+		<description>Battery discharge limit current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-inverter-power">
+		<item-type>Number:Power</item-type>
+		<label>Inverter power</label>
+		<description>Inverter power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-inverter-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Inverter voltage</label>
+		<description>Inverter voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-inverter-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Inverter current</label>
+		<description>Inverter current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-inverter-frequency">
+		<item-type>Number:Frequency</item-type>
+		<label>Inverter frequency</label>
+		<description>Inverter frequency.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-frequency">
+		<item-type>Number:Frequency</item-type>
+		<label>Grid frequency</label>
+		<description>Grid frequency.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-power">
+		<item-type>Number:Power</item-type>
+		<label>Grid power</label>
+		<description>Grid power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-ld-power">
+		<item-type>Number:Power</item-type>
+		<label>Grid LD power</label>
+		<description>Grid LD power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-l2-power">
+		<item-type>Number:Power</item-type>
+		<label>Grid L2 power</label>
+		<description>Grid L2 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Grid voltage</label>
+		<description>Grid voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Grid current</label>
+		<description>Grid current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-ct-power">
+		<item-type>Number:Power</item-type>
+		<label>Grid CT power</label>
+		<description>Grid CT power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-trickle-feed-power">
+		<item-type>Number:Power</item-type>
+		<label>Grid Trickle Feed power</label>
+		<description>Grid Trickle Feed power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-load-power">
+		<item-type>Number:Power</item-type>
+		<label>Load power</label>
+		<description>Load power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-load-l1-power">
+		<item-type>Number:Power</item-type>
+		<label>Load L1 power</label>
+		<description>Load L1 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-load-l2-power">
+		<item-type>Number:Power</item-type>
+		<label>Load L2 power</label>
+		<description>Load L2 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-load-frequency">
+		<item-type>Number:Frequency</item-type>
+		<label>Load frequency</label>
+		<description>Load frequency.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-aux-port-usage">
+		<item-type>String</item-type>
+		<label>AUX port usage</label>
+		<description>AUX port usage.</description>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Smartload">Smartload</option>
+				<option value="Generator">Generator</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-generator-input">
+		<item-type>String</item-type>
+		<label>Generator input</label>
+		<description>Generator input.</description>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Smartload">Smartload</option>
+				<option value="Generator">Generator</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-gen-power">
+		<item-type>Number:Power</item-type>
+		<label>Gen power</label>
+		<description>Gen power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-aux-power">
+		<item-type>Number:Power</item-type>
+		<label>AUX power</label>
+		<description>AUX power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv1-power">
+		<item-type>Number:Power</item-type>
+		<label>PV1 power</label>
+		<description>PV1 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv1-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>PV1 voltage</label>
+		<description>PV1 voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv1-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>PV1 current</label>
+		<description>PV1 current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv2-power">
+		<item-type>Number:Power</item-type>
+		<label>PV2 power</label>
+		<description>PV2 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv2-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>PV2 voltage</label>
+		<description>PV2 voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv2-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>PV2 current</label>
+		<description>PV2 current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv3-power">
+		<item-type>Number:Power</item-type>
+		<label>PV3 power</label>
+		<description>PV3 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv3-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>PV3 voltage</label>
+		<description>PV3 voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv3-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>PV3 current</label>
+		<description>PV3 current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv4-power">
+		<item-type>Number:Power</item-type>
+		<label>PV4 power</label>
+		<description>PV4 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv4-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>PV4 voltage</label>
+		<description>PV4 voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-pv4-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>PV4 current</label>
+		<description>PV4 current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-essential-power">
+		<item-type>Number:Power</item-type>
+		<label>Essential power</label>
+		<description>Essential power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-essential-1-power">
+		<item-type>Number:Power</item-type>
+		<label>Essential 1 power</label>
+		<description>Essential 1 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-essential-2-power">
+		<item-type>Number:Power</item-type>
+		<label>Essential 2 power</label>
+		<description>Essential 2 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-non-essential-power">
+		<item-type>Number:Power</item-type>
+		<label>Non-essential power</label>
+		<description>Non-essential power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-day-active-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Day active energy</label>
+		<description>Day active energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-day-battery-charge">
+		<item-type>Number:Energy</item-type>
+		<label>Day battery charge</label>
+		<description>Day battery charge.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-day-battery-discharge">
+		<item-type>Number:Energy</item-type>
+		<label>Day battery Discharge</label>
+		<description>Day battery Discharge.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-day-grid-import">
+		<item-type>Number:Energy</item-type>
+		<label>Day grid import</label>
+		<description>Day grid import.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-day-grid-export">
+		<item-type>Number:Energy</item-type>
+		<label>Day grid export</label>
+		<description>Day grid export.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-day-load-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Day load energy</label>
+		<description>Day load energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-day-pv-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Day PV energy</label>
+		<description>Day PV energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-day-reactive-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Day reactive energy</label>
+		<description>Day reactive energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-month-grid-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Month grid energy</label>
+		<description>Month grid energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-month-load-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Month load energy</label>
+		<description>Month load energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-month-pv-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Month PV energy</label>
+		<description>Month PV energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-total-active-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Total active energy</label>
+		<description>Total active energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-total-battery-charge">
+		<item-type>Number:Energy</item-type>
+		<label>Total battery charge</label>
+		<description>Total battery charge.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-total-battery-discharge">
+		<item-type>Number:Energy</item-type>
+		<label>Total battery discharge</label>
+		<description>Total battery discharge.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-total-grid-export">
+		<item-type>Number:Energy</item-type>
+		<label>Total grid export</label>
+		<description>Total grid export.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-total-grid-import">
+		<item-type>Number:Energy</item-type>
+		<label>Total grid import</label>
+		<description>Total grid import.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-total-load-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Total load energy</label>
+		<description>Total load energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-total-pv-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Total PV energy</label>
+		<description>Total PV energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-year-grid-export">
+		<item-type>Number:Energy</item-type>
+		<label>Year grid export</label>
+		<description>Year grid export.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-year-load-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Year load energy</label>
+		<description>Year load energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-year-pv-energy">
+		<item-type>Number:Energy</item-type>
+		<label>Year PV energy</label>
+		<description>Year PV energy.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-rated-power">
+		<item-type>Number:Power</item-type>
+		<label>Rated power</label>
+		<description>Rated power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-fault">
+		<item-type>String</item-type>
+		<label>Fault</label>
+		<description>Fault.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-overall-state">
+		<item-type>String</item-type>
+		<label>Overall state</label>
+		<description>Overall state.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-sd-status">
+		<item-type>String</item-type>
+		<label>SD status</label>
+		<description>SD status.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-dc-transformer-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>DC transformer temperature</label>
+		<description>DC transformer temperature.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-environment-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Environment temperature</label>
+		<description>Environment temperature.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-radiator-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Radiator temperature</label>
+		<description>Radiator temperature.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-connected">
+		<item-type>Switch</item-type>
+		<label>Grid connected</label>
+		<description>Grid connected.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-date-time">
+		<item-type>DateTime</item-type>
+		<label>Date time</label>
+		<description>Date time.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-inverter-enabled">
+		<item-type>Switch</item-type>
+		<label>Inverter enabled</label>
+		<description>Inverter enabled.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-control-mode">
+		<item-type>Number</item-type>
+		<label>Control mode</label>
+		<description>Control mode.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-charge-enabled">
+		<item-type>Switch</item-type>
+		<label>Grid charge enabled</label>
+		<description>Grid charge enabled.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-charging-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery charging voltage</label>
+		<description>Battery charging voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-bat1-soc">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Bat1 SOC</label>
+		<description>Bat1 SOC.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-bat1-cycle">
+		<item-type>Number</item-type>
+		<label>Bat1 Cycle</label>
+		<description>Bat1 Cycle.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-equalization-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery Equalization voltage</label>
+		<description>Battery Equalization voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-absorption-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery Absorption voltage</label>
+		<description>Battery Absorption voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-float-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery Float voltage</label>
+		<description>Battery Float voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-shutdown-capacity">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Battery shutdown capacity</label>
+		<description>Battery shutdown capacity.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-restart-capacity">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Battery restart capacity</label>
+		<description>Battery restart capacity.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-low-capacity">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Battery low capacity</label>
+		<description>Battery low capacity.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-shutdown-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery shutdown voltage</label>
+		<description>Battery shutdown voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-restart-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery restart voltage</label>
+		<description>Battery restart voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-low-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery low voltage</label>
+		<description>Battery low voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-priority-load">
+		<item-type>Switch</item-type>
+		<label>Priority Load</label>
+		<description>Priority Load.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-load-limit">
+		<item-type>String</item-type>
+		<label>Load Limit</label>
+		<description>Load Limit.</description>
+		<state readOnly="false">
+			<options>
+				<option value="Allow Export">Allow Export</option>
+				<option value="Essentials">Essentials</option>
+				<option value="Zero Export">Zero Export</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-max-solar-power">
+		<item-type>Number:Power</item-type>
+		<label>Max Solar power</label>
+		<description>Max Solar power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-max-sell-power">
+		<item-type>Number:Power</item-type>
+		<label>Max Sell power</label>
+		<description>Max Sell power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-solar-export">
+		<item-type>Switch</item-type>
+		<label>Solar Export</label>
+		<description>Solar Export.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-use-timer">
+		<item-type>Switch</item-type>
+		<label>Use Timer</label>
+		<description>Use Timer.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-peak-shaving">
+		<item-type>Switch</item-type>
+		<label>Peak shaving</label>
+		<description>Peak shaving.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-gen-peak-shaving">
+		<item-type>Switch</item-type>
+		<label>Gen peak shaving</label>
+		<description>Gen peak shaving.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-peak-shaving">
+		<item-type>Switch</item-type>
+		<label>Grid peak shaving</label>
+		<description>Grid peak shaving.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-always-on">
+		<item-type>Switch</item-type>
+		<label>Grid always on</label>
+		<description>Grid always on.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-gen-peak-shaving-power">
+		<item-type>Number:Power</item-type>
+		<label>Gen peak shaving power</label>
+		<description>Gen peak shaving power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-peak-shaving-power">
+		<item-type>Number:Power</item-type>
+		<label>Grid peak shaving power</label>
+		<description>Grid peak shaving power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog1-time">
+		<item-type>String</item-type>
+		<label>Prog1 Time</label>
+		<description>Prog1 Time.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog2-time">
+		<item-type>String</item-type>
+		<label>Prog2 Time</label>
+		<description>Prog2 Time.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog3-time">
+		<item-type>String</item-type>
+		<label>Prog3 Time</label>
+		<description>Prog3 Time.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog4-time">
+		<item-type>String</item-type>
+		<label>Prog4 Time</label>
+		<description>Prog4 Time.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog5-time">
+		<item-type>String</item-type>
+		<label>Prog5 Time</label>
+		<description>Prog5 Time.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog6-time">
+		<item-type>String</item-type>
+		<label>Prog6 Time</label>
+		<description>Prog6 Time.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog1-power">
+		<item-type>Number:Power</item-type>
+		<label>Prog1 power</label>
+		<description>Prog1 power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog2-power">
+		<item-type>Number:Power</item-type>
+		<label>Prog2 power</label>
+		<description>Prog2 power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog3-power">
+		<item-type>Number:Power</item-type>
+		<label>Prog3 power</label>
+		<description>Prog3 power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog4-power">
+		<item-type>Number:Power</item-type>
+		<label>Prog4 power</label>
+		<description>Prog4 power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog5-power">
+		<item-type>Number:Power</item-type>
+		<label>Prog5 power</label>
+		<description>Prog5 power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog6-power">
+		<item-type>Number:Power</item-type>
+		<label>Prog6 power</label>
+		<description>Prog6 power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog1-capacity">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Prog1 Capacity</label>
+		<description>Prog1 Capacity.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog2-capacity">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Prog2 Capacity</label>
+		<description>Prog2 Capacity.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog3-capacity">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Prog3 Capacity</label>
+		<description>Prog3 Capacity.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog4-capacity">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Prog4 Capacity</label>
+		<description>Prog4 Capacity.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog5-capacity">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Prog5 Capacity</label>
+		<description>Prog5 Capacity.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog6-capacity">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Prog6 Capacity</label>
+		<description>Prog6 Capacity.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog1-charge">
+		<item-type>String</item-type>
+		<label>Prog1 charge</label>
+		<description>Prog1 charge.</description>
+		<state readOnly="false">
+			<options>
+				<option value="No Grid or Gen">No Grid or Gen</option>
+				<option value="Allow Grid">Allow Grid</option>
+				<option value="Allow Gen">Allow Gen</option>
+				<option value="Allow Grid &amp; Gen">Allow Grid &amp; Gen</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog2-charge">
+		<item-type>String</item-type>
+		<label>Prog2 charge</label>
+		<description>Prog2 charge.</description>
+		<state readOnly="false">
+			<options>
+				<option value="No Grid or Gen">No Grid or Gen</option>
+				<option value="Allow Grid">Allow Grid</option>
+				<option value="Allow Gen">Allow Gen</option>
+				<option value="Allow Grid &amp; Gen">Allow Grid &amp; Gen</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog3-charge">
+		<item-type>String</item-type>
+		<label>Prog3 charge</label>
+		<description>Prog3 charge.</description>
+		<state readOnly="false">
+			<options>
+				<option value="No Grid or Gen">No Grid or Gen</option>
+				<option value="Allow Grid">Allow Grid</option>
+				<option value="Allow Gen">Allow Gen</option>
+				<option value="Allow Grid &amp; Gen">Allow Grid &amp; Gen</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog4-charge">
+		<item-type>String</item-type>
+		<label>Prog4 charge</label>
+		<description>Prog4 charge.</description>
+		<state readOnly="false">
+			<options>
+				<option value="No Grid or Gen">No Grid or Gen</option>
+				<option value="Allow Grid">Allow Grid</option>
+				<option value="Allow Gen">Allow Gen</option>
+				<option value="Allow Grid &amp; Gen">Allow Grid &amp; Gen</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog5-charge">
+		<item-type>String</item-type>
+		<label>Prog5 charge</label>
+		<description>Prog5 charge.</description>
+		<state readOnly="false">
+			<options>
+				<option value="No Grid or Gen">No Grid or Gen</option>
+				<option value="Allow Grid">Allow Grid</option>
+				<option value="Allow Gen">Allow Gen</option>
+				<option value="Allow Grid &amp; Gen">Allow Grid &amp; Gen</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog6-charge">
+		<item-type>String</item-type>
+		<label>Prog6 charge</label>
+		<description>Prog6 charge.</description>
+		<state readOnly="false">
+			<options>
+				<option value="No Grid or Gen">No Grid or Gen</option>
+				<option value="Allow Grid">Allow Grid</option>
+				<option value="Allow Gen">Allow Gen</option>
+				<option value="Allow Grid &amp; Gen">Allow Grid &amp; Gen</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog1-mode">
+		<item-type>String</item-type>
+		<label>Prog1 mode</label>
+		<description>Prog1 mode.</description>
+		<state readOnly="false">
+			<options>
+				<option value="None">None</option>
+				<option value="General">General</option>
+				<option value="Backup">Backup</option>
+				<option value="Charge">Charge</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog2-mode">
+		<item-type>String</item-type>
+		<label>Prog2 mode</label>
+		<description>Prog2 mode.</description>
+		<state readOnly="false">
+			<options>
+				<option value="None">None</option>
+				<option value="General">General</option>
+				<option value="Backup">Backup</option>
+				<option value="Charge">Charge</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog3-mode">
+		<item-type>String</item-type>
+		<label>Prog3 mode</label>
+		<description>Prog3 mode.</description>
+		<state readOnly="false">
+			<options>
+				<option value="None">None</option>
+				<option value="General">General</option>
+				<option value="Backup">Backup</option>
+				<option value="Charge">Charge</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog4-mode">
+		<item-type>String</item-type>
+		<label>Prog4 mode</label>
+		<description>Prog4 mode.</description>
+		<state readOnly="false">
+			<options>
+				<option value="None">None</option>
+				<option value="General">General</option>
+				<option value="Backup">Backup</option>
+				<option value="Charge">Charge</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog5-mode">
+		<item-type>String</item-type>
+		<label>Prog5 mode</label>
+		<description>Prog5 mode.</description>
+		<state readOnly="false">
+			<options>
+				<option value="None">None</option>
+				<option value="General">General</option>
+				<option value="Backup">Backup</option>
+				<option value="Charge">Charge</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog6-mode">
+		<item-type>String</item-type>
+		<label>Prog6 mode</label>
+		<description>Prog6 mode.</description>
+		<state readOnly="false">
+			<options>
+				<option value="None">None</option>
+				<option value="General">General</option>
+				<option value="Backup">Backup</option>
+				<option value="Charge">Charge</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog1-sell">
+		<item-type>Switch</item-type>
+		<label>Prog1 sell</label>
+		<description>Prog1 sell.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog2-sell">
+		<item-type>Switch</item-type>
+		<label>Prog2 sell</label>
+		<description>Prog2 sell.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog3-sell">
+		<item-type>Switch</item-type>
+		<label>Prog3 sell</label>
+		<description>Prog3 sell.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog4-sell">
+		<item-type>Switch</item-type>
+		<label>Prog4 sell</label>
+		<description>Prog4 sell.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog5-sell">
+		<item-type>Switch</item-type>
+		<label>Prog5 sell</label>
+		<description>Prog5 sell.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog6-sell">
+		<item-type>Switch</item-type>
+		<label>Prog6 sell</label>
+		<description>Prog6 sell.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog1-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Prog1 voltage</label>
+		<description>Prog1 voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog2-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Prog2 voltage</label>
+		<description>Prog2 voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog3-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Prog3 voltage</label>
+		<description>Prog3 voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog4-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Prog4 voltage</label>
+		<description>Prog4 voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog5-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Prog5 voltage</label>
+		<description>Prog5 voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-prog6-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Prog6 voltage</label>
+		<description>Prog6 voltage.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-grid-charge-battery-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Grid Charge Battery current</label>
+		<description>Grid Charge Battery current.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-max-charge-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery Max Charge current</label>
+		<description>Battery Max Charge current.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-battery-max-discharge-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery Max Discharge current</label>
+		<description>Battery Max Discharge current.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-bms-protocol">
+		<item-type>String</item-type>
+		<label>BMS Protocol</label>
+		<description>BMS Protocol.</description>
+		<state readOnly="false">
+			<options>
+				<option value="PYLON CAN">PYLON CAN</option>
+				<option value="SACRED SUN RS485">SACRED SUN RS485</option>
+				<option value="02">02</option>
+				<option value="DYNESS CAN">DYNESS CAN</option>
+				<option value="04">04</option>
+				<option value="05">05</option>
+				<option value="GenixGreen RS485">GenixGreen RS485</option>
+				<option value="07">07</option>
+				<option value="08">08</option>
+				<option value="09">09</option>
+				<option value="10">10</option>
+				<option value="11">11</option>
+				<option value="PYLON RS485">PYLON RS485</option>
+				<option value="VISION CAN">VISION CAN</option>
+				<option value="WATTSONIC RS485">WATTSONIC RS485</option>
+				<option value="UNIPOWER RS485">UNIPOWER RS485</option>
+				<option value="16">16</option>
+				<option value="LD RS485">LD RS485</option>
+				<option value="18">18</option>
+				<option value="UNKNOWN RS485">UNKNOWN RS485</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-communication-board-version">
+		<item-type>String</item-type>
+		<label>Communication Board Version</label>
+		<description>Communication Board Version (binding metadata, deye_hybrid registers).</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-control-board-version">
+		<item-type>String</item-type>
+		<label>Control Board Version</label>
+		<description>Control Board Version (binding metadata, deye_hybrid registers).</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-single-phase-inverter-id">
+		<item-type>String</item-type>
+		<label>Inverter ID</label>
+		<description>Inverter ID (binding metadata, deye_hybrid registers).</description>
+		<state readOnly="true"/>
+	</channel-type>
+</thing:thing-descriptions>

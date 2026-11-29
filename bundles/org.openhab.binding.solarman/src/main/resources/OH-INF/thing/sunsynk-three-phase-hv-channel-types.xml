@@ -1,0 +1,455 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="solarman"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+	<channel-type id="sunsynk-three-phase-hv-fault">
+		<item-type>String</item-type>
+		<label>Fault</label>
+		<description>Fault.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-max-solar-power">
+		<item-type>Number:Power</item-type>
+		<label>Max Solar power</label>
+		<description>Max Solar power.</description>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-wake-up">
+		<item-type>String</item-type>
+		<label>Battery Wake Up</label>
+		<description>Battery Wake Up.</description>
+		<state readOnly="false">
+			<options>
+				<option value="Enabled">Enabled</option>
+				<option value="Disabled">Disabled</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Battery 1 temperature</label>
+		<description>Battery 1 temperature.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery 1 voltage</label>
+		<description>Battery 1 voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-soc">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Battery 1 SOC</label>
+		<description>Battery 1 SOC.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-power">
+		<item-type>Number:Power</item-type>
+		<label>Battery 1 power</label>
+		<description>Battery 1 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery 1 current</label>
+		<description>Battery 1 current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-pv5-power">
+		<item-type>Number:Power</item-type>
+		<label>PV5 power</label>
+		<description>PV5 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-pv6-power">
+		<item-type>Number:Power</item-type>
+		<label>PV6 power</label>
+		<description>PV6 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-pv7-power">
+		<item-type>Number:Power</item-type>
+		<label>PV7 power</label>
+		<description>PV7 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-pv8-power">
+		<item-type>Number:Power</item-type>
+		<label>PV8 power</label>
+		<description>PV8 power.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-fan-warning">
+		<item-type>String</item-type>
+		<label>Fan Warning</label>
+		<description>Fan Warning.</description>
+		<state readOnly="true">
+			<options>
+				<option value="No Warning">No Warning</option>
+				<option value="Warning">Warning</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-grid-phase-warning">
+		<item-type>String</item-type>
+		<label>Grid Phase Warning</label>
+		<description>Grid Phase Warning.</description>
+		<state readOnly="true">
+			<options>
+				<option value="No Warning">No Warning</option>
+				<option value="Warning">Warning</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-lithium-battery-loss-warning">
+		<item-type>String</item-type>
+		<label>Lithium Battery Loss Warning</label>
+		<description>Lithium Battery Loss Warning.</description>
+		<state readOnly="true">
+			<options>
+				<option value="No Warning">No Warning</option>
+				<option value="Warning">Warning</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-parallel-communication-quality-warning">
+		<item-type>String</item-type>
+		<label>Parallel Communication Quality Warning</label>
+		<description>Parallel Communication Quality Warning.</description>
+		<state readOnly="true">
+			<options>
+				<option value="No Warning">No Warning</option>
+				<option value="Warning">Warning</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-parallel-battery-1-and-2">
+		<item-type>Switch</item-type>
+		<label>Parallel Battery 1 and 2</label>
+		<description>Parallel Battery 1 and 2.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-parallel-bat1-bat2">
+		<item-type>Switch</item-type>
+		<label>Parallel Bat1&amp;Bat2</label>
+		<description>Parallel Bat1&amp;Bat2.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-wake-up">
+		<item-type>String</item-type>
+		<label>Battery 1 Wake Up</label>
+		<description>Battery 1 Wake Up.</description>
+		<state readOnly="false">
+			<options>
+				<option value="Enabled">Enabled</option>
+				<option value="Disabled">Disabled</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-wake-up">
+		<item-type>String</item-type>
+		<label>Battery 2 Wake Up</label>
+		<description>Battery 2 Wake Up.</description>
+		<state readOnly="false">
+			<options>
+				<option value="Enabled">Enabled</option>
+				<option value="Disabled">Disabled</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-lithium-hv-bms-protocol">
+		<item-type>String</item-type>
+		<label>Lithium HV BMS Protocol</label>
+		<description>Lithium HV BMS Protocol.</description>
+		<state readOnly="false">
+			<options>
+				<option value="PYLON SOLAX (CAN)">PYLON SOLAX (CAN)</option>
+				<option value="Tianbanda RS485 Modbus Protocol (BYD CAN)">Tianbanda RS485 Modbus Protocol (BYD CAN)</option>
+				<option value="KOK Protocol">KOK Protocol</option>
+				<option value="Keith">Keith</option>
+				<option value="Topai Protocol">Topai Protocol</option>
+				<option value="Pai Energy 485 Protocol">Pai Energy 485 Protocol</option>
+				<option value="Jelis 485 Protocol">Jelis 485 Protocol</option>
+				<option value="Xinwangda 485 Protocol">Xinwangda 485 Protocol</option>
+				<option value="Xinruineng 485 Protocol">Xinruineng 485 Protocol</option>
+				<option value="Tianbanda 485 Protocol">Tianbanda 485 Protocol</option>
+				<option value="Shenggao Electrical CAN Protocol">Shenggao Electrical CAN Protocol</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-bms-type">
+		<item-type>String</item-type>
+		<label>Battery 1 BMS type</label>
+		<description>Battery 1 BMS type.</description>
+		<state readOnly="false">
+			<options>
+				<option value="PYLON SOLAX (CAN)">PYLON SOLAX (CAN)</option>
+				<option value="Tianbanda RS485 Modbus Protocol (BYD CAN)">Tianbanda RS485 Modbus Protocol (BYD CAN)</option>
+				<option value="KOK Protocol">KOK Protocol</option>
+				<option value="Keith">Keith</option>
+				<option value="Topai Protocol">Topai Protocol</option>
+				<option value="Pai Energy 485 Protocol">Pai Energy 485 Protocol</option>
+				<option value="Jelis 485 Protocol">Jelis 485 Protocol</option>
+				<option value="Xinwangda 485 Protocol">Xinwangda 485 Protocol</option>
+				<option value="Xinruineng 485 Protocol">Xinruineng 485 Protocol</option>
+				<option value="Tianbanda 485 Protocol">Tianbanda 485 Protocol</option>
+				<option value="Shenggao Electrical CAN Protocol">Shenggao Electrical CAN Protocol</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-manufacturer">
+		<item-type>String</item-type>
+		<label>Battery 1 Manufacturer</label>
+		<description>Battery 1 Manufacturer.</description>
+		<state readOnly="true">
+			<options>
+				<option value="No HV battery">No HV battery</option>
+				<option value="PYLON_HV">PYLON_HV</option>
+				<option value="DynessHV_HV">DynessHV_HV</option>
+				<option value="UZENERGY_HV">UZENERGY_HV</option>
+				<option value="SOLAX_HV">SOLAX_HV</option>
+				<option value="Deye_HV">Deye_HV</option>
+				<option value="BYD_HV">BYD_HV</option>
+				<option value="JINKOBSS_HV">JINKOBSS_HV</option>
+				<option value="Greenway_HV">Greenway_HV</option>
+				<option value="WTS_HV">WTS_HV</option>
+				<option value="FNSPOWER_HV">FNSPOWER_HV</option>
+				<option value="SHOTOPOWER_HV">SHOTOPOWER_HV</option>
+				<option value="DOWELL_HV">DOWELL_HV</option>
+				<option value="WECO_HV">WECO_HV</option>
+				<option value="ZRGP_HV">ZRGP_HV</option>
+				<option value="CFE_HV">CFE_HV</option>
+				<option value="SUNWODA_HV">SUNWODA_HV</option>
+				<option value="GENIX_HV">GENIX_HV</option>
+				<option value="THANKSUN_HV">THANKSUN_HV</option>
+				<option value="TURBO_HV">TURBO_HV</option>
+				<option value="ENOVANCE_HV">ENOVANCE_HV</option>
+				<option value="MLS_HV">MLS_HV</option>
+				<option value="LDV_HV">LDV_HV</option>
+				<option value="VW_HV">VW_HV</option>
+				<option value="CSE_HV">CSE_HV</option>
+				<option value="HUAFON_HV">HUAFON_HV</option>
+				<option value="OMLIKA_HV">OMLIKA_HV</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-bms-fault-flag">
+		<item-type>Number</item-type>
+		<label>Battery 1 BMS fault flag</label>
+		<description>Battery 1 BMS fault flag.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-bms-other-flag---battery-1-force-charge">
+		<item-type>Switch</item-type>
+		<label>Battery 1 BMS other flag - Battery 1 Force charge</label>
+		<description>Battery 1 BMS other flag - Battery 1 Force charge.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-bms-other-flag---battery-2-force-charge">
+		<item-type>Switch</item-type>
+		<label>Battery 1 BMS other flag - Battery 2 Force charge</label>
+		<description>Battery 1 BMS other flag - Battery 2 Force charge.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-bms-other-flag---battery-1-sleep">
+		<item-type>Switch</item-type>
+		<label>Battery 1 BMS other flag - Battery 1 Sleep</label>
+		<description>Battery 1 BMS other flag - Battery 1 Sleep.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-bms-soh">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Battery 1 BMS SOH</label>
+		<description>Battery 1 BMS SOH.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-bms-software-version">
+		<item-type>Number</item-type>
+		<label>Battery 1 BMS software version</label>
+		<description>Battery 1 BMS software version.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-bms-rated-ah">
+		<item-type>Number:ElectricCharge</item-type>
+		<label>Battery 1 BMS rated AH</label>
+		<description>Battery 1 BMS rated AH.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-1-bms-hardware-version">
+		<item-type>Number</item-type>
+		<label>Battery 1 BMS hardware version</label>
+		<description>Battery 1 BMS hardware version.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-manufacturer">
+		<item-type>String</item-type>
+		<label>Battery 2 Manufacturer</label>
+		<description>Battery 2 Manufacturer.</description>
+		<state readOnly="true">
+			<options>
+				<option value="No HV battery">No HV battery</option>
+				<option value="PYLON_HV">PYLON_HV</option>
+				<option value="DynessHV_HV">DynessHV_HV</option>
+				<option value="UZENERGY_HV">UZENERGY_HV</option>
+				<option value="SOLAX_HV">SOLAX_HV</option>
+				<option value="Deye_HV">Deye_HV</option>
+				<option value="BYD_HV">BYD_HV</option>
+				<option value="JINKOBSS_HV">JINKOBSS_HV</option>
+				<option value="Greenway_HV">Greenway_HV</option>
+				<option value="WTS_HV">WTS_HV</option>
+				<option value="FNSPOWER_HV">FNSPOWER_HV</option>
+				<option value="SHOTOPOWER_HV">SHOTOPOWER_HV</option>
+				<option value="DOWELL_HV">DOWELL_HV</option>
+				<option value="WECO_HV">WECO_HV</option>
+				<option value="ZRGP_HV">ZRGP_HV</option>
+				<option value="CFE_HV">CFE_HV</option>
+				<option value="SUNWODA_HV">SUNWODA_HV</option>
+				<option value="GENIX_HV">GENIX_HV</option>
+				<option value="THANKSUN_HV">THANKSUN_HV</option>
+				<option value="TURBO_HV">TURBO_HV</option>
+				<option value="ENOVANCE_HV">ENOVANCE_HV</option>
+				<option value="MLS_HV">MLS_HV</option>
+				<option value="LDV_HV">LDV_HV</option>
+				<option value="VW_HV">VW_HV</option>
+				<option value="CSE_HV">CSE_HV</option>
+				<option value="HUAFON_HV">HUAFON_HV</option>
+				<option value="OMLIKA_HV">OMLIKA_HV</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-charging-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery 2 BMS charging voltage</label>
+		<description>Battery 2 BMS charging voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-discharging-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery 2 BMS discharging voltage</label>
+		<description>Battery 2 BMS discharging voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-charging-current-limit">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery 2 BMS charging current limit</label>
+		<description>Battery 2 BMS charging current limit.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-discharging-current-limit">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery 2 BMS discharging current limit</label>
+		<description>Battery 2 BMS discharging current limit.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-soc">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Battery 2 BMS SOC</label>
+		<description>Battery 2 BMS SOC.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Battery 2 BMS voltage</label>
+		<description>Battery 2 BMS voltage.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery 2 BMS current</label>
+		<description>Battery 2 BMS current.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Battery 2 BMS temperature</label>
+		<description>Battery 2 BMS temperature.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-max-charge-current-limit">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery 2 BMS max charge current limit</label>
+		<description>Battery 2 BMS max charge current limit.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-max-discharge-current-limit">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Battery 2 BMS max discharge current limit</label>
+		<description>Battery 2 BMS max discharge current limit.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-alarm-flag">
+		<item-type>Number</item-type>
+		<label>Battery 2 BMS alarm flag</label>
+		<description>Battery 2 BMS alarm flag.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-fault-flag">
+		<item-type>Number</item-type>
+		<label>Battery 2 BMS fault flag</label>
+		<description>Battery 2 BMS fault flag.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-other-flag---battery-1-force-charge">
+		<item-type>Switch</item-type>
+		<label>Battery 2 BMS other flag - Battery 1 Force charge</label>
+		<description>Battery 2 BMS other flag - Battery 1 Force charge.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-other-flag---battery-2-force-charge">
+		<item-type>Switch</item-type>
+		<label>Battery 2 BMS other flag - Battery 2 Force charge</label>
+		<description>Battery 2 BMS other flag - Battery 2 Force charge.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-other-flag---battery-1-sleep">
+		<item-type>Switch</item-type>
+		<label>Battery 2 BMS other flag - Battery 1 Sleep</label>
+		<description>Battery 2 BMS other flag - Battery 1 Sleep.</description>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-type">
+		<item-type>Number</item-type>
+		<label>Battery 2 BMS type</label>
+		<description>Battery 2 BMS type.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-soh">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Battery 2 BMS SOH</label>
+		<description>Battery 2 BMS SOH.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-software-version">
+		<item-type>Number</item-type>
+		<label>Battery 2 BMS software version</label>
+		<description>Battery 2 BMS software version.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-rated-ah">
+		<item-type>Number:ElectricCharge</item-type>
+		<label>Battery 2 BMS rated AH</label>
+		<description>Battery 2 BMS rated AH.</description>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="sunsynk-three-phase-hv-battery-2-bms-hardware-version">
+		<item-type>Number</item-type>
+		<label>Battery 2 BMS hardware version</label>
+		<description>Battery 2 BMS hardware version.</description>
+		<state readOnly="true"/>
+	</channel-type>
+</thing:thing-descriptions>

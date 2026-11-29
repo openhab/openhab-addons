@@ -10,13 +10,15 @@ import xml.etree.ElementTree as ET
 from decimal import Decimal
 from pathlib import Path
 
-from profile_resources import load_profile
+from profile_resources import load_legacy_baseline, load_profile
 
 ROOT = Path(__file__).resolve().parents[1]
-LEGACY = json.loads((ROOT / 'src/test/resources/legacy/main-baseline.json').read_text(encoding='utf-8'))['profiles']
+LEGACY = load_legacy_baseline(ROOT / 'src/test/resources/legacy/main-baseline.json')['profiles']
 DIFFERENCES = json.loads((ROOT / 'src/test/resources/legacy/main-reviewed-differences.json').read_text(encoding='utf-8'))
 XML = ET.parse(ROOT / 'src/main/resources/OH-INF/thing/sunsynk.xml').getroot()
-TYPES = {node.attrib['id']: node.findtext('item-type') for node in XML.findall('channel-type')}
+TYPES = {node.attrib['id']: node.findtext('item-type')
+         for path in sorted((ROOT / 'src/main/resources/OH-INF/thing').glob('sunsynk-*-channel-types.xml'))
+         for node in ET.parse(path).getroot().findall('channel-type')}
 ITEM = re.compile(r'^\s*(Group|Number(?::\w+)?|String|Switch|DateTime)\s+(\w+)\b', re.M)
 WARNING = "Writing settings changes the inverter's operating configuration. Verify that the selected profile matches your inverter and that the requested settings are appropriate for your installation. Incorrect settings may affect inverter or battery operation. Use write functionality at your own risk."
 
@@ -135,17 +137,12 @@ def main(generated=None):
         legacy_tables[profile] = len(rows)
     counts = {}
     sitemap_references = 0
-    for prefix, profile in (('solarman', 'deye_sg04lp3'), ('sunsynk', 'sunsynk_single_phase')):
+    for prefix, profile in (('sunsynk', 'sunsynk_single_phase'),):
         thing = block(readme, prefix + '.things')
         assert f'inverterType="{profile}"' in thing
         assert 'hostname="192.168.1.100"' in thing and 'serialNumber="1234567890"' in thing
-        if prefix == 'solarman':
-            assert 'Type number : inverter-frequency [scale=0.01, uom="Hz", rule=3, registers="0x027E"]' in thing
-            custom = {'inverter-frequency': dict(item_type='Number:Frequency', unit='Hz', writable=False)}
-        else:
-            assert int(re.search(r'refreshInterval=(\d+)', thing)[1]) >= 5
-            custom = None
-        declarations = items(block(readme, prefix + '.items'), profile, custom)
+        assert int(re.search(r'refreshInterval=(\d+)', thing)[1]) >= 5
+        declarations = items(block(readme, prefix + '.items'), profile)
         counts[prefix] = len(declarations)
         sitemap_references += sitemap(block(readme, prefix + '.sitemap'), declarations)
     generated_checks = generated_examples(generated) if generated is not None else 'not requested'

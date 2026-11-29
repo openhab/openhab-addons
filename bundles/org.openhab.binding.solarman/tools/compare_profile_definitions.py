@@ -125,9 +125,11 @@ def run():
     output = {"baseline": "openhab-addons main 821bb618754b6a0973ae4a11a28ac93133be278c definitions; pinned Python f1ecbc28e3ccf2b9f87b1ccee85a41628567da43",
               "method": "Ordered address tuples, numeric sign/factor/intercept/unit candidates, masks, kinds, write access and declared limits. No name-based equivalence or hardware qualification is inferred. Numeric candidates do not establish identical rounding, Item types, limits, lookup semantics or whole-channel compatibility.",
               "input_sha256": inputs, "summary": summaries, "rows": rows}
-    out = ROOT / "docs/profile-comparison.json"
+    directory = ROOT / "target/profile-comparison"
+    directory.mkdir(parents=True, exist_ok=True)
+    out = directory / "profile-comparison.json"
     out.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    with (ROOT / "docs/profile-comparison.csv").open("w", newline="", encoding="utf-8") as handle:
+    with (directory / "profile-comparison.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=[key for key in rows[0] if key != "legacy_models"])
         writer.writeheader()
         for row in rows:

@@ -56,6 +56,7 @@ import org.w3c.dom.Element;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * Compares real handler publication/polling with independently executed, pinned upstream Java output.
@@ -71,7 +72,20 @@ class SolarmanLegacyBaselineTest {
     private static JsonNode resource(String name) {
         try (var stream = Objects
                 .requireNonNull(SolarmanLegacyBaselineTest.class.getResourceAsStream("/legacy/" + name))) {
-            return MAPPER.readTree(stream);
+            JsonNode result = Objects.requireNonNull(MAPPER.readTree(stream));
+            if ("main-baseline.json".equals(name)) {
+                var historical = resource("upstream-baseline.json").path("profiles");
+                var profiles = (ObjectNode) result.path("profiles");
+                for (var entry : profiles.properties()) {
+                    if (entry.getValue().has("$ref")) {
+                        assertEquals(1, entry.getValue().size());
+                        assertEquals("upstream-baseline.json#/profiles/" + entry.getKey(),
+                                entry.getValue().path("$ref").asText());
+                        profiles.set(entry.getKey(), Objects.requireNonNull(historical.get(entry.getKey())));
+                    }
+                }
+            }
+            return result;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
