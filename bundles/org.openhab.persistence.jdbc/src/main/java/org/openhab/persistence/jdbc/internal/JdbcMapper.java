@@ -65,7 +65,10 @@ public class JdbcMapper {
     protected @NonNullByDefault({}) JdbcConfiguration conf;
     // Set when the service is deactivated. Yank keeps the pool in a static field of the bundle's class loader, so a
     // pool that is set up afterwards is never released and keeps its connections open after a bundle refresh.
-    private boolean closed;
+    private volatile boolean closed;
+    // Guards setting up and releasing the pool. Store operations hold the instance monitor while they execute
+    // statements, so releasing the pool must not wait for that monitor.
+    private final Object poolLock = new Object();
     protected final Map<String, String> itemNameToTableNameMap = new HashMap<>();
     protected @NonNullByDefault({}) NamingStrategy namingStrategy;
     private long afterAccessMin = 10000;
@@ -261,47 +264,51 @@ public class JdbcMapper {
     /***********************
      * DATABASE CONNECTION *
      ***********************/
-    protected synchronized boolean openConnection() {
-        if (closed) {
-            logger.debug("JDBC::openConnection: service is deactivated, not connecting");
-            return false;
-        }
-        logger.debug("JDBC::openConnection isDriverAvailable: {}", conf.isDriverAvailable());
-        if (conf.isDriverAvailable() && !conf.isDbConnected()) {
-            logger.info("JDBC::openConnection: Driver is available::Yank setupDataSource");
-            try {
-                Yank.setupDefaultConnectionPool(conf.getHikariConfiguration());
-                Yank.setThrowWrappedExceptions(true);
-                conf.setDbConnected(true);
-                return true;
-            } catch (PoolInitializationException e) {
-                Throwable cause = e.getCause();
-                if (cause instanceof SQLInvalidAuthorizationSpecException) {
-                    logger.warn("JDBC::openConnection: failed to open connection: {}", cause.getMessage());
-                } else {
-                    logger.warn("JDBC::openConnection: failed to open connection: {}", e.getMessage());
+    protected boolean openConnection() {
+        synchronized (poolLock) {
+            if (closed) {
+                logger.debug("JDBC::openConnection: service is deactivated, not connecting");
+                return false;
+            }
+            logger.debug("JDBC::openConnection isDriverAvailable: {}", conf.isDriverAvailable());
+            if (conf.isDriverAvailable() && !conf.isDbConnected()) {
+                logger.info("JDBC::openConnection: Driver is available::Yank setupDataSource");
+                try {
+                    Yank.setupDefaultConnectionPool(conf.getHikariConfiguration());
+                    Yank.setThrowWrappedExceptions(true);
+                    conf.setDbConnected(true);
+                    return true;
+                } catch (PoolInitializationException e) {
+                    Throwable cause = e.getCause();
+                    if (cause instanceof SQLInvalidAuthorizationSpecException) {
+                        logger.warn("JDBC::openConnection: failed to open connection: {}", cause.getMessage());
+                    } else {
+                        logger.warn("JDBC::openConnection: failed to open connection: {}", e.getMessage());
+                    }
+                    initialized = false;
+                    return false;
                 }
+            } else if (!conf.isDriverAvailable()) {
+                logger.warn("JDBC::openConnection: no driver available!");
                 initialized = false;
                 return false;
             }
-        } else if (!conf.isDriverAvailable()) {
-            logger.warn("JDBC::openConnection: no driver available!");
-            initialized = false;
-            return false;
+            return true;
         }
-        return true;
     }
 
     /**
      * Releases the connection pool. Afterwards, {@link #openConnection()} does not set up a new one.
      */
-    protected synchronized void closeConnection() {
+    protected void closeConnection() {
         logger.debug("JDBC::closeConnection");
-        closed = true;
-        JdbcConfiguration configuration = conf;
-        if (configuration != null && configuration.isDbConnected()) {
-            Yank.releaseDefaultConnectionPool();
-            configuration.setDbConnected(false);
+        synchronized (poolLock) {
+            closed = true;
+            JdbcConfiguration configuration = conf;
+            if (configuration != null && configuration.isDbConnected()) {
+                Yank.releaseDefaultConnectionPool();
+                configuration.setDbConnected(false);
+            }
         }
     }
 

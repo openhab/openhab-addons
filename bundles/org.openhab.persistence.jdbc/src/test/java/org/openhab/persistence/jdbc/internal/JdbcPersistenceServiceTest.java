@@ -15,6 +15,10 @@ package org.openhab.persistence.jdbc.internal;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +62,35 @@ public class JdbcPersistenceServiceTest {
 
         // a pool set up now would never be released and would keep its connections open after a bundle refresh
         assertFalse(jdbcPersistenceService.openConnection());
+    }
+
+    @Test
+    void deactivationDoesNotWaitForBlockedStore() throws InterruptedException {
+        CountDownLatch storeStarted = new CountDownLatch(1);
+        CountDownLatch releaseStore = new CountDownLatch(1);
+        // a store holds the service monitor while executing statements; a driver may ignore the interruption
+        Thread store = new Thread(() -> {
+            synchronized (jdbcPersistenceService) {
+                storeStarted.countDown();
+                while (true) {
+                    try {
+                        releaseStore.await();
+                        return;
+                    } catch (InterruptedException e) {
+                        // ignored, like a blocked driver call
+                    }
+                }
+            }
+        });
+        store.setDaemon(true);
+        store.start();
+        try {
+            assertTrue(storeStarted.await(10, TimeUnit.SECONDS));
+            assertTimeoutPreemptively(Duration.ofSeconds(30), () -> jdbcPersistenceService.deactivate(6));
+            assertFalse(jdbcPersistenceService.openConnection());
+        } finally {
+            releaseStore.countDown();
+        }
     }
 
     @Test
