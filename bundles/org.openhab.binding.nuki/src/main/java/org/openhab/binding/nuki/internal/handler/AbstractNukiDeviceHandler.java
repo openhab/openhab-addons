@@ -27,7 +27,6 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nuki.internal.configuration.NukiDeviceConfiguration;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.dataexchange.BridgeListResponse;
-import org.openhab.binding.nuki.internal.dataexchange.BridgeLockActionResponse;
 import org.openhab.binding.nuki.internal.dataexchange.BridgeLockStateResponse;
 import org.openhab.binding.nuki.internal.dataexchange.NukiBaseResponse;
 import org.openhab.binding.nuki.internal.dataexchange.NukiHttpClient;
@@ -261,25 +260,26 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
                 return;
             }
             T configuration = started.configuration();
+            int deviceType = getDeviceType(configuration);
+            NukiBaseResponse response;
             if (command instanceof RefreshType) {
-                BridgeLockStateResponse response = client.getBridgeLockState(configuration.nukiId,
-                        getDeviceType(configuration), active);
-                synchronized (this) {
-                    if (active.getAsBoolean() && handleResponse(started, bridgeHandler, client, response)) {
-                        refreshState(response.getBridgeApiLockStateDto());
-                    }
-                }
+                response = client.getBridgeLockState(configuration.nukiId, deviceType, active);
             } else {
-                BridgeLockActionResponse response = sendDeviceCommand(client, configuration, active, channelUID,
-                        command);
-                if (response != null) {
-                    synchronized (this) {
-                        if (active.getAsBoolean()) {
-                            handleResponse(started, bridgeHandler, client, response);
-                        }
-                    }
-                } else {
+                Integer action = getDeviceAction(configuration, channelUID, command);
+                if (action == null) {
                     logger.debug("Unexpected command[{}] for channelUID[{}]", command, channelUID);
+                    return;
+                }
+                response = client.getBridgeLockAction(configuration.nukiId, action, deviceType, active);
+            }
+
+            synchronized (this) {
+                if (!active.getAsBoolean()) {
+                    return;
+                }
+                boolean success = handleResponse(started, bridgeHandler, client, response);
+                if (success && response instanceof BridgeLockStateResponse state) {
+                    refreshState(state.getBridgeApiLockStateDto());
                 }
             }
         });
@@ -299,8 +299,7 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
      */
     protected abstract Class<T> getConfigurationClass();
 
-    protected abstract @Nullable BridgeLockActionResponse sendDeviceCommand(NukiHttpClient client, T configuration,
-            BooleanSupplier active, ChannelUID channelUID, Command command);
+    protected abstract @Nullable Integer getDeviceAction(T configuration, ChannelUID channelUID, Command command);
 
     private boolean handleResponse(Lifecycle<T> started, NukiBridgeHandler bridge, NukiHttpClient client,
             NukiBaseResponse response) {

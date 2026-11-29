@@ -12,15 +12,11 @@
  */
 package org.openhab.binding.nuki.internal.handler;
 
-import java.util.function.BooleanSupplier;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nuki.internal.configuration.NukiSmartLockConfiguration;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.constants.SmartLockAction;
-import org.openhab.binding.nuki.internal.dataexchange.BridgeLockActionResponse;
-import org.openhab.binding.nuki.internal.dataexchange.NukiHttpClient;
 import org.openhab.binding.nuki.internal.dto.BridgeApiDeviceStateDto;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -64,8 +60,8 @@ public class NukiSmartLockHandler extends AbstractNukiDeviceHandler<NukiSmartLoc
     }
 
     @Override
-    protected @Nullable BridgeLockActionResponse sendDeviceCommand(NukiHttpClient client,
-            NukiSmartLockConfiguration configuration, BooleanSupplier active, ChannelUID channelUID, Command command) {
+    protected @Nullable Integer getDeviceAction(NukiSmartLockConfiguration configuration, ChannelUID channelUID,
+            Command command) {
         @Nullable
         SmartLockAction action;
         if (NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK.equals(channelUID.getId()) && command instanceof OnOffType) {
@@ -80,9 +76,7 @@ public class NukiSmartLockHandler extends AbstractNukiDeviceHandler<NukiSmartLoc
         } else {
             return null;
         }
-        return action != null
-                ? client.getSmartLockAction(configuration.nukiId, action, configuration.deviceType, active)
-                : null;
+        return action != null ? action.getAction() : null;
     }
 
     @Override

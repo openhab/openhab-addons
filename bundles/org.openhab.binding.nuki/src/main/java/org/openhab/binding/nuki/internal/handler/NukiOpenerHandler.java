@@ -15,15 +15,12 @@ package org.openhab.binding.nuki.internal.handler;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nuki.internal.configuration.NukiDeviceConfiguration;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.constants.OpenerAction;
-import org.openhab.binding.nuki.internal.dataexchange.BridgeLockActionResponse;
-import org.openhab.binding.nuki.internal.dataexchange.NukiHttpClient;
 import org.openhab.binding.nuki.internal.dto.BridgeApiDeviceStateDto;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -66,14 +63,12 @@ public class NukiOpenerHandler extends AbstractNukiDeviceHandler<NukiDeviceConfi
     }
 
     @Override
-    protected @Nullable BridgeLockActionResponse sendDeviceCommand(NukiHttpClient client,
-            NukiDeviceConfiguration configuration, BooleanSupplier active, ChannelUID channelUID, Command command) {
+    protected @Nullable Integer getDeviceAction(NukiDeviceConfiguration configuration, ChannelUID channelUID,
+            Command command) {
         if (NukiBindingConstants.CHANNEL_OPENER_STATE.equals(channelUID.getId())
                 && command instanceof DecimalType decimal) {
             OpenerAction action = OpenerAction.fromAction(decimal.intValue());
-            if (action != null) {
-                return client.getOpenerAction(configuration.nukiId, action, active);
-            }
+            return action != null ? action.getAction() : null;
         }
         return null;
     }
