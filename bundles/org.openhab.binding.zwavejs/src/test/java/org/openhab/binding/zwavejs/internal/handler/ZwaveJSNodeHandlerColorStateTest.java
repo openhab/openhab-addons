@@ -337,6 +337,35 @@ public class ZwaveJSNodeHandlerColorStateTest {
         }
     }
 
+    @Test
+    public void testPendingColorWriteDoesNotUseEarlierColorReports() throws IOException {
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        ZwaveJSNodeHandlerMock handler = createHandler(callback, colorNode(), "color-switch-color",
+                "color-switch-hex-color");
+        try {
+            handler.initialize();
+            ZwaveJSBridgeHandler bridge = Objects.requireNonNull(handler.getBridgeHandler());
+            clearInvocations(bridge);
+            ChannelUID color = new ChannelUID(handler.getThing().getUID(), "color-switch-color");
+            ChannelUID hex = new ChannelUID(handler.getThing().getUID(), "color-switch-hex-color");
+
+            handler.handleCommand(color, new HSBType("240,100,20"));
+            handler.onNodeStateChanged(valueEvent(51, "Color Switch", "hexColor", null, "00FF00"));
+            handler.handleCommand(hex, new HSBType("120,100,25"));
+
+            handler.onNodeStateChanged(valueEvent(51, "Color Switch", "hexColor", null, "0000FF"));
+            handler.handleCommand(hex, new HSBType("240,100,30"));
+
+            handler.onNodeStateChanged(valueEvent(51, "Color Switch", "hexColor", null, "0000FF"));
+            handler.handleCommand(hex, new HSBType("240,100,35"));
+
+            assertEquals(List.of(Map.of("red", 0, "green", 0, "blue", 255, "warmWhite", 0), 20, "00FF00", 25, "0000FF",
+                    30, 35), sentValueCommands(bridge).stream().map(command -> command.value).toList());
+        } finally {
+            handler.dispose();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "color-switch-color", "color-switch-hex-color" })
     public void testReportedBlackDoesNotConfirmWhite(String channelId) throws IOException {

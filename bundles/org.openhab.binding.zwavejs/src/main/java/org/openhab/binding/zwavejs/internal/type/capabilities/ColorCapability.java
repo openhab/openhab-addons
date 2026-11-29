@@ -35,6 +35,8 @@ import org.openhab.core.thing.ChannelUID;
 public class ColorCapability {
     public final Map<ChannelUID, HSBType> cachedColors = new HashMap<>();
     public final Set<ChannelUID> confirmedRgbChannels = new HashSet<>();
+    // The latest RGB write invalidates both channel confirmations until a matching report arrives.
+    public int @Nullable [] pendingRgb;
     public PercentType cachedBrightness = PercentType.HUNDRED;
     public Number cachedWarmWhite = DecimalType.ZERO;
     public Number cachedColdWhite = DecimalType.ZERO;

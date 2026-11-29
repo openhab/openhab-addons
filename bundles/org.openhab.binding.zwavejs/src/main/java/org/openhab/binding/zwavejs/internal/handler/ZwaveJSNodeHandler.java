@@ -466,6 +466,10 @@ public class ZwaveJSNodeHandler extends BaseThingHandler implements ZwaveNodeLis
     private @Nullable Object handleHSBTypeCommand(Channel channel, @Nullable ColorCapability colorCap,
             HSBType hsbTypeCommand) {
         int[] rgb = fullBrightnessRgb(hsbTypeCommand);
+        if (colorCap != null && colorCap.colorChannels.contains(channel.getUID())) {
+            colorCap.pendingRgb = rgb;
+            colorCap.confirmedRgbChannels.clear();
+        }
 
         if (channel.getUID().getId().contains(HEX)) {
             return "%02X%02X%02X".formatted(rgb[0], rgb[1], rgb[2]);
@@ -746,7 +750,10 @@ public class ZwaveJSNodeHandler extends BaseThingHandler implements ZwaveNodeLis
                                     component -> map.get(component) instanceof Number value && value.intValue() > 0)
                             && Stream.of(WARM_WHITE, COLD_WHITE).noneMatch(
                                     component -> map.get(component) instanceof Number value && value.intValue() > 0);
-                    if (hasRgb && !PercentType.ZERO.equals(color.getBrightness())) {
+                    int @Nullable [] pendingRgb = colorCapability.pendingRgb;
+                    if (hasRgb && !PercentType.ZERO.equals(color.getBrightness())
+                            && (pendingRgb == null || Arrays.equals(pendingRgb, fullBrightnessRgb(color)))) {
+                        colorCapability.pendingRgb = null;
                         colorCapability.confirmedRgbChannels.add(targetUID);
                     } else {
                         colorCapability.confirmedRgbChannels.remove(targetUID);
