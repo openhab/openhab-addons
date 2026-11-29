@@ -12,7 +12,9 @@
  */
 package org.openhab.binding.solarman.internal.updater;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyByte;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -21,6 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -32,8 +35,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.solarman.internal.defmodel.Lookup;
 import org.openhab.binding.solarman.internal.defmodel.ParameterItem;
+import org.openhab.binding.solarman.internal.defmodel.Request;
 import org.openhab.binding.solarman.internal.defmodel.Validation;
 import org.openhab.binding.solarman.internal.modbus.SolarmanLoggerConnection;
 import org.openhab.binding.solarman.internal.modbus.SolarmanLoggerConnector;
@@ -44,6 +49,7 @@ import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.types.State;
 
 /**
  * Tests for {@link SolarmanRegisterUpdater}.
@@ -69,6 +75,9 @@ class SolarmanRegisterUpdaterTest {
     private static final ChannelUID INT32_HIGH_FIRST_CHANNEL = new ChannelUID("solarman:logger:test:custom:int32b");
     private static final ChannelUID GAP_CHANNEL = new ChannelUID("solarman:logger:test:custom:gap");
     private static final ChannelUID RAW_CHANNEL = new ChannelUID("solarman:logger:test:custom:raw");
+    private static final ChannelUID INT16_CHANNEL = new ChannelUID("solarman:logger:test:custom:int16");
+    private static final ChannelUID STRING_ASCENDING_CHANNEL = new ChannelUID("solarman:logger:test:custom:stringa");
+    private static final ChannelUID STRING_DESCENDING_CHANNEL = new ChannelUID("solarman:logger:test:custom:stringd");
 
     private final SolarmanLoggerConnector connector = (@NonNull SolarmanLoggerConnector) mock(
             SolarmanLoggerConnector.class);
@@ -212,6 +221,79 @@ class SolarmanRegisterUpdaterTest {
         verify(protocol, never()).writeRegisters(any(), anyInt(), any());
     }
 
+    @ParameterizedTest
+    @CsvSource({ "ABCD, 0x41424344", "AB, 0x4142", "ABC, 0x41424300" })
+    void stringIsWrittenFromFirstRegisterForAscendingRegisters(String value, String expected)
+            throws SolarmanException {
+        updater.updateLoggerRegisters(STRING_ASCENDING_CHANNEL, new StringType(value));
+
+        verify(protocol).writeRegisters(eq(connection), eq(INT32_REGISTER), eq(hex(expected)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "ABCD, 0x1187, 0x43444142", "AB, 0x1188, 0x4142", "ABCDEF, 0x1187, 0x43444142" })
+    void stringIsWrittenFromFirstRegisterDownwardsForDescendingRegisters(String value, int register, String expected)
+            throws SolarmanException {
+        updater.updateLoggerRegisters(STRING_DESCENDING_CHANNEL, new StringType(value));
+
+        verify(protocol).writeRegisters(eq(connection), eq(register), eq(hex(expected)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, -1, 5000, -1000, 50000, -50000, 70000, -70000, 32767, -32768, Integer.MAX_VALUE,
+            Integer.MIN_VALUE })
+    void int32RoundTrips(int value) throws SolarmanException {
+        assertEquals(new DecimalType(value), roundTrip(INT32_LOW_FIRST_CHANNEL, new DecimalType(value)));
+        assertEquals(new DecimalType(value), roundTrip(INT32_HIGH_FIRST_CHANNEL, new DecimalType(value)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, -1, 1000, -1000, 32767, -32768 })
+    void int16RoundTrips(int value) throws SolarmanException {
+        assertEquals(new DecimalType(value), roundTrip(INT16_CHANNEL, new DecimalType(value)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "ABCD", "WXYZ" })
+    void stringRoundTrips(String value) throws SolarmanException {
+        assertEquals(new StringType(value), roundTrip(STRING_ASCENDING_CHANNEL, new StringType(value)));
+        assertEquals(new StringType(value), roundTrip(STRING_DESCENDING_CHANNEL, new StringType(value)));
+    }
+
+    /**
+     * Writes the command, feeds the written registers back to {@link SolarmanChannelUpdater} and returns the state
+     * read from them.
+     */
+    private State roundTrip(ChannelUID channelUID, org.openhab.core.types.Command command) throws SolarmanException {
+        final SolarmanProtocol roundTripProtocol = (@NonNull SolarmanProtocol) mock(SolarmanProtocol.class);
+        when(roundTripProtocol.writeRegisters(any(), anyInt(), any())).thenReturn(true);
+        final Map<ParameterItem, ChannelUID> mapping = createMapping();
+        new SolarmanRegisterUpdater(mapping, connector, roundTripProtocol).updateLoggerRegisters(channelUID, command);
+
+        final ArgumentCaptor<Integer> register = ArgumentCaptor.forClass(Integer.class);
+        final ArgumentCaptor<byte[]> data = ArgumentCaptor.forClass(byte[].class);
+        verify(roundTripProtocol).writeRegisters(eq(connection), register.capture(), data.capture());
+        final Map<Integer, byte[]> registers = new HashMap<>();
+        final byte[] written = data.getValue();
+        for (int i = 0; i < written.length / 2; i++) {
+            registers.put(register.getValue() + i, new byte[] { written[2 * i], written[2 * i + 1] });
+        }
+        when(roundTripProtocol.readRegisters(any(), anyByte(), anyInt(), anyInt())).thenReturn(registers);
+
+        final Map<ChannelUID, State> states = new HashMap<>();
+        final Map<ParameterItem, ChannelUID> channel = new HashMap<>();
+        mapping.forEach((item, uid) -> {
+            if (uid.equals(channelUID)) {
+                channel.put(item, uid);
+            }
+        });
+        new SolarmanChannelUpdater(states::put).fetchDataFromLogger(List.of(new Request(0x03, 0, 0xFFFF)), connector,
+                roundTripProtocol, channel);
+        final State state = states.get(channelUID);
+        assertEquals(true, state != null, "no state read for " + channelUID);
+        return (@NonNull State) state;
+    }
+
     private static byte[] hex(String value) {
         return HexFormat.of().parseHex(value.substring(2));
     }
@@ -221,6 +303,10 @@ class SolarmanRegisterUpdaterTest {
     }
 
     private SolarmanRegisterUpdater createUpdater() {
+        return new SolarmanRegisterUpdater(createMapping(), connector, protocol);
+    }
+
+    private static Map<ParameterItem, ChannelUID> createMapping() {
         ParameterItem time = createItem("Time 1", 9, TIME_REGISTER, null);
         ParameterItem soc = createItem("SOC 1", 1, SOC_REGISTER, createValidation(0, 100));
         // Static channels are built with an empty Validation, which must not restrict writes
@@ -238,9 +324,25 @@ class SolarmanRegisterUpdaterTest {
         ParameterItem gap = createItem("Gap", 4, List.of(INT32_REGISTER, INT32_REGISTER + 2), null);
         ParameterItem raw = createItem("Raw", 6, List.of(INT32_REGISTER, INT32_REGISTER + 1, INT32_REGISTER + 2,
                 INT32_REGISTER + 3, INT32_REGISTER + 4, INT32_REGISTER + 5), null);
-        return new SolarmanRegisterUpdater(Map.of(time, TIME_CHANNEL, soc, SOC_CHANNEL, unbounded, UNBOUNDED_CHANNEL,
-                power, POWER_CHANNEL, mode, MODE_CHANNEL, int32LowFirst, INT32_LOW_FIRST_CHANNEL, int32HighFirst,
-                INT32_HIGH_FIRST_CHANNEL, gap, GAP_CHANNEL, raw, RAW_CHANNEL), connector, protocol);
+        ParameterItem int16 = createItem("Int16", 2, INT32_REGISTER, null);
+        ParameterItem stringAscending = createItem("String ascending", 5, List.of(INT32_REGISTER, INT32_REGISTER + 1),
+                null);
+        ParameterItem stringDescending = createItem("String descending", 5,
+                List.of(INT32_REGISTER + 1, INT32_REGISTER), null);
+        final Map<ParameterItem, ChannelUID> mapping = new HashMap<>();
+        mapping.put(time, TIME_CHANNEL);
+        mapping.put(soc, SOC_CHANNEL);
+        mapping.put(unbounded, UNBOUNDED_CHANNEL);
+        mapping.put(power, POWER_CHANNEL);
+        mapping.put(mode, MODE_CHANNEL);
+        mapping.put(int32LowFirst, INT32_LOW_FIRST_CHANNEL);
+        mapping.put(int32HighFirst, INT32_HIGH_FIRST_CHANNEL);
+        mapping.put(gap, GAP_CHANNEL);
+        mapping.put(raw, RAW_CHANNEL);
+        mapping.put(int16, INT16_CHANNEL);
+        mapping.put(stringAscending, STRING_ASCENDING_CHANNEL);
+        mapping.put(stringDescending, STRING_DESCENDING_CHANNEL);
+        return mapping;
     }
 
     private static ParameterItem createItem(String name, int rule, int register, @Nullable Validation validation) {

@@ -160,10 +160,24 @@ public class SolarmanRegisterUpdater {
 
     private void updateStringRegisters(ChannelUID channelUID, ParameterItem channelToUpdate, Command command) {
         if (command instanceof StringType stringType) {
-            String string = stringType.toString();
-            int length = (string.length() + 1) / 2 * 2;
-            byte[] data = ByteBuffer.allocate(length).put(string.getBytes(StandardCharsets.UTF_8)).array();
-            writeRegisters(channelToUpdate.getRegisters().getFirst(), length / 2, data);
+            final byte[] bytes = stringType.toString().getBytes(StandardCharsets.UTF_8);
+            final List<Integer> registers = channelToUpdate.getRegisters();
+            int registerCount = (bytes.length + 1) / 2;
+            if (registerCount > registers.size()) {
+                logger.warn(
+                        "String for channel '{}' needs {} registers, but only {} are defined. Data will be truncated!",
+                        channelUID, registerCount, registers.size());
+                registerCount = registers.size();
+            }
+            // Same order as reading (SolarmanChannelUpdater): two characters per register, starting with the first
+            // register in the list. The list may be ascending or descending, the words are sent in address order.
+            final byte[] data = ByteBuffer.allocate(registerCount * Short.BYTES)
+                    .put(bytes, 0, Math.min(bytes.length, registerCount * Short.BYTES)).array();
+            final int[] words = new int[registerCount];
+            for (int i = 0; i < registerCount; i++) {
+                words[i] = ((data[2 * i] & 0xFF) << 8) | (data[2 * i + 1] & 0xFF);
+            }
+            writeWords(registers.subList(0, registerCount), words);
         } else {
             logUnexpectedCommand(channelUID, command);
         }
