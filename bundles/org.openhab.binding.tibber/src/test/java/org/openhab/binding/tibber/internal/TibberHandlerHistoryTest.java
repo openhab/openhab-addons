@@ -77,6 +77,11 @@ import com.google.gson.JsonObject;
 public class TibberHandlerHistoryTest {
 
     private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
+    /**
+     * Time to wait for a negative assertion: the checked value must not change within this time. A fixed sleep is
+     * avoided, but the check needs enough margin to also fail on a slow build runner.
+     */
+    private static final long NEGATIVE_CHECK_MILLIS = 1000;
     private static final String THING_ID = "test";
     private static final ThingTypeUID THING_TYPE = TIBBER_THING_TYPE;
     private static final ThingUID THING_UID = new ThingUID(THING_TYPE, THING_ID);
@@ -117,7 +122,7 @@ public class TibberHandlerHistoryTest {
     void whenInitializedWithoutLinkedHistoryChannelsThenNoHistoryFetchHappens() {
         HandlerContext context = startHandler(false);
 
-        awaitUntil(300, () -> !context.history().getRequests().isEmpty());
+        awaitUntil(NEGATIVE_CHECK_MILLIS, () -> !context.history().getRequests().isEmpty());
 
         assertTrue(context.history().getRequests().isEmpty());
         verify(context.cronScheduler(), never()).schedule(any(), anyString());
@@ -338,7 +343,7 @@ public class TibberHandlerHistoryTest {
                 .equals(context.callback().getStateUpdate(historyChannelUID(CHANNEL_MONTHLY_CONSUMPTION))));
 
         context.handler().newMessage(liveMeasurementJson("9.0", "0.75", "null"));
-        awaitUntil(300, () -> !QuantityType.valueOf("4.5 kWh")
+        awaitUntil(NEGATIVE_CHECK_MILLIS, () -> !QuantityType.valueOf("4.5 kWh")
                 .equals(context.callback().getStateUpdate(historyChannelUID(CHANNEL_MONTHLY_CONSUMPTION))));
 
         assertEquals(QuantityType.valueOf("4.5 kWh"),
@@ -362,7 +367,7 @@ public class TibberHandlerHistoryTest {
                 .equals(context.callback().getStateUpdate(historyChannelUID(CHANNEL_MONTHLY_CONSUMPTION))));
 
         context.handler().newMessage(liveMeasurementJson("1.0", "0.5", "null"));
-        awaitUntil(300, () -> !QuantityType.valueOf("1.5 kWh")
+        awaitUntil(NEGATIVE_CHECK_MILLIS, () -> !QuantityType.valueOf("1.5 kWh")
                 .equals(context.callback().getStateUpdate(historyChannelUID(CHANNEL_MONTHLY_CONSUMPTION))));
 
         assertEquals(QuantityType.valueOf("1.5 kWh"),
