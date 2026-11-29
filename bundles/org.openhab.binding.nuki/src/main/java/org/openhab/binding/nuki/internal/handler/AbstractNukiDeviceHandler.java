@@ -18,7 +18,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -27,6 +27,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nuki.internal.configuration.NukiDeviceConfiguration;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.dataexchange.BridgeListResponse;
+import org.openhab.binding.nuki.internal.dataexchange.BridgeLockActionResponse;
 import org.openhab.binding.nuki.internal.dataexchange.BridgeLockStateResponse;
 import org.openhab.binding.nuki.internal.dataexchange.NukiBaseResponse;
 import org.openhab.binding.nuki.internal.dataexchange.NukiHttpClient;
@@ -44,8 +45,6 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.BaseThingHandler;
-import org.openhab.core.thing.binding.BridgeHandler;
-import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
@@ -57,6 +56,7 @@ import org.slf4j.LoggerFactory;
  * The {@link AbstractNukiDeviceHandler} is a base class for implementing ThingHandlers for Nuki devices
  *
  * @author Jan Vybíral - Initial contribution
+ * @author Leo Siepel - Guard scheduled device work across reinitialization
  */
 @NonNullByDefault
 public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguration> extends BaseThingHandler {
@@ -66,39 +66,20 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
     private static final Pattern NUKI_ID_HEX_PATTERN = Pattern.compile("[A-F\\d]*[A-F]+[A-F\\d]*",
             Pattern.CASE_INSENSITIVE);
 
-    @Nullable
-    protected ScheduledFuture<?> reInitJob;
-    protected T configuration;
-    @Nullable
-    private NukiHttpClient nukiHttpClient;
+    private record Lifecycle<C extends NukiDeviceConfiguration>(C configuration) {
+    }
+
+    private @Nullable ScheduledFuture<?> reInitJob;
+    private volatile @Nullable Lifecycle<T> lifecycle;
     protected final boolean readOnly;
 
     public AbstractNukiDeviceHandler(Thing thing, boolean readOnly) {
         super(thing);
         this.readOnly = readOnly;
-        this.configuration = getConfigAs(getConfigurationClass());
     }
 
     private static String hexToDecimal(String hexString) {
         return String.valueOf(Integer.parseInt(hexString, 16));
-    }
-
-    protected void withHttpClient(Consumer<NukiHttpClient> consumer) {
-        withHttpClient(client -> {
-            consumer.accept(client);
-            return null;
-        }, null);
-    }
-
-    protected <U> U withHttpClient(Function<NukiHttpClient, U> consumer, U defaultValue) {
-        NukiHttpClient client = this.nukiHttpClient;
-        if (client == null) {
-            logger.warn("Nuki HTTP client is null. This is a bug in Nuki Binding, please report it",
-                    new IllegalStateException());
-            return defaultValue;
-        } else {
-            return consumer.apply(client);
-        }
     }
 
     /**
@@ -126,54 +107,73 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
     }
 
     @Override
-    public void initialize() {
-        this.configuration = getConfigAs(getConfigurationClass());
-        if (migrateConfiguration()) {
-            this.configuration = getConfigAs(getConfigurationClass());
+    public synchronized void initialize() {
+        if (lifecycle != null) {
+            return;
         }
-        scheduler.execute(this::initializeHandler);
+        migrateConfiguration();
+        Lifecycle<T> started = new Lifecycle<>(getConfigAs(getConfigurationClass()));
+        lifecycle = started;
+        scheduler.execute(() -> initializeHandler(started));
     }
 
     @Override
-    public void dispose() {
+    public synchronized void dispose() {
+        lifecycle = null;
         stopReInitJob();
     }
 
-    private void initializeHandler() {
-        Bridge bridge = getBridge();
-        if (bridge == null) {
-            logger.debug("Bridge unavailable while initializing Thing: {}", thing.getUID());
-            stopReInitJob();
-            return;
-        }
-        initializeHandler(bridge.getHandler(), bridge.getStatus());
+    // The same configuration can be used in a new handler lifecycle.
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    private boolean isCurrent(Lifecycle<T> started) {
+        return lifecycle == started;
     }
 
-    private void initializeHandler(@Nullable ThingHandler handler, @Nullable ThingStatus bridgeStatus) {
-        if (handler instanceof NukiBridgeHandler bridgeHandler && bridgeStatus != null) {
-            if (bridgeStatus == ThingStatus.ONLINE) {
-                this.nukiHttpClient = bridgeHandler.getNukiHttpClient();
-                withHttpClient(client -> {
-                    BridgeListResponse bridgeListResponse = client.getList();
-                    if (handleResponse(bridgeListResponse, null, null)) {
-                        BridgeApiListDeviceDto device = bridgeListResponse.getDevice(configuration.nukiId);
-                        if (device == null) {
-                            logger.warn("Configured Smart Lock [{}] not present in bridge device list",
-                                    configuration.nukiId);
-                        } else {
-                            updateStatus(ThingStatus.ONLINE);
-                            refreshData(device);
-                            stopReInitJob();
-                        }
-                    }
-                });
-            } else {
+    private void initializeHandler(Lifecycle<T> started) {
+        Bridge bridge;
+        NukiBridgeHandler bridgeHandler;
+        NukiHttpClient client;
+        synchronized (this) {
+            if (!isCurrent(started)) {
+                return;
+            }
+            Bridge parent = getBridge();
+            if (parent == null || !(parent.getHandler() instanceof NukiBridgeHandler handler)) {
+                updateStatus(ThingStatus.UNKNOWN);
+                stopReInitJob();
+                return;
+            }
+            if (parent.getStatus() != ThingStatus.ONLINE) {
                 updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
                 stopReInitJob();
+                return;
             }
-        } else {
-            updateStatus(ThingStatus.UNKNOWN);
-            stopReInitJob();
+            NukiHttpClient activeClient = handler.getNukiHttpClient();
+            if (activeClient == null) {
+                // The bridge has disposed its client and will notify its children when it reconnects.
+                return;
+            }
+            bridge = parent;
+            bridgeHandler = handler;
+            client = activeClient;
+        }
+
+        BooleanSupplier active = () -> isCurrent(started) && bridgeHandler.isCurrentClient(client)
+                && bridge.getStatus() == ThingStatus.ONLINE;
+        BridgeListResponse response = client.getList(active);
+        synchronized (this) {
+            if (!active.getAsBoolean() || !handleResponse(started, bridgeHandler, client, response)) {
+                return;
+            }
+            String nukiId = started.configuration().nukiId;
+            BridgeApiListDeviceDto device = response.getDevice(nukiId);
+            if (device == null) {
+                logger.warn("Configured Nuki device [{}] not present in bridge device list", nukiId);
+            } else {
+                updateStatus(ThingStatus.ONLINE);
+                refreshData(device);
+                stopReInitJob();
+            }
         }
     }
 
@@ -194,7 +194,13 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
      * 
      * @param state Current state of this thing as obtained from Bridge API
      */
-    public abstract void refreshState(BridgeApiDeviceStateDto state);
+    public final synchronized void refreshState(BridgeApiDeviceStateDto state) {
+        if (lifecycle != null) {
+            publishDeviceState(state);
+        }
+    }
+
+    protected abstract void publishDeviceState(BridgeApiDeviceStateDto state);
 
     protected <U> void updateState(String channelId, U state, Function<U, State> transform) {
         Channel channel = thing.getChannel(channelId);
@@ -227,41 +233,56 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
 
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
-        scheduler.execute(() -> {
-            Bridge bridge = getBridge();
-            if (bridge == null) {
-                initializeHandler(null, bridgeStatusInfo.getStatus());
-            } else {
-                initializeHandler(bridge.getHandler(), bridgeStatusInfo.getStatus());
-            }
-        });
+        Lifecycle<T> started = lifecycle;
+        if (started != null) {
+            scheduler.execute(() -> initializeHandler(started));
+        }
     }
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
-        logger.trace("handleCommand({}, {})", channelUID, command);
-
-        if (getThing().getStatus() != ThingStatus.ONLINE) {
-            logger.debug("Thing is not ONLINE; command[{}] for channelUID[{}] is ignored", command, channelUID);
-        } else if (command instanceof RefreshType) {
-            scheduler.execute(() -> {
-                withHttpClient(client -> {
-                    BridgeLockStateResponse bridgeLockStateResponse = client.getBridgeLockState(configuration.nukiId,
-                            getDeviceType());
-                    if (handleResponse(bridgeLockStateResponse, channelUID.getAsString(), command.toString())) {
-                        if (!doHandleRefreshCommand(channelUID, command, bridgeLockStateResponse)) {
-                            logger.debug("Command[{}] for channelUID[{}] not implemented!", command, channelUID);
+        Lifecycle<T> started = lifecycle;
+        if (started == null || thing.getStatus() != ThingStatus.ONLINE) {
+            return;
+        }
+        Bridge bridge = getBridge();
+        if (bridge == null || bridge.getStatus() != ThingStatus.ONLINE
+                || !(bridge.getHandler() instanceof NukiBridgeHandler bridgeHandler)) {
+            return;
+        }
+        NukiHttpClient client = bridgeHandler.getNukiHttpClient();
+        if (client == null) {
+            return;
+        }
+        BooleanSupplier active = () -> isCurrent(started) && bridgeHandler.isCurrentClient(client)
+                && bridge.getStatus() == ThingStatus.ONLINE;
+        scheduler.execute(() -> {
+            if (!active.getAsBoolean()) {
+                return;
+            }
+            T configuration = started.configuration();
+            if (command instanceof RefreshType) {
+                BridgeLockStateResponse response = client.getBridgeLockState(configuration.nukiId,
+                        getDeviceType(configuration), active);
+                synchronized (this) {
+                    if (active.getAsBoolean() && handleResponse(started, bridgeHandler, client, response)) {
+                        refreshState(response.getBridgeApiLockStateDto());
+                    }
+                }
+            } else {
+                BridgeLockActionResponse response = sendDeviceCommand(client, configuration, active, channelUID,
+                        command);
+                if (response != null) {
+                    synchronized (this) {
+                        if (active.getAsBoolean()) {
+                            handleResponse(started, bridgeHandler, client, response);
                         }
                     }
-                });
-            });
-        } else {
-            scheduler.execute(() -> {
-                if (!doHandleCommand(channelUID, command)) {
-                    logger.debug("Unexpected command[{}] for channelUID[{}]!", command, channelUID);
+                } else {
+                    logger.debug("Unexpected command[{}] for channelUID[{}]", command, channelUID);
                 }
-            });
-        }
+            }
+        });
     }
 
     /**
@@ -269,7 +290,7 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
      * 
      * @return Device type
      */
-    protected abstract int getDeviceType();
+    protected abstract int getDeviceType(T configuration);
 
     /**
      * Get class of configuration
@@ -278,87 +299,44 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
      */
     protected abstract Class<T> getConfigurationClass();
 
-    /**
-     * Method to handle channel command - will not receive REFRESH command
-     * 
-     * @param channelUID Channel which received command
-     * @param command Command received
-     * @return true if command was handled
-     */
-    protected abstract boolean doHandleCommand(ChannelUID channelUID, Command command);
+    protected abstract @Nullable BridgeLockActionResponse sendDeviceCommand(NukiHttpClient client, T configuration,
+            BooleanSupplier active, ChannelUID channelUID, Command command);
 
-    /**
-     * Method for handlign {@link RefreshType} command
-     * 
-     * @param channelUID Channel which received command
-     * @param command Command received, will always be {@link RefreshType}
-     * @param response Response from /lockState endpoint of Bridge API
-     * @return true if command was handled
-     */
-    protected boolean doHandleRefreshCommand(ChannelUID channelUID, Command command, BridgeLockStateResponse response) {
-        refreshState(response.getBridgeApiLockStateDto());
-        return true;
-    }
-
-    protected boolean handleResponse(NukiBaseResponse nukiBaseResponse, @Nullable String channelUID,
-            @Nullable String command) {
-        if (nukiBaseResponse.getStatus() == 200 && nukiBaseResponse.isSuccess()) {
-            logger.debug("Command[{}] succeeded for channelUID[{}] on nukiId[{}]!", command, channelUID,
-                    configuration.nukiId);
+    private boolean handleResponse(Lifecycle<T> started, NukiBridgeHandler bridge, NukiHttpClient client,
+            NukiBaseResponse response) {
+        if (response.getStatus() == 200 && response.isSuccess()) {
             return true;
-        } else if (nukiBaseResponse.getStatus() != 200) {
-            logger.debug("Request to Bridge failed! status[{}] - message[{}]", nukiBaseResponse.getStatus(),
-                    nukiBaseResponse.getMessage());
-        } else if (!nukiBaseResponse.isSuccess()) {
-            logger.debug(
-                    "Request from Bridge to Smart Lock failed! status[{}] - message[{}] - isSuccess[{}]. Check if Nuki Smart Lock is powered on!",
-                    nukiBaseResponse.getStatus(), nukiBaseResponse.getMessage(), nukiBaseResponse.isSuccess());
         }
-        logger.debug("Could not handle command[{}] for channelUID[{}] on nukiId[{}]!", command, channelUID,
-                configuration.nukiId);
-
-        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, nukiBaseResponse.getMessage());
-
+        logger.debug("Nuki request for [{}] failed with status {}: {}", started.configuration().nukiId,
+                response.getStatus(), response.getMessage());
+        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, response.getMessage());
         updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK, OnOffType.OFF, Function.identity());
         updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_STATE, NukiBindingConstants.LOCK_STATES_UNDEFINED,
                 DecimalType::new);
         updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_DOOR_STATE, NukiBindingConstants.DOORSENSOR_STATES_UNKNOWN,
                 DecimalType::new);
 
-        withBridgeAsync(bridge -> {
-            bridge.checkBridgeOnline();
-            startReInitJob();
+        scheduler.execute(() -> {
+            if (!isCurrent(started) || !bridge.isCurrentClient(client)) {
+                return;
+            }
+            bridge.checkBridgeOnline(client);
+            synchronized (this) {
+                if (isCurrent(started) && bridge.isCurrentClient(client) && thing.getStatus() != ThingStatus.ONLINE
+                        && reInitJob == null) {
+                    reInitJob = scheduler.scheduleWithFixedDelay(() -> initializeHandler(started), 1, JOB_INTERVAL,
+                            TimeUnit.SECONDS);
+                }
+            }
         });
         return false;
     }
 
-    private void withBridgeAsync(Consumer<NukiBridgeHandler> handler) {
-        Bridge bridge = getBridge();
-        if (bridge != null) {
-            BridgeHandler bridgeHandler = bridge.getHandler();
-            if (bridgeHandler instanceof NukiBridgeHandler nukiBridgeHandler) {
-                scheduler.execute(() -> handler.accept(nukiBridgeHandler));
-            }
-        }
-    }
-
-    private void startReInitJob() {
-        logger.trace("Starting reInitJob with interval of  {}secs for Smart Lock[{}].", JOB_INTERVAL,
-                configuration.nukiId);
-        if (reInitJob != null) {
-            logger.trace("Already started reInitJob for Smart Lock[{}].", configuration.nukiId);
-            return;
-        }
-        reInitJob = scheduler.scheduleWithFixedDelay(this::initializeHandler, 1, JOB_INTERVAL, TimeUnit.SECONDS);
-    }
-
     private void stopReInitJob() {
-        logger.trace("Stopping reInitJob for Smart Lock[{}].", configuration.nukiId);
         ScheduledFuture<?> job = reInitJob;
-        if (job != null) {
-            job.cancel(true);
-            logger.trace("Stopped reInitJob for Smart Lock[{}].", configuration.nukiId);
-        }
         reInitJob = null;
+        if (job != null) {
+            job.cancel(false);
+        }
     }
 }

@@ -15,12 +15,15 @@ package org.openhab.binding.nuki.internal.handler;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nuki.internal.configuration.NukiDeviceConfiguration;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.constants.OpenerAction;
 import org.openhab.binding.nuki.internal.dataexchange.BridgeLockActionResponse;
+import org.openhab.binding.nuki.internal.dataexchange.NukiHttpClient;
 import org.openhab.binding.nuki.internal.dto.BridgeApiDeviceStateDto;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -43,7 +46,7 @@ public class NukiOpenerHandler extends AbstractNukiDeviceHandler<NukiDeviceConfi
     private volatile Instant lastRingAction = Instant.EPOCH;
 
     @Override
-    public void refreshState(BridgeApiDeviceStateDto state) {
+    protected void publishDeviceState(BridgeApiDeviceStateDto state) {
         updateState(NukiBindingConstants.CHANNEL_OPENER_LOW_BATTERY, state.isBatteryCritical(), OnOffType::from);
         updateState(NukiBindingConstants.CHANNEL_OPENER_STATE, state.getState(), DecimalType::new);
         updateState(NukiBindingConstants.CHANNEL_OPENER_MODE, state.getMode(), DecimalType::new);
@@ -58,26 +61,21 @@ public class NukiOpenerHandler extends AbstractNukiDeviceHandler<NukiDeviceConfi
     }
 
     @Override
-    protected int getDeviceType() {
+    protected int getDeviceType(NukiDeviceConfiguration configuration) {
         return NukiBindingConstants.DEVICE_OPENER;
     }
 
     @Override
-    protected boolean doHandleCommand(ChannelUID channelUID, Command command) {
-        switch (channelUID.getId()) {
-            case NukiBindingConstants.CHANNEL_OPENER_STATE:
-                if (command instanceof DecimalType decimalCommand) {
-                    OpenerAction action = OpenerAction.fromAction(decimalCommand.intValue());
-                    if (action != null) {
-                        return withHttpClient(client -> {
-                            BridgeLockActionResponse response = client.getOpenerAction(configuration.nukiId, action);
-                            return handleResponse(response, channelUID.getAsString(), command.toString());
-                        }, false);
-                    }
-                }
-                break;
+    protected @Nullable BridgeLockActionResponse sendDeviceCommand(NukiHttpClient client,
+            NukiDeviceConfiguration configuration, BooleanSupplier active, ChannelUID channelUID, Command command) {
+        if (NukiBindingConstants.CHANNEL_OPENER_STATE.equals(channelUID.getId())
+                && command instanceof DecimalType decimal) {
+            OpenerAction action = OpenerAction.fromAction(decimal.intValue());
+            if (action != null) {
+                return client.getOpenerAction(configuration.nukiId, action, active);
+            }
         }
-        return false;
+        return null;
     }
 
     @Override
