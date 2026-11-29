@@ -166,6 +166,29 @@ class BydTextsTest {
     }
 
     @Test
+    void timingRecordShowsOnlyTheStateOfCharge() {
+        // recorded on an HVS 7.7 with BMS firmware 3.32 on 2026-11-29; bytes 11..20 hold two counters there, so the
+        // voltage and the current of the standard layout must not be read from this entry
+        EventRecord firmware332 = event(1, 3, "000000000000000018065e180033cd02000aab02001b17");
+        assertEquals("BMS 1: Timing record", texts.event(firmware332));
+        assertEquals("BMS 1: Timing record (SoC 6 %)", texts.eventWithValues(firmware332));
+        // recorded on an HVS with 2 towers and BMS firmware 3.30, where the same bytes hold 210.4 V and -0.5 A
+        assertEquals("BMS 1: Timing record (SoC 50 %)",
+                texts.eventWithValues(event(1, 3, "000000000000000018326438083308fbffda0cd80c1413")));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
+    void bmsEventsRecordWithCellUndervoltage() {
+        // recorded on an HVS 7.7 at a state of charge of 5 %, cleared 50 minutes later
+        assertEquals("BMS 1: Events record (Cell undervoltage)",
+                texts.event(event(1, 2, "080000000000000018055ed30bd50b0000780cb80b1c17")));
+        assertEquals("BMS 1: Events record (Cell undervoltage, SoC 5 %, 302.7 V, 0.0 A)",
+                texts.eventWithValues(event(1, 2, "080000000000000018055ed30bd50b0000780cb80b1c17")));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
     void newEventCodesHaveTexts() {
         assertEquals("BMU: Firmware update failed", texts.event(event(EventRecord.UNIT_BMU, 103, "00".repeat(23))));
         assertEquals("BMU: Parameter table update finished",

@@ -101,8 +101,13 @@ class BydTexts {
     private static final int EVENTS_RECORD_WARNINGS = 23;
     private static final int EVENT_SYSTEM_STATUS_CHANGED = 32;
     private static final int EVENT_DATE_TIME_CALIBRATION = 111;
+    /**
+     * Daily BMS snapshot. Its data bytes 11 to 20 hold two counters on BMS firmware 3.32 where the standard layout has
+     * the voltages and the current, as seen on firmware 3.30, so only the state of charge is read from such an entry.
+     */
+    private static final int EVENT_TIMING_RECORD = 3;
     /** BMS entries whose data use the common layout (warnings, faults, switches, SoC, voltages, current, cells). */
-    private static final Set<Integer> BMS_STANDARD_LAYOUT = Set.of(2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 16, 19, 21);
+    private static final Set<Integer> BMS_STANDARD_LAYOUT = Set.of(2, 4, 5, 6, 7, 8, 10, 13, 14, 16, 19, 21);
 
     private final TextSource source;
 
@@ -224,7 +229,13 @@ class BydTexts {
     }
 
     private String eventValues(EventRecord record) {
-        if (record.isBmu() || !BMS_STANDARD_LAYOUT.contains(record.getCode())) {
+        if (record.isBmu()) {
+            return "";
+        }
+        if (record.getCode() == EVENT_TIMING_RECORD) {
+            return source.get("event.details.bms-soc", "SoC {0} %", String.valueOf(record.u8(9)));
+        }
+        if (!BMS_STANDARD_LAYOUT.contains(record.getCode())) {
             return "";
         }
         // the BMS records use little-endian values
