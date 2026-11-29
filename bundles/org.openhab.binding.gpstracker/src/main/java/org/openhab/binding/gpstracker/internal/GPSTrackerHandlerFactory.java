@@ -207,7 +207,8 @@ public class GPSTrackerHandlerFactory extends BaseThingHandlerFactory implements
 
     private ServiceRegistration<Servlet> registerServlet(Servlet servlet, String pattern) {
         Hashtable<String, Object> servletProperties = new Hashtable<>();
-        servletProperties.put(HttpWhiteboardConstants.HTTP_WHITEBOARD_SERVLET_PATTERN, pattern);
+        servletProperties.put(HttpWhiteboardConstants.HTTP_WHITEBOARD_SERVLET_PATTERN,
+                new String[] { pattern, pattern + "/*" });
         return bundleContext.registerService(Servlet.class, servlet, servletProperties);
     }
 
