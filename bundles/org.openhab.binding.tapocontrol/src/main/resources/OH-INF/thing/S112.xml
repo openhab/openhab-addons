@@ -7,18 +7,18 @@
 	<!-- S112 THING-TYPE (Smart Switch Module) -->
 	<thing-type id="S112">
 		<supported-bridge-type-refs>
-			<bridge-type-ref id="bridge"/>
+			<bridge-type-ref id="bridge" />
 		</supported-bridge-type-refs>
 
 		<label>S112 Smart Switch Modunle</label>
 		<description>Tapo Smart Switch Module</description>
 		<semantic-equipment-tag>PowerOutlet</semantic-equipment-tag>
 		<channel-groups>
-			<channel-group id="smartSwitchModuleS112" typeId="smartSwitchModuleS112"/>
-            <channel-group id="device" typeId="deviceState"/>
+			<channel-group id="smartSwitchModuleS112" typeId="smartSwitchModuleS112" />
+			<channel-group id="device" typeId="deviceState" />
 		</channel-groups>
 		<representation-property>macAddress</representation-property>
 
-		<config-description-ref uri="thing-type:tapo:device"/>
+		<config-description-ref uri="thing-type:tapo:device" />
 	</thing-type>
 </thing:thing-descriptions>
