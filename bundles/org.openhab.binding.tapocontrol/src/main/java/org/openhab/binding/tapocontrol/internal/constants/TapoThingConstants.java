@@ -58,6 +58,9 @@ public class TapoThingConstants {
     public static final String DEVICE_T315 = "T315";
     public static final String DEVICE_S210 = "S210";
     public static final String DEVICE_S220 = "S220";
+    public static final String DEVICE_S112 = "S112";
+    public static final String DEVICE_S200B = "S200B";
+    public static final String DEVICE_S200D = "S200D";
     public static final String DEVICE_UNIVERSAL = "Test_Device";
     public static final String DEVICE_CAMERA = "camera";
 
@@ -75,6 +78,8 @@ public class TapoThingConstants {
     public static final String DEVICE_DESCRIPTION_SMART_SWITCH = "Smart-Switch";
     public static final String DEVICE_DESCRIPTION_LIGHT_SWITCH = "Light-Switch";
     public static final String DEVICE_DESCRIPTION_DIMMER_PLUG = "Dimmer-Plug";
+    public static final String DEVICE_DESCRIPTION_SMART_SWITCH_Module = "Smart-Switch-Module";
+    public static final String DEVICE_DESCRIPTION_SMART_BUTTON = "Smart-Button";
 
     /*** LIST OF SUPPORTED THING UIDS ***/
     public static final ThingTypeUID BRIDGE_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_BRIDGE);
@@ -98,6 +103,7 @@ public class TapoThingConstants {
     public static final ThingTypeUID L930_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_L930);
     public static final ThingTypeUID UNIVERSAL_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_UNIVERSAL);
     public static final ThingTypeUID CAMERA_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_CAMERA);
+    public static final ThingTypeUID S112_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_S112);
 
     /*** LIST OF SUPPORTED HUB CHILD THING UIDS ***/
     public static final ThingTypeUID T110_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_T110);
@@ -105,6 +111,8 @@ public class TapoThingConstants {
     public static final ThingTypeUID T315_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_T315);
     public static final ThingTypeUID S210_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_S210);
     public static final ThingTypeUID S220_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_S220);
+    public static final ThingTypeUID S200B_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_S200B);
+    public static final ThingTypeUID S200D_THING_TYPE = new ThingTypeUID(BINDING_ID, DEVICE_S200D);
 
     /*** SET OF SUPPORTED UIDS ***/
     public static final Set<ThingTypeUID> SUPPORTED_BRIDGE_UIDS = Set.of(BRIDGE_THING_TYPE);
@@ -117,7 +125,7 @@ public class TapoThingConstants {
     public static final Set<ThingTypeUID> SUPPORTED_LIGHT_STRIP_UIDS = Set.of(L900_THING_TYPE, L920_THING_TYPE,
             L930_THING_TYPE);
     public static final Set<ThingTypeUID> SUPPORTED_HUB_CHILD_TYPES_UIDS = Set.of(T110_THING_TYPE, T310_THING_TYPE,
-            T315_THING_TYPE, S210_THING_TYPE, S220_THING_TYPE);
+            T315_THING_TYPE, S210_THING_TYPE, S220_THING_TYPE, S200B_THING_TYPE, S200D_THING_TYPE);
     public static final Set<ThingTypeUID> SUPPORTED_SMART_CONTACTS = Set.of(T110_THING_TYPE);
     public static final Set<ThingTypeUID> SUPPORTED_MOTION_SENSORS = Set.of();
     public static final Set<ThingTypeUID> SUPPORTED_WEATHER_SENSORS = Set.of(T310_THING_TYPE, T315_THING_TYPE);
@@ -128,13 +136,16 @@ public class TapoThingConstants {
     public static final Set<ThingTypeUID> SUPPORTED_CAMERA_UIDS = Set.of(CAMERA_THING_TYPE);
     public static final Set<ThingTypeUID> KASA_DEVICE_UIDS = Set.of(HS200_THING_TYPE, HS220_THING_TYPE, EP10_THING_TYPE,
             EP40_THING_TYPE, KP405_THING_TYPE);
+    public static final Set<ThingTypeUID> SUPPORTED_SMART_SWITCH_MODULES = Set.of(S112_THING_TYPE);
+    public static final Set<ThingTypeUID> SUPPORTED_SMART_BUTTONS = Set.of(S200B_THING_TYPE, S200D_THING_TYPE);
 
     /*** SET OF ALL SUPPORTED THINGS ***/
     public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Collections.unmodifiableSet(Stream
             .of(SUPPORTED_BRIDGE_UIDS, SUPPORTED_HUB_UIDS, SUPPORTED_SOCKET_UIDS, SUPPORTED_SOCKET_STRIP_UIDS,
                     SUPPORTED_WHITE_BULB_UIDS, SUPPORTED_COLOR_BULB_UIDS, SUPPORTED_LIGHT_STRIP_UIDS,
                     SUPPORTED_SMART_CONTACTS, SUPPORTED_MOTION_SENSORS, SUPPORTED_WEATHER_SENSORS,
-                    SUPPORTED_SMART_SWITCHES, SUPPORTED_LIGHT_SWITCH_UIDS, SUPPORTED_CAMERA_UIDS)
+                    SUPPORTED_SMART_SWITCHES, SUPPORTED_LIGHT_SWITCH_UIDS, SUPPORTED_CAMERA_UIDS,
+                    SUPPORTED_SMART_SWITCH_MODULES, SUPPORTED_SMART_BUTTONS)
             .flatMap(Set::stream).collect(Collectors.toSet()));
 
     /*** THINGS WITH ENERGY DATA ***/
@@ -145,8 +156,12 @@ public class TapoThingConstants {
             .of(SUPPORTED_BRIDGE_UIDS, SUPPORTED_HUB_UIDS, SUPPORTED_SOCKET_UIDS, SUPPORTED_SOCKET_STRIP_UIDS,
                     SUPPORTED_WHITE_BULB_UIDS, SUPPORTED_COLOR_BULB_UIDS, SUPPORTED_LIGHT_STRIP_UIDS,
                     SUPPORTED_SMART_CONTACTS, SUPPORTED_MOTION_SENSORS, SUPPORTED_WEATHER_SENSORS,
-                    SUPPORTED_SMART_SWITCHES, SUPPORTED_LIGHT_SWITCH_UIDS, SUPPORTED_CAMERA_UIDS)
+                    SUPPORTED_SMART_SWITCHES, SUPPORTED_LIGHT_SWITCH_UIDS, SUPPORTED_CAMERA_UIDS,
+                    SUPPORTED_SMART_SWITCH_MODULES, SUPPORTED_SMART_BUTTONS)
             .flatMap(Set::stream).collect(Collectors.toSet()));
+
+    /*** THINGS WITH Trigger Logs ***/
+    public static final Set<String> SUPPORTED_TRIGGER_LOGS = Set.of(DEVICE_S200B, DEVICE_S200D);
 
     public static final String CHILD_REPRESENTATION_PROPERTY = "serialNumber";
 
@@ -164,6 +179,8 @@ public class TapoThingConstants {
     public static final String CHANNEL_MODE = "mode";
     public static final String CHANNEL_OUTPUT = "output";
     public static final String CHANNEL_SWITCH = "switch";
+    public static final String CHANNEL_GROUP_SMART_SWITCH_MODULE = "smartSwitchModuleS112";
+    public static final String CHANNEL_ROLLERSHUTTER = "rollershutter";
     // channel group device
     public static final String CHANNEL_GROUP_DEVICE = "device";
     public static final String CHANNEL_BATTERY_LOW = "batteryLow";
@@ -180,6 +197,8 @@ public class TapoThingConstants {
     public static final String CHANNEL_IS_OPEN = "isOpen";
     public static final String CHANNEL_TEMPERATURE = "currentTemp";
     public static final String CHANNEL_HUMIDITY = "currentHumidity";
+    // channel group buttons
+    public static final String CHANNEL_GROUP_TRIGGER_EVENTS = "triggerEvents";
     // channel group energy monitor
     public static final String CHANNEL_GROUP_ENERGY = "energy";
     public static final String CHANNEL_NRG_POWER = "actualPower";
@@ -223,4 +242,9 @@ public class TapoThingConstants {
     public static final String EVENT_STATE_BATTERY_LOW = "batteryLow";
     public static final String EVENT_STATE_OPENED = "open";
     public static final String EVENT_STATE_CLOSED = "closed";
+    public static final String EVENT_SINGLE_CLICK = "singleClick";
+    public static final String EVENT_DOUBLE_CLICK = "doubleClick";
+    public static final String EVENT_ROTATION = "rotation";
+    public static final String EVENT_ROTATE_RIGHT = "rotateRight";
+    public static final String EVENT_ROTATE_LEFT = "rotateLeft";
 }

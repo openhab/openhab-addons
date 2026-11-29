@@ -22,10 +22,17 @@ import java.util.List;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.tapocontrol.internal.devices.dto.ControlChildParam;
 import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildDeviceData;
 import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildList;
+import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildLogListData;
+import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildsLogList;
+import org.openhab.binding.tapocontrol.internal.devices.dto.TapoTriggerLogParams;
 import org.openhab.binding.tapocontrol.internal.devices.wifi.TapoBaseDeviceHandler;
 import org.openhab.binding.tapocontrol.internal.discovery.TapoChildDiscoveryService;
+import org.openhab.binding.tapocontrol.internal.dto.TapoChildResponse;
+import org.openhab.binding.tapocontrol.internal.dto.TapoMultipleRequest;
 import org.openhab.binding.tapocontrol.internal.dto.TapoRequest;
 import org.openhab.binding.tapocontrol.internal.dto.TapoResponse;
 import org.openhab.core.thing.ChannelUID;
@@ -51,6 +58,9 @@ import org.slf4j.LoggerFactory;
  */
 @NonNullByDefault
 public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandler {
+    public static final String CHANNEL_REPRESENTATION_LOGS = "logs";
+    public static final String CHANNEL_REPRESENTATION_PROPERTIES = "properties";
+    private TapoChildsLogList tapoLogList = new TapoChildsLogList();
     private final Logger logger = LoggerFactory.getLogger(TapoHubHandler.class);
     protected TapoHubData hubData = new TapoHubData();
     private TapoChildList tapoChildsList = new TapoChildList();
@@ -138,6 +148,25 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
     }
 
     /**
+     * Build request to query Child's trigger logs
+     *
+     * @param deviceId child's device Id
+     */
+    private void queryChildTriggerLogs(String deviceId) {
+        List<TapoRequest> requests;
+        requests = new ArrayList<>();
+        TapoTriggerLogParams triggerLogParams = new TapoTriggerLogParams();
+        triggerLogParams.setStartId(0);
+        triggerLogParams.setPageSize(5);
+        requests.add(new TapoRequest(DEVICE_CMD_GET_TRIGGER_LOGS, triggerLogParams));
+        TapoMultipleRequest multiRequest = new TapoMultipleRequest(requests);
+        ControlChildParam childParams = new ControlChildParam();
+        childParams.setDeviceId(deviceId);
+        childParams.setChildRequest(multiRequest);
+        connector.sendChildLogRequest(new TapoRequest(DEVICE_CMD_CONTROL_CHILD, deviceId, childParams));
+    }
+
+    /**
      * Function called by {@link org.openhab.binding.tapocontrol.internal.api.TapoDeviceConnector} if new data were
      * received
      *
@@ -154,6 +183,10 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
             case DEVICE_CMD_GETCHILDDEVICELIST:
                 tapoChildsList = connector.getResponseData(TapoChildList.class);
                 updateChildDevices(tapoChildsList);
+                queryChildLogs(tapoChildsList);
+                break;
+            case DEVICE_CMD_GET_TRIGGER_LOGS:
+                updateChildTriggerLogs();
                 break;
             default:
                 responsePasstrough(connector.getResponseData(TapoResponse.class));
@@ -173,11 +206,24 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
     }
 
     /**
+     * Queries the Trigger logs of all childs
+     *
+     * @param childlist list of childs
+     */
+    public void queryChildLogs(TapoChildList childlist) {
+        for (TapoChildDeviceData child : childlist.getChildDeviceList()) {
+            if (SUPPORTED_TRIGGER_LOGS.contains(child.getModel())) {
+                queryChildTriggerLogs(child.getDeviceId());
+            }
+        }
+    }
+
+    /**
      * Update all Child-Things
      */
     public void updateChildThings() {
         for (Thing thing : tapoChildThings) {
-            updateChild(thing);
+            updateChild(thing, CHANNEL_REPRESENTATION_PROPERTIES);
         }
     }
 
@@ -194,8 +240,29 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
             if (thingTypeToUpdate.equals(thingTypeUID)) {
                 String thingProperty = thing.getProperties().get(representationProperty);
                 if (propertyValue.equals(thingProperty)) {
-                    updateChild(thing);
+                    updateChild(thing, CHANNEL_REPRESENTATION_PROPERTIES);
                 }
+            }
+        }
+    }
+
+    /*
+     * Update trigger logs of the child e.g. clicked or rotated for buttons
+     *
+     */
+    private void updateChildTriggerLogs() {
+        TapoChildResponse extResponse = connector.getChildLogReponse();
+        TapoChildLogListData logList = connector.getObjectFromJson(extResponse.getResponse().result(),
+                TapoChildLogListData.class);
+        logList.setDeviceId(extResponse.getChildId());
+        tapoLogList.AddOrModifyDeviceLogs(logList);
+        for (Thing thing : tapoChildThings) {
+            String representationProperty = thing.getProperties().get(CHILD_REPRESENTATION_PROPERTY);
+            if (representationProperty == null) {
+                continue;
+            }
+            if (representationProperty.equals(extResponse.getChildId())) {
+                updateChild(thing, CHANNEL_REPRESENTATION_LOGS);
             }
         }
     }
@@ -205,10 +272,10 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
      *
      * @param thing - Thing to update
      */
-    public void updateChild(Thing thing) {
+    public void updateChild(Thing thing, String kindOfData) {
         ThingHandler handler = thing.getHandler();
         if (handler != null) {
-            ChannelUID cUid = new ChannelUID(thing.getUID(), "any");
+            ChannelUID cUid = new ChannelUID(thing.getUID(), kindOfData);
             handler.handleCommand(cUid, RefreshType.REFRESH);
         }
     }
@@ -258,7 +325,7 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
     }
 
     /**
-     * Update channels of childdevices
+     * Update channels of child devices
      */
     protected void updateChildDevices(TapoChildList childList) {
         tapoChildsList = childList;
@@ -281,6 +348,11 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
         return tapoChildsList.getChildDeviceList();
     }
 
+    /*
+     * get child data of a decicated device
+     *
+     * @param deviceId child reference (serial Number)
+     */
     public TapoChildDeviceData getChild(String deviceSerial) {
         List<TapoChildDeviceData> childDeviceList = tapoChildsList.getChildDeviceList();
         for (int i = 0; i < childDeviceList.size(); i++) {
@@ -292,4 +364,19 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
         logger.debug("child not found in deviceList '{}'", deviceSerial);
         return new TapoChildDeviceData();
     }
+
+    /*
+     * get trigger logs of a decicated device
+     *
+     * @param deviceId child reference (serial Number)
+     */
+    @Nullable
+    public TapoChildLogListData getChildTriggerLogs(String deviceId) {
+        TapoChildLogListData logList = tapoLogList.getResult(deviceId);
+        if (logList == null) {
+            return null;
+        }
+        return logList;
+    }
+
 }
