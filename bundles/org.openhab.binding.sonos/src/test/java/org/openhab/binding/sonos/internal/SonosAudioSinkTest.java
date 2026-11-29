@@ -99,34 +99,23 @@ public class SonosAudioSinkTest {
     }
 
     @Test
-    public void fixedOutputDoesNotQueryVolume() {
+    public void fixedOutputCanReportVolumeButRejectsChanges() throws IOException {
         when(handler.isOutputLevelFixed()).thenReturn(true);
+        when(handler.getVolume()).thenReturn("20").thenReturn(null);
+        when(handler.getRefreshedVolume()).thenReturn("30");
 
-        assertThrows(UnsupportedOperationException.class, () -> sink.getVolume());
-        verify(handler, never()).getVolume();
+        assertEquals(new PercentType(20), sink.getVolume());
         verify(handler, never()).getRefreshedVolume();
-    }
+        assertEquals(new PercentType(30), sink.getVolume());
+        verify(handler).getRefreshedVolume();
 
-    @Test
-    public void fixedOutputDoesNotSetVolume() {
-        when(handler.isOutputLevelFixed()).thenReturn(true);
-        PercentType volume = new PercentType(20);
-
-        assertThrows(UnsupportedOperationException.class, () -> sink.setVolume(volume));
+        PercentType volume = new PercentType(40);
+        assertThrows(IOException.class, () -> sink.setVolume(volume));
         verify(handler, never()).setVolume(volume);
     }
 
     @Test
-    public void volumeCanBeRetrievedAfterFixedOutputIsDisabled() throws IOException {
-        when(handler.isOutputLevelFixed()).thenReturn(true, false);
-        when(handler.getRefreshedVolume()).thenReturn("20");
-
-        assertThrows(UnsupportedOperationException.class, () -> sink.getVolume());
-        assertEquals(new PercentType(20), sink.getVolume());
-    }
-
-    @Test
-    public void variableOutputSetsVolume() {
+    public void variableOutputSetsVolume() throws IOException {
         PercentType volume = new PercentType(20);
 
         sink.setVolume(volume);

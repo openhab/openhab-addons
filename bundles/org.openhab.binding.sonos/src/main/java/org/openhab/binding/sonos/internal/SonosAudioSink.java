@@ -181,9 +181,6 @@ public class SonosAudioSink extends AudioSinkSync {
 
     @Override
     public PercentType getVolume() throws IOException {
-        if (handler.isOutputLevelFixed()) {
-            throw new UnsupportedOperationException("Sonos volume is fixed.");
-        }
         String volume = handler.getVolume();
         if (volume == null) {
             volume = handler.getRefreshedVolume();
@@ -199,9 +196,9 @@ public class SonosAudioSink extends AudioSinkSync {
     }
 
     @Override
-    public void setVolume(PercentType volume) {
+    public void setVolume(PercentType volume) throws IOException {
         if (handler.isOutputLevelFixed()) {
-            throw new UnsupportedOperationException("Sonos volume is fixed.");
+            throw new IOException("Sonos volume is fixed.");
         }
         handler.setVolume(volume);
     }
