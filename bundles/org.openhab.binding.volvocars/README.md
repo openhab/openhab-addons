@@ -3,7 +3,7 @@
 This binding integrates Volvo cars using the official [Volvo Cars APIs](https://developer.volvocars.com): the Connected Vehicle API, the Energy API and the Location API.
 It reads the state of doors, windows, locks, fuel, battery, charging, trip statistics, location and maintenance information, and lets you lock and unlock the car, start and stop the climatization or the engine, and make the car honk or flash its lights.
 
-The binding replaces the [VolvoOnCall Binding](https://www.openhab.org/addons/bindings/volvooncall/), which relies on the discontinued Volvo On Call API.
+The binding replaces the VolvoOnCall binding, which relies on the discontinued Volvo On Call API.
 
 ## Supported Things
 
