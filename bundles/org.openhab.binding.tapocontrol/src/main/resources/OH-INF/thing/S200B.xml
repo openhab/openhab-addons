@@ -14,8 +14,8 @@
 		<description>Tapo Smart Button</description>
 		<semantic-equipment-tag>ControlDevice</semantic-equipment-tag>
 		<channel-groups>
-			<channel-group id="triggerEvents" typeId="smartButtonS200B" />
-			<channel-group id="device" typeId="childDeviceState" />
+			<channel-group id="triggerEvents" typeId="smartButtonS200B"/>
+			<channel-group id="device" typeId="childDeviceState"/>
 		</channel-groups>
 		<representation-property>serialNumber</representation-property>
 	</thing-type>
