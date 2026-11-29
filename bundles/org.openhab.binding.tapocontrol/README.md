@@ -26,7 +26,7 @@ The following Tapo-Devices are supported. For precise channel-description look a
 |                                    | T315      | Temperature and Humidity Sensor with Display  |
 | Smart Switch (RF)                  | S210      | Wall switch with 1 contact                    |
 | Smart Switch (RF)                  | S220      | Wall switch with 2 contacts                   |
-| Smart Switch Module (WiFi)         | S112      | Fluch mounted switch (switch or shutter mode) |           |
+| Smart Switch Module (WiFi)         | S112      | Fluch mounted switch (switch or shutter mode) |
 | Smart Button (RF)                  | S200B/D   | Button with clicked and rotade events         |
 | Smart Light Switch (Wi-Fi)         | HS200     | Wall switch with 1 contact                    |
 | Smart Dimmer Switch (Wi-Fi)        | HS220     | Dimmable wall switch                          |
