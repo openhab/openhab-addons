@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletionException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -58,6 +59,8 @@ class LevelTransition {
     // The channel that holds the device default
     private final String channelId;
     private volatile @Nullable Integer deviceDefault;
+    // Last value written that the device has not reported back yet
+    private volatile @Nullable Integer pendingDefault;
 
     LevelTransition(MatterBaseThingHandler handler, int endpointNumber, String channelId) {
         this.handler = handler;
@@ -68,6 +71,7 @@ class LevelTransition {
     void initialize(@Nullable LevelControlCluster cluster) {
         Integer deviceDefault = cluster != null ? cluster.onOffTransitionTime : null;
         this.deviceDefault = deviceDefault;
+        pendingDefault = null;
         if (deviceDefault == null) {
             return;
         }
@@ -92,7 +96,7 @@ class LevelTransition {
         if (configured == null) {
             logger.debug("Ignoring invalid default transition time {} for endpoint {}", value, endpointNumber);
             restoreDefaultConfig();
-        } else if (!configured.equals(deviceDefault)) {
+        } else if (!configured.equals(Objects.requireNonNullElse(pendingDefault, deviceDefault))) {
             // Endpoints are rebuilt when the device comes back online, which applies the value then
             if (handler.getThing().getStatus() != ThingStatus.ONLINE) {
                 return;
@@ -100,10 +104,14 @@ class LevelTransition {
             logger.debug("Updating default transition time of endpoint {} from {} to {}", endpointNumber, deviceDefault,
                     configured);
             // deviceDefault updates when the device reports the new value
+            pendingDefault = configured;
             handler.writeAttribute(endpointNumber, LevelControlCluster.CLUSTER_NAME,
                     LevelControlCluster.ATTRIBUTE_ON_OFF_TRANSITION_TIME, String.valueOf(configured))
                     .exceptionally(e -> {
                         logger.debug("Failed to update default transition time: {}", e.getMessage());
+                        if (configured.equals(pendingDefault)) {
+                            pendingDefault = null;
+                        }
                         // Leave a newer edit in place
                         if (isRejectedByDevice(e) && configured.equals(configuredDefault())) {
                             restoreDefaultConfig();
@@ -162,8 +170,17 @@ class LevelTransition {
     void onEvent(AttributeChangedMessage message) {
         if (LevelControlCluster.ATTRIBUTE_ON_OFF_TRANSITION_TIME.equals(message.path.attributeName)
                 && message.value instanceof Number number) {
-            deviceDefault = number.intValue();
-            updateDefaultConfig(number.intValue());
+            int reported = number.intValue();
+            deviceDefault = reported;
+            Integer pending = pendingDefault;
+            if (pending != null) {
+                // A report from an earlier write must not replace a newer edit
+                if (pending != reported) {
+                    return;
+                }
+                pendingDefault = null;
+            }
+            updateDefaultConfig(reported);
         }
     }
 

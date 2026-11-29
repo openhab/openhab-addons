@@ -407,12 +407,33 @@ class LevelControlConverterTest extends BaseMatterConverterTest {
     @Test
     void testDeviceDefaultChangedElsewhereUpdatesTheChannelConfiguration() {
         setDefaultConfig("1.0");
-        AttributeChangedMessage message = new AttributeChangedMessage();
-        message.path = new Path();
-        message.path.attributeName = LevelControlCluster.ATTRIBUTE_ON_OFF_TRANSITION_TIME;
-        message.value = 7;
-        converter.onEvent(message);
+        reportDeviceDefault(7);
         verify(mockHandler, times(1)).updateChannelConfiguration(eq(DEFAULT_CHANNEL),
+                eq(Map.of("defaultTransitionTime", BigDecimal.valueOf(7, 1))));
+    }
+
+    @Test
+    void testLateReportKeepsANewerDeviceDefault() {
+        setDefaultConfig("2.0");
+        doReturn(CompletableFuture.completedFuture(null)).when(mockHandler).writeAttribute(anyInt(), anyString(),
+                anyString(), anyString());
+        mockCluster.onOffTransitionTime = 10;
+        mockCluster.currentLevel = 254;
+        converter.initState();
+
+        // Back to the original value before the device reports 2.0
+        setDefaultConfig("1.0");
+        converter.handleChannelConfigurationUpdate();
+        reportDeviceDefault(20);
+
+        verify(mockHandler).writeAttribute(1, LevelControlCluster.CLUSTER_NAME,
+                LevelControlCluster.ATTRIBUTE_ON_OFF_TRANSITION_TIME, "10");
+        verify(mockHandler, never()).updateChannelConfiguration(any(), anyMap());
+
+        reportDeviceDefault(10);
+        reportDeviceDefault(7);
+        verify(mockHandler, times(1)).updateChannelConfiguration(any(), anyMap());
+        verify(mockHandler).updateChannelConfiguration(eq(DEFAULT_CHANNEL),
                 eq(Map.of("defaultTransitionTime", BigDecimal.valueOf(7, 1))));
     }
 
@@ -430,6 +451,14 @@ class LevelControlConverterTest extends BaseMatterConverterTest {
                 seconds != null ? Map.of("defaultTransitionTime", new BigDecimal(seconds)) : Map.of());
         doNothing().when(mockHandler).updateChannelConfiguration(any(), anyMap());
         setThingStatus(ThingStatus.ONLINE);
+    }
+
+    private void reportDeviceDefault(int tenths) {
+        AttributeChangedMessage message = new AttributeChangedMessage();
+        message.path = new Path();
+        message.path.attributeName = LevelControlCluster.ATTRIBUTE_ON_OFF_TRANSITION_TIME;
+        message.value = tenths;
+        converter.onEvent(message);
     }
 
     private ClusterCommand capturedLevelCommand() {

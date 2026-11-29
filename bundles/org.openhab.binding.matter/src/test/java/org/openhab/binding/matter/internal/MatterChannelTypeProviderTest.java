@@ -22,9 +22,13 @@ import java.util.stream.Collectors;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.test.storage.VolatileStorageService;
+import org.openhab.core.thing.ThingTypeUID;
+import org.openhab.core.thing.type.ChannelGroupDefinition;
 import org.openhab.core.thing.type.ChannelGroupType;
 import org.openhab.core.thing.type.ChannelGroupTypeBuilder;
 import org.openhab.core.thing.type.ChannelGroupTypeUID;
+import org.openhab.core.thing.type.ThingType;
+import org.openhab.core.thing.type.ThingTypeBuilder;
 import org.openhab.core.thing.type.ThingTypeRegistry;
 
 /**
@@ -66,6 +70,27 @@ class MatterChannelTypeProviderTest {
 
         MatterChannelTypeProvider restarted = new MatterChannelTypeProvider(thingTypeRegistry, storageService);
         assertEquals(Set.of("node-123-1"), groupTypeIds(restarted));
+    }
+
+    @Test
+    void testLegacyGroupTypesAreKeptUntilTheirThingIsRebuilt() {
+        MatterChannelTypeProvider provider = new MatterChannelTypeProvider(thingTypeRegistry, storageService);
+        provider.putChannelGroupType(groupType("123-1"));
+        provider.putThingType(thingType("node-123", "123-1"));
+
+        MatterChannelTypeProvider restarted = new MatterChannelTypeProvider(thingTypeRegistry, storageService);
+        assertEquals(Set.of("123-1"), groupTypeIds(restarted));
+
+        restarted.putThingType(thingType("node-123", "node-123-1"));
+        restarted.updateChannelGroupTypesForPrefix("node-123", List.of(groupType("node-123-1")));
+        assertEquals(Set.of("node-123-1"), groupTypeIds(restarted));
+    }
+
+    private ThingType thingType(String id, String groupTypeId) {
+        return ThingTypeBuilder.instance(new ThingTypeUID(MatterBindingConstants.BINDING_ID, id), id)
+                .withChannelGroupDefinitions(List.of(new ChannelGroupDefinition("1",
+                        new ChannelGroupTypeUID(MatterBindingConstants.BINDING_ID, groupTypeId))))
+                .build();
     }
 
     private ChannelGroupType groupType(String id) {
