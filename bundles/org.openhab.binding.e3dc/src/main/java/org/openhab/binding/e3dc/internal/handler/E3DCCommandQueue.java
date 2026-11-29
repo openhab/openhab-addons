@@ -21,12 +21,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Runs the commands of one thing one after the other on an executor, in the order they arrived.
- *
- * <p>
- * A command writes to the device and waits for the answer, which can take as long as the configured timeout. The
- * framework calls a handler on a thread it expects back quickly, so the handler hands the write over to this queue
- * instead. At most one task runs at a time and no thread is held while the queue is empty.
+ * Runs the commands of one thing one after the other on an executor, in the order they arrived. A command waits
+ * for the device answer, so the handler hands the blocking write over to this queue.
  *
  * @author Bernd Weymann - Initial contribution
  */
@@ -42,14 +38,10 @@ public class E3DCCommandQueue {
     /** The most tasks that may wait; a rule that writes faster than the device answers must not grow the queue. */
     static final int MAX_PENDING_TASKS = 32;
 
-    /**
-     * Creates the queue that runs its tasks on the given executor.
-     */
     public E3DCCommandQueue(Executor executor) {
         this.executor = executor;
     }
 
-    /** Queues a task and starts the executor if no other task is being worked off. */
     public void submit(Runnable task) {
         synchronized (this) {
             if (tasks.size() >= MAX_PENDING_TASKS) {

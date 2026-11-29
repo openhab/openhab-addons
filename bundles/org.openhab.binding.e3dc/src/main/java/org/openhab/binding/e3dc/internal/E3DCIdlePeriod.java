@@ -23,19 +23,16 @@ import org.openhab.binding.e3dc.internal.rscp.RscpTag;
 import org.openhab.binding.e3dc.internal.rscp.RscpValue;
 
 /**
- * One idle period of the second version, as the device models it: a named time window on selected weekdays
- * during which the battery is locked against charging or against discharging. The channel carries the
- * periods as text, one period per line, in the form {@code name:days:mode:active:hh:mm-hh:mm} with the days
- * as a comma separated list, for example {@code weekend:saturday,sunday:charge:true:08:00-18:00}.
+ * One idle period of the second version: a named time window on selected weekdays during which the battery
+ * is locked against charging or discharging. A channel carries one period per line as
+ * {@code name:days:mode:active:hh:mm-hh:mm}.
  *
  * @author Bernd Weymann - Initial contribution
  */
 @NonNullByDefault
 public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean active, LocalTime start, LocalTime stop) {
 
-    /**
-     * The two kinds of idle periods: blocking and charging.
-     */
+    /** The two directions an idle period blocks. */
     public enum Type {
         CHARGE(0),
         DISCHARGE(1);
@@ -194,11 +191,7 @@ public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean activ
         return new E3DCIdlePeriod(name, ALL_DAYS, type, true, DAY_START, DAY_END);
     }
 
-    /**
-     * Whether this is the active period of the lock switch of the given type. The convenience switches belong
-     * to the binding, not to the raw periods of the device, so they only look at their own entry:
-     * {@code OH_Block_Charge} or {@code OH_Block_Discharge}, which has to be active.
-     */
+    /** Whether this is the active lock of the given type, one of the binding's {@code OH_Block_*} periods. */
     public boolean blocks(Type blocked) {
         return active && name.equals(blocker(blocked).name());
     }
@@ -245,10 +238,7 @@ public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean activ
                 + windowText();
     }
 
-    /**
-     * The text form the channel of this period's direction carries, which names no direction:
-     * {@code name:days:active:hh:mm-hh:mm}.
-     */
+    /** The period as a line without a type field, as the channel of this direction carries it. */
     public String toDirectionalText() {
         return name + ":" + daysText() + ":" + active + ":" + windowText();
     }
@@ -274,10 +264,7 @@ public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean activ
         return String.format("%02d:%02d", time.getHour(), time.getMinute());
     }
 
-    /**
-     * Parses the text of a whole period list, one period per line; a line that cannot be parsed makes the
-     * whole text invalid.
-     */
+    /** Parses a whole list, one period per line; a line that cannot be parsed makes the whole text invalid. */
     public static @Nullable List<E3DCIdlePeriod> parseAll(String text) {
         return parseAllInternal(text, null);
     }
@@ -303,9 +290,7 @@ public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean activ
         return periods;
     }
 
-    /**
-     * The periods in their written form, one per line.
-     */
+    /** The periods in their written form, one per line. */
     public static String toText(List<E3DCIdlePeriod> periods) {
         StringBuilder text = new StringBuilder();
         for (E3DCIdlePeriod period : periods) {
@@ -332,10 +317,7 @@ public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean activ
         text.append(line);
     }
 
-    /**
-     * The text of the periods a device reported. The response holds one container per period; a container
-     * that does not name a period is skipped rather than rendered as an empty line.
-     */
+    /** The periods as text; the response holds one container per period, a container without a name is skipped. */
     public static String toTextFromResponse(RscpValue response) {
         return toText(fromResponse(response));
     }
@@ -345,10 +327,7 @@ public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean activ
         return toText(fromResponse(response), type);
     }
 
-    /**
-     * The periods a device reported, in the order of the response; a container that does not name a period
-     * is skipped.
-     */
+    /** The periods a device reported in response order; a container that does not name a period is skipped. */
     public static List<E3DCIdlePeriod> fromResponse(RscpValue response) {
         List<E3DCIdlePeriod> periods = new ArrayList<>();
         for (RscpValue container : response.findAll(RscpTag.EMS_IDLE_PERIOD_2)) {
@@ -356,6 +335,19 @@ public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean activ
             if (period != null) {
                 periods.add(period);
             }
+        }
+        return periods;
+    }
+
+    /** The periods, or {@code null} when one cannot be decoded; a skipped one would be removed from the device. */
+    public static @Nullable List<E3DCIdlePeriod> fromResponseComplete(RscpValue response) {
+        List<E3DCIdlePeriod> periods = new ArrayList<>();
+        for (RscpValue container : response.findAll(RscpTag.EMS_IDLE_PERIOD_2)) {
+            E3DCIdlePeriod period = fromValue(container);
+            if (period == null) {
+                return null;
+            }
+            periods.add(period);
         }
         return periods;
     }

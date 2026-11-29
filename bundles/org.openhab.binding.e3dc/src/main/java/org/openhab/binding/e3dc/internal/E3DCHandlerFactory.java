@@ -32,7 +32,7 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
 /**
- * Creates the handlers of the binding and keeps the reference map up to date.
+ * Creates the handlers of the binding.
  *
  * @author Bernd Weymann - Initial contribution
  */
@@ -43,9 +43,6 @@ public class E3DCHandlerFactory extends BaseThingHandlerFactory {
     private final TimeZoneProvider timeZoneProvider;
     private final E3DCCommandOptionsProvider commandOptions;
 
-    /**
-     * Creates the factory with the time zone the device reports its timestamps in.
-     */
     @Activate
     public E3DCHandlerFactory(@Reference TimeZoneProvider timeZoneProvider,
             @Reference E3DCCommandOptionsProvider commandOptions) {

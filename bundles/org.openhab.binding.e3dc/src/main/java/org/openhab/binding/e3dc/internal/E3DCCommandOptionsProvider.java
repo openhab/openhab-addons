@@ -24,8 +24,7 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
 /**
- * Offers the energy choices of the reserve and of the manual charge, which the power plant handler computes
- * from the values the device reports.
+ * Offers the reserve and manual charge choices the power plant handler computes from the reported values.
  *
  * @author Bernd Weymann - Initial contribution
  */
@@ -33,9 +32,6 @@ import org.osgi.service.component.annotations.Reference;
 @NonNullByDefault
 public class E3DCCommandOptionsProvider extends BaseDynamicCommandDescriptionProvider {
 
-    /**
-     * Creates the provider that offers the options of the device.
-     */
     @Activate
     public E3DCCommandOptionsProvider(final @Reference EventPublisher eventPublisher, //
             final @Reference ItemChannelLinkRegistry itemChannelLinkRegistry, //

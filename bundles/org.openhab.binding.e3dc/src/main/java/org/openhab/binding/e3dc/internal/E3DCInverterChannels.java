@@ -31,10 +31,8 @@ import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.type.ChannelTypeUID;
 
 /**
- * The photovoltaic trackers and temperature sensors of the inverter, whose number depends on the
- * installation. The device reports the number of strings it uses wrongly, so the binding asks for the
- * indexes 0 to 5 of both on every poll, see {@link E3DCContainerRequests#INDEX_PROBES}. Channels are only
- * added, never removed, so a linked item keeps its link when the device fails to answer once.
+ * The photovoltaic trackers and temperature sensors of the inverter. The device reports the number of strings
+ * wrongly, so the indexes 0 to 5 are probed on every poll; channels are only added so the item links stay.
  *
  * @author Bernd Weymann - Initial contribution
  */
@@ -52,9 +50,7 @@ public final class E3DCInverterChannels {
 
     public static final String TEMPERATURE_TYPE = "inverter-temperature";
 
-    /**
-     * The tracker and sensor indexes an answer carries.
-     */
+    /** The tracker and sensor indexes an answer carries. */
     public record Found(SortedSet<Integer> trackers, SortedSet<Integer> sensors) {
 
         public boolean isEmpty() {
@@ -74,9 +70,8 @@ public final class E3DCInverterChannels {
     }
 
     /**
-     * Reads which trackers and temperature sensors the inverter answered with a value. Every value arrives in
-     * a container of its own that carries the index the request asked for; a container without index or
-     * value is skipped.
+     * Reads which trackers and sensors answered with a value; every value arrives in a container of its own
+     * that carries the index the request asked for.
      */
     public static Found discover(RscpValue inverter) {
         SortedSet<Integer> trackers = new TreeSet<>();
@@ -98,23 +93,15 @@ public final class E3DCInverterChannels {
         }
     }
 
-    /**
-     * The channel id of a tracker value.
-     */
     public static String trackerChannelId(int tracker, String kind) {
         return TRACKER_PREFIX + tracker + "-" + kind;
     }
 
-    /**
-     * The channel id of a temperature sensor.
-     */
     public static String temperatureChannelId(int sensor) {
         return TEMPERATURE_PREFIX + sensor;
     }
 
-    /**
-     * The tracker index of a tracker channel id.
-     */
+    /** The tracker index of a tracker channel id, or zero when the id is none. */
     public static int trackerOf(String channelId) {
         for (String kind : KINDS) {
             String suffix = "-" + kind;
@@ -125,9 +112,7 @@ public final class E3DCInverterChannels {
         return 0;
     }
 
-    /**
-     * The sensor index of a temperature channel id.
-     */
+    /** The sensor index of a temperature channel id, or zero when the id is none. */
     public static int sensorOf(String channelId) {
         return channelId.startsWith(TEMPERATURE_PREFIX) ? number(channelId.substring(TEMPERATURE_PREFIX.length())) : 0;
     }
@@ -140,10 +125,7 @@ public final class E3DCInverterChannels {
         }
     }
 
-    /**
-     * The value channels of the trackers and sensors that were found, read from the answer by the index
-     * its container carries.
-     */
+    /** The value channels of the found trackers and sensors, read by the index of their container. */
     public static Map<String, E3DCChannelSpec> specs(Found found) {
         Map<String, E3DCChannelSpec> specs = new LinkedHashMap<>();
         for (int tracker : found.trackers()) {
@@ -162,10 +144,8 @@ public final class E3DCInverterChannels {
     }
 
     /**
-     * The channels of a thing once the trackers and sensors that were found are added. Missing channels are
-     * created and nothing is removed. A channel that an earlier version declared with a type of its own is
-     * rebuilt with the type used now, under the same id, so the links of the items stay. Returns {@code null}
-     * when nothing has to change.
+     * Adds missing channels and rebuilds one that an earlier version declared with a different type, under
+     * the same id so the item links stay. Returns {@code null} when nothing has to change.
      */
     public static @Nullable List<Channel> reconcile(List<Channel> existing, ThingUID thing, Found found) {
         List<Channel> channels = new ArrayList<>();

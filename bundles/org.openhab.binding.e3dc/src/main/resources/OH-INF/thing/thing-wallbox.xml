@@ -6,7 +6,7 @@
 
 	<thing-type id="wallbox">
 		<supported-bridge-type-refs>
-			<bridge-type-ref id="bridge"/>
+			<bridge-type-ref id="device"/>
 		</supported-bridge-type-refs>
 
 		<label>E3/DC Wallbox</label>
@@ -20,8 +20,8 @@
 		</channel-groups>
 
 		<config-description>
-			<parameter name="wallboxIndex" type="integer" min="0" max="7" required="true">
-				<label>Wallbox Index</label>
+			<parameter name="deviceIndex" type="integer" min="0" max="7" required="true">
+				<label>Device Index</label>
 				<description>Zero based index of the wallbox on the device.</description>
 				<default>0</default>
 			</parameter>

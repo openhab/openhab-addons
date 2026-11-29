@@ -22,5 +22,5 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public class E3DCBatteryConfiguration {
 
-    public int batteryIndex;
+    public int deviceIndex;
 }

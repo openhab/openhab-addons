@@ -66,10 +66,7 @@ public final class RscpCodec {
 
     static final int CTRL_CRC = 0x10;
 
-    /**
-     * The control bytes of a frame with a CRC, as they travel on the wire: the first byte is zero and the
-     * second carries the protocol version together with the CRC flag.
-     */
+    /** The control bytes of a frame with a CRC, as they travel on the wire. */
     static final byte[] CTRL_BYTES = { 0, (byte) VERSION };
     static final int HEADER_LENGTH = 18;
     static final int ITEM_HEADER_LENGTH = 7;
@@ -80,10 +77,8 @@ public final class RscpCodec {
     }
 
     /**
-     * Decodes a complete frame. The magic, the declared length and, when the frame carries one, the CRC32 are
-     * verified first, so a damaged or out of sync frame is reported instead of being decoded into garbage.
-     *
-     * @throws RscpException if the frame is not a well formed RSCP frame
+     * Decodes a complete frame, verifying magic, declared length and CRC32 first, so a damaged or out of sync
+     * frame is reported instead of being decoded into garbage.
      */
     public static List<RscpValue> decodeFrame(byte[] frame) throws RscpException {
         if (frame.length < HEADER_LENGTH) {
@@ -117,7 +112,6 @@ public final class RscpCodec {
         return items;
     }
 
-    /** Whether the CRC32 in the last four bytes matches the bytes before it. */
     private static boolean crcMatches(byte[] frame) {
         CRC32 crc = new CRC32();
         crc.update(frame, 0, frame.length - 4);
@@ -249,8 +243,8 @@ public final class RscpCodec {
     }
 
     /**
-     * Encodes a frame including the CRC32 trailer. A frame carries a list of elements, each one a top level
-     * item; there is no outer element with a tag of its own, so callers pass the items directly.
+     * Encodes a frame including the CRC32 trailer. A frame carries the top level items directly, there is no
+     * outer element with a tag of its own.
      */
     public static byte[] encodeFrame(List<RscpValue> items) throws IOException {
         ByteArrayOutputStream payload = new ByteArrayOutputStream();
@@ -371,9 +365,6 @@ public final class RscpCodec {
         return requireNumber(item).longValue();
     }
 
-    /**
-     * Reads one frame from the stream, or throws when it is incomplete.
-     */
     public static byte[] readFrame(InputStream in) throws IOException {
         byte[] header = readFully(in, HEADER_LENGTH);
         ByteBuffer buffer = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
@@ -396,9 +387,6 @@ public final class RscpCodec {
         return frame;
     }
 
-    /**
-     * Reads exactly the given number of bytes.
-     */
     public static byte[] readFully(InputStream in, int length) throws IOException {
         byte[] out = new byte[length];
         int read = 0;

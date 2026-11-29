@@ -43,52 +43,31 @@ public record E3DCCommandSpec(int tag, RscpType type, int container, boolean swi
 
     private static final List<Unit<?>> DEVICE_UNITS = List.of(Units.AMPERE, Units.WATT, Units.WATT_HOUR);
 
-    /**
-     * A switch that is sent as a flag.
-     */
     public static E3DCCommandSpec flag(int tag) {
         return new E3DCCommandSpec(tag, RscpType.UCHAR8, 0, true);
     }
 
-    /**
-     * A switch of the given container that is sent as a boolean.
-     */
     public static E3DCCommandSpec bool(int tag, int container) {
         return new E3DCCommandSpec(tag, RscpType.BOOL, container, true);
     }
 
-    /**
-     * A number of the given container.
-     */
     public static E3DCCommandSpec number(int tag, int container) {
         return new E3DCCommandSpec(tag, RscpType.UINT32, container, false);
     }
 
-    /**
-     * A number that is sent at the top level.
-     */
     public static E3DCCommandSpec number(int tag) {
         return new E3DCCommandSpec(tag, RscpType.UINT32, 0, false);
     }
 
-    /**
-     * A floating point parameter; the emergency reserve is declared as {@code Float32}, so an integer type
-     * would decode as a different value.
-     */
+    /** A floating point parameter, because the device declares the emergency reserve as {@code Float32}. */
     public static E3DCCommandSpec floatNumber(int tag, int container) {
         return new E3DCCommandSpec(tag, RscpType.FLOAT32, container, false);
     }
 
-    /**
-     * A switch that is sent as an unsigned char.
-     */
     public static E3DCCommandSpec uchar8Flag(int tag, int container) {
         return new E3DCCommandSpec(tag, RscpType.UCHAR8, container, true);
     }
 
-    /**
-     * A number that is sent as an unsigned char.
-     */
     public static E3DCCommandSpec uchar8Number(int tag, int container) {
         return new E3DCCommandSpec(tag, RscpType.UCHAR8, container, false);
     }
@@ -139,11 +118,7 @@ public record E3DCCommandSpec(int tag, RscpType type, int container, boolean swi
         return null;
     }
 
-    /**
-     * A quantity is converted into the unit the device works with, so the user may write in any compatible
-     * unit. The share channels are written in percent: a dimensionless quantity is converted into percent as
-     * well, because {@code 0.5} of one and {@code 50 %} are the same share.
-     */
+    /** A dimensionless quantity becomes percent, because the share channels are written in percent. */
     private static @Nullable Double toNumber(Command command) {
         if (command instanceof DecimalType decimal) {
             return decimal.doubleValue();
@@ -171,9 +146,8 @@ public record E3DCCommandSpec(int tag, RscpType type, int container, boolean swi
             RscpTag.EMS_WEATHER_REGULATED_CHARGE_ENABLED };
 
     /**
-     * The settable channels of the power plant. The power settings container is replaced as a whole, so a
-     * write for one of its values has to carry the values last read for the others. Only
-     * {@code set-manual-charge} starts an action rather than setting a value.
+     * The power settings container is replaced as a whole, so a write for one of its values has to carry the
+     * values last read for the others.
      */
     public static E3DCCommandRegistry powerPlant() {
         return new E3DCCommandRegistry()//
@@ -209,7 +183,7 @@ public record E3DCCommandSpec(int tag, RscpType type, int container, boolean swi
                         E3DCCommandSpec.floatNumber(RscpTag.SE_PARAM_EP_RESERVE_W, RscpTag.SE_REQ_SET_EP_RESERVE)));
     }
 
-    /** The settable channels of a wallbox: one channel per value reports and sets it, without a second one. */
+    /** The settable channels of a wallbox, one channel per value without a separate status channel. */
     public static E3DCCommandRegistry wallbox() {
         return new E3DCCommandRegistry().group(E3DCBindingConstants.GROUP_WALLBOX_STATUS_CONTROL, Map.of(//
                 "sun-mode", E3DCCommandSpec.uchar8Flag(RscpTag.WB_REQ_SET_SUN_MODE_ACTIVE, RscpTag.WB_REQ_DATA), //

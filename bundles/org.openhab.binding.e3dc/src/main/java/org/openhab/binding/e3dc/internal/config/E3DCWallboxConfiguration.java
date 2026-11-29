@@ -22,5 +22,5 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public class E3DCWallboxConfiguration {
 
-    public int wallboxIndex;
+    public int deviceIndex;
 }

@@ -44,8 +44,16 @@ public class E3DCCommandHandler {
 
     private final Map<Integer, RscpValue> powerSettings = new LinkedHashMap<>();
 
+    /** The sequence of the last write the device acknowledged; an older poll answer must not undo it. */
+    private long lastAcknowledgedSequence;
+
     /** Remembers the device state so a later write can complete the parameters it does not change. */
     public synchronized void updateFromResponse(RscpValue response) {
+        if (response.getSequence() < lastAcknowledgedSequence) {
+            logger.trace("Discarding the settings of sequence {}, a write with sequence {} was acknowledged",
+                    response.getSequence(), lastAcknowledgedSequence);
+            return;
+        }
         for (int container : POWER_SETTINGS_CONTAINERS) {
             RscpValue settings = response.find(container);
             if (settings != null) {
@@ -54,7 +62,6 @@ public class E3DCCommandHandler {
         }
     }
 
-    /** Takes the parameters of a settings container into the snapshot as the typed items the device sent. */
     private void remember(RscpValue settings) {
         for (int tag : E3DCCommandSpec.POWER_SETTINGS_PARAMETERS) {
             RscpValue parameter = settings.find(tag);
@@ -65,14 +72,12 @@ public class E3DCCommandHandler {
         }
     }
 
-    /** Builds the request of a converted command, sends it and applies the acknowledgement as one transaction. */
     public synchronized boolean execute(E3DCBridgeHandler bridge, E3DCCommandSpec spec, RscpValue value,
             int deviceIndex) {
         List<RscpValue> request = buildRequest(spec, value, deviceIndex);
         return request != null && send(bridge, request);
     }
 
-    /** Builds the request for a command on a settable channel, or {@code null} when it cannot be represented. */
     synchronized @Nullable List<RscpValue> buildRequest(E3DCCommandSpec spec, Command command, int deviceIndex) {
         RscpValue value = spec.toValue(command);
         return value == null ? null : buildRequest(spec, value, deviceIndex);
@@ -115,7 +120,6 @@ public class E3DCCommandHandler {
         return List.of(RscpValue.container(RscpTag.EMS_REQ_SET_POWER_SETTINGS, parameters));
     }
 
-    /** Sends the request and reports whether the device answered without an error. */
     public synchronized boolean send(E3DCBridgeHandler bridge, List<RscpValue> request) {
         try {
             if (logger.isDebugEnabled()) {
@@ -130,6 +134,7 @@ public class E3DCCommandHandler {
                 return false;
             }
             // the acknowledged write is the new device state, so a later write must not undo it
+            lastAcknowledgedSequence = Math.max(lastAcknowledgedSequence, response.getSequence());
             rememberAcknowledged(request);
             updateFromResponse(response);
             return true;
@@ -139,7 +144,6 @@ public class E3DCCommandHandler {
         }
     }
 
-    /** Remembers the values a write carried, which the device accepted. */
     void rememberAcknowledged(List<RscpValue> request) {
         for (RscpValue item : request) {
             if (item.getTag() == RscpTag.EMS_REQ_SET_POWER_SETTINGS) {

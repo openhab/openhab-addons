@@ -19,8 +19,8 @@ import org.bouncycastle.crypto.params.KeyParameter;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * Rijndael with a 256 bit block, the cipher the RSCP interface encrypts with. Outside the AES standard, so
- * BouncyCastle's engine is used: a cipher from the specification is rejected by the hardware.
+ * Rijndael with a 256 bit block, the cipher the RSCP interface encrypts with; outside AES, so BouncyCastle's
+ * engine is used.
  *
  * @author Bernd Weymann - Initial contribution
  */

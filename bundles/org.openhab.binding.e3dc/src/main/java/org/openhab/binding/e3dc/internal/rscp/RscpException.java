@@ -24,16 +24,10 @@ public class RscpException extends Exception {
 
     private static final long serialVersionUID = 1L;
 
-    /**
-     * Creates the exception with a message.
-     */
     public RscpException(String message) {
         super(message);
     }
 
-    /**
-     * Creates the exception with a message and a cause.
-     */
     public RscpException(String message, Throwable cause) {
         super(message, cause);
     }

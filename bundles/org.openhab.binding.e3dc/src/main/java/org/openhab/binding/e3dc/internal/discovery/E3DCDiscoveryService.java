@@ -38,13 +38,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Proposes the batteries and the battery cell modules of the device as things. The power plant is always
- * proposed. The device is asked which batteries it has and, for power meters and wallboxes, which indexes
- * answer with values, since it reports no count for them.
+ * Proposes the power plant and its devices; power meters and wallboxes report no count, so they are probed.
  *
  * <p>
- * A scan asks the device one request at a time and is serialized by a lock of its own rather than by the
- * monitor of the service, because the lifecycle methods must not wait for a scan that is still running.
+ * A scan is serialized by its own lock, so the lifecycle methods never wait for a running scan.
  *
  * @author Bernd Weymann - Initial contribution
  */
@@ -53,10 +50,7 @@ import org.slf4j.LoggerFactory;
 public class E3DCDiscoveryService extends AbstractThingHandlerDiscoveryService<E3DCBridgeHandler> {
 
     private static final int TIMEOUT_SECONDS = 30;
-    /**
-     * A scan asks the device up to 33 times, so it stops asking once this budget is used up and keeps the
-     * discoveries found so far. A request that is already running may still take its own timeout.
-     */
+    /** Stops a scan after this budget, keeping what was found; a running request still takes its timeout. */
     private static final int SCAN_BUDGET_SECONDS = 20;
     private static final int FIRST_SCAN_DELAY_SECONDS = 30;
     private static final int SCAN_INTERVAL_SECONDS = 3600;
@@ -65,10 +59,9 @@ public class E3DCDiscoveryService extends AbstractThingHandlerDiscoveryService<E
 
     private final Logger logger = LoggerFactory.getLogger(E3DCDiscoveryService.class);
 
-    /** Serializes the scans without blocking the lifecycle methods of the service. */
     private final Object scanLock = new Object();
 
-    /** Whether the service is still in use; a running scan stops asking once it was disposed. */
+    /** Cleared on dispose, so a running scan stops proposing. */
     private volatile boolean active = true;
 
     private @Nullable ScheduledFuture<?> backgroundScan;
@@ -77,9 +70,6 @@ public class E3DCDiscoveryService extends AbstractThingHandlerDiscoveryService<E
 
     private final Runnable onlineScan = this::scheduleDelayedScan;
 
-    /**
-     * Creates the discovery service of the bridge.
-     */
     public E3DCDiscoveryService() {
         super(E3DCBridgeHandler.class,
                 Set.of(E3DCBindingConstants.THING_TYPE_POWER_PLANT, E3DCBindingConstants.THING_TYPE_BATTERY,
@@ -99,6 +89,13 @@ public class E3DCDiscoveryService extends AbstractThingHandlerDiscoveryService<E
     public void dispose() {
         // a scan that is still running must not publish discoveries of a service that is gone
         active = false;
+        // the bridge keeps its listener lists across a reinitialization, so a listener of this service has to go
+        thingHandler.removeOnlineListener(onlineScan);
+        ScheduledFuture<?> running = backgroundScan;
+        backgroundScan = null;
+        if (running != null) {
+            running.cancel(true);
+        }
         cancelDelayedScan();
         super.dispose();
     }
@@ -145,7 +142,7 @@ public class E3DCDiscoveryService extends AbstractThingHandlerDiscoveryService<E
         }
     }
 
-    /** Runs one scan, waiting for a scan that is still in progress instead of asking the device in parallel. */
+    /** Runs one scan, waiting for a scan that is still in progress. */
     private void scan() {
         synchronized (scanLock) {
             runScan();
@@ -223,10 +220,7 @@ public class E3DCDiscoveryService extends AbstractThingHandlerDiscoveryService<E
         return proposed;
     }
 
-    /**
-     * The modules of one battery. The device answers a module only when it is asked for by its index, so the
-     * count the battery reports decides which modules are requested.
-     */
+    /** The device answers a module only by its index, so the battery's count decides what is asked. */
     private List<Integer> modulesOf(E3DCBridgeHandler bridge, E3DCContainerRequests.Container request, int battery,
             RscpValue batteryAnswer) throws RscpException {
         Number count = batteryAnswer.findNumber(RscpTag.BAT_DCB_COUNT);
@@ -239,10 +233,7 @@ public class E3DCDiscoveryService extends AbstractThingHandlerDiscoveryService<E
         return E3DCDiscovery.moduleIndexes(answer);
     }
 
-    /**
-     * Asks for the indexes 0 to {@code max - 1} of one kind of device and proposes those that answer with
-     * values; the device reports no count for these, so the answers are the only information.
-     */
+    /** Probes the indexes 0 to max-1, since the device reports no count for meters and wallboxes. */
     @SuppressWarnings("null") // the JDK functional interfaces carry no null annotations
     private int probe(E3DCBridgeHandler bridge, ThingUID bridgeUid, String groupId, int max,
             Predicate<RscpValue> answered, BiFunction<ThingUID, Integer, DiscoveryResult> result, long deadline) {
@@ -279,7 +270,7 @@ public class E3DCDiscoveryService extends AbstractThingHandlerDiscoveryService<E
         return proposed;
     }
 
-    /** Whether the scan used up its budget; the check keeps a manual scan within the timeout of the framework. */
+    /** Keeps a manual scan within the timeout of the framework. */
     private boolean budgetUsedUp(long deadline, String what) {
         if (System.nanoTime() > deadline) {
             logger.debug("The scan budget is used up, the remaining {} are no longer asked for", what);
@@ -288,7 +279,7 @@ public class E3DCDiscoveryService extends AbstractThingHandlerDiscoveryService<E
         return false;
     }
 
-    /** The tree is only built when the log is read at DEBUG level, because an answer can be long. */
+    /** Builds the tree only when DEBUG is enabled, because an answer can be long. */
     private void logAnswer(String what, RscpValue answer) {
         if (logger.isDebugEnabled()) {
             logger.debug("{}:{}{}", what, System.lineSeparator(), answer.describeTree());

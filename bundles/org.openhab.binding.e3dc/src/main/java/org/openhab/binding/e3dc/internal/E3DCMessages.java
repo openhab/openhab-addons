@@ -23,8 +23,8 @@ import org.openhab.binding.e3dc.internal.rscp.RscpValue;
 
 /**
  * The messages the energy manager keeps, such as a running schedule or a lost connection to the smart meter
- * gateway. The request for the stored errors is answered with one container per message; not every message
- * is an error, and a running schedule has the same type as a lost connection.
+ * gateway. The stored errors are answered with one container per message; not every message is an error, and
+ * a running schedule has the same type as a lost connection.
  *
  * @author Bernd Weymann - Initial contribution
  */
@@ -37,17 +37,11 @@ public final class E3DCMessages {
     private E3DCMessages() {
     }
 
-    /**
-     * One message of the device.
-     */
     public record Message(@Nullable Integer type, @Nullable String source, @Nullable Integer code,
             @Nullable String text, @Nullable Instant timestamp) {
     }
 
-    /**
-     * The messages of a poll response; empty when none are reported, {@code null} when the request is not
-     * answered.
-     */
+    /** The messages of a poll response; empty when none, {@code null} when the request is not answered. */
     public static @Nullable List<Message> fromResponse(RscpValue response) {
         RscpValue stored = response.find(RscpTag.EMS_STORED_ERRORS);
         if (stored == null || stored.isError()) {

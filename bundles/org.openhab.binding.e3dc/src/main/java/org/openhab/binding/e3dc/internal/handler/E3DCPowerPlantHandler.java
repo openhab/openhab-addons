@@ -63,16 +63,13 @@ import org.openhab.core.types.State;
 import org.openhab.core.types.TimeSeries;
 
 /**
- * The home power plant itself, publishing power, battery, inverter, energy and system channels. The power
- * mode is held by the device for a short time only, so the handler sends it again with every poll until the
- * requested number of cycles is over.
+ * The home power plant itself, publishing power, battery, inverter, energy and system channels.
  *
  * @author Bernd Weymann - Initial contribution
  */
 @NonNullByDefault
 public class E3DCPowerPlantHandler extends E3DCThingHandler {
 
-    /** The write only channel that starts a power mode. */
     static final String CHANNEL_SET_POWER_MODE = "set-power-mode";
 
     /** The command only channel that starts a manual charge, it carries no state. */
@@ -82,7 +79,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
     private static final Set<String> MANUAL_CHARGE_ENERGY_CHANNELS = Set.of("manual-charge-energy",
             "manual-charge-target");
 
-    /** The channel that shows the energy the running manual charge still has to charge. */
     static final String CHANNEL_MANUAL_CHARGE_REMAINING = "manual-charge-remaining";
 
     static final String CHANNEL_BLOCK_CHARGING = "block-charging";
@@ -92,15 +88,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
     private static final int VERIFY_ATTEMPTS = 6;
     private static final int VERIFY_DELAY_SECONDS = 1;
 
-    /** The properties the device reports about itself rather than as a measurement. */
-    static final String PROPERTY_PRODUCTION_DATE = "productionDate";
-    static final String PROPERTY_TIME_ZONE = "timeZone";
-    static final String PROPERTY_INSTALLED_PEAK_POWER = "installedPeakPower";
-    static final String PROPERTY_INVERTER_COUNT = "inverterCount";
-    static final String PROPERTY_BATTERY_COUNT = "batteryCount";
-    static final String PROPERTY_COUPLING_MODE = "couplingMode";
-
-    /** The values read once per connection to publish them as thing properties. */
     private static final List<Integer> PROPERTY_VALUE_TAGS = List.of(RscpTag.INFO_SW_RELEASE,
             RscpTag.INFO_SERIAL_NUMBER, RscpTag.INFO_PRODUCTION_DATE, RscpTag.INFO_TIME_ZONE,
             RscpTag.EMS_INSTALLED_PEAK_POWER, RscpTag.PVI_INVERTER_COUNT, RscpTag.BAT_AVAILABLE_BATTERIES,
@@ -115,39 +102,42 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
      */
     private final Object idleLock = new Object();
 
+    /** Orders the writes of the power mode, so a repeat of a held mode cannot overtake a newer command. */
+    private final Object powerModeLock = new Object();
+
     /** Guards the held power mode, which a command sets and the poll reads. */
     private final Object heldLock = new Object();
     private @Nullable E3DCPowerMode heldMode;
     private long heldUntilMillis;
+    /** Counts the commands that changed the held mode, so a queued repeat can tell it was superseded. */
+    private long heldGeneration;
 
     /** Serializes access to the pending lock switch check, which runs on a scheduler thread. */
     private final Object verifyLock = new Object();
     private @Nullable ScheduledFuture<?> verifyJob;
 
-    /** Reads the values that describe the device whenever the connection comes up. */
     private final Runnable propertiesListener = () -> scheduler.execute(this::readProperties);
 
-    /** The trackers and temperature sensors the channels were created for. */
     private E3DCInverterChannels.@Nullable Found knownInverterChannels;
 
-    /** The trackers and temperature sensors that were found, which are read like the other channels of the inverter. */
     private volatile Map<String, E3DCChannelSpec> trackerSpecs = Map.of();
 
-    /** What the last log of the trackers said, so that the log repeats only when it changes. */
     private E3DCInverterChannels.@Nullable Found loggedTrackers;
 
     /** What the last log of the manual charge said, so that the log repeats only when the values change. */
     private @Nullable String loggedManualCharge;
     private int trackerPolls;
 
-    /** Offers the energies the user may write, which follow the battery the device reports. */
     private final E3DCCommandOptionsProvider commandOptions;
 
-    /**
-     * Creates the handler of the power plant thing.
-     */
     public E3DCPowerPlantHandler(Thing thing, E3DCCommandOptionsProvider commandOptions) {
         super(thing);
+        this.commandOptions = commandOptions;
+    }
+
+    /** Creates the handler with the given command queue, which a test uses to run the commands itself. */
+    E3DCPowerPlantHandler(Thing thing, E3DCCommandOptionsProvider commandOptions, E3DCCommandQueue commandQueue) {
+        super(thing, commandQueue);
         this.commandOptions = commandOptions;
     }
 
@@ -240,22 +230,24 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
             logger.debug("Cannot set the power mode without a bridge");
             return false;
         }
-        if (!commandHandler.send(bridge, mode.toRequest())) {
-            return false;
-        }
-        synchronized (heldLock) {
-            if (mode.isHeld()) {
-                heldMode = mode;
-                heldUntilMillis = System.currentTimeMillis()
-                        + mode.cycles() * TimeUnit.SECONDS.toMillis(bridge.getRefreshIntervalSeconds());
-            } else {
-                heldMode = null;
+        synchronized (powerModeLock) {
+            if (!commandHandler.send(bridge, mode.toRequest())) {
+                return false;
+            }
+            synchronized (heldLock) {
+                heldGeneration++;
+                if (mode.isHeld()) {
+                    heldMode = mode;
+                    heldUntilMillis = System.currentTimeMillis()
+                            + mode.cycles() * TimeUnit.SECONDS.toMillis(bridge.getRefreshIntervalSeconds());
+                } else {
+                    heldMode = null;
+                }
             }
         }
         return true;
     }
 
-    /** Reads the idle periods of the second version from the device, one per line, or {@code null} on failure. */
     public @Nullable String getIdlePeriods() {
         synchronized (idleLock) {
             List<E3DCIdlePeriod> periods = readIdlePeriods();
@@ -280,7 +272,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         }
     }
 
-    /** Replaces the periods of one direction and keeps the periods of the other direction. */
     private boolean setPeriods(String channelId, String text) {
         E3DCIdlePeriod.Type type = CHANNEL_CHARGE_PERIODS.equals(channelId) ? E3DCIdlePeriod.Type.CHARGE
                 : E3DCIdlePeriod.Type.DISCHARGE;
@@ -301,7 +292,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         });
     }
 
-    /** Removes the idle period of the given name and keeps all others. */
     public boolean deleteIdlePeriod(String name) {
         String wanted = name.trim();
         boolean[] found = new boolean[1];
@@ -317,7 +307,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         return written;
     }
 
-    /** Reads the periods of the device, changes them and writes the list back, as one step. */
     @SuppressWarnings("null") // the JDK functional interfaces carry no null annotations
     private boolean changeIdlePeriods(UnaryOperator<List<E3DCIdlePeriod>> change) {
         synchronized (idleLock) {
@@ -343,13 +332,10 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
     /** The oldest year the history fetch tries, a safety limit. */
     static final int FIRST_HISTORY_YEAR = 2000;
 
-    /** The number of years in a row without data after which the history fetch stops going back. */
     static final int MAX_EMPTY_YEARS = 2;
 
-    /** The number of days, weeks or months in a row without data after which the fetch stops going back. */
     static final int MAX_EMPTY_PERIODS = 3;
 
-    /** The most days, weeks or months one call fetches, a safety limit as every period is a request. */
     static final int MAX_PERIODS = 400;
 
     /** How long one history fetch may take before it returns what it has, so a rule does not wait forever. */
@@ -359,9 +345,8 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
     private volatile boolean closed;
 
     /**
-     * Fetches the yearly history of all earlier years once and publishes it on the {@code history#year-*}
-     * channels as one time series entry per year. It starts at the last completed year, goes back year by year
-     * and stops after {@value #MAX_EMPTY_YEARS} years in a row without data.
+     * Fetches the yearly history of all earlier years and publishes one time series entry per year, stopping
+     * after {@value #MAX_EMPTY_YEARS} years in a row without data.
      */
     public int fetchHistory() {
         List<LocalDate> starts = new ArrayList<>();
@@ -372,10 +357,8 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
     }
 
     /**
-     * Fetches the history of finished days, weeks or months and publishes it on the {@code history#day-*},
-     * {@code history#week-*} or {@code history#month-*} channels, one time series entry per period. A week runs
-     * from Monday to Sunday, a month is a calendar month, and the fetch stops after {@value #MAX_EMPTY_PERIODS}
-     * periods in a row without data or after {@code count} periods.
+     * Fetches the history of finished days, weeks or months, one entry per period; a week runs from Monday to
+     * Sunday, and the fetch stops after {@value #MAX_EMPTY_PERIODS} empty periods or {@code count} periods.
      */
     public int fetchPeriodHistory(String period, int count) {
         String name = period.trim().toLowerCase(Locale.ROOT);
@@ -423,7 +406,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
                 container == RscpTag.DB_HISTORY_DATA_YEAR ? MAX_EMPTY_YEARS : MAX_EMPTY_PERIODS);
     }
 
-    /** The number of days a period of the given container covers when it starts on that day. */
     static int daysOf(int container, LocalDate start) {
         return switch (container) {
             case RscpTag.DB_HISTORY_DATA_WEEK -> 7;
@@ -433,7 +415,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         };
     }
 
-    /** Requests the periods one by one, newest first, and publishes what the device delivers as time series. */
     private int fetchPeriods(int container, List<LocalDate> starts, int maxEmpty) {
         E3DCBridgeHandler bridge = getBridgeHandler();
         if (bridge == null || !bridge.isConnected()) {
@@ -514,10 +495,7 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         return delivered;
     }
 
-    /**
-     * The state of a fetched history value with the unit of its channel, as the poll publishes it. The values of a
-     * time series are stored by persistence as they are, so the unit has to be part of them.
-     */
+    /** A fetched history value with the unit of its channel, which persistence stores as it is. */
     private @Nullable State withChannelUnit(String channelId, State state, E3DCChannelSpec spec) {
         Channel channel = getThing()
                 .getChannel(new ChannelUID(getThing().getUID(), E3DCBindingConstants.GROUP_HISTORY + "#" + channelId));
@@ -536,8 +514,7 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
     }
 
     /**
-     * The rule that ends a history fetch: it stops after a given number of periods in a row without data. A
-     * single gap is tolerated, and the years before the installation must not be requested one by one.
+     * The rule that ends a history fetch after a number of empty periods in a row; a single gap is tolerated.
      */
     static final class EmptyPeriods {
 
@@ -548,12 +525,10 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
             this.limit = limit;
         }
 
-        /** Whether no further period may be requested. */
         boolean exhausted() {
             return inARow >= limit;
         }
 
-        /** Records whether the period that was just requested had data. */
         void record(boolean hasData) {
             inARow = hasData ? 0 : inARow + 1;
         }
@@ -606,8 +581,7 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
     }
 
     /**
-     * Queues the next check of a lock switch, replacing a check that is still pending. The chain is cancelled
-     * in {@link #dispose()}, otherwise a check that was waiting would keep running after the thing is gone.
+     * Queues the next check of a lock switch, replacing a pending one; the chain is cancelled in {@link #dispose()}.
      */
     private void scheduleVerify(ChannelUID channelUID, E3DCIdlePeriod.Type type, boolean on, int attempt) {
         synchronized (verifyLock) {
@@ -641,8 +615,7 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
     }
 
     /**
-     * Checks what the device reports after a lock was written and publishes it on the switch. The write is
-     * answered at once, but the reported list may still be the old one, so the check repeats until it matches.
+     * Checks what the device reports after a lock was written; the reported list may still be the old one.
      */
     private void verifyBlock(ChannelUID channelUID, E3DCIdlePeriod.Type type, boolean on, int attempt) {
         IdleState state;
@@ -669,14 +642,12 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         updateState(channelUID, blocked ? OnOffType.ON : OnOffType.OFF);
     }
 
-    /** The periods of the device together with whether it uses them. */
     private record IdleState(List<E3DCIdlePeriod> periods, boolean enabled) {
         boolean blocks(E3DCIdlePeriod.Type type) {
             return enabled && periods.stream().anyMatch(period -> period.blocks(type));
         }
     }
 
-    /** Reads the periods and the use of idle periods, or returns {@code null} when the device did not report both. */
     private @Nullable IdleState readIdleState() {
         E3DCBridgeHandler bridge = getBridgeHandler();
         if (bridge == null) {
@@ -701,7 +672,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         }
     }
 
-    /** Reads the periods, or returns {@code null} when the device did not answer with a list. */
     private @Nullable List<E3DCIdlePeriod> readIdlePeriods() {
         E3DCBridgeHandler bridge = getBridgeHandler();
         if (bridge == null) {
@@ -715,7 +685,11 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
                 logger.debug("The device did not report its idle periods: {}", response.findError());
                 return null;
             }
-            return E3DCIdlePeriod.fromResponse(response);
+            List<E3DCIdlePeriod> periods = E3DCIdlePeriod.fromResponseComplete(response);
+            if (periods == null) {
+                logger.debug("The device reported an idle period that cannot be decoded, a write would drop it");
+            }
+            return periods;
         } catch (RscpException e) {
             logger.debug("Cannot read the idle periods: {}", e.getMessage());
             return null;
@@ -741,7 +715,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
                 && commandHandler.send(bridge, List.of(RscpValue.bool(RscpTag.EMS_REQ_SET_IDLE_PERIODS_ENABLE, true)));
     }
 
-    /** Publishes whether charging and discharging are blocked, as far as the poll reported the periods. */
     private void updateBlockSwitches(RscpValue response) {
         if (response.find(RscpTag.EMS_GET_IDLE_PERIODS_2) == null) {
             return;
@@ -771,10 +744,7 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         repeatHeldMode();
     }
 
-    /**
-     * Offers the energies the user may write. The device states the highest reserve it accepts and the battery
-     * states how much energy it holds, so both choices follow the installed battery rather than fixed values.
-     */
+    /** Offers the energies the user may write; both choices follow the installed battery, not fixed values. */
     private void updateCommandOptions(RscpValue response) {
         ThingUID thingUID = getThing().getUID();
         Double reserveMax = response.findDouble(RscpTag.SE_PARAM_EP_RESERVE_MAX_W);
@@ -793,7 +763,6 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         }
     }
 
-    /** Adds a choice list, unless there was nothing to derive it from. */
     private void offerOptions(ChannelUID channelUID, List<CommandOption> options) {
         if (!options.isEmpty()) {
             commandOptions.setCommandOptions(channelUID, options);
@@ -860,12 +829,13 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         }
         setProperty(Thing.PROPERTY_FIRMWARE_VERSION, response.findString(RscpTag.INFO_SW_RELEASE));
         setProperty(Thing.PROPERTY_SERIAL_NUMBER, response.findString(RscpTag.INFO_SERIAL_NUMBER));
-        setProperty(PROPERTY_PRODUCTION_DATE, response.findString(RscpTag.INFO_PRODUCTION_DATE));
-        setProperty(PROPERTY_TIME_ZONE, response.findString(RscpTag.INFO_TIME_ZONE));
-        setProperty(PROPERTY_INSTALLED_PEAK_POWER, kilowatts(response, RscpTag.EMS_INSTALLED_PEAK_POWER));
-        setProperty(PROPERTY_INVERTER_COUNT, number(response, RscpTag.PVI_INVERTER_COUNT));
-        setProperty(PROPERTY_BATTERY_COUNT, batteryCount(response));
-        setProperty(PROPERTY_COUPLING_MODE, number(response, RscpTag.EMS_COUPLING_MODE));
+        setProperty(E3DCBindingConstants.PROPERTY_PRODUCTION_DATE, response.findString(RscpTag.INFO_PRODUCTION_DATE));
+        setProperty(E3DCBindingConstants.PROPERTY_TIME_ZONE, response.findString(RscpTag.INFO_TIME_ZONE));
+        setProperty(E3DCBindingConstants.PROPERTY_INSTALLED_PEAK_POWER,
+                kilowatts(response, RscpTag.EMS_INSTALLED_PEAK_POWER));
+        setProperty(E3DCBindingConstants.PROPERTY_INVERTER_COUNT, number(response, RscpTag.PVI_INVERTER_COUNT));
+        setProperty(E3DCBindingConstants.PROPERTY_BATTERY_COUNT, batteryCount(response));
+        setProperty(E3DCBindingConstants.PROPERTY_COUPLING_MODE, number(response, RscpTag.EMS_COUPLING_MODE));
     }
 
     /** The number of batteries: one container per battery on some devices, a plain value on others. */
@@ -1026,11 +996,12 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         trackerPolls++;
     }
 
-    /** Sends the held mode again, or forgets it once its time is over. */
     private void repeatHeldMode() {
         E3DCPowerMode mode;
+        long generation;
         synchronized (heldLock) {
             mode = heldMode;
+            generation = heldGeneration;
             if (mode != null && System.currentTimeMillis() >= heldUntilMillis) {
                 heldMode = null;
                 mode = null;
@@ -1043,8 +1014,16 @@ public class E3DCPowerPlantHandler extends E3DCThingHandler {
         // the write must not hold up the poll dispatch, and it runs in turn with the commands of the user
         E3DCPowerMode repeat = mode;
         commandQueue.submit(() -> {
-            if (!commandHandler.send(bridge, repeat.toRequest())) {
-                logger.warn("The held power mode could not be repeated, the device may no longer follow it");
+            synchronized (powerModeLock) {
+                synchronized (heldLock) {
+                    if (heldGeneration != generation || System.currentTimeMillis() >= heldUntilMillis) {
+                        logger.trace("The held power mode was superseded, it is not repeated");
+                        return;
+                    }
+                }
+                if (!commandHandler.send(bridge, repeat.toRequest())) {
+                    logger.warn("The held power mode could not be repeated, the device may no longer follow it");
+                }
             }
         });
     }

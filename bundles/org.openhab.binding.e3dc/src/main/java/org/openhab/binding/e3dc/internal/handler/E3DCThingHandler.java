@@ -71,20 +71,21 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
     protected final E3DCCommandHandler commandHandler = new E3DCCommandHandler();
 
     /** Works off the writes to the device one after the other, off the thread the framework called the handler on. */
-    protected final E3DCCommandQueue commandQueue = new E3DCCommandQueue(
-            ThreadPoolManager.getScheduledPool(E3DCBindingConstants.THREAD_POOL));
+    protected final E3DCCommandQueue commandQueue;
 
     /** Whether a poll answer already carried a value of this thing; an index the device does not know never does. */
     private boolean valueSeen;
 
-    /**
-     * Creates the handler of a thing.
-     */
     protected E3DCThingHandler(Thing thing) {
-        super(thing);
+        this(thing, new E3DCCommandQueue(ThreadPoolManager.getScheduledPool(E3DCBindingConstants.THREAD_POOL)));
     }
 
-    /** The channels this handler publishes, grouped by channel group. */
+    /** Creates the handler with the given command queue, which a test uses to run the commands itself. */
+    E3DCThingHandler(Thing thing, E3DCCommandQueue commandQueue) {
+        super(thing);
+        this.commandQueue = commandQueue;
+    }
+
     protected abstract E3DCChannelRegistry getRegistry();
 
     /** The index of this thing's device in a container that holds several, or {@code null} for a single device. */
@@ -166,12 +167,10 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
         }
     }
 
-    /** The channels this handler publishes itself instead of from one data point of the poll answer. */
     protected Set<String> channelsComputedByHandler() {
         return Set.of();
     }
 
-    /** The value of one channel in a poll response, or {@code null} when this answer does not carry it. */
     static @Nullable RscpValue findValue(RscpValue response, E3DCChannelSpec spec, @Nullable Integer deviceIndex) {
         RscpValue scope = response;
         if (spec.container() != 0) {
@@ -200,9 +199,7 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
         return scope.find(spec.tag());
     }
 
-    /**
-     * Picks the container of an inverter value that exists once per phase, tracker or sensor by its index.
-     */
+    /** Picks the container of a value that exists once per phase, tracker or sensor by its index. */
     private static @Nullable RscpValue findIndexed(List<RscpValue> containers, E3DCChannelSpec spec) {
         boolean indexed = false;
         for (RscpValue container : containers) {
@@ -220,7 +217,6 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
         return spec.valueIndex() < containers.size() ? containers.get(spec.valueIndex()).find(spec.tag()) : null;
     }
 
-    /** Picks the container instance belonging to this thing's device index. */
     private static @Nullable RscpValue selectContainer(RscpValue response, int container,
             @Nullable Integer deviceIndex) {
         List<RscpValue> candidates = response.findAll(container);
@@ -246,7 +242,6 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
         return indexed ? null : candidates.get(0);
     }
 
-    /** The tag that carries the index of a container that holds several devices. */
     private static int indexTagFor(int container) {
         if (container == RscpTag.PM_DATA) {
             return RscpTag.PM_INDEX;
@@ -291,8 +286,7 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
     }
 
     /**
-     * Publishes values of the poll that describe the device as thing properties instead of channels. A value
-     * that the answer does not carry leaves its property as it is.
+     * Publishes poll values as thing properties; a value the answer does not carry leaves its property as it is.
      */
     protected void updateProperties(RscpValue response, Map<String, E3DCChannelSpec> properties) {
         for (Map.Entry<String, E3DCChannelSpec> property : properties.entrySet()) {
@@ -306,7 +300,6 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
         }
     }
 
-    /** Publishes numeric values of the poll as thing properties, each followed by the unit it is stated in. */
     protected void updateProperties(RscpValue response, Map<String, E3DCChannelSpec> properties, String unit) {
         for (Map.Entry<String, E3DCChannelSpec> property : properties.entrySet()) {
             RscpValue value = findValue(response, property.getValue(), getDeviceIndex());
@@ -317,7 +310,6 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
         }
     }
 
-    /** A measured number as text, without a decimal part it does not need. */
     static String quantity(Number value, String unit) {
         double number = value.doubleValue();
         String text = number == Math.rint(number) && Math.abs(number) < 1e15 ? Long.toString((long) number)
@@ -336,15 +328,13 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
     }
 
     /**
-     * The state with the unit of its channel. A measurement has to be published as a quantity: a plain number is
-     * taken as being in the unit of the item, which shows a device reading of 2000 W as 2000 kW on a kW item. The
-     * energy counters follow the scaling the device needs: reported in Wh, divided by a thousand is published in kWh.
+     * The state with the unit of its channel: a plain number would be read in the unit of the item, and the
+     * energy counters are published in kWh although the device reports them in Wh.
      */
     static @Nullable State withUnit(@Nullable State state, @Nullable String acceptedItemType, E3DCChannelSpec spec) {
         return withDeviceUnit(state, unitOf(acceptedItemType, spec));
     }
 
-    /** The state stated in the given device unit; a channel without a dimension keeps a plain number. */
     private static @Nullable State withDeviceUnit(@Nullable State state, @Nullable Unit<?> unit) {
         if (!(state instanceof DecimalType decimal) || unit == null) {
             return state;
@@ -357,7 +347,6 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
                 : deviceUnitOf(acceptedItemType);
     }
 
-    /** The unit the device states a value of the given item type in, or {@code null} when it carries no dimension. */
     private static @Nullable Unit<?> deviceUnitOf(@Nullable String acceptedItemType) {
         if (acceptedItemType == null) {
             return null;
@@ -376,8 +365,7 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
     }
 
     /**
-     * Publishes the yearly value as a time series entry stamped with the start of the year, so persistence holds
-     * it under the year it belongs to. The entry is replaced as the running year grows.
+     * Publishes the yearly value stamped with the start of the year, so persistence holds it under its year.
      */
     private void sendYearValue(ChannelUID channelUID, State state) {
         ZoneId zone = getZone();
@@ -388,17 +376,13 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
     }
 
     /**
-     * The state of a moment value. A plain number is taken as seconds, or as milliseconds when it is too large;
-     * a moment outside {@value #EARLIEST_MOMENT_SECONDS} to {@value #LATEST_MOMENT_SECONDS} seconds since 1970
-     * means nothing happened yet, because the device fills a moment that was never set with zero or with a
-     * placeholder far in the future. Such a moment is undefined. {@code null} means no moment at all.
+     * The state of a moment value; one outside {@value #EARLIEST_MOMENT_SECONDS} to
+     * {@value #LATEST_MOMENT_SECONDS} means the device never set it, so it is undefined.
      */
-    /** The state of a timestamp channel, shown in the zone of the openHAB installation. */
     static @Nullable State timestampState(RscpValue value) {
         return timestampState(value, ZoneId.systemDefault());
     }
 
-    /** The state of a timestamp channel, shown in the given zone. */
     static @Nullable State timestampState(RscpValue value, ZoneId zone) {
         Object raw = value.getValue();
         Instant moment;
@@ -429,7 +413,6 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
     /** Seconds since 1970 stay below this until the year 5138, so a larger number counts milliseconds. */
     private static final long MILLISECONDS_THRESHOLD = 100_000_000_000L;
 
-    /** The state a value publishes on its channel, or {@code null} when it carries none. */
     static @Nullable State valueState(RscpValue value, E3DCChannelSpec spec) {
         return valueState(value, spec, false);
     }
@@ -464,7 +447,6 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
                 : new DecimalType(scaled);
     }
 
-    /** Publishes the channels that render a list instead of a single value. */
     private void updateLists(RscpValue response) {
         for (Map.Entry<String, Map<String, E3DCChannelSpec>> group : getRegistry().groups().entrySet()) {
             for (Map.Entry<String, E3DCChannelSpec> channel : group.getValue().entrySet()) {
@@ -477,10 +459,7 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
         }
     }
 
-    /**
-     * Publishes one channel that renders a list. A device may report one list that feeds several channels,
-     * so a handler tells the channels apart by their id.
-     */
+    /** Publishes one list channel; the device may report one list that feeds several channels. */
     protected void updateListChannel(ChannelUID channelUID, String channelId, E3DCChannelSpec spec,
             RscpValue response) {
         if (spec.tag() == RscpTag.EMS_STORED_ERRORS) {
@@ -536,9 +515,6 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
         }
     }
 
-    /**
-     * The value of one channel in a poll answer, or null when it does not carry it.
-     */
     protected @Nullable Double readValue(RscpValue response, String groupId, String channelId) {
         E3DCChannelSpec spec = getRegistry().spec(groupId, channelId);
         if (spec == null) {
@@ -548,22 +524,15 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
         return value != null && value.getValue() instanceof Number number ? spec.scale(number.doubleValue()) : null;
     }
 
-    /** The energy of a battery capacity at a given voltage. */
     static @Nullable Double energyKwh(@Nullable Double ampereHours, double volts) {
         return ampereHours == null ? null : ampereHours * volts / E3DCBindingConstants.WH_PER_KWH;
     }
 
-    /**
-     * The time zone the device reports its timestamps in.
-     */
     protected ZoneId getZone() {
         E3DCBridgeHandler bridge = getBridgeHandler();
         return bridge != null ? bridge.getZone() : ZoneId.systemDefault();
     }
 
-    /**
-     * The bridge handler, or null when the bridge has none.
-     */
     protected @Nullable E3DCBridgeHandler getBridgeHandler() {
         Bridge bridge = getBridge();
         if (bridge != null && bridge.getHandler() instanceof E3DCBridgeHandler handler) {
@@ -575,8 +544,7 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
-            // values arrive with the poll cycle, so a refresh asks the bridge for one instead of
-            // publishing a value of its own
+            // values arrive with the poll cycle, so a refresh asks the bridge for one
             E3DCBridgeHandler bridge = getBridgeHandler();
             if (bridge != null) {
                 bridge.requestRefresh();
@@ -623,9 +591,8 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
     }
 
     /**
-     * The item state mirroring the written value, stated in the unit of its channel as the poll publishes it. A
-     * switch is sent as a number on this interface, so its channel needs a state the item accepts: a
-     * {@code DecimalType} on a Switch item is ignored by the framework.
+     * The item state mirroring the written value, in the unit of its channel. A switch is sent as a number on
+     * this interface, so a {@code DecimalType} on a Switch item would be ignored by the framework.
      */
     private @Nullable State stateFor(RscpValue value, @Nullable String acceptedItemType, E3DCCommandSpec spec) {
         Object raw = value.getValue();
@@ -641,25 +608,21 @@ public abstract class E3DCThingHandler extends BaseThingHandler implements E3DCD
     }
 
     /**
-     * The command specification of a channel, or {@code null} when the channel cannot be written. The registry is
-     * keyed by the id inside the group, while the channel UID id carries the group as well.
+     * The command specification of a channel; the registry is keyed by the id inside the group, not by the UID.
      */
     static @Nullable E3DCCommandSpec findSpec(E3DCCommandRegistry commands, ChannelUID channelUID) {
         String groupId = channelUID.getGroupId();
         return groupId != null ? commands.spec(groupId, channelUID.getIdWithoutGroup()) : null;
     }
 
-    /** Whether the value written to a channel is published as its state, which a command only channel does not do. */
     protected boolean publishesWrittenState(ChannelUID channelUID) {
         return true;
     }
 
-    /** The writable channels of this thing, or {@code null} when it has none. */
     protected @Nullable E3DCCommandRegistry getCommandRegistry() {
         return null;
     }
 
-    /** Applies power settings received from the device to the command snapshot. */
     protected void onPowerSettings(RscpValue response) {
         commandHandler.updateFromResponse(response);
     }

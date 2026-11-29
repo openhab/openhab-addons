@@ -322,6 +322,59 @@ class E3DCIdlePeriodTest {
                 "the days are the second field");
     }
 
+    /** A period container as the device reports it. */
+    private static RscpValue periodValue(String name, int typeCode, int weekdays, boolean active, int start, int stop) {
+        return RscpValue.container(RscpTag.EMS_IDLE_PERIOD_2, List.of(RscpValue.cstring(RscpTag.EMS_PERIOD_NAME, name),
+                RscpValue.uchar8(RscpTag.EMS_IDLE_PERIOD_TYPE, typeCode),
+                RscpValue.uchar8(RscpTag.EMS_PERIOD_WEEKDAYS, weekdays),
+                RscpValue.bool(RscpTag.EMS_PERIOD_ACTIVE, active), RscpValue.uint32(RscpTag.EMS_PERIOD_START, start),
+                RscpValue.uint32(RscpTag.EMS_PERIOD_STOP, stop)));
+    }
+
+    /**
+     * The strict reading aborts a write when the device reports a period the binding cannot decode, because the
+     * write would otherwise drop that period from the device.
+     */
+    @Test
+    void theCompleteReadingRejectsAPeriodItCannotDecode() {
+        RscpValue complete = periodValue("weekend", 0, (1 << 5) | (1 << 6), true, 8 * 3600, 18 * 3600);
+
+        List<E3DCIdlePeriod> periods = E3DCIdlePeriod
+                .fromResponseComplete(RscpValue.container(RscpTag.EMS_GET_IDLE_PERIODS_2, List.of(complete)));
+        assertNotNull(periods);
+        assertEquals(1, periods.size());
+        assertEquals("weekend", periods.get(0).name());
+
+        RscpValue missingField = RscpValue.container(RscpTag.EMS_IDLE_PERIOD_2,
+                List.of(RscpValue.cstring(RscpTag.EMS_PERIOD_NAME, "incomplete")));
+        assertNull(
+                E3DCIdlePeriod.fromResponseComplete(
+                        RscpValue.container(RscpTag.EMS_GET_IDLE_PERIODS_2, List.of(complete, missingField))),
+                "one entry that cannot be decoded has to fail the whole reading");
+
+        RscpValue unknownType = periodValue("unknown", 9, 1 << 5, true, 8 * 3600, 18 * 3600);
+        assertNull(
+                E3DCIdlePeriod.fromResponseComplete(
+                        RscpValue.container(RscpTag.EMS_GET_IDLE_PERIODS_2, List.of(unknownType))),
+                "an unknown type cannot be written back either");
+
+        // the lenient reading for display skips the entry it cannot decode
+        assertEquals(1,
+                E3DCIdlePeriod
+                        .fromResponse(
+                                RscpValue.container(RscpTag.EMS_GET_IDLE_PERIODS_2, List.of(complete, missingField)))
+                        .size());
+    }
+
+    @Test
+    void theCompleteReadingOfAResponseWithoutPeriodsIsAnEmptyList() {
+        List<E3DCIdlePeriod> periods = E3DCIdlePeriod
+                .fromResponseComplete(RscpValue.container(RscpTag.EMS_GET_IDLE_PERIODS_2, List.of()));
+
+        assertNotNull(periods);
+        assertTrue(periods.isEmpty(), "a device without periods is complete, not undecodable");
+    }
+
     private static E3DCIdlePeriod parsed(String text) {
         return requireNonNull(E3DCIdlePeriod.parse(text));
     }

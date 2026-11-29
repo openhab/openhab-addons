@@ -19,6 +19,7 @@ import static org.mockito.Mockito.*;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -32,6 +33,7 @@ import org.openhab.binding.e3dc.internal.E3DCBindingConstants;
 import org.openhab.binding.e3dc.internal.rscp.FakeRscpDevice;
 import org.openhab.binding.e3dc.internal.rscp.RscpError;
 import org.openhab.binding.e3dc.internal.rscp.RscpTag;
+import org.openhab.binding.e3dc.internal.rscp.RscpValue;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.thing.Bridge;
@@ -205,6 +207,26 @@ class E3DCBridgeHandlerTest {
         bridgeHandler.dispose();
 
         assertFalse(bridgeHandler.isConnected());
+    }
+
+    /**
+     * A history request the device does not answer must not look like a new day, otherwise the history would be
+     * requested again on every poll and the retry backoff would never apply.
+     */
+    @Test
+    void whenTheAnswerCarriesNoHistoryThenTheRequestIsRetriedAfterTheBackoff() throws Exception {
+        AtomicReference<@Nullable ThingStatusInfo> last = new AtomicReference<>();
+        CountDownLatch settled = new CountDownLatch(1);
+        E3DCBridgeHandler bridgeHandler = createHandler(
+                Map.of("host", "", "rscpPassword", "secret", "historyInterval", 15, "refreshInterval", 5), last,
+                settled);
+        bridgeHandler.initialize();
+        assertTrue(settled.await(WAIT_SECONDS, TimeUnit.SECONDS));
+
+        bridgeHandler.markHistoryPoll(RscpValue.container(0, List.of()));
+
+        assertFalse(bridgeHandler.isHistoryDue(),
+                "the failed request must keep the day and wait for the backoff instead of asking on every poll");
     }
 
     /**

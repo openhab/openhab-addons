@@ -37,40 +37,48 @@ public class E3DCBatteryModuleHandler extends E3DCThingHandler {
     private static final Map<String, String> ENERGY_SOURCES = Map.of("design-energy", "design-capacity",
             "full-charge-energy", "full-charge-capacity", "remaining-energy", "remaining-capacity");
 
-    /** The values that describe the module rather than measuring it, published as thing properties. */
+    /** Device description values, published as thing properties. */
     private static final Map<String, E3DCChannelSpec> PROPERTIES = Map.ofEntries(//
-            entry("deviceName", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_DEVICE_NAME)), //
+            entry(E3DCBindingConstants.PROPERTY_DEVICE_NAME,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_DEVICE_NAME)), //
             entry(Thing.PROPERTY_VENDOR, E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_MANUFACTURE_NAME)), //
-            entry("manufactureDate", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_MANUFACTURE_DATE)), //
+            entry(E3DCBindingConstants.PROPERTY_MANUFACTURE_DATE,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_MANUFACTURE_DATE)), //
             entry(Thing.PROPERTY_SERIAL_NUMBER, E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_SERIALNO)), //
-            entry("serialCode", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_SERIALCODE)), //
+            entry(E3DCBindingConstants.PROPERTY_SERIAL_CODE,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_SERIALCODE)), //
             entry(Thing.PROPERTY_FIRMWARE_VERSION,
                     E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_FW_VERSION)), //
-            entry("protocolVersion", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_PROTOCOL_VERSION)), //
-            entry("tableVersion", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_DATA_TABLE_VERSION)), //
-            entry("pcbVersion", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_PCB_VERSION)));
+            entry(E3DCBindingConstants.PROPERTY_PROTOCOL_VERSION,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_PROTOCOL_VERSION)), //
+            entry(E3DCBindingConstants.PROPERTY_TABLE_VERSION,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_DATA_TABLE_VERSION)), //
+            entry(E3DCBindingConstants.PROPERTY_PCB_VERSION,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_PCB_VERSION)));
 
-    /** The hardware specifications of the module, which do not change while it is in use. */
     private static final Map<String, E3DCChannelSpec> VOLTAGES = Map.ofEntries(//
-            entry("designVoltage", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_DESIGN_VOLTAGE)), //
-            entry("maxChargeVoltage", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_MAX_CHARGE_VOLTAGE)));
+            entry(E3DCBindingConstants.PROPERTY_DESIGN_VOLTAGE,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_DESIGN_VOLTAGE)), //
+            entry(E3DCBindingConstants.PROPERTY_MAX_CHARGE_VOLTAGE,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_MAX_CHARGE_VOLTAGE)));
 
     private static final Map<String, E3DCChannelSpec> CURRENTS = Map.ofEntries(//
-            entry("maxChargeCurrent", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_MAX_CHARGE_CURRENT)), //
-            entry("maxDischargeCurrent",
+            entry(E3DCBindingConstants.PROPERTY_MAX_CHARGE_CURRENT,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_MAX_CHARGE_CURRENT)), //
+            entry(E3DCBindingConstants.PROPERTY_MAX_DISCHARGE_CURRENT,
                     E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_MAX_DISCHARGE_CURRENT)));
 
     private static final Map<String, E3DCChannelSpec> COUNTS = Map.ofEntries(//
-            entry("sensorCount", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_NR_SENSOR)), //
-            entry("seriesCellCount", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_NR_SERIES_CELL)), //
-            entry("parallelCellCount", E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_NR_PARALLEL_CELL)));
+            entry(E3DCBindingConstants.PROPERTY_SENSOR_COUNT,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_NR_SENSOR)), //
+            entry(E3DCBindingConstants.PROPERTY_SERIES_CELL_COUNT,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_NR_SERIES_CELL)), //
+            entry(E3DCBindingConstants.PROPERTY_PARALLEL_CELL_COUNT,
+                    E3DCChannelSpec.in(RscpTag.BAT_DCB_INFO, RscpTag.BAT_DCB_NR_PARALLEL_CELL)));
 
     private final E3DCChannelRegistry registry = E3DCChannelSpec.batteryModule();
     private E3DCBatteryModuleConfiguration config = new E3DCBatteryModuleConfiguration();
 
-    /**
-     * Creates the handler of a battery module thing.
-     */
     public E3DCBatteryModuleHandler(Thing thing) {
         super(thing);
     }
@@ -95,7 +103,7 @@ public class E3DCBatteryModuleHandler extends E3DCThingHandler {
     public void onData(RscpValue response) {
         RscpValue batteryData = batteryData(response, config.batteryIndex);
         if (batteryData == null) {
-            // the modules of another battery are no substitute for the ones of this module's battery
+            // the modules of another battery are no substitute for this module's battery
             logger.debug("The device reports no data for battery {}, module {} is not updated", config.batteryIndex,
                     config.moduleIndex);
             return;
@@ -108,7 +116,7 @@ public class E3DCBatteryModuleHandler extends E3DCThingHandler {
         updateProperties(batteryData, COUNTS);
     }
 
-    /** The data container of one battery, or {@code null} when the battery is not part of the answer. */
+    /** The data container of one battery, or {@code null} if it is absent. */
     static @Nullable RscpValue batteryData(RscpValue response, int batteryIndex) {
         for (RscpValue battery : response.findAll(RscpTag.BAT_DATA)) {
             Number index = battery.findNumber(RscpTag.BAT_INDEX);

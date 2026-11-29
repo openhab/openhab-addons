@@ -13,6 +13,9 @@
 package org.openhab.binding.e3dc.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.e3dc.internal.E3DCBindingConstants;
 import org.openhab.binding.e3dc.internal.E3DCCommandRegistry;
 import org.openhab.binding.e3dc.internal.E3DCCommandSpec;
+import org.openhab.binding.e3dc.internal.rscp.AnswerSequence;
+import org.openhab.binding.e3dc.internal.rscp.RscpException;
 import org.openhab.binding.e3dc.internal.rscp.RscpTag;
 import org.openhab.binding.e3dc.internal.rscp.RscpType;
 import org.openhab.binding.e3dc.internal.rscp.RscpValue;
@@ -38,9 +43,13 @@ import org.openhab.core.library.unit.Units;
  * The power settings are the delicate part: switching the power limits flag off resets the enclosed
  * limits, so a write has to carry every parameter of that container. These tests pin that behaviour.
  *
+ * <p>
+ * {@code @SuppressWarnings("null")}: Mockito is not designed with null type annotations in mind.
+ *
  * @author Bernd Weymann - Initial contribution
  */
 @NonNullByDefault
+@SuppressWarnings("null")
 class E3DCCommandHandlerTest {
 
     private static final int SETTINGS_REQUEST = RscpTag.EMS_REQ_SET_POWER_SETTINGS;
@@ -319,6 +328,50 @@ class E3DCCommandHandlerTest {
         assertNull(settings.find(RscpTag.EMS_WEATHER_REGULATED_CHARGE_ENABLED),
                 "an error item cannot be encoded, so it must not be written back");
         assertEquals(9000, numberAt(settings, RscpTag.EMS_MAX_CHARGE_POWER));
+    }
+
+    /**
+     * A poll answer can be read before a write is acknowledged but applied after it. The stale snapshot must not
+     * revert the acknowledged values, which the next full-container write would send back to the device.
+     */
+    @Test
+    void aPollAnswerReadBeforeAnAcknowledgedWriteDoesNotRevertIt() throws RscpException {
+        E3DCCommandHandler handler = handlerWithSettings();
+        E3DCBridgeHandler bridge = mock(E3DCBridgeHandler.class);
+        when(bridge.sendRequest(any())).thenReturn(
+                AnswerSequence.stamp(settingsResponse(RscpTag.EMS_SET_POWER_SETTINGS, 1, 5000, 6000, 100, 1), 10));
+        List<RscpValue> written = handler.buildRequest(
+                spec(E3DCBindingConstants.GROUP_BATTERY_LIMITS, "max-charge-power"), new DecimalType(5000), 0);
+        assertNotNull(written);
+        assertTrue(handler.send(bridge, written));
+
+        handler.updateFromResponse(AnswerSequence.stamp(settingsResponse(1, 9000, 8000, 100, 1), 9));
+
+        RscpValue settings = settingsOf(request(handler,
+                spec(E3DCBindingConstants.GROUP_BATTERY_LIMITS, "discharge-start-power"), new DecimalType(250)));
+        assertEquals(5000, numberAt(settings, RscpTag.EMS_MAX_CHARGE_POWER),
+                "the stale poll must not overwrite the acknowledged write");
+        assertEquals(6000, numberAt(settings, RscpTag.EMS_MAX_DISCHARGE_POWER));
+    }
+
+    /** An answer read after the acknowledged write is not stale and is applied. */
+    @Test
+    void aPollAnswerReadAfterAnAcknowledgedWriteIsApplied() throws RscpException {
+        E3DCCommandHandler handler = handlerWithSettings();
+        E3DCBridgeHandler bridge = mock(E3DCBridgeHandler.class);
+        when(bridge.sendRequest(any())).thenReturn(
+                AnswerSequence.stamp(settingsResponse(RscpTag.EMS_SET_POWER_SETTINGS, 1, 5000, 6000, 100, 1), 10));
+        List<RscpValue> written = handler.buildRequest(
+                spec(E3DCBindingConstants.GROUP_BATTERY_LIMITS, "max-charge-power"), new DecimalType(5000), 0);
+        assertNotNull(written);
+        assertTrue(handler.send(bridge, written));
+
+        handler.updateFromResponse(AnswerSequence.stamp(settingsResponse(1, 7000, 6000, 100, 1), 11));
+
+        RscpValue settings = settingsOf(request(handler,
+                spec(E3DCBindingConstants.GROUP_BATTERY_LIMITS, "discharge-start-power"), new DecimalType(250)));
+        assertEquals(7000, numberAt(settings, RscpTag.EMS_MAX_CHARGE_POWER),
+                "a poll read after the acknowledged write is the newer device state");
     }
 
     // ------------------------------------------------------------------ registry

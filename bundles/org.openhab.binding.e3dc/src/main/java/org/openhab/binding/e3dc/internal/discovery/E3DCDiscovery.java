@@ -27,17 +27,17 @@ import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.thing.ThingUID;
 
 /**
- * What the discovery makes of the answers of the device; the functions only read answers and build results.
+ * Reads the device answers and builds the discovery results.
  *
  * @author Bernd Weymann - Initial contribution
  */
 @NonNullByDefault
 final class E3DCDiscovery {
 
-    /** The most batteries a system is assumed to have, which keeps a faulty answer from creating a long list. */
+    /** The most batteries a system may report. */
     static final int MAX_BATTERIES = 8;
 
-    /** The most cell modules that are proposed for one system. */
+    /** The most cell modules proposed for one system. */
     static final int MAX_MODULES = 32;
 
     /** The most power meters that are probed; the device reports no count for them. */
@@ -45,16 +45,14 @@ final class E3DCDiscovery {
 
     static final int MAX_WALLBOXES = 8;
 
-    static final String PROPERTY_WALLBOX_INDEX = "wallboxIndex";
-    static final String PROPERTY_METER_INDEX = "meterIndex";
+    static final String PROPERTY_DEVICE_INDEX = "deviceIndex";
     static final String PROPERTY_BATTERY_INDEX = "batteryIndex";
     static final String PROPERTY_MODULE_INDEX = "moduleIndex";
 
     private E3DCDiscovery() {
     }
 
-    // The answer is read in either of the two shapes it may have: a container listing the battery indexes,
-    // or a plain number taken as the count; when it says nothing, battery 0 is tried.
+    // The answer is a container of battery indexes or a count; without either, battery 0 is tried.
     static List<Integer> batteryCandidates(@Nullable RscpValue answer) {
         RscpValue available = answer != null ? answer.find(RscpTag.BAT_AVAILABLE_BATTERIES) : null;
         if (available == null) {
@@ -86,8 +84,7 @@ final class E3DCDiscovery {
         return hasData(answer, RscpTag.BAT_DATA, RscpTag.BAT_INDEX);
     }
 
-    // Besides values, a meter has at least one active phase: an answer that reports the phases as 0 is what a
-    // device might send for an index without a meter.
+    // An index without a meter may answer with zero active phases.
     static boolean isMeterAnswered(RscpValue answer) {
         if (!hasData(answer, RscpTag.PM_DATA, RscpTag.PM_INDEX)) {
             return false;
@@ -100,7 +97,7 @@ final class E3DCDiscovery {
         return hasData(answer, RscpTag.WB_DATA, RscpTag.WB_INDEX);
     }
 
-    // The index the device repeats in its answer is no value, it is there for every index that is asked for.
+    // The repeated index is no value, and an error is no data.
     private static boolean hasData(RscpValue answer, int dataTag, int indexTag) {
         for (RscpValue data : answer.findAll(dataTag)) {
             if (data.getChildren().stream().anyMatch(child -> !child.isError() && child.getTag() != indexTag)) {
@@ -130,26 +127,26 @@ final class E3DCDiscovery {
     static DiscoveryResult meter(ThingUID bridge, int index) {
         return DiscoveryResultBuilder
                 .create(new ThingUID(E3DCBindingConstants.THING_TYPE_POWER_METER, bridge, "meter-" + index))
-                .withBridge(bridge).withProperty(PROPERTY_METER_INDEX, index)
-                .withRepresentationProperty(PROPERTY_METER_INDEX).withLabel("E3/DC Power Meter " + (index + 1)).build();
+                .withBridge(bridge).withProperty(PROPERTY_DEVICE_INDEX, index)
+                .withRepresentationProperty(PROPERTY_DEVICE_INDEX).withLabel("E3/DC Power Meter " + (index + 1))
+                .build();
     }
 
     static DiscoveryResult wallbox(ThingUID bridge, int index) {
         return DiscoveryResultBuilder
                 .create(new ThingUID(E3DCBindingConstants.THING_TYPE_WALLBOX, bridge, "wallbox-" + index))
-                .withBridge(bridge).withProperty(PROPERTY_WALLBOX_INDEX, index)
-                .withRepresentationProperty(PROPERTY_WALLBOX_INDEX).withLabel("E3/DC Wallbox " + (index + 1)).build();
+                .withBridge(bridge).withProperty(PROPERTY_DEVICE_INDEX, index)
+                .withRepresentationProperty(PROPERTY_DEVICE_INDEX).withLabel("E3/DC Wallbox " + (index + 1)).build();
     }
 
     static DiscoveryResult battery(ThingUID bridge, int index) {
         return DiscoveryResultBuilder
                 .create(new ThingUID(E3DCBindingConstants.THING_TYPE_BATTERY, bridge, "battery-" + index))
-                .withBridge(bridge).withProperty(PROPERTY_BATTERY_INDEX, index)
-                .withRepresentationProperty(PROPERTY_BATTERY_INDEX).withLabel("E3/DC Battery " + (index + 1)).build();
+                .withBridge(bridge).withProperty(PROPERTY_DEVICE_INDEX, index)
+                .withRepresentationProperty(PROPERTY_DEVICE_INDEX).withLabel("E3/DC Battery " + (index + 1)).build();
     }
 
-    // BAT_DCB_INDEX counts the modules inside one battery, so the battery belongs to the identity of a module.
-    // No representation property: neither index identifies a module alone.
+    // A module index counts inside its battery, so both indexes identify it; no representation property.
     static DiscoveryResult module(ThingUID bridge, int battery, int module) {
         return DiscoveryResultBuilder
                 .create(new ThingUID(E3DCBindingConstants.THING_TYPE_BATTERY_MODULE, bridge,

@@ -18,9 +18,9 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * RSCP tag identifiers used by this binding, a deliberate subset of the interface: the data points the
- * binding reads and writes, plus the tags needed for the handshake and for control. Tags not listed here
- * are still decoded, they only render as their numeric id in logs.
+ * RSCP tag identifiers used by this binding, a deliberate subset of the interface: the data points it reads
+ * and writes plus the tags needed for the handshake and control. Tags not listed here still decode, they only
+ * render as their numeric id in logs.
  *
  * @author Bernd Weymann - Initial contribution
  */
@@ -33,10 +33,6 @@ public final class RscpTag {
      */
     public static final int RESPONSE_MARKER = 0x00800000;
 
-    /**
-     * The handshake and authentication tags of the protocol itself.
-     */
-
     public static final int RSCP_REQ_AUTHENTICATION = 0x00000001;
     public static final int RSCP_AUTHENTICATION_USER = 0x00000002;
     public static final int RSCP_AUTHENTICATION_PASSWORD = 0x00000003;
@@ -45,10 +41,6 @@ public final class RscpTag {
     public static final int RSCP_SET_PROTOCOL_VERSION = 0x00800009;
     public static final int RSCP_SUPPORTED_PROTOCOL_VERSIONS = 0x0080000A;
     public static final int RSCP_GENERAL_ERROR = 0x00FFFFFF;
-    /**
-     * The energy management tags: power values, settings and idle periods.
-     */
-
     public static final int EMS_REQ_POWER_PV = 0x01000001;
     public static final int EMS_REQ_POWER_BAT = 0x01000002;
     public static final int EMS_REQ_POWER_HOME = 0x01000003;
@@ -170,7 +162,6 @@ public final class RscpTag {
     /** The container holding one period of the second version inside {@link #EMS_GET_IDLE_PERIODS_2}. */
     public static final int EMS_IDLE_PERIOD_2 = 0x0140027A;
 
-    /** The fields of one period of the second version. */
     public static final int EMS_PERIOD_NAME = 0x01800302;
     public static final int EMS_PERIOD_TYPE = 0x01800083;
     public static final int EMS_PERIOD_WEEKDAYS = 0x01800303;
@@ -187,7 +178,6 @@ public final class RscpTag {
     /** Replaces the whole list of idle periods of the second version. */
     public static final int EMS_REQ_SET_IDLE_PERIODS_2 = 0x0100002F;
 
-    /** Switches the use of the idle periods on or off. */
     public static final int EMS_REQ_SET_IDLE_PERIODS_ENABLE = 0x01000034;
     public static final int PVI_REQ_ON_GRID = 0x02000001;
     public static final int PVI_COS_PHI_VALUE = 0x02000062;
@@ -202,10 +192,6 @@ public final class RscpTag {
     public static final int PVI_REQ_USED_STRING_COUNT = 0x02000090;
     public static final int PVI_REQ_TEMPERATURE_COUNT = 0x02000101;
     public static final int PVI_VALUE = 0x02040005;
-    /**
-     * The photovoltaic inverter tags: power, energy and the trackers.
-     */
-
     public static final int PVI_REQ_DATA = 0x02040000;
     public static final int PVI_DATA = 0x02840000;
     public static final int PVI_REQ_INVERTER_COUNT = 0x020CCCC9;
@@ -227,9 +213,8 @@ public final class RscpTag {
     public static final int PVI_DC_CURRENT = 0x028DC003;
 
     /**
-     * The data points an inverter request reads. {@code PVI_REQ_DATA} carries the inverter index and these
-     * tags, each one a parameter of its own; the tracker values are reported once per tracker inside the
-     * answer.
+     * Fields of an inverter request, each a parameter of {@code PVI_REQ_DATA}; the tracker values are
+     * reported once per tracker inside the answer.
      */
     public static final int PVI_REQ_TEMPERATURE = 0x02000100;
     public static final int PVI_REQ_AC_POWER = 0x020AC001;
@@ -263,13 +248,6 @@ public final class RscpTag {
     public static final int BAT_REQ_AVAILABLE_BATTERIES = 0x03000056;
     public static final int BAT_AVAILABLE_BATTERIES = 0x03800057;
 
-    /**
-     * The container the battery data arrives in, including the cell module values in {@link #BAT_DCB_INFO}.
-     */
-    /**
-     * The battery tags: state, capacities and the cell modules.
-     */
-
     public static final int BAT_REQ_DATA = 0x03040000;
 
     /** The battery a request addresses; the first child of {@link #BAT_REQ_DATA}. */
@@ -289,16 +267,9 @@ public final class RscpTag {
     public static final int PM_VOLTAGE_L2 = 0x05800012;
     public static final int PM_VOLTAGE_L3 = 0x05800013;
     public static final int PM_DATA = 0x05840000;
-    /**
-     * The power meter tags.
-     */
-
     public static final int PM_REQ_DATA = 0x05040000;
 
-    /**
-     * The data points a meter request reads. {@code PM_REQ_DATA} carries the meter index and these tags, each
-     * one a parameter of its own; without them the device answers the container with its index only.
-     */
+    /** Fields of a meter request, each a parameter of {@code PM_REQ_DATA}; without them only the index returns. */
     public static final int PM_REQ_POWER_L1 = 0x05000001;
     public static final int PM_REQ_POWER_L2 = 0x05000002;
     public static final int PM_REQ_POWER_L3 = 0x05000003;
@@ -348,10 +319,6 @@ public final class RscpTag {
     public static final int BAT_DCB_VOLTAGE = 0x03800112;
     public static final int BAT_DCB_VOLTAGE_AVG_30S = 0x03800114;
     public static final int BAT_DCB_WARNING = 0x03800307;
-    /**
-     * The history tags: the energy counters of the periods.
-     */
-
     public static final int DB_REQ_HISTORY_DATA_DAY = 0x06000100;
     public static final int DB_REQ_HISTORY_DATA_WEEK = 0x06000200;
     public static final int DB_REQ_HISTORY_DATA_MONTH = 0x06000300;
@@ -382,15 +349,7 @@ public final class RscpTag {
     public static final int DB_CONSUMED_PRODUCTION = 0x0680000C;
     public static final int DB_AUTARKY = 0x0680000D;
     public static final int DB_VALUE_CONTAINER = 0x06800020;
-    /**
-     * The home appliance tags.
-     */
-
     public static final int HA_REQ_ACTUATOR_STATES = 0x09000010;
-    /**
-     * The device information tags.
-     */
-
     public static final int INFO_REQ_SERIAL_NUMBER = 0x0A000001;
     public static final int INFO_REQ_PRODUCTION_DATE = 0x0A000002;
     public static final int INFO_REQ_TIME_ZONE = 0x0A000010;
@@ -408,9 +367,7 @@ public final class RscpTag {
     public static final int WB_REQ_SET_PARAM_1 = 0x0E041018;
     public static final int WB_REQ_SET_PARAM_2 = 0x0E041019;
 
-    /**
-     * The settable values of the wallbox, written as the parameter of the wallbox request that names them.
-     */
+    /** The settable values, written as the parameter of the wallbox request that names them. */
     public static final int WB_REQ_SET_SUN_MODE_ACTIVE = 0x0E041039;
     public static final int WB_REQ_SET_MAX_CHARGE_CURRENT = 0x0E041049;
     public static final int WB_REQ_SET_MIN_CHARGE_CURRENT = 0x0E04104A;
@@ -426,19 +383,12 @@ public final class RscpTag {
     public static final int WB_REQ_ABORT_CHARGING = 0x0E04103D;
     public static final int WB_ABORT_CHARGING = 0x0E84103D;
 
-    /** Whether the wallbox switches the number of phases by itself. */
     public static final int WB_REQ_AUTO_PHASE_SWITCH_ENABLED = 0x0E000039;
     public static final int WB_AUTO_PHASE_SWITCH_ENABLED = 0x0E800039;
 
     /**
-     * The data points a wallbox request reads.
-     *
-     * <p>
-     * {@code WB_REQ_DATA} carries the wallbox index and these tags, each one a parameter of its own;
-     * without them the device answers the container with its index only.
-     */
-    /**
-     * The wallbox tags: state, session and counters.
+     * Fields of a wallbox request, each a parameter of {@code WB_REQ_DATA}; without them only the index
+     * returns.
      */
 
     public static final int WB_REQ_ENERGY_ALL = 0x0E000001;
@@ -480,7 +430,6 @@ public final class RscpTag {
     /** The tag the answer of the reserve names the parameter it carries the value of. */
     public static final int SE_PARAM_INDEX = 0x1B040000;
 
-    /** The value of a reserve parameter of an integral kind. */
     public static final int SE_PARAM_INT = 0x1B040011;
 
     public static final int SE_PARAM_LAST_SOC = 0x1B040026;
@@ -488,14 +437,8 @@ public final class RscpTag {
     public static final int SE_PARAM_EP_RESERVE_MAX_W = 0x1B040034;
 
     /**
-     * The request for the reserve kept for emergency power.
-     *
-     * <p>
-     * The container asks for the data points listed as its parameters and answers in {@link #SE_EP_RESERVE},
-     * so asking for the container alone yields the parameters the device reports by itself.
-     */
-    /**
-     * The parameter tags of the device settings.
+     * The request for the reserve kept for emergency power; the container asks for the data points listed as
+     * its parameters and answers in {@link #SE_EP_RESERVE}.
      */
 
     public static final int SE_REQ_EP_RESERVE = 0x1B000009;
@@ -859,25 +802,16 @@ public final class RscpTag {
     private RscpTag() {
     }
 
-    /**
-     * The name of the tag, or its hex value when it is unknown.
-     */
     public static String nameOf(int tag) {
         String name = NAMES.get(tag);
         return name != null ? name : String.format("UNKNOWN_0x%08X", tag);
     }
 
     /**
-     * The request tag to ask the device for the value that arrives under the given response tag. A channel
-     * spec names the response tag, but a request has to carry the matching {@code *_REQ_*} tag, so the tag is
-     * derived by the rule the interface follows: a response tag is the request tag with
-     * {@link #RESPONSE_MARKER} set.
-     *
-     * <p>
-     * A few data points do not follow the rule: the wallbox external data is requested through the wallbox
-     * container, and the available batteries use a request id that is not the marked response id.
-     *
-     * @return the request tag, or {@code 0} when the given tag does not carry the response marker
+     * The request tag for a response tag: a channel spec names the response tag, but a request has to carry the
+     * matching {@code *_REQ_*} tag, which is the response tag with {@link #RESPONSE_MARKER} cleared; 0 when the
+     * tag carries no response marker. A few data points deviate: the wallbox external data is requested
+     * through the wallbox container, and the available batteries use a different request id.
      */
     public static int requestFor(int responseTag) {
         if (responseTag == WB_EXTERN_DATA) {
@@ -903,9 +837,6 @@ public final class RscpTag {
         return requestTag != 0 ? requestTag : tag;
     }
 
-    /**
-     * Whether the tag is a request the binding sends.
-     */
     public static boolean isRequestTag(int tag) {
         String name = NAMES.get(tag);
         return name != null && name.contains("REQ");

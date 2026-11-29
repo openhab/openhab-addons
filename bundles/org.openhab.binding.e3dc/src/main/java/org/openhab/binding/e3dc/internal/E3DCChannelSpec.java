@@ -34,9 +34,7 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
     /** Marks a spec that reads the first occurrence of its tag. */
     public static final int NO_INDEX = -1;
 
-    /**
-     * A value that is read at the top level of the answer.
-     */
+    /** A value read at the top level of the answer. */
     public static E3DCChannelSpec of(int tag) {
         return new E3DCChannelSpec(tag, 0, 1, 0, -1, 0, NO_INDEX, false, false);
     }
@@ -51,31 +49,19 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
         return new E3DCChannelSpec(RscpTag.EMS_STORED_ERRORS, 0, 1, 0, -1, 0, NO_INDEX, true, false);
     }
 
-    /**
-     * Whether the channel publishes a list instead of a single value.
-     */
     public boolean isList() {
         return list;
     }
 
-    /**
-     * A value inside the given container.
-     */
     public static E3DCChannelSpec in(int container, int tag) {
         return new E3DCChannelSpec(tag, container, 1, 0, -1, 0, NO_INDEX, false, false);
     }
 
-    /**
-     * A value inside the given container, divided by the divisor.
-     */
     public static E3DCChannelSpec scaledIn(int container, int tag, double divisor) {
         return new E3DCChannelSpec(tag, container, divisor, 0, -1, 0, NO_INDEX, false, false);
     }
 
-    /**
-     * A value the device reports as a fraction of a whole instead of as a percentage, for example {@code 0.7} for
-     * 70 percent of the installed peak power.
-     */
+    /** A fraction of a whole instead of a percentage, for example {@code 0.7} for 70 percent. */
     public static E3DCChannelSpec fraction(int tag) {
         return new E3DCChannelSpec(tag, 0, 0.01, 0, -1, 0, NO_INDEX, false, false);
     }
@@ -85,16 +71,11 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
         return new E3DCChannelSpec(tag, container, 1, 0, -1, 0, valueIndex, false, false);
     }
 
-    /**
-     * A value inside a nested container.
-     */
+    /** A value inside a nested container. */
     public static E3DCChannelSpec nested(int container, int nestedContainer, int tag) {
         return new E3DCChannelSpec(tag, container, 1, 0, -1, nestedContainer, NO_INDEX, false, false);
     }
 
-    /**
-     * A value inside a nested container, divided by the divisor.
-     */
     public static E3DCChannelSpec scaledNested(int container, int nestedContainer, int tag, double divisor) {
         return new E3DCChannelSpec(tag, container, divisor, 0, -1, nestedContainer, NO_INDEX, false, false);
     }
@@ -104,51 +85,31 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
         return new E3DCChannelSpec(tag, container, 1, 0, -1, nestedContainer, valueIndex, false, false);
     }
 
-    /**
-     * A bit field whose set bits are counted.
-     */
     public static E3DCChannelSpec bitCount(int tag) {
         return new E3DCChannelSpec(tag, 0, 1, 0, -1, 0, NO_INDEX, false, true);
     }
 
-    /**
-     * A bit field inside the given container whose set bits are counted.
-     */
     public static E3DCChannelSpec bitCountIn(int container, int tag) {
         return new E3DCChannelSpec(tag, container, 1, 0, -1, 0, NO_INDEX, false, true);
     }
 
-    /**
-     * One bit of a bit field.
-     */
     public static E3DCChannelSpec bit(int tag, int bitMask) {
         return new E3DCChannelSpec(tag, 0, 1, bitMask, -1, 0, NO_INDEX, false, false);
     }
 
-    /**
-     * One bit of a bit field inside the given container.
-     */
     public static E3DCChannelSpec bitIn(int container, int tag, int bitMask) {
         return new E3DCChannelSpec(tag, container, 1, bitMask, -1, 0, NO_INDEX, false, false);
     }
 
-    /**
-     * One bit of a multi byte bit field.
-     */
+    /** One bit of a multi-byte bit field. */
     public static E3DCChannelSpec bitAt(int tag, int byteIndex, int bitMask) {
         return new E3DCChannelSpec(tag, 0, 1, bitMask, byteIndex, 0, NO_INDEX, false, false);
     }
 
-    /**
-     * Whether the channel publishes a switched bit instead of a number.
-     */
     public boolean isBitField() {
         return bitMask != 0;
     }
 
-    /**
-     * The tags from the outer container down to the value.
-     */
     public List<Integer> valuePath() {
         List<Integer> path = new ArrayList<>(3);
         if (container != 0) {
@@ -161,9 +122,6 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
         return path;
     }
 
-    /**
-     * The value divided by the divisor of this specification.
-     */
     public double scale(double raw) {
         if (countBits) {
             return Long.bitCount((long) raw);
@@ -172,18 +130,13 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
             return raw;
         }
         if (divisor < 1) {
-            // a fraction of a whole becomes its percentage; the float the device sends carries binary noise, so
-            // the percentage is rounded instead of showing a long decimal part
+            // the float the device sends carries binary noise, so the percentage is rounded
             return Math.round(raw / divisor * 100) / 100.0;
         }
         return raw / divisor;
     }
 
-    /**
-     * The power plant channels, with tag, container and divisor from the RSCP interface definitions. Energy
-     * counters are reported by the device in Wh and published as kWh; channels that mirror one bit of a status
-     * word carry that mask.
-     */
+    /** Energy counters arrive in Wh and are published in kWh; a bit channel carries its status-word mask. */
     public static E3DCChannelRegistry powerPlant() {
         E3DCChannelRegistry registry = new E3DCChannelRegistry();
 
@@ -213,7 +166,6 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
                 entry("charging-time-lock", E3DCChannelSpec.bit(RscpTag.EMS_STATUS, 32)), //
                 entry("discharging-time-lock", E3DCChannelSpec.bit(RscpTag.EMS_STATUS, 64))));
 
-        // the limits the device reports and the ones the user sets describe the same topic
         registry.group(E3DCBindingConstants.GROUP_BATTERY_LIMITS, Map.ofEntries(//
                 entry("max-charge-power",
                         E3DCChannelSpec.in(RscpTag.EMS_GET_POWER_SETTINGS, RscpTag.EMS_MAX_CHARGE_POWER)), //
@@ -291,9 +243,8 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
     }
 
     /**
-     * The energy counters of the history periods. A period is requested by its own container and reports the
-     * values in a sum container, which is why the specs name two containers; the counters arrive in Wh and
-     * the channels publish kWh.
+     * A period is requested by its own container and reports the values in a sum container; the counters arrive
+     * in Wh and the channels publish kWh.
      */
     private static Map<String, E3DCChannelSpec> historyChannels() {
         Map<String, E3DCChannelSpec> channels = new LinkedHashMap<>();
@@ -320,10 +271,7 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
         return E3DCChannelSpec.scaledNested(periodContainer, RscpTag.DB_SUM_CONTAINER, tag, divisor);
     }
 
-    /**
-     * The wallbox channels. Per wallbox values live in the {@code WB_DATA} container; plugged, locked and
-     * charging are bits of one status byte inside the {@code WB_EXTERN_DATA} byte array.
-     */
+    /** Plugged, locked and charging are bits of one status byte inside the {@code WB_EXTERN_DATA} byte array. */
     public static E3DCChannelRegistry wallbox() {
         return new E3DCChannelRegistry().group(E3DCBindingConstants.GROUP_WALLBOX_STATUS_CONTROL, Map.ofEntries(//
                 entry("plugged", E3DCChannelSpec.bitAt(RscpTag.WB_EXTERN_DATA, 2, 8)), //
@@ -352,9 +300,6 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
                         entry("solar", E3DCChannelSpec.scaledIn(RscpTag.WB_DATA, RscpTag.WB_ENERGY_SOLAR, 1000))));
     }
 
-    /**
-     * The channels of a power meter.
-     */
     public static E3DCChannelRegistry powerMeter() {
         return new E3DCChannelRegistry().group(E3DCBindingConstants.GROUP_METER, Map.ofEntries(//
                 entry("power-l1", E3DCChannelSpec.in(RscpTag.PM_DATA, RscpTag.PM_POWER_L1)), //
@@ -371,9 +316,8 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
     }
 
     /**
-     * The channels of the inverter. Every value arrives as a container of its own carrying the value under
-     * {@code PVI_VALUE}; the trackers and temperature sensors are created at runtime, see
-     * {@link E3DCInverterChannels}.
+     * Every value arrives in its own container under {@code PVI_VALUE}; trackers and temperatures are created at
+     * runtime, see {@link E3DCInverterChannels}.
      */
     private static Map<String, E3DCChannelSpec> inverterChannels() {
         Map<String, E3DCChannelSpec> channels = new LinkedHashMap<>();
@@ -394,7 +338,7 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
         return channels;
     }
 
-    /** One phase of a value the inverter reports once per phase, addressed by the position of its container. */
+    /** One phase of a value the inverter reports per phase, addressed by its container position. */
     private static E3DCChannelSpec phase(int tag, int phase, double divisor) {
         return new E3DCChannelSpec(RscpTag.PVI_VALUE, RscpTag.PVI_DATA, divisor, 0, -1, tag, phase, false, false);
     }
@@ -403,9 +347,6 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
         return E3DCChannelSpec.nested(RscpTag.PVI_DATA, tag, RscpTag.PVI_VALUE);
     }
 
-    /**
-     * The channels of a battery.
-     */
     public static E3DCChannelRegistry battery() {
         Map<String, E3DCChannelSpec> channels = new LinkedHashMap<>();
         channels.put("voltage", E3DCChannelSpec.in(RscpTag.BAT_DATA, RscpTag.BAT_MODULE_VOLTAGE));
@@ -423,9 +364,8 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
     }
 
     /**
-     * The channels of one battery cell module. A module reports its values inside a {@code BAT_DCB_INFO}
-     * container that identifies itself with {@code BAT_DCB_INDEX}; the handler picks the container of the
-     * configured module.
+     * A module reports its values inside a {@code BAT_DCB_INFO} container that identifies itself with
+     * {@code BAT_DCB_INDEX}.
      */
     public static E3DCChannelRegistry batteryModule() {
         Map<String, Integer> tags = new LinkedHashMap<>();

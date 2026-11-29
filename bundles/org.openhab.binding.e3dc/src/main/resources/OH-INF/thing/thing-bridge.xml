@@ -4,7 +4,7 @@
 	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
 	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
 
-	<bridge-type id="bridge">
+	<bridge-type id="device">
 		<label>E3/DC Connection</label>
 		<description>Connection to an E3/DC home power plant over the RSCP interface.</description>
 
@@ -24,7 +24,7 @@
 				<default>5033</default>
 				<advanced>true</advanced>
 			</parameter>
-			<parameter name="userName" type="text" required="true">
+			<parameter name="username" type="text" required="true">
 				<label>User Name</label>
 				<description>User name of the E3/DC account, usually the e-mail address.</description>
 			</parameter>

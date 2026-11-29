@@ -6,5 +6,6 @@
 	<type>binding</type>
 	<name>E3DC Binding</name>
 	<description>This is the binding for E3/DC home power plants.</description>
+	<connection>local</connection>
 
 </addon:addon>

@@ -36,8 +36,8 @@ import org.slf4j.LoggerFactory;
 /**
  * A synchronous RSCP connection to an E3DC device. The socket is plain TCP; every frame is encrypted with
  * Rijndael-256 in CBC mode, so the chaining state belongs to the connection and a new socket needs a fresh
- * {@link RscpCipher}. Requests are serialized inside {@link #request(List)} because request and response are
- * not correlated by an identifier, so two requests in flight would read each other's answer and corrupt that
+ * {@link RscpCipher}. Requests are serialized in {@link #request(List)} because request and response are not
+ * correlated by an identifier, so two requests in flight would read each other's answer and corrupt that
  * state. The timing figures are written by the requesting thread and read by the poll, so they are
  * {@code volatile}.
  *
@@ -62,20 +62,23 @@ public class RscpClient implements AutoCloseable {
 
     private final AtomicLong busyNanos = new AtomicLong();
 
+    /** The order of the received answers across connections, so an answer of a new client is newer than an old one. */
+    private static final AtomicLong ANSWER_SEQUENCE = new AtomicLong();
+
     private volatile long lastWireNanos;
     private volatile int lastAnswerBytes;
 
     private volatile long lastDeviceWaitNanos;
 
     // closing happens on another thread than the requests, so the connection state has to be visible to both
+    private final Object connectionLock = new Object();
+    private boolean closed; // guarded by connectionLock
+
     private volatile @Nullable Socket socket;
     private volatile @Nullable InputStream input;
     private volatile @Nullable OutputStream output;
     private volatile @Nullable RscpCipher cipher;
 
-    /**
-     * Creates the client for the given device.
-     */
     public RscpClient(String host, int port, String user, String password, String rscpPassword, int timeoutMillis) {
         this.host = host;
         this.port = port;
@@ -85,11 +88,13 @@ public class RscpClient implements AutoCloseable {
         this.timeoutMillis = timeoutMillis;
     }
 
-    /**
-     * Connects to the device and authenticates, or throws when it does not answer.
-     */
     public void connect() throws RscpException {
-        resetConnection();
+        synchronized (connectionLock) {
+            if (closed) {
+                throw new RscpException("The client is closed");
+            }
+            resetConnectionLocked();
+        }
         logger.debug("Connecting to {}:{} with a timeout of {} ms", host, port, timeoutMillis);
         try {
             Socket opened = openSocket();
@@ -100,6 +105,12 @@ public class RscpClient implements AutoCloseable {
             restoreInterrupt(e);
             resetConnection();
             throw new RscpException("Cannot connect to " + host + ":" + port, e);
+        }
+        synchronized (connectionLock) {
+            if (closed) {
+                resetConnectionLocked();
+                throw new RscpException("The client was closed while the connection was established");
+            }
         }
         Socket connected = socket;
         logger.debug("Connected to {}:{} from local port {}. Authenticating user '{}' (password and RSCP key are"
@@ -135,14 +146,20 @@ public class RscpClient implements AutoCloseable {
     }
 
     /**
-     * Opens the TCP connection and returns the connected socket. The socket is published in the socket field
-     * before the blocking connect, so a close on another thread closes it and aborts a pending attempt; an
-     * attempt that fails closes its socket before the exception leaves.
+     * Opens the TCP connection. The socket is published before the blocking connect, so a close on another
+     * thread aborts a pending attempt; an attempt that fails, or that finds the client closed, closes its
+     * socket before the exception leaves.
      */
     private Socket openSocket() throws IOException {
         Socket attempt = createSocket();
-        // close() from another thread has to reach the socket while the connect is still blocking
-        this.socket = attempt;
+        synchronized (connectionLock) {
+            if (closed) {
+                closeQuietly(attempt);
+                throw new IOException("The client was closed before the socket was published");
+            }
+            // close() from another thread has to reach the socket while the connect is still blocking
+            this.socket = attempt;
+        }
         try {
             attempt.connect(new InetSocketAddress(host, port), timeoutMillis);
             attempt.setSoTimeout(timeoutMillis);
@@ -166,9 +183,9 @@ public class RscpClient implements AutoCloseable {
     }
 
     /**
-     * Turns a handshake failure into a message naming the likely cause: a timeout means nothing arrived,
-     * while a connection closing without a single byte usually means the device could not decrypt the
-     * request, which points at the RSCP key rather than at the credentials.
+     * Turns a handshake failure into a message naming the likely cause: a timeout means nothing arrived, while
+     * a connection closing without a single byte usually means the device could not decrypt the request, which
+     * points at the RSCP key rather than at the credentials.
      */
     private String explainHandshakeFailure(RscpException cause) {
         String detail = cause.getMessage();
@@ -190,17 +207,24 @@ public class RscpClient implements AutoCloseable {
     }
 
     /**
-     * Whether the connection exists.
+     * Whether the connection exists. A closed client is never connected, because its key is wiped and it
+     * cannot connect again.
      */
     public boolean isConnected() {
-        Socket current = socket;
-        return current != null && current.isConnected() && !current.isClosed();
+        synchronized (connectionLock) {
+            if (closed) {
+                return false;
+            }
+            Socket current = socket;
+            return current != null && current.isConnected() && !current.isClosed();
+        }
     }
 
     /**
      * Sends the elements and returns the decoded answer. A device side error item is returned rather than
      * treated as a failure, so the caller can tell an unsupported data point from a failed request; exactly
-     * one frame is read, because further frames would be the answer of the next request.
+     * one frame is read, because further frames would be the answer of the next request. A wire failure of
+     * any kind drops the connection, because frames carry no correlation and the stream cannot be resynchronised.
      */
     public synchronized RscpValue request(List<RscpValue> requestItems) throws RscpException {
         long started = System.nanoTime();
@@ -211,30 +235,37 @@ public class RscpClient implements AutoCloseable {
             throw new RscpException("Cannot encode the request: " + e.getMessage(), e);
         }
         long encoded = System.nanoTime();
-        send(frame);
-        long sent = System.nanoTime();
-        byte[] plainResponse = receive();
-        long received0 = System.nanoTime();
-        busyNanos.addAndGet(received0 - encoded);
-        lastWireNanos = received0 - encoded;
-        lastAnswerBytes = plainResponse.length;
-        List<RscpValue> received = RscpCodec.decodeFrame(plainResponse);
-        long decoded = System.nanoTime();
-        if (logger.isTraceEnabled()) {
-            // the device wait is the time until the first block arrives; the rest depends on the answer size
-            logger.trace(
-                    "Timing of one request: encode {} ms, send {} ms, device wait {} ms, "
-                            + "transfer and decrypt {} ms, decode {} ms, total {} ms; "
-                            + "{} elements sent as {} bytes, answer of {} bytes",
-                    millis(encoded - started), millis(sent - encoded), millis(lastDeviceWaitNanos),
-                    millis(received0 - sent - lastDeviceWaitNanos), millis(decoded - received0),
-                    millis(decoded - started), requestItems.size(), frame.length, plainResponse.length);
-        }
-        if (received.isEmpty()) {
-            throw new RscpException("The device sent an empty response");
+        List<RscpValue> received;
+        try {
+            send(frame);
+            long sent = System.nanoTime();
+            byte[] plainResponse = receive();
+            long received0 = System.nanoTime();
+            busyNanos.addAndGet(received0 - encoded);
+            lastWireNanos = received0 - encoded;
+            lastAnswerBytes = plainResponse.length;
+            received = RscpCodec.decodeFrame(plainResponse);
+            long decoded = System.nanoTime();
+            if (logger.isTraceEnabled()) {
+                // the device wait is the time until the first block arrives; the rest depends on the answer size
+                logger.trace(
+                        "Timing of one request: encode {} ms, send {} ms, device wait {} ms, "
+                                + "transfer and decrypt {} ms, decode {} ms, total {} ms; "
+                                + "{} elements sent as {} bytes, answer of {} bytes",
+                        millis(encoded - started), millis(sent - encoded), millis(lastDeviceWaitNanos),
+                        millis(received0 - sent - lastDeviceWaitNanos), millis(decoded - received0),
+                        millis(decoded - started), requestItems.size(), frame.length, plainResponse.length);
+            }
+            if (received.isEmpty()) {
+                throw new RscpException("The device sent an empty response");
+            }
+        } catch (RscpException e) {
+            resetConnection();
+            throw e;
         }
         logger.debug("Request of {} elements answered with {} elements", requestItems.size(), received.size());
         RscpValue answer = received.size() == 1 ? received.get(0) : RscpValue.container(0, received);
+        answer.setSequence(ANSWER_SEQUENCE.incrementAndGet());
         // the tree is a text of several hundred lines, so it is only built when it is logged
         if (logger.isTraceEnabled()) {
             logger.trace("Answer: {}", answer.describeTree());
@@ -242,31 +273,22 @@ public class RscpClient implements AutoCloseable {
         return answer;
     }
 
-    /**
-     * The time all requests of this connection spent on the wire so far in nanoseconds, from sending to the
-     * complete answer.
-     */
+    /** The time all requests of this connection spent on the wire, in nanoseconds. */
     public long getBusyNanos() {
         return busyNanos.get();
     }
 
-    /**
-     * The time the last request needed on the wire.
-     */
+    /** The time the last request needed on the wire. */
     public long getLastWireNanos() {
         return lastWireNanos;
     }
 
-    /**
-     * The time the device needed to answer the last request.
-     */
+    /** The time until the first block of the last answer arrived. */
     public long getLastDeviceWaitNanos() {
         return lastDeviceWaitNanos;
     }
 
-    /**
-     * The size of the last answer.
-     */
+    /** The size of the last answer in bytes. */
     public int getLastAnswerBytes() {
         return lastAnswerBytes;
     }
@@ -275,9 +297,6 @@ public class RscpClient implements AutoCloseable {
         return String.format("%.1f", nanos / 1_000_000.0);
     }
 
-    /**
-     * Requests one tag and returns its value.
-     */
     public RscpValue requestTag(int tag) throws RscpException {
         return request(List.of(RscpValue.none(tag)));
     }
@@ -378,13 +397,23 @@ public class RscpClient implements AutoCloseable {
 
     @Override
     public void close() {
-        resetConnection();
+        synchronized (connectionLock) {
+            closed = true;
+            resetConnectionLocked();
+        }
         // the derived key is as secret as the password, so it is wiped when the connection is dropped for good
         Arrays.fill(key, (byte) 0);
     }
 
     /** Drops the connection but keeps the derived key, which a new connection on this client needs again. */
     private void resetConnection() {
+        synchronized (connectionLock) {
+            resetConnectionLocked();
+        }
+    }
+
+    /** Drops the connection fields; the caller holds {@link #connectionLock}. */
+    private void resetConnectionLocked() {
         Socket current = socket;
         socket = null;
         input = null;

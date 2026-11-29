@@ -41,20 +41,18 @@ public class E3DCBatteryHandler extends E3DCThingHandler {
     private static final Map<String, String> ENERGY_SOURCES = Map.of("design-energy", "design-capacity",
             "usable-energy", "usable-capacity");
 
-    /** The channels this handler publishes from the cell modules and the capacities of the answer. */
     private static final Set<String> COMPUTED_CHANNELS = Set.of("usable-remaining-capacity", "usable-remaining-energy");
 
-    /** The values that describe the battery rather than measuring it, published as thing properties. */
+    /** Device description values, published as thing properties. */
     private static final Map<String, E3DCChannelSpec> PROPERTIES = Map.ofEntries(//
-            entry("deviceName", E3DCChannelSpec.in(RscpTag.BAT_DATA, RscpTag.BAT_DEVICE_NAME)), //
-            entry("moduleCount", E3DCChannelSpec.in(RscpTag.BAT_DATA, RscpTag.BAT_DCB_COUNT)));
+            entry(E3DCBindingConstants.PROPERTY_DEVICE_NAME,
+                    E3DCChannelSpec.in(RscpTag.BAT_DATA, RscpTag.BAT_DEVICE_NAME)), //
+            entry(E3DCBindingConstants.PROPERTY_MODULE_COUNT,
+                    E3DCChannelSpec.in(RscpTag.BAT_DATA, RscpTag.BAT_DCB_COUNT)));
 
     private final E3DCChannelRegistry registry = E3DCChannelSpec.battery();
     private E3DCBatteryConfiguration config = new E3DCBatteryConfiguration();
 
-    /**
-     * Creates the handler of a battery thing.
-     */
     public E3DCBatteryHandler(Thing thing) {
         super(thing);
     }
@@ -72,7 +70,7 @@ public class E3DCBatteryHandler extends E3DCThingHandler {
 
     @Override
     protected @Nullable Integer getDeviceIndex() {
-        return config.batteryIndex;
+        return config.deviceIndex;
     }
 
     @Override
@@ -88,12 +86,7 @@ public class E3DCBatteryHandler extends E3DCThingHandler {
         return COMPUTED_CHANNELS;
     }
 
-    /**
-     * Publishes the capacity that is actually stored in the battery. The usable remaining capacity the device
-     * reports counts from the bottom of the usable window, so it is negative while the battery is within its
-     * reserve. The cell modules report the capacity they hold themselves, so their sum is preferred; otherwise
-     * the reserve, the difference between the design and the usable capacity, is added to the reported value.
-     */
+    /** The usable remaining capacity is negative inside the reserve; Ah capacity turns into kWh with the voltage. */
     private void updateRemaining(RscpValue response) {
         Double volts = readValue(response, E3DCBindingConstants.GROUP_PACK, "voltage");
         Double stored = storedCapacity(response);
@@ -106,7 +99,7 @@ public class E3DCBatteryHandler extends E3DCThingHandler {
     }
 
     private @Nullable Double storedCapacity(RscpValue response) {
-        RscpValue batteryData = E3DCBatteryModuleHandler.batteryData(response, config.batteryIndex);
+        RscpValue batteryData = E3DCBatteryModuleHandler.batteryData(response, config.deviceIndex);
         Double fromModules = batteryData != null ? moduleCapacity(batteryData) : null;
         if (fromModules != null) {
             return fromModules;
@@ -120,7 +113,7 @@ public class E3DCBatteryHandler extends E3DCThingHandler {
         return Math.max(0, remaining + design - usable);
     }
 
-    /** The stored capacity as the sum of the cell modules, or {@code null} unless every module answered. */
+    /** The sum of the cell modules, or {@code null} unless every module answered. */
     private static @Nullable Double moduleCapacity(RscpValue batteryData) {
         Number expected = batteryData.findNumber(RscpTag.BAT_DCB_COUNT);
         if (expected == null || expected.intValue() <= 0) {

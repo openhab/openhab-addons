@@ -17,9 +17,8 @@ import java.util.Arrays;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * Rijndael-256 CBC chaining for RSCP. The key is the RSCP password truncated or padded with {@code 0xFF};
- * both chaining vectors start as 32 {@code 0xFF} bytes and are replaced by the last processed cipher block,
- * so the chaining state is carried across frames for the lifetime of a connection.
+ * Rijndael-256 CBC chaining for RSCP: the key is the RSCP password padded with {@code 0xFF}, and both chaining
+ * vectors carry the last processed cipher block across frames for the lifetime of a connection.
  *
  * @author Bernd Weymann - Initial contribution
  */

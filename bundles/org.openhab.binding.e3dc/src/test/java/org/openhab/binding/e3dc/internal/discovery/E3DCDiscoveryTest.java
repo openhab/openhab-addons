@@ -38,7 +38,7 @@ import org.openhab.core.thing.ThingUID;
 @NonNullByDefault
 class E3DCDiscoveryTest {
 
-    private static final ThingUID BRIDGE = new ThingUID(new ThingTypeUID("e3dc", "bridge"), "device");
+    private static final ThingUID BRIDGE = new ThingUID(new ThingTypeUID("e3dc", "device"), "device");
 
     private static RscpValue availableAsNumber(int count) {
         return RscpValue.container(0, List.of(RscpValue.uchar8(RscpTag.BAT_AVAILABLE_BATTERIES, count)));
@@ -119,8 +119,9 @@ class E3DCDiscoveryTest {
 
         assertEquals("e3dc:battery:device:battery-1", result.getThingUID().getAsString());
         assertEquals(BRIDGE, result.getBridgeUID());
-        assertEquals(1, result.getProperties().get("batteryIndex"));
-        assertEquals("batteryIndex", result.getRepresentationProperty());
+        assertEquals(1, result.getProperties().get("deviceIndex"),
+                "The properties must carry the names of the configuration parameters");
+        assertEquals("deviceIndex", result.getRepresentationProperty());
         assertEquals("E3/DC Battery 2", result.getLabel());
     }
 
@@ -143,10 +144,11 @@ class E3DCDiscoveryTest {
     void thePropertiesMatchTheConfigurationParameters() {
         assertEquals(List.of("moduleIndex", "batteryIndex"), List.of(E3DCBatteryModuleConfiguration.class.getFields())
                 .stream().map(field -> field.getName()).toList());
-        assertEquals(List.of("batteryIndex"),
+        assertEquals(List.of("deviceIndex"),
                 List.of(E3DCBatteryConfiguration.class.getFields()).stream().map(field -> field.getName()).toList());
         assertEquals("batteryIndex", E3DCDiscovery.PROPERTY_BATTERY_INDEX);
         assertEquals("moduleIndex", E3DCDiscovery.PROPERTY_MODULE_INDEX);
+        assertEquals("deviceIndex", E3DCDiscovery.PROPERTY_DEVICE_INDEX);
     }
 
     private static RscpValue answer(int dataTag, int indexTag, RscpValue... values) {
@@ -199,18 +201,18 @@ class E3DCDiscoveryTest {
 
         DiscoveryResult meter = E3DCDiscovery.meter(BRIDGE, 2);
         assertEquals("e3dc:power-meter:device:meter-2", meter.getThingUID().getAsString());
-        assertEquals(2, meter.getProperties().get(E3DCDiscovery.PROPERTY_METER_INDEX));
+        assertEquals(2, meter.getProperties().get(E3DCDiscovery.PROPERTY_DEVICE_INDEX));
         assertEquals("E3/DC Power Meter 3", meter.getLabel());
 
         DiscoveryResult wallbox = E3DCDiscovery.wallbox(BRIDGE, 0);
         assertEquals("e3dc:wallbox:device:wallbox-0", wallbox.getThingUID().getAsString());
-        assertEquals(0, wallbox.getProperties().get(E3DCDiscovery.PROPERTY_WALLBOX_INDEX));
+        assertEquals(0, wallbox.getProperties().get(E3DCDiscovery.PROPERTY_DEVICE_INDEX));
         assertEquals("E3/DC Wallbox 1", wallbox.getLabel());
     }
 
     @Test
     void theNewPropertiesMatchTheConfigurationParameters() {
-        assertEquals("meterIndex", E3DCPowerMeterConfiguration.class.getFields()[0].getName());
-        assertEquals("wallboxIndex", E3DCWallboxConfiguration.class.getFields()[0].getName());
+        assertEquals("deviceIndex", E3DCPowerMeterConfiguration.class.getFields()[0].getName());
+        assertEquals("deviceIndex", E3DCWallboxConfiguration.class.getFields()[0].getName());
     }
 }

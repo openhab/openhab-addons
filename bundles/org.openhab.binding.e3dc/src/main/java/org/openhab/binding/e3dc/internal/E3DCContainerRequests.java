@@ -23,29 +23,26 @@ import org.openhab.binding.e3dc.internal.rscp.RscpTag;
 import org.openhab.binding.e3dc.internal.rscp.RscpValue;
 
 /**
- * The containers the device answers only to a request that states what to read. Such a container carries the
- * data points as parameters of its own and, where it addresses one of several devices, the index as its
- * first child. Asking for it alone is answered with a format error, with the index only as an empty container.
+ * The containers the device answers only to a request that states what to read, with the index of the
+ * addressed device as the first child. Asking for it alone is answered with a format error, with the index
+ * only as an empty container.
  *
  * @author Bernd Weymann - Initial contribution
  */
 @NonNullByDefault
 public final class E3DCContainerRequests {
 
-    /**
-     * One requested container and the tags that answer with its index and values.
-     */
+    /** One requested container and the tags that answer with its index and values. */
     public record Container(String groupId, int containerTag, int indexTag, int responseTag, List<Integer> parameters) {
 
         public RscpValue request(int index, Set<Integer> unsupported) {
             return request(index, unsupported, List.of());
         }
 
-        // BAT_REQ_DCB_INFO is only answered for the module whose index it carries as value, so it is added
-        // once per requested module rather than sent without a value, which would report a single module.
+        // BAT_REQ_DCB_INFO is only answered for the module whose index it carries as value.
         public RscpValue request(int index, Set<Integer> unsupported, Collection<Integer> moduleIndexes) {
             if (containerTag == RscpTag.SE_REQ_EP_RESERVE) {
-                // the reserve is asked for by its bare tag without a value; the device answers with all its values
+                // the reserve is asked for by its bare tag; the device answers with all its values
                 return RscpValue.none(containerTag);
             }
             List<RscpValue> items = new ArrayList<>(parameters.size() + moduleIndexes.size() + 1);
@@ -91,10 +88,7 @@ public final class E3DCContainerRequests {
         return PROBED_PARAMETERS.contains(parameter) ? INDEX_PROBES : 0;
     }
 
-    // A probed parameter may not exist on the device, so an error for it says nothing about the parameter.
-    /**
-     * Whether the container is requested because the device offers no count for it.
-     */
+    /** Whether the parameter is probed because the device reports no count for it. */
     public static boolean isProbed(int requestTag) {
         return PROBED_PARAMETERS.contains(requestTag);
     }
@@ -133,8 +127,7 @@ public final class E3DCContainerRequests {
     private static final Container BATTERY = new Container(E3DCBindingConstants.GROUP_PACK, RscpTag.BAT_REQ_DATA,
             RscpTag.BAT_INDEX, RscpTag.BAT_DATA, BATTERY_PARAMETERS);
 
-    // The battery of the cell modules, asked for with the battery index: the module indexes count inside one
-    // battery.
+    // The battery of the cell modules, asked for with the battery index; module indexes count inside one battery.
     private static final Container BATTERY_MODULE = new Container(E3DCBindingConstants.GROUP_MODULE,
             RscpTag.BAT_REQ_DATA, RscpTag.BAT_INDEX, RscpTag.BAT_DCB_INFO, BATTERY_PARAMETERS);
 
@@ -146,8 +139,7 @@ public final class E3DCContainerRequests {
                     RscpTag.PVI_REQ_DC_VOLTAGE, RscpTag.PVI_REQ_DC_CURRENT, RscpTag.PVI_REQ_TEMPERATURE,
                     RscpTag.PVI_REQ_ON_GRID, RscpTag.PVI_REQ_USED_STRING_COUNT));
 
-    // The reserve addresses no device and carries no index; the device adds the parameters it reports by
-    // itself to the answer of a request that names them.
+    // The reserve addresses no device; the device adds the parameters it reports itself to the answer.
     private static final Container RESERVE = new Container(E3DCBindingConstants.GROUP_EMERGENCY,
             RscpTag.SE_REQ_EP_RESERVE, 0, RscpTag.SE_EP_RESERVE, List.of(RscpTag.SE_PARAM_EP_RESERVE,
                     RscpTag.SE_PARAM_LAST_SOC, RscpTag.SE_PARAM_EP_RESERVE_W, RscpTag.SE_PARAM_EP_RESERVE_MAX_W));
@@ -155,9 +147,6 @@ public final class E3DCContainerRequests {
     private static final List<Container> CONTAINERS = List.of(WALLBOX, METER, BATTERY, BATTERY_MODULE, INVERTER,
             RESERVE);
 
-    /**
-     * The container of one channel group.
-     */
     public static @Nullable Container forGroup(String groupId) {
         for (Container container : CONTAINERS) {
             if (container.groupId().equals(groupId)) {
@@ -167,9 +156,6 @@ public final class E3DCContainerRequests {
         return null;
     }
 
-    /**
-     * The container whose answer carries the given tag.
-     */
     public static @Nullable Container forResponseTag(int responseTag) {
         for (Container container : CONTAINERS) {
             if (container.responseTag() == responseTag) {
@@ -179,9 +165,6 @@ public final class E3DCContainerRequests {
         return null;
     }
 
-    /**
-     * The container with the given container tag.
-     */
     public static @Nullable Container forContainerTag(int containerTag) {
         for (Container container : CONTAINERS) {
             if (container.containerTag() == containerTag) {
@@ -191,11 +174,7 @@ public final class E3DCContainerRequests {
         return null;
     }
 
-    // Whether the tag is a parameter of one of these containers, so its value arrives with the container
-    // request and is not asked for on its own.
-    /**
-     * Whether the tag is a parameter the container request repeats.
-     */
+    /** Whether the tag is a parameter the container request repeats. */
     public static boolean isParameter(int requestTag) {
         for (Container container : CONTAINERS) {
             if (container.parameters().contains(requestTag)) {
@@ -205,9 +184,6 @@ public final class E3DCContainerRequests {
         return false;
     }
 
-    /**
-     * Every container request.
-     */
     public static List<Container> all() {
         return CONTAINERS;
     }

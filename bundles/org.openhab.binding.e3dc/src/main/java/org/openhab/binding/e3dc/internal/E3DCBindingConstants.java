@@ -27,7 +27,7 @@ public final class E3DCBindingConstants {
 
     public static final String BINDING_ID = "e3dc";
 
-    public static final ThingTypeUID THING_TYPE_BRIDGE = new ThingTypeUID(BINDING_ID, "bridge");
+    public static final ThingTypeUID THING_TYPE_BRIDGE = new ThingTypeUID(BINDING_ID, "device");
 
     public static final ThingTypeUID THING_TYPE_POWER_PLANT = new ThingTypeUID(BINDING_ID, "power-plant");
 
@@ -48,11 +48,10 @@ public final class E3DCBindingConstants {
     public static final String GROUP_GRID = "grid";
     public static final String GROUP_SYSTEM = "system";
 
-    /** The system channels: the switch says whether any message is stored, the text channel lists them as JSON. */
+    /** The stored system messages: a switch and the messages as JSON. */
     public static final String CHANNEL_HAS_MESSAGES = "has-messages";
     public static final String CHANNEL_MESSAGES = "messages";
 
-    /** The power limits and the charging strategy of the battery. */
     public static final String GROUP_BATTERY_LIMITS = "battery-limits";
 
     /** The operating mode of the energy manager, including a temporary override. */
@@ -72,7 +71,7 @@ public final class E3DCBindingConstants {
 
     public static final String GROUP_EMERGENCY = "emergency";
 
-    /** The request of the wallbox data, which its channel groups share. */
+    /** The wallbox data request shared by its channel groups. */
     public static final String GROUP_WALLBOX = "wallbox";
 
     public static final String GROUP_WALLBOX_STATUS_CONTROL = "status-control";
@@ -89,16 +88,34 @@ public final class E3DCBindingConstants {
     public static final String CHANNEL_SOC = "soc";
     public static final String CHANNEL_ENERGY = "energy";
 
-    /** The configuration key of the battery index. */
+    /** The index of the addressed device, shared by all thing types with one index. */
+    public static final String CONFIG_DEVICE_INDEX = "deviceIndex";
+    /** The battery index of a cell module, which additionally has a module index. */
     public static final String CONFIG_BATTERY_INDEX = "batteryIndex";
-    /** The configuration key of the cell module index. */
     public static final String CONFIG_MODULE_INDEX = "moduleIndex";
-    /** The configuration key of the power meter index. */
-    public static final String CONFIG_METER_INDEX = "meterIndex";
-    /** The configuration key of the wallbox index. */
-    public static final String CONFIG_WALLBOX_INDEX = "wallboxIndex";
 
-    /** The channel ids of the bridge statistics. */
+    /** Property keys of the values that describe a device instead of measuring it. */
+    public static final String PROPERTY_DEVICE_NAME = "deviceName";
+    public static final String PROPERTY_MANUFACTURE_DATE = "manufactureDate";
+    public static final String PROPERTY_SERIAL_CODE = "serialCode";
+    public static final String PROPERTY_PROTOCOL_VERSION = "protocolVersion";
+    public static final String PROPERTY_TABLE_VERSION = "tableVersion";
+    public static final String PROPERTY_PCB_VERSION = "pcbVersion";
+    public static final String PROPERTY_DESIGN_VOLTAGE = "designVoltage";
+    public static final String PROPERTY_MAX_CHARGE_VOLTAGE = "maxChargeVoltage";
+    public static final String PROPERTY_MAX_CHARGE_CURRENT = "maxChargeCurrent";
+    public static final String PROPERTY_MAX_DISCHARGE_CURRENT = "maxDischargeCurrent";
+    public static final String PROPERTY_SENSOR_COUNT = "sensorCount";
+    public static final String PROPERTY_SERIES_CELL_COUNT = "seriesCellCount";
+    public static final String PROPERTY_PARALLEL_CELL_COUNT = "parallelCellCount";
+    public static final String PROPERTY_MODULE_COUNT = "moduleCount";
+    public static final String PROPERTY_PRODUCTION_DATE = "productionDate";
+    public static final String PROPERTY_TIME_ZONE = "timeZone";
+    public static final String PROPERTY_INSTALLED_PEAK_POWER = "installedPeakPower";
+    public static final String PROPERTY_INVERTER_COUNT = "inverterCount";
+    public static final String PROPERTY_BATTERY_COUNT = "batteryCount";
+    public static final String PROPERTY_COUPLING_MODE = "couplingMode";
+
     public static final String CHANNEL_LOOP_RATIO = "loop-ratio";
     public static final String CHANNEL_POLL_DURATION = "poll-duration";
     public static final String CHANNEL_DEVICE_WAIT = "device-wait";
@@ -107,10 +124,9 @@ public final class E3DCBindingConstants {
     public static final String CHANNEL_LOOP_RATIO_AVERAGE = "loop-ratio-average";
     public static final String CHANNEL_LOOP_RATIO_PEAK = "loop-ratio-peak";
 
-    /** Watt hours per kilowatt hour, which the device reports in watt hours. */
+    /** Watt hours per kilowatt hour; the device reports energy in watt hours. */
     public static final double WH_PER_KWH = 1000;
 
-    /** The name of the thread pool the blocking device access runs on. */
     public static final String THREAD_POOL = "e3dc";
 
     private E3DCBindingConstants() {

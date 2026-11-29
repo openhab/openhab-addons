@@ -29,6 +29,7 @@ import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -419,6 +420,119 @@ class RscpClientTest {
         }
     }
 
+    @Test
+    void aCloseBeforeTheSocketIsPublishedAbortsTheAttempt() throws Exception {
+        FakeSocket socket = new FakeSocket(false);
+        CountDownLatch createStarted = new CountDownLatch(1);
+        CountDownLatch closeReturned = new CountDownLatch(1);
+        RscpClient client = new RscpClient("127.0.0.1", 1, USER, PASSWORD, RSCP_PASSWORD, 60_000) {
+            @Override
+            Socket createSocket() throws IOException {
+                createStarted.countDown();
+                try {
+                    if (!closeReturned.await(10, TimeUnit.SECONDS)) {
+                        throw new SocketTimeoutException("the test did not close the client");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException("interrupted while creating the socket");
+                }
+                return socket;
+            }
+        };
+        AtomicReference<@Nullable Exception> failure = new AtomicReference<>();
+        Thread connector = new Thread(() -> {
+            try {
+                client.connect();
+            } catch (Exception e) {
+                failure.set(e);
+            }
+        }, "connect-attempt");
+        connector.setDaemon(true);
+        try {
+            connector.start();
+            assertTrue(createStarted.await(10, TimeUnit.SECONDS), "the socket creation must have started");
+            client.close();
+            // the socket is only handed out after close() has returned
+            closeReturned.countDown();
+            connector.join(10_000);
+
+            assertFalse(connector.isAlive(), "the attempt must not continue after the close");
+            assertTrue(failure.get() instanceof RscpException,
+                    "the attempt after the close must fail with an RscpException: " + failure.get());
+            assertFalse(socket.connectAttempted(), "no connect may be started after the close");
+            assertTrue(socket.isClosed(), "the socket created after the close must be closed");
+            assertFalse(client.isConnected(), "a closed client must not report a connection");
+            assertThrows(RscpException.class, client::connect, "a closed client must not connect again");
+        } finally {
+            client.close();
+            closeReturned.countDown();
+        }
+    }
+
+    @Test
+    void aFailedAnswerDropsTheConnection() throws Exception {
+        DeviceScript script = new DeviceScript() {
+            @Override
+            void serve(Socket socket) throws Exception {
+                InputStream in = socket.getInputStream();
+                OutputStream out = socket.getOutputStream();
+                RscpCipher cipher = new RscpCipher(RSCP_PASSWORD.getBytes(StandardCharsets.UTF_8));
+                readEncryptedFrame(in, cipher);
+                out.write(cipher.encrypt(okResponse()));
+                out.flush();
+
+                readEncryptedFrame(in, cipher);
+                // without the RSCP magic the client cannot tell where the next frame starts
+                out.write(cipher.encrypt(new byte[Rijndael256.BLOCK * 2]));
+                out.flush();
+            }
+        };
+        int port = startDevice(script);
+
+        try (RscpClient client = new RscpClient("127.0.0.1", port, USER, PASSWORD, RSCP_PASSWORD, 5000)) {
+            client.connect();
+            assertThrows(RscpException.class, () -> client.requestTag(RscpTag.EMS_REQ_GET_POWER_SETTINGS));
+            assertFalse(client.isConnected(), "a failed answer must drop the connection");
+            assertThrows(RscpException.class, () -> client.requestTag(RscpTag.EMS_REQ_GET_POWER_SETTINGS),
+                    "the next request must not use the desynchronised stream");
+        }
+        script.await();
+    }
+
+    @Test
+    void aRequestThatCannotBeEncodedKeepsTheConnection() throws Exception {
+        try (FakeRscpDevice device = FakeRscpDevice
+                .start(() -> FakeRscpDevice.emptyContainer(RscpTag.EMS_GET_POWER_SETTINGS))) {
+            try (RscpClient client = new RscpClient("127.0.0.1", device.port(), USER, PASSWORD, RSCP_PASSWORD, 5000)) {
+                client.connect();
+                // a text beyond the maximum frame size fails locally, before a single byte reaches the wire
+                List<RscpValue> oversized = List
+                        .of(RscpValue.cstring(RscpTag.RSCP_AUTHENTICATION_USER, "x".repeat(0xFFFF + 1)));
+
+                assertThrows(RscpException.class, () -> client.request(oversized));
+                assertTrue(client.isConnected(), "a local encoding failure must not drop the connection");
+                assertEquals(RscpTag.EMS_GET_POWER_SETTINGS,
+                        client.requestTag(RscpTag.EMS_REQ_GET_POWER_SETTINGS).getTag(),
+                        "the connection must still answer after the encoding failure");
+            }
+        }
+    }
+
+    @Test
+    void everyAnswerCarriesAGreaterSequence() throws Exception {
+        try (FakeRscpDevice device = FakeRscpDevice
+                .start(() -> FakeRscpDevice.emptyContainer(RscpTag.EMS_GET_POWER_SETTINGS));
+                RscpClient client = new RscpClient("127.0.0.1", device.port(), USER, PASSWORD, RSCP_PASSWORD, 5000)) {
+            client.connect();
+            RscpValue first = client.requestTag(RscpTag.EMS_REQ_GET_POWER_SETTINGS);
+            RscpValue second = client.requestTag(RscpTag.EMS_REQ_GET_POWER_SETTINGS);
+
+            assertTrue(first.getSequence() > 0, "a received answer must carry a stamp");
+            assertTrue(second.getSequence() > first.getSequence(), "a newer answer must carry the greater stamp");
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static byte[] okResponse() {
@@ -482,6 +596,10 @@ class RscpClientTest {
 
         boolean awaitConnectStarted() throws InterruptedException {
             return connectStarted.await(10, TimeUnit.SECONDS);
+        }
+
+        boolean connectAttempted() {
+            return connectStarted.getCount() == 0;
         }
     }
 }

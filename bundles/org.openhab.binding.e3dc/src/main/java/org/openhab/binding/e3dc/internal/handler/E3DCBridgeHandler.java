@@ -67,27 +67,21 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Represents the connection to one E3/DC device, owning the RSCP connection and the poll cycle. Not every
- * device implements every data point: an unsupported tag is answered with an error item rather than a
- * failure, so such tags are counted and dropped after a few attempts.
+ * Represents the connection to one E3/DC device, owning the RSCP connection and the poll cycle.
  *
  * @author Bernd Weymann - Initial contribution
  */
 @NonNullByDefault
 public class E3DCBridgeHandler extends BaseBridgeHandler {
 
-    /** How many consecutive error responses a tag may produce before it is no longer requested. */
     private static final int UNSUPPORTED_TAG_THRESHOLD = 3;
 
     private static final int RECONNECT_DELAY_SECONDS = 30;
 
-    /** Shortest distance between two polls that refresh commands asked for, so a burst becomes one poll. */
     private static final long REFRESH_MIN_INTERVAL_MILLIS = 1000;
 
-    /** The tags requested on every poll, independent of which things exist. */
     private static final Set<Integer> POLL_TAGS = pollTags();
 
-    /** Containers whose nested values the binding publishes, requested with no parameter. */
     private static final Set<Integer> POLL_CONTAINERS = pollContainers();
 
     /** History containers, which the device answers only when the request states the period it covers. */
@@ -97,11 +91,11 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     /** The channel groups a thing needs a container request for, with the config key of the addressed device. */
     private static final Map<ThingTypeUID, List<GroupRequest>> GROUP_REQUESTS = Map.of(//
             E3DCBindingConstants.THING_TYPE_WALLBOX,
-            List.of(new GroupRequest(E3DCBindingConstants.GROUP_WALLBOX, E3DCBindingConstants.CONFIG_WALLBOX_INDEX)), //
+            List.of(new GroupRequest(E3DCBindingConstants.GROUP_WALLBOX, E3DCBindingConstants.CONFIG_DEVICE_INDEX)), //
             E3DCBindingConstants.THING_TYPE_POWER_METER,
-            List.of(new GroupRequest(E3DCBindingConstants.GROUP_METER, E3DCBindingConstants.CONFIG_METER_INDEX)), //
+            List.of(new GroupRequest(E3DCBindingConstants.GROUP_METER, E3DCBindingConstants.CONFIG_DEVICE_INDEX)), //
             E3DCBindingConstants.THING_TYPE_BATTERY,
-            List.of(new GroupRequest(E3DCBindingConstants.GROUP_PACK, E3DCBindingConstants.CONFIG_BATTERY_INDEX)), //
+            List.of(new GroupRequest(E3DCBindingConstants.GROUP_PACK, E3DCBindingConstants.CONFIG_DEVICE_INDEX)), //
             E3DCBindingConstants.THING_TYPE_BATTERY_MODULE,
             List.of(new GroupRequest(E3DCBindingConstants.GROUP_MODULE, E3DCBindingConstants.CONFIG_BATTERY_INDEX)), //
             E3DCBindingConstants.THING_TYPE_POWER_PLANT,
@@ -143,22 +137,19 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         return specs;
     }
 
-    /** Consecutive poll failures per tag; a tag is dropped once it reaches the threshold. */
     private final Map<Integer, Integer> tagFailures = new HashMap<>();
 
     /** Time of the last poll that carried the history containers, {@code 0} when none has been made yet. */
     private long lastHistoryPollMillis;
 
-    /** The day, in UTC, the history was last requested for; a new day makes the history due at once. */
+    /** The day the history was last requested for; a new day makes the history due at once. */
     private @Nullable LocalDate lastHistoryDay;
 
     /** Share of the poll interval the device may be occupied by this client, a working assumption. */
     private static final double LOOP_RATIO_TARGET = 0.2;
 
-    /** Number of polls the loop ratio is summarised over. */
     private static final int LOOP_RATIO_WINDOW = 20;
 
-    /** Busy time of the connection at the last poll, so the next poll can take the difference. */
     private long lastBusyNanos;
 
     private int windowPolls;
@@ -197,30 +188,20 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
             .getScheduledPool(E3DCBindingConstants.THREAD_POOL);
 
     /**
-     * Serializes the connect and poll cycles. All state a poll keeps (dropped tags, logged answers, the history
-     * bookkeeping and the loop ratio window) is only touched while this lock is held, so a scheduled poll, a
-     * refresh and a reconnect can never run through it at the same time.
+     * Serializes the connect and poll cycles; the poll state is only touched while it is held.
      */
     private final ReentrantLock pollLock = new ReentrantLock();
 
     private final TimeZoneProvider timeZoneProvider;
 
-    /** Time the last refresh command started a poll, so a burst of refreshes becomes one poll. */
     private final AtomicLong lastRefreshMillis = new AtomicLong();
 
-    /**
-     * Creates the handler of the bridge.
-     */
     public E3DCBridgeHandler(Bridge bridge, TimeZoneProvider timeZoneProvider) {
         super(bridge);
         this.timeZoneProvider = timeZoneProvider;
     }
 
-    /**
-     * The time zone the day, week, month and year boundaries of the history are taken in. The device counts its
-     * periods in local time, so one zone is used for the request, for the day that makes the history due and for
-     * the timestamps of the published series.
-     */
+    /** The zone the history periods are counted in; the device counts them in local time. */
     public ZoneId getZone() {
         return timeZoneProvider.getTimeZone();
     }
@@ -242,8 +223,7 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         if (current == null) {
             return;
         }
-        // the updateStatus overloads with a status detail are deprecated since openHAB 5.3, but they are the only
-        // ones openHAB 5.2 offers; keeping them lets the binding run on both versions
+        // the updateStatus overloads with a detail are deprecated since 5.3 but are the only ones 5.2 offers
         if (current.host.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Host is not configured");
             return;
@@ -273,7 +253,7 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         }
 
         int generation = connectionGeneration.get();
-        RscpClient newClient = new RscpClient(current.host, current.port, current.userName, current.password,
+        RscpClient newClient = new RscpClient(current.host, current.port, current.username, current.password,
                 current.rscpPassword, (int) TimeUnit.SECONDS.toMillis(current.timeoutSeconds()));
         // a dispose during the blocking connect has to be able to close the socket this attempt has opened
         pendingClient = newClient;
@@ -345,10 +325,7 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    /**
-     * Asks for an immediate poll when a channel receives a refresh. The work is queued on the scheduler rather
-     * than run here, because a refresh arrives on a framework thread and the poll performs blocking socket I/O.
-     */
+    /** Asks for an immediate poll; queued because a refresh arrives on a framework thread and the poll blocks. */
     public void requestRefresh() {
         if (!isActive() || !isConnected()) {
             return;
@@ -388,7 +365,6 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
             return;
         }
         if (!isConnected()) {
-            // the connection was lost between two cycles, establish it again
             connectAndPoll();
             return;
         }
@@ -404,9 +380,8 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Polls once and treats an unexpected failure like a lost connection. A thread that dies on a defective
-     * answer would leave the bridge online without any data, and after a defective frame the cipher chaining of
-     * the connection cannot be trusted either, so the connection is closed and built up again.
+     * Polls once and treats an unexpected failure like a lost connection: after a defective frame the cipher
+     * chaining cannot be trusted, so the connection is closed and built up again.
      */
     private void pollGuarded() {
         try {
@@ -454,10 +429,7 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    /**
-     * Records the loop ratio: the time the device was occupied by this client divided by the poll interval,
-     * including commands and history fetches but not the dispatch to the thing handlers.
-     */
+    /** Records the loop ratio: device busy time with this client divided by the poll interval. */
     private void recordLoopRatio(RscpClient current, boolean withHistory, long dispatchNanos) {
         E3DCBridgeConfiguration currentConfig = config;
         if (currentConfig == null) {
@@ -559,11 +531,7 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    /**
-     * Builds the elements of one request: every root tag, the values nested in containers and one request
-     * per container whose answer depends on the parameters of the request. A request has to carry the
-     * matching {@code *_REQ_*} tag, because the device does not recognise a response tag in a request.
-     */
+    /** Builds one request; the device requires the matching {@code *_REQ_*} tag, not the response tag. */
     private List<RscpValue> buildRequest(boolean withHistory) {
         List<RscpValue> items = new ArrayList<>();
         for (int responseTag : POLL_TAGS) {
@@ -600,17 +568,17 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     /** How long a history request waits for another try when the answer carried no history container. */
     private static final long HISTORY_RETRY_MILLIS = 60_000;
 
-    /**
-     * Remembers that the poll carried the history containers. An answer without them is asked again after a
-     * shorter period than the history interval, so the history channels do not stay empty for a whole interval.
-     */
-    private void markHistoryPoll(RscpValue response) {
+    /** Remembers the poll that carried the history; an answer without it is retried sooner than the interval. */
+    void markHistoryPoll(RscpValue response) {
         long now = System.currentTimeMillis();
+        LocalDate today = LocalDate.now(getZone());
         if (hasHistoryData(response)) {
             lastHistoryPollMillis = now;
-            lastHistoryDay = LocalDate.now(getZone());
+            lastHistoryDay = today;
             return;
         }
+        // the failed request must record the day as well, otherwise the retry would look like a new day
+        lastHistoryDay = today;
         E3DCBridgeConfiguration currentConfig = config;
         if (currentConfig == null) {
             lastHistoryPollMillis = now;
@@ -628,8 +596,7 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
                 || !response.findAll(RscpTag.DB_HISTORY_DATA_DAY).isEmpty();
     }
 
-    /** Whether this poll has to carry the history containers, due at the history interval and on a new local day. */
-    private boolean isHistoryDue() {
+    boolean isHistoryDue() {
         E3DCBridgeConfiguration current = config;
         if (current == null || lastHistoryPollMillis == 0) {
             return true;
@@ -642,9 +609,8 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * One request per container whose answer depends on the parameters of the request. Which containers are
-     * needed follows from the things that exist; a container of a thing that exists more than once is requested
-     * once per configured index.
+     * One request per container whose answer depends on the request parameters; a thing that exists more than
+     * once is requested once per configured index.
      */
     private List<RscpValue> containerRequests() {
         Map<String, RscpValue> requests = new LinkedHashMap<>();
@@ -668,7 +634,6 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         return new ArrayList<>(requests.values());
     }
 
-    /** The module indexes of every battery, keyed by the index of the battery that reports them. */
     private Map<Integer, Set<Integer>> moduleIndexesByBattery() {
         Map<Integer, Set<Integer>> modules = new TreeMap<>();
         for (Thing thing : getThing().getThings()) {
@@ -709,9 +674,8 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * The history containers need the period they cover, otherwise the device answers them with an error:
-     * {@code START} is the beginning of the period in epoch seconds, {@code INTERVAL} the resolution of a value
-     * and {@code SPAN} the length of the period.
+     * A history request must state its period, or the device answers with an error: {@code START} is the
+     * beginning, {@code INTERVAL} the resolution of a value and {@code SPAN} the length of the period.
      */
     private RscpValue historyRequest(int container) {
         int requestTag = RscpTag.pollTagFor(container);
@@ -737,9 +701,8 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * The request for one history container. The interface declares {@code START}, {@code INTERVAL} and
-     * {@code SPAN} as timestamps, so each is a moment of twelve bytes rather than a number; a duration is
-     * carried in the seconds of such a moment, with zero nanoseconds.
+     * The interface declares the three parameters as timestamps, so each is a twelve-byte moment; the duration
+     * is carried in its seconds, with zero nanoseconds.
      */
     private static RscpValue historyPeriodRequest(int requestTag, Instant start, long seconds) {
         return RscpValue.container(requestTag,
@@ -748,13 +711,11 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
                         RscpValue.timestamp(RscpTag.DB_REQ_HISTORY_TIME_SPAN, Instant.ofEpochSecond(seconds))));
     }
 
-    /** The request for the history of one whole calendar year, used by the history fetch of the thing action. */
     public static RscpValue yearHistoryRequest(int year, ZoneId zone) {
         LocalDate start = LocalDate.of(year, 1, 1);
         return periodHistoryRequest(RscpTag.DB_HISTORY_DATA_YEAR, start, start.lengthOfYear(), zone);
     }
 
-    /** The request for the history of a finished period, used by the history fetch of the thing action. */
     public static RscpValue periodHistoryRequest(int container, LocalDate start, int days, ZoneId zone) {
         Instant startTime = start.atStartOfDay(zone).toInstant();
         return historyPeriodRequest(RscpTag.pollTagFor(container), startTime, Duration.ofDays(days).toSeconds());
@@ -798,9 +759,8 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Whether the error answer proves that the device does not implement the data point. Every other error is a
-     * condition that may pass: the inverter answers {@code NOT_AVAILABLE} for its values while it is switched off
-     * and has to be asked for them again when it returns.
+     * Whether the error proves that the device does not implement the data point; every other error may pass,
+     * as {@code NOT_AVAILABLE} does while the inverter is switched off and has to be asked again when it returns.
      */
     static boolean isUnsupported(@Nullable RscpError error) {
         return error == RscpError.UNKNOWN_TAG || error == RscpError.NOT_HANDLED;
@@ -840,51 +800,44 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    /** Sends one RSCP request over the existing connection. Used by child handlers for commands. */
     public RscpValue sendRequest(List<RscpValue> items) throws RscpException {
         RscpClient current = client;
         if (current == null || !current.isConnected()) {
             throw new RscpException("Not connected to the device");
         }
-        return current.request(items);
+        try {
+            return current.request(items);
+        } catch (RscpException e) {
+            // the client dropped the connection after a wire failure; a local encode failure keeps it
+            if (!current.isConnected()) {
+                handleCommunicationFailure(e);
+            }
+            throw e;
+        }
     }
 
-    /** The interval between two poll cycles in seconds. */
     public int getRefreshIntervalSeconds() {
         E3DCBridgeConfiguration current = config;
         return current != null ? current.refreshIntervalSeconds() : 60;
     }
 
-    /**
-     * Whether the connection to the device exists.
-     */
     public boolean isConnected() {
         RscpClient current = client;
         return current != null && current.isConnected();
     }
 
-    /** Registers something to run each time the connection to the device has come up, as the discovery does. */
     public void addOnlineListener(Runnable listener) {
         onlineListeners.add(listener);
     }
 
-    /**
-     * Removes the online listener.
-     */
     public void removeOnlineListener(Runnable listener) {
         onlineListeners.remove(listener);
     }
 
-    /**
-     * Registers a child handler that receives the poll answers.
-     */
     public void registerDataListener(E3DCDataListener listener) {
         listeners.add(listener);
     }
 
-    /**
-     * Removes the child handler.
-     */
     public void unregisterDataListener(E3DCDataListener listener) {
         listeners.remove(listener);
     }
@@ -904,8 +857,8 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         connectionGeneration.incrementAndGet();
         cancelPollJob();
         closeClient();
-        listeners.clear();
-        onlineListeners.clear();
+        // the listener lists are deliberately kept: the framework re-initializes only this handler on a
+        // configuration change, and every owner unregisters itself in its own dispose
         super.dispose();
     }
 
@@ -933,10 +886,7 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    /**
-     * Whether this handler still wants to talk to the device, so a disposed handler's scheduled retry cannot
-     * outlive it.
-     */
+    /** Whether this handler still wants to talk to the device, so a disposed retry cannot outlive it. */
     private boolean isActive() {
         return getThing().getStatus() != ThingStatus.UNINITIALIZED && getCallback() != null;
     }

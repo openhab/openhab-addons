@@ -40,16 +40,13 @@ public class E3DCWallboxHandler extends E3DCThingHandler {
     private static final String CHANNEL_SUSPENDED = "suspended";
     private static final E3DCChannelSpec SUSPENDED = E3DCChannelSpec.in(RscpTag.WB_DATA, RscpTag.WB_ABORT_CHARGING);
 
-    /** Whether the charging was suspended at the last poll, or {@code null} before the first answer. */
+    /** Suspended state at the last poll, {@code null} before the first answer. */
     private volatile @Nullable Boolean suspended;
 
     private final E3DCChannelRegistry registry = E3DCChannelSpec.wallbox();
     private final E3DCCommandRegistry commandRegistry = E3DCCommandSpec.wallbox();
     private E3DCWallboxConfiguration config = new E3DCWallboxConfiguration();
 
-    /**
-     * Creates the handler of a wallbox thing.
-     */
     public E3DCWallboxHandler(Thing thing) {
         super(thing);
     }
@@ -72,7 +69,7 @@ public class E3DCWallboxHandler extends E3DCThingHandler {
 
     @Override
     protected @Nullable Integer getDeviceIndex() {
-        return config.wallboxIndex;
+        return config.deviceIndex;
     }
 
     @Override
@@ -86,10 +83,7 @@ public class E3DCWallboxHandler extends E3DCThingHandler {
         }
     }
 
-    /**
-     * Handles the toggle: the interface has no toggle command, so the opposite of the last reported suspended
-     * state is written.
-     */
+    /** The interface has no toggle command, so the opposite of the last suspended state is written. */
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (!CHANNEL_TOGGLE.equals(channelUID.getIdWithoutGroup())) {

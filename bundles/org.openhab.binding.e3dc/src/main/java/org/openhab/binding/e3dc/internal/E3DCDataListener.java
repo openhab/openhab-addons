@@ -16,8 +16,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.e3dc.internal.rscp.RscpValue;
 
 /**
- * Receives the decoded RSCP response of each poll cycle, on the bridge's scheduler thread; the response
- * is only valid for the duration of the call.
+ * Receives the response of each poll cycle on the bridge's scheduler thread; it is valid only during the call.
  *
  * @author Bernd Weymann - Initial contribution
  */

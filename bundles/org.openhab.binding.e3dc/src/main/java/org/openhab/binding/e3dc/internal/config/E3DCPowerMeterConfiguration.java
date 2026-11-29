@@ -22,5 +22,5 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public class E3DCPowerMeterConfiguration {
 
-    public int meterIndex;
+    public int deviceIndex;
 }

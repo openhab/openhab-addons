@@ -62,4 +62,35 @@ class E3DCCommandOptionsTest {
             assertEquals(option.getCommand(), option.getLabel());
         }
     }
+
+    /**
+     * A report that is no finite, non-negative energy would make the loop counter wrap: an endless list on the
+     * poll dispatch path, or an out of memory error.
+     */
+    @Test
+    void anImplausibleEnergyOffersNoChoice() {
+        assertTrue(E3DCCommandOptions.reserve(Double.POSITIVE_INFINITY).isEmpty());
+        assertTrue(E3DCCommandOptions.reserve(Double.NEGATIVE_INFINITY).isEmpty());
+        assertTrue(E3DCCommandOptions.reserve(Double.NaN).isEmpty());
+        assertTrue(E3DCCommandOptions.reserve(-1).isEmpty());
+        assertTrue(E3DCCommandOptions.manualCharge(Double.POSITIVE_INFINITY).isEmpty());
+        assertTrue(E3DCCommandOptions.manualCharge(Double.NaN).isEmpty());
+        assertTrue(E3DCCommandOptions.manualCharge(-1).isEmpty());
+    }
+
+    /** A report beyond any home battery is capped, so the list stays bounded instead of ending in an overflow. */
+    @Test
+    void anExcessiveEnergyIsCappedAtAPlausibleMaximum() {
+        List<CommandOption> reserve = E3DCCommandOptions.reserve(Integer.MAX_VALUE);
+
+        assertEquals(101, reserve.size(), "0 to 100 kWh in steps of 1 kWh");
+        assertEquals("0 kWh", reserve.get(0).getCommand());
+        assertEquals("100 kWh", reserve.get(100).getCommand());
+
+        List<CommandOption> manualCharge = E3DCCommandOptions.manualCharge(Integer.MAX_VALUE);
+
+        assertEquals(200, manualCharge.size(), "0.5 to 100 kWh in steps of 0.5 kWh");
+        assertEquals("500 Wh", manualCharge.get(0).getCommand());
+        assertEquals("100000 Wh", manualCharge.get(199).getCommand());
+    }
 }
