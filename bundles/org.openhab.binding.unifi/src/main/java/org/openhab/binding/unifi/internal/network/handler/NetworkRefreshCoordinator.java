@@ -168,7 +168,7 @@ public class NetworkRefreshCoordinator {
         } catch (UniFiException | RuntimeException e) {
             consecutiveFailures++;
             if (consecutiveFailures <= TOLERATED_CONSECUTIVE_FAILURES && !isRejection(e)) {
-                // The cache may be incomplete now, so the subscribers are not notified until a refresh succeeds.
+                // The controller keeps the cache of the last successful refresh, so the subscribers keep their state.
                 logger.debug("Network refresh for bridge {} failed ({} in a row); keeping the last state",
                         bridgeHandler.getThing().getUID(), consecutiveFailures, e);
                 return;

@@ -15,14 +15,19 @@ package org.openhab.binding.unifi.internal.network.api;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.lang.reflect.Array;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.http.HttpMethod;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
+import org.openhab.binding.unifi.internal.api.UniFiException.AuthState;
 import org.openhab.binding.unifi.internal.api.UniFiSession;
+import org.openhab.binding.unifi.internal.network.api.cache.UniFiControllerCache;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiClient;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiSite;
 
@@ -85,6 +90,62 @@ public class UniFiControllerTest {
 
             assertEquals(HttpMethod.POST, requests.constructed().getFirst().getMethod());
             verify(requests.constructed().getFirst(), times(1)).execute();
+        }
+    }
+
+    @Test
+    public void failedRefreshKeepsTheLastCompleteCache() throws UniFiException {
+        UniFiSite site = mock(UniFiSite.class);
+        when(site.getId()).thenReturn("site1");
+        when(site.getName()).thenReturn("default");
+        UniFiClient client = mock(UniFiClient.class);
+        when(client.getId()).thenReturn("client1");
+        when(client.getMac()).thenReturn("aa:bb:cc:dd:ee:ff");
+        AtomicBoolean failClients = new AtomicBoolean();
+        try (MockedConstruction<UniFiControllerRequest> requests = mockConstruction(UniFiControllerRequest.class,
+                (request, context) -> {
+                    Class<?> type = (Class<?>) Objects.requireNonNull(context.arguments().getFirst());
+                    when(request.getMethod())
+                            .thenReturn((HttpMethod) Objects.requireNonNull(context.arguments().get(4)));
+                    if (type == UniFiSite[].class) {
+                        when(request.execute()).thenReturn(new UniFiSite[] { site });
+                    } else if (type == UniFiClient[].class) {
+                        if (failClients.get()) {
+                            when(request.execute()).thenThrow(new UniFiServerException(500));
+                        } else {
+                            when(request.execute()).thenReturn(new UniFiClient[] { client });
+                        }
+                    } else {
+                        when(request.execute()).thenReturn(Array.newInstance(type.getComponentType(), 0));
+                    }
+                })) {
+            controller.refresh();
+            UniFiControllerCache complete = controller.getCache();
+            assertNotNull(complete.getClient("client1"));
+
+            // the client list fails after the sites were requested again
+            failClients.set(true);
+            assertThrows(UniFiServerException.class, controller::refresh);
+
+            assertSame(complete, controller.getCache());
+            assertNotNull(controller.getCache().getSite("site1"));
+            assertSame(client, controller.getCache().getClient("client1"));
+        }
+    }
+
+    @Test
+    public void rejectedLoginAfterExpiredSessionIsInvalidCredentials() throws UniFiException {
+        UniFiSession session = mock(UniFiSession.class);
+        when(session.reauthenticate()).thenReturn(CompletableFuture.failedFuture(
+                new org.openhab.binding.unifi.internal.api.UniFiException("rejected", AuthState.REJECTED)));
+        UniFiController rejectingController = new UniFiController(mock(HttpClient.class), session, true, 5);
+        try (MockedConstruction<UniFiControllerRequest> requests = mockConstruction(UniFiControllerRequest.class,
+                (request, context) -> {
+                    when(request.getMethod())
+                            .thenReturn((HttpMethod) Objects.requireNonNull(context.arguments().get(4)));
+                    when(request.execute()).thenThrow(new UniFiExpiredSessionException("expired"));
+                })) {
+            assertThrows(UniFiInvalidCredentialsException.class, rejectingController::refresh);
         }
     }
 }
