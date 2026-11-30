@@ -32,6 +32,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -236,6 +237,14 @@ class SolarmanRegisterUpdaterTest {
         updater.updateLoggerRegisters(STRING_DESCENDING_CHANNEL, new StringType(value));
 
         verify(protocol).writeRegisters(eq(connection), eq(register), eq(hex(expected)));
+    }
+
+    @Test
+    void emptyStringIsNotWritten() throws SolarmanException {
+        updater.updateLoggerRegisters(STRING_ASCENDING_CHANNEL, new StringType(""));
+        updater.updateLoggerRegisters(STRING_DESCENDING_CHANNEL, new StringType(""));
+
+        verify(protocol, never()).writeRegisters(any(), anyInt(), any());
     }
 
     @ParameterizedTest

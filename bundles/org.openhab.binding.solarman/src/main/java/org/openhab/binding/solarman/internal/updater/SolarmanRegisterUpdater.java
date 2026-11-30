@@ -298,6 +298,9 @@ public class SolarmanRegisterUpdater {
      * Writes {@code words[i]} to {@code registers.get(i)} in one request starting at the lowest register address.
      */
     private void writeWords(List<Integer> registers, int[] words) {
+        if (words.length == 0) {
+            return;
+        }
         final boolean descending = registers.size() > 1 && registers.get(1) < registers.getFirst();
         final ByteBuffer buffer = ByteBuffer.allocate(words.length * Short.BYTES);
         for (int i = 0; i < words.length; i++) {
