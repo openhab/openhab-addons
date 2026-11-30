@@ -109,8 +109,11 @@ public final class EcovacsApiImpl implements EcovacsApi {
     private final EcovacsApiConfiguration configuration;
     private @Nullable PublicKey publicKey;
     private @Nullable Credentials credentials;
-    private @Nullable String riskTicket;
-    private @Nullable String verificationId;
+    private final Object loginLock = new Object();
+    private @Nullable PendingLogin pendingLogin;
+
+    private record PendingLogin(String riskTicket, String verificationId) {
+    }
 
     public EcovacsApiImpl(HttpClient httpClient, EcovacsApiConfiguration configuration) {
         this.httpClient = httpClient;
@@ -129,9 +132,13 @@ public final class EcovacsApiImpl implements EcovacsApi {
     @Override
     public @Nullable Credentials startLoginAndRequestVerificationCode()
             throws EcovacsApiException, InterruptedException {
-        this.riskTicket = null;
-        this.verificationId = null;
+        synchronized (loginLock) {
+            this.pendingLogin = null;
+            return startLogin();
+        }
+    }
 
+    private @Nullable Credentials startLogin() throws EcovacsApiException, InterruptedException {
         Map<String, String> loginParams = new HashMap<>();
         loginParams.put("encryptAccount", encrypt(configuration.getUsername()));
         loginParams.put("encryptPwd", encrypt(configuration.getPassword()));
@@ -144,7 +151,8 @@ public final class EcovacsApiImpl implements EcovacsApi {
         if (LoginResult.RESULT_SUCCESS.equals(loginResult.getResult())) {
             return completeLogin(loginResult.getUid(), loginResult.getAccessToken());
         }
-        if (!LoginResult.RESULT_HIGH_RISK.equals(loginResult.getResult()) || loginResult.getRiskTicket() == null) {
+        String riskTicket = loginResult.getRiskTicket();
+        if (!LoginResult.RESULT_HIGH_RISK.equals(loginResult.getResult()) || riskTicket == null) {
             throw new EcovacsApiException("Login rejected: " + loginResult.getResult());
         }
         logger.debug("Login requires verification ({})", loginResult.getRiskScene());
@@ -160,32 +168,35 @@ public final class EcovacsApiImpl implements EcovacsApi {
         VerificationRequest verificationRequest = handleResponseWrapper(
                 gson.fromJson(executeRequest(codeRequest).getContentAsString(), codeResponseType));
 
-        this.riskTicket = loginResult.getRiskTicket();
-        this.verificationId = verificationRequest.getVerificationId();
+        this.pendingLogin = new PendingLogin(riskTicket, verificationRequest.getVerificationId());
         return null;
     }
 
     @Override
     public Credentials finishLogin(String verificationCode) throws EcovacsApiException, InterruptedException {
-        String riskTicket = this.riskTicket;
-        String verificationId = this.verificationId;
-        if (riskTicket == null || verificationId == null) {
-            throw new EcovacsApiException("No pending login, request a verification code first");
+        synchronized (loginLock) {
+            PendingLogin pending = this.pendingLogin;
+            if (pending == null) {
+                throw new EcovacsApiException("No pending login, request a verification code first");
+            }
+            Credentials creds = finishLogin(pending, verificationCode);
+            this.pendingLogin = null;
+            return creds;
         }
+    }
 
+    private Credentials finishLogin(PendingLogin pending, String verificationCode)
+            throws EcovacsApiException, InterruptedException {
         Map<String, String> params = new HashMap<>();
-        params.put("riskTicket", riskTicket);
+        params.put("riskTicket", pending.riskTicket());
         params.put("encryptEmail", encrypt(configuration.getUsername()));
-        params.put("verifyId", verificationId);
+        params.put("verifyId", pending.verificationId());
         params.put("verifyCode", verificationCode.trim());
         Request request = createPrivateApiRequest("v2", "user/loginByRiskVerify", params);
         Type responseType = new TypeToken<ResponseWrapper<AccessData>>() {
         }.getType();
         AccessData accessData = handleResponseWrapper(
                 gson.fromJson(executeRequest(request).getContentAsString(), responseType));
-
-        this.riskTicket = null;
-        this.verificationId = null;
         return completeLogin(accessData.getUid(), accessData.getAccessToken());
     }
 
