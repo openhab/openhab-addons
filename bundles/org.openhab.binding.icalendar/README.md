@@ -117,7 +117,7 @@ The `Item_Name` field must be the name of an item.
 
 The `New_State_Value` is the state value that will be sent to the item.
 It must be a value which is compatible with the item type.
-See openHAB Core definitions for [command types](https://www.openhab.org/docs/concepts/items.html#state-and-command-type-formatting) for valid types and formats.
+See openHAB Core definitions for [command types](/docs/concepts/items.html#state-and-command-type-formatting) for valid types and formats.
 
 The `Authorization_Code` may _optionally_ be used as follows:
 

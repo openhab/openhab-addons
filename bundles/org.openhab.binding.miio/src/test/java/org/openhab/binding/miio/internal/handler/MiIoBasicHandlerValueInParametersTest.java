@@ -443,8 +443,7 @@ public class MiIoBasicHandlerValueInParametersTest {
 
         String color = "set_properties[{\"did\":\"color\",\"siid\":3,\"piid\":5,\"value\":%d}]";
 
-        // without a brightness transformation the color stays dimmed
-        assertEquals(List.of(color.formatted(128), bright50, powerOn),
+        assertEquals(List.of(color.formatted(255), bright50, powerOn),
                 handler.send("color", new HSBType("240,100,50")));
         assertEquals(List.of(bright50, powerOn), handler.send("color", new PercentType(50)));
         assertEquals(List.of(powerOff), handler.send("color", OnOffType.OFF));

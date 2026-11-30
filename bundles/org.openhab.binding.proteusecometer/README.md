@@ -20,7 +20,7 @@ Auto-discovery is currently not supported.
 ## Thing Configuration
 
 Plug the wireless display into a USB port.
-See the [openHAB Serial Port documentation](https://www.openhab.org/docs/administration/serial.html) for general serial port configuration.
+See the [openHAB Serial Port documentation](/docs/administration/serial.html) for general serial port configuration.
 After that, you can add the device as a Thing and configure the usbPort your OS generated for the display.
 
 ```text

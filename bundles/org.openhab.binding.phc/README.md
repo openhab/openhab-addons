@@ -35,7 +35,7 @@ With another Linux version, you can use the normal way with linux-headers.
 According to the [Wiki of the PHC-Forum](https://wiki.phc-forum.de/index.php/PHC-Protokoll_des_internen_Bus#USB_RS-485_Adapter) the newer version of the FTDI adapter doesn't really work anymore either.
 
 In Linux, among other things, the user 'openhab' must be added to the group 'dialout': ```sudo usermod -a -G dialout openhab```
-For more information, read the [installation guide](https://www.openhab.org/docs/installation/linux.html#recommended-additional-setup-steps).
+For more information, read the [installation guide](/docs/installation/linux.html#recommended-additional-setup-steps).
 
 ### Connection
 

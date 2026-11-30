@@ -777,7 +777,7 @@ Channel will stay in this binding hoping a DIRIGERA software update will resolve
 
 Debugging is essential for such a binding which supports many available products and needs to support future products.
 General debug messages will overflow traces and it's hard to find relevant information.
-To deal with these challenges commands for [openHAB console](https://www.openhab.org/docs/administration/console.html) are provided.
+To deal with these challenges commands for [openHAB console](/docs/administration/console.html) are provided.
 
 ```shell
 Usage: openhab:dirigera token - Get token from DIRIGERA hub

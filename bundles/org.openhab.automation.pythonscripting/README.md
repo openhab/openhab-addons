@@ -134,7 +134,7 @@ If you use the marketplace version of this Add-on, it is necessary to use the co
 
 ### Console
 
-The [openHAB Console](https://www.openhab.org/docs/administration/console.html) provides access to additional features of these Add-on.
+The [openHAB Console](/docs/administration/console.html) provides access to additional features of these Add-on.
 
 1. `pythonscripting info` is showing you additional data like version numbers, activated features and used path locations<br/><br/>![Pythonscripting info](doc/console_pythonscripting_info.png)
 
@@ -150,7 +150,7 @@ The [openHAB Console](https://www.openhab.org/docs/administration/console.html) 
 
 VEnv based python runtimes are optional, but needed to provide support for additional modules via 'pip' and for native modules. To activate this feature, simply follow the steps below.
 
-1. Login into [openHAB console](https://www.openhab.org/docs/administration/console.html) and check your current pythonscripting environment by calling `pythonscripting info`<br/><br/>Important values are:
+1. Login into [openHAB console](/docs/administration/console.html) and check your current pythonscripting environment by calling `pythonscripting info`<br/><br/>Important values are:
 
 - `GraalVM version: 25.0.1`
 - `VEnv path: /openhab/userdata/cache/org.openhab.automation.pythonscripting/venv`<br/><br/>![Add-on informations](doc/venv_info.png)
@@ -204,7 +204,7 @@ As first, you must enable [VEnv](#enabling-venv). After this is enabled, you can
 
 ### Enable Python Autocompletion
 
-Before you can enable autocompletion, you must generate the required type hint stub files. Login into [openHAB console](https://www.openhab.org/docs/administration/console.html) and run
+Before you can enable autocompletion, you must generate the required type hint stub files. Login into [openHAB console](/docs/administration/console.html) and run
 
 ```shell
 pythonscripting typing

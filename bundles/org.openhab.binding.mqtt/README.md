@@ -206,7 +206,7 @@ You can connect this channel to a String item.
 - **min**: An optional minimum value.
 - **max**: An optional maximum value.
 - **step**: For decrease, increase commands the step needs to be known
-- **unit**: Unit of measurement (optional). For supported units see [OpenHAB: List of Units](https://www.openhab.org/docs/concepts/units-of-measurement.html#list-of-units). Examples: "°C", "°F"
+- **unit**: Unit of measurement (optional). For supported units see [OpenHAB: List of Units](/docs/concepts/units-of-measurement.html#list-of-units). Examples: "°C", "°F"
 
 A decimal value (like 0.2) is sent to the MQTT topic if the number has a fractional part.
 If you always require an integer, please use the formatter.

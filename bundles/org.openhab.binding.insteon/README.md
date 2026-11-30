@@ -1643,7 +1643,7 @@ This will synchronize related devices automatically based on their all-link data
 ## Troubleshooting
 
 Turn on DEBUG or TRACE logging for `org.openhab.binding.insteon`.
-See [logging in openHAB](https://www.openhab.org/docs/administration/logging.html) for more info.
+See [logging in openHAB](/docs/administration/logging.html) for more info.
 
 ### Debug Console Commands
 

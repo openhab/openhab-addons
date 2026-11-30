@@ -50,7 +50,7 @@ For a standard openHABian Pi installation the address is [https://openhabianpi:8
 Note that your browser will file a warning that the certificate is self-signed.
 This is fine and you can safely continue.
 It is also possible to use an unsecured connection for pairing but it is strongly recommended to use a secured connection because your credentials will otherwise be transferred without encryption over the local network.
-For more information on this topic, see [Securing access to openHAB](https://www.openhab.org/docs/installation/security.html#encrypted-communication).
+For more information on this topic, see [Securing access to openHAB](/docs/installation/security.html#encrypted-communication).
 For a detailed walk through the account configuration, see [Account Configuration Example](#account-configuration-example).
 
 Once a Miele account is paired, all supported appliances are automatically discovered as individual things and placed in the inbox.

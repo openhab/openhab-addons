@@ -142,7 +142,7 @@ Additional [example rules are available](https://openhab.github.io/openhab-jruby
 
 ### From the User Interface
 
-- Go to `Settings -> Add-ons -> Automation` and install the jrubyscripting automation addon following the [openHAB instructions](https://www.openhab.org/docs/configuration/addons.html).
+- Go to `Settings -> Add-ons -> Automation` and install the jrubyscripting automation addon following the [openHAB instructions](/docs/configuration/addons.html).
 
 ### Using Files
 
@@ -529,7 +529,7 @@ See [ensure_states](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL.htm
 
 ##### Timed Commands
 
-A [Timed Command](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/Items/TimedCommand.html) is similar to the openHAB Item's [expire parameter](https://www.openhab.org/docs/configuration/items.html#parameter-expire) but it offers more flexibility.
+A [Timed Command](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/Items/TimedCommand.html) is similar to the openHAB Item's [expire parameter](/docs/configuration/items.html#parameter-expire) but it offers more flexibility.
 It removes the need to manually create a timer.
 The command is sent to the item, then after the duration has elapsed, reverted.
 It also handles automatically canceling the timer if the item changes states before it reverts.
@@ -800,7 +800,7 @@ end
 
 ### Actions
 
-[openHAB built-in actions](https://www.openhab.org/docs/configuration/actions.html) are available as children of the [Actions](https://openhab.github.io/openhab-jruby/main/OpenHAB/Core/Actions.html) module.
+[openHAB built-in actions](/docs/configuration/actions.html) are available as children of the [Actions](https://openhab.github.io/openhab-jruby/main/OpenHAB/Core/Actions.html) module.
 Action classes are also imported into the top-level namespace.
 Thing actions can be called directly on the [Thing](https://openhab.github.io/openhab-jruby/main/OpenHAB/Core/Things/Thing.html).
 
@@ -1263,7 +1263,7 @@ end
 
 ### Ephemeris
 
-[Helper methods](https://openhab.github.io/openhab-jruby/main/OpenHAB/CoreExt/Ephemeris.html) to easily access [openHAB's Ephemeris action](https://www.openhab.org/docs/configuration/actions.html#ephemeris) are provided on all date-like objects:
+[Helper methods](https://openhab.github.io/openhab-jruby/main/OpenHAB/CoreExt/Ephemeris.html) to easily access [openHAB's Ephemeris action](/docs/configuration/actions.html#ephemeris) are provided on all date-like objects:
 
 ```ruby
 Time.now.holiday? # => false
@@ -1423,7 +1423,7 @@ logger.info transform(:map, "availability.map", LivingRoom_Switch_Availability.s
 
 #### Writing Custom Transformations in Ruby
 
-This add-on also provides the necessary infrastructure to use Ruby for writing [transformations](https://www.openhab.org/docs/configuration/transformations.html).
+This add-on also provides the necessary infrastructure to use Ruby for writing [transformations](/docs/configuration/transformations.html).
 
 The main value to be transformed is given to the script in a variable called `input`.
 Note that the values are passed to the transformation as Strings even for numeric items and data types.

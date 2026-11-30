@@ -306,7 +306,7 @@ binding logs a warning when this happens. The `cancelMode` action reports this e
 
 ## Actions
 
-The binding registers ten [Thing Actions](https://www.openhab.org/docs/configuration/rules-dsl.html#thing-actions)
+The binding registers ten [Thing Actions](/docs/configuration/rules-dsl.html#things)
 under the `atagone` scope: four for activating or cancelling a mode with a custom duration in a single
 call, instead of the two-write channel pattern described above (set the duration channel, then
 `preset-mode`); four for editing weekly schedules period-by-period, which no channel exposes at all;
