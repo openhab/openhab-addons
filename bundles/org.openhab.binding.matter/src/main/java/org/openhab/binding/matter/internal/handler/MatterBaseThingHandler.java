@@ -20,6 +20,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -110,6 +111,7 @@ public abstract class MatterBaseThingHandler extends BaseThingHandler
     protected final TranslationService translationService;
     protected final Map<Integer, DeviceType> devices = new ConcurrentHashMap<>();
     private final Map<String, ConfigDescription> configDescriptionParts = new LinkedHashMap<>();
+    private final Set<URI> channelConfigDescriptionURIs = new HashSet<>();
     protected @Nullable MatterControllerClient cachedClient;
     private int currentFabricIndex = 0;
     private static final int FIRST_POLL_DELAY_SECONDS = 15;
@@ -194,6 +196,7 @@ public abstract class MatterBaseThingHandler extends BaseThingHandler
             // An endpoint whose node handler is gone cannot build its type
             logger.debug("Not removing channel group types of {}: {}", getThing().getUID(), e.getMessage());
         }
+        removeConfigDescriptions();
         super.handleRemoval();
     }
 
@@ -513,6 +516,12 @@ public abstract class MatterBaseThingHandler extends BaseThingHandler
                 .build());
     }
 
+    private synchronized void removeConfigDescriptions() {
+        configDescriptionProvider.removeConfigDescription(getConfigDescriptionURI());
+        channelConfigDescriptionURIs.forEach(configDescriptionProvider::removeConfigDescription);
+        channelConfigDescriptionURIs.clear();
+    }
+
     public @Nullable ConfigDescription getConfigDescription() {
         return configDescriptionProvider.getConfigDescription(getConfigDescriptionURI(), Locale.getDefault());
     }
@@ -527,10 +536,11 @@ public abstract class MatterBaseThingHandler extends BaseThingHandler
     /**
      * Adds config parameters to one channel. Core merges them with the parameters of the channel type.
      */
-    public void addChannelConfigDescription(ChannelUID channelUID, List<ConfigDescriptionParameter> parameters) {
+    public synchronized void addChannelConfigDescription(ChannelUID channelUID,
+            List<ConfigDescriptionParameter> parameters) {
         URI uri;
         try {
-            // Encodes the "#" in the channel UID the same way the REST API does, so lookups match
+            // Must match how the REST API encodes the "#" in channel UIDs
             uri = new URI(MatterBindingConstants.CONFIG_DESCRIPTION_URI_CHANNEL_PREFIX, channelUID.getAsString(), null);
         } catch (URISyntaxException e) {
             logger.debug("Invalid config description URI for channel {}: {}", channelUID, e.getMessage());
@@ -538,6 +548,7 @@ public abstract class MatterBaseThingHandler extends BaseThingHandler
         }
         configDescriptionProvider
                 .addConfigDescription(ConfigDescriptionBuilder.create(uri).withParameters(parameters).build());
+        channelConfigDescriptionURIs.add(uri);
     }
 
     public synchronized void updateChannelConfiguration(ChannelUID channelUID, Map<String, Object> values) {
@@ -664,6 +675,40 @@ public abstract class MatterBaseThingHandler extends BaseThingHandler
      * @param endpoint
      */
     protected synchronized void updateBaseEndpoint(Endpoint endpoint) {
+        Set<URI> previousChannelConfigDescriptionURIs = beginChannelConfigDescriptionRebuild();
+        boolean rebuilt = false;
+        try {
+            rebuildEndpoint(endpoint);
+            rebuilt = true;
+        } finally {
+            endChannelConfigDescriptionRebuild(previousChannelConfigDescriptionURIs, rebuilt);
+        }
+    }
+
+    /**
+     * Starts tracking the channel config descriptions that converters add during a rebuild.
+     *
+     * @return the descriptions published before the rebuild
+     */
+    synchronized Set<URI> beginChannelConfigDescriptionRebuild() {
+        Set<URI> previous = Set.copyOf(channelConfigDescriptionURIs);
+        channelConfigDescriptionURIs.clear();
+        return previous;
+    }
+
+    /**
+     * Removes the descriptions that a successful rebuild did not add again.
+     */
+    synchronized void endChannelConfigDescriptionRebuild(Set<URI> previous, boolean rebuilt) {
+        if (!rebuilt) {
+            channelConfigDescriptionURIs.addAll(previous);
+            return;
+        }
+        previous.stream().filter(uri -> !channelConfigDescriptionURIs.contains(uri))
+                .forEach(configDescriptionProvider::removeConfigDescription);
+    }
+
+    private void rebuildEndpoint(Endpoint endpoint) {
         List<ChannelGroupType> groupTypes = new ArrayList<>();
         List<ChannelGroupDefinition> groupDefs = new ArrayList<>();
         List<Channel> channels = new ArrayList<>();

@@ -446,7 +446,7 @@ Transition times are in seconds.
 | Device Default Transition Time | Channel config `defaultTransitionTime` on the level channel, or color channel if no level | Stored on the device. Used by all light channels on this endpoint. Only shown if the device supports it. |
 | Transition Time                | Channel config `transitionTime` on the level, color and color temperature channels        | Overrides the device default.                                                                            |
 
-ON, OFF and 0% commands to lights always use the device default.
+ON, OFF and 0% brightness commands to lights use the device's ON or OFF transition time when available, with the device default as the fallback.
 
 openHAB writes its Device Default Transition Time to the device when it connects.
 This replaces any change made by another controller while openHAB was disconnected.

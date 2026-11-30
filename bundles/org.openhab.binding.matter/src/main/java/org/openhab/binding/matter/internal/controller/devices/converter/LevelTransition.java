@@ -18,7 +18,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -59,8 +59,10 @@ class LevelTransition {
     // The channel that holds the device default
     private final String channelId;
     private volatile @Nullable Integer deviceDefault;
-    // Last value written that the device has not reported back yet
+    // Value of the latest write while it is in flight
     private volatile @Nullable Integer pendingDefault;
+    // Only used inside the synchronized methods
+    private int writeCount;
 
     LevelTransition(MatterBaseThingHandler handler, int endpointNumber, String channelId) {
         this.handler = handler;
@@ -96,29 +98,68 @@ class LevelTransition {
         if (configured == null) {
             logger.debug("Ignoring invalid default transition time {} for endpoint {}", value, endpointNumber);
             restoreDefaultConfig();
-        } else if (!configured.equals(Objects.requireNonNullElse(pendingDefault, deviceDefault))) {
-            // Endpoints are rebuilt when the device comes back online, which applies the value then
-            if (handler.getThing().getStatus() != ThingStatus.ONLINE) {
+        } else {
+            WriteRequest write = startWriteIfChanged(configured);
+            if (write == null) {
                 return;
             }
-            logger.debug("Updating default transition time of endpoint {} from {} to {}", endpointNumber, deviceDefault,
-                    configured);
-            // deviceDefault updates when the device reports the new value
-            pendingDefault = configured;
-            handler.writeAttribute(endpointNumber, LevelControlCluster.CLUSTER_NAME,
-                    LevelControlCluster.ATTRIBUTE_ON_OFF_TRANSITION_TIME, String.valueOf(configured))
-                    .exceptionally(e -> {
-                        logger.debug("Failed to update default transition time: {}", e.getMessage());
-                        if (configured.equals(pendingDefault)) {
-                            pendingDefault = null;
-                        }
-                        // Leave a newer edit in place
-                        if (isRejectedByDevice(e) && configured.equals(configuredDefault())) {
-                            restoreDefaultConfig();
-                        }
-                        return Void.TYPE.cast(null);
-                    });
+            // Not under the lock because the callback calls the handler
+            write.future().whenComplete((result, e) -> {
+                // Only the latest write decides the outcome
+                if (!finishWrite(write.id(), e == null ? configured : null)) {
+                    return;
+                }
+                if (e != null) {
+                    logger.debug("Failed to update default transition time: {}", e.getMessage());
+                    // Keep the config if it changed since this write
+                    if (isRejectedByDevice(e) && configured.equals(configuredDefault())) {
+                        restoreDefaultConfig();
+                    }
+                }
+            });
         }
+    }
+
+    private record WriteRequest(int id, CompletableFuture<Void> future) {
+    }
+
+    /**
+     * Compares and starts the write under one lock.
+     *
+     * @return null when nothing was written
+     */
+    private synchronized @Nullable WriteRequest startWriteIfChanged(int configured) {
+        Integer pending = pendingDefault;
+        Integer current = pending != null ? pending : deviceDefault;
+        if (current != null && current == configured) {
+            return null;
+        }
+        // The rebuild when the device comes back online writes the value
+        if (handler.getThing().getStatus() != ThingStatus.ONLINE) {
+            return null;
+        }
+        logger.debug("Updating default transition time of endpoint {} from {} to {}", endpointNumber, current,
+                configured);
+        pendingDefault = configured;
+        // Sent under the lock to keep writes in numbered order
+        CompletableFuture<Void> future = handler.writeAttribute(endpointNumber, LevelControlCluster.CLUSTER_NAME,
+                LevelControlCluster.ATTRIBUTE_ON_OFF_TRANSITION_TIME, String.valueOf(configured));
+        return new WriteRequest(++writeCount, future);
+    }
+
+    /**
+     * @param written the value the device accepted, or null if the write failed
+     * @return false when a newer write has started
+     */
+    private synchronized boolean finishWrite(int write, @Nullable Integer written) {
+        if (write != writeCount) {
+            return false;
+        }
+        pendingDefault = null;
+        if (written != null) {
+            deviceDefault = written;
+        }
+        return true;
     }
 
     /**
@@ -148,7 +189,7 @@ class LevelTransition {
         return tenths;
     }
 
-    // Color has no device default, so the level default is sent instead
+    // Color has no device default of its own and uses the level default
     int colorTransitionTime(@Nullable Integer channelTransition) {
         if (channelTransition != null) {
             return channelTransition;
@@ -161,7 +202,7 @@ class LevelTransition {
             LevelControlCluster.@Nullable OptionsBitmap options) {
         ClusterCommand command = LevelControlCluster.moveToLevelWithOnOff(level, transitionTime, options, options);
         if (transitionTime == null) {
-            // Null means use the device default. The builder drops nulls, but matter.js requires the field.
+            // matter.js needs an explicit null here to use the device default
             command.args.put("transitionTime", JsonNull.INSTANCE);
         }
         return command;
@@ -172,15 +213,10 @@ class LevelTransition {
                 && message.value instanceof Number number) {
             int reported = number.intValue();
             deviceDefault = reported;
-            Integer pending = pendingDefault;
-            if (pending != null) {
-                // A report from an earlier write must not replace a newer edit
-                if (pending != reported) {
-                    return;
-                }
-                pendingDefault = null;
+            // While a write is in flight the report may predate it
+            if (pendingDefault == null) {
+                updateDefaultConfig(reported);
             }
-            updateDefaultConfig(reported);
         }
     }
 

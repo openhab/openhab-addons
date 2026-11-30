@@ -287,7 +287,7 @@ public class ColorControlConverter extends GenericConverter<ColorControlCluster>
     }
 
     /**
-     * Uses the Level Control converter's transition, which then owns its config and events.
+     * Uses the Level Control converter's transition. Only that converter handles its config and events.
      */
     public void shareTransition(LevelControlConverter levelControlConverter) {
         transition = levelControlConverter.transition();

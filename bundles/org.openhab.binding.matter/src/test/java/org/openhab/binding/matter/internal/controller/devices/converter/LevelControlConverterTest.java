@@ -415,8 +415,10 @@ class LevelControlConverterTest extends BaseMatterConverterTest {
     @Test
     void testLateReportKeepsANewerDeviceDefault() {
         setDefaultConfig("2.0");
-        doReturn(CompletableFuture.completedFuture(null)).when(mockHandler).writeAttribute(anyInt(), anyString(),
-                anyString(), anyString());
+        CompletableFuture<Void> firstWrite = new CompletableFuture<>();
+        CompletableFuture<Void> secondWrite = new CompletableFuture<>();
+        doReturn(firstWrite, secondWrite).when(mockHandler).writeAttribute(anyInt(), anyString(), anyString(),
+                anyString());
         mockCluster.onOffTransitionTime = 10;
         mockCluster.currentLevel = 254;
         converter.initState();
@@ -430,9 +432,47 @@ class LevelControlConverterTest extends BaseMatterConverterTest {
                 LevelControlCluster.ATTRIBUTE_ON_OFF_TRANSITION_TIME, "10");
         verify(mockHandler, never()).updateChannelConfiguration(any(), anyMap());
 
-        reportDeviceDefault(10);
+        firstWrite.complete(Void.TYPE.cast(null));
+        secondWrite.complete(Void.TYPE.cast(null));
         reportDeviceDefault(7);
         verify(mockHandler, times(1)).updateChannelConfiguration(any(), anyMap());
+        verify(mockHandler).updateChannelConfiguration(eq(DEFAULT_CHANNEL),
+                eq(Map.of("defaultTransitionTime", BigDecimal.valueOf(7, 1))));
+    }
+
+    @Test
+    void testLateRejectionOfAnEarlierWriteWithTheSameValueKeepsTheLatestEdit() {
+        setDefaultConfig("2.5");
+        CompletableFuture<Void> firstWrite = new CompletableFuture<>();
+        CompletableFuture<Void> lastWrite = new CompletableFuture<>();
+        doReturn(firstWrite, CompletableFuture.completedFuture(null), lastWrite).when(mockHandler)
+                .writeAttribute(anyInt(), anyString(), anyString(), anyString());
+        mockCluster.onOffTransitionTime = 10;
+        mockCluster.currentLevel = 254;
+        converter.initState();
+
+        setDefaultConfig("3.0");
+        converter.handleChannelConfigurationUpdate();
+        setDefaultConfig("2.5");
+        converter.handleChannelConfigurationUpdate();
+        firstWrite.completeExceptionally(new MatterRequestException("constraint error", null, true));
+        verify(mockHandler, never()).updateChannelConfiguration(any(), anyMap());
+
+        lastWrite.completeExceptionally(new MatterRequestException("constraint error", null, true));
+        verify(mockHandler).updateChannelConfiguration(eq(DEFAULT_CHANNEL),
+                eq(Map.of("defaultTransitionTime", BigDecimal.valueOf(30, 1))));
+    }
+
+    @Test
+    void testSuccessfulWriteWithoutAReportStillAcceptsChangesFromElsewhere() {
+        setDefaultConfig("2.5");
+        doReturn(CompletableFuture.completedFuture(null)).when(mockHandler).writeAttribute(anyInt(), anyString(),
+                anyString(), anyString());
+        mockCluster.onOffTransitionTime = 10;
+        mockCluster.currentLevel = 254;
+        converter.initState();
+
+        reportDeviceDefault(7);
         verify(mockHandler).updateChannelConfiguration(eq(DEFAULT_CHANNEL),
                 eq(Map.of("defaultTransitionTime", BigDecimal.valueOf(7, 1))));
     }
