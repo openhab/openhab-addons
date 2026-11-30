@@ -2,7 +2,7 @@
 
 ## Debugging an addon
 
-Please follow IDE setup guide at <https://www.openhab.org/docs/developer/ide/eclipse.html>.
+Please follow IDE setup guide at </docs/developer/ide/eclipse.html>.
 
 When configuring dependencies in `openhab-distro/launch/app/pom.xml`, add all dependencies, including the transitive dependencies:
 

@@ -288,7 +288,7 @@ Buttons programmed for hold or double-tap in the Lutron software additionally fi
 Because a hold-programmed button reports a hold instead of a release, a `RELEASED` event is fired immediately after `LONG_PRESSED` so that trigger profiles do not get stuck in the pressed state.
 This lets you trigger rules directly on button events without needing an intermediate Item (see the example below).
 
-If you prefer to drive an Item from a button, link the button channel to an Item using one of the built-in trigger [profiles](https://www.openhab.org/docs/configuration/items.html#profiles), for example `system:rawbutton-toggle-switch` to toggle a Switch on each press, or `system:rawbutton-on-off-switch` to follow the button's pressed/released state.
+If you prefer to drive an Item from a button, link the button channel to an Item using one of the built-in trigger [profiles](/docs/configuration/items.html#profiles), for example `system:rawbutton-toggle-switch` to toggle a Switch on each press, or `system:rawbutton-on-off-switch` to follow the button's pressed/released state.
 
 For the LED channels you can monitor ON and OFF state changes and send ON and OFF commands to drive the indicator LEDs.
 Note, however, that version 11.6 or higher of the RadioRA 2 software may be required in order to drive keypad LED states, and then this may only be done on unbound buttons.

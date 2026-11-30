@@ -305,7 +305,7 @@ You can disable `autoupdate` as follows:
 Number  Temperature_Modbus_Livingroom                       "Temperature Living room [%.1f °C]"           <temperature>   { channel="modbus:data:siemensplc:holding:livingroom_temperature:number", autoupdate="false" }
 ```
 
-Main documentation on `autoupdate` in [Items section of openHAB docs](https://www.openhab.org/docs/configuration/items.html#item-definition-and-syntax).
+Main documentation on `autoupdate` in [Items section of openHAB docs](/docs/configuration/items.html#item-definition-and-syntax).
 
 ### Profiles
 
@@ -576,7 +576,7 @@ There are three different format to specify the configuration:
 1. `"SERVICENAME(ARG)"` for calling a transformation service. The transformation receives the extracted number as input. This is useful for applying complex arithmetic of the polled data before it is used in openHAB. See examples for more details.
 1. Any other value is interpreted as static text, in which case the actual content of the polled value is ignored. Transformation result is always the same. The transformation output is converted to best-effort-basis to the states accepted by the item.
 
-Consult [background documentation on items](https://www.openhab.org/docs/concepts/items.html) to understand accepted data types (state) by each item.
+Consult [background documentation on items](/docs/concepts/items.html) to understand accepted data types (state) by each item.
 
 #### Transform On Write
 
@@ -1304,7 +1304,7 @@ Enable `DEBUG` or `TRACE` (even more verbose) logging for the loggers named:
 - `org.openhab.core.io.transport.modbus`
 - `net.wimpi.modbus`
 
-Consult [openHAB logging documentation](https://www.openhab.org/docs/administration/logging.html#defining-what-to-log) for more information.
+Consult [openHAB logging documentation](/docs/administration/logging.html#defining-what-to-log) for more information.
 
 ## For Developers
 

@@ -79,7 +79,7 @@ metricPrefix=openhab_
 ```
 
 All item- and event-related configuration is defined in the file `persistence/victoriametrics.persist`.
-Please consider [persistence documentation](https://www.openhab.org/docs/configuration/persistence.html#persistence) for further information.
+Please consider [persistence documentation](/docs/configuration/persistence.html#persistence) for further information.
 
 ### Unavailable Database
 

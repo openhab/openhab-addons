@@ -21,7 +21,7 @@ When a known charge point reports a connector for the first time, that `connecto
 There is no active scan; point your charger at `ws://<openhab-host>:<port>/<chargePointId>` and it will show up.
 
 You do not need to know the charge point id in advance: connect the charger and it appears in the inbox under its real id, ready to accept.
-Only if it never shows up, set the binding's log level to `DEBUG` (see [Logging](https://www.openhab.org/docs/administration/logging.html)) and look for the `Charger connected: id=...` line — it prints the exact id the charger dialed, which helps track down a URL or connection problem.
+Only if it never shows up, set the binding's log level to `DEBUG` (see [Logging](/docs/administration/logging.html)) and look for the `Charger connected: id=...` line — it prints the exact id the charger dialed, which helps track down a URL or connection problem.
 The id is whatever path the charger appends to its backend URL — often its serial number — so it is easiest to read it back here rather than hunt for it in the charger's own settings.
 
 ## Thing Configuration
