@@ -225,6 +225,7 @@ openHAB cannot carry Things and Items over to new ids, so recreate them:
 1. Delete the NAD Things. Their Items stay, but lose their links.
 1. Remove the old `org.openhab.binding.nadavr` jar from the `addons` folder, or uninstall the marketplace version, and install the new version.
 1. Add the receivers again from the Inbox, or create them with the settings you noted.
+   The binding now checks the model of the device, so a receiver that used the thing type of another model, for example a T 758 set up as a `T765`, must use the generic `avr` thing type.
 1. Link the Items again, or update the channel ids in `.items` files with the tables below.
 
 The preset names file keeps working as it is.
