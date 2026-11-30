@@ -94,6 +94,44 @@ public class JdbcPersistenceServiceTest {
     }
 
     @Test
+    void deactivationDoesNotWaitForPoolSetup() throws InterruptedException {
+        CountDownLatch setupStarted = new CountDownLatch(1);
+        CountDownLatch releaseSetup = new CountDownLatch(1);
+        JdbcConfiguration configuration = mock(JdbcConfiguration.class);
+        when(configuration.isDriverAvailable()).thenReturn(true);
+        // setting up the pool connects to the database, which may take long and ignore interruption
+        when(configuration.getHikariConfiguration()).thenAnswer(invocation -> {
+            setupStarted.countDown();
+            while (true) {
+                try {
+                    releaseSetup.await();
+                    throw new IllegalStateException("database not reachable");
+                } catch (InterruptedException e) {
+                    // ignored, like a blocked connection attempt
+                }
+            }
+        });
+        jdbcPersistenceService.conf = configuration;
+        Thread store = new Thread(() -> {
+            try {
+                jdbcPersistenceService.openConnection();
+            } catch (IllegalStateException e) {
+                // the simulated connection failure
+            }
+        });
+        store.setDaemon(true);
+        store.start();
+        try {
+            assertTrue(setupStarted.await(10, TimeUnit.SECONDS));
+            assertTimeoutPreemptively(Duration.ofSeconds(30), () -> jdbcPersistenceService.deactivate(6));
+        } finally {
+            releaseSetup.countDown();
+        }
+        store.join(10000);
+        assertFalse(jdbcPersistenceService.openConnection());
+    }
+
+    @Test
     void storeAfterDeactivationIsIgnored() {
         Item item = mock(Item.class);
         when(item.getState()).thenReturn(new DecimalType(1));
