@@ -610,6 +610,8 @@ public enum MiIoDevices {
     XIAOMI_LIGHT_D20("xiaomi.light.d20", "Xiaomi Smart Ceiling Light D20", THING_TYPE_BASIC),
     XIAOMI_LIGHT_D30("xiaomi.light.d30", "Xiaomi Smart Ceiling Light D30", THING_TYPE_BASIC),
     XIAOMI_LIGHT_D40("xiaomi.light.d40", "Xiaomi Smart Ceiling Light D40", THING_TYPE_BASIC),
+    XIAOMI_LIGHT_LAMP31("xiaomi.light.lamp31", "Mijia LED Desk Lamp 2", THING_TYPE_BASIC),
+    XIAOMI_LIGHT_LAMP32("xiaomi.light.lamp32", "Xiaomi LED Desk Lamp 2", THING_TYPE_BASIC),
     XIAOMI_PET_WATERER_70M2("xiaomi.pet_waterer.70m2", "Mijia Smart Pet Fountain 2", THING_TYPE_BASIC),
     XIAOMI_PET_WATERER_IV02("xiaomi.pet_waterer.iv02", "Xiaomi Smart Pet Fountain 2", THING_TYPE_BASIC),
     XIAOMI_REPEATER_V2("xiaomi.repeater.v2", "Mi Wi-Fi Repeater 2", THING_TYPE_UNSUPPORTED),
