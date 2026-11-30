@@ -461,7 +461,10 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
 
     @Override
     protected void updateThingStatus(boolean messageReceived, Optional<Boolean> availabilityTopicsSeen) {
-        if (availabilityTopicsSeen.orElse(messageReceived)) {
+        if (isAvailabilityPending()) {
+            // retained availability messages are delivered some time after the subscription
+            updateStatus(ThingStatus.UNKNOWN);
+        } else if (availabilityTopicsSeen.orElse(messageReceived)) {
             updateStatus(ThingStatus.ONLINE);
         } else {
             updateStatus(ThingStatus.OFFLINE);

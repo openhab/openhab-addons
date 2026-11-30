@@ -25,6 +25,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -205,6 +209,28 @@ public class GenericThingHandlerTests {
 
         assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
         assertThat(lastStatus().getStatusDetail(), is(ThingStatusDetail.BRIDGE_OFFLINE));
+    }
+
+    @Test
+    public void subscriptionFailingAfterBridgeWentOfflineDoesNotUpdateStatus() throws Exception {
+        configureAvailabilityTopic();
+        CompletableFuture<Boolean> availabilitySubscribed = new CompletableFuture<>();
+        doReturn(availabilitySubscribed).when(connectionMock).subscribe(eq(AVAILABILITY_TOPIC), any());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            // the bridge ONLINE call waits for the subscriptions
+            Future<?> initialized = executor.submit(thingHandler::initialize);
+            verify(connectionMock, timeout(5000)).subscribe(eq(AVAILABILITY_TOPIC), any());
+
+            thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+            availabilitySubscribed.completeExceptionally(new IllegalStateException("subscription failed"));
+            initialized.get(10, TimeUnit.SECONDS);
+
+            assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
+            assertThat(lastStatus().getStatusDetail(), is(ThingStatusDetail.BRIDGE_OFFLINE));
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test

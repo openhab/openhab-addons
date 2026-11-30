@@ -15,6 +15,7 @@ package org.openhab.binding.mqtt.generic;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -211,10 +212,16 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
         // Start up (subscribe to MQTT topics). Limit with a timeout and catch exceptions.
         // We do not set the thing to ONLINE here in the AbstractBase, that is the responsibility of a derived
         // class.
+        int generation = getStartGeneration();
         try {
             start(connection).get(subscribeTimeout, TimeUnit.MILLISECONDS);
         } catch (InterruptedException | ExecutionException | TimeoutException ignored) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Did not receive all required topics");
+            synchronized (this) {
+                // the subscriptions may fail after the bridge went offline, which set its own status
+                if (generation == startGeneration) {
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Did not receive all required topics");
+                }
+            }
         }
     }
 
@@ -393,7 +400,7 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
             availabilityPending = switch (availabilityMode) {
                 case ALL -> anyPending && !values.contains(OnOffType.OFF);
                 case ANY -> anyPending && !values.contains(OnOffType.ON);
-                case LATEST -> false;
+                case LATEST -> !values.isEmpty() && values.stream().allMatch(Objects::isNull);
             };
             updateThingStatus(messageReceived.get(), availabilityTopicsSeen);
         }
@@ -430,8 +437,10 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
      * It is meant to be called from {@link #updateThingStatus(boolean, Optional)}, so that it matches the
      * availability passed to it.
      *
-     * @return {@code true} if the availability is not known yet; always {@code false} in
-     *         {@link AvailabilityMode#LATEST} mode, where the caller passes the latest value
+     * In {@link AvailabilityMode#LATEST} mode, the availability is pending until any availability topic received a
+     * value.
+     *
+     * @return {@code true} if the availability is not known yet
      */
     protected synchronized boolean isAvailabilityPending() {
         return availabilityPending;
