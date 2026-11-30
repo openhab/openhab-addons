@@ -1137,19 +1137,17 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
      * retained live value of today, or {@code null} if the running period has no completed data.
      * <p>
      * The live accumulators are only added to the coarser windows and only while the history store of the purpose
-     * contains yesterday, so a value received before the daily fetch has completed is not added to an incomplete
-     * base.
+     * contains yesterday. Whether the retained value itself may be added (same day, at most five minutes old) is
+     * decided by {@link TibberHistoryCurrentPeriods#currentPeriodState}, so it also applies when the running period
+     * has no completed base yet.
      */
     private @Nullable State currentPeriodState(Values currentValues, TibberHistory.TimeWindow window, String purpose,
             ZoneId zone, Instant now) {
         State completed = currentValues.get(window, purpose);
+        @Nullable
         State live = window == TibberHistory.TimeWindow.DAILY || !currentValues.isFresh(zone, now, purpose) ? null
                 : retainedLiveState(purpose);
-        if (live == null) {
-            return completed;
-        }
-        State sum = completed == null ? live : TibberHistoryCurrentPeriods.add(completed, live);
-        return sum == null ? completed : sum;
+        return TibberHistoryCurrentPeriods.currentPeriodState(completed, live, retainedLiveStateAt(purpose), zone, now);
     }
 
     /**

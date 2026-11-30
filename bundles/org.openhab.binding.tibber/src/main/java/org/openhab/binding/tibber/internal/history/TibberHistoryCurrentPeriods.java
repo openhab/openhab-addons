@@ -20,8 +20,10 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -188,11 +190,31 @@ public final class TibberHistoryCurrentPeriods {
     }
 
     /**
+     * Returns true if a live value may be added to a published state: it must have been received within
+     * {@link #LIVE_VALUE_MAX_AGE} and on the same day, because the Tibber accumulators describe the running day.
+     *
+     * @param liveValue live value, may be {@code null}
+     * @param liveValueAt timestamp the live value was received, may be {@code null}
+     * @param zone time zone of the binding
+     * @param now reference time
+     * @return true if the live value is current and may be added
+     */
+    public static boolean isLiveValueCurrent(@Nullable State liveValue, @Nullable Instant liveValueAt, ZoneId zone,
+            Instant now) {
+        if (liveValue == null || liveValueAt == null) {
+            return false;
+        }
+        if (liveValueAt.plus(LIVE_VALUE_MAX_AGE).isBefore(now)) {
+            return false;
+        }
+        return liveValueAt.atZone(zone).toLocalDate().equals(now.atZone(zone).toLocalDate());
+    }
+
+    /**
      * Adds the live value of today to a completed entry if that entry belongs to the running period.
      * <p>
      * The live value is only added while it is recent ({@link #LIVE_VALUE_MAX_AGE}) and was received on the same
-     * day: the Tibber accumulators describe the running day and a value received before midnight must not be
-     * attributed to the new day.
+     * day, see {@link #isLiveValueCurrent(State, Instant, ZoneId, Instant)}.
      *
      * @param window time window the completed entry belongs to
      * @param completed state of the completed entry
@@ -206,18 +228,39 @@ public final class TibberHistoryCurrentPeriods {
      */
     public static State addLiveIfCurrentPeriod(TibberHistory.TimeWindow window, State completed, Instant entryTimestamp,
             @Nullable State liveValue, @Nullable Instant liveValueAt, ZoneId zone, Instant now) {
-        if (liveValue == null || liveValueAt == null) {
-            return completed;
-        }
-        if (liveValueAt.plus(LIVE_VALUE_MAX_AGE).isBefore(now)) {
-            return completed;
-        }
-        if (!liveValueAt.atZone(zone).toLocalDate().equals(now.atZone(zone).toLocalDate())) {
+        if (!isLiveValueCurrent(liveValue, liveValueAt, zone, now)) {
             return completed;
         }
         Instant periodStart = TibberHistoryAggregator.currentPeriodStart(window, now.atZone(zone));
         if (entryTimestamp.isBefore(periodStart)) {
             return completed;
+        }
+        State sum = add(completed, liveValue);
+        return sum == null ? completed : sum;
+    }
+
+    /**
+     * Returns the state to publish for a running period: the completed base extended by the live value if that live
+     * value is still current, or {@code null} if neither of them is available.
+     * <p>
+     * This is the single place which decides whether a retained live value is added, so the date and age rule of
+     * {@link #isLiveValueCurrent(State, Instant, ZoneId, Instant)} also applies when the running period has no
+     * completed base yet.
+     *
+     * @param completed summed value of the completed days of the running period, may be {@code null}
+     * @param liveValue retained live value of today, may be {@code null}
+     * @param liveValueAt timestamp the live value was received, may be {@code null}
+     * @param zone time zone of the binding
+     * @param now reference time
+     * @return state of the running period, or {@code null} if there is no data to publish
+     */
+    public static @Nullable State currentPeriodState(@Nullable State completed, @Nullable State liveValue,
+            @Nullable Instant liveValueAt, ZoneId zone, Instant now) {
+        if (!isLiveValueCurrent(liveValue, liveValueAt, zone, now)) {
+            return completed;
+        }
+        if (completed == null) {
+            return liveValue;
         }
         State sum = add(completed, liveValue);
         return sum == null ? completed : sum;
@@ -264,21 +307,46 @@ public final class TibberHistoryCurrentPeriods {
         ZonedDateTime runningMonth = monthStart.atZone(zone);
         while (month.isBefore(runningMonth)) {
             ZonedDateTime nextMonth = month.plusMonths(1);
-            // Defensive copy of the live-backed view to avoid ConcurrentModificationException if another thread
-            // merges new data into the series while we iterate.
-            SortedMap<Instant, JsonObject> monthlyEntries = new TreeMap<>(
-                    monthly.subMap(month.toInstant(), nextMonth.toInstant()));
-            if (monthlyEntries.isEmpty()) {
-                // a month the MONTHLY store does not cover - fall back to the DAILY days of that month
-                addRange(accumulator, daily, month.toInstant(), nextMonth.toInstant());
-            } else {
-                monthlyEntries.values().forEach(accumulator::add);
-            }
+            addMonthlyOrDaily(accumulator, daily, monthly, month.toInstant(), nextMonth.toInstant());
             month = nextMonth;
         }
         // the running month is not stored yet, so its completed days come from DAILY
         addRange(accumulator, daily, monthStart, startOfToday);
         return accumulator.toStates();
+    }
+
+    /**
+     * Adds one completed month to the annual sum: the value of the MONTHLY series per purpose, falling back to the
+     * DAILY days of the month for every purpose the MONTHLY entries do not carry.
+     * <p>
+     * Consumption/cost and production are delivered by different queries, so a month can have a production-only
+     * monthly entry while the daily store contains both. Using the monthly entry alone would drop that month's
+     * consumption and cost from the annual sum.
+     */
+    private static void addMonthlyOrDaily(Accumulator accumulator, TibberHistorySeries daily,
+            TibberHistorySeries monthly, Instant from, Instant toExclusive) {
+        // Defensive copies of the live-backed views to avoid a ConcurrentModificationException if another thread
+        // merges new data into the series while we iterate.
+        SortedMap<Instant, JsonObject> monthlyEntries = new TreeMap<>(monthly.subMap(from, toExclusive));
+        Set<String> coveredPurposes = new HashSet<>();
+        for (JsonObject entry : monthlyEntries.values()) {
+            for (String purpose : PURPOSES) {
+                if (entry.has(purpose)) {
+                    coveredPurposes.add(purpose);
+                }
+            }
+            accumulator.add(entry);
+        }
+        if (coveredPurposes.size() == PURPOSES.size()) {
+            return;
+        }
+        for (JsonObject entry : new TreeMap<>(daily.subMap(from, toExclusive)).values()) {
+            for (String purpose : PURPOSES) {
+                if (!coveredPurposes.contains(purpose) && entry.has(purpose)) {
+                    accumulator.add(purpose, entry.get(purpose).getAsString());
+                }
+            }
+        }
     }
 
     private static void addRange(Accumulator accumulator, TibberHistorySeries series, Instant from,
@@ -309,43 +377,46 @@ public final class TibberHistoryCurrentPeriods {
 
         void add(JsonObject data) {
             for (String purpose : PURPOSES) {
-                if (!data.has(purpose)) {
-                    continue;
+                if (data.has(purpose)) {
+                    add(purpose, data.get(purpose).getAsString());
                 }
-                TibberQuantity.@Nullable Parsed parsed = TibberQuantity.parse(data.get(purpose).getAsString());
-                if (parsed == null) {
-                    continue;
-                }
-                @Nullable
-                BigDecimal sum = sums.get(purpose);
-                if (sum == null) {
-                    sums.put(purpose, parsed.value());
-                    @Nullable
-                    String unit = parsed.unit();
-                    if (unit != null) {
-                        units.put(purpose, unit);
-                    }
-                    continue;
-                }
-                @Nullable
-                String knownUnit = units.get(purpose);
-                @Nullable
-                String valueUnit = parsed.unit();
-                BigDecimal value = parsed.value();
-                if (knownUnit != null && valueUnit != null && !knownUnit.equals(valueUnit)) {
-                    // a value delivered in a different unit must be converted instead of summing its plain number
-                    @Nullable
-                    BigDecimal converted = TibberQuantity.convert(value, valueUnit, knownUnit);
-                    if (converted == null) {
-                        continue;
-                    }
-                    value = converted;
-                } else if (knownUnit == null && valueUnit != null) {
-                    // adopt the unit of the first entry which has one
-                    units.put(purpose, valueUnit);
-                }
-                sums.put(purpose, sum.add(value));
             }
+        }
+
+        void add(String purpose, String raw) {
+            TibberQuantity.@Nullable Parsed parsed = TibberQuantity.parse(raw);
+            if (parsed == null) {
+                return;
+            }
+            @Nullable
+            BigDecimal sum = sums.get(purpose);
+            if (sum == null) {
+                sums.put(purpose, parsed.value());
+                @Nullable
+                String unit = parsed.unit();
+                if (unit != null) {
+                    units.put(purpose, unit);
+                }
+                return;
+            }
+            @Nullable
+            String knownUnit = units.get(purpose);
+            @Nullable
+            String valueUnit = parsed.unit();
+            BigDecimal value = parsed.value();
+            if (knownUnit != null && valueUnit != null && !knownUnit.equals(valueUnit)) {
+                // a value delivered in a different unit must be converted instead of summing its plain number
+                @Nullable
+                BigDecimal converted = TibberQuantity.convert(value, valueUnit, knownUnit);
+                if (converted == null) {
+                    return;
+                }
+                value = converted;
+            } else if (knownUnit == null && valueUnit != null) {
+                // adopt the unit of the first entry which has one
+                units.put(purpose, valueUnit);
+            }
+            sums.put(purpose, sum.add(value));
         }
 
         Map<String, State> toStates() {

@@ -327,6 +327,140 @@ public class TibberHistoryCurrentPeriodsTest {
         assertNull(values.get(MONTHLY, PURPOSE_PRODUCTION));
     }
 
+    @Test
+    void whenLiveValueAtIsWithinMaximumAgeThenItIsCurrent() {
+        // Arrange
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        Instant now = nowZdt.toInstant();
+        State live = QuantityType.valueOf("1.0 kWh");
+
+        // Act + Assert
+        assertTrue(TibberHistoryCurrentPeriods.isLiveValueCurrent(live, now.minusSeconds(30), ZONE, now));
+        assertFalse(TibberHistoryCurrentPeriods.isLiveValueCurrent(live,
+                now.minus(TibberHistoryCurrentPeriods.LIVE_VALUE_MAX_AGE).minusSeconds(1), ZONE, now));
+    }
+
+    @Test
+    void whenLiveValueAtIsFromThePreviousDayThenItIsNotCurrent() {
+        // Arrange - just after midnight an accumulator value of the previous day must not be used
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE).truncatedTo(ChronoUnit.DAYS).plusMinutes(1);
+        Instant now = nowZdt.toInstant();
+        State live = QuantityType.valueOf("1.0 kWh");
+
+        // Act + Assert
+        assertFalse(TibberHistoryCurrentPeriods.isLiveValueCurrent(live, now.minusSeconds(120), ZONE, now));
+    }
+
+    @Test
+    void whenLiveValueIsMissingThenItIsNotCurrent() {
+        // Arrange
+        Instant now = ZonedDateTime.now(ZONE).toInstant();
+
+        // Act + Assert
+        assertFalse(TibberHistoryCurrentPeriods.isLiveValueCurrent(null, now.minusSeconds(30), ZONE, now));
+        assertFalse(TibberHistoryCurrentPeriods.isLiveValueCurrent(QuantityType.valueOf("1.0 kWh"), null, ZONE, now));
+    }
+
+    @Test
+    void whenLiveValueWasReceivedOnThePreviousDayThenCurrentPeriodStateKeepsTheCompletedBase() {
+        // Arrange - just after midnight the accumulator of the previous day must not be added to the new base
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE).truncatedTo(ChronoUnit.DAYS).plusMinutes(1);
+        Instant now = nowZdt.toInstant();
+        State completed = QuantityType.valueOf("10.0 kWh");
+        State live = QuantityType.valueOf("2.0 kWh");
+
+        // Act
+        State result = TibberHistoryCurrentPeriods.currentPeriodState(completed, live, now.minusSeconds(120), ZONE,
+                now);
+
+        // Assert
+        assertEquals(completed, result);
+    }
+
+    @Test
+    void whenLiveValueIsOlderThanMaximumAgeThenCurrentPeriodStateKeepsTheCompletedBase() {
+        // Arrange
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        Instant now = nowZdt.toInstant();
+        State completed = QuantityType.valueOf("10.0 kWh");
+        State live = QuantityType.valueOf("2.0 kWh");
+
+        // Act
+        State result = TibberHistoryCurrentPeriods.currentPeriodState(completed, live,
+                now.minus(TibberHistoryCurrentPeriods.LIVE_VALUE_MAX_AGE).minusSeconds(1), ZONE, now);
+
+        // Assert
+        assertEquals(completed, result);
+    }
+
+    @Test
+    void whenLiveValueIsCurrentThenCurrentPeriodStateAddsItToTheCompletedBase() {
+        // Arrange
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        Instant now = nowZdt.toInstant();
+        State completed = QuantityType.valueOf("10.0 kWh");
+        State live = QuantityType.valueOf("2.0 kWh");
+
+        // Act
+        State result = TibberHistoryCurrentPeriods.currentPeriodState(completed, live, now.minusSeconds(5), ZONE, now);
+
+        // Assert
+        assertEquals(QuantityType.valueOf("12.0 kWh"), result);
+    }
+
+    @Test
+    void whenThereIsNoCompletedBaseAndLiveValueIsCurrentThenCurrentPeriodStateIsTheLiveValue() {
+        // Arrange
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        Instant now = nowZdt.toInstant();
+        State live = QuantityType.valueOf("2.0 kWh");
+
+        // Act
+        State result = TibberHistoryCurrentPeriods.currentPeriodState(null, live, now.minusSeconds(5), ZONE, now);
+
+        // Assert
+        assertEquals(live, result);
+    }
+
+    @Test
+    void whenThereIsNoCompletedBaseAndLiveValueIsNotCurrentThenCurrentPeriodStateIsNull() {
+        // Arrange
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        Instant now = nowZdt.toInstant();
+        State live = QuantityType.valueOf("2.0 kWh");
+
+        // Act
+        State stale = TibberHistoryCurrentPeriods.currentPeriodState(null, live,
+                now.minus(TibberHistoryCurrentPeriods.LIVE_VALUE_MAX_AGE).minusSeconds(1), ZONE, now);
+        State unknown = TibberHistoryCurrentPeriods.currentPeriodState(null, live, null, ZONE, now);
+
+        // Assert
+        assertNull(stale);
+        assertNull(unknown);
+    }
+
+    @Test
+    void whenMonthlyHasOnlyProductionThenAnnualConsumptionFallsBackToDaily() {
+        // Arrange - the monthly entry of the completed month carries only production
+        ZonedDateTime nowZdt = ZonedDateTime.now(ZONE);
+        assumeTrue(nowZdt.getMonth() != Month.JANUARY, "needs a completed month in the current year");
+        Instant now = nowZdt.toInstant();
+        ZonedDateTime previousMonthStart = startOfCurrentMonth(nowZdt).minusMonths(1);
+        TibberHistorySeries monthly = new TibberHistorySeries(null);
+        monthly.put(previousMonthStart.toInstant(), data(null, null, "10.0 kWh"));
+        TibberHistorySeries daily = new TibberHistorySeries(null);
+        daily.put(previousMonthStart.plusDays(1).toInstant(), data("1.0 kWh", "0.5", "2.0 kWh"));
+        daily.put(previousMonthStart.plusDays(2).toInstant(), data("2.0 kWh", "1.0", "3.0 kWh"));
+
+        // Act
+        TibberHistoryCurrentPeriods.Values values = TibberHistoryCurrentPeriods.compute(daily, monthly, ZONE, now);
+
+        // Assert
+        assertEquals(QuantityType.valueOf("3.0 kWh"), values.get(ANNUAL, PURPOSE_CONSUMPTION));
+        assertEquals(DecimalType.valueOf("1.5"), values.get(ANNUAL, PURPOSE_COST));
+        assertEquals(QuantityType.valueOf("10.0 kWh"), values.get(ANNUAL, PURPOSE_PRODUCTION));
+    }
+
     private static void assertState(@Nullable State expected, @Nullable State actual) {
         if (expected == null) {
             assertNull(actual);
