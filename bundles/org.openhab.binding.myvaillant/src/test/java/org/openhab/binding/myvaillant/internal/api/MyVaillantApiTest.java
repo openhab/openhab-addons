@@ -71,4 +71,11 @@ class MyVaillantApiTest {
         assertEquals(203, abbreviated.length());
         assertTrue(abbreviated.endsWith("..."));
     }
+
+    @Test
+    void energyDataHasItsOwnQuota() {
+        assertTrue(MyVaillantApi.isEnergyData("/emf/v2/system-id/devices/device-uuid/buckets"));
+        assertFalse(MyVaillantApi.isEnergyData("/systems/system-id/tli"));
+        assertFalse(MyVaillantApi.isEnergyData("/emf/v2/system-id/currentSystem"));
+    }
 }
