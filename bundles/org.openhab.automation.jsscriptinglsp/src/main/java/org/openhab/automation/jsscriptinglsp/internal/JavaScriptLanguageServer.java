@@ -12,9 +12,12 @@
  */
 package org.openhab.automation.jsscriptinglsp.internal;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.lsp4j.CompletionOptions;
+import org.eclipse.lsp4j.HoverOptions;
 import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.ServerCapabilities;
@@ -53,6 +56,7 @@ final class JavaScriptLanguageServer implements LanguageServer {
 
     @Override
     @NonNullByDefault({})
+    @SuppressWarnings("null") // LSP4J's generated Either type does not preserve the nested null annotations.
     public CompletableFuture<InitializeResult> initialize(InitializeParams params) {
         TextDocumentSyncOptions syncOptions = new TextDocumentSyncOptions();
         syncOptions.setOpenClose(true);
@@ -60,6 +64,10 @@ final class JavaScriptLanguageServer implements LanguageServer {
 
         ServerCapabilities capabilities = new ServerCapabilities();
         capabilities.setTextDocumentSync(Either.forRight(syncOptions));
+        CompletionOptions completionOptions = new CompletionOptions();
+        completionOptions.setTriggerCharacters(List.of("."));
+        capabilities.setCompletionProvider(completionOptions);
+        capabilities.setHoverProvider(Either.forRight(new HoverOptions()));
         CompletableFuture<InitializeResult> result = new CompletableFuture<>();
         result.complete(new InitializeResult(capabilities));
         return result;

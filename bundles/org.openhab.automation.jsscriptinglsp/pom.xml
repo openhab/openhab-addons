@@ -16,6 +16,12 @@
 
   <dependencies>
     <dependency>
+      <groupId>org.openhab.addons.bundles</groupId>
+      <artifactId>org.openhab.automation.jsscripting</artifactId>
+      <version>${project.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
       <groupId>org.openhab.core.bundles</groupId>
       <artifactId>org.openhab.core.io.websocket</artifactId>
       <version>${ohc.version}</version>
@@ -26,6 +32,84 @@
       <artifactId>org.openhab.core.automation.module.script</artifactId>
       <version>${ohc.version}</version>
       <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.polyglot.polyglot</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.js.js-language</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.regex.regex</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.sdk.collections</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.sdk.jniutils</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.sdk.nativeimage</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.sdk.word</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.shadowed.icu4j</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.shadowed.json</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.shadowed.xz</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.truffle.truffle-api</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.truffle.truffle-compiler</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.openhab.osgiify</groupId>
+      <artifactId>org.graalvm.truffle.truffle-runtime</artifactId>
+      <version>${graalvm.version}</version>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.eclipse.lsp4j</groupId>
@@ -52,5 +136,73 @@
       <scope>provided</scope>
     </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>add-typescript-language-service-resources</id>
+            <goals>
+              <goal>add-resource</goal>
+            </goals>
+            <phase>generate-sources</phase>
+            <configuration>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/../org.openhab.automation.jsscripting/target/js/openhab-js/node_modules/typescript/lib</directory>
+                  <targetPath>javascript-lsp/node_modules/typescript/lib</targetPath>
+                  <includes>
+                    <include>typescript.js</include>
+                    <include>lib.es*.d.ts</include>
+                  </includes>
+                </resource>
+                <resource>
+                  <directory>${project.basedir}/../org.openhab.automation.jsscripting/target/js/openhab-js</directory>
+                  <targetPath>javascript-lsp/node_modules/openhab</targetPath>
+                  <includes>
+                    <include>package.json</include>
+                    <include>types/**/*.d.ts</include>
+                    <include>src/java.d.ts</include>
+                  </includes>
+                </resource>
+                <resource>
+                  <directory>${project.basedir}/../org.openhab.automation.jsscripting/target/js/openhab-js/node_modules/@js-joda/core</directory>
+                  <targetPath>javascript-lsp/node_modules/@js-joda/core</targetPath>
+                  <includes>
+                    <include>package.json</include>
+                    <include>typings/**/*.d.ts</include>
+                  </includes>
+                </resource>
+                <resource>
+                  <directory>${project.basedir}/../org.openhab.automation.jsscripting/target/js/openhab-js</directory>
+                  <targetPath>javascript-lsp/licenses/openhab-js</targetPath>
+                  <includes>
+                    <include>LICENSE</include>
+                  </includes>
+                </resource>
+                <resource>
+                  <directory>${project.basedir}/../org.openhab.automation.jsscripting/target/js/openhab-js/node_modules/typescript</directory>
+                  <targetPath>javascript-lsp/licenses/typescript</targetPath>
+                  <includes>
+                    <include>LICENSE.txt</include>
+                  </includes>
+                </resource>
+                <resource>
+                  <directory>${project.basedir}/../org.openhab.automation.jsscripting/target/js/openhab-js/node_modules/@js-joda/core</directory>
+                  <targetPath>javascript-lsp/licenses/js-joda</targetPath>
+                  <includes>
+                    <include>LICENSE</include>
+                  </includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 
 </project>

@@ -13,28 +13,38 @@
 package org.openhab.automation.jsscriptinglsp.internal;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 import javax.script.Compilable;
 import javax.script.ScriptException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.lsp4j.CompletionItem;
+import org.eclipse.lsp4j.CompletionList;
+import org.eclipse.lsp4j.CompletionParams;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.DidSaveTextDocumentParams;
+import org.eclipse.lsp4j.Hover;
+import org.eclipse.lsp4j.HoverParams;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.TextDocumentItem;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.TextDocumentService;
 import org.openhab.core.automation.module.script.ScriptEngineContainer;
@@ -54,13 +64,24 @@ final class JavaScriptTextDocumentService implements TextDocumentService {
     private static final ExecutorService ANALYSIS_EXECUTOR = ThreadPoolManager.getPool("javascript-lsp");
 
     private final Logger logger = LoggerFactory.getLogger(JavaScriptTextDocumentService.class);
+    private final Object typeScriptServiceLock = new Object();
     private final ScriptEngineManager scriptEngineManager;
+    private final Supplier<JavaScriptTypeScriptService> typeScriptServiceFactory;
     private final ConcurrentMap<String, DocumentSnapshot> documents = new ConcurrentHashMap<>();
+    private final AtomicBoolean typeScriptWarmupScheduled = new AtomicBoolean();
     private final AtomicLong documentGeneration = new AtomicLong();
     private volatile @Nullable LanguageClient client;
+    private @Nullable JavaScriptTypeScriptService typeScriptService;
+    private boolean disposed;
 
     JavaScriptTextDocumentService(ScriptEngineManager scriptEngineManager) {
+        this(scriptEngineManager, JavaScriptTypeScriptService::new);
+    }
+
+    JavaScriptTextDocumentService(ScriptEngineManager scriptEngineManager,
+            Supplier<JavaScriptTypeScriptService> typeScriptServiceFactory) {
         this.scriptEngineManager = scriptEngineManager;
+        this.typeScriptServiceFactory = typeScriptServiceFactory;
     }
 
     void connect(LanguageClient client) {
@@ -68,8 +89,22 @@ final class JavaScriptTextDocumentService implements TextDocumentService {
     }
 
     void dispose() {
-        documents.clear();
-        client = null;
+        JavaScriptTypeScriptService service;
+        synchronized (this) {
+            disposed = true;
+            documents.clear();
+            client = null;
+            service = typeScriptService;
+            typeScriptService = null;
+        }
+        if (service != null) {
+            try {
+                ANALYSIS_EXECUTOR.execute(service::close);
+            } catch (RejectedExecutionException e) {
+                logger.error("Could not schedule JavaScript type-service shutdown", e);
+                service.close();
+            }
+        }
     }
 
     @Override
@@ -78,8 +113,9 @@ final class JavaScriptTextDocumentService implements TextDocumentService {
         TextDocumentItem document = params.getTextDocument();
         DocumentSnapshot snapshot = new DocumentSnapshot(document.getUri(), document.getVersion(), document.getText(),
                 documentGeneration.incrementAndGet());
-        documents.put(snapshot.uri(), snapshot);
+        updateDocument(snapshot);
         scheduleAnalysis(snapshot);
+        scheduleTypeScriptWarmup();
     }
 
     @Override
@@ -99,7 +135,7 @@ final class JavaScriptTextDocumentService implements TextDocumentService {
             return;
         }
         DocumentSnapshot updated = new DocumentSnapshot(uri, version, text, documentGeneration.incrementAndGet());
-        if (documents.replace(uri, current, updated)) {
+        if (replaceDocument(current, updated)) {
             scheduleAnalysis(updated);
         }
     }
@@ -108,7 +144,10 @@ final class JavaScriptTextDocumentService implements TextDocumentService {
     @NonNullByDefault({})
     public void didClose(DidCloseTextDocumentParams params) {
         String uri = params.getTextDocument().getUri();
-        documents.remove(uri);
+        synchronized (this) {
+            documents.remove(uri);
+        }
+        removeTypeScriptDocument(uri);
         LanguageClient connectedClient = client;
         if (connectedClient != null) {
             connectedClient.publishDiagnostics(new PublishDiagnosticsParams(uri, List.of()));
@@ -120,11 +159,159 @@ final class JavaScriptTextDocumentService implements TextDocumentService {
     public void didSave(DidSaveTextDocumentParams params) {
     }
 
+    @Override
+    @NonNullByDefault({})
+    @SuppressWarnings("null") // LSP4J's generated Either type does not preserve the nested null annotations.
+    public CompletableFuture<Either<List<CompletionItem>, CompletionList>> completion(CompletionParams params) {
+        String uri = params.getTextDocument().getUri();
+        Position position = params.getPosition();
+        return submitLanguageFeature(() -> {
+            if (!documents.containsKey(uri)) {
+                return Either.forLeft(List.of());
+            }
+            JavaScriptTypeScriptService service = getOrCreateTypeScriptService();
+            if (service == null) {
+                return Either.forLeft(List.of());
+            }
+            synchronized (service) {
+                DocumentSnapshot snapshot = documents.get(uri);
+                if (snapshot == null) {
+                    return Either.forLeft(List.of());
+                }
+                service.updateDocument(uri, snapshot.text(), snapshot.generation());
+                return Either.forLeft(service.completions(uri, position));
+            }
+        });
+    }
+
+    @Override
+    @NonNullByDefault({})
+    public CompletableFuture<Hover> hover(HoverParams params) {
+        String uri = params.getTextDocument().getUri();
+        Position position = params.getPosition();
+        return submitLanguageFeature(() -> {
+            if (!documents.containsKey(uri)) {
+                return null;
+            }
+            JavaScriptTypeScriptService service = getOrCreateTypeScriptService();
+            if (service == null) {
+                return null;
+            }
+            synchronized (service) {
+                DocumentSnapshot snapshot = documents.get(uri);
+                if (snapshot == null) {
+                    return null;
+                }
+                service.updateDocument(uri, snapshot.text(), snapshot.generation());
+                return service.hover(uri, position);
+            }
+        });
+    }
+
+    private synchronized void updateDocument(DocumentSnapshot snapshot) {
+        if (disposed) {
+            return;
+        }
+        documents.put(snapshot.uri(), snapshot);
+    }
+
+    private synchronized boolean replaceDocument(DocumentSnapshot current, DocumentSnapshot updated) {
+        if (disposed || !documents.replace(updated.uri(), current, updated)) {
+            return false;
+        }
+        return true;
+    }
+
+    private void removeTypeScriptDocument(String uri) {
+        JavaScriptTypeScriptService service;
+        synchronized (this) {
+            service = typeScriptService;
+        }
+        if (service == null) {
+            return;
+        }
+        try {
+            ANALYSIS_EXECUTOR.execute(() -> {
+                synchronized (service) {
+                    if (!documents.containsKey(uri)) {
+                        service.removeDocument(uri);
+                    }
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            logger.error("Could not schedule removal of JavaScript document {}", uri, e);
+        }
+    }
+
+    private @Nullable JavaScriptTypeScriptService getOrCreateTypeScriptService() {
+        synchronized (typeScriptServiceLock) {
+            synchronized (this) {
+                if (disposed) {
+                    return null;
+                }
+                JavaScriptTypeScriptService service = typeScriptService;
+                if (service != null) {
+                    return service;
+                }
+            }
+
+            JavaScriptTypeScriptService service = Objects.requireNonNull(typeScriptServiceFactory.get());
+            try {
+                boolean disposedAtInitialization;
+                synchronized (this) {
+                    disposedAtInitialization = disposed;
+                    if (!disposedAtInitialization) {
+                        typeScriptService = service;
+                    }
+                }
+                if (disposedAtInitialization) {
+                    service.close();
+                    return null;
+                }
+            } catch (RuntimeException e) {
+                service.close();
+                throw e;
+            }
+            return service;
+        }
+    }
+
+    private <T> CompletableFuture<T> submitLanguageFeature(Supplier<T> feature) {
+        try {
+            return CompletableFuture.supplyAsync(feature, ANALYSIS_EXECUTOR);
+        } catch (RejectedExecutionException e) {
+            logger.error("Could not schedule JavaScript language feature request", e);
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+
     private void scheduleAnalysis(DocumentSnapshot snapshot) {
         try {
             ANALYSIS_EXECUTOR.execute(() -> analyzeAndPublish(snapshot));
         } catch (RejectedExecutionException e) {
             logger.error("Could not schedule JavaScript analysis for {}", snapshot.uri(), e);
+        }
+    }
+
+    private void scheduleTypeScriptWarmup() {
+        if (!typeScriptWarmupScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            ANALYSIS_EXECUTOR.execute(() -> {
+                try {
+                    JavaScriptTypeScriptService service = getOrCreateTypeScriptService();
+                    if (service != null) {
+                        service.warmUp();
+                    }
+                } catch (RuntimeException e) {
+                    typeScriptWarmupScheduled.set(false);
+                    logger.error("Could not warm up the JavaScript type service", e);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            typeScriptWarmupScheduled.set(false);
+            logger.error("Could not schedule JavaScript type-service warm-up", e);
         }
     }
 
