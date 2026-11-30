@@ -31,6 +31,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -71,6 +72,7 @@ import org.slf4j.LoggerFactory;
 public class BigAssFanV3Handler extends BaseThingHandler {
 
     private static final int CONNECT_TIMEOUT_MS = 5000;
+    private static final int FRAME_DRAIN_TIMEOUT_MS = 5000;
     private static final int INITIAL_RECONNECT_DELAY_S = 5;
     private static final int MAX_RECONNECT_DELAY_S = 120;
     private static final int MIN_REFRESH_INTERVAL_S = 10;
@@ -79,6 +81,12 @@ public class BigAssFanV3Handler extends BaseThingHandler {
     private final Logger logger = LoggerFactory.getLogger(BigAssFanV3Handler.class);
 
     private final Object connectionLock = new Object();
+    /**
+     * Held while a received frame is checked against the active connection and applied. {@link #dispose()} takes it
+     * after invalidating the connection, so a frame that passed the check is fully applied before dispose() returns
+     * and no stale frame can change the Thing afterwards. Always acquired before {@link #connectionLock}.
+     */
+    private final ReentrantLock frameLock = new ReentrantLock();
     private final Map<Integer, Long> values = new ConcurrentHashMap<>();
 
     private BigAssFanV3Config config = new BigAssFanV3Config();
@@ -141,6 +149,23 @@ public class BigAssFanV3Handler extends BaseThingHandler {
         }
         if (current != null) {
             current.close();
+        }
+        awaitFrameInProgress();
+    }
+
+    /**
+     * Waits until a frame that was being applied while the connection was invalidated has been fully applied. Bounded,
+     * so dispose() cannot hang if applying the frame blocks.
+     */
+    private void awaitFrameInProgress() {
+        try {
+            if (frameLock.tryLock(FRAME_DRAIN_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                frameLock.unlock();
+            } else {
+                logger.debug("Frame from {} still being applied after {} ms", config.host, FRAME_DRAIN_TIMEOUT_MS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -275,12 +300,21 @@ public class BigAssFanV3Handler extends BaseThingHandler {
     }
 
     private void handleFrame(Connection source, byte[] frame) {
-        synchronized (connectionLock) {
-            if (!source.equals(connection)) {
-                return;
+        frameLock.lock();
+        try {
+            synchronized (connectionLock) {
+                if (!source.equals(connection)) {
+                    return;
+                }
+                reconnectAttempts = 0;
             }
-            reconnectAttempts = 0;
+            applyFrame(frame);
+        } finally {
+            frameLock.unlock();
         }
+    }
+
+    private void applyFrame(byte[] frame) {
         List<Property> properties;
         try {
             properties = BafProtocol.parseStateReport(frame);

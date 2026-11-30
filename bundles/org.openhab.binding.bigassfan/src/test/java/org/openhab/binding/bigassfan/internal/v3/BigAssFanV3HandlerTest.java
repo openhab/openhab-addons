@@ -33,9 +33,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -182,6 +184,38 @@ class BigAssFanV3HandlerTest {
         assertTrue(newDevice.getInputStream().read() >= 0, "The new connection must still be in use");
     }
 
+    @Test
+    void frameInProgressIsNotAppliedAfterDispose() throws Exception {
+        FakeFan fan = fakeFan();
+        TestHandler testHandler = startHandler(new GatedSocket(fan.port(), Mode.CONNECT_IMMEDIATELY));
+        Socket device = fan.accept();
+        readQueries(device);
+        CountDownLatch inFrame = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        // Hold the reader inside the frame, after it passed the connection check.
+        doAnswer(invocation -> {
+            inFrame.countDown();
+            release.await(WAIT_MS, TimeUnit.MILLISECONDS);
+            return null;
+        }).when(callback).statusUpdated(any(), online());
+
+        device.getOutputStream().write(stateFrame(BafProperties.FAN_SPEED, 3));
+        assertTrue(inFrame.await(WAIT_MS, TimeUnit.MILLISECONDS));
+
+        CompletableFuture<@Nullable Void> disposed = CompletableFuture.runAsync(testHandler::dispose);
+        try {
+            disposed.get(300, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            // dispose() waits for the frame in progress; let the frame finish.
+        }
+        release.countDown();
+        disposed.get(WAIT_MS, TimeUnit.MILLISECONDS);
+        clearInvocations(callback);
+
+        verify(callback, after(500).never()).stateUpdated(any(), any());
+        verify(callback, never()).statusUpdated(any(), any());
+    }
+
     private TestHandler startHandler(Socket... sockets) {
         Thing thing = ThingBuilder.create(THING_TYPE_FAN_V3, "test")
                 .withConfiguration(new Configuration(Map.of("host", "fan.invalid", "refreshInterval", 60))).build();
@@ -211,6 +245,11 @@ class BigAssFanV3HandlerTest {
     @SuppressWarnings("null") // Mockito matchers return null while the verification is recorded.
     private static ThingStatusInfo communicationError() {
         return argThat(BigAssFanV3HandlerTest::isCommunicationError);
+    }
+
+    @SuppressWarnings("null") // Mockito matchers return null while the stubbing is recorded.
+    private static ThingStatusInfo online() {
+        return argThat(info -> info != null && info.getStatus() == ThingStatus.ONLINE);
     }
 
     private static boolean isCommunicationError(@Nullable ThingStatusInfo info) {
