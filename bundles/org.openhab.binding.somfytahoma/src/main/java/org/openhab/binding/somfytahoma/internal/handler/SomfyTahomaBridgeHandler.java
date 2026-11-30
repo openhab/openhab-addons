@@ -90,11 +90,14 @@ import jakarta.ws.rs.core.MediaType;
  *
  * @author Ondrej Pecta - Initial contribution
  * @author Laurent Garnier - Other portals integration
+ * @author Arne Seime - Keep the local token when refreshing the cloud access token
  */
 @NonNullByDefault
 public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(SomfyTahomaBridgeHandler.class);
+
+    private static final int TOKEN_REFRESH_RETRY_SECONDS = 60;
 
     /**
      * The shared HttpClient
@@ -606,7 +609,23 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    private void refreshToken() {
+    private synchronized void refreshToken() {
+        if (isDevModeReady()) {
+            // The local token and the events registration do not depend on the cloud access token, so they are kept.
+            // A full login would clear the local token, and a poll in the meantime would then send the local events
+            // id to the cloud and put the bridge offline.
+            logger.debug("The access token expires soon, refreshing the cloud access token for LAN mode");
+            try {
+                loginTahoma();
+            } catch (ExecutionException | TimeoutException | JsonSyntaxException e) {
+                logger.debug("Cannot refresh the cloud access token, retrying in {} s", TOKEN_REFRESH_RETRY_SECONDS, e);
+                tokenRefreshFuture = scheduler.schedule(this::refreshToken, TOKEN_REFRESH_RETRY_SECONDS,
+                        TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return;
+        }
         logger.debug("The access token expires soon, refreshing the cloud access token");
         reLogin();
     }
