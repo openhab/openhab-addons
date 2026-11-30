@@ -2,101 +2,51 @@
   {
     "kind": "SelectRWSensor",
     "command": "Disable",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "single_phase": [
-        "aux_port_usage",
-        "generator_input"
-      ],
-      "single_phase_16kw": [
-        "aux_port_usage",
-        "generator_input"
-      ]
+      "single_phase": ["aux_port_usage", "generator_input"],
+      "single_phase_16kw": ["aux_port_usage", "generator_input"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Smartload",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "single_phase": [
-        "aux_port_usage",
-        "generator_input"
-      ],
-      "single_phase_16kw": [
-        "aux_port_usage",
-        "generator_input"
-      ],
-      "three_phase_lv": [
-        "aux_port_usage",
-        "generator_port_usage"
-      ],
-      "three_phase_hv": [
-        "aux_port_usage",
-        "generator_port_usage"
-      ]
+      "single_phase": ["aux_port_usage", "generator_input"],
+      "single_phase_16kw": ["aux_port_usage", "generator_input"],
+      "three_phase_lv": ["aux_port_usage", "generator_port_usage"],
+      "three_phase_hv": ["aux_port_usage", "generator_port_usage"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Generator",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "single_phase": [
-        "aux_port_usage",
-        "generator_input"
-      ],
-      "single_phase_16kw": [
-        "aux_port_usage",
-        "generator_input"
-      ]
+      "single_phase": ["aux_port_usage", "generator_input"],
+      "single_phase_16kw": ["aux_port_usage", "generator_input"]
     }
   },
   {
     "kind": "SystemTimeRWSensor",
     "command": "2026-10-30T12:34:56Z",
-    "expected": [
-      6666,
-      7692,
-      8760
-    ],
+    "expected": [6666, 7692, 8760],
     "profiles": {
-      "single_phase": [
-        "date_time"
-      ],
-      "single_phase_16kw": [
-        "date_time"
-      ],
-      "three_phase_lv": [
-        "date_time"
-      ],
-      "three_phase_hv": [
-        "date_time"
-      ],
-      "micro_hybrid_ess": [
-        "date_time"
-      ]
+      "single_phase": ["date_time"],
+      "single_phase_16kw": ["date_time"],
+      "three_phase_lv": ["date_time"],
+      "three_phase_hv": ["date_time"],
+      "micro_hybrid_ess": ["date_time"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "single_phase": [
-        "inverter_enabled"
-      ],
-      "single_phase_16kw": [
-        "inverter_enabled"
-      ],
+      "single_phase": ["inverter_enabled"],
+      "single_phase_16kw": ["inverter_enabled"],
       "three_phase_lv": [
         "inverter_enabled",
         "grid_charge_enabled",
@@ -129,16 +79,10 @@
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "single_phase": [
-        "inverter_enabled"
-      ],
-      "single_phase_16kw": [
-        "inverter_enabled"
-      ],
+      "single_phase": ["inverter_enabled"],
+      "single_phase_16kw": ["inverter_enabled"],
       "three_phase_lv": [
         "inverter_enabled",
         "grid_charge_enabled",
@@ -177,22 +121,10 @@
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
-      "single_phase": [
-        "grid_charge_enabled",
-        "priority_load",
-        "solar_export",
-        "use_timer"
-      ],
-      "single_phase_16kw": [
-        "grid_charge_enabled",
-        "priority_load",
-        "solar_export",
-        "use_timer"
-      ],
+      "single_phase": ["grid_charge_enabled", "priority_load", "solar_export", "use_timer"],
+      "single_phase_16kw": ["grid_charge_enabled", "priority_load", "solar_export", "use_timer"],
       "three_phase_lv": [
         "off_grid_mode",
         "prog_time_of_use_enabled",
@@ -232,22 +164,10 @@
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      42404
-    ],
+    "expected": [42404],
     "profiles": {
-      "single_phase": [
-        "grid_charge_enabled",
-        "priority_load",
-        "solar_export",
-        "use_timer"
-      ],
-      "single_phase_16kw": [
-        "grid_charge_enabled",
-        "priority_load",
-        "solar_export",
-        "use_timer"
-      ],
+      "single_phase": ["grid_charge_enabled", "priority_load", "solar_export", "use_timer"],
+      "single_phase_16kw": ["grid_charge_enabled", "priority_load", "solar_export", "use_timer"],
       "three_phase_lv": [
         "off_grid_mode",
         "prog_time_of_use_enabled",
@@ -267,241 +187,124 @@
   {
     "kind": "SelectRWSensor",
     "command": "Allow Export",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "single_phase": [
-        "load_limit"
-      ],
-      "single_phase_16kw": [
-        "load_limit"
-      ],
-      "three_phase_lv": [
-        "load_limit"
-      ],
-      "three_phase_hv": [
-        "load_limit"
-      ]
+      "single_phase": ["load_limit"],
+      "single_phase_16kw": ["load_limit"],
+      "three_phase_lv": ["load_limit"],
+      "three_phase_hv": ["load_limit"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Essentials",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "single_phase": [
-        "load_limit"
-      ],
-      "single_phase_16kw": [
-        "load_limit"
-      ],
-      "three_phase_lv": [
-        "load_limit"
-      ],
-      "three_phase_hv": [
-        "load_limit"
-      ]
+      "single_phase": ["load_limit"],
+      "single_phase_16kw": ["load_limit"],
+      "three_phase_lv": ["load_limit"],
+      "three_phase_hv": ["load_limit"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Zero Export",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "single_phase": [
-        "load_limit"
-      ],
-      "single_phase_16kw": [
-        "load_limit"
-      ],
-      "three_phase_lv": [
-        "load_limit"
-      ],
-      "three_phase_hv": [
-        "load_limit"
-      ]
+      "single_phase": ["load_limit"],
+      "single_phase_16kw": ["load_limit"],
+      "three_phase_lv": ["load_limit"],
+      "three_phase_hv": ["load_limit"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      42401
-    ],
+    "expected": [42401],
     "profiles": {
-      "single_phase": [
-        "peak_shaving"
-      ],
-      "single_phase_16kw": [
-        "peak_shaving"
-      ]
+      "single_phase": ["peak_shaving"],
+      "single_phase_16kw": ["peak_shaving"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      42400
-    ],
+    "expected": [42400],
     "profiles": {
-      "single_phase": [
-        "peak_shaving"
-      ],
-      "single_phase_16kw": [
-        "peak_shaving"
-      ]
+      "single_phase": ["peak_shaving"],
+      "single_phase_16kw": ["peak_shaving"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      42261
-    ],
+    "expected": [42261],
     "profiles": {
-      "single_phase": [
-        "gen_peak_shaving"
-      ],
-      "single_phase_16kw": [
-        "gen_peak_shaving"
-      ]
+      "single_phase": ["gen_peak_shaving"],
+      "single_phase_16kw": ["gen_peak_shaving"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      42245
-    ],
+    "expected": [42245],
     "profiles": {
-      "single_phase": [
-        "gen_peak_shaving"
-      ],
-      "single_phase_16kw": [
-        "gen_peak_shaving"
-      ]
+      "single_phase": ["gen_peak_shaving"],
+      "single_phase_16kw": ["gen_peak_shaving"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      41381
-    ],
+    "expected": [41381],
     "profiles": {
-      "single_phase": [
-        "grid_peak_shaving"
-      ],
-      "single_phase_16kw": [
-        "grid_peak_shaving"
-      ]
+      "single_phase": ["grid_peak_shaving"],
+      "single_phase_16kw": ["grid_peak_shaving"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      41125
-    ],
+    "expected": [41125],
     "profiles": {
-      "single_phase": [
-        "grid_peak_shaving"
-      ],
-      "single_phase_16kw": [
-        "grid_peak_shaving"
-      ]
+      "single_phase": ["grid_peak_shaving"],
+      "single_phase_16kw": ["grid_peak_shaving"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      5541
-    ],
+    "expected": [5541],
     "profiles": {
-      "single_phase": [
-        "grid_always_on"
-      ],
-      "single_phase_16kw": [
-        "grid_always_on"
-      ]
+      "single_phase": ["grid_always_on"],
+      "single_phase_16kw": ["grid_always_on"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      1445
-    ],
+    "expected": [1445],
     "profiles": {
-      "single_phase": [
-        "grid_always_on"
-      ],
-      "single_phase_16kw": [
-        "grid_always_on"
-      ]
+      "single_phase": ["grid_always_on"],
+      "single_phase_16kw": ["grid_always_on"]
     }
   },
   {
     "kind": "TimeRWSensor",
     "command": "23:59",
-    "expected": [
-      2359
-    ],
+    "expected": [2359],
     "profiles": {
-      "single_phase": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ],
-      "single_phase_16kw": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ],
-      "three_phase_lv": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ],
-      "three_phase_hv": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ],
-      "micro_hybrid_ess": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ]
+      "single_phase": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"],
+      "single_phase_16kw": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"],
+      "three_phase_lv": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"],
+      "three_phase_hv": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"],
+      "micro_hybrid_ess": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "No Grid or Gen",
-    "expected": [
-      42404
-    ],
+    "expected": [42404],
     "profiles": {
       "single_phase": [
         "prog1_charge",
@@ -540,9 +343,7 @@
   {
     "kind": "SelectRWSensor",
     "command": "Allow Grid",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
       "single_phase": [
         "prog1_charge",
@@ -581,9 +382,7 @@
   {
     "kind": "SelectRWSensor",
     "command": "Allow Gen",
-    "expected": [
-      42406
-    ],
+    "expected": [42406],
     "profiles": {
       "single_phase": [
         "prog1_charge",
@@ -622,9 +421,7 @@
   {
     "kind": "SelectRWSensor",
     "command": "Allow Grid & Gen",
-    "expected": [
-      42407
-    ],
+    "expected": [42407],
     "profiles": {
       "single_phase": [
         "prog1_charge",
@@ -663,221 +460,65 @@
   {
     "kind": "SelectRWSensor",
     "command": "None",
-    "expected": [
-      42401
-    ],
+    "expected": [42401],
     "profiles": {
-      "single_phase": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "single_phase_16kw": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_lv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_hv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ]
+      "single_phase": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "single_phase_16kw": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_lv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_hv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "General",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
-      "single_phase": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "single_phase_16kw": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_lv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_hv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ]
+      "single_phase": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "single_phase_16kw": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_lv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_hv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Backup",
-    "expected": [
-      42409
-    ],
+    "expected": [42409],
     "profiles": {
-      "single_phase": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "single_phase_16kw": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_lv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_hv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ]
+      "single_phase": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "single_phase_16kw": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_lv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_hv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Charge",
-    "expected": [
-      42413
-    ],
+    "expected": [42413],
     "profiles": {
-      "single_phase": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "single_phase_16kw": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_lv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_hv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ]
+      "single_phase": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "single_phase_16kw": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_lv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_hv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      42469
-    ],
+    "expected": [42469],
     "profiles": {
-      "single_phase": [
-        "prog1_sell",
-        "prog2_sell",
-        "prog3_sell",
-        "prog4_sell",
-        "prog5_sell",
-        "prog6_sell"
-      ],
-      "single_phase_16kw": [
-        "prog1_sell",
-        "prog2_sell",
-        "prog3_sell",
-        "prog4_sell",
-        "prog5_sell",
-        "prog6_sell"
-      ],
-      "three_phase_lv": [
-        "prog_saturday_enabled"
-      ],
-      "three_phase_hv": [
-        "prog_saturday_enabled"
-      ]
+      "single_phase": ["prog1_sell", "prog2_sell", "prog3_sell", "prog4_sell", "prog5_sell", "prog6_sell"],
+      "single_phase_16kw": ["prog1_sell", "prog2_sell", "prog3_sell", "prog4_sell", "prog5_sell", "prog6_sell"],
+      "three_phase_lv": ["prog_saturday_enabled"],
+      "three_phase_hv": ["prog_saturday_enabled"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
-      "single_phase": [
-        "prog1_sell",
-        "prog2_sell",
-        "prog3_sell",
-        "prog4_sell",
-        "prog5_sell",
-        "prog6_sell"
-      ],
-      "single_phase_16kw": [
-        "prog1_sell",
-        "prog2_sell",
-        "prog3_sell",
-        "prog4_sell",
-        "prog5_sell",
-        "prog6_sell"
-      ],
+      "single_phase": ["prog1_sell", "prog2_sell", "prog3_sell", "prog4_sell", "prog5_sell", "prog6_sell"],
+      "single_phase_16kw": ["prog1_sell", "prog2_sell", "prog3_sell", "prog4_sell", "prog5_sell", "prog6_sell"],
       "three_phase_lv": [
         "prog_monday_enabled",
         "prog_wednesday_enabled",
@@ -901,348 +542,207 @@
   {
     "kind": "SelectRWSensor",
     "command": "PYLON CAN",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "SACRED SUN RS485",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "02",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "DYNESS CAN",
-    "expected": [
-      3
-    ],
+    "expected": [3],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "04",
-    "expected": [
-      4
-    ],
+    "expected": [4],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "05",
-    "expected": [
-      5
-    ],
+    "expected": [5],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "GenixGreen RS485",
-    "expected": [
-      6
-    ],
+    "expected": [6],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "07",
-    "expected": [
-      7
-    ],
+    "expected": [7],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "08",
-    "expected": [
-      8
-    ],
+    "expected": [8],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "09",
-    "expected": [
-      9
-    ],
+    "expected": [9],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "10",
-    "expected": [
-      10
-    ],
+    "expected": [10],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "11",
-    "expected": [
-      11
-    ],
+    "expected": [11],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "PYLON RS485",
-    "expected": [
-      12
-    ],
+    "expected": [12],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "VISION CAN",
-    "expected": [
-      13
-    ],
+    "expected": [13],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "WATTSONIC RS485",
-    "expected": [
-      14
-    ],
+    "expected": [14],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "UNIPOWER RS485",
-    "expected": [
-      15
-    ],
+    "expected": [15],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "16",
-    "expected": [
-      16
-    ],
+    "expected": [16],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "LD RS485",
-    "expected": [
-      17
-    ],
+    "expected": [17],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "18",
-    "expected": [
-      18
-    ],
+    "expected": [18],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "UNKNOWN RS485",
-    "expected": [
-      19
-    ],
+    "expected": [19],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Generator",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "three_phase_lv": [
-        "aux_port_usage",
-        "generator_port_usage"
-      ],
-      "three_phase_hv": [
-        "aux_port_usage",
-        "generator_port_usage"
-      ]
+      "three_phase_lv": ["aux_port_usage", "generator_port_usage"],
+      "three_phase_hv": ["aux_port_usage", "generator_port_usage"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Micro Inverter",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "three_phase_lv": [
-        "aux_port_usage",
-        "generator_port_usage"
-      ],
-      "three_phase_hv": [
-        "aux_port_usage",
-        "generator_port_usage"
-      ]
+      "three_phase_lv": ["aux_port_usage", "generator_port_usage"],
+      "three_phase_hv": ["aux_port_usage", "generator_port_usage"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      255
-    ],
+    "expected": [255],
     "profiles": {
-      "three_phase_lv": [
-        "generator_charge_enabled",
-        "priority_load"
-      ],
+      "three_phase_lv": ["generator_charge_enabled", "priority_load"],
       "three_phase_hv": [
         "generator_charge_enabled",
         "priority_load",
@@ -1254,83 +754,52 @@
   {
     "kind": "SelectRWSensor",
     "command": "Use Battery Voltage",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "three_phase_lv": [
-        "battery_type"
-      ],
-      "three_phase_hv": [
-        "battery_type"
-      ]
+      "three_phase_lv": ["battery_type"],
+      "three_phase_hv": ["battery_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Lithium (Use BMS)",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "three_phase_lv": [
-        "battery_type"
-      ],
-      "three_phase_hv": [
-        "battery_type"
-      ]
+      "three_phase_lv": ["battery_type"],
+      "three_phase_hv": ["battery_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "No Battery",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "three_phase_lv": [
-        "battery_type"
-      ],
-      "three_phase_hv": [
-        "battery_type"
-      ]
+      "three_phase_lv": ["battery_type"],
+      "three_phase_hv": ["battery_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Disabled",
-    "expected": [
-      42404
-    ],
+    "expected": [42404],
     "profiles": {
-      "three_phase_lv": [
-        "battery_wake_up"
-      ]
+      "three_phase_lv": ["battery_wake_up"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enabled",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
-      "three_phase_lv": [
-        "battery_wake_up"
-      ]
+      "three_phase_lv": ["battery_wake_up"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      42407
-    ],
+    "expected": [42407],
     "profiles": {
-      "three_phase_lv": [
-        "prog_monday_enabled",
-        "gen_signal_on"
-      ],
+      "three_phase_lv": ["prog_monday_enabled", "gen_signal_on"],
       "three_phase_hv": [
         "prog_monday_enabled",
         "gen_signal_on",
@@ -1342,13 +811,9 @@
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      42401
-    ],
+    "expected": [42401],
     "profiles": {
-      "three_phase_lv": [
-        "prog_tuesday_enabled"
-      ],
+      "three_phase_lv": ["prog_tuesday_enabled"],
       "three_phase_hv": [
         "prog_tuesday_enabled",
         "battery_1_bms_other_flag___battery_2_force_charge",
@@ -1359,13 +824,9 @@
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      42413
-    ],
+    "expected": [42413],
     "profiles": {
-      "three_phase_lv": [
-        "prog_wednesday_enabled"
-      ],
+      "three_phase_lv": ["prog_wednesday_enabled"],
       "three_phase_hv": [
         "prog_wednesday_enabled",
         "battery_1_bms_other_flag___battery_1_sleep",
@@ -1376,24 +837,16 @@
   {
     "kind": "SwitchRWSensor",
     "command": "ON",
-    "expected": [
-      42421
-    ],
+    "expected": [42421],
     "profiles": {
-      "three_phase_lv": [
-        "prog_thursday_enabled"
-      ],
-      "three_phase_hv": [
-        "prog_thursday_enabled"
-      ]
+      "three_phase_lv": ["prog_thursday_enabled"],
+      "three_phase_hv": ["prog_thursday_enabled"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      42373
-    ],
+    "expected": [42373],
     "profiles": {
       "three_phase_lv": [
         "prog_friday_enabled",
@@ -1418,92 +871,52 @@
   {
     "kind": "SwitchRWSensor",
     "command": "OFF",
-    "expected": [
-      42277
-    ],
+    "expected": [42277],
     "profiles": {
-      "three_phase_lv": [
-        "prog_sunday_enabled"
-      ],
-      "three_phase_hv": [
-        "prog_sunday_enabled"
-      ]
+      "three_phase_lv": ["prog_sunday_enabled"],
+      "three_phase_hv": ["prog_sunday_enabled"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Disable",
-    "expected": [
-      42406
-    ],
+    "expected": [42406],
     "profiles": {
-      "three_phase_lv": [
-        "microinverter_export_to_grid_cutoff",
-        "time_synchronization"
-      ],
-      "three_phase_hv": [
-        "microinverter_export_to_grid_cutoff",
-        "time_synchronization"
-      ]
+      "three_phase_lv": ["microinverter_export_to_grid_cutoff", "time_synchronization"],
+      "three_phase_hv": ["microinverter_export_to_grid_cutoff", "time_synchronization"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enable",
-    "expected": [
-      42407
-    ],
+    "expected": [42407],
     "profiles": {
-      "three_phase_lv": [
-        "microinverter_export_to_grid_cutoff",
-        "time_synchronization"
-      ],
-      "three_phase_hv": [
-        "microinverter_export_to_grid_cutoff",
-        "time_synchronization"
-      ]
+      "three_phase_lv": ["microinverter_export_to_grid_cutoff", "time_synchronization"],
+      "three_phase_hv": ["microinverter_export_to_grid_cutoff", "time_synchronization"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Disable",
-    "expected": [
-      42409
-    ],
+    "expected": [42409],
     "profiles": {
-      "three_phase_lv": [
-        "gen_peak_shaving",
-        "beep"
-      ],
-      "three_phase_hv": [
-        "gen_peak_shaving",
-        "beep"
-      ]
+      "three_phase_lv": ["gen_peak_shaving", "beep"],
+      "three_phase_hv": ["gen_peak_shaving", "beep"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enable",
-    "expected": [
-      42413
-    ],
+    "expected": [42413],
     "profiles": {
-      "three_phase_lv": [
-        "gen_peak_shaving",
-        "beep"
-      ],
-      "three_phase_hv": [
-        "gen_peak_shaving",
-        "beep"
-      ]
+      "three_phase_lv": ["gen_peak_shaving", "beep"],
+      "three_phase_hv": ["gen_peak_shaving", "beep"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Disable",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
       "three_phase_lv": [
         "grid_peak_shaving",
@@ -1528,1019 +941,629 @@
   {
     "kind": "SelectRWSensor",
     "command": "Enable",
-    "expected": [
-      42421
-    ],
+    "expected": [42421],
     "profiles": {
-      "three_phase_lv": [
-        "grid_peak_shaving",
-        "am_pm"
-      ],
-      "three_phase_hv": [
-        "grid_peak_shaving",
-        "am_pm"
-      ]
+      "three_phase_lv": ["grid_peak_shaving", "am_pm"],
+      "three_phase_hv": ["grid_peak_shaving", "am_pm"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enable",
-    "expected": [
-      42469
-    ],
+    "expected": [42469],
     "profiles": {
-      "three_phase_lv": [
-        "on_grid_always_on",
-        "auto_dim"
-      ],
-      "three_phase_hv": [
-        "on_grid_always_on",
-        "auto_dim"
-      ]
+      "three_phase_lv": ["on_grid_always_on", "auto_dim"],
+      "three_phase_hv": ["on_grid_always_on", "auto_dim"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Disable",
-    "expected": [
-      42661
-    ],
+    "expected": [42661],
     "profiles": {
-      "three_phase_lv": [
-        "external_relay"
-      ],
-      "three_phase_hv": [
-        "external_relay"
-      ]
+      "three_phase_lv": ["external_relay"],
+      "three_phase_hv": ["external_relay"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enable",
-    "expected": [
-      42917
-    ],
+    "expected": [42917],
     "profiles": {
-      "three_phase_lv": [
-        "external_relay"
-      ],
-      "three_phase_hv": [
-        "external_relay"
-      ]
+      "three_phase_lv": ["external_relay"],
+      "three_phase_hv": ["external_relay"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Disable",
-    "expected": [
-      43429
-    ],
+    "expected": [43429],
     "profiles": {
-      "three_phase_lv": [
-        "loss_of_lithium_battery_report_fault"
-      ],
-      "three_phase_hv": [
-        "loss_of_lithium_battery_report_fault"
-      ]
+      "three_phase_lv": ["loss_of_lithium_battery_report_fault"],
+      "three_phase_hv": ["loss_of_lithium_battery_report_fault"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enable",
-    "expected": [
-      44453
-    ],
+    "expected": [44453],
     "profiles": {
-      "three_phase_lv": [
-        "loss_of_lithium_battery_report_fault"
-      ],
-      "three_phase_hv": [
-        "loss_of_lithium_battery_report_fault"
-      ]
+      "three_phase_lv": ["loss_of_lithium_battery_report_fault"],
+      "three_phase_hv": ["loss_of_lithium_battery_report_fault"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enable",
-    "expected": [
-      46501
-    ],
+    "expected": [46501],
     "profiles": {
-      "three_phase_lv": [
-        "drm"
-      ],
-      "three_phase_hv": [
-        "drm"
-      ]
+      "three_phase_lv": ["drm"],
+      "three_phase_hv": ["drm"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enable",
-    "expected": [
-      58789
-    ],
+    "expected": [58789],
     "profiles": {
-      "three_phase_lv": [
-        "us_version_grounding_fault",
-        "allow_remote"
-      ],
-      "three_phase_hv": [
-        "us_version_grounding_fault",
-        "allow_remote"
-      ]
+      "three_phase_lv": ["us_version_grounding_fault", "allow_remote"],
+      "three_phase_hv": ["us_version_grounding_fault", "allow_remote"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Server",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
-      "three_phase_lv": [
-        "parallel_mode"
-      ],
-      "three_phase_hv": [
-        "parallel_mode"
-      ]
+      "three_phase_lv": ["parallel_mode"],
+      "three_phase_hv": ["parallel_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Client",
-    "expected": [
-      42407
-    ],
+    "expected": [42407],
     "profiles": {
-      "three_phase_lv": [
-        "parallel_mode"
-      ],
-      "three_phase_hv": [
-        "parallel_mode"
-      ]
+      "three_phase_lv": ["parallel_mode"],
+      "three_phase_hv": ["parallel_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Phase A",
-    "expected": [
-      42149
-    ],
+    "expected": [42149],
     "profiles": {
-      "three_phase_lv": [
-        "parallel_phase"
-      ],
-      "three_phase_hv": [
-        "parallel_phase"
-      ]
+      "three_phase_lv": ["parallel_phase"],
+      "three_phase_hv": ["parallel_phase"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Phase B",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
-      "three_phase_lv": [
-        "parallel_phase"
-      ],
-      "three_phase_hv": [
-        "parallel_phase"
-      ]
+      "three_phase_lv": ["parallel_phase"],
+      "three_phase_hv": ["parallel_phase"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Phase C",
-    "expected": [
-      42661
-    ],
+    "expected": [42661],
     "profiles": {
-      "three_phase_lv": [
-        "parallel_phase"
-      ],
-      "three_phase_hv": [
-        "parallel_phase"
-      ]
+      "three_phase_lv": ["parallel_phase"],
+      "three_phase_hv": ["parallel_phase"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Void",
-    "expected": [
-      42917
-    ],
+    "expected": [42917],
     "profiles": {
-      "three_phase_lv": [
-        "parallel_phase"
-      ],
-      "three_phase_hv": [
-        "parallel_phase"
-      ]
+      "three_phase_lv": ["parallel_phase"],
+      "three_phase_hv": ["parallel_phase"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Generic",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "IEEE1547",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "RULE21",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "SRD_UL1741",
-    "expected": [
-      3
-    ],
+    "expected": [3],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "CEI_0_21",
-    "expected": [
-      4
-    ],
+    "expected": [4],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "EN50549_CZ",
-    "expected": [
-      5
-    ],
+    "expected": [5],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "AS4777_A",
-    "expected": [
-      6
-    ],
+    "expected": [6],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "AS4777_B",
-    "expected": [
-      7
-    ],
+    "expected": [7],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "AS4777_C",
-    "expected": [
-      8
-    ],
+    "expected": [8],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "AS4777_NewZealand",
-    "expected": [
-      9
-    ],
+    "expected": [9],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "VDE4105",
-    "expected": [
-      10
-    ],
+    "expected": [10],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "OVE_Directive_R25",
-    "expected": [
-      11
-    ],
+    "expected": [11],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "EN50549_CZ_PPDS_L16A",
-    "expected": [
-      12
-    ],
+    "expected": [12],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "50Hz",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "three_phase_lv": [
-        "configured_grid_frequency"
-      ],
-      "three_phase_hv": [
-        "configured_grid_frequency"
-      ]
+      "three_phase_lv": ["configured_grid_frequency"],
+      "three_phase_hv": ["configured_grid_frequency"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "60Hz",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "three_phase_lv": [
-        "configured_grid_frequency"
-      ],
-      "three_phase_hv": [
-        "configured_grid_frequency"
-      ]
+      "three_phase_lv": ["configured_grid_frequency"],
+      "three_phase_hv": ["configured_grid_frequency"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Three Phase",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "three_phase_lv": [
-        "configured_grid_phases"
-      ],
-      "three_phase_hv": [
-        "configured_grid_phases"
-      ]
+      "three_phase_lv": ["configured_grid_phases"],
+      "three_phase_hv": ["configured_grid_phases"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Single Phase",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "three_phase_lv": [
-        "configured_grid_phases"
-      ],
-      "three_phase_hv": [
-        "configured_grid_phases"
-      ]
+      "three_phase_lv": ["configured_grid_phases"],
+      "three_phase_hv": ["configured_grid_phases"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Split Phase",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "three_phase_lv": [
-        "configured_grid_phases"
-      ],
-      "three_phase_hv": [
-        "configured_grid_phases"
-      ]
+      "three_phase_lv": ["configured_grid_phases"],
+      "three_phase_hv": ["configured_grid_phases"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "No work",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
-      "three_phase_lv": [
-        "time_synchronization",
-        "beep"
-      ],
-      "three_phase_hv": [
-        "time_synchronization",
-        "beep"
-      ]
+      "three_phase_lv": ["time_synchronization", "beep"],
+      "three_phase_hv": ["time_synchronization", "beep"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "No work",
-    "expected": [
-      42389
-    ],
+    "expected": [42389],
     "profiles": {
-      "three_phase_lv": [
-        "am_pm"
-      ],
-      "three_phase_hv": [
-        "am_pm"
-      ]
+      "three_phase_lv": ["am_pm"],
+      "three_phase_hv": ["am_pm"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "No work",
-    "expected": [
-      42341
-    ],
+    "expected": [42341],
     "profiles": {
-      "three_phase_lv": [
-        "auto_dim"
-      ],
-      "three_phase_hv": [
-        "auto_dim"
-      ]
+      "three_phase_lv": ["auto_dim"],
+      "three_phase_hv": ["auto_dim"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "No work",
-    "expected": [
-      26021
-    ],
+    "expected": [26021],
     "profiles": {
-      "three_phase_lv": [
-        "allow_remote"
-      ],
-      "three_phase_hv": [
-        "allow_remote"
-      ]
+      "three_phase_lv": ["allow_remote"],
+      "three_phase_hv": ["allow_remote"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "HereYin",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "PYLON",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "SOLAX",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "DYNESS_L",
-    "expected": [
-      3
-    ],
+    "expected": [3],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "CCGX",
-    "expected": [
-      4
-    ],
+    "expected": [4],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Alpha_ESS",
-    "expected": [
-      5
-    ],
+    "expected": [5],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "SUNGO_CAN",
-    "expected": [
-      6
-    ],
+    "expected": [6],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "VISION_CAN",
-    "expected": [
-      7
-    ],
+    "expected": [7],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "WATTSONIC_CAN",
-    "expected": [
-      8
-    ],
+    "expected": [8],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "KUNLAN",
-    "expected": [
-      9
-    ],
+    "expected": [9],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "GSEnergy",
-    "expected": [
-      10
-    ],
+    "expected": [10],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "GS_HUB",
-    "expected": [
-      11
-    ],
+    "expected": [11],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "BYD_LV",
-    "expected": [
-      12
-    ],
+    "expected": [12],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "AOBO",
-    "expected": [
-      13
-    ],
+    "expected": [13],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "DEYE",
-    "expected": [
-      14
-    ],
+    "expected": [14],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "CFE",
-    "expected": [
-      15
-    ],
+    "expected": [15],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "DMEGC",
-    "expected": [
-      16
-    ],
+    "expected": [16],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "UZENERGY",
-    "expected": [
-      17
-    ],
+    "expected": [17],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "GROWATT",
-    "expected": [
-      18
-    ],
+    "expected": [18],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enabled",
-    "expected": [
-      42404
-    ],
+    "expected": [42404],
     "profiles": {
-      "three_phase_hv": [
-        "battery_wake_up",
-        "battery_1_wake_up"
-      ]
+      "three_phase_hv": ["battery_wake_up", "battery_1_wake_up"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Disabled",
-    "expected": [
-      42405
-    ],
+    "expected": [42405],
     "profiles": {
-      "three_phase_hv": [
-        "battery_wake_up",
-        "battery_1_wake_up",
-        "battery_2_wake_up"
-      ]
+      "three_phase_hv": ["battery_wake_up", "battery_1_wake_up", "battery_2_wake_up"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Enabled",
-    "expected": [
-      42149
-    ],
+    "expected": [42149],
     "profiles": {
-      "three_phase_hv": [
-        "battery_2_wake_up"
-      ]
+      "three_phase_hv": ["battery_2_wake_up"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "PYLON SOLAX (CAN)",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Tianbanda RS485 Modbus Protocol (BYD CAN)",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "KOK Protocol",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Keith",
-    "expected": [
-      3
-    ],
+    "expected": [3],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Topai Protocol",
-    "expected": [
-      4
-    ],
+    "expected": [4],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Pai Energy 485 Protocol",
-    "expected": [
-      5
-    ],
+    "expected": [5],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Jelis 485 Protocol",
-    "expected": [
-      6
-    ],
+    "expected": [6],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Xinwangda 485 Protocol",
-    "expected": [
-      7
-    ],
+    "expected": [7],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Xinruineng 485 Protocol",
-    "expected": [
-      8
-    ],
+    "expected": [8],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Tianbanda 485 Protocol",
-    "expected": [
-      9
-    ],
+    "expected": [9],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Shenggao Electrical CAN Protocol",
-    "expected": [
-      10
-    ],
+    "expected": [10],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Green Power",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "micro_hybrid_ess": [
-        "work_mode"
-      ]
+      "micro_hybrid_ess": ["work_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Full Charge",
-    "expected": [
-      2
-    ],
+    "expected": [2],
     "profiles": {
-      "micro_hybrid_ess": [
-        "work_mode"
-      ]
+      "micro_hybrid_ess": ["work_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Customized",
-    "expected": [
-      3
-    ],
+    "expected": [3],
     "profiles": {
-      "micro_hybrid_ess": [
-        "work_mode"
-      ]
+      "micro_hybrid_ess": ["work_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Battery first",
-    "expected": [
-      0
-    ],
+    "expected": [0],
     "profiles": {
-      "micro_hybrid_ess": [
-        "priority_load"
-      ]
+      "micro_hybrid_ess": ["priority_load"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "command": "Load first",
-    "expected": [
-      1
-    ],
+    "expected": [1],
     "profiles": {
-      "micro_hybrid_ess": [
-        "priority_load"
-      ]
+      "micro_hybrid_ess": ["priority_load"]
     }
   }
 ]

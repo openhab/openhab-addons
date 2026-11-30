@@ -17,7 +17,7 @@ LEGACY = load_legacy_baseline(ROOT / 'src/test/resources/legacy/main-baseline.js
 DIFFERENCES = json.loads((ROOT / 'src/test/resources/legacy/main-reviewed-differences.json').read_text(encoding='utf-8'))
 XML = ET.parse(ROOT / 'src/main/resources/OH-INF/thing/sunsynk.xml').getroot()
 TYPES = {node.attrib['id']: node.findtext('item-type')
-         for path in sorted((ROOT / 'src/main/resources/OH-INF/thing').glob('sunsynk-*-channel-types.xml'))
+         for path in sorted((ROOT / 'src/main/resources/OH-INF/thing').glob('sunsynk*channel-types.xml'))
          for node in ET.parse(path).getroot().findall('channel-type')}
 ITEM = re.compile(r'^\s*(Group|Number(?::\w+)?|String|Switch|DateTime)\s+(\w+)\b', re.M)
 WARNING = "Writing settings changes the inverter's operating configuration. Verify that the selected profile matches your inverter and that the requested settings are appropriate for your installation. Incorrect settings may affect inverter or battery operation. Use write functionality at your own risk."

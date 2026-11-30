@@ -1,0 +1,939 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="solarman"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+	<channel-type id="power-reading">
+		<item-type>Number:Power</item-type>
+		<label>Power</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="temperature-reading">
+		<item-type unitHint="°C">Number:Temperature</item-type>
+		<label>Temperature</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="electricpotential-reading">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="percentage-reading">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Percentage</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="electriccurrent-reading">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Electric Current</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="frequency-reading">
+		<item-type>Number:Frequency</item-type>
+		<label>Frequency</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="power-setting">
+		<item-type>Number:Power</item-type>
+		<label>Power</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="aux-port-usage">
+		<item-type>String</item-type>
+		<label>AUX Port Usage</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Smartload">Smartload</option>
+				<option value="Generator">Generator</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="energy-reading">
+		<item-type unitHint="kWh">Number:Energy</item-type>
+		<label>Energy</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="energy-reading-day-reactive-energy">
+		<item-type unitHint="kvarh">Number:Energy</item-type>
+		<label>Energy</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="fault">
+		<item-type>String</item-type>
+		<label>Status Text</label>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="grid-connected">
+		<item-type>Switch</item-type>
+		<label>Switch State</label>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="date-time">
+		<item-type>DateTime</item-type>
+		<label>Device Clock</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="inverter-enabled">
+		<item-type>Switch</item-type>
+		<label>Switch Control</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="number-reading">
+		<item-type>Number</item-type>
+		<label>Numeric Value</label>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="electricpotential-setting">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="percentage-setting">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Percentage</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="percentage-setting-battery-restart-capacity">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Percentage</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="percentage-setting-battery-low-capacity">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Percentage</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electricpotential-setting-battery-shutdown-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electricpotential-setting-battery-restart-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="load-limit">
+		<item-type>String</item-type>
+		<label>Load Limit</label>
+		<state readOnly="false">
+			<options>
+				<option value="Allow Export">Allow Export</option>
+				<option value="Essentials">Essentials</option>
+				<option value="Zero Export">Zero Export</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="power-setting-max-solar-power">
+		<item-type>Number:Power</item-type>
+		<label>Power</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="prog1-time">
+		<item-type>String</item-type>
+		<label>Program 1 Time</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="prog2-time">
+		<item-type>String</item-type>
+		<label>Program 2 Time</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="prog3-time">
+		<item-type>String</item-type>
+		<label>Program 3 Time</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="prog4-time">
+		<item-type>String</item-type>
+		<label>Program 4 Time</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="prog5-time">
+		<item-type>String</item-type>
+		<label>Program 5 Time</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="prog6-time">
+		<item-type>String</item-type>
+		<label>Program 6 Time</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="percentage-setting-prog1-capacity">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Percentage</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="prog1-charge">
+		<item-type>String</item-type>
+		<label>Program 1 Charge</label>
+		<state readOnly="false">
+			<options>
+				<option value="No Grid or Gen">No Grid or Gen</option>
+				<option value="Allow Grid">Allow Grid</option>
+				<option value="Allow Gen">Allow Gen</option>
+				<option value="Allow Grid &amp; Gen">Allow Grid &amp; Gen</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="prog1-mode">
+		<item-type>String</item-type>
+		<label>Program 1 Mode</label>
+		<state readOnly="false">
+			<options>
+				<option value="None">None</option>
+				<option value="General">General</option>
+				<option value="Backup">Backup</option>
+				<option value="Charge">Charge</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electricpotential-setting-prog1-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electriccurrent-setting">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Electric Current</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="bms-protocol">
+		<item-type>String</item-type>
+		<label>BMS Protocol</label>
+		<state readOnly="false">
+			<options>
+				<option value="PYLON CAN">PYLON CAN</option>
+				<option value="SACRED SUN RS485">SACRED SUN RS485</option>
+				<option value="02">02</option>
+				<option value="DYNESS CAN">DYNESS CAN</option>
+				<option value="04">04</option>
+				<option value="05">05</option>
+				<option value="GenixGreen RS485">GenixGreen RS485</option>
+				<option value="07">07</option>
+				<option value="08">08</option>
+				<option value="09">09</option>
+				<option value="10">10</option>
+				<option value="11">11</option>
+				<option value="PYLON RS485">PYLON RS485</option>
+				<option value="VISION CAN">VISION CAN</option>
+				<option value="WATTSONIC RS485">WATTSONIC RS485</option>
+				<option value="UNIPOWER RS485">UNIPOWER RS485</option>
+				<option value="16">16</option>
+				<option value="LD RS485">LD RS485</option>
+				<option value="18">18</option>
+				<option value="UNKNOWN RS485">UNKNOWN RS485</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="communication-board-version">
+		<item-type>String</item-type>
+		<label>Identification Text</label>
+		<description>Device identification and version text.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="electriccurrent-setting-grid-charge-battery-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Electric Current</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electriccurrent-setting-battery-max-charge-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Electric Current</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="aux-port-usage-three-phase-lv">
+		<item-type>String</item-type>
+		<label>AUX Port Usage</label>
+		<state readOnly="false">
+			<options>
+				<option value="Generator">Generator</option>
+				<option value="Smartload">Smartload</option>
+				<option value="Micro Inverter">Micro Inverter</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electricpotential-setting-grid-charge-start-battery-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="percentage-setting-grid-charge-start-battery-soc">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Percentage</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electriccurrent-setting-battery-max-charge-current-three-phase-lv">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Electric Current</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electriccurrent-setting-battery-capacity-current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Electric Current</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="power-setting-grid-peak-shaving-power">
+		<item-type>Number:Power</item-type>
+		<label>Power</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="power-setting-max-solar-power-three-phase-lv">
+		<item-type>Number:Power</item-type>
+		<label>Power</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electricpotential-setting-battery-low-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="time-setting">
+		<item-type unitHint="d">Number:Time</item-type>
+		<label>Time</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="time-setting-battery-equalization-hours">
+		<item-type unitHint="h">Number:Time</item-type>
+		<label>Time</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="battery-type">
+		<item-type>String</item-type>
+		<label>Battery Type</label>
+		<state readOnly="false">
+			<options>
+				<option value="Use Battery Voltage">Use Battery Voltage</option>
+				<option value="Lithium (Use BMS)">Lithium (Use BMS)</option>
+				<option value="No Battery">No Battery</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="battery-wake-up">
+		<item-type>String</item-type>
+		<label>Battery Wake-Up</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disabled">Disabled</option>
+				<option value="Enabled">Enabled</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electricresistance-setting">
+		<item-type unitHint="mΩ">Number:ElectricResistance</item-type>
+		<label>Electric Resistance</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electricpotential-setting-battery-equalization-voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="percentage-setting-battery-low-capacity-three-phase-lv">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Percentage</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electricpotential-setting-battery-shutdown-voltage-three-phase-lv">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="electricpotential-setting-battery-restart-voltage-three-phase-lv">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Electric Potential</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="microinverter-export-to-grid-cutoff">
+		<item-type>String</item-type>
+		<label>Micro Export Cutoff</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="gen-peak-shaving">
+		<item-type>String</item-type>
+		<label>Gen Peak-Shaving</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="grid-peak-shaving">
+		<item-type>String</item-type>
+		<label>Grid Peak-Shaving</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="on-grid-always-on">
+		<item-type>String</item-type>
+		<label>Grid Always On</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="external-relay">
+		<item-type>String</item-type>
+		<label>External Relay</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="loss-of-lithium-battery-report-fault">
+		<item-type>String</item-type>
+		<label>Lithium Loss Fault</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="drm">
+		<item-type>String</item-type>
+		<label>Drm</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="us-version-grounding-fault">
+		<item-type>String</item-type>
+		<label>US Grounding Fault</label>
+		<state readOnly="false">
+			<options>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="frequency-setting">
+		<item-type>Number:Frequency</item-type>
+		<label>Frequency</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="time-setting-generator-max-operating-time">
+		<item-type unitHint="h">Number:Time</item-type>
+		<label>Time</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="power-setting-min-pv-power-for-gen-start">
+		<item-type>Number:Power</item-type>
+		<label>Power</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="parallel-mode">
+		<item-type>String</item-type>
+		<label>Parallel Mode</label>
+		<state readOnly="false">
+			<options>
+				<option value="Server">Server</option>
+				<option value="Client">Client</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="parallel-phase">
+		<item-type>String</item-type>
+		<label>Parallel Phase</label>
+		<state readOnly="false">
+			<options>
+				<option value="Phase A">Phase A</option>
+				<option value="Phase B">Phase B</option>
+				<option value="Phase C">Phase C</option>
+				<option value="Void">Void</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="number-setting">
+		<item-type>Number</item-type>
+		<label>Numeric Value</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="grid-standard">
+		<item-type>String</item-type>
+		<label>Grid Standard</label>
+		<state readOnly="false">
+			<options>
+				<option value="Generic">Generic</option>
+				<option value="IEEE1547">IEEE1547</option>
+				<option value="RULE21">RULE21</option>
+				<option value="SRD_UL1741">SRD_UL1741</option>
+				<option value="CEI_0_21">CEI_0_21</option>
+				<option value="EN50549_CZ">EN50549_CZ</option>
+				<option value="AS4777_A">AS4777_A</option>
+				<option value="AS4777_B">AS4777_B</option>
+				<option value="AS4777_C">AS4777_C</option>
+				<option value="AS4777_NewZealand">AS4777_NewZealand</option>
+				<option value="VDE4105">VDE4105</option>
+				<option value="OVE_Directive_R25">OVE_Directive_R25</option>
+				<option value="EN50549_CZ_PPDS_L16A">EN50549_CZ_PPDS_L16A</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="configured-grid-frequency">
+		<item-type>String</item-type>
+		<label>Configured Frequency</label>
+		<state readOnly="false">
+			<options>
+				<option value="50Hz">50Hz</option>
+				<option value="60Hz">60Hz</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="configured-grid-phases">
+		<item-type>String</item-type>
+		<label>Configured Grid Phases</label>
+		<state readOnly="false">
+			<options>
+				<option value="Three Phase">Three Phase</option>
+				<option value="Single Phase">Single Phase</option>
+				<option value="Split Phase">Split Phase</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="time-synchronization">
+		<item-type>String</item-type>
+		<label>Time Synchronization</label>
+		<state readOnly="false">
+			<options>
+				<option value="No work">No work</option>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="beep">
+		<item-type>String</item-type>
+		<label>Beep</label>
+		<state readOnly="false">
+			<options>
+				<option value="No work">No work</option>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="am-pm">
+		<item-type>String</item-type>
+		<label>AM PM</label>
+		<state readOnly="false">
+			<options>
+				<option value="No work">No work</option>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="auto-dim">
+		<item-type>String</item-type>
+		<label>Auto Dim</label>
+		<state readOnly="false">
+			<options>
+				<option value="No work">No work</option>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="allow-remote">
+		<item-type>String</item-type>
+		<label>Allow Remote</label>
+		<state readOnly="false">
+			<options>
+				<option value="No work">No work</option>
+				<option value="Disable">Disable</option>
+				<option value="Enable">Enable</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="time-setting-ups-delay-time">
+		<item-type>Number:Time</item-type>
+		<label>Time</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="drm0-code">
+		<item-type>String</item-type>
+		<label>Drm0 Code</label>
+		<state readOnly="true">
+			<options>
+				<option value="Not Active">Not Active</option>
+				<option value="Shutdown Inverter">Shutdown Inverter</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="drm1-code">
+		<item-type>String</item-type>
+		<label>Drm1 Code</label>
+		<state readOnly="true">
+			<options>
+				<option value="Not Active">Not Active</option>
+				<option value="No Power Consumption">No Power Consumption</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="drm2-code">
+		<item-type>String</item-type>
+		<label>Drm2 Code</label>
+		<state readOnly="true">
+			<options>
+				<option value="Not Active">Not Active</option>
+				<option value="Max 50% Power Consumption">Max 50% Power Consumption</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="drm3-code">
+		<item-type>String</item-type>
+		<label>Drm3 Code</label>
+		<state readOnly="true">
+			<options>
+				<option value="Not Active">Not Active</option>
+				<option value="Max 75% Power Consumption, Source Reactive Power">Max 75% Power Consumption, Source Reactive Power</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="drm4-code">
+		<item-type>String</item-type>
+		<label>Drm4 Code</label>
+		<state readOnly="true">
+			<options>
+				<option value="Not Active">Not Active</option>
+				<option value="Increase Power Consumption">Increase Power Consumption</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="drm5-code">
+		<item-type>String</item-type>
+		<label>Drm5 Code</label>
+		<state readOnly="true">
+			<options>
+				<option value="Not Active">Not Active</option>
+				<option value="No Power Generation">No Power Generation</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="drm6-code">
+		<item-type>String</item-type>
+		<label>Drm6 Code</label>
+		<state readOnly="true">
+			<options>
+				<option value="Not Active">Not Active</option>
+				<option value="Max 50% Power Generation">Max 50% Power Generation</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="drm7-code">
+		<item-type>String</item-type>
+		<label>Drm7 Code</label>
+		<state readOnly="true">
+			<options>
+				<option value="Not Active">Not Active</option>
+				<option value="Max 75% Power Generation, Sink Reactive Power">Max 75% Power Generation, Sink Reactive Power</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="drm8-code">
+		<item-type>String</item-type>
+		<label>Drm8 Code</label>
+		<state readOnly="true">
+			<options>
+				<option value="Not Active">Not Active</option>
+				<option value="Increase Power Generation">Increase Power Generation</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="battery-1-manufacturer">
+		<item-type>String</item-type>
+		<label>Battery 1 Manufacturer</label>
+		<state readOnly="false">
+			<options>
+				<option value="HereYin">HereYin</option>
+				<option value="PYLON">PYLON</option>
+				<option value="SOLAX">SOLAX</option>
+				<option value="DYNESS_L">DYNESS_L</option>
+				<option value="CCGX">CCGX</option>
+				<option value="Alpha_ESS">Alpha_ESS</option>
+				<option value="SUNGO_CAN">SUNGO_CAN</option>
+				<option value="VISION_CAN">VISION_CAN</option>
+				<option value="WATTSONIC_CAN">WATTSONIC_CAN</option>
+				<option value="KUNLAN">KUNLAN</option>
+				<option value="GSEnergy">GSEnergy</option>
+				<option value="GS_HUB">GS_HUB</option>
+				<option value="BYD_LV">BYD_LV</option>
+				<option value="AOBO">AOBO</option>
+				<option value="DEYE">DEYE</option>
+				<option value="CFE">CFE</option>
+				<option value="DMEGC">DMEGC</option>
+				<option value="UZENERGY">UZENERGY</option>
+				<option value="GROWATT">GROWATT</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="power-setting-max-solar-power-three-phase-hv">
+		<item-type>Number:Power</item-type>
+		<label>Power</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="battery-wake-up-three-phase-hv">
+		<item-type>String</item-type>
+		<label>Battery Wake-Up</label>
+		<state readOnly="false">
+			<options>
+				<option value="Enabled">Enabled</option>
+				<option value="Disabled">Disabled</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="fan-warning">
+		<item-type>String</item-type>
+		<label>Fan Warning</label>
+		<state readOnly="true">
+			<options>
+				<option value="No Warning">No Warning</option>
+				<option value="Warning">Warning</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="grid-phase-warning">
+		<item-type>String</item-type>
+		<label>Grid Phase Warning</label>
+		<state readOnly="true">
+			<options>
+				<option value="No Warning">No Warning</option>
+				<option value="Warning">Warning</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="lithium-battery-loss-warning">
+		<item-type>String</item-type>
+		<label>Lithium Loss Warning</label>
+		<state readOnly="true">
+			<options>
+				<option value="No Warning">No Warning</option>
+				<option value="Warning">Warning</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="parallel-communication-quality-warning">
+		<item-type>String</item-type>
+		<label>Parallel Comm. Warning</label>
+		<state readOnly="true">
+			<options>
+				<option value="No Warning">No Warning</option>
+				<option value="Warning">Warning</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="battery-2-wake-up">
+		<item-type>String</item-type>
+		<label>Battery 2 Wake-Up</label>
+		<state readOnly="false">
+			<options>
+				<option value="Enabled">Enabled</option>
+				<option value="Disabled">Disabled</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="lithium-hv-bms-protocol">
+		<item-type>String</item-type>
+		<label>HV BMS Protocol</label>
+		<state readOnly="false">
+			<options>
+				<option value="PYLON SOLAX (CAN)">PYLON SOLAX (CAN)</option>
+				<option value="Tianbanda RS485 Modbus Protocol (BYD CAN)">Tianbanda RS485 Modbus Protocol (BYD CAN)</option>
+				<option value="KOK Protocol">KOK Protocol</option>
+				<option value="Keith">Keith</option>
+				<option value="Topai Protocol">Topai Protocol</option>
+				<option value="Pai Energy 485 Protocol">Pai Energy 485 Protocol</option>
+				<option value="Jelis 485 Protocol">Jelis 485 Protocol</option>
+				<option value="Xinwangda 485 Protocol">Xinwangda 485 Protocol</option>
+				<option value="Xinruineng 485 Protocol">Xinruineng 485 Protocol</option>
+				<option value="Tianbanda 485 Protocol">Tianbanda 485 Protocol</option>
+				<option value="Shenggao Electrical CAN Protocol">Shenggao Electrical CAN Protocol</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="battery-1-manufacturer-three-phase-hv">
+		<item-type>String</item-type>
+		<label>Battery 1 Manufacturer</label>
+		<state readOnly="true">
+			<options>
+				<option value="No HV battery">No HV battery</option>
+				<option value="PYLON_HV">PYLON_HV</option>
+				<option value="DynessHV_HV">DynessHV_HV</option>
+				<option value="UZENERGY_HV">UZENERGY_HV</option>
+				<option value="SOLAX_HV">SOLAX_HV</option>
+				<option value="Deye_HV">Deye_HV</option>
+				<option value="BYD_HV">BYD_HV</option>
+				<option value="JINKOBSS_HV">JINKOBSS_HV</option>
+				<option value="Greenway_HV">Greenway_HV</option>
+				<option value="WTS_HV">WTS_HV</option>
+				<option value="FNSPOWER_HV">FNSPOWER_HV</option>
+				<option value="SHOTOPOWER_HV">SHOTOPOWER_HV</option>
+				<option value="DOWELL_HV">DOWELL_HV</option>
+				<option value="WECO_HV">WECO_HV</option>
+				<option value="ZRGP_HV">ZRGP_HV</option>
+				<option value="CFE_HV">CFE_HV</option>
+				<option value="SUNWODA_HV">SUNWODA_HV</option>
+				<option value="GENIX_HV">GENIX_HV</option>
+				<option value="THANKSUN_HV">THANKSUN_HV</option>
+				<option value="TURBO_HV">TURBO_HV</option>
+				<option value="ENOVANCE_HV">ENOVANCE_HV</option>
+				<option value="MLS_HV">MLS_HV</option>
+				<option value="LDV_HV">LDV_HV</option>
+				<option value="VW_HV">VW_HV</option>
+				<option value="CSE_HV">CSE_HV</option>
+				<option value="HUAFON_HV">HUAFON_HV</option>
+				<option value="OMLIKA_HV">OMLIKA_HV</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="electriccharge-reading">
+		<item-type unitHint="Ah">Number:ElectricCharge</item-type>
+		<label>Electric Charge</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+	<channel-type id="overall-state">
+		<item-type>String</item-type>
+		<label>Overall State</label>
+		<state readOnly="true">
+			<options>
+				<option value="ok">ok</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="electriccurrent-setting-battery-max-charge-current-micro-hybrid-ess">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Electric Current</label>
+		<state readOnly="false" pattern="%.2f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="work-mode">
+		<item-type>String</item-type>
+		<label>Work Mode</label>
+		<state readOnly="false">
+			<options>
+				<option value="Green Power">Green Power</option>
+				<option value="Full Charge">Full Charge</option>
+				<option value="Customized">Customized</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="priority-load">
+		<item-type>String</item-type>
+		<label>Priority Load</label>
+		<state readOnly="false">
+			<options>
+				<option value="Battery first">Battery first</option>
+				<option value="Load first">Load first</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="load-limit-micro-hybrid-ess">
+		<item-type>String</item-type>
+		<label>Load Limit</label>
+		<state readOnly="true">
+			<options>
+				<option value="Allow Export">Allow Export</option>
+				<option value="Zero Export To UPS Load">Zero Export To UPS Load</option>
+				<option value="Zero Export To CT">Zero Export To CT</option>
+				<option value="Zero Export To Wireless CT">Zero Export To Wireless CT</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="time-reading">
+		<item-type>Number:Time</item-type>
+		<label>Time</label>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+</thing:thing-descriptions>

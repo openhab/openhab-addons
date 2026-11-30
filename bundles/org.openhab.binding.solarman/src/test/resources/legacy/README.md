@@ -1,6 +1,6 @@
 # Pinned upstream legacy compatibility fixtures
 
-`upstream-baseline.json` is frozen output from openhab/openhab-addons revision `908b3ddfa388885edb9f72ca37b73802de121aab`, containing 905 generated channels and the original read requests for all 17 bundled legacy definitions. Source hashes identify the exact upstream Java/YAML inputs. Derived upstream material retains the project's EPL-2.0 licensing.
+`upstream-baseline.json` records independent output from openhab/openhab-addons revision `908b3ddfa388885edb9f72ca37b73802de121aab`, containing 905 generated channels and the original read requests for all 17 bundled legacy definitions. Source hashes identify the exact upstream Java/YAML inputs. Derived upstream material retains the project's EPL-2.0 licensing.
 
 The exporter compiles the pinned upstream parser, channel manager, channel utilities, configuration/model classes and constants in an isolated temporary directory and executes them with the pinned YAML resources. Neither working production classes nor working YAML resources supply expected channels. Existing build dependencies are resolved from a Surefire report, excluding working class directories. Generation fixes the upstream locale to English/US because that revision used the JVM default locale. The checked-in fixture is consumed directly by tests; normal tests do not execute Git, a compiler, Python or network requests to regenerate it.
 
@@ -25,10 +25,11 @@ These fixtures close the independent comparison gap against the pinned 5.2 basel
 
 ## Current main baseline
 
-main-baseline.json is independently exported from official main commit 821bb618754b6a0973ae4a11a28ac93133be278c: 18 profiles and 966 channels. The original 5.2 upstream-baseline.json and reviewed-differences.json remain unchanged as historical independent evidence. main-reviewed-differences.json retains the same eight hour-dimension and five read-plan exceptions against the new baseline.
+main-baseline.json is independently exported from official main commit 821bb618754b6a0973ae4a11a28ac93133be278c: 18 profiles and 966 channels. The captured 5.2 expected values and reviewed-differences.json are retained as historical independent evidence. main-reviewed-differences.json retains the same eight hour-dimension and five read-plan exceptions against the new baseline.
 
 Sixteen profiles have exactly the same captured output in both revisions. Their entries in `main-baseline.json` use local `$ref` values pointing to the matching profile in the frozen `upstream-baseline.json`, rather than duplicating those channels and requests.
-The changed `deye_hybrid` profile and the new `sunwoda_hybrid` profile remain stored in full. Main-specific revision, provenance and source hashes are retained.
+The `deye_hybrid` profile also references the historical profile, excluding its two removed generator channels. The new `sunwoda_hybrid` profile is stored separately. Main-specific revision, provenance and source hashes are retained.
+Both fixtures declare common channel values under `channel_defaults` and a `channel_type_prefix` per stored profile. Explicit channel values override these defaults. Tests expand these fields before comparing every channel and its full configuration.
 The Java tests and development tools resolve these fixed local references before comparing all 18 profiles. They do not fetch data or calculate expected values from the working binding.
 
 The independent export uses upstream parser/model/channel Java and YAML blobs compiled in isolation, never working production classes. Two pre-port exports were byte-identical. Use tools/export_main_legacy_baseline.py with Java 21 after a main-based test build; --classpath-report optionally selects a Surefire XML containing dependency JAR paths. Initial pre-port capture used the already resolved 5.2 dependency classpath. After the successful main build, repeating the export with its actual 5.3 dependency classpath produced byte-identical output. The exporter reads Git object IDs, avoiding Windows long revision:path arguments. Normal tests use checked-in fixtures and require no Git, Python, compilation or network access.

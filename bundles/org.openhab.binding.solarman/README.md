@@ -11,14 +11,6 @@ These data loggers are used by inverters from a lot of manufacturers, just to na
 - ZCS Azzurro
 - KStar
 
-## Contents
-
-- [Supported Things](#supported-things)
-- [Thing Configuration](#thing-configuration)
-- [Channels](#channels)
-- [Writable Channels](#writable-channels)
-- [Full Example](#full-example)
-
 ## Supported Things
 
 The `solarman:logger` Thing connects to a Solarman LSW-3 Stick Logger or a compatible logger using V5 or RAW Modbus.
@@ -140,7 +132,7 @@ The six time-of-use SOC commands remain separate transactions; failure of one do
 The earlier `solarman:sunsynk-*` Thing types remain hidden compatibility types with their previous defaults, including a 30-second refresh interval.
 Existing configurations can still load them. Moving to `solarman:logger` requires a new Thing UID and updated Item links.
 Shared channel types retain the existing channel IDs and Item types; the framework updates type references in existing hidden compatibility Things.
-For those updated channels, customized channel labels may revert to the profile labels. Item names and channel link targets remain unchanged.
+For those updated channels, customized channel labels and descriptions may revert to the profile defaults. Item names and channel link targets remain unchanged.
 
 The upstream `deye_hybrid` definition removed `inverter-gen-connected-status` and `inverter-gen-power`; selecting legacy again does not restore them.
 Eight legacy hour-based channels now use `Number:Time` instead of `Number`. Check their Item types when upgrading.

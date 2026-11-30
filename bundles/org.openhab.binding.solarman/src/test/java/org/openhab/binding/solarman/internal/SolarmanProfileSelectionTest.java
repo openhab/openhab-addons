@@ -119,6 +119,9 @@ class SolarmanProfileSelectionTest {
             for (var sensor : profile.sensors()) {
                 var channel = Objects.requireNonNull(handler.getThing().getChannel(sensor.channelId()));
                 assertEquals(sensor.itemType(), channel.getAcceptedItemType());
+                assertEquals(sensor.definition().path("name").asText(), channel.getLabel());
+                assertEquals(sensor.definition().has("description") ? sensor.definition().path("description").asText()
+                        : null, channel.getDescription());
                 assertEquals(
                         SolarmanBindingConstants.SUNSYNK_CHANNEL_TYPE_IDS
                                 .get(profileName(selection) + ":" + sensor.id()),

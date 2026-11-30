@@ -56,6 +56,7 @@ import org.w3c.dom.Element;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
@@ -73,15 +74,50 @@ class SolarmanLegacyBaselineTest {
         try (var stream = Objects
                 .requireNonNull(SolarmanLegacyBaselineTest.class.getResourceAsStream("/legacy/" + name))) {
             JsonNode result = Objects.requireNonNull(MAPPER.readTree(stream));
+            var defaults = result.path("channel_defaults");
+            for (var profile : result.path("profiles")) {
+                if (profile.has("$ref")) {
+                    continue;
+                }
+                for (var channel : profile.path("channels")) {
+                    var expanded = (ObjectNode) channel;
+                    if (!expanded.has("type")) {
+                        expanded.put("type",
+                                profile.path("channel_type_prefix").asText() + channel.path("id").asText());
+                    }
+                    if (!expanded.has("kind")) {
+                        expanded.set("kind", defaults.path("kind"));
+                    }
+                    var configuration = (ObjectNode) expanded.path("configuration");
+                    defaults.path("configuration").properties().forEach(entry -> {
+                        if (!configuration.has(entry.getKey())) {
+                            configuration.set(entry.getKey(), entry.getValue());
+                        }
+                    });
+                }
+                ((ObjectNode) profile).remove("channel_type_prefix");
+            }
+            ((ObjectNode) result).remove("channel_defaults");
             if ("main-baseline.json".equals(name)) {
                 var historical = resource("upstream-baseline.json").path("profiles");
                 var profiles = (ObjectNode) result.path("profiles");
                 for (var entry : profiles.properties()) {
                     if (entry.getValue().has("$ref")) {
-                        assertEquals(1, entry.getValue().size());
+                        assertEquals(entry.getValue().has("exclude_channels") ? 2 : 1, entry.getValue().size());
                         assertEquals("upstream-baseline.json#/profiles/" + entry.getKey(),
                                 entry.getValue().path("$ref").asText());
-                        profiles.set(entry.getKey(), Objects.requireNonNull(historical.get(entry.getKey())));
+                        var previous = Objects.requireNonNull(historical.get(entry.getKey())).deepCopy();
+                        var excluded = entry.getValue().path("exclude_channels").valueStream().map(JsonNode::asText)
+                                .toList();
+                        var channels = (ArrayNode) previous.path("channels");
+                        assertTrue(channels.valueStream().map(channel -> channel.path("id").asText()).toList()
+                                .containsAll(excluded));
+                        for (int index = channels.size() - 1; index >= 0; index--) {
+                            if (excluded.contains(channels.get(index).path("id").asText())) {
+                                channels.remove(index);
+                            }
+                        }
+                        profiles.set(entry.getKey(), previous);
                     }
                 }
             }

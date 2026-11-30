@@ -162,7 +162,8 @@ public class SolarmanRegisterUpdater {
         if (decimalValue != null && isWithinValidation(channelUID, channelToUpdate, decimalValue)) {
             if (channelToUpdate.getRegisters().size() < size / Short.BYTES) {
                 logger.warn("Channel '{}' needs {} registers for rule {}, but only {} are defined, not writing",
-                        channelUID, size / Short.BYTES, channelToUpdate.getRule(), channelToUpdate.getRegisters().size());
+                        channelUID, size / Short.BYTES, channelToUpdate.getRule(),
+                        channelToUpdate.getRegisters().size());
                 return;
             }
             byte[] data = ModbusRegisterCodec.encode(
@@ -223,7 +224,7 @@ public class SolarmanRegisterUpdater {
             final String token = tokens[i].trim();
             final int word;
             try {
-                word = token.toLowerCase().startsWith("0x") ? Integer.parseInt(token.substring(2), 16)
+                word = token.toLowerCase(Locale.ROOT).startsWith("0x") ? Integer.parseInt(token.substring(2), 16)
                         : Integer.parseInt(token);
             } catch (NumberFormatException e) {
                 logger.warn("Received value '{}' for channel '{}' is not a number, not writing", token, channelUID);
@@ -357,7 +358,8 @@ public class SolarmanRegisterUpdater {
                     if (!Arrays.equals(registerBytes(registers, before), registerBytes(registers, after))) {
                         logger.info(
                                 "Confirmed register change: channel={}, registers=[{}], previous={}, requested={}, confirmed={}",
-                                channelUID, addresses, auditValue(item, registers, before), command, auditValue(item, registers, after));
+                                channelUID, addresses, auditValue(item, registers, before), command,
+                                auditValue(item, registers, after));
                     } else {
                         logger.debug(
                                 "Confirmed unchanged value: channel={}, registers=[{}], requested={}, confirmed={}",
@@ -411,8 +413,7 @@ public class SolarmanRegisterUpdater {
 
     private String auditValue(ParameterItem item, List<Integer> registers, Map<Integer, byte[]> values) {
         if (item.getRule() >= 1 && item.getRule() <= 4) {
-            var raw = ModbusRegisterCodec.decode(registers, values,
-                    item.getRule() == 2 || item.getRule() == 4);
+            var raw = ModbusRegisterCodec.decode(registers, values, item.getRule() == 2 || item.getRule() == 4);
             if (item.hasLookup()) {
                 return Objects
                         .requireNonNull(item.getLookup().stream().filter(option -> option.getKey() == raw.intValue())

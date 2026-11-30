@@ -1,15 +1,13 @@
 [
   {
     "id": "pv_power",
-    "name": "PV power",
+    "name": "PV Power",
     "kind": "PVDynamicTotalSensor",
     "registers": [
       0
     ],
     "unit": "W",
     "factor": 1,
-    "mask": 0,
-    "writable": false,
     "factors": [],
     "source_ids": [
       "pv1_power",
@@ -24,243 +22,205 @@
   },
   {
     "id": "inverter_l1_power",
-    "name": "Inverter L1 power",
+    "name": "Inverter L1 Power",
     "kind": "Sensor16",
     "registers": [
       633,
       691
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "inverter_l2_power",
-    "name": "Inverter L2 power",
+    "name": "Inverter L2 Power",
     "kind": "Sensor16",
     "registers": [
       634,
       692
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "inverter_l3_power",
-    "name": "Inverter L3 power",
+    "name": "Inverter L3 Power",
     "kind": "Sensor16",
     "registers": [
       635,
       693
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "inverter_power",
-    "name": "Inverter power",
+    "name": "Inverter Power",
     "kind": "Sensor16",
     "registers": [
       636,
       694
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "inverter_l1_voltage",
-    "name": "Inverter L1 voltage",
+    "name": "Inverter L1 Voltage",
     "kind": "Sensor",
     "registers": [
       627
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "inverter_l2_voltage",
-    "name": "Inverter L2 voltage",
+    "name": "Inverter L2 Voltage",
     "kind": "Sensor",
     "registers": [
       628
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "inverter_l3_voltage",
-    "name": "Inverter L3 voltage",
+    "name": "Inverter L3 Voltage",
     "kind": "Sensor",
     "registers": [
       629
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "inverter_l1_current",
-    "name": "Inverter L1 current",
+    "name": "Inverter L1 Current",
     "kind": "Sensor",
     "registers": [
       630
     ],
     "unit": "A",
-    "factor": -0.01,
-    "mask": 0,
-    "writable": false
+    "factor": -0.01
   },
   {
     "id": "inverter_l2_current",
-    "name": "Inverter L2 current",
+    "name": "Inverter L2 Current",
     "kind": "Sensor",
     "registers": [
       631
     ],
     "unit": "A",
-    "factor": -0.01,
-    "mask": 0,
-    "writable": false
+    "factor": -0.01
   },
   {
     "id": "inverter_l3_current",
-    "name": "Inverter L3 current",
+    "name": "Inverter L3 Current",
     "kind": "Sensor",
     "registers": [
       632
     ],
     "unit": "A",
-    "factor": -0.01,
-    "mask": 0,
-    "writable": false
+    "factor": -0.01
   },
   {
     "id": "inverter_frequency",
-    "name": "Inverter frequency",
+    "name": "Inverter Frequency",
     "kind": "Sensor",
     "registers": [
       638
     ],
     "unit": "Hz",
-    "factor": 0.01,
-    "mask": 0,
-    "writable": false
+    "factor": 0.01
   },
   {
     "id": "grid_frequency",
-    "name": "Grid frequency",
+    "name": "Grid Frequency",
     "kind": "Sensor",
     "registers": [
       609
     ],
     "unit": "Hz",
-    "factor": 0.01,
-    "mask": 0,
-    "writable": false
+    "factor": 0.01
   },
   {
     "id": "grid_l1_power",
-    "name": "Grid L1 power",
+    "name": "Grid L1 Power",
     "kind": "Sensor16",
     "registers": [
       622,
       687
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "grid_l2_power",
-    "name": "Grid L2 power",
+    "name": "Grid L2 Power",
     "kind": "Sensor16",
     "registers": [
       623,
       688
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "grid_l3_power",
-    "name": "Grid L3 power",
+    "name": "Grid L3 Power",
     "kind": "Sensor16",
     "registers": [
       624,
       689
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "grid_power",
-    "name": "Grid power",
+    "name": "Grid Power",
     "kind": "Sensor16",
     "registers": [
       625,
       690
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "grid_l1_voltage",
-    "name": "Grid L1 voltage",
+    "name": "Grid L1 Voltage",
     "kind": "Sensor",
     "registers": [
       598
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "grid_l2_voltage",
-    "name": "Grid L2 voltage",
+    "name": "Grid L2 Voltage",
     "kind": "Sensor",
     "registers": [
       599
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "grid_l3_voltage",
-    "name": "Grid L3 voltage",
+    "name": "Grid L3 Voltage",
     "kind": "Sensor",
     "registers": [
       600
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "grid_l1_inner_side_power",
-    "name": "Grid L1 inner side power",
+    "name": "Inner L1 Power",
     "kind": "Sensor16",
     "registers": [
       604,
@@ -268,12 +228,11 @@
     ],
     "unit": "W",
     "factor": -1,
-    "mask": 0,
-    "writable": false
+    "description": "Grid L1 inner side power."
   },
   {
     "id": "grid_l2_inner_side_power",
-    "name": "Grid L2 inner side power",
+    "name": "Inner L2 Power",
     "kind": "Sensor16",
     "registers": [
       605,
@@ -281,12 +240,11 @@
     ],
     "unit": "W",
     "factor": -1,
-    "mask": 0,
-    "writable": false
+    "description": "Grid L2 inner side power."
   },
   {
     "id": "grid_l3_inner_side_power",
-    "name": "Grid L3 inner side power",
+    "name": "Inner L3 Power",
     "kind": "Sensor16",
     "registers": [
       606,
@@ -294,12 +252,11 @@
     ],
     "unit": "W",
     "factor": -1,
-    "mask": 0,
-    "writable": false
+    "description": "Grid L3 inner side power."
   },
   {
     "id": "total_active_power_from_side_to_side_of_the_grid",
-    "name": "Total Active Power from Side to Side of the Grid",
+    "name": "Grid Total Active",
     "kind": "Sensor16",
     "registers": [
       607,
@@ -307,12 +264,11 @@
     ],
     "unit": "W",
     "factor": -1,
-    "mask": 0,
-    "writable": false
+    "description": "Total active power between the grid sides."
   },
   {
     "id": "grid_side___inside_total_apparent_power",
-    "name": "Grid Side - Inside Total Apparent Power",
+    "name": "Inside Apparent Power",
     "kind": "Sensor16",
     "registers": [
       608,
@@ -320,12 +276,11 @@
     ],
     "unit": "W",
     "factor": -1,
-    "mask": 0,
-    "writable": false
+    "description": "Total apparent power on the inner grid side."
   },
   {
     "id": "grid_current",
-    "name": "Grid current",
+    "name": "Grid Current",
     "kind": "MathSensor",
     "registers": [
       610,
@@ -334,8 +289,6 @@
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false,
     "factors": [
       -0.01,
       -0.01,
@@ -346,7 +299,7 @@
   },
   {
     "id": "grid_ct_l1_power",
-    "name": "Grid CT L1 power",
+    "name": "CT L1 Power",
     "kind": "Sensor16",
     "registers": [
       616,
@@ -354,12 +307,11 @@
     ],
     "unit": "W",
     "factor": -1,
-    "mask": 0,
-    "writable": false
+    "description": "Grid ct L1 power."
   },
   {
     "id": "grid_ct_l2_power",
-    "name": "Grid CT L2 power",
+    "name": "CT L2 Power",
     "kind": "Sensor16",
     "registers": [
       617,
@@ -367,12 +319,11 @@
     ],
     "unit": "W",
     "factor": -1,
-    "mask": 0,
-    "writable": false
+    "description": "Grid ct L2 power."
   },
   {
     "id": "grid_ct_l3_power",
-    "name": "Grid CT L3 power",
+    "name": "CT L3 Power",
     "kind": "Sensor16",
     "registers": [
       618,
@@ -380,25 +331,22 @@
     ],
     "unit": "W",
     "factor": -1,
-    "mask": 0,
-    "writable": false
+    "description": "Grid ct L3 power."
   },
   {
     "id": "grid_ct_power",
-    "name": "Grid CT power",
+    "name": "Grid CT Power",
     "kind": "Sensor16",
     "registers": [
       619,
       708
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "grid_ct_current",
-    "name": "Grid CT current",
+    "name": "Grid CT Current",
     "kind": "MathSensor",
     "registers": [
       613,
@@ -407,8 +355,6 @@
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false,
     "factors": [
       -0.01,
       -0.01,
@@ -419,114 +365,97 @@
   },
   {
     "id": "load_l1_power",
-    "name": "Load L1 power",
+    "name": "Load L1 Power",
     "kind": "Sensor16",
     "registers": [
       650,
       656
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "load_l2_power",
-    "name": "Load L2 power",
+    "name": "Load L2 Power",
     "kind": "Sensor16",
     "registers": [
       651,
       657
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "load_l3_power",
-    "name": "Load L3 power",
+    "name": "Load L3 Power",
     "kind": "Sensor16",
     "registers": [
       652,
       658
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "load_power",
-    "name": "Load power",
+    "name": "Load Power",
     "kind": "Sensor16",
     "registers": [
       653,
       659
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "load_l1_voltage",
-    "name": "Load L1 voltage",
+    "name": "Load L1 Voltage",
     "kind": "Sensor",
     "registers": [
       644
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "load_l2_voltage",
-    "name": "Load L2 voltage",
+    "name": "Load L2 Voltage",
     "kind": "Sensor",
     "registers": [
       645
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "load_l3_voltage",
-    "name": "Load L3 voltage",
+    "name": "Load L3 Voltage",
     "kind": "Sensor",
     "registers": [
       646
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "load_frequency",
-    "name": "Load frequency",
+    "name": "Load Frequency",
     "kind": "Sensor",
     "registers": [
       655
     ],
     "unit": "Hz",
-    "factor": 0.01,
-    "mask": 0,
-    "writable": false
+    "factor": 0.01
   },
   {
     "id": "aux_port_usage",
-    "name": "AUX port usage",
+    "name": "AUX Port Usage",
     "kind": "SelectRWSensor",
     "registers": [
       133
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "options": {
       "0": "Generator",
@@ -543,7 +472,6 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "options": {
       "0": "Generator",
@@ -553,183 +481,155 @@
   },
   {
     "id": "gen_l1_power",
-    "name": "Gen L1 power",
+    "name": "Gen L1 Power",
     "kind": "Sensor16",
     "registers": [
       664,
       668
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "aux_l1_power",
-    "name": "AUX L1 power",
+    "name": "AUX L1 Power",
     "kind": "Sensor16",
     "registers": [
       664,
       668
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "gen_l2_power",
-    "name": "Gen L2 power",
+    "name": "Gen L2 Power",
     "kind": "Sensor16",
     "registers": [
       665,
       669
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "aux_l2_power",
-    "name": "AUX L2 power",
+    "name": "AUX L2 Power",
     "kind": "Sensor16",
     "registers": [
       665,
       669
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "gen_l3_power",
-    "name": "Gen L3 power",
+    "name": "Gen L3 Power",
     "kind": "Sensor16",
     "registers": [
       666,
       670
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "aux_l3_power",
-    "name": "AUX L3 power",
+    "name": "AUX L3 Power",
     "kind": "Sensor16",
     "registers": [
       666,
       670
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "gen_power",
-    "name": "Gen power",
+    "name": "Gen Power",
     "kind": "Sensor16",
     "registers": [
       667,
       671
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "aux_power",
-    "name": "AUX power",
+    "name": "AUX Power",
     "kind": "Sensor16",
     "registers": [
       667,
       671
     ],
     "unit": "W",
-    "factor": -1,
-    "mask": 0,
-    "writable": false
+    "factor": -1
   },
   {
     "id": "gen_l1_voltage",
-    "name": "Gen L1 voltage",
+    "name": "Gen L1 Voltage",
     "kind": "Sensor",
     "registers": [
       661
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "aux_l1_voltage",
-    "name": "AUX L1 voltage",
+    "name": "AUX L1 Voltage",
     "kind": "Sensor",
     "registers": [
       661
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "gen_l2_voltage",
-    "name": "Gen L2 voltage",
+    "name": "Gen L2 Voltage",
     "kind": "Sensor",
     "registers": [
       662
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "aux_l2_voltage",
-    "name": "AUX L2 voltage",
+    "name": "AUX L2 Voltage",
     "kind": "Sensor",
     "registers": [
       662
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "gen_l3_voltage",
-    "name": "Gen L3 voltage",
+    "name": "Gen L3 Voltage",
     "kind": "Sensor",
     "registers": [
       663
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "aux_l3_voltage",
-    "name": "AUX L3 voltage",
+    "name": "AUX L3 Voltage",
     "kind": "Sensor",
     "registers": [
       663
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "ups_load_l1_power",
-    "name": "UPS Load L1 power",
+    "name": "UPS L1 Power",
     "kind": "Sensor16",
     "registers": [
       640,
@@ -737,12 +637,11 @@
     ],
     "unit": "W",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "UPS load L1 power."
   },
   {
     "id": "ups_load_l2_power",
-    "name": "UPS Load L2 power",
+    "name": "UPS L2 Power",
     "kind": "Sensor16",
     "registers": [
       641,
@@ -750,12 +649,11 @@
     ],
     "unit": "W",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "UPS load L2 power."
   },
   {
     "id": "ups_load_l3_power",
-    "name": "UPS Load L3 power",
+    "name": "UPS L3 Power",
     "kind": "Sensor16",
     "registers": [
       642,
@@ -763,12 +661,11 @@
     ],
     "unit": "W",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "UPS load L3 power."
   },
   {
     "id": "ups_load_total_power",
-    "name": "UPS Load total power",
+    "name": "UPS Total Power",
     "kind": "Sensor16",
     "registers": [
       643,
@@ -776,152 +673,127 @@
     ],
     "unit": "W",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "UPS load total power."
   },
   {
     "id": "pv1_power",
-    "name": "PV1 power",
+    "name": "PV1 Power",
     "kind": "Sensor",
     "registers": [
       672
     ],
     "unit": "W",
-    "factor": 10,
-    "mask": 0,
-    "writable": false
+    "factor": 10
   },
   {
     "id": "pv1_voltage",
-    "name": "PV1 voltage",
+    "name": "PV1 Voltage",
     "kind": "Sensor",
     "registers": [
       676
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "pv1_current",
-    "name": "PV1 current",
+    "name": "PV1 Current",
     "kind": "Sensor",
     "registers": [
       677
     ],
     "unit": "A",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "pv2_power",
-    "name": "PV2 power",
+    "name": "PV2 Power",
     "kind": "Sensor",
     "registers": [
       673
     ],
     "unit": "W",
-    "factor": 10,
-    "mask": 0,
-    "writable": false
+    "factor": 10
   },
   {
     "id": "pv2_voltage",
-    "name": "PV2 voltage",
+    "name": "PV2 Voltage",
     "kind": "Sensor",
     "registers": [
       678
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "pv2_current",
-    "name": "PV2 current",
+    "name": "PV2 Current",
     "kind": "Sensor",
     "registers": [
       679
     ],
     "unit": "A",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "pv3_power",
-    "name": "PV3 power",
+    "name": "PV3 Power",
     "kind": "Sensor",
     "registers": [
       674
     ],
     "unit": "W",
-    "factor": 10,
-    "mask": 0,
-    "writable": false
+    "factor": 10
   },
   {
     "id": "pv3_voltage",
-    "name": "PV3 voltage",
+    "name": "PV3 Voltage",
     "kind": "Sensor",
     "registers": [
       680
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "pv3_current",
-    "name": "PV3 current",
+    "name": "PV3 Current",
     "kind": "Sensor",
     "registers": [
       681
     ],
     "unit": "A",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "pv4_power",
-    "name": "PV4 power",
+    "name": "PV4 Power",
     "kind": "Sensor",
     "registers": [
       675
     ],
     "unit": "W",
-    "factor": 10,
-    "mask": 0,
-    "writable": false
+    "factor": 10
   },
   {
     "id": "pv4_voltage",
-    "name": "PV4 voltage",
+    "name": "PV4 Voltage",
     "kind": "Sensor",
     "registers": [
       682
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "pv4_current",
-    "name": "PV4 current",
+    "name": "PV4 Current",
     "kind": "Sensor",
     "registers": [
       683
     ],
     "unit": "A",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "day_active_energy",
@@ -931,9 +803,7 @@
       502
     ],
     "unit": "kWh",
-    "factor": -0.1,
-    "mask": 0,
-    "writable": false
+    "factor": -0.1
   },
   {
     "id": "day_battery_charge",
@@ -943,21 +813,17 @@
       514
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "day_battery_discharge",
-    "name": "Day Battery discharge",
+    "name": "Day Battery Discharge",
     "kind": "Sensor",
     "registers": [
       515
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "day_grid_export",
@@ -967,9 +833,7 @@
       521
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "day_grid_import",
@@ -979,9 +843,7 @@
       520
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "day_gen_energy",
@@ -991,9 +853,7 @@
       536
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "day_load_energy",
@@ -1003,9 +863,7 @@
       526
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "day_pv_energy",
@@ -1015,9 +873,7 @@
       529
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "total_active_energy",
@@ -1028,9 +884,7 @@
       507
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "total_battery_charge",
@@ -1041,13 +895,11 @@
       517
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "total_battery_discharge",
-    "name": "Total Battery Discharge",
+    "name": "Total Bat. Discharge",
     "kind": "Sensor",
     "registers": [
       518,
@@ -1055,8 +907,7 @@
     ],
     "unit": "kWh",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Total battery discharge."
   },
   {
     "id": "total_grid_export",
@@ -1067,9 +918,7 @@
       525
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "total_grid_import",
@@ -1080,9 +929,7 @@
       523
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "total_load_energy",
@@ -1093,9 +940,7 @@
       528
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "total_pv_energy",
@@ -1106,22 +951,18 @@
       535
     ],
     "unit": "kWh",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "rated_power",
-    "name": "Rated power",
+    "name": "Rated Power",
     "kind": "Sensor",
     "registers": [
       20,
       21
     ],
     "unit": "W",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "fault",
@@ -1135,8 +976,6 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false,
     "faults": {
       "1": "DC Inversed Failure",
       "2": "DC insula�on impedance permanent fault",
@@ -1205,45 +1044,40 @@
   },
   {
     "id": "overall_state",
-    "name": "Overall state",
+    "name": "Overall State",
     "kind": "InverterStateSensor",
     "registers": [
       500
     ],
     "unit": "",
-    "factor": 1,
-    "mask": 0,
-    "writable": false
+    "factor": 1
   },
   {
     "id": "dc_transformer_temperature",
-    "name": "DC transformer temperature",
+    "name": "DC Transformer Temp.",
     "kind": "TempSensor",
     "registers": [
       540
     ],
     "unit": "°C",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false,
+    "description": "DC transformer temperature.",
     "offset": 100
   },
   {
     "id": "radiator_temperature",
-    "name": "Radiator temperature",
+    "name": "Radiator Temperature",
     "kind": "TempSensor",
     "registers": [
       541
     ],
     "unit": "°C",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false,
     "offset": 100
   },
   {
     "id": "date_time",
-    "name": "Date Time",
+    "name": "Device Clock",
     "kind": "SystemTimeRWSensor",
     "registers": [
       62,
@@ -1252,13 +1086,13 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Date and time of the inverter clock.",
     "year_offset": 2000
   },
   {
     "id": "inv_relay_status",
-    "name": "INV Relay Status",
+    "name": "Inv Relay Status",
     "kind": "BinarySensor",
     "registers": [
       552
@@ -1266,13 +1100,12 @@
     "unit": "",
     "factor": 1,
     "mask": 1,
-    "writable": false,
     "on": null,
     "off": 0
   },
   {
     "id": "undefined_load_relay_status",
-    "name": "Undefined Load Relay Status",
+    "name": "Undefined Load Relay",
     "kind": "BinarySensor",
     "registers": [
       552
@@ -1280,7 +1113,6 @@
     "unit": "",
     "factor": 1,
     "mask": 2,
-    "writable": false,
     "on": null,
     "off": 0
   },
@@ -1294,7 +1126,6 @@
     "unit": "",
     "factor": 1,
     "mask": 4,
-    "writable": false,
     "on": null,
     "off": 0
   },
@@ -1308,7 +1139,6 @@
     "unit": "",
     "factor": 1,
     "mask": 4,
-    "writable": false,
     "on": null,
     "off": 0
   },
@@ -1322,13 +1152,12 @@
     "unit": "",
     "factor": 1,
     "mask": 8,
-    "writable": false,
     "on": null,
     "off": 0
   },
   {
     "id": "grid_give_power_to_relay_status",
-    "name": "Grid Give Power to Relay Status",
+    "name": "Grid Power Relay",
     "kind": "BinarySensor",
     "registers": [
       552
@@ -1336,7 +1165,7 @@
     "unit": "",
     "factor": 1,
     "mask": 16,
-    "writable": false,
+    "description": "Power-supply status of the grid relay.",
     "on": null,
     "off": 0
   },
@@ -1350,7 +1179,6 @@
     "unit": "",
     "factor": 1,
     "mask": 32,
-    "writable": false,
     "on": null,
     "off": 0
   },
@@ -1364,27 +1192,25 @@
     "unit": "",
     "factor": 1,
     "mask": 64,
-    "writable": false,
     "on": null,
     "off": 0
   },
   {
     "id": "inverter_enabled",
-    "name": "Inverter enabled",
+    "name": "Inverter Enabled",
     "kind": "SwitchRWSensor",
     "registers": [
       80
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "on": 1,
     "off": 0
   },
   {
     "id": "off_grid_mode",
-    "name": "Off Grid mode",
+    "name": "Off Grid Mode",
     "kind": "SwitchRWSensor",
     "registers": [
       179
@@ -1398,56 +1224,55 @@
   },
   {
     "id": "grid_charge_battery_current",
-    "name": "Grid Charge Battery current",
+    "name": "Grid Charge Current",
     "kind": "NumberRWSensor",
     "registers": [
       128
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Grid charge battery current.",
     "min": 0,
     "max": 185
   },
   {
     "id": "grid_charge_start_battery_voltage",
-    "name": "Grid Charge Start Battery Voltage",
+    "name": "Grid Start Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       126
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
+    "description": "Grid charge start battery voltage.",
     "min": 0,
     "max": 6300
   },
   {
     "id": "grid_charge_start_battery_soc",
-    "name": "Grid Charge Start Battery SOC",
+    "name": "Grid Start SoC",
     "kind": "NumberRWSensor",
     "registers": [
       127
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Grid charge start battery state of charge.",
     "min": 0,
     "max": 100
   },
   {
     "id": "grid_charge_enabled",
-    "name": "Grid Charge enabled",
+    "name": "Grid Charge Enabled",
     "kind": "SwitchRWSensor",
     "registers": [
       130
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "on": 1,
     "off": 0
@@ -1461,21 +1286,19 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "on": 1,
     "off": 0
   },
   {
     "id": "export_limit_power",
-    "name": "Export Limit power",
+    "name": "Export Limit Power",
     "kind": "NumberRWSensor",
     "registers": [
       143
     ],
     "unit": "W",
     "factor": 10,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": {
@@ -1484,84 +1307,82 @@
   },
   {
     "id": "battery_max_charge_current",
-    "name": "Battery Max Charge current",
+    "name": "Max. Charge Current",
     "kind": "NumberRWSensor",
     "registers": [
       108
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Battery maximum charge current.",
     "min": 0,
     "max": 240
   },
   {
     "id": "battery_max_discharge_current",
-    "name": "Battery Max Discharge current",
+    "name": "Max. Discharge Current",
     "kind": "NumberRWSensor",
     "registers": [
       109
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Battery maximum discharge current.",
     "min": 0,
     "max": 240
   },
   {
     "id": "battery_capacity_current",
-    "name": "Battery Capacity current",
+    "name": "Capacity Current",
     "kind": "NumberRWSensor",
     "registers": [
       102
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Battery capacity current.",
     "min": 0,
     "max": 2000
   },
   {
     "id": "grid_peak_shaving_power",
-    "name": "Grid Peak Shaving power",
+    "name": "Grid Shaving Power",
     "kind": "NumberRWSensor",
     "registers": [
       191
     ],
     "unit": "W",
     "factor": 10,
-    "mask": 0,
     "writable": true,
+    "description": "Grid peak shaving power.",
     "min": 0,
     "max": 100000
   },
   {
     "id": "max_solar_power",
-    "name": "Max Solar power",
+    "name": "Max Solar Power",
     "kind": "NumberRWSensor",
     "registers": [
       340
     ],
     "unit": "W",
     "factor": 10,
-    "mask": 0,
     "writable": true,
     "min": 1000,
     "max": 128000
   },
   {
     "id": "battery_low_voltage",
-    "name": "Battery Low voltage",
+    "name": "Battery Low Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       120
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_shutdown_voltage"
@@ -1572,99 +1393,99 @@
   },
   {
     "id": "system_zero_export_power",
-    "name": "System Zero Export power",
+    "name": "Zero Export Power",
     "kind": "NumberRWSensor",
     "registers": [
       104
     ],
     "unit": "W",
     "factor": -10,
-    "mask": 0,
     "writable": true,
+    "description": "System zero export power.",
     "min": -500,
     "max": 500
   },
   {
     "id": "battery_equalization_days",
-    "name": "Battery Equalization Days",
+    "name": "Equalization Days",
     "kind": "NumberRWSensor",
     "registers": [
       105
     ],
     "unit": "days",
     "factor": -1,
-    "mask": 0,
     "writable": true,
+    "description": "Battery equalization days.",
     "min": 0,
     "max": 100
   },
   {
     "id": "battery_equalization_hours",
-    "name": "Battery Equalization Hours",
+    "name": "Equalization Hours",
     "kind": "NumberRWSensor",
     "registers": [
       106
     ],
     "unit": "h",
     "factor": -1,
-    "mask": 0,
     "writable": true,
+    "description": "Battery equalization hours.",
     "min": 0,
     "max": 100
   },
   {
     "id": "generator_charge_battery_current",
-    "name": "Generator Charge Battery current",
+    "name": "Gen. Charge Current",
     "kind": "NumberRWSensor",
     "registers": [
       125
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Generator charge battery current.",
     "min": 0,
     "max": 185
   },
   {
     "id": "generator_charge_start_battery_voltage",
-    "name": "Generator Charge Start Battery Voltage",
+    "name": "Gen. Start Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       123
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
+    "description": "Generator charge start battery voltage.",
     "min": 0,
     "max": 6300
   },
   {
     "id": "generator_charge_start_battery_soc",
-    "name": "Generator Charge Start Battery SOC",
+    "name": "Gen. Start SoC",
     "kind": "NumberRWSensor",
     "registers": [
       124
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Generator charge start battery state of charge.",
     "min": 0,
     "max": 100
   },
   {
     "id": "generator_charge_enabled",
-    "name": "Generator Charge enabled",
+    "name": "Gen. Charge Enable",
     "kind": "SwitchRWSensor",
     "registers": [
       129
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Generator charge enabled.",
     "on": null,
     "off": 0
   },
@@ -1677,7 +1498,6 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "options": {
       "0": "Use Battery Voltage",
@@ -1687,7 +1507,7 @@
   },
   {
     "id": "battery_wake_up",
-    "name": "Battery Wake Up",
+    "name": "Battery Wake-Up",
     "kind": "SelectRWSensor",
     "registers": [
       112
@@ -1710,56 +1530,50 @@
     ],
     "unit": "mΩ",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": 6000
   },
   {
     "id": "battery_charge_efficiency",
-    "name": "Battery Charge Efficiency",
+    "name": "Charge Efficiency",
     "kind": "Sensor",
     "registers": [
       114
     ],
     "unit": "%",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery charge efficiency."
   },
   {
     "id": "battery_min_voltage",
-    "name": "Battery min voltage",
+    "name": "Battery Min Voltage",
     "kind": "Constant",
     "registers": [],
     "unit": "V",
     "factor": 1,
-    "mask": 0,
-    "writable": false,
     "value": 160
   },
   {
     "id": "battery_max_voltage",
-    "name": "Battery max voltage",
+    "name": "Battery Max Voltage",
     "kind": "Constant",
     "registers": [],
     "unit": "V",
     "factor": 1,
-    "mask": 0,
-    "writable": false,
     "value": 700
   },
   {
     "id": "battery_equalization_voltage",
-    "name": "Battery Equalization voltage",
+    "name": "Equalization Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       99
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
+    "description": "Battery equalization voltage.",
     "min": {
       "sensor": "battery_min_voltage"
     },
@@ -1769,15 +1583,15 @@
   },
   {
     "id": "battery_absorption_voltage",
-    "name": "Battery Absorption voltage",
+    "name": "Absorption Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       100
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
+    "description": "Battery absorption voltage.",
     "min": {
       "sensor": "battery_min_voltage"
     },
@@ -1787,14 +1601,13 @@
   },
   {
     "id": "battery_float_voltage",
-    "name": "Battery Float voltage",
+    "name": "Battery Float Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       101
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_min_voltage"
@@ -1805,15 +1618,15 @@
   },
   {
     "id": "battery_shutdown_capacity",
-    "name": "Battery Shutdown Capacity",
+    "name": "Shutdown Capacity",
     "kind": "NumberRWSensor",
     "registers": [
       115
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Battery shutdown capacity.",
     "min": 0,
     "max": {
       "sensor": "battery_low_capacity"
@@ -1821,15 +1634,15 @@
   },
   {
     "id": "battery_restart_capacity",
-    "name": "Battery Restart Capacity",
+    "name": "Restart Capacity",
     "kind": "NumberRWSensor",
     "registers": [
       116
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Battery restart capacity.",
     "min": {
       "sensor": "battery_low_capacity"
     },
@@ -1844,7 +1657,6 @@
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_shutdown_capacity"
@@ -1855,15 +1667,15 @@
   },
   {
     "id": "battery_shutdown_voltage",
-    "name": "Battery Shutdown voltage",
+    "name": "Shutdown Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       118
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
+    "description": "Battery shutdown voltage.",
     "min": {
       "sensor": "battery_min_voltage"
     },
@@ -1873,15 +1685,15 @@
   },
   {
     "id": "battery_restart_voltage",
-    "name": "Battery Restart voltage",
+    "name": "Restart Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       119
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
+    "description": "Battery restart voltage.",
     "min": {
       "sensor": "battery_low_voltage"
     },
@@ -1891,136 +1703,125 @@
   },
   {
     "id": "battery_1_bms_charging_voltage",
-    "name": "Battery 1 BMS charging voltage",
+    "name": "BMS1 Charge Voltage",
     "kind": "Sensor",
     "registers": [
       210
     ],
     "unit": "V",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system charging voltage."
   },
   {
     "id": "battery_1_bms_discharging_voltage",
-    "name": "Battery 1 BMS discharging voltage",
+    "name": "BMS1 Discharge Voltage",
     "kind": "Sensor",
     "registers": [
       211
     ],
     "unit": "V",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system discharging voltage."
   },
   {
     "id": "battery_1_bms_charging_current_limit",
-    "name": "Battery 1 BMS charging current limit",
+    "name": "BMS1 Charge Limit",
     "kind": "Sensor",
     "registers": [
       212
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system charging current limit."
   },
   {
     "id": "battery_1_bms_discharging_current_limit",
-    "name": "Battery 1 BMS discharging current limit",
+    "name": "BMS1 Discharge Limit",
     "kind": "Sensor",
     "registers": [
       213
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system discharging current limit."
   },
   {
     "id": "battery_1_bms_soc",
-    "name": "Battery 1 BMS SOC",
+    "name": "BMS1 SoC",
     "kind": "Sensor",
     "registers": [
       214
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system state of charge."
   },
   {
     "id": "battery_1_bms_voltage",
-    "name": "Battery 1 BMS voltage",
+    "name": "BMS1 Voltage",
     "kind": "Sensor",
     "registers": [
       215
     ],
     "unit": "V",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system voltage."
   },
   {
     "id": "battery_1_bms_current",
-    "name": "Battery 1 BMS current",
+    "name": "BMS1 Current",
     "kind": "Sensor",
     "registers": [
       216
     ],
     "unit": "A",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system current."
   },
   {
     "id": "battery_1_bms_temperature",
-    "name": "Battery 1 BMS temperature",
+    "name": "BMS1 Temperature",
     "kind": "TempSensor",
     "registers": [
       217
     ],
     "unit": "°C",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false,
+    "description": "Battery 1 management system temperature.",
     "offset": 100
   },
   {
     "id": "battery_1_bms_max_charge_current_limit",
-    "name": "Battery 1 BMS max charge current limit",
+    "name": "BMS1 Max. Charge",
     "kind": "Sensor",
     "registers": [
       218
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system maximum charge current limit."
   },
   {
     "id": "battery_1_bms_max_discharge_current_limit",
-    "name": "Battery 1 BMS max discharge current limit",
+    "name": "BMS1 Max. Discharge",
     "kind": "Sensor",
     "registers": [
       219
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system maximum discharge current limit."
   },
   {
     "id": "battery_1_bms_alarm_flag",
-    "name": "Battery 1 BMS alarm flag",
+    "name": "BMS1 Alarm",
     "kind": "Sensor",
     "registers": [
       220
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system alarm flag."
   },
   {
     "id": "priority_load",
@@ -2031,7 +1832,6 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "on": null,
     "off": 0
@@ -2045,7 +1845,6 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "options": {
       "0": "Allow Export",
@@ -2055,14 +1854,13 @@
   },
   {
     "id": "prog1_time",
-    "name": "Prog1 Time",
+    "name": "Program 1 Time",
     "kind": "TimeRWSensor",
     "registers": [
       148
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "prog6_time"
@@ -2073,14 +1871,13 @@
   },
   {
     "id": "prog2_time",
-    "name": "Prog2 Time",
+    "name": "Program 2 Time",
     "kind": "TimeRWSensor",
     "registers": [
       149
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "prog1_time"
@@ -2091,14 +1888,13 @@
   },
   {
     "id": "prog3_time",
-    "name": "Prog3 Time",
+    "name": "Program 3 Time",
     "kind": "TimeRWSensor",
     "registers": [
       150
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "prog2_time"
@@ -2109,14 +1905,13 @@
   },
   {
     "id": "prog4_time",
-    "name": "Prog4 Time",
+    "name": "Program 4 Time",
     "kind": "TimeRWSensor",
     "registers": [
       151
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "prog3_time"
@@ -2127,14 +1922,13 @@
   },
   {
     "id": "prog5_time",
-    "name": "Prog5 Time",
+    "name": "Program 5 Time",
     "kind": "TimeRWSensor",
     "registers": [
       152
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "prog4_time"
@@ -2145,14 +1939,13 @@
   },
   {
     "id": "prog6_time",
-    "name": "Prog6 Time",
+    "name": "Program 6 Time",
     "kind": "TimeRWSensor",
     "registers": [
       153
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "prog5_time"
@@ -2163,7 +1956,7 @@
   },
   {
     "id": "prog_time_of_use_enabled",
-    "name": "Prog Time Of Use Enabled",
+    "name": "Time-of-Use Enable",
     "kind": "SwitchRWSensor",
     "registers": [
       146
@@ -2172,6 +1965,7 @@
     "factor": 1,
     "mask": 1,
     "writable": true,
+    "description": "Program time of use enabled.",
     "on": 1,
     "off": 0
   },
@@ -2289,14 +2083,13 @@
   },
   {
     "id": "prog1_power",
-    "name": "Prog1 power",
+    "name": "Program 1 Power",
     "kind": "NumberRWSensor",
     "registers": [
       154
     ],
     "unit": "W",
     "factor": 10,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": {
@@ -2305,14 +2098,13 @@
   },
   {
     "id": "prog2_power",
-    "name": "Prog2 power",
+    "name": "Program 2 Power",
     "kind": "NumberRWSensor",
     "registers": [
       155
     ],
     "unit": "W",
     "factor": 10,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": {
@@ -2321,14 +2113,13 @@
   },
   {
     "id": "prog3_power",
-    "name": "Prog3 power",
+    "name": "Program 3 Power",
     "kind": "NumberRWSensor",
     "registers": [
       156
     ],
     "unit": "W",
     "factor": 10,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": {
@@ -2337,14 +2128,13 @@
   },
   {
     "id": "prog4_power",
-    "name": "Prog4 power",
+    "name": "Program 4 Power",
     "kind": "NumberRWSensor",
     "registers": [
       157
     ],
     "unit": "W",
     "factor": 10,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": {
@@ -2353,14 +2143,13 @@
   },
   {
     "id": "prog5_power",
-    "name": "Prog5 power",
+    "name": "Program 5 Power",
     "kind": "NumberRWSensor",
     "registers": [
       158
     ],
     "unit": "W",
     "factor": 10,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": {
@@ -2369,14 +2158,13 @@
   },
   {
     "id": "prog6_power",
-    "name": "Prog6 power",
+    "name": "Program 6 Power",
     "kind": "NumberRWSensor",
     "registers": [
       159
     ],
     "unit": "W",
     "factor": 10,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": {
@@ -2385,14 +2173,13 @@
   },
   {
     "id": "prog1_capacity",
-    "name": "Prog1 Capacity",
+    "name": "Program 1 Capacity",
     "kind": "NumberRWSensor",
     "registers": [
       166
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_capacity"
@@ -2401,14 +2188,13 @@
   },
   {
     "id": "prog2_capacity",
-    "name": "Prog2 Capacity",
+    "name": "Program 2 Capacity",
     "kind": "NumberRWSensor",
     "registers": [
       167
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_capacity"
@@ -2417,14 +2203,13 @@
   },
   {
     "id": "prog3_capacity",
-    "name": "Prog3 Capacity",
+    "name": "Program 3 Capacity",
     "kind": "NumberRWSensor",
     "registers": [
       168
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_capacity"
@@ -2433,14 +2218,13 @@
   },
   {
     "id": "prog4_capacity",
-    "name": "Prog4 Capacity",
+    "name": "Program 4 Capacity",
     "kind": "NumberRWSensor",
     "registers": [
       169
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_capacity"
@@ -2449,14 +2233,13 @@
   },
   {
     "id": "prog5_capacity",
-    "name": "Prog5 Capacity",
+    "name": "Program 5 Capacity",
     "kind": "NumberRWSensor",
     "registers": [
       170
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_capacity"
@@ -2465,14 +2248,13 @@
   },
   {
     "id": "prog6_capacity",
-    "name": "Prog6 Capacity",
+    "name": "Program 6 Capacity",
     "kind": "NumberRWSensor",
     "registers": [
       171
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_capacity"
@@ -2481,7 +2263,7 @@
   },
   {
     "id": "prog1_charge",
-    "name": "Prog1 charge",
+    "name": "Program 1 Charge",
     "kind": "SelectRWSensor",
     "registers": [
       172
@@ -2499,7 +2281,7 @@
   },
   {
     "id": "prog2_charge",
-    "name": "Prog2 charge",
+    "name": "Program 2 Charge",
     "kind": "SelectRWSensor",
     "registers": [
       173
@@ -2517,7 +2299,7 @@
   },
   {
     "id": "prog3_charge",
-    "name": "Prog3 charge",
+    "name": "Program 3 Charge",
     "kind": "SelectRWSensor",
     "registers": [
       174
@@ -2535,7 +2317,7 @@
   },
   {
     "id": "prog4_charge",
-    "name": "Prog4 charge",
+    "name": "Program 4 Charge",
     "kind": "SelectRWSensor",
     "registers": [
       175
@@ -2553,7 +2335,7 @@
   },
   {
     "id": "prog5_charge",
-    "name": "Prog5 charge",
+    "name": "Program 5 Charge",
     "kind": "SelectRWSensor",
     "registers": [
       176
@@ -2571,7 +2353,7 @@
   },
   {
     "id": "prog6_charge",
-    "name": "Prog6 charge",
+    "name": "Program 6 Charge",
     "kind": "SelectRWSensor",
     "registers": [
       177
@@ -2589,7 +2371,7 @@
   },
   {
     "id": "prog1_mode",
-    "name": "Prog1 mode",
+    "name": "Program 1 Mode",
     "kind": "SelectRWSensor",
     "registers": [
       172
@@ -2607,7 +2389,7 @@
   },
   {
     "id": "prog2_mode",
-    "name": "Prog2 mode",
+    "name": "Program 2 Mode",
     "kind": "SelectRWSensor",
     "registers": [
       173
@@ -2625,7 +2407,7 @@
   },
   {
     "id": "prog3_mode",
-    "name": "Prog3 mode",
+    "name": "Program 3 Mode",
     "kind": "SelectRWSensor",
     "registers": [
       174
@@ -2643,7 +2425,7 @@
   },
   {
     "id": "prog4_mode",
-    "name": "Prog4 mode",
+    "name": "Program 4 Mode",
     "kind": "SelectRWSensor",
     "registers": [
       175
@@ -2661,7 +2443,7 @@
   },
   {
     "id": "prog5_mode",
-    "name": "Prog5 mode",
+    "name": "Program 5 Mode",
     "kind": "SelectRWSensor",
     "registers": [
       176
@@ -2679,7 +2461,7 @@
   },
   {
     "id": "prog6_mode",
-    "name": "Prog6 mode",
+    "name": "Program 6 Mode",
     "kind": "SelectRWSensor",
     "registers": [
       177
@@ -2697,14 +2479,13 @@
   },
   {
     "id": "prog1_voltage",
-    "name": "Prog1 voltage",
+    "name": "Program 1 Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       160
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_voltage"
@@ -2715,14 +2496,13 @@
   },
   {
     "id": "prog2_voltage",
-    "name": "Prog2 voltage",
+    "name": "Program 2 Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       161
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_voltage"
@@ -2733,14 +2513,13 @@
   },
   {
     "id": "prog3_voltage",
-    "name": "Prog3 voltage",
+    "name": "Program 3 Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       162
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_voltage"
@@ -2751,14 +2530,13 @@
   },
   {
     "id": "prog4_voltage",
-    "name": "Prog4 voltage",
+    "name": "Program 4 Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       163
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_voltage"
@@ -2769,14 +2547,13 @@
   },
   {
     "id": "prog5_voltage",
-    "name": "Prog5 voltage",
+    "name": "Program 5 Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       164
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_voltage"
@@ -2787,14 +2564,13 @@
   },
   {
     "id": "prog6_voltage",
-    "name": "Prog6 voltage",
+    "name": "Program 6 Voltage",
     "kind": "NumberRWSensor",
     "registers": [
       165
     ],
     "unit": "V",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
     "min": {
       "sensor": "battery_low_voltage"
@@ -2805,7 +2581,7 @@
   },
   {
     "id": "prog1_sell",
-    "name": "Prog1 sell",
+    "name": "Program 1 Sell",
     "kind": "SwitchRWSensor",
     "registers": [
       172
@@ -2819,7 +2595,7 @@
   },
   {
     "id": "prog2_sell",
-    "name": "Prog2 sell",
+    "name": "Program 2 Sell",
     "kind": "SwitchRWSensor",
     "registers": [
       173
@@ -2833,7 +2609,7 @@
   },
   {
     "id": "prog3_sell",
-    "name": "Prog3 sell",
+    "name": "Program 3 Sell",
     "kind": "SwitchRWSensor",
     "registers": [
       174
@@ -2847,7 +2623,7 @@
   },
   {
     "id": "prog4_sell",
-    "name": "Prog4 sell",
+    "name": "Program 4 Sell",
     "kind": "SwitchRWSensor",
     "registers": [
       175
@@ -2861,7 +2637,7 @@
   },
   {
     "id": "prog5_sell",
-    "name": "Prog5 sell",
+    "name": "Program 5 Sell",
     "kind": "SwitchRWSensor",
     "registers": [
       176
@@ -2875,7 +2651,7 @@
   },
   {
     "id": "prog6_sell",
-    "name": "Prog6 sell",
+    "name": "Program 6 Sell",
     "kind": "SwitchRWSensor",
     "registers": [
       177
@@ -2889,7 +2665,7 @@
   },
   {
     "id": "microinverter_export_to_grid_cutoff",
-    "name": "Microinverter export to grid cutoff",
+    "name": "Micro Export Cutoff",
     "kind": "SelectRWSensor",
     "registers": [
       178
@@ -2898,6 +2674,7 @@
     "factor": 1,
     "mask": 3,
     "writable": true,
+    "description": "Microinverter export to grid cutoff.",
     "options": {
       "2": "Disable",
       "3": "Enable"
@@ -2905,7 +2682,7 @@
   },
   {
     "id": "gen_peak_shaving",
-    "name": "Gen peak-shaving",
+    "name": "Gen Peak-Shaving",
     "kind": "SelectRWSensor",
     "registers": [
       178
@@ -2921,7 +2698,7 @@
   },
   {
     "id": "grid_peak_shaving",
-    "name": "Grid peak-shaving",
+    "name": "Grid Peak-Shaving",
     "kind": "SelectRWSensor",
     "registers": [
       178
@@ -2937,7 +2714,7 @@
   },
   {
     "id": "on_grid_always_on",
-    "name": "On Grid always on",
+    "name": "Grid Always On",
     "kind": "SelectRWSensor",
     "registers": [
       178
@@ -2946,6 +2723,7 @@
     "factor": 1,
     "mask": 192,
     "writable": true,
+    "description": "On grid always on.",
     "options": {
       "128": "Disable",
       "192": "Enable"
@@ -2953,7 +2731,7 @@
   },
   {
     "id": "external_relay",
-    "name": "External relay",
+    "name": "External Relay",
     "kind": "SelectRWSensor",
     "registers": [
       178
@@ -2969,7 +2747,7 @@
   },
   {
     "id": "loss_of_lithium_battery_report_fault",
-    "name": "Loss of lithium battery report fault",
+    "name": "Lithium Loss Fault",
     "kind": "SelectRWSensor",
     "registers": [
       178
@@ -2978,6 +2756,7 @@
     "factor": 1,
     "mask": 3072,
     "writable": true,
+    "description": "Loss of lithium battery report fault.",
     "options": {
       "2048": "Disable",
       "3072": "Enable"
@@ -2985,7 +2764,7 @@
   },
   {
     "id": "drm",
-    "name": "DRM",
+    "name": "Drm",
     "kind": "SelectRWSensor",
     "registers": [
       178
@@ -3001,7 +2780,7 @@
   },
   {
     "id": "us_version_grounding_fault",
-    "name": "US version grounding fault",
+    "name": "US Grounding Fault",
     "kind": "SelectRWSensor",
     "registers": [
       178
@@ -3010,6 +2789,7 @@
     "factor": 1,
     "mask": 49152,
     "writable": true,
+    "description": "US version grounding fault.",
     "options": {
       "32768": "Disable",
       "49152": "Enable"
@@ -3017,57 +2797,57 @@
   },
   {
     "id": "generator_ac_couple_frz_high",
-    "name": "Generator AC Couple Frz High",
+    "name": "Gen. High Frequency",
     "kind": "NumberRWSensor",
     "registers": [
       131
     ],
     "unit": "Hz",
     "factor": 0.01,
-    "mask": 0,
     "writable": true,
+    "description": "High frequency for generator AC coupling.",
     "min": 0,
     "max": 100
   },
   {
     "id": "generator_off_soc",
-    "name": "Generator Off SOC",
+    "name": "Generator Off SoC",
     "kind": "NumberRWSensor",
     "registers": [
       135
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Generator off state of charge.",
     "min": 0,
     "max": 100
   },
   {
     "id": "generator_on_soc",
-    "name": "Generator On SOC",
+    "name": "Generator On SoC",
     "kind": "NumberRWSensor",
     "registers": [
       137
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Generator on state of charge.",
     "min": 0,
     "max": 100
   },
   {
     "id": "generator_max_operating_time",
-    "name": "Generator Max Operating Time",
+    "name": "Gen. Max. Runtime",
     "kind": "NumberRWSensor",
     "registers": [
       121
     ],
     "unit": "Hours",
     "factor": 0.1,
-    "mask": 0,
     "writable": true,
+    "description": "Generator maximum operating time.",
     "min": 0,
     "max": 100
   },
@@ -3080,22 +2860,21 @@
     ],
     "unit": "Hours",
     "factor": 0.1,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": 100
   },
   {
     "id": "min_pv_power_for_gen_start",
-    "name": "Min PV Power for Gen Start",
+    "name": "Gen. Min. PV",
     "kind": "NumberRWSensor",
     "registers": [
       139
     ],
     "unit": "W",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Minimum PV power for generator start.",
     "min": 0,
     "max": 100
   },
@@ -3129,29 +2908,29 @@
   },
   {
     "id": "force_on_generator_as_load_function",
-    "name": "Force on generator as load function",
+    "name": "Force Gen. Load",
     "kind": "SwitchRWSensor",
     "registers": [
       132
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Force-on flag for the generator-as-load function.",
     "on": 1,
     "off": 0
   },
   {
     "id": "generator_connected_to_grid_input",
-    "name": "Generator connected to grid input",
+    "name": "Gen. Grid Input",
     "kind": "SwitchRWSensor",
     "registers": [
       189
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Generator connected to grid input.",
     "on": 1,
     "off": 0
   },
@@ -3205,7 +2984,7 @@
   },
   {
     "id": "parallel_modbus_sn",
-    "name": "Parallel Modbus SN",
+    "name": "Parallel Modbus Sn",
     "kind": "NumberRWSensor",
     "registers": [
       336
@@ -3226,7 +3005,6 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "options": {
       "0": "Generic",
@@ -3246,15 +3024,15 @@
   },
   {
     "id": "configured_grid_frequency",
-    "name": "Configured Grid Frequency",
+    "name": "Configured Frequency",
     "kind": "SelectRWSensor",
     "registers": [
       183
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Configured grid frequency.",
     "options": {
       "0": "50Hz",
       "1": "60Hz"
@@ -3269,7 +3047,6 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "options": {
       "0": "Three Phase",
@@ -3279,7 +3056,7 @@
   },
   {
     "id": "time_synchronization",
-    "name": "Time synchronization",
+    "name": "Time Synchronization",
     "kind": "SelectRWSensor",
     "registers": [
       228
@@ -3330,7 +3107,7 @@
   },
   {
     "id": "auto_dim",
-    "name": "Auto dim",
+    "name": "Auto Dim",
     "kind": "SelectRWSensor",
     "registers": [
       228
@@ -3371,28 +3148,26 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "on": 1,
     "off": 0
   },
   {
     "id": "ups_delay_time",
-    "name": "UPS delay time",
+    "name": "UPS Delay Time",
     "kind": "NumberRWSensor",
     "registers": [
       209
     ],
     "unit": "s",
     "factor": 1,
-    "mask": 0,
     "writable": true,
     "min": 0,
     "max": 100
   },
   {
     "id": "drm0_code",
-    "name": "DRM0 Code",
+    "name": "Drm0 Code",
     "kind": "EnumSensor",
     "registers": [
       544
@@ -3400,7 +3175,6 @@
     "unit": "",
     "factor": 1,
     "mask": 1,
-    "writable": false,
     "options": {
       "0": "Not Active",
       "1": "Shutdown Inverter"
@@ -3409,7 +3183,7 @@
   },
   {
     "id": "drm1_code",
-    "name": "DRM1 Code",
+    "name": "Drm1 Code",
     "kind": "EnumSensor",
     "registers": [
       544
@@ -3417,7 +3191,6 @@
     "unit": "",
     "factor": 1,
     "mask": 2,
-    "writable": false,
     "options": {
       "0": "Not Active",
       "2": "No Power Consumption"
@@ -3426,7 +3199,7 @@
   },
   {
     "id": "drm2_code",
-    "name": "DRM2 Code",
+    "name": "Drm2 Code",
     "kind": "EnumSensor",
     "registers": [
       544
@@ -3434,7 +3207,6 @@
     "unit": "",
     "factor": 1,
     "mask": 4,
-    "writable": false,
     "options": {
       "0": "Not Active",
       "4": "Max 50% Power Consumption"
@@ -3443,7 +3215,7 @@
   },
   {
     "id": "drm3_code",
-    "name": "DRM3 Code",
+    "name": "Drm3 Code",
     "kind": "EnumSensor",
     "registers": [
       544
@@ -3451,7 +3223,6 @@
     "unit": "",
     "factor": 1,
     "mask": 8,
-    "writable": false,
     "options": {
       "0": "Not Active",
       "8": "Max 75% Power Consumption, Source Reactive Power"
@@ -3460,7 +3231,7 @@
   },
   {
     "id": "drm4_code",
-    "name": "DRM4 Code",
+    "name": "Drm4 Code",
     "kind": "EnumSensor",
     "registers": [
       544
@@ -3468,7 +3239,6 @@
     "unit": "",
     "factor": 1,
     "mask": 16,
-    "writable": false,
     "options": {
       "0": "Not Active",
       "16": "Increase Power Consumption"
@@ -3477,7 +3247,7 @@
   },
   {
     "id": "drm5_code",
-    "name": "DRM5 Code",
+    "name": "Drm5 Code",
     "kind": "EnumSensor",
     "registers": [
       544
@@ -3485,7 +3255,6 @@
     "unit": "",
     "factor": 1,
     "mask": 32,
-    "writable": false,
     "options": {
       "0": "Not Active",
       "32": "No Power Generation"
@@ -3494,7 +3263,7 @@
   },
   {
     "id": "drm6_code",
-    "name": "DRM6 Code",
+    "name": "Drm6 Code",
     "kind": "EnumSensor",
     "registers": [
       544
@@ -3502,7 +3271,6 @@
     "unit": "",
     "factor": 1,
     "mask": 64,
-    "writable": false,
     "options": {
       "0": "Not Active",
       "64": "Max 50% Power Generation"
@@ -3511,7 +3279,7 @@
   },
   {
     "id": "drm7_code",
-    "name": "DRM7 Code",
+    "name": "Drm7 Code",
     "kind": "EnumSensor",
     "registers": [
       544
@@ -3519,7 +3287,6 @@
     "unit": "",
     "factor": 1,
     "mask": 128,
-    "writable": false,
     "options": {
       "0": "Not Active",
       "128": "Max 75% Power Generation, Sink Reactive Power"
@@ -3528,7 +3295,7 @@
   },
   {
     "id": "drm8_code",
-    "name": "DRM8 Code",
+    "name": "Drm8 Code",
     "kind": "EnumSensor",
     "registers": [
       544
@@ -3536,7 +3303,6 @@
     "unit": "",
     "factor": 1,
     "mask": 256,
-    "writable": false,
     "options": {
       "0": "Not Active",
       "256": "Increase Power Generation"
@@ -3545,173 +3311,147 @@
   },
   {
     "id": "battery_1_temperature",
-    "name": "Battery 1 temperature",
+    "name": "Battery 1 Temperature",
     "kind": "TempSensor",
     "registers": [
       586
     ],
     "unit": "°C",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false,
     "offset": 100
   },
   {
     "id": "battery_1_voltage",
-    "name": "Battery 1 voltage",
+    "name": "Battery 1 Voltage",
     "kind": "Sensor",
     "registers": [
       587
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "battery_1_soc",
-    "name": "Battery 1 SOC",
+    "name": "Battery 1 SoC",
     "kind": "Sensor",
     "registers": [
       588
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 state of charge."
   },
   {
     "id": "battery_1_power",
-    "name": "Battery 1 power",
+    "name": "Battery 1 Power",
     "kind": "Sensor",
     "registers": [
       590
     ],
     "unit": "W",
-    "factor": -10,
-    "mask": 0,
-    "writable": false
+    "factor": -10
   },
   {
     "id": "battery_1_current",
-    "name": "Battery 1 current",
+    "name": "Battery 1 Current",
     "kind": "Sensor",
     "registers": [
       591
     ],
     "unit": "A",
-    "factor": -0.01,
-    "mask": 0,
-    "writable": false
+    "factor": -0.01
   },
   {
     "id": "battery_2_soc",
-    "name": "Battery 2 SOC",
+    "name": "Battery 2 SoC",
     "kind": "Sensor",
     "registers": [
       589
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 state of charge."
   },
   {
     "id": "battery_2_voltage",
-    "name": "Battery 2 voltage",
+    "name": "Battery 2 Voltage",
     "kind": "Sensor",
     "registers": [
       593
     ],
     "unit": "V",
-    "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "factor": 0.1
   },
   {
     "id": "battery_2_current",
-    "name": "Battery 2 current",
+    "name": "Battery 2 Current",
     "kind": "Sensor",
     "registers": [
       594
     ],
     "unit": "A",
-    "factor": -0.01,
-    "mask": 0,
-    "writable": false
+    "factor": -0.01
   },
   {
     "id": "battery_2_power",
-    "name": "Battery 2 power",
+    "name": "Battery 2 Power",
     "kind": "Sensor",
     "registers": [
       595
     ],
     "unit": "W",
-    "factor": -10,
-    "mask": 0,
-    "writable": false
+    "factor": -10
   },
   {
     "id": "battery_2_temperature",
-    "name": "Battery 2 temperature",
+    "name": "Battery 2 Temperature",
     "kind": "TempSensor",
     "registers": [
       596
     ],
     "unit": "°C",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false,
     "offset": 100
   },
   {
     "id": "pv5_power",
-    "name": "PV5 power",
+    "name": "PV5 Power",
     "kind": "Sensor",
     "registers": [
       727
     ],
     "unit": "W",
-    "factor": 10,
-    "mask": 0,
-    "writable": false
+    "factor": 10
   },
   {
     "id": "pv6_power",
-    "name": "PV6 power",
+    "name": "PV6 Power",
     "kind": "Sensor",
     "registers": [
       728
     ],
     "unit": "W",
-    "factor": 10,
-    "mask": 0,
-    "writable": false
+    "factor": 10
   },
   {
     "id": "pv7_power",
-    "name": "PV7 power",
+    "name": "PV7 Power",
     "kind": "Sensor",
     "registers": [
       729
     ],
     "unit": "W",
-    "factor": 10,
-    "mask": 0,
-    "writable": false
+    "factor": 10
   },
   {
     "id": "pv8_power",
-    "name": "PV8 power",
+    "name": "PV8 Power",
     "kind": "Sensor",
     "registers": [
       730
     ],
     "unit": "W",
-    "factor": 10,
-    "mask": 0,
-    "writable": false
+    "factor": 10
   },
   {
     "id": "fan_warning",
@@ -3723,7 +3463,6 @@
     "unit": "",
     "factor": 1,
     "mask": 2,
-    "writable": false,
     "options": {
       "0": "No Warning",
       "2": "Warning"
@@ -3740,7 +3479,6 @@
     "unit": "",
     "factor": 1,
     "mask": 4,
-    "writable": false,
     "options": {
       "0": "No Warning",
       "4": "Warning"
@@ -3749,7 +3487,7 @@
   },
   {
     "id": "lithium_battery_loss_warning",
-    "name": "Lithium Battery Loss Warning",
+    "name": "Lithium Loss Warning",
     "kind": "EnumSensor",
     "registers": [
       554
@@ -3757,7 +3495,7 @@
     "unit": "",
     "factor": 1,
     "mask": 16384,
-    "writable": false,
+    "description": "Lithium battery loss warning.",
     "options": {
       "0": "No Warning",
       "16384": "Warning"
@@ -3766,7 +3504,7 @@
   },
   {
     "id": "parallel_communication_quality_warning",
-    "name": "Parallel Communication Quality Warning",
+    "name": "Parallel Comm. Warning",
     "kind": "EnumSensor",
     "registers": [
       554
@@ -3774,7 +3512,7 @@
     "unit": "",
     "factor": 1,
     "mask": 32768,
-    "writable": false,
+    "description": "Parallel communication quality warning.",
     "options": {
       "0": "No Warning",
       "32768": "Warning"
@@ -3783,35 +3521,35 @@
   },
   {
     "id": "parallel_battery_1_and_2",
-    "name": "Parallel Battery 1 and 2",
+    "name": "Parallel Batteries",
     "kind": "SwitchRWSensor",
     "registers": [
       110
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Parallel battery 1 and 2.",
     "on": null,
     "off": 0
   },
   {
     "id": "parallel_bat1&bat2",
-    "name": "Parallel Bat1&Bat2",
+    "name": "Parallel B1/B2",
     "kind": "SwitchRWSensor",
     "registers": [
       110
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Parallel battery 1 and battery 2.",
     "on": null,
     "off": 0
   },
   {
     "id": "battery_1_wake_up",
-    "name": "Battery 1 Wake Up",
+    "name": "Battery 1 Wake-Up",
     "kind": "SelectRWSensor",
     "registers": [
       112
@@ -3827,7 +3565,7 @@
   },
   {
     "id": "battery_2_wake_up",
-    "name": "Battery 2 Wake Up",
+    "name": "Battery 2 Wake-Up",
     "kind": "SelectRWSensor",
     "registers": [
       112
@@ -3843,15 +3581,15 @@
   },
   {
     "id": "lithium_hv_bms_protocol",
-    "name": "Lithium HV BMS Protocol",
+    "name": "HV BMS Protocol",
     "kind": "SelectRWSensor",
     "registers": [
       223
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Lithium HV battery management system protocol.",
     "options": {
       "0": "PYLON SOLAX (CAN)",
       "1": "Tianbanda RS485 Modbus Protocol (BYD CAN)",
@@ -3868,15 +3606,15 @@
   },
   {
     "id": "battery_1_bms_type",
-    "name": "Battery 1 BMS type",
+    "name": "BMS1 Type",
     "kind": "SelectRWSensor",
     "registers": [
       223
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
     "writable": true,
+    "description": "Battery 1 management system type.",
     "options": {
       "0": "PYLON SOLAX (CAN)",
       "1": "Tianbanda RS485 Modbus Protocol (BYD CAN)",
@@ -3900,8 +3638,6 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false,
     "options": {
       "0": "No HV battery",
       "1": "PYLON_HV",
@@ -3935,19 +3671,18 @@
   },
   {
     "id": "battery_1_bms_fault_flag",
-    "name": "Battery 1 BMS fault flag",
+    "name": "BMS1 Fault",
     "kind": "Sensor",
     "registers": [
       221
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system fault flag."
   },
   {
     "id": "battery_1_bms_other_flag___battery_1_force_charge",
-    "name": "Battery 1 BMS other flag - Battery 1 Force charge",
+    "name": "BMS1 B1 Charge",
     "kind": "SwitchRWSensor",
     "registers": [
       222
@@ -3956,12 +3691,13 @@
     "factor": 1,
     "mask": 2,
     "writable": true,
+    "description": "Battery 1 management system flag for forced charging of battery 1.",
     "on": 2,
     "off": 0
   },
   {
     "id": "battery_1_bms_other_flag___battery_2_force_charge",
-    "name": "Battery 1 BMS other flag - Battery 2 Force charge",
+    "name": "BMS1 B2 Charge",
     "kind": "SwitchRWSensor",
     "registers": [
       222
@@ -3970,12 +3706,13 @@
     "factor": 1,
     "mask": 4,
     "writable": true,
+    "description": "Battery 1 management system flag for forced charging of battery 2.",
     "on": 4,
     "off": 0
   },
   {
     "id": "battery_1_bms_other_flag___battery_1_sleep",
-    "name": "Battery 1 BMS other flag - Battery 1 Sleep",
+    "name": "BMS1 B1 Sleep",
     "kind": "SwitchRWSensor",
     "registers": [
       222
@@ -3984,56 +3721,53 @@
     "factor": 1,
     "mask": 8,
     "writable": true,
+    "description": "Battery 1 management system sleep flag for battery 1.",
     "on": 8,
     "off": 0
   },
   {
     "id": "battery_1_bms_soh",
-    "name": "Battery 1 BMS SOH",
+    "name": "BMS1 SoH",
     "kind": "Sensor",
     "registers": [
       224
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system state of health."
   },
   {
     "id": "battery_1_bms_software_version",
-    "name": "Battery 1 BMS software version",
+    "name": "BMS1 SW Version",
     "kind": "Sensor",
     "registers": [
       225
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system software version."
   },
   {
     "id": "battery_1_bms_rated_ah",
-    "name": "Battery 1 BMS rated AH",
+    "name": "BMS1 Rated Ah",
     "kind": "Sensor",
     "registers": [
       226
     ],
     "unit": "Ah",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system rated ampere-hours."
   },
   {
     "id": "battery_1_bms_hardware_version",
-    "name": "Battery 1 BMS hardware version",
+    "name": "BMS1 HW Version",
     "kind": "Sensor",
     "registers": [
       227
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 1 management system hardware version."
   },
   {
     "id": "battery_2_manufacturer",
@@ -4044,8 +3778,6 @@
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false,
     "options": {
       "0": "No HV battery",
       "1": "PYLON_HV",
@@ -4079,152 +3811,140 @@
   },
   {
     "id": "battery_2_bms_charging_voltage",
-    "name": "Battery 2 BMS charging voltage",
+    "name": "BMS2 Charge Voltage",
     "kind": "Sensor",
     "registers": [
       241
     ],
     "unit": "V",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system charging voltage."
   },
   {
     "id": "battery_2_bms_discharging_voltage",
-    "name": "Battery 2 BMS discharging voltage",
+    "name": "BMS2 Discharge Voltage",
     "kind": "Sensor",
     "registers": [
       242
     ],
     "unit": "V",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system discharging voltage."
   },
   {
     "id": "battery_2_bms_charging_current_limit",
-    "name": "Battery 2 BMS charging current limit",
+    "name": "BMS2 Charge Limit",
     "kind": "Sensor",
     "registers": [
       243
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system charging current limit."
   },
   {
     "id": "battery_2_bms_discharging_current_limit",
-    "name": "Battery 2 BMS discharging current limit",
+    "name": "BMS2 Discharge Limit",
     "kind": "Sensor",
     "registers": [
       244
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system discharging current limit."
   },
   {
     "id": "battery_2_bms_soc",
-    "name": "Battery 2 BMS SOC",
+    "name": "BMS2 SoC",
     "kind": "Sensor",
     "registers": [
       245
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system state of charge."
   },
   {
     "id": "battery_2_bms_voltage",
-    "name": "Battery 2 BMS voltage",
+    "name": "BMS2 Voltage",
     "kind": "Sensor",
     "registers": [
       246
     ],
     "unit": "V",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system voltage."
   },
   {
     "id": "battery_2_bms_current",
-    "name": "Battery 2 BMS current",
+    "name": "BMS2 Current",
     "kind": "Sensor",
     "registers": [
       247
     ],
     "unit": "A",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system current."
   },
   {
     "id": "battery_2_bms_temperature",
-    "name": "Battery 2 BMS temperature",
+    "name": "BMS2 Temperature",
     "kind": "TempSensor",
     "registers": [
       248
     ],
     "unit": "°C",
     "factor": 0.1,
-    "mask": 0,
-    "writable": false,
+    "description": "Battery 2 management system temperature.",
     "offset": 100
   },
   {
     "id": "battery_2_bms_max_charge_current_limit",
-    "name": "Battery 2 BMS max charge current limit",
+    "name": "BMS2 Max. Charge",
     "kind": "Sensor",
     "registers": [
       249
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system maximum charge current limit."
   },
   {
     "id": "battery_2_bms_max_discharge_current_limit",
-    "name": "Battery 2 BMS max discharge current limit",
+    "name": "BMS2 Max. Discharge",
     "kind": "Sensor",
     "registers": [
       250
     ],
     "unit": "A",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system maximum discharge current limit."
   },
   {
     "id": "battery_2_bms_alarm_flag",
-    "name": "Battery 2 BMS alarm flag",
+    "name": "BMS2 Alarm",
     "kind": "Sensor",
     "registers": [
       251
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system alarm flag."
   },
   {
     "id": "battery_2_bms_fault_flag",
-    "name": "Battery 2 BMS fault flag",
+    "name": "BMS2 Fault",
     "kind": "Sensor",
     "registers": [
       252
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system fault flag."
   },
   {
     "id": "battery_2_bms_other_flag___battery_1_force_charge",
-    "name": "Battery 2 BMS other flag - Battery 1 Force charge",
+    "name": "BMS2 B1 Charge",
     "kind": "SwitchRWSensor",
     "registers": [
       253
@@ -4233,12 +3953,13 @@
     "factor": 1,
     "mask": 2,
     "writable": true,
+    "description": "Battery 2 management system flag for forced charging of battery 1.",
     "on": 2,
     "off": 0
   },
   {
     "id": "battery_2_bms_other_flag___battery_2_force_charge",
-    "name": "Battery 2 BMS other flag - Battery 2 Force charge",
+    "name": "BMS2 B2 Charge",
     "kind": "SwitchRWSensor",
     "registers": [
       253
@@ -4247,12 +3968,13 @@
     "factor": 1,
     "mask": 4,
     "writable": true,
+    "description": "Battery 2 management system flag for forced charging of battery 2.",
     "on": 4,
     "off": 0
   },
   {
     "id": "battery_2_bms_other_flag___battery_1_sleep",
-    "name": "Battery 2 BMS other flag - Battery 1 Sleep",
+    "name": "BMS2 B1 Sleep",
     "kind": "SwitchRWSensor",
     "registers": [
       253
@@ -4261,67 +3983,63 @@
     "factor": 1,
     "mask": 8,
     "writable": true,
+    "description": "Battery 2 management system sleep flag for battery 1.",
     "on": 8,
     "off": 0
   },
   {
     "id": "battery_2_bms_type",
-    "name": "Battery 2 BMS type",
+    "name": "BMS2 Type",
     "kind": "Sensor",
     "registers": [
       254
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system type."
   },
   {
     "id": "battery_2_bms_soh",
-    "name": "Battery 2 BMS SOH",
+    "name": "BMS2 SoH",
     "kind": "Sensor",
     "registers": [
       255
     ],
     "unit": "%",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system state of health."
   },
   {
     "id": "battery_2_bms_software_version",
-    "name": "Battery 2 BMS software version",
+    "name": "BMS2 SW Version",
     "kind": "Sensor",
     "registers": [
       256
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system software version."
   },
   {
     "id": "battery_2_bms_rated_ah",
-    "name": "Battery 2 BMS rated AH",
+    "name": "BMS2 Rated Ah",
     "kind": "Sensor",
     "registers": [
       257
     ],
     "unit": "Ah",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system rated ampere-hours."
   },
   {
     "id": "battery_2_bms_hardware_version",
-    "name": "Battery 2 BMS hardware version",
+    "name": "BMS2 HW Version",
     "kind": "Sensor",
     "registers": [
       258
     ],
     "unit": "",
     "factor": 1,
-    "mask": 0,
-    "writable": false
+    "description": "Battery 2 management system hardware version."
   }
 ]

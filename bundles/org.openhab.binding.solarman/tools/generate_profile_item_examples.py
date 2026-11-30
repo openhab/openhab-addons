@@ -81,7 +81,7 @@ def generate():
                            "unit": item.get("uom") or "", "writable": item.get("isReadOnly") is False,
                            "registers": item.get("registers", []), "options": [entry["value"] for entry in item.get("lookup", [])]})
     metadata = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk.xml").getroot()
-    channel_types = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk-single-phase-channel-types.xml").getroot()
+    channel_types = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk-channel-types.xml").getroot()
     types = {node.attrib["id"]: node.findtext("item-type") for node in channel_types.findall("channel-type")}
     thing = next(node for node in metadata.findall("thing-type") if node.attrib["id"] == "sunsynk-single-phase")
     channels = {node.attrib["id"]: node.attrib["typeId"] for node in thing.findall("./channels/channel")}

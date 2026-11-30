@@ -1,7 +1,7 @@
 [
   {
     "id": "communication_board_version",
-    "name": "Communication Board Version",
+    "name": "Comm. Board Version",
     "kind": "RegisterStringSensor",
     "registers": [
       14
@@ -10,7 +10,8 @@
     "factor": 1,
     "mask": 0,
     "writable": false,
-    "source": "binding:deye_hybrid"
+    "source": "binding:deye_hybrid",
+    "description": "Communication board version."
   },
   {
     "id": "control_board_version",

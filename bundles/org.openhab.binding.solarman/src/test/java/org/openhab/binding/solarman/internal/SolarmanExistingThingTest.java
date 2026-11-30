@@ -64,6 +64,8 @@ class SolarmanExistingThingTest {
         Set<String> metadata = Set.of("communication-board-version", "control-board-version", "inverter-id");
         assertTrue(metadata.stream().allMatch(id -> original.getChannel(id) == null));
         var currentProfile = new SunsynkProfile("single_phase");
+        Map<String, String> labels = currentProfile.sensors().stream().collect(
+                Collectors.toMap(sensor -> sensor.channelId(), sensor -> sensor.definition().path("name").asText()));
         var historicalProfile = mock(SunsynkProfile.class);
         Set<String> oldIds = original.getChannels().stream().map(channel -> channel.getUID().getId())
                 .collect(Collectors.toSet());
@@ -95,12 +97,12 @@ class SolarmanExistingThingTest {
             } else {
                 handler.initialize();
             }
-            assertUpgrade(original, handler.getThing(), metadata);
+            assertUpgrade(original, handler.getThing(), metadata, labels);
             var firstUpgrade = handler.getThing();
             int lastFuture = handler.futures.size() - 1;
             handler.initialize();
             verify(handler.futures.get(lastFuture)).cancel(true);
-            assertUpgrade(original, handler.getThing(), metadata);
+            assertUpgrade(original, handler.getThing(), metadata, labels);
             assertEquals(new HashSet<>(firstUpgrade.getChannels()), new HashSet<>(handler.getThing().getChannels()),
                     "A further initialization must not duplicate or change upgraded channels");
         } finally {
@@ -119,6 +121,7 @@ class SolarmanExistingThingTest {
         assertEquals("5.2.4.202611012143", fixture.path("bundle_version").asText());
         assertEquals("fc00425487332951d444d6815aa993190d98002a4a1ec92989c3dd2b73f3e1ed",
                 fixture.path("artifact_sha256").asText());
+        assertEquals("STATE", fixture.path("channel_defaults").path("kind").asText());
         var type = SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER;
         var uid = new ThingUID(type, "example");
         var builder = ThingBuilder.create(type, uid).withLabel("Existing inverter").withLocation("Utility room")
@@ -128,14 +131,19 @@ class SolarmanExistingThingTest {
                                 "inverterType", "sunsynk_single_phase", "timeZone", "UTC", "refreshInterval", 45)));
         for (var entry : fixture.path("channels")) {
             builder.withChannel(ChannelBuilder.create(new ChannelUID(uid, entry.path("id").asText()))
-                    .withType(new ChannelTypeUID(entry.path("type").asText()))
+                    .withType(new ChannelTypeUID(entry.path("type")
+                            .asText(fixture.path("channel_type_prefix").asText() + entry.path("id").asText())))
                     .withAcceptedItemType(entry.path("itemType").asText()).withLabel(entry.path("label").asText())
-                    .withProperties(Map.of(SolarmanBindingConstants.DYNAMIC_CHANNEL, "true")).build());
+                    .withConfiguration(new Configuration(Map.of("custom-setting", "retained")))
+                    .withDefaultTags(Set.of("Measurement"))
+                    .withProperties(
+                            Map.of(SolarmanBindingConstants.DYNAMIC_CHANNEL, "true", "custom-property", "retained"))
+                    .build());
         }
         return builder.build();
     }
 
-    private static void assertUpgrade(Thing original, Thing updated, Set<String> metadata) {
+    private static void assertUpgrade(Thing original, Thing updated, Set<String> metadata, Map<String, String> labels) {
         assertEquals(original.getUID(), updated.getUID());
         assertEquals(original.getThingTypeUID(), updated.getThingTypeUID());
         assertEquals(original.getLabel(), updated.getLabel());
@@ -147,12 +155,19 @@ class SolarmanExistingThingTest {
         for (var old : original.getChannels()) {
             Channel retained = Objects.requireNonNull(updated.getChannel(old.getUID().getId()));
             assertEquals(old.getUID(), retained.getUID(), "Existing Item link targets must remain addressable");
-            assertEquals(old.getChannelTypeUID(), retained.getChannelTypeUID());
+            String sensorId = Objects.requireNonNull(SolarmanBindingConstants.SUNSYNK_CHANNEL_IDS.entrySet().stream()
+                    .filter(entry -> entry.getValue().equals(old.getUID().getId())).findFirst().orElseThrow().getKey());
+            assertEquals(
+                    new ChannelTypeUID("solarman",
+                            Objects.requireNonNull(
+                                    SolarmanBindingConstants.SUNSYNK_CHANNEL_TYPE_IDS.get("single_phase:" + sensorId))),
+                    retained.getChannelTypeUID());
             assertEquals(old.getAcceptedItemType(), retained.getAcceptedItemType());
-            assertEquals(old.getLabel(), retained.getLabel());
+            assertEquals(labels.get(old.getUID().getId()), retained.getLabel());
             assertEquals(old.getKind(), retained.getKind());
             assertEquals(old.getConfiguration().getProperties(), retained.getConfiguration().getProperties());
             assertEquals(old.getProperties(), retained.getProperties());
+            assertEquals(old.getDefaultTags(), retained.getDefaultTags());
             added.remove(retained.getUID());
         }
         assertEquals(metadata.stream().map(id -> new ChannelUID(updated.getUID(), id)).collect(Collectors.toSet()),

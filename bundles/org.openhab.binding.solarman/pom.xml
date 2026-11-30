@@ -14,18 +14,4 @@
 
   <name>openHAB Add-ons :: Bundles :: Solarman Binding</name>
 
-  <build>
-    <resources>
-      <resource>
-        <directory>src/main/resources</directory>
-      </resource>
-      <resource>
-        <directory>${project.basedir}</directory>
-        <includes>
-          <include>NOTICE</include>
-        </includes>
-      </resource>
-    </resources>
-  </build>
-
 </project>

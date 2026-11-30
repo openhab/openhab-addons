@@ -3,39 +3,27 @@
     "kind": "TempSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": -100
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 3176.7
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 3176.8
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 6453.5
       },
       {
-        "words": [
-          2675
-        ],
+        "words": [2675],
         "expected": 167.5
       },
       {
-        "words": [
-          2685
-        ],
+        "words": [2685],
         "expected": 168.5
       }
     ],
@@ -73,27 +61,19 @@
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 327.67
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 327.68
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 655.35
       }
     ],
@@ -125,61 +105,33 @@
         "battery_voltage",
         "battery_2_voltage"
       ],
-      "three_phase_hv": [
-        "inverter_frequency",
-        "grid_frequency",
-        "load_frequency"
-      ],
-      "micro_hybrid_ess": [
-        "battery_voltage",
-        "bms_charge_voltage",
-        "bms_voltage",
-        "grid_frequency",
-        "load_frequency"
-      ]
+      "three_phase_hv": ["inverter_frequency", "grid_frequency", "load_frequency"],
+      "micro_hybrid_ess": ["battery_voltage", "bms_charge_voltage", "bms_voltage", "grid_frequency", "load_frequency"]
     }
   },
   {
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 32767
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 32768
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 65535
       }
     ],
     "profiles": {
-      "single_phase": [
-        "battery_soc",
-        "control_mode",
-        "bat1_soc",
-        "bat1_cycle"
-      ],
-      "single_phase_16kw": [
-        "battery_soc",
-        "control_mode",
-        "bat1_soc",
-        "bat1_cycle"
-      ],
+      "single_phase": ["battery_soc", "control_mode", "bat1_soc", "bat1_cycle"],
+      "single_phase_16kw": ["battery_soc", "control_mode", "bat1_soc", "bat1_cycle"],
       "three_phase_lv": [
         "battery_1_bms_charging_current_limit",
         "battery_1_bms_discharging_current_limit",
@@ -234,27 +186,19 @@
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 32767
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": -32768
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": -1
       }
     ],
@@ -295,56 +239,33 @@
         "pv3_power",
         "pv4_power"
       ],
-      "three_phase_lv": [
-        "pv1_power",
-        "pv2_power",
-        "pv3_power",
-        "pv4_power",
-        "battery_power",
-        "battery_2_power"
-      ],
-      "micro_hybrid_ess": [
-        "battery_power",
-        "bms_current",
-        "grid_power"
-      ]
+      "three_phase_lv": ["pv1_power", "pv2_power", "pv3_power", "pv4_power", "battery_power", "battery_2_power"],
+      "micro_hybrid_ess": ["battery_power", "bms_current", "grid_power"]
     }
   },
   {
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 327.67
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": -327.68
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": -0.01
       }
     ],
     "profiles": {
-      "single_phase": [
-        "battery_current"
-      ],
-      "single_phase_16kw": [
-        "battery_current"
-      ],
+      "single_phase": ["battery_current"],
+      "single_phase_16kw": ["battery_current"],
       "three_phase_lv": [
         "inverter_l1_current",
         "inverter_l2_current",
@@ -359,36 +280,26 @@
         "battery_1_current",
         "battery_2_current"
       ],
-      "micro_hybrid_ess": [
-        "battery_current"
-      ]
+      "micro_hybrid_ess": ["battery_current"]
     }
   },
   {
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 3276.7
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 3276.8
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 6553.5
       }
     ],
@@ -530,304 +441,179 @@
     "kind": "MathSensor",
     "cases": [
       {
-        "words": [
-          0,
-          0
-        ],
+        "words": [0, 0],
         "expected": 0
       },
       {
-        "words": [
-          32767,
-          32767
-        ],
+        "words": [32767, 32767],
         "expected": 655.34
       },
       {
-        "words": [
-          32768,
-          32768
-        ],
+        "words": [32768, 32768],
         "expected": -655.36
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -0.02
       }
     ],
     "profiles": {
-      "single_phase": [
-        "grid_current"
-      ],
-      "single_phase_16kw": [
-        "grid_current"
-      ]
+      "single_phase": ["grid_current"],
+      "single_phase_16kw": ["grid_current"]
     }
   },
   {
     "kind": "NumberRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 32767
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": -32768
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": -1
       }
     ],
     "profiles": {
-      "single_phase": [
-        "grid_trickle_feed_power"
-      ],
-      "single_phase_16kw": [
-        "grid_trickle_feed_power"
-      ],
-      "three_phase_lv": [
-        "system_zero_export_power",
-        "battery_equalization_days",
-        "battery_equalization_hours"
-      ],
-      "three_phase_hv": [
-        "battery_equalization_days",
-        "battery_equalization_hours"
-      ]
+      "single_phase": ["grid_trickle_feed_power"],
+      "single_phase_16kw": ["grid_trickle_feed_power"],
+      "three_phase_lv": ["system_zero_export_power", "battery_equalization_days", "battery_equalization_hours"],
+      "three_phase_hv": ["battery_equalization_days", "battery_equalization_hours"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Disable"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "single_phase": [
-        "aux_port_usage",
-        "generator_input"
-      ],
-      "single_phase_16kw": [
-        "aux_port_usage",
-        "generator_input"
-      ]
+      "single_phase": ["aux_port_usage", "generator_input"],
+      "single_phase_16kw": ["aux_port_usage", "generator_input"]
     }
   },
   {
     "kind": "MathSensor",
     "cases": [
       {
-        "words": [
-          0,
-          0,
-          0
-        ],
+        "words": [0, 0, 0],
         "expected": 0
       },
       {
-        "words": [
-          32767,
-          32767,
-          32767
-        ],
+        "words": [32767, 32767, 32767],
         "expected": 32767
       },
       {
-        "words": [
-          32768,
-          32768,
-          32768
-        ],
+        "words": [32768, 32768, 32768],
         "expected": -32768
       },
       {
-        "words": [
-          65535,
-          65535,
-          65535
-        ],
+        "words": [65535, 65535, 65535],
         "expected": -1
       }
     ],
     "profiles": {
-      "single_phase": [
-        "essential_power",
-        "essential_1_power"
-      ],
-      "single_phase_16kw": [
-        "essential_power",
-        "essential_1_power"
-      ]
+      "single_phase": ["essential_power", "essential_1_power"],
+      "single_phase_16kw": ["essential_power", "essential_1_power"]
     }
   },
   {
     "kind": "MathSensor",
     "cases": [
       {
-        "words": [
-          0,
-          0,
-          0
-        ],
+        "words": [0, 0, 0],
         "expected": 0
       },
       {
-        "words": [
-          32767,
-          32767,
-          32767
-        ],
+        "words": [32767, 32767, 32767],
         "expected": 32767
       },
       {
-        "words": [
-          32768,
-          32768,
-          32768
-        ],
+        "words": [32768, 32768, 32768],
         "expected": 32768
       },
       {
-        "words": [
-          65535,
-          65535,
-          65535
-        ],
+        "words": [65535, 65535, 65535],
         "expected": 1
       }
     ],
     "profiles": {
-      "single_phase": [
-        "essential_2_power"
-      ],
-      "single_phase_16kw": [
-        "essential_2_power"
-      ]
+      "single_phase": ["essential_2_power"],
+      "single_phase_16kw": ["essential_2_power"]
     }
   },
   {
     "kind": "MathSensor",
     "cases": [
       {
-        "words": [
-          0,
-          0
-        ],
+        "words": [0, 0],
         "expected": 0
       },
       {
-        "words": [
-          32767,
-          32767
-        ],
+        "words": [32767, 32767],
         "expected": 0
       },
       {
-        "words": [
-          32768,
-          32768
-        ],
+        "words": [32768, 32768],
         "expected": 0
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 0
       }
     ],
     "profiles": {
-      "single_phase": [
-        "non_essential_power"
-      ],
-      "single_phase_16kw": [
-        "non_essential_power"
-      ]
+      "single_phase": ["non_essential_power"],
+      "single_phase_16kw": ["non_essential_power"]
     }
   },
   {
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 3276.7
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": -3276.8
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": -0.1
       }
     ],
     "profiles": {
-      "single_phase": [
-        "day_active_energy",
-        "day_reactive_energy"
-      ],
-      "single_phase_16kw": [
-        "day_active_energy",
-        "day_reactive_energy"
-      ],
-      "three_phase_lv": [
-        "day_active_energy"
-      ],
-      "three_phase_hv": [
-        "day_active_energy"
-      ],
+      "single_phase": ["day_active_energy", "day_reactive_energy"],
+      "single_phase_16kw": ["day_active_energy", "day_reactive_energy"],
+      "three_phase_lv": ["day_active_energy"],
+      "three_phase_hv": ["day_active_energy"],
       "micro_hybrid_ess": [
         "battery_temperature",
         "battery_cell_temperature_max",
@@ -840,31 +626,19 @@
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0,
-          0
-        ],
+        "words": [0, 0],
         "expected": 0
       },
       {
-        "words": [
-          32767,
-          32767
-        ],
+        "words": [32767, 32767],
         "expected": 214745087.9
       },
       {
-        "words": [
-          32768,
-          32768
-        ],
+        "words": [32768, 32768],
         "expected": 214751641.6
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 429496729.5
       }
     ],
@@ -928,232 +702,139 @@
     "kind": "FaultSensor",
     "cases": [
       {
-        "words": [
-          0,
-          0,
-          0,
-          0
-        ],
+        "words": [0, 0, 0, 0],
         "expected": ""
       },
       {
-        "words": [
-          32767,
-          32767,
-          32767,
-          32767
-        ],
+        "words": [32767, 32767, 32767, 32767],
         "expected": "F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13 Working mode change, F14, F15, F17, F18 AC over current, F19, F20 DC over current, F21, F22, F23 AC leak current or transient over current, F24 DC insulation impedance, F25, F26 DC busbar imbalanced, F27, F28, F29 Parallel comms cable, F30, F31, F33, F34, F35 No AC grid, F36, F37, F38, F39, F40, F41, F42 AC line low voltage, F43, F44, F45, F46, F47 AC freq high/low, F49, F50, F51, F52, F53, F54, F55, F56 DC busbar voltage low, F57, F58, F59, F60, F61, F62, F63 ARC fault"
       },
       {
-        "words": [
-          32768,
-          32768,
-          32768,
-          32768
-        ],
+        "words": [32768, 32768, 32768, 32768],
         "expected": "F16, F32, F48, F64 Heat sink tempfailure"
       },
       {
-        "words": [
-          65535,
-          65535,
-          65535,
-          65535
-        ],
+        "words": [65535, 65535, 65535, 65535],
         "expected": "F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13 Working mode change, F14, F15, F16, F17, F18 AC over current, F19, F20 DC over current, F21, F22, F23 AC leak current or transient over current, F24 DC insulation impedance, F25, F26 DC busbar imbalanced, F27, F28, F29 Parallel comms cable, F30, F31, F32, F33, F34, F35 No AC grid, F36, F37, F38, F39, F40, F41, F42 AC line low voltage, F43, F44, F45, F46, F47 AC freq high/low, F48, F49, F50, F51, F52, F53, F54, F55, F56 DC busbar voltage low, F57, F58, F59, F60, F61, F62, F63 ARC fault, F64 Heat sink tempfailure"
       }
     ],
     "profiles": {
-      "single_phase": [
-        "fault"
-      ],
-      "single_phase_16kw": [
-        "fault"
-      ],
-      "three_phase_lv": [
-        "fault"
-      ]
+      "single_phase": ["fault"],
+      "single_phase_16kw": ["fault"],
+      "three_phase_lv": ["fault"]
     }
   },
   {
     "kind": "InverterStateSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "standby"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "unknown 32767"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "unknown 32768"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "unknown 65535"
       }
     ],
     "profiles": {
-      "single_phase": [
-        "overall_state"
-      ],
-      "single_phase_16kw": [
-        "overall_state"
-      ],
-      "three_phase_lv": [
-        "overall_state"
-      ],
-      "three_phase_hv": [
-        "overall_state"
-      ]
+      "single_phase": ["overall_state"],
+      "single_phase_16kw": ["overall_state"],
+      "three_phase_lv": ["overall_state"],
+      "three_phase_hv": ["overall_state"]
     }
   },
   {
     "kind": "SDStatusSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "unknown 0"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "unknown 32767"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "unknown 32768"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "unknown 65535"
       }
     ],
     "profiles": {
-      "single_phase": [
-        "sd_status"
-      ],
-      "single_phase_16kw": [
-        "sd_status"
-      ]
+      "single_phase": ["sd_status"],
+      "single_phase_16kw": ["sd_status"]
     }
   },
   {
     "kind": "BinarySensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": false
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": true
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": true
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": true
       }
     ],
     "profiles": {
-      "single_phase": [
-        "grid_connected"
-      ],
-      "single_phase_16kw": [
-        "grid_connected"
-      ],
-      "micro_hybrid_ess": [
-        "inverter_enabled",
-        "island_mode",
-        "insulation_check",
-        "neutral_to_earth"
-      ]
+      "single_phase": ["grid_connected"],
+      "single_phase_16kw": ["grid_connected"],
+      "micro_hybrid_ess": ["inverter_enabled", "island_mode", "insulation_check", "neutral_to_earth"]
     }
   },
   {
     "kind": "SystemTimeRWSensor",
     "cases": [
       {
-        "words": [
-          6666,
-          7692,
-          8760
-        ],
+        "words": [6666, 7692, 8760],
         "expected": "2026-10-30 12:34:56"
       }
     ],
     "profiles": {
-      "single_phase": [
-        "date_time"
-      ],
-      "single_phase_16kw": [
-        "date_time"
-      ],
-      "three_phase_lv": [
-        "date_time"
-      ],
-      "three_phase_hv": [
-        "date_time"
-      ],
-      "micro_hybrid_ess": [
-        "date_time"
-      ]
+      "single_phase": ["date_time"],
+      "single_phase_16kw": ["date_time"],
+      "three_phase_lv": ["date_time"],
+      "three_phase_hv": ["date_time"],
+      "micro_hybrid_ess": ["date_time"]
     }
   },
   {
     "kind": "SwitchRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": false
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": false
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": false
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": false
       }
     ],
@@ -1205,27 +886,19 @@
     "kind": "SwitchRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": false
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": true
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": false
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": true
       }
     ],
@@ -1308,27 +981,19 @@
     "kind": "NumberRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 327.67
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 327.68
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 655.35
       }
     ],
@@ -1395,37 +1060,26 @@
         "prog6_voltage",
         "generator_ac_couple_frz_high"
       ],
-      "micro_hybrid_ess": [
-        "battery_max_charge_current",
-        "battery_max_discharge_current"
-      ]
+      "micro_hybrid_ess": ["battery_max_charge_current", "battery_max_discharge_current"]
     }
   },
   {
     "kind": "NumberRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 32767
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 32768
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 65535
       }
     ],
@@ -1557,135 +1211,70 @@
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Allow Export"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "single_phase": [
-        "load_limit"
-      ],
-      "single_phase_16kw": [
-        "load_limit"
-      ],
-      "three_phase_lv": [
-        "load_limit"
-      ],
-      "three_phase_hv": [
-        "load_limit"
-      ]
+      "single_phase": ["load_limit"],
+      "single_phase_16kw": ["load_limit"],
+      "three_phase_lv": ["load_limit"],
+      "three_phase_hv": ["load_limit"]
     }
   },
   {
     "kind": "TimeRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "00:00"
       },
       {
-        "words": [
-          1
-        ],
+        "words": [1],
         "expected": "00:01"
       },
       {
-        "words": [
-          2359
-        ],
+        "words": [2359],
         "expected": "23:59"
       }
     ],
     "profiles": {
-      "single_phase": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ],
-      "single_phase_16kw": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ],
-      "three_phase_lv": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ],
-      "three_phase_hv": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ],
-      "micro_hybrid_ess": [
-        "prog1_time",
-        "prog2_time",
-        "prog3_time",
-        "prog4_time",
-        "prog5_time",
-        "prog6_time"
-      ]
+      "single_phase": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"],
+      "single_phase_16kw": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"],
+      "three_phase_lv": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"],
+      "three_phase_hv": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"],
+      "micro_hybrid_ess": ["prog1_time", "prog2_time", "prog3_time", "prog4_time", "prog5_time", "prog6_time"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "No Grid or Gen"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Allow Grid & Gen"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "No Grid or Gen"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Allow Grid & Gen"
       }
     ],
@@ -1728,261 +1317,148 @@
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "None"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "None"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "single_phase": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "single_phase_16kw": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_lv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ],
-      "three_phase_hv": [
-        "prog1_mode",
-        "prog2_mode",
-        "prog3_mode",
-        "prog4_mode",
-        "prog5_mode",
-        "prog6_mode"
-      ]
+      "single_phase": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "single_phase_16kw": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_lv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"],
+      "three_phase_hv": ["prog1_mode", "prog2_mode", "prog3_mode", "prog4_mode", "prog5_mode", "prog6_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "PYLON CAN"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "single_phase": [
-        "bms_protocol"
-      ],
-      "single_phase_16kw": [
-        "bms_protocol"
-      ]
+      "single_phase": ["bms_protocol"],
+      "single_phase_16kw": ["bms_protocol"]
     }
   },
   {
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 327670
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": -327680
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": -10
       }
     ],
     "profiles": {
-      "single_phase_16kw": [
-        "grid_power",
-        "grid_ct_power"
-      ],
-      "three_phase_hv": [
-        "battery_1_power",
-        "battery_2_power"
-      ]
+      "single_phase_16kw": ["grid_power", "grid_ct_power"],
+      "three_phase_hv": ["battery_1_power", "battery_2_power"]
     }
   },
   {
     "kind": "Sensor16",
     "cases": [
       {
-        "words": [
-          0,
-          0
-        ],
+        "words": [0, 0],
         "expected": 0
       },
       {
-        "words": [
-          32767,
-          32767
-        ],
+        "words": [32767, 32767],
         "expected": 32767
       },
       {
-        "words": [
-          32768,
-          32768
-        ],
+        "words": [32768, 32768],
         "expected": -32768
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -1
       },
       {
-        "words": [
-          0,
-          32768
-        ],
+        "words": [0, 32768],
         "expected": -2147483648
       },
       {
-        "words": [
-          0,
-          65535
-        ],
+        "words": [0, 65535],
         "expected": 0
       }
     ],
@@ -2055,251 +1531,146 @@
     "kind": "MathSensor",
     "cases": [
       {
-        "words": [
-          0,
-          0,
-          0
-        ],
+        "words": [0, 0, 0],
         "expected": 0
       },
       {
-        "words": [
-          32767,
-          32767,
-          32767
-        ],
+        "words": [32767, 32767, 32767],
         "expected": -983.01
       },
       {
-        "words": [
-          32768,
-          32768,
-          32768
-        ],
+        "words": [32768, 32768, 32768],
         "expected": 983.04
       },
       {
-        "words": [
-          65535,
-          65535,
-          65535
-        ],
+        "words": [65535, 65535, 65535],
         "expected": 0.03
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "grid_current",
-        "grid_ct_current"
-      ],
-      "three_phase_hv": [
-        "grid_current",
-        "grid_ct_current"
-      ]
+      "three_phase_lv": ["grid_current", "grid_ct_current"],
+      "three_phase_hv": ["grid_current", "grid_ct_current"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Generator"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "aux_port_usage",
-        "generator_port_usage"
-      ],
-      "three_phase_hv": [
-        "aux_port_usage",
-        "generator_port_usage"
-      ]
+      "three_phase_lv": ["aux_port_usage", "generator_port_usage"],
+      "three_phase_hv": ["aux_port_usage", "generator_port_usage"]
     }
   },
   {
     "kind": "Sensor16",
     "cases": [
       {
-        "words": [
-          0,
-          0
-        ],
+        "words": [0, 0],
         "expected": 0
       },
       {
-        "words": [
-          32767,
-          32767
-        ],
+        "words": [32767, 32767],
         "expected": 32767
       },
       {
-        "words": [
-          32768,
-          32768
-        ],
+        "words": [32768, 32768],
         "expected": 32768
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 65535
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 65535
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 65535
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 65535
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 65535
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 65535
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 65535
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 4294967295
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 4294967295
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 4294967295
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 4294967295
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": 4294967295
       },
       {
-        "words": [
-          0,
-          32768
-        ],
+        "words": [0, 32768],
         "expected": 2147483648
       },
       {
-        "words": [
-          0,
-          65535
-        ],
+        "words": [0, 65535],
         "expected": 0
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "ups_load_l1_power",
-        "ups_load_l2_power",
-        "ups_load_l3_power",
-        "ups_load_total_power"
-      ],
-      "three_phase_hv": [
-        "ups_load_l1_power",
-        "ups_load_l2_power",
-        "ups_load_l3_power",
-        "ups_load_total_power"
-      ]
+      "three_phase_lv": ["ups_load_l1_power", "ups_load_l2_power", "ups_load_l3_power", "ups_load_total_power"],
+      "three_phase_hv": ["ups_load_l1_power", "ups_load_l2_power", "ups_load_l3_power", "ups_load_total_power"]
     }
   },
   {
     "kind": "BinarySensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": false
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": true
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": false
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": true
       }
     ],
@@ -2330,35 +1701,24 @@
     "kind": "SwitchRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": false
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": true
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": true
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": true
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "generator_charge_enabled",
-        "priority_load"
-      ],
+      "three_phase_lv": ["generator_charge_enabled", "priority_load"],
       "three_phase_hv": [
         "generator_charge_enabled",
         "priority_load",
@@ -2371,71 +1731,49 @@
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Use Battery Voltage"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "battery_type"
-      ],
-      "three_phase_hv": [
-        "battery_type"
-      ]
+      "three_phase_lv": ["battery_type"],
+      "three_phase_hv": ["battery_type"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Disabled"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Enabled"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Disabled"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Enabled"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "battery_wake_up"
-      ]
+      "three_phase_lv": ["battery_wake_up"]
     }
   },
   {
@@ -2459,9 +1797,7 @@
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "battery_min_voltage"
-      ]
+      "three_phase_lv": ["battery_min_voltage"]
     }
   },
   {
@@ -2485,36 +1821,26 @@
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "battery_max_voltage"
-      ]
+      "three_phase_lv": ["battery_max_voltage"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": null
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Enable"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Enable"
       }
     ],
@@ -2551,729 +1877,493 @@
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": null
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Disable"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Enable"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "us_version_grounding_fault"
-      ],
-      "three_phase_hv": [
-        "us_version_grounding_fault"
-      ]
+      "three_phase_lv": ["us_version_grounding_fault"],
+      "three_phase_hv": ["us_version_grounding_fault"]
     }
   },
   {
     "kind": "NumberRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 3276.7
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 3276.8
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 6553.5
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "generator_max_operating_time",
-        "generator_cooling_time"
-      ],
-      "three_phase_hv": [
-        "generator_max_operating_time",
-        "generator_cooling_time"
-      ]
+      "three_phase_lv": ["generator_max_operating_time", "generator_cooling_time"],
+      "three_phase_hv": ["generator_max_operating_time", "generator_cooling_time"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Server"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Client"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Server"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Client"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "parallel_mode"
-      ],
-      "three_phase_hv": [
-        "parallel_mode"
-      ]
+      "three_phase_lv": ["parallel_mode"],
+      "three_phase_hv": ["parallel_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Phase A"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Void"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Phase A"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Void"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "parallel_phase"
-      ],
-      "three_phase_hv": [
-        "parallel_phase"
-      ]
+      "three_phase_lv": ["parallel_phase"],
+      "three_phase_hv": ["parallel_phase"]
     }
   },
   {
     "kind": "NumberRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 31744
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 32768
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 64512
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "parallel_modbus_sn"
-      ],
-      "three_phase_hv": [
-        "parallel_modbus_sn"
-      ]
+      "three_phase_lv": ["parallel_modbus_sn"],
+      "three_phase_hv": ["parallel_modbus_sn"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Generic"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "grid_standard"
-      ],
-      "three_phase_hv": [
-        "grid_standard"
-      ]
+      "three_phase_lv": ["grid_standard"],
+      "three_phase_hv": ["grid_standard"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "50Hz"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "configured_grid_frequency"
-      ],
-      "three_phase_hv": [
-        "configured_grid_frequency"
-      ]
+      "three_phase_lv": ["configured_grid_frequency"],
+      "three_phase_hv": ["configured_grid_frequency"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Three Phase"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "configured_grid_phases"
-      ],
-      "three_phase_hv": [
-        "configured_grid_phases"
-      ]
+      "three_phase_lv": ["configured_grid_phases"],
+      "three_phase_hv": ["configured_grid_phases"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": null
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "No work"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Disable"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Enable"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "allow_remote"
-      ],
-      "three_phase_hv": [
-        "allow_remote"
-      ]
+      "three_phase_lv": ["allow_remote"],
+      "three_phase_hv": ["allow_remote"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Not Active"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Shutdown Inverter"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Not Active"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Shutdown Inverter"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "drm0_code"
-      ],
-      "three_phase_hv": [
-        "drm0_code"
-      ]
+      "three_phase_lv": ["drm0_code"],
+      "three_phase_hv": ["drm0_code"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Not Active"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "No Power Consumption"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Not Active"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "No Power Consumption"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "drm1_code"
-      ],
-      "three_phase_hv": [
-        "drm1_code"
-      ]
+      "three_phase_lv": ["drm1_code"],
+      "three_phase_hv": ["drm1_code"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Not Active"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Max 50% Power Consumption"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Not Active"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Max 50% Power Consumption"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "drm2_code"
-      ],
-      "three_phase_hv": [
-        "drm2_code"
-      ]
+      "three_phase_lv": ["drm2_code"],
+      "three_phase_hv": ["drm2_code"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Not Active"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Max 75% Power Consumption, Source Reactive Power"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Not Active"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Max 75% Power Consumption, Source Reactive Power"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "drm3_code"
-      ],
-      "three_phase_hv": [
-        "drm3_code"
-      ]
+      "three_phase_lv": ["drm3_code"],
+      "three_phase_hv": ["drm3_code"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Not Active"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Increase Power Consumption"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Not Active"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Increase Power Consumption"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "drm4_code"
-      ],
-      "three_phase_hv": [
-        "drm4_code"
-      ]
+      "three_phase_lv": ["drm4_code"],
+      "three_phase_hv": ["drm4_code"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Not Active"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "No Power Generation"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Not Active"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "No Power Generation"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "drm5_code"
-      ],
-      "three_phase_hv": [
-        "drm5_code"
-      ]
+      "three_phase_lv": ["drm5_code"],
+      "three_phase_hv": ["drm5_code"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Not Active"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Max 50% Power Generation"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Not Active"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Max 50% Power Generation"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "drm6_code"
-      ],
-      "three_phase_hv": [
-        "drm6_code"
-      ]
+      "three_phase_lv": ["drm6_code"],
+      "three_phase_hv": ["drm6_code"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Not Active"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Max 75% Power Generation, Sink Reactive Power"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Not Active"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Max 75% Power Generation, Sink Reactive Power"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "drm7_code"
-      ],
-      "three_phase_hv": [
-        "drm7_code"
-      ]
+      "three_phase_lv": ["drm7_code"],
+      "three_phase_hv": ["drm7_code"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Not Active"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Increase Power Generation"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Not Active"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Increase Power Generation"
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "drm8_code"
-      ],
-      "three_phase_hv": [
-        "drm8_code"
-      ]
+      "three_phase_lv": ["drm8_code"],
+      "three_phase_hv": ["drm8_code"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "HereYin"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "three_phase_lv": [
-        "battery_1_manufacturer"
-      ]
+      "three_phase_lv": ["battery_1_manufacturer"]
     }
   },
   {
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 327670
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 327680
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 655350
       }
     ],
@@ -3294,73 +2384,43 @@
     "kind": "HVFaultSensor",
     "cases": [
       {
-        "words": [
-          0,
-          0,
-          0,
-          0
-        ],
+        "words": [0, 0, 0, 0],
         "expected": ""
       },
       {
-        "words": [
-          32767,
-          32767,
-          32767,
-          32767
-        ],
-        "expected": "F01 DC Inversed Failure, F02 DC insula\ufffdon impedance permanent fault, F03 DC leakage current fault, F04 Ground fault GFDI, F05 Read the memory error, F06 Write the memory error, F07 DC START Failure, F08 GFDI grounding touch failure, F09 IGBT damaged by excessive drop voltage, F10 Auxiliary power supply failure, F11 AC main contactor errors, F12 AC auxiliary contactor errors, F13 Working mode change, F14 DC over current SW Failure, F15 AC over current SW Failure, F17, F18 AC over current TZ, F19 All hardware failure synthesis, F20 DC over current, F21 DC HV Bus over current, F22 Remote Emergency stop, F23 AC leakage current is transient over current, F24 DC insulation impedance, F25 DC feedback fault, F26 DC busbar imbalanced, F27 DC end insula\ufffdon error, F28 Inverter 1 DC high fault, F29 Parallel comms cable/AC load switch failure, F30 AC main contactor failure, F31 Relay open circuit fault, F33 AC Overcurrent, F34 AC Overload (backup), F35 No AC grid, F36 AC grid phase error, F37 AC three-phase voltage unbalance failure, F38 AC three-phase current unbalance failure, F39 AC over current (one cycle), F40 DC over current, F41 Parallel system stopped, F42 AC line low voltage, F43 AC Line V,W over voltage, F44 AC Line V,W low voltage, F45 AC Line U,V over voltage, F46 Battery 1 fault, F47 AC grid freq too high, F49 Battery 2 fault, F50 V phase grid current DC component over current, F51 W phase grid current DC component over current, F52 DC voltage too high, F53 DC voltage too low, F54 battery 1 voltage high, F55 battery 2 voltage high, F56 battery 1 voltage low, F57 battery 2 voltage low, F58 bms communication lost, F59 AC grid V over current, F60 AC grid W over current, F61 Reactor A phase over current, F62 DRM stop activated, F63 ARC fault"
+        "words": [32767, 32767, 32767, 32767],
+        "expected": "F01 DC Inversed Failure, F02 DC insula�on impedance permanent fault, F03 DC leakage current fault, F04 Ground fault GFDI, F05 Read the memory error, F06 Write the memory error, F07 DC START Failure, F08 GFDI grounding touch failure, F09 IGBT damaged by excessive drop voltage, F10 Auxiliary power supply failure, F11 AC main contactor errors, F12 AC auxiliary contactor errors, F13 Working mode change, F14 DC over current SW Failure, F15 AC over current SW Failure, F17, F18 AC over current TZ, F19 All hardware failure synthesis, F20 DC over current, F21 DC HV Bus over current, F22 Remote Emergency stop, F23 AC leakage current is transient over current, F24 DC insulation impedance, F25 DC feedback fault, F26 DC busbar imbalanced, F27 DC end insula�on error, F28 Inverter 1 DC high fault, F29 Parallel comms cable/AC load switch failure, F30 AC main contactor failure, F31 Relay open circuit fault, F33 AC Overcurrent, F34 AC Overload (backup), F35 No AC grid, F36 AC grid phase error, F37 AC three-phase voltage unbalance failure, F38 AC three-phase current unbalance failure, F39 AC over current (one cycle), F40 DC over current, F41 Parallel system stopped, F42 AC line low voltage, F43 AC Line V,W over voltage, F44 AC Line V,W low voltage, F45 AC Line U,V over voltage, F46 Battery 1 fault, F47 AC grid freq too high, F49 Battery 2 fault, F50 V phase grid current DC component over current, F51 W phase grid current DC component over current, F52 DC voltage too high, F53 DC voltage too low, F54 battery 1 voltage high, F55 battery 2 voltage high, F56 battery 1 voltage low, F57 battery 2 voltage low, F58 bms communication lost, F59 AC grid V over current, F60 AC grid W over current, F61 Reactor A phase over current, F62 DRM stop activated, F63 ARC fault"
       },
       {
-        "words": [
-          32768,
-          32768,
-          32768,
-          32768
-        ],
+        "words": [32768, 32768, 32768, 32768],
         "expected": "F16 DC Ground Leakage current fault, F32 Inverter 2 dc high fault, F48 AC grid freq too low, F64 Heat sink tempfailure"
       },
       {
-        "words": [
-          65535,
-          65535,
-          65535,
-          65535
-        ],
-        "expected": "F01 DC Inversed Failure, F02 DC insula\ufffdon impedance permanent fault, F03 DC leakage current fault, F04 Ground fault GFDI, F05 Read the memory error, F06 Write the memory error, F07 DC START Failure, F08 GFDI grounding touch failure, F09 IGBT damaged by excessive drop voltage, F10 Auxiliary power supply failure, F11 AC main contactor errors, F12 AC auxiliary contactor errors, F13 Working mode change, F14 DC over current SW Failure, F15 AC over current SW Failure, F16 DC Ground Leakage current fault, F17, F18 AC over current TZ, F19 All hardware failure synthesis, F20 DC over current, F21 DC HV Bus over current, F22 Remote Emergency stop, F23 AC leakage current is transient over current, F24 DC insulation impedance, F25 DC feedback fault, F26 DC busbar imbalanced, F27 DC end insula\ufffdon error, F28 Inverter 1 DC high fault, F29 Parallel comms cable/AC load switch failure, F30 AC main contactor failure, F31 Relay open circuit fault, F32 Inverter 2 dc high fault, F33 AC Overcurrent, F34 AC Overload (backup), F35 No AC grid, F36 AC grid phase error, F37 AC three-phase voltage unbalance failure, F38 AC three-phase current unbalance failure, F39 AC over current (one cycle), F40 DC over current, F41 Parallel system stopped, F42 AC line low voltage, F43 AC Line V,W over voltage, F44 AC Line V,W low voltage, F45 AC Line U,V over voltage, F46 Battery 1 fault, F47 AC grid freq too high, F48 AC grid freq too low, F49 Battery 2 fault, F50 V phase grid current DC component over current, F51 W phase grid current DC component over current, F52 DC voltage too high, F53 DC voltage too low, F54 battery 1 voltage high, F55 battery 2 voltage high, F56 battery 1 voltage low, F57 battery 2 voltage low, F58 bms communication lost, F59 AC grid V over current, F60 AC grid W over current, F61 Reactor A phase over current, F62 DRM stop activated, F63 ARC fault, F64 Heat sink tempfailure"
+        "words": [65535, 65535, 65535, 65535],
+        "expected": "F01 DC Inversed Failure, F02 DC insula�on impedance permanent fault, F03 DC leakage current fault, F04 Ground fault GFDI, F05 Read the memory error, F06 Write the memory error, F07 DC START Failure, F08 GFDI grounding touch failure, F09 IGBT damaged by excessive drop voltage, F10 Auxiliary power supply failure, F11 AC main contactor errors, F12 AC auxiliary contactor errors, F13 Working mode change, F14 DC over current SW Failure, F15 AC over current SW Failure, F16 DC Ground Leakage current fault, F17, F18 AC over current TZ, F19 All hardware failure synthesis, F20 DC over current, F21 DC HV Bus over current, F22 Remote Emergency stop, F23 AC leakage current is transient over current, F24 DC insulation impedance, F25 DC feedback fault, F26 DC busbar imbalanced, F27 DC end insula�on error, F28 Inverter 1 DC high fault, F29 Parallel comms cable/AC load switch failure, F30 AC main contactor failure, F31 Relay open circuit fault, F32 Inverter 2 dc high fault, F33 AC Overcurrent, F34 AC Overload (backup), F35 No AC grid, F36 AC grid phase error, F37 AC three-phase voltage unbalance failure, F38 AC three-phase current unbalance failure, F39 AC over current (one cycle), F40 DC over current, F41 Parallel system stopped, F42 AC line low voltage, F43 AC Line V,W over voltage, F44 AC Line V,W low voltage, F45 AC Line U,V over voltage, F46 Battery 1 fault, F47 AC grid freq too high, F48 AC grid freq too low, F49 Battery 2 fault, F50 V phase grid current DC component over current, F51 W phase grid current DC component over current, F52 DC voltage too high, F53 DC voltage too low, F54 battery 1 voltage high, F55 battery 2 voltage high, F56 battery 1 voltage low, F57 battery 2 voltage low, F58 bms communication lost, F59 AC grid V over current, F60 AC grid W over current, F61 Reactor A phase over current, F62 DRM stop activated, F63 ARC fault, F64 Heat sink tempfailure"
       }
     ],
     "profiles": {
-      "three_phase_hv": [
-        "fault"
-      ]
+      "three_phase_hv": ["fault"]
     }
   },
   {
     "kind": "NumberRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 327670
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 327680
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 655350
       }
     ],
@@ -3382,70 +2442,48 @@
     "kind": "NumberRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 327670
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": -327680
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": -10
       }
     ],
     "profiles": {
-      "three_phase_hv": [
-        "system_zero_export_power"
-      ]
+      "three_phase_hv": ["system_zero_export_power"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Enabled"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Disabled"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Enabled"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Disabled"
       }
     ],
     "profiles": {
-      "three_phase_hv": [
-        "battery_wake_up",
-        "battery_1_wake_up",
-        "battery_2_wake_up"
-      ]
+      "three_phase_hv": ["battery_wake_up", "battery_1_wake_up", "battery_2_wake_up"]
     }
   },
   {
@@ -3469,9 +2507,7 @@
       }
     ],
     "profiles": {
-      "three_phase_hv": [
-        "battery_min_voltage"
-      ]
+      "three_phase_hv": ["battery_min_voltage"]
     }
   },
   {
@@ -3495,450 +2531,311 @@
       }
     ],
     "profiles": {
-      "three_phase_hv": [
-        "battery_max_voltage"
-      ]
+      "three_phase_hv": ["battery_max_voltage"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "No Warning"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "Warning"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "No Warning"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Warning"
       }
     ],
     "profiles": {
-      "three_phase_hv": [
-        "fan_warning",
-        "grid_phase_warning",
-        "lithium_battery_loss_warning"
-      ]
+      "three_phase_hv": ["fan_warning", "grid_phase_warning", "lithium_battery_loss_warning"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "No Warning"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "No Warning"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "Warning"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "Warning"
       }
     ],
     "profiles": {
-      "three_phase_hv": [
-        "parallel_communication_quality_warning"
-      ]
+      "three_phase_hv": ["parallel_communication_quality_warning"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "PYLON SOLAX (CAN)"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "three_phase_hv": [
-        "lithium_hv_bms_protocol",
-        "battery_1_bms_type"
-      ]
+      "three_phase_hv": ["lithium_hv_bms_protocol", "battery_1_bms_type"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "No HV battery"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "three_phase_hv": [
-        "battery_1_manufacturer",
-        "battery_2_manufacturer"
-      ]
+      "three_phase_hv": ["battery_1_manufacturer", "battery_2_manufacturer"]
     }
   },
   {
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": 0
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 32.77
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 32.77
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 65.53
       },
       {
-        "words": [
-          2675
-        ],
+        "words": [2675],
         "expected": 2.68
       },
       {
-        "words": [
-          2685
-        ],
+        "words": [2685],
         "expected": 2.69
       }
     ],
     "profiles": {
-      "micro_hybrid_ess": [
-        "battery_cell_voltage_max",
-        "battery_cell_voltage_min"
-      ]
+      "micro_hybrid_ess": ["battery_cell_voltage_max", "battery_cell_voltage_min"]
     }
   },
   {
     "kind": "BinarySensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": false
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": false
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": false
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": false
       }
     ],
     "profiles": {
-      "micro_hybrid_ess": [
-        "grid_connected"
-      ]
+      "micro_hybrid_ess": ["grid_connected"]
     }
   },
   {
     "kind": "Sensor",
     "cases": [
       {
-        "words": [
-          0,
-          0
-        ],
+        "words": [0, 0],
         "expected": 0
       },
       {
-        "words": [
-          32767,
-          32767
-        ],
+        "words": [32767, 32767],
         "expected": 214745087.9
       },
       {
-        "words": [
-          32768,
-          32768
-        ],
+        "words": [32768, 32768],
         "expected": -214745088
       },
       {
-        "words": [
-          65535,
-          65535
-        ],
+        "words": [65535, 65535],
         "expected": -0.1
       }
     ],
     "profiles": {
-      "micro_hybrid_ess": [
-        "inverter_power"
-      ]
+      "micro_hybrid_ess": ["inverter_power"]
     }
   },
   {
     "kind": "TempSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": -10
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": 317.67
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": 317.68
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": 645.35
       },
       {
-        "words": [
-          2675
-        ],
+        "words": [2675],
         "expected": 16.75
       },
       {
-        "words": [
-          2685
-        ],
+        "words": [2685],
         "expected": 16.85
       }
     ],
     "profiles": {
-      "micro_hybrid_ess": [
-        "radiator_temperature"
-      ]
+      "micro_hybrid_ess": ["radiator_temperature"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "unknown 0"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": "unknown 32767"
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": "unknown 32768"
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": "unknown 65535"
       }
     ],
     "profiles": {
-      "micro_hybrid_ess": [
-        "overall_state"
-      ]
+      "micro_hybrid_ess": ["overall_state"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Green Power"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "micro_hybrid_ess": [
-        "work_mode"
-      ]
+      "micro_hybrid_ess": ["work_mode"]
     }
   },
   {
     "kind": "SelectRWSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Battery first"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "micro_hybrid_ess": [
-        "priority_load"
-      ]
+      "micro_hybrid_ess": ["priority_load"]
     }
   },
   {
     "kind": "EnumSensor",
     "cases": [
       {
-        "words": [
-          0
-        ],
+        "words": [0],
         "expected": "Allow Export"
       },
       {
-        "words": [
-          32767
-        ],
+        "words": [32767],
         "expected": null
       },
       {
-        "words": [
-          32768
-        ],
+        "words": [32768],
         "expected": null
       },
       {
-        "words": [
-          65535
-        ],
+        "words": [65535],
         "expected": null
       }
     ],
     "profiles": {
-      "micro_hybrid_ess": [
-        "load_limit"
-      ]
+      "micro_hybrid_ess": ["load_limit"]
     }
   }
 ]

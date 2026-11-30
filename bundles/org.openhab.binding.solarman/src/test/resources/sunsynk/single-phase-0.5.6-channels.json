@@ -5,1035 +5,745 @@
   "resource": "OH-INF/thing/sunsynk.xml",
   "resource_sha256": "2386d40b42f9b1a9640701147fd473682e941d8ee09fbe7ea96a6db5ee3735ee",
   "scope": "Historical channel declarations seed a unified solarman:logger Thing with the 0.5.6 single-phase structure; the archived hidden Thing type is not the upgrade target.",
+  "channel_defaults": {
+    "kind": "STATE"
+  },
+  "channel_type_prefix": "solarman:sunsynk-single-phase-",
   "channels": [
     {
       "id": "aux-port-usage",
-      "type": "solarman:sunsynk-single-phase-aux-port-usage",
       "itemType": "String",
-      "label": "AUX port usage",
-      "kind": "STATE"
+      "label": "AUX port usage"
     },
     {
       "id": "aux-power",
-      "type": "solarman:sunsynk-single-phase-aux-power",
       "itemType": "Number:Power",
-      "label": "AUX power",
-      "kind": "STATE"
+      "label": "AUX power"
     },
     {
       "id": "bat1-cycle",
-      "type": "solarman:sunsynk-single-phase-bat1-cycle",
       "itemType": "Number",
-      "label": "Bat1 Cycle",
-      "kind": "STATE"
+      "label": "Bat1 Cycle"
     },
     {
       "id": "bat1-soc",
-      "type": "solarman:sunsynk-single-phase-bat1-soc",
       "itemType": "Number:Dimensionless",
-      "label": "Bat1 SOC",
-      "kind": "STATE"
+      "label": "Bat1 SOC"
     },
     {
       "id": "battery-absorption-voltage",
-      "type": "solarman:sunsynk-single-phase-battery-absorption-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Battery Absorption voltage",
-      "kind": "STATE"
+      "label": "Battery Absorption voltage"
     },
     {
       "id": "battery-charge-limit-current",
-      "type": "solarman:sunsynk-single-phase-battery-charge-limit-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "Battery charge limit current",
-      "kind": "STATE"
+      "label": "Battery charge limit current"
     },
     {
       "id": "battery-charging-voltage",
-      "type": "solarman:sunsynk-single-phase-battery-charging-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Battery charging voltage",
-      "kind": "STATE"
+      "label": "Battery charging voltage"
     },
     {
       "id": "battery-current",
-      "type": "solarman:sunsynk-single-phase-battery-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "Battery current",
-      "kind": "STATE"
+      "label": "Battery current"
     },
     {
       "id": "battery-discharge-limit-current",
-      "type": "solarman:sunsynk-single-phase-battery-discharge-limit-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "Battery discharge limit current",
-      "kind": "STATE"
+      "label": "Battery discharge limit current"
     },
     {
       "id": "battery-equalization-voltage",
-      "type": "solarman:sunsynk-single-phase-battery-equalization-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Battery Equalization voltage",
-      "kind": "STATE"
+      "label": "Battery Equalization voltage"
     },
     {
       "id": "battery-float-voltage",
-      "type": "solarman:sunsynk-single-phase-battery-float-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Battery Float voltage",
-      "kind": "STATE"
+      "label": "Battery Float voltage"
     },
     {
       "id": "battery-low-capacity",
-      "type": "solarman:sunsynk-single-phase-battery-low-capacity",
       "itemType": "Number:Dimensionless",
-      "label": "Battery low capacity",
-      "kind": "STATE"
+      "label": "Battery low capacity"
     },
     {
       "id": "battery-low-voltage",
-      "type": "solarman:sunsynk-single-phase-battery-low-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Battery low voltage",
-      "kind": "STATE"
+      "label": "Battery low voltage"
     },
     {
       "id": "battery-max-charge-current",
-      "type": "solarman:sunsynk-single-phase-battery-max-charge-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "Battery Max Charge current",
-      "kind": "STATE"
+      "label": "Battery Max Charge current"
     },
     {
       "id": "battery-max-discharge-current",
-      "type": "solarman:sunsynk-single-phase-battery-max-discharge-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "Battery Max Discharge current",
-      "kind": "STATE"
+      "label": "Battery Max Discharge current"
     },
     {
       "id": "battery-power",
-      "type": "solarman:sunsynk-single-phase-battery-power",
       "itemType": "Number:Power",
-      "label": "Battery power",
-      "kind": "STATE"
+      "label": "Battery power"
     },
     {
       "id": "battery-restart-capacity",
-      "type": "solarman:sunsynk-single-phase-battery-restart-capacity",
       "itemType": "Number:Dimensionless",
-      "label": "Battery restart capacity",
-      "kind": "STATE"
+      "label": "Battery restart capacity"
     },
     {
       "id": "battery-restart-voltage",
-      "type": "solarman:sunsynk-single-phase-battery-restart-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Battery restart voltage",
-      "kind": "STATE"
+      "label": "Battery restart voltage"
     },
     {
       "id": "battery-shutdown-capacity",
-      "type": "solarman:sunsynk-single-phase-battery-shutdown-capacity",
       "itemType": "Number:Dimensionless",
-      "label": "Battery shutdown capacity",
-      "kind": "STATE"
+      "label": "Battery shutdown capacity"
     },
     {
       "id": "battery-shutdown-voltage",
-      "type": "solarman:sunsynk-single-phase-battery-shutdown-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Battery shutdown voltage",
-      "kind": "STATE"
+      "label": "Battery shutdown voltage"
     },
     {
       "id": "battery-soc",
-      "type": "solarman:sunsynk-single-phase-battery-soc",
       "itemType": "Number:Dimensionless",
-      "label": "Battery SOC",
-      "kind": "STATE"
+      "label": "Battery SOC"
     },
     {
       "id": "battery-temperature",
-      "type": "solarman:sunsynk-single-phase-battery-temperature",
       "itemType": "Number:Temperature",
-      "label": "Battery temperature",
-      "kind": "STATE"
+      "label": "Battery temperature"
     },
     {
       "id": "battery-voltage",
-      "type": "solarman:sunsynk-single-phase-battery-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Battery voltage",
-      "kind": "STATE"
+      "label": "Battery voltage"
     },
     {
       "id": "bms-protocol",
-      "type": "solarman:sunsynk-single-phase-bms-protocol",
       "itemType": "String",
-      "label": "BMS Protocol",
-      "kind": "STATE"
+      "label": "BMS Protocol"
     },
     {
       "id": "control-mode",
-      "type": "solarman:sunsynk-single-phase-control-mode",
       "itemType": "Number",
-      "label": "Control mode",
-      "kind": "STATE"
+      "label": "Control mode"
     },
     {
       "id": "date-time",
-      "type": "solarman:sunsynk-single-phase-date-time",
       "itemType": "DateTime",
-      "label": "Date time",
-      "kind": "STATE"
+      "label": "Date time"
     },
     {
       "id": "day-active-energy",
-      "type": "solarman:sunsynk-single-phase-day-active-energy",
       "itemType": "Number:Energy",
-      "label": "Day active energy",
-      "kind": "STATE"
+      "label": "Day active energy"
     },
     {
       "id": "day-battery-charge",
-      "type": "solarman:sunsynk-single-phase-day-battery-charge",
       "itemType": "Number:Energy",
-      "label": "Day battery charge",
-      "kind": "STATE"
+      "label": "Day battery charge"
     },
     {
       "id": "day-battery-discharge",
-      "type": "solarman:sunsynk-single-phase-day-battery-discharge",
       "itemType": "Number:Energy",
-      "label": "Day battery Discharge",
-      "kind": "STATE"
+      "label": "Day battery Discharge"
     },
     {
       "id": "day-grid-export",
-      "type": "solarman:sunsynk-single-phase-day-grid-export",
       "itemType": "Number:Energy",
-      "label": "Day grid export",
-      "kind": "STATE"
+      "label": "Day grid export"
     },
     {
       "id": "day-grid-import",
-      "type": "solarman:sunsynk-single-phase-day-grid-import",
       "itemType": "Number:Energy",
-      "label": "Day grid import",
-      "kind": "STATE"
+      "label": "Day grid import"
     },
     {
       "id": "day-load-energy",
-      "type": "solarman:sunsynk-single-phase-day-load-energy",
       "itemType": "Number:Energy",
-      "label": "Day load energy",
-      "kind": "STATE"
+      "label": "Day load energy"
     },
     {
       "id": "day-pv-energy",
-      "type": "solarman:sunsynk-single-phase-day-pv-energy",
       "itemType": "Number:Energy",
-      "label": "Day PV energy",
-      "kind": "STATE"
+      "label": "Day PV energy"
     },
     {
       "id": "day-reactive-energy",
-      "type": "solarman:sunsynk-single-phase-day-reactive-energy",
       "itemType": "Number:Energy",
-      "label": "Day reactive energy",
-      "kind": "STATE"
+      "label": "Day reactive energy"
     },
     {
       "id": "dc-transformer-temperature",
-      "type": "solarman:sunsynk-single-phase-dc-transformer-temperature",
       "itemType": "Number:Temperature",
-      "label": "DC transformer temperature",
-      "kind": "STATE"
+      "label": "DC transformer temperature"
     },
     {
       "id": "environment-temperature",
-      "type": "solarman:sunsynk-single-phase-environment-temperature",
       "itemType": "Number:Temperature",
-      "label": "Environment temperature",
-      "kind": "STATE"
+      "label": "Environment temperature"
     },
     {
       "id": "essential-1-power",
-      "type": "solarman:sunsynk-single-phase-essential-1-power",
       "itemType": "Number:Power",
-      "label": "Essential 1 power",
-      "kind": "STATE"
+      "label": "Essential 1 power"
     },
     {
       "id": "essential-2-power",
-      "type": "solarman:sunsynk-single-phase-essential-2-power",
       "itemType": "Number:Power",
-      "label": "Essential 2 power",
-      "kind": "STATE"
+      "label": "Essential 2 power"
     },
     {
       "id": "essential-power",
-      "type": "solarman:sunsynk-single-phase-essential-power",
       "itemType": "Number:Power",
-      "label": "Essential power",
-      "kind": "STATE"
+      "label": "Essential power"
     },
     {
       "id": "fault",
-      "type": "solarman:sunsynk-single-phase-fault",
       "itemType": "String",
-      "label": "Fault",
-      "kind": "STATE"
+      "label": "Fault"
     },
     {
       "id": "gen-peak-shaving",
-      "type": "solarman:sunsynk-single-phase-gen-peak-shaving",
       "itemType": "Switch",
-      "label": "Gen peak shaving",
-      "kind": "STATE"
+      "label": "Gen peak shaving"
     },
     {
       "id": "gen-peak-shaving-power",
-      "type": "solarman:sunsynk-single-phase-gen-peak-shaving-power",
       "itemType": "Number:Power",
-      "label": "Gen peak shaving power",
-      "kind": "STATE"
+      "label": "Gen peak shaving power"
     },
     {
       "id": "gen-power",
-      "type": "solarman:sunsynk-single-phase-gen-power",
       "itemType": "Number:Power",
-      "label": "Gen power",
-      "kind": "STATE"
+      "label": "Gen power"
     },
     {
       "id": "generator-input",
-      "type": "solarman:sunsynk-single-phase-generator-input",
       "itemType": "String",
-      "label": "Generator input",
-      "kind": "STATE"
+      "label": "Generator input"
     },
     {
       "id": "grid-always-on",
-      "type": "solarman:sunsynk-single-phase-grid-always-on",
       "itemType": "Switch",
-      "label": "Grid always on",
-      "kind": "STATE"
+      "label": "Grid always on"
     },
     {
       "id": "grid-charge-battery-current",
-      "type": "solarman:sunsynk-single-phase-grid-charge-battery-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "Grid Charge Battery current",
-      "kind": "STATE"
+      "label": "Grid Charge Battery current"
     },
     {
       "id": "grid-charge-enabled",
-      "type": "solarman:sunsynk-single-phase-grid-charge-enabled",
       "itemType": "Switch",
-      "label": "Grid charge enabled",
-      "kind": "STATE"
+      "label": "Grid charge enabled"
     },
     {
       "id": "grid-connected",
-      "type": "solarman:sunsynk-single-phase-grid-connected",
       "itemType": "Switch",
-      "label": "Grid connected",
-      "kind": "STATE"
+      "label": "Grid connected"
     },
     {
       "id": "grid-ct-power",
-      "type": "solarman:sunsynk-single-phase-grid-ct-power",
       "itemType": "Number:Power",
-      "label": "Grid CT power",
-      "kind": "STATE"
+      "label": "Grid CT power"
     },
     {
       "id": "grid-current",
-      "type": "solarman:sunsynk-single-phase-grid-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "Grid current",
-      "kind": "STATE"
+      "label": "Grid current"
     },
     {
       "id": "grid-frequency",
-      "type": "solarman:sunsynk-single-phase-grid-frequency",
       "itemType": "Number:Frequency",
-      "label": "Grid frequency",
-      "kind": "STATE"
+      "label": "Grid frequency"
     },
     {
       "id": "grid-l2-power",
-      "type": "solarman:sunsynk-single-phase-grid-l2-power",
       "itemType": "Number:Power",
-      "label": "Grid L2 power",
-      "kind": "STATE"
+      "label": "Grid L2 power"
     },
     {
       "id": "grid-ld-power",
-      "type": "solarman:sunsynk-single-phase-grid-ld-power",
       "itemType": "Number:Power",
-      "label": "Grid LD power",
-      "kind": "STATE"
+      "label": "Grid LD power"
     },
     {
       "id": "grid-peak-shaving",
-      "type": "solarman:sunsynk-single-phase-grid-peak-shaving",
       "itemType": "Switch",
-      "label": "Grid peak shaving",
-      "kind": "STATE"
+      "label": "Grid peak shaving"
     },
     {
       "id": "grid-peak-shaving-power",
-      "type": "solarman:sunsynk-single-phase-grid-peak-shaving-power",
       "itemType": "Number:Power",
-      "label": "Grid peak shaving power",
-      "kind": "STATE"
+      "label": "Grid peak shaving power"
     },
     {
       "id": "grid-power",
-      "type": "solarman:sunsynk-single-phase-grid-power",
       "itemType": "Number:Power",
-      "label": "Grid power",
-      "kind": "STATE"
+      "label": "Grid power"
     },
     {
       "id": "grid-trickle-feed-power",
-      "type": "solarman:sunsynk-single-phase-grid-trickle-feed-power",
       "itemType": "Number:Power",
-      "label": "Grid Trickle Feed power",
-      "kind": "STATE"
+      "label": "Grid Trickle Feed power"
     },
     {
       "id": "grid-voltage",
-      "type": "solarman:sunsynk-single-phase-grid-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Grid voltage",
-      "kind": "STATE"
+      "label": "Grid voltage"
     },
     {
       "id": "inverter-current",
-      "type": "solarman:sunsynk-single-phase-inverter-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "Inverter current",
-      "kind": "STATE"
+      "label": "Inverter current"
     },
     {
       "id": "inverter-enabled",
-      "type": "solarman:sunsynk-single-phase-inverter-enabled",
       "itemType": "Switch",
-      "label": "Inverter enabled",
-      "kind": "STATE"
+      "label": "Inverter enabled"
     },
     {
       "id": "inverter-frequency",
-      "type": "solarman:sunsynk-single-phase-inverter-frequency",
       "itemType": "Number:Frequency",
-      "label": "Inverter frequency",
-      "kind": "STATE"
+      "label": "Inverter frequency"
     },
     {
       "id": "inverter-power",
-      "type": "solarman:sunsynk-single-phase-inverter-power",
       "itemType": "Number:Power",
-      "label": "Inverter power",
-      "kind": "STATE"
+      "label": "Inverter power"
     },
     {
       "id": "inverter-voltage",
-      "type": "solarman:sunsynk-single-phase-inverter-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Inverter voltage",
-      "kind": "STATE"
+      "label": "Inverter voltage"
     },
     {
       "id": "load-frequency",
-      "type": "solarman:sunsynk-single-phase-load-frequency",
       "itemType": "Number:Frequency",
-      "label": "Load frequency",
-      "kind": "STATE"
+      "label": "Load frequency"
     },
     {
       "id": "load-l1-power",
-      "type": "solarman:sunsynk-single-phase-load-l1-power",
       "itemType": "Number:Power",
-      "label": "Load L1 power",
-      "kind": "STATE"
+      "label": "Load L1 power"
     },
     {
       "id": "load-l2-power",
-      "type": "solarman:sunsynk-single-phase-load-l2-power",
       "itemType": "Number:Power",
-      "label": "Load L2 power",
-      "kind": "STATE"
+      "label": "Load L2 power"
     },
     {
       "id": "load-limit",
-      "type": "solarman:sunsynk-single-phase-load-limit",
       "itemType": "String",
-      "label": "Load Limit",
-      "kind": "STATE"
+      "label": "Load Limit"
     },
     {
       "id": "load-power",
-      "type": "solarman:sunsynk-single-phase-load-power",
       "itemType": "Number:Power",
-      "label": "Load power",
-      "kind": "STATE"
+      "label": "Load power"
     },
     {
       "id": "max-sell-power",
-      "type": "solarman:sunsynk-single-phase-max-sell-power",
       "itemType": "Number:Power",
-      "label": "Max Sell power",
-      "kind": "STATE"
+      "label": "Max Sell power"
     },
     {
       "id": "max-solar-power",
-      "type": "solarman:sunsynk-single-phase-max-solar-power",
       "itemType": "Number:Power",
-      "label": "Max Solar power",
-      "kind": "STATE"
+      "label": "Max Solar power"
     },
     {
       "id": "month-grid-energy",
-      "type": "solarman:sunsynk-single-phase-month-grid-energy",
       "itemType": "Number:Energy",
-      "label": "Month grid energy",
-      "kind": "STATE"
+      "label": "Month grid energy"
     },
     {
       "id": "month-load-energy",
-      "type": "solarman:sunsynk-single-phase-month-load-energy",
       "itemType": "Number:Energy",
-      "label": "Month load energy",
-      "kind": "STATE"
+      "label": "Month load energy"
     },
     {
       "id": "month-pv-energy",
-      "type": "solarman:sunsynk-single-phase-month-pv-energy",
       "itemType": "Number:Energy",
-      "label": "Month PV energy",
-      "kind": "STATE"
+      "label": "Month PV energy"
     },
     {
       "id": "non-essential-power",
-      "type": "solarman:sunsynk-single-phase-non-essential-power",
       "itemType": "Number:Power",
-      "label": "Non-essential power",
-      "kind": "STATE"
+      "label": "Non-essential power"
     },
     {
       "id": "overall-state",
-      "type": "solarman:sunsynk-single-phase-overall-state",
       "itemType": "String",
-      "label": "Overall state",
-      "kind": "STATE"
+      "label": "Overall state"
     },
     {
       "id": "peak-shaving",
-      "type": "solarman:sunsynk-single-phase-peak-shaving",
       "itemType": "Switch",
-      "label": "Peak shaving",
-      "kind": "STATE"
+      "label": "Peak shaving"
     },
     {
       "id": "priority-load",
-      "type": "solarman:sunsynk-single-phase-priority-load",
       "itemType": "Switch",
-      "label": "Priority Load",
-      "kind": "STATE"
+      "label": "Priority Load"
     },
     {
       "id": "prog1-capacity",
-      "type": "solarman:sunsynk-single-phase-prog1-capacity",
       "itemType": "Number:Dimensionless",
-      "label": "Prog1 Capacity",
-      "kind": "STATE"
+      "label": "Prog1 Capacity"
     },
     {
       "id": "prog1-charge",
-      "type": "solarman:sunsynk-single-phase-prog1-charge",
       "itemType": "String",
-      "label": "Prog1 charge",
-      "kind": "STATE"
+      "label": "Prog1 charge"
     },
     {
       "id": "prog1-mode",
-      "type": "solarman:sunsynk-single-phase-prog1-mode",
       "itemType": "String",
-      "label": "Prog1 mode",
-      "kind": "STATE"
+      "label": "Prog1 mode"
     },
     {
       "id": "prog1-power",
-      "type": "solarman:sunsynk-single-phase-prog1-power",
       "itemType": "Number:Power",
-      "label": "Prog1 power",
-      "kind": "STATE"
+      "label": "Prog1 power"
     },
     {
       "id": "prog1-sell",
-      "type": "solarman:sunsynk-single-phase-prog1-sell",
       "itemType": "Switch",
-      "label": "Prog1 sell",
-      "kind": "STATE"
+      "label": "Prog1 sell"
     },
     {
       "id": "prog1-time",
-      "type": "solarman:sunsynk-single-phase-prog1-time",
       "itemType": "String",
-      "label": "Prog1 Time",
-      "kind": "STATE"
+      "label": "Prog1 Time"
     },
     {
       "id": "prog1-voltage",
-      "type": "solarman:sunsynk-single-phase-prog1-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Prog1 voltage",
-      "kind": "STATE"
+      "label": "Prog1 voltage"
     },
     {
       "id": "prog2-capacity",
-      "type": "solarman:sunsynk-single-phase-prog2-capacity",
       "itemType": "Number:Dimensionless",
-      "label": "Prog2 Capacity",
-      "kind": "STATE"
+      "label": "Prog2 Capacity"
     },
     {
       "id": "prog2-charge",
-      "type": "solarman:sunsynk-single-phase-prog2-charge",
       "itemType": "String",
-      "label": "Prog2 charge",
-      "kind": "STATE"
+      "label": "Prog2 charge"
     },
     {
       "id": "prog2-mode",
-      "type": "solarman:sunsynk-single-phase-prog2-mode",
       "itemType": "String",
-      "label": "Prog2 mode",
-      "kind": "STATE"
+      "label": "Prog2 mode"
     },
     {
       "id": "prog2-power",
-      "type": "solarman:sunsynk-single-phase-prog2-power",
       "itemType": "Number:Power",
-      "label": "Prog2 power",
-      "kind": "STATE"
+      "label": "Prog2 power"
     },
     {
       "id": "prog2-sell",
-      "type": "solarman:sunsynk-single-phase-prog2-sell",
       "itemType": "Switch",
-      "label": "Prog2 sell",
-      "kind": "STATE"
+      "label": "Prog2 sell"
     },
     {
       "id": "prog2-time",
-      "type": "solarman:sunsynk-single-phase-prog2-time",
       "itemType": "String",
-      "label": "Prog2 Time",
-      "kind": "STATE"
+      "label": "Prog2 Time"
     },
     {
       "id": "prog2-voltage",
-      "type": "solarman:sunsynk-single-phase-prog2-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Prog2 voltage",
-      "kind": "STATE"
+      "label": "Prog2 voltage"
     },
     {
       "id": "prog3-capacity",
-      "type": "solarman:sunsynk-single-phase-prog3-capacity",
       "itemType": "Number:Dimensionless",
-      "label": "Prog3 Capacity",
-      "kind": "STATE"
+      "label": "Prog3 Capacity"
     },
     {
       "id": "prog3-charge",
-      "type": "solarman:sunsynk-single-phase-prog3-charge",
       "itemType": "String",
-      "label": "Prog3 charge",
-      "kind": "STATE"
+      "label": "Prog3 charge"
     },
     {
       "id": "prog3-mode",
-      "type": "solarman:sunsynk-single-phase-prog3-mode",
       "itemType": "String",
-      "label": "Prog3 mode",
-      "kind": "STATE"
+      "label": "Prog3 mode"
     },
     {
       "id": "prog3-power",
-      "type": "solarman:sunsynk-single-phase-prog3-power",
       "itemType": "Number:Power",
-      "label": "Prog3 power",
-      "kind": "STATE"
+      "label": "Prog3 power"
     },
     {
       "id": "prog3-sell",
-      "type": "solarman:sunsynk-single-phase-prog3-sell",
       "itemType": "Switch",
-      "label": "Prog3 sell",
-      "kind": "STATE"
+      "label": "Prog3 sell"
     },
     {
       "id": "prog3-time",
-      "type": "solarman:sunsynk-single-phase-prog3-time",
       "itemType": "String",
-      "label": "Prog3 Time",
-      "kind": "STATE"
+      "label": "Prog3 Time"
     },
     {
       "id": "prog3-voltage",
-      "type": "solarman:sunsynk-single-phase-prog3-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Prog3 voltage",
-      "kind": "STATE"
+      "label": "Prog3 voltage"
     },
     {
       "id": "prog4-capacity",
-      "type": "solarman:sunsynk-single-phase-prog4-capacity",
       "itemType": "Number:Dimensionless",
-      "label": "Prog4 Capacity",
-      "kind": "STATE"
+      "label": "Prog4 Capacity"
     },
     {
       "id": "prog4-charge",
-      "type": "solarman:sunsynk-single-phase-prog4-charge",
       "itemType": "String",
-      "label": "Prog4 charge",
-      "kind": "STATE"
+      "label": "Prog4 charge"
     },
     {
       "id": "prog4-mode",
-      "type": "solarman:sunsynk-single-phase-prog4-mode",
       "itemType": "String",
-      "label": "Prog4 mode",
-      "kind": "STATE"
+      "label": "Prog4 mode"
     },
     {
       "id": "prog4-power",
-      "type": "solarman:sunsynk-single-phase-prog4-power",
       "itemType": "Number:Power",
-      "label": "Prog4 power",
-      "kind": "STATE"
+      "label": "Prog4 power"
     },
     {
       "id": "prog4-sell",
-      "type": "solarman:sunsynk-single-phase-prog4-sell",
       "itemType": "Switch",
-      "label": "Prog4 sell",
-      "kind": "STATE"
+      "label": "Prog4 sell"
     },
     {
       "id": "prog4-time",
-      "type": "solarman:sunsynk-single-phase-prog4-time",
       "itemType": "String",
-      "label": "Prog4 Time",
-      "kind": "STATE"
+      "label": "Prog4 Time"
     },
     {
       "id": "prog4-voltage",
-      "type": "solarman:sunsynk-single-phase-prog4-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Prog4 voltage",
-      "kind": "STATE"
+      "label": "Prog4 voltage"
     },
     {
       "id": "prog5-capacity",
-      "type": "solarman:sunsynk-single-phase-prog5-capacity",
       "itemType": "Number:Dimensionless",
-      "label": "Prog5 Capacity",
-      "kind": "STATE"
+      "label": "Prog5 Capacity"
     },
     {
       "id": "prog5-charge",
-      "type": "solarman:sunsynk-single-phase-prog5-charge",
       "itemType": "String",
-      "label": "Prog5 charge",
-      "kind": "STATE"
+      "label": "Prog5 charge"
     },
     {
       "id": "prog5-mode",
-      "type": "solarman:sunsynk-single-phase-prog5-mode",
       "itemType": "String",
-      "label": "Prog5 mode",
-      "kind": "STATE"
+      "label": "Prog5 mode"
     },
     {
       "id": "prog5-power",
-      "type": "solarman:sunsynk-single-phase-prog5-power",
       "itemType": "Number:Power",
-      "label": "Prog5 power",
-      "kind": "STATE"
+      "label": "Prog5 power"
     },
     {
       "id": "prog5-sell",
-      "type": "solarman:sunsynk-single-phase-prog5-sell",
       "itemType": "Switch",
-      "label": "Prog5 sell",
-      "kind": "STATE"
+      "label": "Prog5 sell"
     },
     {
       "id": "prog5-time",
-      "type": "solarman:sunsynk-single-phase-prog5-time",
       "itemType": "String",
-      "label": "Prog5 Time",
-      "kind": "STATE"
+      "label": "Prog5 Time"
     },
     {
       "id": "prog5-voltage",
-      "type": "solarman:sunsynk-single-phase-prog5-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Prog5 voltage",
-      "kind": "STATE"
+      "label": "Prog5 voltage"
     },
     {
       "id": "prog6-capacity",
-      "type": "solarman:sunsynk-single-phase-prog6-capacity",
       "itemType": "Number:Dimensionless",
-      "label": "Prog6 Capacity",
-      "kind": "STATE"
+      "label": "Prog6 Capacity"
     },
     {
       "id": "prog6-charge",
-      "type": "solarman:sunsynk-single-phase-prog6-charge",
       "itemType": "String",
-      "label": "Prog6 charge",
-      "kind": "STATE"
+      "label": "Prog6 charge"
     },
     {
       "id": "prog6-mode",
-      "type": "solarman:sunsynk-single-phase-prog6-mode",
       "itemType": "String",
-      "label": "Prog6 mode",
-      "kind": "STATE"
+      "label": "Prog6 mode"
     },
     {
       "id": "prog6-power",
-      "type": "solarman:sunsynk-single-phase-prog6-power",
       "itemType": "Number:Power",
-      "label": "Prog6 power",
-      "kind": "STATE"
+      "label": "Prog6 power"
     },
     {
       "id": "prog6-sell",
-      "type": "solarman:sunsynk-single-phase-prog6-sell",
       "itemType": "Switch",
-      "label": "Prog6 sell",
-      "kind": "STATE"
+      "label": "Prog6 sell"
     },
     {
       "id": "prog6-time",
-      "type": "solarman:sunsynk-single-phase-prog6-time",
       "itemType": "String",
-      "label": "Prog6 Time",
-      "kind": "STATE"
+      "label": "Prog6 Time"
     },
     {
       "id": "prog6-voltage",
-      "type": "solarman:sunsynk-single-phase-prog6-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "Prog6 voltage",
-      "kind": "STATE"
+      "label": "Prog6 voltage"
     },
     {
       "id": "pv-power",
-      "type": "solarman:sunsynk-single-phase-pv-power",
       "itemType": "Number:Power",
-      "label": "PV power",
-      "kind": "STATE"
+      "label": "PV power"
     },
     {
       "id": "pv1-current",
-      "type": "solarman:sunsynk-single-phase-pv1-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "PV1 current",
-      "kind": "STATE"
+      "label": "PV1 current"
     },
     {
       "id": "pv1-power",
-      "type": "solarman:sunsynk-single-phase-pv1-power",
       "itemType": "Number:Power",
-      "label": "PV1 power",
-      "kind": "STATE"
+      "label": "PV1 power"
     },
     {
       "id": "pv1-voltage",
-      "type": "solarman:sunsynk-single-phase-pv1-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "PV1 voltage",
-      "kind": "STATE"
+      "label": "PV1 voltage"
     },
     {
       "id": "pv2-current",
-      "type": "solarman:sunsynk-single-phase-pv2-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "PV2 current",
-      "kind": "STATE"
+      "label": "PV2 current"
     },
     {
       "id": "pv2-power",
-      "type": "solarman:sunsynk-single-phase-pv2-power",
       "itemType": "Number:Power",
-      "label": "PV2 power",
-      "kind": "STATE"
+      "label": "PV2 power"
     },
     {
       "id": "pv2-voltage",
-      "type": "solarman:sunsynk-single-phase-pv2-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "PV2 voltage",
-      "kind": "STATE"
+      "label": "PV2 voltage"
     },
     {
       "id": "pv3-current",
-      "type": "solarman:sunsynk-single-phase-pv3-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "PV3 current",
-      "kind": "STATE"
+      "label": "PV3 current"
     },
     {
       "id": "pv3-power",
-      "type": "solarman:sunsynk-single-phase-pv3-power",
       "itemType": "Number:Power",
-      "label": "PV3 power",
-      "kind": "STATE"
+      "label": "PV3 power"
     },
     {
       "id": "pv3-voltage",
-      "type": "solarman:sunsynk-single-phase-pv3-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "PV3 voltage",
-      "kind": "STATE"
+      "label": "PV3 voltage"
     },
     {
       "id": "pv4-current",
-      "type": "solarman:sunsynk-single-phase-pv4-current",
       "itemType": "Number:ElectricCurrent",
-      "label": "PV4 current",
-      "kind": "STATE"
+      "label": "PV4 current"
     },
     {
       "id": "pv4-power",
-      "type": "solarman:sunsynk-single-phase-pv4-power",
       "itemType": "Number:Power",
-      "label": "PV4 power",
-      "kind": "STATE"
+      "label": "PV4 power"
     },
     {
       "id": "pv4-voltage",
-      "type": "solarman:sunsynk-single-phase-pv4-voltage",
       "itemType": "Number:ElectricPotential",
-      "label": "PV4 voltage",
-      "kind": "STATE"
+      "label": "PV4 voltage"
     },
     {
       "id": "radiator-temperature",
-      "type": "solarman:sunsynk-single-phase-radiator-temperature",
       "itemType": "Number:Temperature",
-      "label": "Radiator temperature",
-      "kind": "STATE"
+      "label": "Radiator temperature"
     },
     {
       "id": "rated-power",
-      "type": "solarman:sunsynk-single-phase-rated-power",
       "itemType": "Number:Power",
-      "label": "Rated power",
-      "kind": "STATE"
+      "label": "Rated power"
     },
     {
       "id": "sd-status",
-      "type": "solarman:sunsynk-single-phase-sd-status",
       "itemType": "String",
-      "label": "SD status",
-      "kind": "STATE"
+      "label": "SD status"
     },
     {
       "id": "solar-export",
-      "type": "solarman:sunsynk-single-phase-solar-export",
       "itemType": "Switch",
-      "label": "Solar Export",
-      "kind": "STATE"
+      "label": "Solar Export"
     },
     {
       "id": "total-active-energy",
-      "type": "solarman:sunsynk-single-phase-total-active-energy",
       "itemType": "Number:Energy",
-      "label": "Total active energy",
-      "kind": "STATE"
+      "label": "Total active energy"
     },
     {
       "id": "total-battery-charge",
-      "type": "solarman:sunsynk-single-phase-total-battery-charge",
       "itemType": "Number:Energy",
-      "label": "Total battery charge",
-      "kind": "STATE"
+      "label": "Total battery charge"
     },
     {
       "id": "total-battery-discharge",
-      "type": "solarman:sunsynk-single-phase-total-battery-discharge",
       "itemType": "Number:Energy",
-      "label": "Total battery discharge",
-      "kind": "STATE"
+      "label": "Total battery discharge"
     },
     {
       "id": "total-grid-export",
-      "type": "solarman:sunsynk-single-phase-total-grid-export",
       "itemType": "Number:Energy",
-      "label": "Total grid export",
-      "kind": "STATE"
+      "label": "Total grid export"
     },
     {
       "id": "total-grid-import",
-      "type": "solarman:sunsynk-single-phase-total-grid-import",
       "itemType": "Number:Energy",
-      "label": "Total grid import",
-      "kind": "STATE"
+      "label": "Total grid import"
     },
     {
       "id": "total-load-energy",
-      "type": "solarman:sunsynk-single-phase-total-load-energy",
       "itemType": "Number:Energy",
-      "label": "Total load energy",
-      "kind": "STATE"
+      "label": "Total load energy"
     },
     {
       "id": "total-pv-energy",
-      "type": "solarman:sunsynk-single-phase-total-pv-energy",
       "itemType": "Number:Energy",
-      "label": "Total PV energy",
-      "kind": "STATE"
+      "label": "Total PV energy"
     },
     {
       "id": "use-timer",
-      "type": "solarman:sunsynk-single-phase-use-timer",
       "itemType": "Switch",
-      "label": "Use Timer",
-      "kind": "STATE"
+      "label": "Use Timer"
     },
     {
       "id": "year-grid-export",
-      "type": "solarman:sunsynk-single-phase-year-grid-export",
       "itemType": "Number:Energy",
-      "label": "Year grid export",
-      "kind": "STATE"
+      "label": "Year grid export"
     },
     {
       "id": "year-load-energy",
-      "type": "solarman:sunsynk-single-phase-year-load-energy",
       "itemType": "Number:Energy",
-      "label": "Year load energy",
-      "kind": "STATE"
+      "label": "Year load energy"
     },
     {
       "id": "year-pv-energy",
-      "type": "solarman:sunsynk-single-phase-year-pv-energy",
       "itemType": "Number:Energy",
-      "label": "Year PV energy",
-      "kind": "STATE"
+      "label": "Year PV energy"
     }
   ]
 }

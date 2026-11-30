@@ -45,7 +45,7 @@ def review(source=None, output=None):
             legacy[escape_name(group["group"]) + "-" + escape_name(item["name"])] = item
     advanced = {item["id"].replace("_", "-"): item for item in load_profile(ADVANCED_PATH)}
     xml = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk.xml").getroot()
-    type_xml = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk-single-phase-channel-types.xml").getroot()
+    type_xml = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk-channel-types.xml").getroot()
     channel_types = {node.get("id"): node.findtext("item-type") for node in type_xml.findall("channel-type")}
     thing = next(node for node in xml.findall("thing-type") if node.get("id") == "sunsynk-single-phase")
     types = {node.get("id"): channel_types[node.get("typeId")] for node in thing.findall("./channels/channel")}

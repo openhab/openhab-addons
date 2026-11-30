@@ -529,11 +529,21 @@ public class SolarmanLoggerHandler extends BaseThingHandler {
         for (SunsynkSensor sensor : profile.sensors()) {
             String typeId = Objects.requireNonNull(
                     SolarmanBindingConstants.SUNSYNK_CHANNEL_TYPE_IDS.get(profileName + ":" + sensor.id()));
-            builder.withChannel(ChannelBuilder.create(new ChannelUID(thing.getUID(), sensor.channelId()))
-                    .withType(new ChannelTypeUID(SolarmanBindingConstants.SOLARMAN_BINDING_ID, typeId))
+            Channel existing = thing.getChannel(sensor.channelId());
+            ChannelBuilder channel = ChannelBuilder.create(new ChannelUID(thing.getUID(), sensor.channelId()));
+            if (existing != null) {
+                channel.withConfiguration(existing.getConfiguration()).withDefaultTags(existing.getDefaultTags());
+            }
+            Map<String, String> properties = existing == null ? new HashMap<>()
+                    : new HashMap<>(existing.getProperties());
+            properties.put(DYNAMIC_CHANNEL, Boolean.TRUE.toString());
+            channel.withType(new ChannelTypeUID(SolarmanBindingConstants.SOLARMAN_BINDING_ID, typeId))
                     .withAcceptedItemType(sensor.itemType()).withLabel(sensor.definition().path("name").asText())
-                    .withKind(ChannelKind.STATE).withProperties(Map.of(DYNAMIC_CHANNEL, Boolean.TRUE.toString()))
-                    .build());
+                    .withKind(ChannelKind.STATE).withProperties(properties);
+            if (sensor.definition().hasNonNull("description")) {
+                channel.withDescription(sensor.definition().path("description").asText());
+            }
+            builder.withChannel(channel.build());
         }
         return builder.build();
     }

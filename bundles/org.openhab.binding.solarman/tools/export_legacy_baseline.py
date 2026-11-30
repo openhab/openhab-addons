@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
+from profile_resources import compact_legacy_baseline, write_fixture
+
 REVISION = '908b3ddfa388885edb9f72ca37b73802de121aab'
 MODULE = Path(__file__).resolve().parent.parent
 REPO = MODULE.parent.parent
@@ -85,7 +87,7 @@ def main():
                   provenance='Pinned upstream Java classes compiled in isolation; no working production classes used.',
                   source_sha256=dict(sorted(hashes.items())), profiles=profiles)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    write_fixture(args.output, compact_legacy_baseline(result))
     print(f'Exported {len(profiles)} upstream profiles to {args.output}')
 
 

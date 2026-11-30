@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-from profile_resources import reference_unchanged_profiles
+from profile_resources import compact_legacy_baseline, load_legacy_baseline, reference_unchanged_profiles, write_fixture
 
 REVISION = '821bb618754b6a0973ae4a11a28ac93133be278c'
 MODULE = Path(__file__).resolve().parent.parent
@@ -86,12 +86,12 @@ def main():
                    'ExportLegacyBaseline', output,
                    *[Path(path).stem for path in definitions]], 'run.args')
         profiles = json.loads(output.read_text(encoding='utf-8'))
-    historical = json.loads((MODULE / 'src/test/resources/legacy/upstream-baseline.json').read_text(encoding='utf-8'))
+    historical = load_legacy_baseline(MODULE / 'src/test/resources/legacy/upstream-baseline.json')
     result = dict(repository='https://github.com/openhab/openhab-addons', revision=REVISION,
                   provenance='Pinned upstream Java classes compiled in isolation; no working production classes used.',
                   source_sha256=dict(sorted(hashes.items())), profiles=reference_unchanged_profiles(profiles, historical))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    write_fixture(args.output, compact_legacy_baseline(result))
     print(f'Exported {len(profiles)} upstream profiles to {args.output}')
 
 

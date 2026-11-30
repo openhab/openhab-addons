@@ -92,6 +92,11 @@ class SolarmanRegisterUpdaterTest {
     void setUp() throws SolarmanException {
         when(connector.createConnection()).thenReturn(connection);
         when(connection.isConnected()).thenReturn(true);
+        configureProtocol(protocol);
+        updater = createUpdater();
+    }
+
+    private void configureProtocol(SolarmanProtocol protocol) throws SolarmanException {
         Map<Integer, byte[]> device = new HashMap<>();
         when(protocol.readRegisters(any(), anyByte(), anyInt(), anyInt())).thenAnswer(invocation -> {
             int first = invocation.getArgument(2);
@@ -110,7 +115,6 @@ class SolarmanRegisterUpdaterTest {
             }
             return true;
         });
-        updater = createUpdater();
     }
 
     @ParameterizedTest
@@ -291,7 +295,7 @@ class SolarmanRegisterUpdaterTest {
      */
     private State roundTrip(ChannelUID channelUID, org.openhab.core.types.Command command) throws SolarmanException {
         final SolarmanProtocol roundTripProtocol = (@NonNull SolarmanProtocol) mock(SolarmanProtocol.class);
-        when(roundTripProtocol.writeRegisters(any(), anyInt(), any())).thenReturn(true);
+        configureProtocol(roundTripProtocol);
         final Map<ParameterItem, ChannelUID> mapping = createMapping();
         new SolarmanRegisterUpdater(mapping, connector, roundTripProtocol).updateLoggerRegisters(channelUID, command);
 

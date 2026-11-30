@@ -33,6 +33,15 @@
     "src/main/resources/definitions/sunwoda_hybrid.yaml": "f1ca5ca1f034533b516fb7ab6b08e4a53b38d0d7904a73be9fb4c5af23839dea",
     "src/main/resources/definitions/zcs_azzurro-ktl-v3.yaml": "e1fc14fa23530b81d3c6f163f8979a2c96251f07fedeff989ca601c5300c25dd"
   },
+  "channel_defaults": {
+    "kind": "STATE",
+    "configuration": {
+      "offset": 0,
+      "readOnly": true,
+      "rule": 1,
+      "scale": 1
+    }
+  },
   "profiles": {
     "deye_2mppt": {
       "$ref": "upstream-baseline.json#/profiles/deye_2mppt"
@@ -41,1240 +50,8 @@
       "$ref": "upstream-baseline.json#/profiles/deye_4mppt"
     },
     "deye_hybrid": {
-      "channels": [
-        {
-          "id": "alert-alert",
-          "type": "solarman:deye-hybrid-alert-alert",
-          "itemType": "String",
-          "label": "Alert",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0065,0x0066,0x0067,0x0068,0x0069,0x006A]",
-            "rule": 6,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "battery-battery-current",
-          "type": "solarman:deye-hybrid-battery-battery-current",
-          "itemType": "Number:ElectricCurrent",
-          "label": "Battery Current",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00BF]",
-            "rule": 2,
-            "scale": 0.01,
-            "uom": "A"
-          }
-        },
-        {
-          "id": "battery-battery-power",
-          "type": "solarman:deye-hybrid-battery-battery-power",
-          "itemType": "Number:Power",
-          "label": "Battery Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00BE]",
-            "rule": 2,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "battery-battery-soc",
-          "type": "solarman:deye-hybrid-battery-battery-soc",
-          "itemType": "Number:Dimensionless",
-          "label": "Battery SOC",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00B8]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "%"
-          }
-        },
-        {
-          "id": "battery-battery-status",
-          "type": "solarman:deye-hybrid-battery-battery-status",
-          "itemType": "String",
-          "label": "Battery Status",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00BD]",
-            "rule": 5,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "battery-battery-temperature",
-          "type": "solarman:deye-hybrid-battery-battery-temperature",
-          "itemType": "Number:Temperature",
-          "label": "Battery Temperature",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 1000.0,
-            "readOnly": true,
-            "registers": "[0x00B6]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "°C"
-          }
-        },
-        {
-          "id": "battery-battery-voltage",
-          "type": "solarman:deye-hybrid-battery-battery-voltage",
-          "itemType": "Number:ElectricPotential",
-          "label": "Battery Voltage",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00B7]",
-            "rule": 1,
-            "scale": 0.01,
-            "uom": "V"
-          }
-        },
-        {
-          "id": "battery-daily-battery-charge",
-          "type": "solarman:deye-hybrid-battery-daily-battery-charge",
-          "itemType": "Number:Energy",
-          "label": "Daily Battery Charge",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0046]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "battery-daily-battery-discharge",
-          "type": "solarman:deye-hybrid-battery-daily-battery-discharge",
-          "itemType": "Number:Energy",
-          "label": "Daily Battery Discharge",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0047]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "battery-total-battery-charge",
-          "type": "solarman:deye-hybrid-battery-total-battery-charge",
-          "itemType": "Number:Energy",
-          "label": "Total Battery Charge",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0048,0x0049]",
-            "rule": 3,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "battery-total-battery-discharge",
-          "type": "solarman:deye-hybrid-battery-total-battery-discharge",
-          "itemType": "Number:Energy",
-          "label": "Total Battery Discharge",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x004A,0x004B]",
-            "rule": 3,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "grid-daily-energy-bought",
-          "type": "solarman:deye-hybrid-grid-daily-energy-bought",
-          "itemType": "Number:Energy",
-          "label": "Daily Energy Bought",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x004C]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "grid-daily-energy-sold",
-          "type": "solarman:deye-hybrid-grid-daily-energy-sold",
-          "itemType": "Number:Energy",
-          "label": "Daily Energy Sold",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x004D]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "grid-external-ct-l1-power",
-          "type": "solarman:deye-hybrid-grid-external-ct-l1-power",
-          "itemType": "Number:Power",
-          "label": "External CT L1 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00AA]",
-            "rule": 2,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "grid-external-ct-l2-power",
-          "type": "solarman:deye-hybrid-grid-external-ct-l2-power",
-          "itemType": "Number:Power",
-          "label": "External CT L2 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00AB]",
-            "rule": 2,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "grid-grid-current-l1",
-          "type": "solarman:deye-hybrid-grid-grid-current-l1",
-          "itemType": "Number:ElectricCurrent",
-          "label": "Grid Current L1",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00A0]",
-            "rule": 1,
-            "scale": 0.01,
-            "uom": "A"
-          }
-        },
-        {
-          "id": "grid-grid-current-l2",
-          "type": "solarman:deye-hybrid-grid-grid-current-l2",
-          "itemType": "Number:ElectricCurrent",
-          "label": "Grid Current L2",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00A1]",
-            "rule": 1,
-            "scale": 0.01,
-            "uom": "A"
-          }
-        },
-        {
-          "id": "grid-grid-voltage-l1",
-          "type": "solarman:deye-hybrid-grid-grid-voltage-l1",
-          "itemType": "Number:ElectricPotential",
-          "label": "Grid Voltage L1",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0096]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "V"
-          }
-        },
-        {
-          "id": "grid-grid-voltage-l2",
-          "type": "solarman:deye-hybrid-grid-grid-voltage-l2",
-          "itemType": "Number:ElectricPotential",
-          "label": "Grid Voltage L2",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0097]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "V"
-          }
-        },
-        {
-          "id": "grid-internal-ct-l1-power",
-          "type": "solarman:deye-hybrid-grid-internal-ct-l1-power",
-          "itemType": "Number:Power",
-          "label": "Internal CT L1 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00A7]",
-            "rule": 2,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "grid-internal-ct-l2-power",
-          "type": "solarman:deye-hybrid-grid-internal-ct-l2-power",
-          "itemType": "Number:Power",
-          "label": "Internal CT L2 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00A8]",
-            "rule": 2,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "grid-total-energy-bought",
-          "type": "solarman:deye-hybrid-grid-total-energy-bought",
-          "itemType": "Number:Energy",
-          "label": "Total Energy Bought",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x004E,0x0050]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "grid-total-energy-sold",
-          "type": "solarman:deye-hybrid-grid-total-energy-sold",
-          "itemType": "Number:Energy",
-          "label": "Total Energy Sold",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0051,0x0052]",
-            "rule": 3,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "grid-total-grid-power",
-          "type": "solarman:deye-hybrid-grid-total-grid-power",
-          "itemType": "Number:Power",
-          "label": "Total Grid Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00A9]",
-            "rule": 2,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "grid-total-grid-production",
-          "type": "solarman:deye-hybrid-grid-total-grid-production",
-          "itemType": "Number:Energy",
-          "label": "Total Grid Production",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x003F,0x0040]",
-            "rule": 4,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "inverter-ac-temperature",
-          "type": "solarman:deye-hybrid-inverter-ac-temperature",
-          "itemType": "Number:Temperature",
-          "label": "AC Temperature",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 1000.0,
-            "readOnly": true,
-            "registers": "[0x005B]",
-            "rule": 2,
-            "scale": 0.1,
-            "uom": "°C"
-          }
-        },
-        {
-          "id": "inverter-communication-board-version-no-",
-          "type": "solarman:deye-hybrid-inverter-communication-board-version-no-",
-          "itemType": "String",
-          "label": "Communication Board Version No.",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x000E]",
-            "rule": 5,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "inverter-control-board-version-no-",
-          "type": "solarman:deye-hybrid-inverter-control-board-version-no-",
-          "itemType": "String",
-          "label": "Control Board Version No.",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x000D]",
-            "rule": 5,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "inverter-current-l1",
-          "type": "solarman:deye-hybrid-inverter-current-l1",
-          "itemType": "Number:ElectricCurrent",
-          "label": "Current L1",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00A4]",
-            "rule": 2,
-            "scale": 0.01,
-            "uom": "A"
-          }
-        },
-        {
-          "id": "inverter-current-l2",
-          "type": "solarman:deye-hybrid-inverter-current-l2",
-          "itemType": "Number:ElectricCurrent",
-          "label": "Current L2",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00A5]",
-            "rule": 2,
-            "scale": 0.01,
-            "uom": "A"
-          }
-        },
-        {
-          "id": "inverter-dc-temperature",
-          "type": "solarman:deye-hybrid-inverter-dc-temperature",
-          "itemType": "Number:Temperature",
-          "label": "DC Temperature",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 1000.0,
-            "readOnly": true,
-            "registers": "[0x005A]",
-            "rule": 2,
-            "scale": 0.1,
-            "uom": "°C"
-          }
-        },
-        {
-          "id": "inverter-grid-connected-status",
-          "type": "solarman:deye-hybrid-inverter-grid-connected-status",
-          "itemType": "String",
-          "label": "Grid-connected Status",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00C2]",
-            "rule": 5,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "inverter-grid-frequency",
-          "type": "solarman:deye-hybrid-inverter-grid-frequency",
-          "itemType": "Number:Frequency",
-          "label": "Grid Frequency",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x004F]",
-            "rule": 1,
-            "scale": 0.01,
-            "uom": "Hz"
-          }
-        },
-        {
-          "id": "inverter-inverter-id",
-          "type": "solarman:deye-hybrid-inverter-inverter-id",
-          "itemType": "String",
-          "label": "Inverter ID",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0003,0x0004,0x0005,0x0006,0x0007]",
-            "rule": 5,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "inverter-inverter-l1-power",
-          "type": "solarman:deye-hybrid-inverter-inverter-l1-power",
-          "itemType": "Number:Power",
-          "label": "Inverter L1 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00AD]",
-            "rule": 2,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "inverter-inverter-l2-power",
-          "type": "solarman:deye-hybrid-inverter-inverter-l2-power",
-          "itemType": "Number:Power",
-          "label": "Inverter L2 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00AE]",
-            "rule": 2,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "inverter-load-frequency",
-          "type": "solarman:deye-hybrid-inverter-load-frequency",
-          "itemType": "Number:Frequency",
-          "label": "Load Frequency",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00C0]",
-            "rule": 1,
-            "scale": 0.01,
-            "uom": "Hz"
-          }
-        },
-        {
-          "id": "inverter-running-status",
-          "type": "solarman:deye-hybrid-inverter-running-status",
-          "itemType": "String",
-          "label": "Running Status",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x003B]",
-            "rule": 5,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "inverter-total-power",
-          "type": "solarman:deye-hybrid-inverter-total-power",
-          "itemType": "Number:Power",
-          "label": "Total Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00AF]",
-            "rule": 2,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "inverter-work-mode",
-          "type": "solarman:deye-hybrid-inverter-work-mode",
-          "itemType": "String",
-          "label": "Work Mode",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00F4,0x00F7]",
-            "rule": 5,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "solar-daily-production",
-          "type": "solarman:deye-hybrid-solar-daily-production",
-          "itemType": "Number:Energy",
-          "label": "Daily Production",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x006C]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "solar-micro-inverter-power",
-          "type": "solarman:deye-hybrid-solar-micro-inverter-power",
-          "itemType": "Number:Power",
-          "label": "Micro-inverter Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00A6]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "solar-pv1-current",
-          "type": "solarman:deye-hybrid-solar-pv1-current",
-          "itemType": "Number:ElectricCurrent",
-          "label": "PV1 Current",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x006E]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "A"
-          }
-        },
-        {
-          "id": "solar-pv1-power",
-          "type": "solarman:deye-hybrid-solar-pv1-power",
-          "itemType": "Number:Power",
-          "label": "PV1 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00BA]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "solar-pv1-voltage",
-          "type": "solarman:deye-hybrid-solar-pv1-voltage",
-          "itemType": "Number:ElectricPotential",
-          "label": "PV1 Voltage",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x006D]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "V"
-          }
-        },
-        {
-          "id": "solar-pv2-current",
-          "type": "solarman:deye-hybrid-solar-pv2-current",
-          "itemType": "Number:ElectricCurrent",
-          "label": "PV2 Current",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0070]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "A"
-          }
-        },
-        {
-          "id": "solar-pv2-power",
-          "type": "solarman:deye-hybrid-solar-pv2-power",
-          "itemType": "Number:Power",
-          "label": "PV2 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00BB]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "solar-pv2-voltage",
-          "type": "solarman:deye-hybrid-solar-pv2-voltage",
-          "itemType": "Number:ElectricPotential",
-          "label": "PV2 Voltage",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x006F]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "V"
-          }
-        },
-        {
-          "id": "solar-total-production",
-          "type": "solarman:deye-hybrid-solar-total-production",
-          "itemType": "Number:Energy",
-          "label": "Total Production",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0060,0x0061]",
-            "rule": 3,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use",
-          "itemType": "String",
-          "label": "Time of use",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00F8]",
-            "rule": 5,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-enable-1",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-enable-1",
-          "itemType": "Number",
-          "label": "Time of Use Enable 1",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0112]",
-            "rule": 1,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-enable-2",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-enable-2",
-          "itemType": "Number",
-          "label": "Time of Use Enable 2",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0113]",
-            "rule": 1,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-enable-3",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-enable-3",
-          "itemType": "Number",
-          "label": "Time of Use Enable 3",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0114]",
-            "rule": 1,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-enable-4",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-enable-4",
-          "itemType": "Number",
-          "label": "Time of Use Enable 4",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0115]",
-            "rule": 1,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-enable-5",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-enable-5",
-          "itemType": "Number",
-          "label": "Time of Use Enable 5",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0116]",
-            "rule": 1,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-enable-6",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-enable-6",
-          "itemType": "Number",
-          "label": "Time of Use Enable 6",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0117]",
-            "rule": 1,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-power-1",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-power-1",
-          "itemType": "Number:Power",
-          "label": "Time of Use Power 1",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x0100]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-power-2",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-power-2",
-          "itemType": "Number:Power",
-          "label": "Time of Use Power 2",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x0101]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-power-3",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-power-3",
-          "itemType": "Number:Power",
-          "label": "Time of Use Power 3",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x0102]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-power-4",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-power-4",
-          "itemType": "Number:Power",
-          "label": "Time of Use Power 4",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x0103]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-power-5",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-power-5",
-          "itemType": "Number:Power",
-          "label": "Time of Use Power 5",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x0104]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-power-6",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-power-6",
-          "itemType": "Number:Power",
-          "label": "Time of Use Power 6",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x0105]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-soc-1",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-soc-1",
-          "itemType": "Number:Dimensionless",
-          "label": "Time of Use SOC 1",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x010C]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "%"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-soc-2",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-soc-2",
-          "itemType": "Number:Dimensionless",
-          "label": "Time of Use SOC 2",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x010D]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "%"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-soc-3",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-soc-3",
-          "itemType": "Number:Dimensionless",
-          "label": "Time of Use SOC 3",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x010E]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "%"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-soc-4",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-soc-4",
-          "itemType": "Number:Dimensionless",
-          "label": "Time of Use SOC 4",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x010F]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "%"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-soc-5",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-soc-5",
-          "itemType": "Number:Dimensionless",
-          "label": "Time of Use SOC 5",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x0110]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "%"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-soc-6",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-soc-6",
-          "itemType": "Number:Dimensionless",
-          "label": "Time of Use SOC 6",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x0111]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "%"
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-time-1",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-time-1",
-          "itemType": "String",
-          "label": "Time of use Time 1",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x00FA]",
-            "rule": 9,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-time-2",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-time-2",
-          "itemType": "String",
-          "label": "Time of use Time 2",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x00FB]",
-            "rule": 9,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-time-3",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-time-3",
-          "itemType": "String",
-          "label": "Time of Use Time 3",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x00FC]",
-            "rule": 9,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-time-4",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-time-4",
-          "itemType": "String",
-          "label": "Time of Use Time 4",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x00FD]",
-            "rule": 9,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-time-5",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-time-5",
-          "itemType": "String",
-          "label": "Time of Use Time 5",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x00FE]",
-            "rule": 9,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "time-of-use-time-of-use-time-6",
-          "type": "solarman:deye-hybrid-time-of-use-time-of-use-time-6",
-          "itemType": "String",
-          "label": "Time of Use Time 6",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": false,
-            "registers": "[0x00FF]",
-            "rule": 9,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "upload-daily-load-consumption",
-          "type": "solarman:deye-hybrid-upload-daily-load-consumption",
-          "itemType": "Number:Energy",
-          "label": "Daily Load Consumption",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0054]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "upload-load-l1-power",
-          "type": "solarman:deye-hybrid-upload-load-l1-power",
-          "itemType": "Number:Power",
-          "label": "Load L1 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00B0]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "upload-load-l2-power",
-          "type": "solarman:deye-hybrid-upload-load-l2-power",
-          "itemType": "Number:Power",
-          "label": "Load L2 Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00B1]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        },
-        {
-          "id": "upload-load-voltage",
-          "type": "solarman:deye-hybrid-upload-load-voltage",
-          "itemType": "Number:ElectricPotential",
-          "label": "Load Voltage",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x009D]",
-            "rule": 1,
-            "scale": 0.1,
-            "uom": "V"
-          }
-        },
-        {
-          "id": "upload-smartload-enable-status",
-          "type": "solarman:deye-hybrid-upload-smartload-enable-status",
-          "itemType": "String",
-          "label": "SmartLoad Enable Status",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00C3]",
-            "rule": 5,
-            "scale": 1,
-            "uom": ""
-          }
-        },
-        {
-          "id": "upload-total-load-consumption",
-          "type": "solarman:deye-hybrid-upload-total-load-consumption",
-          "itemType": "Number:Energy",
-          "label": "Total Load Consumption",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x0055,0x0056]",
-            "rule": 3,
-            "scale": 0.1,
-            "uom": "kWh"
-          }
-        },
-        {
-          "id": "upload-total-load-power",
-          "type": "solarman:deye-hybrid-upload-total-load-power",
-          "itemType": "Number:Power",
-          "label": "Total Load Power",
-          "kind": "STATE",
-          "configuration": {
-            "offset": 0,
-            "readOnly": true,
-            "registers": "[0x00B2]",
-            "rule": 1,
-            "scale": 1,
-            "uom": "W"
-          }
-        }
-      ],
-      "requests": [
-        {
-          "function": 3,
-          "start": 3,
-          "end": 112
-        },
-        {
-          "function": 3,
-          "start": 150,
-          "end": 249
-        },
-        {
-          "function": 3,
-          "start": 250,
-          "end": 279
-        }
-      ]
+      "$ref": "upstream-baseline.json#/profiles/deye_hybrid",
+      "exclude_channels": ["inverter-gen-connected-status", "inverter-gen-power"]
     },
     "deye_sg01hp3": {
       "$ref": "upstream-baseline.json#/profiles/deye_sg01hp3"
@@ -1316,121 +93,78 @@
       "$ref": "upstream-baseline.json#/profiles/solis_s6-gr1p"
     },
     "sunwoda_hybrid": {
+      "channel_type_prefix": "solarman:sunwoda-hybrid-",
       "channels": [
         {
           "id": "alert-dc-event-code",
-          "type": "solarman:sunwoda-hybrid-alert-dc-event-code",
           "itemType": "Number",
           "label": "DC Event Code",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0167]",
-            "rule": 1,
-            "scale": 1,
             "uom": ""
           }
         },
         {
           "id": "alert-ems-event-code",
-          "type": "solarman:sunwoda-hybrid-alert-ems-event-code",
           "itemType": "Number",
           "label": "EMS Event Code",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x005D]",
-            "rule": 1,
-            "scale": 1,
             "uom": ""
           }
         },
         {
           "id": "alert-inv-event-code",
-          "type": "solarman:sunwoda-hybrid-alert-inv-event-code",
           "itemType": "Number",
           "label": "INV Event Code",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0166]",
-            "rule": 1,
-            "scale": 1,
             "uom": ""
           }
         },
         {
           "id": "battery-bms-soc",
-          "type": "solarman:sunwoda-hybrid-battery-bms-soc",
           "itemType": "Number:Dimensionless",
           "label": "BMS SOC",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0263]",
-            "rule": 1,
-            "scale": 1,
             "uom": "%"
           }
         },
         {
           "id": "battery-bms-soh",
-          "type": "solarman:sunwoda-hybrid-battery-bms-soh",
           "itemType": "Number:Dimensionless",
           "label": "BMS SOH",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0264]",
-            "rule": 1,
-            "scale": 1,
             "uom": "%"
           }
         },
         {
           "id": "battery-bms-voltage",
-          "type": "solarman:sunwoda-hybrid-battery-bms-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "BMS Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0262]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "battery-current",
-          "type": "solarman:sunwoda-hybrid-battery-current",
           "itemType": "Number:ElectricCurrent",
           "label": "Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x01AE]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "battery-daily-charge",
-          "type": "solarman:sunwoda-hybrid-battery-daily-charge",
           "itemType": "Number:Energy",
           "label": "Daily Charge",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0032,0x0031]",
             "rule": 3,
             "scale": 0.1,
@@ -1439,13 +173,9 @@
         },
         {
           "id": "battery-daily-discharge",
-          "type": "solarman:sunwoda-hybrid-battery-daily-discharge",
           "itemType": "Number:Energy",
           "label": "Daily Discharge",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0036,0x0035]",
             "rule": 3,
             "scale": 0.1,
@@ -1454,43 +184,28 @@
         },
         {
           "id": "battery-power",
-          "type": "solarman:sunwoda-hybrid-battery-power",
           "itemType": "Number:Power",
           "label": "Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x01A4]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "battery-soc",
-          "type": "solarman:sunwoda-hybrid-battery-soc",
           "itemType": "Number:Dimensionless",
           "label": "SOC",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x01A6]",
-            "rule": 1,
-            "scale": 1,
             "uom": "%"
           }
         },
         {
           "id": "battery-total-charge",
-          "type": "solarman:sunwoda-hybrid-battery-total-charge",
           "itemType": "Number:Energy",
           "label": "Total Charge",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0034,0x0033]",
             "rule": 3,
             "scale": 0.1,
@@ -1499,13 +214,9 @@
         },
         {
           "id": "battery-total-discharge",
-          "type": "solarman:sunwoda-hybrid-battery-total-discharge",
           "itemType": "Number:Energy",
           "label": "Total Discharge",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0038,0x0037]",
             "rule": 3,
             "scale": 0.1,
@@ -1514,28 +225,19 @@
         },
         {
           "id": "battery-voltage",
-          "type": "solarman:sunwoda-hybrid-battery-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x01AC]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "grid-daily-energy-exported",
-          "type": "solarman:sunwoda-hybrid-grid-daily-energy-exported",
           "itemType": "Number:Energy",
           "label": "Daily Energy Exported",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0022,0x0021]",
             "rule": 3,
             "scale": 0.1,
@@ -1544,13 +246,9 @@
         },
         {
           "id": "grid-daily-energy-imported",
-          "type": "solarman:sunwoda-hybrid-grid-daily-energy-imported",
           "itemType": "Number:Energy",
           "label": "Daily Energy Imported",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0026,0x0025]",
             "rule": 3,
             "scale": 0.1,
@@ -1559,178 +257,119 @@
         },
         {
           "id": "grid-frequency",
-          "type": "solarman:sunwoda-hybrid-grid-frequency",
           "itemType": "Number:Frequency",
           "label": "Frequency",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x013B]",
-            "rule": 1,
             "scale": 0.01,
             "uom": "Hz"
           }
         },
         {
           "id": "grid-l1-current",
-          "type": "solarman:sunwoda-hybrid-grid-l1-current",
           "itemType": "Number:ElectricCurrent",
           "label": "L1 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0153]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "grid-l1-power",
-          "type": "solarman:sunwoda-hybrid-grid-l1-power",
           "itemType": "Number:Power",
           "label": "L1 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0156]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "grid-l1-voltage",
-          "type": "solarman:sunwoda-hybrid-grid-l1-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "L1 Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0162]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "grid-l2-current",
-          "type": "solarman:sunwoda-hybrid-grid-l2-current",
           "itemType": "Number:ElectricCurrent",
           "label": "L2 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0154]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "grid-l2-power",
-          "type": "solarman:sunwoda-hybrid-grid-l2-power",
           "itemType": "Number:Power",
           "label": "L2 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0157]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "grid-l2-voltage",
-          "type": "solarman:sunwoda-hybrid-grid-l2-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "L2 Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0163]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "grid-l3-current",
-          "type": "solarman:sunwoda-hybrid-grid-l3-current",
           "itemType": "Number:ElectricCurrent",
           "label": "L3 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0155]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "grid-l3-power",
-          "type": "solarman:sunwoda-hybrid-grid-l3-power",
           "itemType": "Number:Power",
           "label": "L3 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0158]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "grid-l3-voltage",
-          "type": "solarman:sunwoda-hybrid-grid-l3-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "L3 Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0164]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "grid-total-apparent-power",
-          "type": "solarman:sunwoda-hybrid-grid-total-apparent-power",
           "itemType": "Number:Power",
           "label": "Total Apparent Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0161]",
             "rule": 2,
-            "scale": 1,
             "uom": "VA"
           }
         },
         {
           "id": "grid-total-energy-exported",
-          "type": "solarman:sunwoda-hybrid-grid-total-energy-exported",
           "itemType": "Number:Energy",
           "label": "Total Energy Exported",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0024,0x0023]",
             "rule": 3,
             "scale": 0.1,
@@ -1739,13 +378,9 @@
         },
         {
           "id": "grid-total-energy-imported",
-          "type": "solarman:sunwoda-hybrid-grid-total-energy-imported",
           "itemType": "Number:Energy",
           "label": "Total Energy Imported",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0028,0x0027]",
             "rule": 3,
             "scale": 0.1,
@@ -1754,253 +389,168 @@
         },
         {
           "id": "grid-total-reactive-power",
-          "type": "solarman:sunwoda-hybrid-grid-total-reactive-power",
           "itemType": "Number:Power",
           "label": "Total Reactive Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0160]",
             "rule": 2,
-            "scale": 1,
             "uom": "var"
           }
         },
         {
           "id": "inverter-active-power",
-          "type": "solarman:sunwoda-hybrid-inverter-active-power",
           "itemType": "Number:Power",
           "label": "Active Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x014A]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "inverter-apparent-power",
-          "type": "solarman:sunwoda-hybrid-inverter-apparent-power",
           "itemType": "Number:Power",
           "label": "Apparent Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x014C]",
             "rule": 2,
-            "scale": 1,
             "uom": "VA"
           }
         },
         {
           "id": "inverter-dc-bus-negative-voltage",
-          "type": "solarman:sunwoda-hybrid-inverter-dc-bus-negative-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "DC Bus Negative Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0152]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "inverter-dc-bus-positive-voltage",
-          "type": "solarman:sunwoda-hybrid-inverter-dc-bus-positive-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "DC Bus Positive Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0151]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "inverter-l1-current",
-          "type": "solarman:sunwoda-hybrid-inverter-l1-current",
           "itemType": "Number:ElectricCurrent",
           "label": "L1 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x013E]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "inverter-l1-power",
-          "type": "solarman:sunwoda-hybrid-inverter-l1-power",
           "itemType": "Number:Power",
           "label": "L1 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0141]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "inverter-l1-voltage",
-          "type": "solarman:sunwoda-hybrid-inverter-l1-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "L1 Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0138]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "inverter-l2-current",
-          "type": "solarman:sunwoda-hybrid-inverter-l2-current",
           "itemType": "Number:ElectricCurrent",
           "label": "L2 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x013F]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "inverter-l2-power",
-          "type": "solarman:sunwoda-hybrid-inverter-l2-power",
           "itemType": "Number:Power",
           "label": "L2 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0142]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "inverter-l2-voltage",
-          "type": "solarman:sunwoda-hybrid-inverter-l2-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "L2 Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0139]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "inverter-l3-current",
-          "type": "solarman:sunwoda-hybrid-inverter-l3-current",
           "itemType": "Number:ElectricCurrent",
           "label": "L3 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0140]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "inverter-l3-power",
-          "type": "solarman:sunwoda-hybrid-inverter-l3-power",
           "itemType": "Number:Power",
           "label": "L3 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0143]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "inverter-l3-voltage",
-          "type": "solarman:sunwoda-hybrid-inverter-l3-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "L3 Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x013A]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "inverter-rated-power",
-          "type": "solarman:sunwoda-hybrid-inverter-rated-power",
           "itemType": "Number:Power",
           "label": "Rated Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0053]",
-            "rule": 1,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "inverter-reactive-power",
-          "type": "solarman:sunwoda-hybrid-inverter-reactive-power",
           "itemType": "Number:Power",
           "label": "Reactive Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x014B]",
             "rule": 2,
-            "scale": 1,
             "uom": "var"
           }
         },
         {
           "id": "inverter-temperature",
-          "type": "solarman:sunwoda-hybrid-inverter-temperature",
           "itemType": "Number:Temperature",
           "label": "Temperature",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0197]",
             "rule": 2,
             "scale": 0.1,
@@ -2009,13 +559,9 @@
         },
         {
           "id": "load-daily-consumption",
-          "type": "solarman:sunwoda-hybrid-load-daily-consumption",
           "itemType": "Number:Energy",
           "label": "Daily Consumption",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x002A,0x0029]",
             "rule": 3,
             "scale": 0.1,
@@ -2024,103 +570,69 @@
         },
         {
           "id": "load-l1-current",
-          "type": "solarman:sunwoda-hybrid-load-l1-current",
           "itemType": "Number:ElectricCurrent",
           "label": "L1 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0168]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "load-l1-power",
-          "type": "solarman:sunwoda-hybrid-load-l1-power",
           "itemType": "Number:Power",
           "label": "L1 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x016B]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "load-l2-current",
-          "type": "solarman:sunwoda-hybrid-load-l2-current",
           "itemType": "Number:ElectricCurrent",
           "label": "L2 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0169]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "load-l2-power",
-          "type": "solarman:sunwoda-hybrid-load-l2-power",
           "itemType": "Number:Power",
           "label": "L2 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x016C]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "load-l3-current",
-          "type": "solarman:sunwoda-hybrid-load-l3-current",
           "itemType": "Number:ElectricCurrent",
           "label": "L3 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x016A]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "load-l3-power",
-          "type": "solarman:sunwoda-hybrid-load-l3-power",
           "itemType": "Number:Power",
           "label": "L3 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x016D]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "load-total-consumption",
-          "type": "solarman:sunwoda-hybrid-load-total-consumption",
           "itemType": "Number:Energy",
           "label": "Total Consumption",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x002C,0x002B]",
             "rule": 3,
             "scale": 0.1,
@@ -2129,28 +641,19 @@
         },
         {
           "id": "load-total-power",
-          "type": "solarman:sunwoda-hybrid-load-total-power",
           "itemType": "Number:Power",
           "label": "Total Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0198]",
             "rule": 2,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "solar-daily-production",
-          "type": "solarman:sunwoda-hybrid-solar-daily-production",
           "itemType": "Number:Energy",
           "label": "Daily Production",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x000E,0x000D]",
             "rule": 3,
             "scale": 0.1,
@@ -2159,103 +662,67 @@
         },
         {
           "id": "solar-pv1-current",
-          "type": "solarman:sunwoda-hybrid-solar-pv1-current",
           "itemType": "Number:ElectricCurrent",
           "label": "PV1 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0182]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "solar-pv1-power",
-          "type": "solarman:sunwoda-hybrid-solar-pv1-power",
           "itemType": "Number:Power",
           "label": "PV1 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0183]",
-            "rule": 1,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "solar-pv1-voltage",
-          "type": "solarman:sunwoda-hybrid-solar-pv1-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "PV1 Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0181]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "solar-pv2-current",
-          "type": "solarman:sunwoda-hybrid-solar-pv2-current",
           "itemType": "Number:ElectricCurrent",
           "label": "PV2 Current",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0185]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "A"
           }
         },
         {
           "id": "solar-pv2-power",
-          "type": "solarman:sunwoda-hybrid-solar-pv2-power",
           "itemType": "Number:Power",
           "label": "PV2 Power",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0186]",
-            "rule": 1,
-            "scale": 1,
             "uom": "W"
           }
         },
         {
           "id": "solar-pv2-voltage",
-          "type": "solarman:sunwoda-hybrid-solar-pv2-voltage",
           "itemType": "Number:ElectricPotential",
           "label": "PV2 Voltage",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0184]",
-            "rule": 1,
             "scale": 0.1,
             "uom": "V"
           }
         },
         {
           "id": "solar-total-production",
-          "type": "solarman:sunwoda-hybrid-solar-total-production",
           "itemType": "Number:Energy",
           "label": "Total Production",
-          "kind": "STATE",
           "configuration": {
-            "offset": 0,
-            "readOnly": true,
             "registers": "[0x0010,0x000F]",
             "rule": 3,
             "scale": 0.1,
