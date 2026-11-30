@@ -604,6 +604,7 @@ public enum MiIoDevices {
     XIAOMI_KETTLE_MEK02("xiaomi.kettle.mek02", "Xiaomi Smart Electric Hot Water Dispenser 5L", THING_TYPE_BASIC),
     XIAOMI_KETTLE_V20("xiaomi.kettle.v20", "Xiaomi Smart Kettle 2 Pro", THING_TYPE_BASIC),
     XIAOMI_KETTLE_V21("xiaomi.kettle.v21", "Xiaomi Smart Kettle 2 Pro", THING_TYPE_BASIC),
+    XIAOMI_LIGHT_CEIL01("xiaomi.light.ceil01", "Mijia Ceiling Light D20", THING_TYPE_BASIC),
     XIAOMI_LIGHT_CEIL02("xiaomi.light.ceil02", "Mijia Ceiling Light D30", THING_TYPE_BASIC),
     XIAOMI_LIGHT_CEIL03("xiaomi.light.ceil03", "Mijia Ceiling Light D40", THING_TYPE_BASIC),
     XIAOMI_LIGHT_D20("xiaomi.light.d20", "Xiaomi Smart Ceiling Light D20", THING_TYPE_BASIC),
