@@ -100,6 +100,24 @@ public class XMPPActions implements ThingActions {
         connection.sendImageByHTTP(to, filename);
     }
 
+    @RuleAction(label = "publish a group image by HTTP", description = "Publish an image to a group by HTTP using XMPP.")
+    public void publishGroupXMPPImageByHTTP(
+            @ActionInput(name = "to", label = "To", description = "Group JID") @Nullable String to,
+            @ActionInput(name = "filename", label = "Filename", description = "Image Filename") @Nullable String filename) {
+        XMPPClientHandler clientHandler = handler;
+        if (clientHandler == null) {
+            logger.warn("XMPP ThingHandler is null");
+            return;
+        }
+
+        XMPPClient connection = clientHandler.getXMPPClient();
+        if (to == null || filename == null) {
+            logger.warn("Skipping XMPP messaging to {} value {}", to, filename);
+            return;
+        }
+        connection.sendGroupImageByHTTP(to, filename);
+    }
+
     public static void publishXMPP(ThingActions actions, @Nullable String to, @Nullable String text) {
         ((XMPPActions) actions).publishXMPP(to, text);
     }
@@ -110,5 +128,10 @@ public class XMPPActions implements ThingActions {
 
     public static void publishXMPPImageByHTTP(ThingActions actions, @Nullable String to, @Nullable String filename) {
         ((XMPPActions) actions).publishXMPPImageByHTTP(to, filename);
+    }
+
+    public static void publishGroupXMPPImageByHTTP(ThingActions actions, @Nullable String to,
+            @Nullable String filename) {
+        ((XMPPActions) actions).publishGroupXMPPImageByHTTP(to, filename);
     }
 }
