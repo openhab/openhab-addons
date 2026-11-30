@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="snapcast"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<bridge-type id="server">
+		<label>Snapcast Server</label>
+		<description>A Snapcast server, controlled via its JSON-RPC TCP interface.</description>
+		<semantic-equipment-tag>MediaPlayer</semantic-equipment-tag>
+		<channels>
+			<channel id="version" typeId="server-version"/>
+			<channel id="host-name" typeId="server-host-name"/>
+			<channel id="streams" typeId="server-streams"/>
+		</channels>
+
+		<config-description>
+			<parameter name="hostname" type="text" required="true">
+				<context>network-address</context>
+				<label>Hostname</label>
+				<description>Hostname or IP address of the Snapcast server.</description>
+			</parameter>
+			<parameter name="port" type="integer" min="1" max="65535">
+				<label>Control Port</label>
+				<description>TCP port of the JSON-RPC control interface.</description>
+				<default>1705</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="reconnectInterval" type="integer" min="1" unit="s">
+				<label>Reconnect Interval</label>
+				<description>Seconds to wait before reconnecting after the connection was lost.</description>
+				<default>15</default>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
+	<thing-type id="group">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="server"/>
+		</supported-bridge-type-refs>
+		<label>Snapcast Group</label>
+		<description>A Snapcast group: a set of clients that play the same stream.</description>
+		<semantic-equipment-tag>Speaker</semantic-equipment-tag>
+		<channels>
+			<channel id="name" typeId="group-name"/>
+			<channel id="stream" typeId="group-stream"/>
+			<channel id="mute" typeId="group-mute"/>
+		</channels>
+
+		<config-description>
+			<parameter name="id" type="text" required="true">
+				<label>Group ID</label>
+				<description>The Snapcast group ID (see Server.GetStatus).</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="client">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="server"/>
+		</supported-bridge-type-refs>
+		<label>Snapcast Client</label>
+		<description>A Snapcast client (snapclient).</description>
+		<semantic-equipment-tag>Speaker</semantic-equipment-tag>
+		<channels>
+			<channel id="name" typeId="client-name"/>
+			<channel id="connected" typeId="client-connected"/>
+			<channel id="mute" typeId="client-mute"/>
+			<channel id="volume" typeId="client-volume"/>
+			<channel id="latency" typeId="client-latency"/>
+			<channel id="group" typeId="client-group"/>
+			<channel id="ip" typeId="client-ip"/>
+			<channel id="version" typeId="client-version"/>
+			<channel id="last-seen" typeId="client-last-seen"/>
+		</channels>
+
+		<properties>
+			<property name="hostName"/>
+			<property name="mac"/>
+			<property name="os"/>
+			<property name="arch"/>
+		</properties>
+
+		<config-description>
+			<parameter name="id" type="text" required="true">
+				<label>Client ID</label>
+				<description>The Snapcast client ID (usually the MAC address or a custom --hostID).</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<channel-type id="server-version">
+		<item-type>String</item-type>
+		<label>Server Version</label>
+		<description>Version of the Snapcast server.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="server-host-name">
+		<item-type>String</item-type>
+		<label>Server Host Name</label>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="server-streams">
+		<item-type>String</item-type>
+		<label>Available Streams</label>
+		<description>Comma separated list of the stream IDs known to the server.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="group-name">
+		<item-type>String</item-type>
+		<label>Name</label>
+		<description>Name of the group.</description>
+	</channel-type>
+	<channel-type id="group-stream">
+		<item-type>String</item-type>
+		<label>Stream</label>
+		<description>ID of the stream played by the group.</description>
+	</channel-type>
+	<channel-type id="group-mute">
+		<item-type>Switch</item-type>
+		<label>Mute</label>
+		<description>Mutes the whole group.</description>
+		<tags>
+			<point>Switch</point>
+			<property>SoundVolume</property>
+		</tags>
+	</channel-type>
+
+	<channel-type id="client-name">
+		<item-type>String</item-type>
+		<label>Name</label>
+		<description>Configured name of the client.</description>
+	</channel-type>
+	<channel-type id="client-connected">
+		<item-type>Switch</item-type>
+		<label>Connected</label>
+		<description>ON if the client is connected to the server.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="client-mute">
+		<item-type>Switch</item-type>
+		<label>Mute</label>
+		<description>Mutes the client.</description>
+		<tags>
+			<point>Switch</point>
+			<property>SoundVolume</property>
+		</tags>
+	</channel-type>
+	<channel-type id="client-volume">
+		<item-type>Dimmer</item-type>
+		<label>Volume</label>
+		<description>Volume of the client in percent.</description>
+		<category>SoundVolume</category>
+		<tags>
+			<point>Setpoint</point>
+			<property>SoundVolume</property>
+		</tags>
+	</channel-type>
+	<channel-type id="client-latency" advanced="true">
+		<item-type>Number</item-type>
+		<label>Latency</label>
+		<description>Additional latency of the client in milliseconds.</description>
+		<state min="-10000" max="10000" step="1" pattern="%d ms"/>
+	</channel-type>
+	<channel-type id="client-group">
+		<item-type>String</item-type>
+		<label>Group</label>
+		<description>ID of the group the client currently belongs to.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="client-ip" advanced="true">
+		<item-type>String</item-type>
+		<label>IP Address</label>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="client-version" advanced="true">
+		<item-type>String</item-type>
+		<label>Snapclient Version</label>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="client-last-seen" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Last Seen</label>
+		<description>Time the client was last seen by the server.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+</thing:thing-descriptions>
