@@ -233,10 +233,11 @@ public class SolarmanChannelUpdater {
             IntegerValueType valueType) {
         // Assemble the words as unsigned 16 bit values (the first register holds the least significant word), then
         // apply the sign to the assembled value
-        BigInteger value = reversed(registers).stream().map(readRegistersMap::get).reduce(BigInteger.ZERO,
-                (acc, val) -> acc.shiftLeft(Short.SIZE)
-                        .add(BigInteger.valueOf(ByteBuffer.wrap(val).getShort() & 0xFFFF)),
-                BigInteger::add);
+        BigInteger value = BigInteger.ZERO;
+        for (Integer register : reversed(registers)) {
+            int word = ByteBuffer.wrap(readRegistersMap.get(register)).getShort() & 0xFFFF;
+            value = value.shiftLeft(Short.SIZE).add(BigInteger.valueOf(word));
+        }
         final int bits = registers.size() * Short.SIZE;
         if (valueType == IntegerValueType.SIGNED && bits > 0 && value.testBit(bits - 1)) {
             value = value.subtract(BigInteger.ONE.shiftLeft(bits));

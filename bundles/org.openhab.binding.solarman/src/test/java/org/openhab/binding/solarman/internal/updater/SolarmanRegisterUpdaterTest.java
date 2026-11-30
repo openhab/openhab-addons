@@ -223,8 +223,7 @@ class SolarmanRegisterUpdaterTest {
 
     @ParameterizedTest
     @CsvSource({ "ABCD, 0x41424344", "AB, 0x4142", "ABC, 0x41424300" })
-    void stringIsWrittenFromFirstRegisterForAscendingRegisters(String value, String expected)
-            throws SolarmanException {
+    void stringIsWrittenFromFirstRegisterForAscendingRegisters(String value, String expected) throws SolarmanException {
         updater.updateLoggerRegisters(STRING_ASCENDING_CHANNEL, new StringType(value));
 
         verify(protocol).writeRegisters(eq(connection), eq(INT32_REGISTER), eq(hex(expected)));
@@ -327,8 +326,8 @@ class SolarmanRegisterUpdaterTest {
         ParameterItem int16 = createItem("Int16", 2, INT32_REGISTER, null);
         ParameterItem stringAscending = createItem("String ascending", 5, List.of(INT32_REGISTER, INT32_REGISTER + 1),
                 null);
-        ParameterItem stringDescending = createItem("String descending", 5,
-                List.of(INT32_REGISTER + 1, INT32_REGISTER), null);
+        ParameterItem stringDescending = createItem("String descending", 5, List.of(INT32_REGISTER + 1, INT32_REGISTER),
+                null);
         final Map<ParameterItem, ChannelUID> mapping = new HashMap<>();
         mapping.put(time, TIME_CHANNEL);
         mapping.put(soc, SOC_CHANNEL);
