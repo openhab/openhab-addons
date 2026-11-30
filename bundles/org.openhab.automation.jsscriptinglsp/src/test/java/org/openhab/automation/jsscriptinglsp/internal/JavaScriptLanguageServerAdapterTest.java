@@ -16,7 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import java.time.Duration;
 import java.util.Map;
+import java.util.Objects;
 
 import org.eclipse.jetty.ee10.websocket.server.JettyServerUpgradeRequest;
 import org.eclipse.jetty.ee10.websocket.server.JettyServerUpgradeResponse;
@@ -30,6 +32,23 @@ import jakarta.ws.rs.core.SecurityContext;
  * @author Patrik Gfeller - Initial contribution
  */
 class JavaScriptLanguageServerAdapterTest {
+    @Test
+    void allowsLanguageServiceWarmupBeforeIdleTimeout() {
+        ScriptEngineManager scriptEngineManager = Objects.requireNonNull(mock(ScriptEngineManager.class));
+        JavaScriptLanguageServerAdapter adapter = new JavaScriptLanguageServerAdapter(scriptEngineManager,
+                Map.of("enabled", true));
+        Object socket = adapter.createWebSocket(Objects.requireNonNull(mock(JettyServerUpgradeRequest.class)),
+                Objects.requireNonNull(mock(JettyServerUpgradeResponse.class)),
+                Objects.requireNonNull(mock(SecurityContext.class)));
+        assertNotNull(socket);
+        Session session = Objects.requireNonNull(mock(Session.class));
+
+        ((JavaScriptLspWebSocket) socket).onOpen(session);
+
+        verify(session).setIdleTimeout(Duration.ofMinutes(5));
+        adapter.modified(Map.of("enabled", false));
+    }
+
     @Test
     void disablingServerClosesPendingConnections() {
         ScriptEngineManager scriptEngineManager = mock(ScriptEngineManager.class);

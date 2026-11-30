@@ -12,6 +12,7 @@
  */
 package org.openhab.automation.jsscriptinglsp.internal;
 
+import java.time.Duration;
 import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -73,6 +74,7 @@ public class JavaScriptLspWebSocket {
     }
 
     private void openConnection(Session session) {
+        session.setIdleTimeout(Duration.ofMinutes(5));
         this.session = session;
 
         WebSocketLauncherBuilder builder = new WebSocketLauncherBuilder();
