@@ -397,7 +397,7 @@ If the camera answers "please login first", the binding requests a new token aft
 ## FFmpeg Motion and Audio Alarms
 
 Any camera can use FFmpeg to create either a `ffmpegMotionAlarm` or `audioAlarm`.
-Before using this feature, consider if the <https://www.openhab.org/addons/bindings/ftpupload/> is better used if your camera can upload to a FTP (binding can creates a virtual FTP so you don't need one).
+Before using this feature, consider if the [FTP Upload binding](/addons/bindings/ftpupload/) is better used if your camera can upload to a FTP (binding can creates a virtual FTP so you don't need one).
 A Zwave or Zigbee PIR sensor is another way to save the CPU load this feature creates.
 
 Even if your camera has a motion alarm, you may find that it does not provide enough flexibility to ignore moving trees, or have its sensitivity adjusted on the fly to reduce its sensitivity during rain.
