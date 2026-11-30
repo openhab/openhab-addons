@@ -89,11 +89,15 @@ public class GenericMQTTThingHandler extends AbstractMQTTThingHandler implements
      */
     @Override
     protected CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection) {
+        return start(connection, getStartGeneration());
+    }
+
+    @Override
+    protected CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection, int generation) {
         // Availability topics removed by stop() are added again. Existing ones are kept: start() also runs when the
         // framework reports the bridge status after the thing was initialized, and recreating the subscriptions would
         // drop the received availability until the retained message is delivered again.
         initializeAvailabilityTopicsFromConfig();
-        int generation = getStartGeneration();
         return Stream
                 .concat(Stream.of(super.start(connection)),
                         channelStateByChannelUID.values().stream().map(c -> c.start(connection, scheduler, 0)))

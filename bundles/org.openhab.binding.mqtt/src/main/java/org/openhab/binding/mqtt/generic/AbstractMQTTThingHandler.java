@@ -123,6 +123,19 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
     }
 
     /**
+     * Starts the thing after the bridge went online; by default {@link #start(MqttBrokerConnection)}.
+     *
+     * @param connection A started broker connection
+     * @param generation identifies this start: a derived class that updates the status when the subscriptions
+     *            complete passes it to {@link #calculateAndUpdateThingStatusIfStarted(int)}, so a start that
+     *            {@link #stop()} invalidated in the meantime does not update the status
+     * @return A future that completes normal on success and exceptionally on any errors.
+     */
+    protected CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection, int generation) {
+        return start(connection);
+    }
+
+    /**
      * Called when the MQTT connection disappeared.
      * You should clean up all resources that depend on a working connection.
      */
@@ -192,6 +205,9 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
             return;
         }
 
+        // the bridge may go offline while this call waits for the connection, which stops the thing again
+        int generation = getStartGeneration();
+
         AbstractBrokerHandler h = getBridgeHandler();
         if (h == null) {
             resetMessageReceived();
@@ -203,18 +219,28 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
         try {
             connection = h.getConnectionAsync().get(500, TimeUnit.MILLISECONDS);
         } catch (InterruptedException | ExecutionException | TimeoutException ignored) {
-            resetMessageReceived();
-            updateStatus(ThingStatus.UNKNOWN, "Bridge handler has no valid broker connection!");
+            synchronized (this) {
+                if (generation == startGeneration) {
+                    resetMessageReceived();
+                    updateStatus(ThingStatus.UNKNOWN, "Bridge handler has no valid broker connection!");
+                }
+            }
             return;
         }
-        this.connection = connection;
+        synchronized (this) {
+            if (generation != startGeneration) {
+                logger.debug("Not starting {}, as it was stopped while waiting for the broker connection",
+                        thing.getUID());
+                return;
+            }
+            this.connection = connection;
+        }
 
         // Start up (subscribe to MQTT topics). Limit with a timeout and catch exceptions.
         // We do not set the thing to ONLINE here in the AbstractBase, that is the responsibility of a derived
         // class.
-        int generation = getStartGeneration();
         try {
-            start(connection).get(subscribeTimeout, TimeUnit.MILLISECONDS);
+            start(connection, generation).get(subscribeTimeout, TimeUnit.MILLISECONDS);
         } catch (InterruptedException | ExecutionException | TimeoutException ignored) {
             synchronized (this) {
                 // the subscriptions may fail after the bridge went offline, which set its own status

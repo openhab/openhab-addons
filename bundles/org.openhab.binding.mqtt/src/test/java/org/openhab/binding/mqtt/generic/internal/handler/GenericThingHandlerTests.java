@@ -13,6 +13,7 @@
 package org.openhab.binding.mqtt.generic.internal.handler;
 
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
@@ -128,7 +129,7 @@ public class GenericThingHandlerTests {
     public void initialize() {
         thingHandler.initialize();
         verify(thingHandler).bridgeStatusChanged(any());
-        verify(thingHandler).start(any());
+        verify(thingHandler).start(any(), anyInt());
         assertThat(thingHandler.getConnection(), is(connectionMock));
 
         ChannelState channelConfig = thingHandler.channelStateByChannelUID.get(TEXT_CHANNEL_UID);
@@ -226,6 +227,29 @@ public class GenericThingHandlerTests {
             availabilitySubscribed.completeExceptionally(new IllegalStateException("subscription failed"));
             initialized.get(10, TimeUnit.SECONDS);
 
+            assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
+            assertThat(lastStatus().getStatusDetail(), is(ThingStatusDetail.BRIDGE_OFFLINE));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void bridgeGoingOfflineWhileWaitingForTheConnectionPreventsTheStart() throws Exception {
+        CompletableFuture<MqttBrokerConnection> connectionFuture = new CompletableFuture<>();
+        when(bridgeHandlerMock.getConnectionAsync()).thenReturn(connectionFuture);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            // the bridge ONLINE call waits for the broker connection
+            Future<?> initialized = executor.submit(thingHandler::initialize);
+            verify(bridgeHandlerMock, timeout(5000)).getConnectionAsync();
+
+            thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+            connectionFuture.complete(connectionMock);
+            initialized.get(10, TimeUnit.SECONDS);
+
+            verify(thingHandler, never()).start(any(), anyInt());
+            assertThat(thingHandler.getConnection(), is(nullValue()));
             assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
             assertThat(lastStatus().getStatusDetail(), is(ThingStatusDetail.BRIDGE_OFFLINE));
         } finally {
@@ -539,7 +563,7 @@ public class GenericThingHandlerTests {
         thingHandler.initialize();
 
         assertThat(thingHandler.channelStateByChannelUID.containsKey(channel.getUID()), is(false));
-        verify(thingHandler, never()).start(any());
+        verify(thingHandler, never()).start(any(), anyInt());
         verify(callbackMock).statusUpdated(eq(thingMock),
                 argThat(arg -> ThingStatus.OFFLINE.equals(arg.getStatus())
                         && ThingStatusDetail.CONFIGURATION_ERROR.equals(arg.getStatusDetail())
