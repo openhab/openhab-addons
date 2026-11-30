@@ -52,6 +52,7 @@ import org.osgi.service.component.annotations.Component;
  * handlers.
  *
  * @author Pavel Gololobov - Initial contribution
+ * @author Chaz Kettleson - Initialize Smack Modules for SASL/HTTP Upload
  */
 @NonNullByDefault
 @Component(configurationPid = "binding.xmppclient", service = ThingHandlerFactory.class)
