@@ -110,6 +110,16 @@ public class UniFiControllerCache {
 
     // Devices Cache
 
+    /**
+     * Takes over the port data of the given cache. The controller does not always return the port table and overrides
+     * of a device, so the last known data is kept for devices that are refreshed without them.
+     *
+     * @param previous cache of the previous refresh
+     */
+    public void putPortTablesOf(final UniFiControllerCache previous) {
+        previous.devicesToPortTables.forEach((mac, switchPorts) -> devicesToPortTables.put(mac, switchPorts.copy()));
+    }
+
     public void putDevices(final UniFiDevice @Nullable [] devices) {
         devicesCache.putAll(devices);
         if (devices != null) {

@@ -126,6 +126,7 @@ public class UniFiController {
             // Readers keep using the last complete cache until all requests succeeded. Entities refer to the cache
             // they were created for, so the new cache gets its own parser.
             final UniFiControllerCache target = new UniFiControllerCache();
+            target.putPortTablesOf(cache);
             final Gson parser = createGson(target);
             final Collection<UniFiSite> sites = refreshSites(target, parser);
             refreshNetworks(sites, target, parser);

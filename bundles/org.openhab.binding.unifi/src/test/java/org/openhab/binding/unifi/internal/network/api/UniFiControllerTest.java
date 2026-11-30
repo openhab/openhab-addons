@@ -19,6 +19,7 @@ import java.lang.reflect.Array;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.HttpClient;
@@ -29,6 +30,8 @@ import org.openhab.binding.unifi.internal.api.UniFiException.AuthState;
 import org.openhab.binding.unifi.internal.api.UniFiSession;
 import org.openhab.binding.unifi.internal.network.api.cache.UniFiControllerCache;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiClient;
+import org.openhab.binding.unifi.internal.network.api.dto.UniFiDevice;
+import org.openhab.binding.unifi.internal.network.api.dto.UniFiPortTable;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiSite;
 
 /**
@@ -130,6 +133,47 @@ public class UniFiControllerTest {
             assertSame(complete, controller.getCache());
             assertNotNull(controller.getCache().getSite("site1"));
             assertSame(client, controller.getCache().getClient("client1"));
+        }
+    }
+
+    @Test
+    public void portDataIsKeptWhenARefreshOmitsIt() throws UniFiException {
+        UniFiSite site = mock(UniFiSite.class);
+        when(site.getId()).thenReturn("site1");
+        when(site.getName()).thenReturn("default");
+        UniFiPortTable port = mock(UniFiPortTable.class);
+        when(port.getPortIdx()).thenReturn(1);
+        UniFiDevice withPorts = mock(UniFiDevice.class);
+        when(withPorts.getId()).thenReturn("device1");
+        when(withPorts.getMac()).thenReturn("aa:bb:cc:dd:ee:01");
+        when(withPorts.getPortTable()).thenReturn(new UniFiPortTable[] { port });
+        UniFiDevice withoutPorts = mock(UniFiDevice.class);
+        when(withoutPorts.getId()).thenReturn("device1");
+        when(withoutPorts.getMac()).thenReturn("aa:bb:cc:dd:ee:01");
+        AtomicReference<UniFiDevice> device = new AtomicReference<>(withPorts);
+        try (MockedConstruction<UniFiControllerRequest> requests = mockConstruction(UniFiControllerRequest.class,
+                (request, context) -> {
+                    Class<?> type = (Class<?>) Objects.requireNonNull(context.arguments().getFirst());
+                    when(request.getMethod())
+                            .thenReturn((HttpMethod) Objects.requireNonNull(context.arguments().get(4)));
+                    if (type == UniFiSite[].class) {
+                        when(request.execute()).thenReturn(new UniFiSite[] { site });
+                    } else if (type == UniFiDevice[].class) {
+                        when(request.execute()).thenReturn(new UniFiDevice[] { device.get() });
+                    } else {
+                        when(request.execute()).thenReturn(Array.newInstance(type.getComponentType(), 0));
+                    }
+                })) {
+            controller.refresh();
+            UniFiControllerCache first = controller.getCache();
+            assertSame(port, first.getSwitchPorts("aa:bb:cc:dd:ee:01").getPort(1).getTable());
+
+            // the controller does not always return the port table
+            device.set(withoutPorts);
+            controller.refresh();
+
+            assertNotSame(first, controller.getCache());
+            assertSame(port, controller.getCache().getSwitchPorts("aa:bb:cc:dd:ee:01").getPort(1).getTable());
         }
     }
 
