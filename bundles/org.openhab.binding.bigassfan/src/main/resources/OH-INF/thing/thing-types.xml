@@ -89,9 +89,7 @@
 	<!-- Thing Type for fans running firmware 3.x -->
 	<thing-type id="fan-v3">
 		<label>Big Ass Fan (Firmware 3.x)</label>
-		<description>Haiku, i6 or es6 fan running firmware 3.x. Channels for features the fan does not have are removed
-			once it
-			reports its capabilities.</description>
+		<description>Haiku, i6 or es6 fan with firmware 3.x. Channels the fan does not support are removed.</description>
 		<semantic-equipment-tag>CeilingFan</semantic-equipment-tag>
 
 		<channels>

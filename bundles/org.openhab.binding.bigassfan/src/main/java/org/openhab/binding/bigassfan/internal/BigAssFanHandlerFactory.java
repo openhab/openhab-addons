@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.bigassfan.internal;
 
+import static org.openhab.binding.bigassfan.internal.BigAssFanBindingConstants.LEGACY_THING_TYPES_UIDS;
 import static org.openhab.binding.bigassfan.internal.BigAssFanBindingConstants.SUPPORTED_THING_TYPES_UIDS;
 import static org.openhab.binding.bigassfan.internal.BigAssFanBindingConstants.THING_TYPE_FAN_V3;
 
@@ -58,7 +59,7 @@ public class BigAssFanHandlerFactory extends BaseThingHandlerFactory {
         if (THING_TYPE_FAN_V3.equals(thingTypeUID)) {
             return new BigAssFanV3Handler(thing);
         }
-        if (SUPPORTED_THING_TYPES_UIDS.contains(thingTypeUID)) {
+        if (LEGACY_THING_TYPES_UIDS.contains(thingTypeUID)) {
             return new BigAssFanHandler(thing, networkAddressService.getPrimaryIpv4HostAddress());
         }
         return null;

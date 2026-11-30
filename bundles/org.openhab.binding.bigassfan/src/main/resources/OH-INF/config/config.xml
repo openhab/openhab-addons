@@ -29,9 +29,7 @@
 		</parameter>
 		<parameter name="refreshInterval" type="integer" min="10" unit="s">
 			<label>Refresh Interval</label>
-			<description>Seconds between keep-alive queries. The fan reports changes immediately; this only resynchronizes
-				the
-				state and detects a lost connection.</description>
+			<description>Seconds between keep-alive queries, used to resync state and detect a lost connection.</description>
 			<default>60</default>
 			<advanced>true</advanced>
 		</parameter>
