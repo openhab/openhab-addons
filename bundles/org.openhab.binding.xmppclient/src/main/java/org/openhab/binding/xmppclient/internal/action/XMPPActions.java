@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
  * This is the automation engine action handler service for the publishXMPP action.
  *
  * @author Pavel Gololobov - Initial contribution
+ * @author Chaz Kettleson - Add group image publish
  */
 @Component(scope = ServiceScope.PROTOTYPE, service = XMPPActions.class)
 @ThingActionsScope(name = "xmppclient")

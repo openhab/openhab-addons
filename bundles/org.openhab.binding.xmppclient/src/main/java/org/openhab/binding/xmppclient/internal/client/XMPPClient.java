@@ -54,6 +54,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Pavel Gololobov - Initial contribution
  * @author Leo Siepel - Add reconnection logic
+ * @author Chaz Kettleson - Add group image publish
  */
 @NonNullByDefault
 public class XMPPClient implements IncomingChatMessageListener, ConnectionListener {
@@ -252,17 +253,17 @@ public class XMPPClient implements IncomingChatMessageListener, ConnectionListen
             return;
         }
 
-        URL url = uploadFile(file);
-        if (url == null) {
-            return;
-        }
-
         try {
             EntityBareJid jid = JidCreate.entityBareFrom(to);
             MultiUserChat chat = chatManager.getMultiUserChat(jid);
 
             if (!chat.isJoined()) {
                 chat.join(Resourcepart.from(nickname));
+            }
+
+            URL url = uploadFile(file);
+            if (url == null) {
+                return;
             }
 
             chat.sendMessage(chat.buildMessage() //
