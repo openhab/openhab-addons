@@ -471,11 +471,11 @@ public class MiIoBasicHandlerValueInParametersTest {
     }
 
     @Test
-    public void colorKeepsTheBrightnessWithoutBrightnessAction() throws IOException {
-        handler.loadDatabase("philips.light.strip2-miot.json");
+    public void colorKeepsTheBrightnessWithoutBrightnessAction() {
+        handler.loadChannel("\"type\": \"Color\", \"transformation\": \"addBrightToHSVPower\"",
+                "[{\"command\": \"set_rgb\", \"parameterType\": \"COLOR\", \"condition\": {\"name\": \"HSBOnly\"}}]");
 
-        assertEquals(List.of("set_properties[{\"did\":\"color\",\"siid\":2,\"piid\":5,\"value\":128}]"),
-                handler.send("color", new HSBType("240,100,50")));
+        assertEquals(List.of("set_rgb[128]"), handler.send(new HSBType("240,100,50")));
     }
 
     @Test
