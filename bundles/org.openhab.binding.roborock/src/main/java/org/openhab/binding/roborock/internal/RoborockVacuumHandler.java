@@ -26,6 +26,7 @@ import java.nio.file.StandardOpenOption;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -467,7 +468,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         statusPollTask.schedule(delaySeconds);
     }
 
-    private void initDevice() {
+    void initDevice() {
         RoborockAccountHandler localBridgeHandler = bridgeHandler;
         if (localBridgeHandler != null) {
             if (token.isEmpty()) {
@@ -486,8 +487,13 @@ public class RoborockVacuumHandler extends BaseThingHandler {
                 }
             }
 
-            scheduleNextPoll(-1);
-            updateStatus(ThingStatus.ONLINE);
+            if (communicationMode == RoborockCommunicationMode.CLOUD) {
+                // whether the vacuum is online is only known from the cloud, which the poll asks right away
+                scheduleNextPoll(0);
+            } else {
+                scheduleNextPoll(-1);
+                updateStatus(ThingStatus.ONLINE);
+            }
         } else {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "@text/offline.conf-error.no-token");
         }
@@ -539,8 +545,12 @@ public class RoborockVacuumHandler extends BaseThingHandler {
                     if (!q10) {
                         sendAllMqttCommands();
                     }
-                } else {
+                } else if (communicationMode == RoborockCommunicationMode.CLOUD) {
                     updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.comm-error.vac-offline");
+                } else {
+                    // in direct mode the vacuum may be reachable locally while it is not connected to the cloud
+                    logger.debug("{}: the cloud reports the vacuum offline, keeping the status in direct mode",
+                            config.duid);
                 }
             }
         }
@@ -554,7 +564,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         return localBridgeHandler != null && localBridgeHandler.getThing().getStatus() == ThingStatus.ONLINE;
     }
 
-    private void pollData() {
+    void pollData() {
         RoborockAccountHandler localBridgeHandler = bridgeHandler;
         if (localBridgeHandler == null || !isBridgeSessionValid()) {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "@text/offline.conf-error.no-bridge");
@@ -581,17 +591,20 @@ public class RoborockVacuumHandler extends BaseThingHandler {
             return;
         }
 
+        boolean reportedOffline = false;
         if (homeData.result != null) {
             homeRooms = homeData.result.rooms != null ? homeData.result.rooms : new Rooms[0];
 
             Devices[] devices = homeData.result.devices;
             if (devices != null) {
                 updateDevice(devices);
+                reportedOffline |= isReportedOfflineInCloudMode(devices);
             }
 
             Devices[] receivedDevices = homeData.result.receivedDevices;
             if (receivedDevices != null) {
                 updateDevice(receivedDevices);
+                reportedOffline |= isReportedOfflineInCloudMode(receivedDevices);
             }
         }
 
@@ -632,7 +645,19 @@ public class RoborockVacuumHandler extends BaseThingHandler {
 
         lastSuccessfulPollTimestamp = System.currentTimeMillis();
         scheduleNextPoll(-1);
-        updateStatus(ThingStatus.ONLINE);
+        if (!reportedOffline) {
+            // otherwise updateDevice() has set the vacuum offline, until the cloud reports it online again
+            updateStatus(ThingStatus.ONLINE);
+        }
+    }
+
+    /**
+     * @return whether the cloud reports this vacuum as offline, e.g. because it is switched off, in cloud mode; in
+     *         direct mode, the vacuum may still be reachable locally
+     */
+    private boolean isReportedOfflineInCloudMode(Devices[] devices) {
+        return communicationMode == RoborockCommunicationMode.CLOUD
+                && Arrays.stream(devices).anyMatch(device -> config.duid.equals(device.duid) && !device.online);
     }
 
     private void pollStatusOnly() {
