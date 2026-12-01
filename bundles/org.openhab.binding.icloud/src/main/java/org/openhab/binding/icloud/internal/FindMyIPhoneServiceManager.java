@@ -14,6 +14,7 @@ package org.openhab.binding.icloud.internal;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.ZoneId;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -23,6 +24,7 @@ import org.openhab.binding.icloud.internal.utilities.JsonUtils;
  * This class gives access to the find my iPhone (FMIP) service.
  *
  * @author Simon Spielmann - Initial Contribution.
+ * @author Simon Spielmann - Initialize the client before the first refresh
  */
 @NonNullByDefault
 public class FindMyIPhoneServiceManager {
@@ -32,6 +34,10 @@ public class FindMyIPhoneServiceManager {
     private URI fmipRefreshUrl;
 
     private URI fmipSoundUrl;
+
+    private URI fmipInitUrl;
+
+    private boolean initialized;
 
     private static final String FMIP_ENDPOINT = "/fmipservice/client/web";
 
@@ -44,6 +50,7 @@ public class FindMyIPhoneServiceManager {
     public FindMyIPhoneServiceManager(ICloudSession session, String serviceRoot) {
         this.session = session;
         this.fmipRefreshUrl = URI.create(serviceRoot + FMIP_ENDPOINT + "/refreshClient");
+        this.fmipInitUrl = URI.create(serviceRoot + FMIP_ENDPOINT + "/initClient");
         this.fmipSoundUrl = URI.create(serviceRoot + FMIP_ENDPOINT + "/playSound");
     }
 
@@ -58,10 +65,31 @@ public class FindMyIPhoneServiceManager {
      * @throws ICloudApiResponseException if the request failed (e.g. not OK HTTP return code)
      *
      */
-    public String refreshClient() throws IOException, InterruptedException, ICloudApiResponseException {
+    public synchronized String refreshClient() throws IOException, InterruptedException, ICloudApiResponseException {
+        if (!initialized) {
+            initClient();
+        }
         Map<String, Object> request = Map.of("clientContext",
                 Map.of("fmly", true, "shouldLocate", true, "selectedDevice", "All", "deviceListVersion", 1));
-        return session.post(this.fmipRefreshUrl.toString(), JsonUtils.toJson(request), null);
+        String body = JsonUtils.toJson(request);
+        try {
+            return session.post(this.fmipRefreshUrl.toString(), body, null);
+        } catch (ICloudApiAuthenticationException e) {
+            if (e.getStatusCode() != 450) {
+                throw e;
+            }
+            // Find My lost its session cookie: register the client again and retry once. A second 450 propagates.
+            initClient();
+            return session.post(this.fmipRefreshUrl.toString(), body, null);
+        }
+    }
+
+    private void initClient() throws IOException, InterruptedException, ICloudApiResponseException {
+        Map<String, Object> request = Map.of("clientContext",
+                Map.of("appName", "iCloud Find (Web)", "appVersion", "2.0", "apiVersion", "3.0", "deviceListVersion", 1,
+                        "fmly", true, "timezone", ZoneId.systemDefault().getId(), "inactiveTime", 15));
+        session.post(this.fmipInitUrl.toString(), JsonUtils.toJson(request), null);
+        initialized = true;
     }
 
     /**

@@ -15,10 +15,14 @@ package org.openhab.binding.icloud.internal.handler;
 import static java.util.concurrent.TimeUnit.*;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -28,14 +32,23 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.icloud.internal.ICloudApiResponseException;
 import org.openhab.binding.icloud.internal.ICloudDeviceInformationListener;
 import org.openhab.binding.icloud.internal.ICloudService;
+import org.openhab.binding.icloud.internal.ICloudSession;
+import org.openhab.binding.icloud.internal.auth.AuthResult;
+import org.openhab.binding.icloud.internal.auth.CodeResult;
+import org.openhab.binding.icloud.internal.auth.PendingInfo;
+import org.openhab.binding.icloud.internal.auth.SignInException;
+import org.openhab.binding.icloud.internal.auth.TwoFactorChallenge;
+import org.openhab.binding.icloud.internal.auth.TwoFactorMethod;
 import org.openhab.binding.icloud.internal.configuration.ICloudAccountThingConfiguration;
 import org.openhab.binding.icloud.internal.handler.dto.json.response.ICloudAccountDataResponse;
 import org.openhab.binding.icloud.internal.handler.dto.json.response.ICloudDeviceInformation;
 import org.openhab.binding.icloud.internal.utilities.JsonUtils;
 import org.openhab.core.cache.ExpiringCache;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.storage.Storage;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
@@ -52,6 +65,7 @@ import org.slf4j.LoggerFactory;
  * @author Hans-Jörg Merk - Extended support with initial Contribution
  * @author Simon Spielmann - Rework for new iCloud API
  * @author Simon Spielmann - Recover status after bridge and communication failures
+ * @author Simon Spielmann - Code entry without re-initialization, status texts, session removal
  */
 @NonNullByDefault
 public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
@@ -59,8 +73,10 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     private final Logger logger = LoggerFactory.getLogger(ICloudAccountBridgeHandler.class);
 
     private static final int CACHE_EXPIRY = (int) SECONDS.toMillis(10);
+    private static final String CODE_KEY = "code";
+    private static final String VALIDATION_ERROR = "Error while validating 2-FA code.";
 
-    private @Nullable ICloudService iCloudService;
+    private volatile @Nullable ICloudService iCloudService;
 
     private @Nullable ExpiringCache<String> iCloudDeviceInformationCache;
 
@@ -71,10 +87,19 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     private final Object lifecycleLock = new Object();
 
     /**
-     * Incremented on every {@link #dispose()}, so that an init task of a previous lifecycle, which may still be
-     * running (e.g. when the 2-FA code handling re-initializes the handler), cannot schedule a refresh job.
+     * Incremented on every {@link #dispose()}, so that tasks of a previous lifecycle cannot publish a status or
+     * schedule jobs.
      */
-    private int lifecycleGeneration;
+    private volatile int lifecycleGeneration;
+
+    /** {@code false} after {@link #dispose()}: no status, no service, no scheduling. */
+    private volatile boolean active;
+
+    /** Budget of the one automatic new challenge. */
+    private volatile int automaticChallengesLeft;
+
+    /** Time an open challenge waits for a code. Package-private so tests can shorten it. */
+    Duration challengeTtl = Duration.ofMinutes(10);
 
     private Set<ICloudDeviceInformationListener> deviceInformationListeners = Collections
             .synchronizedSet(new HashSet<>());
@@ -84,6 +109,9 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
 
     @Nullable
     ScheduledFuture<?> initTask;
+
+    @Nullable
+    ScheduledFuture<?> challengeTtlJob;
 
     private Storage<String> storage;
 
@@ -114,12 +142,17 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     public void initialize() {
         logger.debug("iCloud bridge handler initializing ...");
 
-        if (authState != AuthState.WAIT_FOR_CODE) {
-            authState = AuthState.INITIAL;
+        final int generation;
+        synchronized (lifecycleLock) {
+            active = true;
+            generation = lifecycleGeneration;
         }
+        authState = AuthState.INITIAL;
+        automaticChallengesLeft = 1;
+        iCloudService = null;
 
         this.iCloudDeviceInformationCache = new ExpiringCache<>(CACHE_EXPIRY,
-                () -> callApiWithRetryAndExceptionHandling(() ->
+                () -> callApiWithRetryAndExceptionHandling(generation, () ->
                 // callApiWithRetryAndExceptionHanlding ensures that iCloudService is not null when the following is
                 // called. Cannot use method local iCloudService instance here, because instance may be replaced with a
                 // new
@@ -129,10 +162,9 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         updateStatus(ThingStatus.UNKNOWN);
 
         synchronized (lifecycleLock) {
-            final int generation = lifecycleGeneration;
             // Init has to be done async becaue it requires sync network calls, which are not allowed in init.
             Callable<?> asyncInit = () -> {
-                callApiWithRetryAndExceptionHandling(() -> {
+                callApiWithRetryAndExceptionHandling(generation, () -> {
                     logger.debug("Dummy call for initial authentication.");
                     return null;
                 });
@@ -152,56 +184,79 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         ICloudAccountThingConfiguration config = getConfigAs(ICloudAccountThingConfiguration.class);
         long initialDelay = authState == AuthState.AUTHENTICATED ? 0 : config.refreshTimeInMinutes;
         synchronized (lifecycleLock) {
-            if (generation != lifecycleGeneration) {
+            if (!isCurrent(generation)) {
                 return;
             }
             cancelRefresh();
-            this.refreshJob = this.scheduler.scheduleWithFixedDelay(this::refreshData, initialDelay,
+            this.refreshJob = this.scheduler.scheduleWithFixedDelay(() -> refreshData(generation), initialDelay,
                     config.refreshTimeInMinutes, MINUTES);
         }
     }
 
-    // Package-private to allow replacing the service in unit tests.
-    ICloudService createICloudService(String appleId, String password) {
-        return new ICloudService(appleId, password, storage);
+    private boolean isCurrent(int generation) {
+        return active && generation == lifecycleGeneration;
     }
 
-    private <@Nullable T> T callApiWithRetryAndExceptionHandling(Callable<T> wrapped) {
+    /**
+     * The only place that reports a status from asynchronous code. Nothing is reported after {@link #dispose()}.
+     */
+    private void reportStatus(int generation, ThingStatus status, ThingStatusDetail detail,
+            @Nullable String description) {
+        if (!isCurrent(generation)) {
+            return;
+        }
+        updateStatus(status, detail, description);
+    }
+
+    private void reportOffline(int generation, ThingStatusDetail detail, String description) {
+        reportStatus(generation, ThingStatus.OFFLINE, detail, description);
+    }
+
+    // Package-private to allow replacing the service in unit tests.
+    ICloudService createICloudService(String appleId, String password) {
+        ICloudAccountThingConfiguration config = getConfigAs(ICloudAccountThingConfiguration.class);
+        return new ICloudService(appleId, password, storage, TwoFactorMethod.fromConfig(config.twoFactorMethod));
+    }
+
+    private <@Nullable T> T callApiWithRetryAndExceptionHandling(int generation, Callable<T> wrapped) {
         int retryCount = 1;
         boolean success = false;
         synchronized (synchronizeRefresh) {
+            if (!isCurrent(generation)) {
+                return null;
+            }
             if (this.iCloudService == null) {
                 ICloudAccountThingConfiguration config = getConfigAs(ICloudAccountThingConfiguration.class);
                 final String localAppleId = config.appleId;
                 final String localPassword = config.password;
 
                 if (localAppleId != null && localPassword != null) {
-                    this.iCloudService = createICloudService(localAppleId, localPassword);
+                    ICloudService created = createICloudService(localAppleId, localPassword);
+                    if (!isCurrent(generation)) {
+                        // dispose() ran while the service was created
+                        created.close();
+                        return null;
+                    }
+                    this.iCloudService = created;
                 } else {
-                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Apple ID or password is not set!");
+                    reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR,
+                            "Apple ID or password is not set!");
                     return null;
                 }
             }
 
             if (authState == AuthState.INITIAL) {
-                success = checkLogin();
-            } else if (authState == AuthState.WAIT_FOR_CODE) {
-                try {
-                    success = handle2FAAuthentication();
-                } catch (IOException | InterruptedException | ICloudApiResponseException ex) {
-                    logger.debug("Error while validating 2-FA code.", ex);
-                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Error while validating 2-FA code.");
-                    return null;
-                }
+                success = checkLogin(generation);
             }
             if (authState != AuthState.AUTHENTICATED && !success) {
+                // Waiting for a code is event driven: submitCode() is called when the code arrives.
                 return null;
             }
 
             // Intermediate results are not reported, so a single call sets the bridge status only once.
             String failure = "iCloud request failed";
             do {
-                if (authState != AuthState.AUTHENTICATED && !checkLogin()) {
+                if (authState != AuthState.AUTHENTICATED && !checkLogin(generation)) {
                     // checkLogin() has reported the status.
                     return null;
                 }
@@ -210,7 +265,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 } catch (ICloudApiResponseException e) {
                     logger.debug("ICloudApiResponseException with status code {}", e.getStatusCode());
                     failure = "iCloud request failed with HTTP status " + e.getStatusCode();
-                    if (e.getStatusCode() == 421 || e.getStatusCode() == 450 || e.getStatusCode() == 500) {
+                    if (e.getStatusCode() == 421 || e.getStatusCode() == 450) {
                         logger.debug("Authentication error detected (code {}), triggering re-authentication",
                                 e.getStatusCode());
                         authState = AuthState.INITIAL;
@@ -222,14 +277,14 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                     authState = AuthState.INITIAL;
                 } catch (IOException e) {
                     logger.debug("Unable to refresh device data", e);
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                    reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, String.valueOf(e.getMessage()));
                     return null;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return null;
                 } catch (Exception e) {
                     logger.debug("Unexpected exception occurred", e);
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                    reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, String.valueOf(e.getMessage()));
                     return null;
                 }
 
@@ -245,56 +300,229 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             // Transient server errors such as HTTP 503 end up here. They are reported as communication error, the
             // next refresh retries the request.
             logger.debug("iCloud request failed after retries: {}", failure);
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, failure);
+            reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, failure);
             return null;
         }
     }
 
-    private boolean handle2FAAuthentication() throws IOException, InterruptedException, ICloudApiResponseException {
-        logger.debug("Starting iCloud 2-FA authentication  AuthState={}, Thing={})...", authState,
-                getThing().getUID().getAsString());
-        final ICloudService localICloudService = this.iCloudService;
-        if (authState != AuthState.WAIT_FOR_CODE || localICloudService == null) {
-            throw new IllegalStateException("2-FA authentication not initialized.");
-        }
-        ICloudAccountThingConfiguration config = getConfigAs(ICloudAccountThingConfiguration.class);
-        String lastTriedCode = storage.get(AUTH_CODE_KEY);
-        String code = config.code;
-        boolean success = false;
-        if (code == null || code.isBlank() || code.equals(lastTriedCode)) {
-            // Still waiting for user to update config.
-            logger.warn("ICloud authentication requires 2-FA code. Please provide code configuration for thing '{}'.",
-                    getThing().getUID().getAsString());
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Please provide 2-FA code in thing configuration.");
-            return false;
-        } else {
-            // 2-FA-Code was requested in previous call of this method.
-            // User has provided code in config.
-            logger.debug("Code is given in thing configuration '{}'. Trying to validate code...",
-                    getThing().getUID().getAsString());
-            success = localICloudService.validate2faCode(code);
-            // Remember the code only after Apple answered, so a failed validation request can be retried with it.
-            storage.put(AUTH_CODE_KEY, code);
-            if (!success) {
-                authState = AuthState.INITIAL;
-                logger.warn("ICloud token invalid.");
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Invalid 2-FA-code.");
-                return false;
-            }
-            org.openhab.core.config.core.Configuration config2 = editConfiguration();
-            config2.put("code", "");
-            updateConfiguration(config2);
+    // ---- code entry ----
 
-            logger.debug("Code is valid.");
+    @Override
+    public void handleConfigurationUpdate(Map<String, Object> configurationParameters) {
+        // REST path: the parameters can be a subset of the configuration.
+        Map<String, Object> current = getThing().getConfiguration().getProperties();
+        if (isCodeOnlyChange(changedKeys(current, configurationParameters, false))) {
+            TwoFactorChallenge challenge = openChallenge();
+            if (challenge != null) {
+                validateConfigurationParameters(configurationParameters);
+                Configuration configuration = editConfiguration();
+                configurationParameters.forEach(configuration::put);
+                // The handler's own update is not reported back to it, so it is not re-initialized.
+                updateConfiguration(configuration);
+                submitCodeAsync(challenge, codeOf(configurationParameters.get(CODE_KEY)));
+                return;
+            }
         }
-        authState = AuthState.AUTHENTICATED;
-        updateStatus(ThingStatus.ONLINE);
-        logger.debug("iCloud bridge handler '{}' authenticated with 2-FA code.", getThing().getUID().getAsString());
-        return success;
+        super.handleConfigurationUpdate(configurationParameters);
+    }
+
+    @Override
+    public void thingUpdated(Thing thing) {
+        // Thing replaced (UI save, .things file): the full configurations are compared.
+        TwoFactorChallenge challenge = openChallenge();
+        if (challenge != null && isCodeOnlyChange(changedKeys(getThing().getConfiguration().getProperties(),
+                thing.getConfiguration().getProperties(), true))) {
+            setThing(thing);
+            submitCodeAsync(challenge, codeOf(thing.getConfiguration().get(CODE_KEY)));
+            return;
+        }
+        super.thingUpdated(thing);
+    }
+
+    private static Set<String> changedKeys(Map<String, Object> current, Map<String, Object> updated,
+            boolean fullComparison) {
+        Set<String> changed = new TreeSet<>();
+        for (Map.Entry<String, Object> entry : updated.entrySet()) {
+            if (!Objects.equals(current.get(entry.getKey()), entry.getValue())) {
+                changed.add(entry.getKey());
+            }
+        }
+        if (fullComparison) {
+            current.keySet().stream().filter(k -> !updated.containsKey(k)).forEach(changed::add);
+        }
+        return changed;
+    }
+
+    private static boolean isCodeOnlyChange(Set<String> changed) {
+        return changed.size() == 1 && changed.contains(CODE_KEY);
+    }
+
+    private static @Nullable String codeOf(@Nullable Object value) {
+        return value == null ? null : value.toString();
+    }
+
+    private @Nullable TwoFactorChallenge openChallenge() {
+        ICloudService local = iCloudService;
+        return active && local != null ? local.openChallenge() : null;
+    }
+
+    private void submitCodeAsync(TwoFactorChallenge challenge, @Nullable String code) {
+        if (code == null || code.isBlank()) {
+            return;
+        }
+        final int generation = lifecycleGeneration;
+        scheduler.submit(() -> submitCode(generation, challenge, code));
+    }
+
+    private void submitCode(int generation, TwoFactorChallenge challenge, String code) {
+        synchronized (synchronizeRefresh) {
+            ICloudService service = iCloudService;
+            if (!isCurrent(generation) || authState != AuthState.WAIT_FOR_CODE || service == null
+                    || !challenge.equals(service.openChallenge())) {
+                return;
+            }
+            cancelChallengeTtl();
+            CodeResult result;
+            try {
+                result = service.submitCode(challenge, code);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (!isCurrent(generation)) {
+                return;
+            }
+            handleCodeResult(generation, service, code, result);
+        }
+    }
+
+    private void handleCodeResult(int generation, ICloudService service, String code, CodeResult result) {
+        // Remember the code only after Apple answered, so a failed validation request can be retried with it.
+        if (!(result instanceof CodeResult.Temporary || result instanceof CodeResult.ChallengeEnded
+                || result instanceof CodeResult.Stale)) {
+            storage.put(AUTH_CODE_KEY, code);
+        }
+        if (result instanceof CodeResult.Accepted) {
+            automaticChallengesLeft = 1;
+            authState = AuthState.AUTHENTICATED;
+            Configuration configuration = editConfiguration();
+            configuration.put(CODE_KEY, "");
+            updateConfiguration(configuration);
+            logger.debug("2-FA code accepted.");
+            reportStatus(generation, ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null);
+            scheduleRefresh(generation);
+        } else if (result instanceof CodeResult.WrongCode) {
+            retryOrFail(generation, service, true, StatusTexts.invalidCode());
+        } else if (result instanceof CodeResult.ChallengeEnded) {
+            retryOrFail(generation, service, true, StatusTexts.challengeEnded());
+        } else if (result instanceof CodeResult.Temporary) {
+            reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, VALIDATION_ERROR);
+            retryOrFail(generation, service, false, null);
+        } else if (result instanceof CodeResult.Locked locked) {
+            fail(generation, service, ThingStatusDetail.CONFIGURATION_ERROR, StatusTexts.lock(locked.reason()));
+        } else if (result instanceof CodeResult.RepairRequired) {
+            fail(generation, service, ThingStatusDetail.CONFIGURATION_ERROR, StatusTexts.repairRequired());
+        } else if (result instanceof CodeResult.Untrusted) {
+            fail(generation, service, ThingStatusDetail.CONFIGURATION_ERROR, StatusTexts.trustFailed());
+        } else if (result instanceof CodeResult.ApiError) {
+            fail(generation, service, ThingStatusDetail.CONFIGURATION_ERROR, VALIDATION_ERROR);
+        } else {
+            logger.debug("Ignoring a code for a challenge that is no longer open.");
+        }
+    }
+
+    /** Starts the one automatic new challenge, or ends in the status given for the case without budget. */
+    private void retryOrFail(int generation, ICloudService service, boolean reportEnd, @Nullable String endText) {
+        if (!isCurrent(generation)) {
+            return;
+        }
+        if (automaticChallengesLeft > 0) {
+            automaticChallengesLeft--;
+            try {
+                AuthResult started = service.startNewChallenge();
+                if (started instanceof AuthResult.CodeRequired required) {
+                    openedChallenge(generation, required.pending(), true);
+                }
+            } catch (SignInException e) {
+                handleSignInFailure(generation, e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return;
+        }
+        service.closeChallenge();
+        authState = AuthState.USER_PW_INVALID;
+        if (reportEnd && endText != null) {
+            reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR, endText);
+        }
+    }
+
+    private void fail(int generation, ICloudService service, ThingStatusDetail detail, String description) {
+        if (!isCurrent(generation)) {
+            return;
+        }
+        service.closeChallenge();
+        authState = AuthState.USER_PW_INVALID;
+        reportOffline(generation, detail, description);
+    }
+
+    /** Reports the open challenge and starts its time limit. */
+    private void openedChallenge(int generation, PendingInfo pending, boolean replacement) {
+        authState = AuthState.WAIT_FOR_CODE;
+        ICloudAccountThingConfiguration config = getConfigAs(ICloudAccountThingConfiguration.class);
+        String configured = config.code;
+        boolean staleCode = configured != null && !configured.isBlank()
+                && !configured.equals(storage.get(AUTH_CODE_KEY));
+        logger.debug("iCloud authentication requires a 2-FA code for thing '{}'.", getThing().getUID().getAsString());
+        reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR,
+                replacement || staleCode ? StatusTexts.newCode(pending) : StatusTexts.pending(pending));
+        scheduleChallengeTtl(generation);
+    }
+
+    private void scheduleChallengeTtl(int generation) {
+        ICloudService service = iCloudService;
+        TwoFactorChallenge challenge = service == null ? null : service.openChallenge();
+        if (challenge == null) {
+            return;
+        }
+        synchronized (lifecycleLock) {
+            if (!isCurrent(generation)) {
+                return;
+            }
+            cancelChallengeTtl();
+            challengeTtlJob = scheduler.schedule(() -> onChallengeTtl(generation, challenge), challengeTtl.toMillis(),
+                    MILLISECONDS);
+        }
+    }
+
+    private void onChallengeTtl(int generation, TwoFactorChallenge challenge) {
+        synchronized (synchronizeRefresh) {
+            ICloudService service = iCloudService;
+            if (!isCurrent(generation) || authState != AuthState.WAIT_FOR_CODE || service == null
+                    || !challenge.equals(service.openChallenge())) {
+                return;
+            }
+            service.closeChallenge();
+            authState = AuthState.USER_PW_INVALID;
+            reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR, StatusTexts.challengeEnded());
+        }
+    }
+
+    private void cancelChallengeTtl() {
+        synchronized (lifecycleLock) {
+            ScheduledFuture<?> job = challengeTtlJob;
+            if (job != null) {
+                job.cancel(false);
+                challengeTtlJob = null;
+            }
+        }
     }
 
     @Override
     public void handleRemoval() {
+        // The storage holds cookies and tokens: it is deleted with the Thing, not when it is only disposed.
+        storage.remove(ICloudSession.SESSION_DATA_KEY);
+        storage.remove(AUTH_CODE_KEY);
         super.handleRemoval();
     }
 
@@ -302,12 +530,24 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     public void dispose() {
         synchronized (lifecycleLock) {
             lifecycleGeneration++;
+            active = false;
             final ScheduledFuture<?> localInitTask = this.initTask;
             if (localInitTask != null) {
                 localInitTask.cancel(true);
                 this.initTask = null;
             }
             cancelRefresh();
+            final ScheduledFuture<?> ttl = this.challengeTtlJob;
+            if (ttl != null) {
+                ttl.cancel(true);
+                this.challengeTtlJob = null;
+            }
+        }
+        // Closes the challenge, the push connection and the HTTP client without waiting for a running request.
+        ICloudService service = this.iCloudService;
+        this.iCloudService = null;
+        if (service != null) {
+            service.close();
         }
         super.dispose();
     }
@@ -322,7 +562,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
 
     @SuppressWarnings("null")
     public void findMyDevice(String deviceId) throws IOException, InterruptedException {
-        callApiWithRetryAndExceptionHandling(() -> {
+        callApiWithRetryAndExceptionHandling(lifecycleGeneration, () -> {
             // callApiWithRetryAndExceptionHanlding ensures that iCloudService is not null when the following is
             // called. Cannot use method local iCloudService instance here, because instance may be replaced with a new
             // one during retry.
@@ -340,66 +580,30 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Checks login to iCloud account. The flow is a bit complicated due to 2-FA authentication.
-     * The normal flow would be:
-     *
-     *
-     * <pre>
-        ICloudService service = new ICloudService(...);
-        service.authenticate(false);
-        if (service.requires2fa()) {
-            String code = ... // Request code from user!
-            System.out.println(service.validate2faCode(code));
-            if (!service.isTrustedSession()) {
-                service.trustSession();
-            }
-            if (!service.isTrustedSession()) {
-                System.err.println("Trust failed!!!");
-            }
-     * </pre>
-     *
-     * The call to {@link ICloudService#authenticate(boolean)} request a token from the user.
-     * This should be done only once. Afterwards the user has to update the configuration.
-     * In openhab this method here is called for several reason (e.g. config change). So we track if we already
-     * requested a code {@link #validate2faCode}.
+     * Checks login to iCloud account. A stored session is restored, otherwise Apple is asked to sign in, which may
+     * open a 2-FA challenge. The code is then entered in the thing configuration and submitted by
+     * {@link #submitCode(int, TwoFactorChallenge, String)}.
      */
-    private boolean checkLogin() {
+    private boolean checkLogin(int generation) {
         logger.debug("Starting iCloud authentication (AuthState={}, Thing={})...", authState,
                 getThing().getUID().getAsString());
         final ICloudService localICloudService = this.iCloudService;
         if (authState == AuthState.WAIT_FOR_CODE || localICloudService == null) {
             throw new IllegalStateException("2-FA authentication not completed.");
         }
-
         try {
-            // No code requested yet or session is trusted (hopefully).
-            boolean success = localICloudService.authenticate(false);
-            if (!success) {
-                authState = AuthState.USER_PW_INVALID;
-                logger.warn("iCloud authentication failed. Invalid credentials.");
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Invalid credentials.");
-                this.iCloudService = null;
+            AuthResult result = localICloudService.authenticate();
+            if (!isCurrent(generation)) {
                 return false;
             }
-            if (localICloudService.requires2fa()) {
-                // New code was requested. Wait for the user to update config.
-                logger.warn(
+            if (result instanceof AuthResult.CodeRequired required) {
+                // The code in the configuration, if any, belongs to a session that no longer exists and is not sent.
+                logger.debug(
                         "iCloud authentication requires 2-FA code. Please provide code configuration for thing '{}'.",
                         getThing().getUID().getAsString());
-                authState = AuthState.WAIT_FOR_CODE;
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Please provide 2-FA code in thing configuration.");
+                openedChallenge(generation, required.pending(), false);
                 return false;
             }
-
-            if (!localICloudService.isTrustedSession()) {
-                logger.debug("Trying to establish session trust.");
-                success = localICloudService.trustSession();
-                if (!success) {
-                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Session trust failed.");
-                    return false;
-                }
-            }
-
             // ONLINE is reported by the caller once the actual request succeeded.
             authState = AuthState.AUTHENTICATED;
             logger.debug("iCloud bridge handler authenticated.");
@@ -407,31 +611,50 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         } catch (IOException e) {
             // authState is left unchanged, so the login is retried with the next refresh.
             logger.debug("iCloud authentication failed due to a communication error.", e);
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, String.valueOf(e.getMessage()));
             return false;
         } catch (ICloudApiResponseException e) {
             int statusCode = e.getStatusCode();
-            if (statusCode == 502 || statusCode == 503 || statusCode == 504) {
+            if (statusCode >= 500) {
                 logger.debug("iCloud authentication failed due to a temporary server error.", e);
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR,
                         "iCloud login failed with HTTP status " + statusCode);
             } else {
-                // Like pyicloud, any other HTTP error of the login is treated as a rejected login (e.g. invalid
-                // credentials or a locked account). Retrying it automatically could get the account locked.
-                authState = AuthState.USER_PW_INVALID;
-                logger.warn("iCloud login was rejected with HTTP status {}.", statusCode);
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
+                // Any other HTTP error of the login is treated as a rejected login. Retrying it automatically could
+                // get the account locked.
+                if (isCurrent(generation)) {
+                    authState = AuthState.USER_PW_INVALID;
+                }
+                logger.debug("iCloud login was rejected with HTTP status {}.", statusCode);
+                reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR,
                         "iCloud login rejected with HTTP status " + statusCode);
-                this.iCloudService = null;
             }
+            return false;
+        } catch (SignInException e) {
+            handleSignInFailure(generation, e);
             return false;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
         } catch (Exception e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
+            reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR, String.valueOf(e.getMessage()));
             return false;
         }
+    }
+
+    private void handleSignInFailure(int generation, SignInException e) {
+        if (!isCurrent(generation)) {
+            // a task of a disposed lifecycle must not touch the state or the challenge of the new one
+            return;
+        }
+        logger.debug("iCloud sign-in ended with {}.", e.getFailure());
+        authState = AuthState.USER_PW_INVALID;
+        ICloudService service = iCloudService;
+        if (service != null) {
+            service.closeChallenge();
+        }
+        StatusTexts.Status status = StatusTexts.of(e);
+        reportOffline(generation, status.detail(), status.description());
     }
 
     /**
@@ -441,7 +664,14 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
      * exception, and is also called from device handlers.
      */
     public void refreshData() {
-        // These states need a user action (new 2-FA code or credentials), which re-initializes the handler.
+        refreshData(lifecycleGeneration);
+    }
+
+    private void refreshData(int generation) {
+        if (!isCurrent(generation)) {
+            return;
+        }
+        // WAIT_FOR_CODE ends when the code is entered, USER_PW_INVALID when the handler is re-initialized.
         AuthState localAuthState = authState;
         if (localAuthState == AuthState.WAIT_FOR_CODE || localAuthState == AuthState.USER_PW_INVALID) {
             logger.debug("Skipping iCloud refresh, waiting for configuration change (AuthState={}).", localAuthState);
@@ -455,7 +685,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             }
             try {
                 String json = localCache.getValue();
-                logger.trace("json: {}", json);
+                logger.trace("Device data received, length {}.", json == null ? 0 : json.length());
 
                 if (json == null) {
                     // The failure has already been reported. Do not keep it cached, so the next refresh retries.
@@ -469,15 +699,17 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 }
                 int statusCode = Integer.parseUnsignedInt(iCloudData.getICloudAccountStatusCode());
                 if (statusCode == 200) {
-                    updateStatus(ThingStatus.ONLINE);
+                    reportStatus(generation, ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
                     informDeviceInformationListeners(iCloudData.getICloudDeviceInformationList());
                 } else {
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "iCloud reported status " + statusCode);
+                    reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR,
+                            "iCloud reported status " + statusCode);
                 }
                 logger.debug("iCloud bridge data refresh complete.");
             } catch (RuntimeException e) {
                 logger.debug("iCloud refresh failed.", e);
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "iCloud response invalid: " + e.getMessage());
+                reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR,
+                        "iCloud response invalid: " + e.getMessage());
             }
         }
     }

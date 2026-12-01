@@ -17,9 +17,11 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.math.BigInteger;
+import java.net.http.HttpHeaders;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,14 +34,17 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.icloud.internal.utilities.JsonUtils;
+import org.openhab.binding.icloud.internal.utilities.Pair;
 
 /**
  * Tests {@link SrpAuthentication} against a simulated SRP server, which computes the client proof M1 with the
- * trimmed account name in lower case, as Apple expects it.
+ * trimmed account name in lower case, as Apple expects it, and the password key without iterations if Apple sends
+ * none.
  *
  * @author Simon Spielmann - Initial contribution
  */
 @NonNullByDefault
+@SuppressWarnings({ "null", "unchecked" })
 class SrpAuthenticationTest {
 
     private static final String AUTH_ENDPOINT = "https://idmsa.apple.com/appleauth/auth";
@@ -71,35 +76,149 @@ class SrpAuthenticationTest {
         assertEquals(expectedM1("john.doe@example.com"), complete.get("m1"));
     }
 
-    private BigInteger serverPublicB() {
+    private BigInteger serverPublicB() throws Exception {
         BigInteger k = SRP6Util.calculateK(new SHA256Digest(), N, G);
         return k.multiply(verifier()).add(G.modPow(b, N)).mod(N);
     }
 
-    private BigInteger verifier() {
-        SrpPassword srpPassword = new SrpPassword(PASSWORD);
-        srpPassword.setEncryptInfo(salt, ITERATIONS, 32);
-        BigInteger x = SRP6Util.calculateX(new SHA256Digest(), N, salt, new byte[0], srpPassword.encode("s2k"));
+    private BigInteger verifier() throws Exception {
+        byte[] key;
+        if (noIterations) {
+            // independent of SrpPassword: the key is the plain hash of the password
+            key = MessageDigest.getInstance("SHA-256").digest(PASSWORD.getBytes(StandardCharsets.UTF_8));
+        } else {
+            SrpPassword srpPassword = new SrpPassword(PASSWORD);
+            srpPassword.setEncryptInfo(salt, ITERATIONS, 32);
+            key = srpPassword.encode("s2k");
+        }
+        BigInteger x = SRP6Util.calculateX(new SHA256Digest(), N, salt, new byte[0], key);
         return G.modPow(x, N);
+    }
+
+    private final List<String> postedUrls = new ArrayList<>();
+    private final List<List<Pair<String, String>>> completeHeaders = new ArrayList<>();
+    private boolean noIterations;
+
+    private static SessionResponse response(int status, String body) {
+        return new SessionResponse(status, HttpHeaders.of(Map.of(), (a, b) -> true), body);
     }
 
     private Map<String, Object> authenticate(String accountName) throws Exception {
         random.nextBytes(salt);
-        String initResponse = Objects
-                .requireNonNull(JsonUtils.toJson(Map.of("iteration", ITERATIONS, "salt", Base64.toBase64String(salt),
-                        "protocol", "s2k", "b", Base64.toBase64String(pad(serverPublicB())), "c", "challenge")));
-        when(session.post(eq(AUTH_ENDPOINT + "/signin/init"), anyString(), any())).thenReturn(initResponse);
-        when(session.post(startsWith(AUTH_ENDPOINT + "/signin/complete"), anyString(), any())).thenReturn("{}");
+        Map<String, Object> init = new java.util.HashMap<>(Map.of("salt", Base64.toBase64String(salt), "protocol",
+                "s2k", "b", Base64.toBase64String(pad(serverPublicB())), "c", "challenge"));
+        if (!noIterations) {
+            init.put("iteration", ITERATIONS);
+        }
+        String initResponse = Objects.requireNonNull(JsonUtils.toJson(init));
+        when(session.exchange(eq("POST"), eq(AUTH_ENDPOINT + "/signin/init"), anyString(), any()))
+                .thenReturn(response(200, initResponse));
+        when(session.exchange(eq("POST"), startsWith(AUTH_ENDPOINT + "/signin/complete"), anyString(), any()))
+                .thenReturn(response(200, "{}"));
 
-        new SrpAuthentication(accountName, PASSWORD, List.of()).auth(AUTH_ENDPOINT, session);
+        SessionResponse result = new SrpAuthentication(accountName, PASSWORD).auth(AUTH_ENDPOINT, session,
+                List.of("trust-1"));
+        assertEquals(200, result.statusCode());
 
+        ArgumentCaptor<String> urls = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> bodies = ArgumentCaptor.forClass(String.class);
-        verify(session, times(2)).post(anyString(), bodies.capture(), any());
+        ArgumentCaptor<List<Pair<String, String>>> headers = ArgumentCaptor.forClass(List.class);
+        verify(session, times(2)).exchange(eq("POST"), urls.capture(), bodies.capture(), headers.capture());
+        postedUrls.addAll(urls.getAllValues());
+        completeHeaders.add(headers.getAllValues().get(1));
+        Map<String, Object> initBody = Objects.requireNonNull(JsonUtils.toMap(bodies.getAllValues().get(0)));
+        Map<String, Object> complete = Objects.requireNonNull(JsonUtils.toMap(bodies.getAllValues().get(1)));
+        assertEquals(accountName.trim(), initBody.get("accountName"));
+        initA = new BigInteger(1, Base64.decode((String) initBody.get("a")));
+        return complete;
+    }
+
+    @Test
+    void whenIterationIsZeroThenKeyIsPasswordHashWithoutPbkdf2() throws Exception {
+        noIterations = true;
+
+        Map<String, Object> complete = authenticate("john.doe@example.com");
+
+        assertEquals(expectedM1("john.doe@example.com"), complete.get("m1"));
+        assertEquals(List.of("trust-1"), complete.get("trustTokens"));
+    }
+
+    @Test
+    void whenSignInFailedThenNextAttemptStartsWithNewInit() throws Exception {
+        authenticate("john.doe@example.com");
+        reset(session);
+
+        authenticate("john.doe@example.com");
+
+        assertEquals(
+                List.of(AUTH_ENDPOINT + "/signin/init", AUTH_ENDPOINT + "/signin/complete?isRememberMeEnabled=true",
+                        AUTH_ENDPOINT + "/signin/init", AUTH_ENDPOINT + "/signin/complete?isRememberMeEnabled=true"),
+                postedUrls);
+    }
+
+    @Test
+    void whenNoHashcashChallengeThenNoStampHeader() throws Exception {
+        authenticate("john.doe@example.com");
+
+        assertTrue(completeHeaders.get(0).stream().noneMatch(h -> h.getKey().equals("X-APPLE-HC")));
+    }
+
+    @Test
+    void whenHashcashChallengeThenStampHeaderIsSent() throws Exception {
+        when(session.getHashcash()).thenReturn(new ICloudSession.Hashcash(8, "abc"));
+
+        authenticate("john.doe@example.com");
+
+        String stamp = completeHeaders.get(0).stream().filter(h -> h.getKey().equals("X-APPLE-HC")).findFirst()
+                .orElseThrow().getValue();
+        assertTrue(stamp.startsWith("1:8:"), stamp);
+        assertTrue(stamp.contains(":abc::"), stamp);
+    }
+
+    @Test
+    void whenInitFailsThenExceptionCarriesStatus() throws Exception {
+        when(session.exchange(eq("POST"), eq(AUTH_ENDPOINT + "/signin/init"), anyString(), any()))
+                .thenReturn(response(401, "{}"));
+
+        ICloudApiResponseException e = assertThrows(ICloudApiResponseException.class,
+                () -> new SrpAuthentication("a@b.c", PASSWORD).auth(AUTH_ENDPOINT, session, List.of()));
+
+        assertEquals(401, e.getStatusCode());
+    }
+
+    @Test
+    void whenEscrowThenProofUsesEmptyAccountNameAndSendsSessionKey() throws Exception {
+        random.nextBytes(salt);
+        String initResponse = Objects.requireNonNull(JsonUtils.toJson(Map.of("salt", Base64.toBase64String(salt),
+                "protocol", "s2k", "b", Base64.toBase64String(pad(serverPublicB())), "c", "escrow-challenge",
+                "iteration", ITERATIONS)));
+        when(session.exchange(eq("POST"), eq(AUTH_ENDPOINT + "/escrow/init"), anyString(), any()))
+                .thenReturn(response(200, initResponse));
+        when(session.exchange(eq("POST"), eq(AUTH_ENDPOINT + "/escrow/complete"), anyString(), any()))
+                .thenReturn(response(200, "{}"));
+
+        SessionResponse result = new SrpAuthentication("John.Doe@Example.com", PASSWORD).escrow(AUTH_ENDPOINT, session);
+
+        assertEquals(200, result.statusCode());
+        ArgumentCaptor<String> bodies = ArgumentCaptor.forClass(String.class);
+        verify(session, times(2)).exchange(eq("POST"), anyString(), bodies.capture(), any());
         Map<String, Object> init = Objects.requireNonNull(JsonUtils.toMap(bodies.getAllValues().get(0)));
         Map<String, Object> complete = Objects.requireNonNull(JsonUtils.toMap(bodies.getAllValues().get(1)));
-        assertEquals(accountName.trim(), init.get("accountName"));
+        assertEquals("", init.get("accountName"));
         initA = new BigInteger(1, Base64.decode((String) init.get("a")));
-        return complete;
+        assertEquals(expectedM1(""), complete.get("m1"));
+        assertEquals(Base64.toBase64String(expectedKey()), complete.get("k"));
+        assertEquals(
+                Base64.toBase64String(sha256(pad(initA), Base64.decode((String) complete.get("m1")), expectedKey())),
+                complete.get("m2"));
+        assertEquals("escrow-challenge", complete.get("c"));
+        assertNull(complete.get("accountName"));
+        assertNull(complete.get("trustTokens"));
+    }
+
+    private byte[] expectedKey() throws Exception {
+        BigInteger u = SRP6Util.calculateU(new SHA256Digest(), N, initA, serverPublicB());
+        return sha256(pad(initA.multiply(verifier().modPow(u, N)).modPow(b, N)));
     }
 
     private String expectedM1(String identity) throws Exception {
@@ -131,5 +250,42 @@ class SrpAuthenticationTest {
             digest.update(part);
         }
         return digest.digest();
+    }
+
+    @Test
+    void whenSeveralThreadsHashAtTheSameTimeThenEveryResultEqualsTheSingleThreadedOne() throws Exception {
+        int threads = 8;
+        int rounds = 2000;
+        byte[][] inputs = new byte[threads][];
+        byte[][] expected = new byte[threads][];
+        for (int t = 0; t < threads; t++) {
+            inputs[t] = ("input-" + t + "-" + "x".repeat(t * 37)).getBytes(StandardCharsets.UTF_8);
+            expected[t] = sha256(inputs[t]);
+        }
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        try {
+            java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+            java.util.List<java.util.concurrent.Future<Boolean>> results = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                int index = t;
+                results.add(executor.submit(() -> {
+                    start.await();
+                    for (int i = 0; i < rounds; i++) {
+                        if (!java.util.Arrays.equals(expected[index], SrpAuthentication.sha256(inputs[index]))) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }));
+            }
+            start.countDown();
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(60), () -> {
+                for (java.util.concurrent.Future<Boolean> result : results) {
+                    assertTrue(result.get());
+                }
+            });
+        } finally {
+            executor.shutdownNow();
+        }
     }
 }
