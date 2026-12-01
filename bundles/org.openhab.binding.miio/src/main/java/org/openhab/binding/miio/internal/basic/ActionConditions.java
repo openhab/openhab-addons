@@ -32,6 +32,7 @@ import com.google.gson.JsonPrimitive;
  * Conditional Execution of rules
  *
  * @author Marcel Verpaalen - Initial contribution
+ * @author Marcel Verpaalen - Add HSBToHue
  */
 @NonNullByDefault
 public class ActionConditions {
@@ -127,6 +128,20 @@ public class ActionConditions {
     }
 
     /**
+     * Convert a color command to its hue.
+     *
+     * @param command
+     * @return hue in degrees (0-359), null for other commands and for a color without hue (off or white)
+     */
+    private static @Nullable JsonElement hsbToHue(@Nullable Command command) {
+        if (command instanceof HSBType hsb && hsb.getBrightness().intValue() >= 1
+                && hsb.getSaturation().intValue() >= 1) {
+            return new JsonPrimitive(Math.round(hsb.getHue().doubleValue()) % 360);
+        }
+        return null;
+    }
+
+    /**
      * Check if the command value matches the condition value.
      * The condition parameter element should be a Json array, containing Json objects with a matchValue element.
      * Optionally it can contain a 'returnValue'element which will be returned in case of match.
@@ -190,6 +205,8 @@ public class ActionConditions {
                 return brightness(value);
             case "HSBONLY":
                 return hsbOnly(command, value);
+            case "HSBTOHUE":
+                return hsbToHue(command);
             case "MATCHVALUE":
                 return matchValue(condition, command, value);
             case "LOWERCASE":
