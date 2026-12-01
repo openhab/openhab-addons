@@ -121,13 +121,13 @@ public class BigAssFanV3Handler extends BaseThingHandler {
         }
         values.clear();
         capabilities = null;
+        updateStatus(ThingStatus.UNKNOWN);
         synchronized (connectionLock) {
             disposed = false;
             reconnectAttempts = 0;
             int currentGeneration = ++generation;
             connectJob = scheduler.schedule(() -> connect(currentGeneration), 0, TimeUnit.SECONDS);
         }
-        updateStatus(ThingStatus.UNKNOWN);
     }
 
     @Override
