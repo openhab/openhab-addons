@@ -12,10 +12,17 @@
  */
 package org.openhab.binding.xmppclient.internal.client;
 
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLConnection;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -39,6 +46,7 @@ import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration;
 import org.jivesoftware.smackx.disco.ServiceDiscoveryManager;
 import org.jivesoftware.smackx.disco.packet.DiscoverInfo.Identity;
 import org.jivesoftware.smackx.httpfileupload.HttpFileUploadManager;
+import org.jivesoftware.smackx.httpfileupload.element.Slot;
 import org.jivesoftware.smackx.muc.MultiUserChat;
 import org.jivesoftware.smackx.muc.MultiUserChatManager;
 import org.jxmpp.jid.EntityBareJid;
@@ -301,7 +309,40 @@ public class XMPPClient implements IncomingChatMessageListener, ConnectionListen
 
             logger.debug("XMPP HTTP upload service: {}", uploadManager.getDefaultUploadService());
 
-            return uploadManager.uploadFile(file);
+            String contentType = URLConnection.guessContentTypeFromName(file.getName());
+            if (contentType == null) {
+                contentType = "application/octet-stream";
+            }
+
+            Slot slot = uploadManager.requestSlot(file.getName(), file.length(), contentType);
+            HttpURLConnection http = (HttpURLConnection) slot.getPutUrl().openConnection();
+
+            try {
+                http.setRequestMethod("PUT");
+                http.setDoOutput(true);
+                http.setUseCaches(false);
+                http.setFixedLengthStreamingMode(file.length());
+
+                for (Map.Entry<String, String> header : slot.getHeaders().entrySet()) {
+                    http.setRequestProperty(header.getKey(), header.getValue());
+                }
+
+                http.setRequestProperty("Content-Type", contentType);
+
+                try (InputStream input = new BufferedInputStream(new FileInputStream(file));
+                        OutputStream output = http.getOutputStream()) {
+                    input.transferTo(output);
+                }
+                int responseCode = http.getResponseCode();
+                if (responseCode < 200 || responseCode >= 300) {
+                    logger.warn("XMPP HTTP upload failed: {} ({})", responseCode, http.getResponseMessage());
+                    return null;
+                }
+
+                return slot.getGetUrl();
+            } finally {
+                http.disconnect();
+            }
         } catch (XMPPException.XMPPErrorException e) {
             logger.warn("XMPP HTTP upload rejected by server: {}", e.getMessage(), e);
         } catch (SmackException.NoResponseException e) {
