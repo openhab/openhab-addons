@@ -57,8 +57,8 @@ public class PowerControlPower extends BaseChannelHandler<String> {
         LGWebOSTVSocket.State state = socket.getState();
         if (RefreshType.REFRESH == command) {
             switch (state) {
-                case REGISTERED -> socket.getPowerState(powerStateListener(channelId, handler, socket));
-                case DISCONNECTING, DISCONNECTED -> handler.postUpdate(channelId, OnOffType.OFF);
+                case REGISTERED, DISCONNECTING -> socket.getPowerState(powerStateListener(channelId, handler, socket));
+                case DISCONNECTED -> handler.postUpdate(channelId, OnOffType.OFF);
                 default -> {
                     // The subscription will provide the state after registration.
                 }
@@ -137,7 +137,9 @@ public class PowerControlPower extends BaseChannelHandler<String> {
 
             @Override
             public void onSuccess(@Nullable String powerState) {
-                if (socket.getState() == LGWebOSTVSocket.State.REGISTERED) {
+                LGWebOSTVSocket.State socketState = socket.getState();
+                if (socketState == LGWebOSTVSocket.State.REGISTERED
+                        || socketState == LGWebOSTVSocket.State.DISCONNECTING) {
                     State state = switch (powerState == null ? "" : powerState) {
                         case "Active", "Screen Saver", "Screen Saver Active" -> OnOffType.ON;
                         case "Active Standby", "Power Off", "Screen Off", "Suspend" -> OnOffType.OFF;

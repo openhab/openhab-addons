@@ -350,29 +350,25 @@ public class LGWebOSTVSocket {
     }
 
     public void sendCommand(ServiceCommand<?> command) {
-        switch (state) {
-            case REGISTERED:
-                int requestId = nextRequestId();
-                requests.put(requestId, command);
-                JsonObject packet = new JsonObject();
-                packet.addProperty("type", command.getType());
-                packet.addProperty("id", requestId);
-                packet.addProperty("uri", command.getTarget());
-                JsonElement payload = command.getPayload();
-                if (payload != null) {
-                    packet.add("payload", payload);
-                }
-                this.sendMessage(packet);
-
-                break;
-            case CONNECTING:
-            case REGISTERING:
-            case DISCONNECTING:
-            case DISCONNECTED:
-                logger.debug("Skipping {} command {} for {} in state {}", command.getType(), command,
-                        command.getTarget(), state);
-                break;
+        State currentState = state;
+        // A TV in standby can still report power over its registered WebSocket.
+        if (currentState != State.REGISTERED
+                && !(currentState == State.DISCONNECTING && POWER_STATE.equals(command.getTarget()))) {
+            logger.debug("Skipping {} command {} for {} in state {}", command.getType(), command, command.getTarget(),
+                    currentState);
+            return;
         }
+        int requestId = nextRequestId();
+        requests.put(requestId, command);
+        JsonObject packet = new JsonObject();
+        packet.addProperty("type", command.getType());
+        packet.addProperty("id", requestId);
+        packet.addProperty("uri", command.getTarget());
+        JsonElement payload = command.getPayload();
+        if (payload != null) {
+            packet.add("payload", payload);
+        }
+        sendMessage(packet);
     }
 
     public void unsubscribe(ServiceSubscription<?> subscription) {

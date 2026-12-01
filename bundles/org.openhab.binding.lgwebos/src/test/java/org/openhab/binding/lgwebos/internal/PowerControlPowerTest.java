@@ -20,6 +20,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.websocket.api.Callback;
+import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -33,6 +36,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
@@ -94,6 +98,60 @@ class PowerControlPowerTest {
                 {"returnValue":true,"state":"Suspend"}
                 """);
         verify(handler).postUpdate(CHANNEL, OnOffType.OFF);
+    }
+
+    @Test
+    void queriesAndReportsPowerWhileTheSocketRemainsOpenDuringShutdown() {
+        LGWebOSTVSocket.ConfigProvider socketConfig = mock(LGWebOSTVSocket.ConfigProvider.class);
+        when(socketConfig.getKey()).thenReturn("");
+        LGWebOSTVSocket realSocket = new LGWebOSTVSocket(mock(WebSocketClient.class), socketConfig, "localhost", false,
+                scheduler);
+        when(handler.getSocket()).thenReturn(realSocket);
+        Session session = mock(Session.class);
+        realSocket.onConnect(session);
+        realSocket.onMessage("""
+                {"type":"hello","payload":{"deviceOS":"webOS","deviceOSVersion":"6",
+                "deviceOSReleaseVersion":"6","deviceUUID":"test"}}
+                """);
+        int registerId = lastPacket(session).get("id").getAsInt();
+        realSocket.onMessage("""
+                {"type":"registered","id":%d,"payload":{"client-key":"test"}}
+                """.formatted(registerId));
+
+        power.refreshSubscription(CHANNEL, handler);
+        JsonObject subscription = lastPacket(session);
+        assertEquals("subscribe", subscription.get("type").getAsString());
+        assertEquals(POWER_URI, subscription.get("uri").getAsString());
+
+        power.onReceiveCommand(CHANNEL, handler, OnOffType.OFF);
+        JsonObject shutdown = lastPacket(session);
+        assertEquals("ssap://system/turnOff", shutdown.get("uri").getAsString());
+        realSocket.onMessage("""
+                {"type":"response","id":%d,"payload":{"returnValue":true}}
+                """.formatted(shutdown.get("id").getAsInt()));
+        assertEquals(State.DISCONNECTING, realSocket.getState());
+        verify(session, never()).close();
+
+        realSocket.onMessage("""
+                {"type":"response","id":%d,"payload":{"state":"Active"}}
+                """.formatted(subscription.get("id").getAsInt()));
+        verify(handler).postUpdate(CHANNEL, OnOffType.ON);
+
+        power.onReceiveCommand(CHANNEL, handler, RefreshType.REFRESH);
+        JsonObject refresh = lastPacket(session);
+        assertEquals("request", refresh.get("type").getAsString());
+        assertEquals(POWER_URI, refresh.get("uri").getAsString());
+        verify(handler, never()).postUpdate(CHANNEL, OnOffType.OFF);
+        realSocket.onMessage("""
+                {"type":"response","id":%d,"payload":{"state":"Active Standby"}}
+                """.formatted(refresh.get("id").getAsInt()));
+        verify(handler).postUpdate(CHANNEL, OnOffType.OFF);
+    }
+
+    private JsonObject lastPacket(Session session) {
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(session, atLeastOnce()).sendText(captor.capture(), any(Callback.class));
+        return JsonParser.parseString(captor.getValue()).getAsJsonObject();
     }
 
     @Test
