@@ -123,6 +123,8 @@ class PowerControlPowerTest {
         assertEquals("subscribe", subscription.get("type").getAsString());
         assertEquals(POWER_URI, subscription.get("uri").getAsString());
 
+        doCallRealMethod().when(handler).onStateChanged(State.DISCONNECTING);
+        realSocket.setListener(handler);
         power.onReceiveCommand(CHANNEL, handler, OnOffType.OFF);
         JsonObject shutdown = lastPacket(session);
         assertEquals("ssap://system/turnOff", shutdown.get("uri").getAsString());
@@ -130,6 +132,8 @@ class PowerControlPowerTest {
                 {"type":"response","id":%d,"payload":{"returnValue":true}}
                 """.formatted(shutdown.get("id").getAsInt()));
         assertEquals(State.DISCONNECTING, realSocket.getState());
+        verify(handler).onStateChanged(State.DISCONNECTING);
+        verify(handler, never()).postUpdate(any(), any());
         verify(session, never()).close();
 
         realSocket.onMessage("""

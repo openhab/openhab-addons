@@ -47,7 +47,6 @@ import org.openhab.binding.lgwebos.internal.handler.LGWebOSTVSocket.WebOSTVSocke
 import org.openhab.binding.lgwebos.internal.handler.core.AppInfo;
 import org.openhab.binding.lgwebos.internal.handler.core.ResponseListener;
 import org.openhab.core.config.core.Configuration;
-import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -282,7 +281,7 @@ public class LGWebOSHandler extends BaseThingHandler
     public void onStateChanged(LGWebOSTVSocket.State state) {
         switch (state) {
             case DISCONNECTING:
-                postUpdate(CHANNEL_POWER, OnOffType.OFF);
+                // The WebSocket can still deliver power updates until it closes.
                 break;
             case DISCONNECTED:
                 updateStatus(ThingStatus.OFFLINE, "@text/offline.tv-off");
