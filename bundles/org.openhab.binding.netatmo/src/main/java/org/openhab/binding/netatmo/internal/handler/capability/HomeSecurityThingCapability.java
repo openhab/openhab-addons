@@ -23,8 +23,7 @@ import org.openhab.binding.netatmo.internal.handler.channelhelper.EventChannelHe
 import org.openhab.binding.netatmo.internal.providers.NetatmoDescriptionProvider;
 
 /**
- * {@link HomeSecurityThingCapability} is the ancestor of capabilities hosted by
- * a security home
+ * {@link HomeSecurityThingCapability} is the ancestor of capabilities hosted by a security home
  * e.g. person and camera capabilities
  *
  * @author Gaël L'hopital - Initial contribution

@@ -27,7 +27,6 @@ import org.openhab.binding.netatmo.internal.api.dto.NAThing;
 import org.openhab.binding.netatmo.internal.api.dto.WebhookEvent;
 import org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils;
 import org.openhab.core.config.core.Configuration;
-import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -96,7 +95,7 @@ public abstract class ChannelHelper {
     }
 
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
-        return CHANNEL_USB_STATUS.equals(channelId) ? dashboard.getUsbStatus().map(OnOffType::from).orElse(null) : null;
+        return CHANNEL_USB_STATUS.equals(channelId) ? toSwitchType(dashboard.getUsbStatus()) : null;
     }
 
     protected @Nullable State internalGetProperty(String channelId, NAThing naThing, Configuration config) {

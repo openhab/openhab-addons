@@ -33,7 +33,6 @@ import org.openhab.binding.netatmo.internal.handler.capability.ChannelHelperCapa
 import org.openhab.binding.netatmo.internal.handler.capability.DeviceCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.DoorbellCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.HomeCapability;
-import org.openhab.binding.netatmo.internal.handler.capability.HomeSecurityThingCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.MeasureCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.ParentUpdateCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.PersonCapability;
@@ -98,17 +97,17 @@ public enum ModuleType {
             Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class), ChannelGroup.SIGNAL,
             ChannelGroup.BATTERY, ChannelGroup.TIMESTAMP, new ChannelGroup(SirenChannelHelper.class, GROUP_SIREN)),
 
-    PRESENCE(
-            FeatureArea.SECURITY, "NOC", 3, "camera", HOME, Set.of(PresenceCapability.class,
-                    ChannelHelperCapability.class, ParentUpdateCapability.class, WebhookListenerCapability.class),
+    PRESENCE(FeatureArea.SECURITY, "NOC", 3, "camera", HOME, //
+            Set.of(PresenceCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.EVENT,
             new ChannelGroup(PresenceChannelHelper.class, GROUP_SECURITY_EVENT, GROUP_CAM_STATUS, GROUP_CAM_LIVE,
                     GROUP_PRESENCE),
             new ChannelGroup(EventCameraChannelHelper.class, GROUP_SUB_EVENT)),
 
-    DOORBELL(
-            FeatureArea.SECURITY, "NDB", 2, "camera", HOME, Set.of(DoorbellCapability.class,
-                    ChannelHelperCapability.class, ParentUpdateCapability.class, WebhookListenerCapability.class),
+    DOORBELL(FeatureArea.SECURITY, "NDB", 2, "camera", HOME, //
+            Set.of(DoorbellCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             ChannelGroup.SIGNAL,
             new ChannelGroup(CameraChannelHelper.class, GROUP_SECURITY_EVENT, GROUP_DOORBELL_STATUS,
                     GROUP_DOORBELL_LIVE),
@@ -209,8 +208,7 @@ public enum ModuleType {
     }
 
     public boolean supportsPushMode() {
-        return capabilities.stream().anyMatch(HomeSecurityThingCapability.class::isAssignableFrom)
-                || capabilities.stream().anyMatch(WebhookListenerCapability.class::isAssignableFrom);
+        return capabilities.stream().anyMatch(WebhookListenerCapability.class::isAssignableFrom);
     }
 
     public boolean supportsUsbStatus() {
