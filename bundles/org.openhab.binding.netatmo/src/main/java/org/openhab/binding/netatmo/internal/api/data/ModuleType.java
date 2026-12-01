@@ -81,12 +81,14 @@ public enum ModuleType {
             new ChannelGroup(EnergyChannelHelper.class, GROUP_ENERGY)),
 
     PERSON(FeatureArea.SECURITY, "NAPerson", 2, "virtual", HOME,
-            Set.of(PersonCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+            Set.of(PersonCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             new ChannelGroup(PersonChannelHelper.class, GROUP_PERSON),
             new ChannelGroup(EventPersonChannelHelper.class, GROUP_SECURITY_EVENT, GROUP_PERSON_LAST_EVENT)),
 
     WELCOME(FeatureArea.SECURITY, "NACamera", 2, "camera", HOME,
-            Set.of(CameraCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+            Set.of(CameraCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.EVENT,
             new ChannelGroup(CameraChannelHelper.class, GROUP_SECURITY_EVENT, GROUP_CAM_STATUS, GROUP_CAM_LIVE)),
 
@@ -98,15 +100,17 @@ public enum ModuleType {
             Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class), ChannelGroup.SIGNAL,
             ChannelGroup.BATTERY, ChannelGroup.TIMESTAMP, new ChannelGroup(SirenChannelHelper.class, GROUP_SIREN)),
 
-    PRESENCE(FeatureArea.SECURITY, "NOC", 3, "camera", HOME,
-            Set.of(PresenceCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+    PRESENCE(
+            FeatureArea.SECURITY, "NOC", 3, "camera", HOME, Set.of(PresenceCapability.class,
+                    ChannelHelperCapability.class, ParentUpdateCapability.class, WebhookListenerCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.EVENT,
             new ChannelGroup(PresenceChannelHelper.class, GROUP_SECURITY_EVENT, GROUP_CAM_STATUS, GROUP_CAM_LIVE,
                     GROUP_PRESENCE),
             new ChannelGroup(EventCameraChannelHelper.class, GROUP_SUB_EVENT)),
 
-    DOORBELL(FeatureArea.SECURITY, "NDB", 2, "camera", HOME,
-            Set.of(DoorbellCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+    DOORBELL(
+            FeatureArea.SECURITY, "NDB", 2, "camera", HOME, Set.of(DoorbellCapability.class,
+                    ChannelHelperCapability.class, ParentUpdateCapability.class, WebhookListenerCapability.class),
             ChannelGroup.SIGNAL,
             new ChannelGroup(CameraChannelHelper.class, GROUP_SECURITY_EVENT, GROUP_DOORBELL_STATUS,
                     GROUP_DOORBELL_LIVE),
@@ -115,7 +119,7 @@ public enum ModuleType {
     WEATHER_STATION(FeatureArea.WEATHER, "NAMain", 2, "weather", ACCOUNT,
             Set.of(DeviceCapability.class, WeatherCapability.class, MeasureCapability.class,
                     ChannelHelperCapability.class, RefreshAutoCapability.class, WebhookListenerCapability.class),
-            ChannelGroup.SIGNAL, ChannelGroup.HUMIDITY, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE,
+            ChannelGroup.SIGNAL_EXT, ChannelGroup.HUMIDITY, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE,
             ChannelGroup.AIR_QUALITY, ChannelGroup.LOCATION, ChannelGroup.NOISE, ChannelGroup.TEMP_INSIDE_EXT,
             new ChannelGroup(PressureChannelHelper.class, MeasureClass.PRESSURE, GROUP_TYPE_PRESSURE_EXTENDED)),
 
@@ -144,7 +148,7 @@ public enum ModuleType {
 
     HOME_COACH(FeatureArea.AIR_CARE, "NHC", 2, "weather", ACCOUNT,
             Set.of(DeviceCapability.class, AirCareCapability.class, MeasureCapability.class,
-                    ChannelHelperCapability.class, RefreshAutoCapability.class,WebhookListenerCapability.class),
+                    ChannelHelperCapability.class, RefreshAutoCapability.class, WebhookListenerCapability.class),
             ChannelGroup.LOCATION, ChannelGroup.SIGNAL, ChannelGroup.NOISE, ChannelGroup.HUMIDITY,
             ChannelGroup.TEMP_INSIDE, ChannelGroup.MEASURE, ChannelGroup.TSTAMP_EXT,
             new ChannelGroup(AirQualityChannelHelper.class, GROUP_TYPE_AIR_QUALITY_EXTENDED),
@@ -170,11 +174,13 @@ public enum ModuleType {
             new ChannelGroup(SetpointChannelHelper.class, GROUP_SETPOINT)),
 
     SMOKE_DETECTOR(FeatureArea.SECURITY, "NSD", 2, "device", HOME,
-            Set.of(AlarmEventCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+            Set.of(AlarmEventCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.TIMESTAMP, ChannelGroup.ALARM_LAST_EVENT),
 
     CO_DETECTOR(FeatureArea.SECURITY, "NCO", 2, "device", HOME,
-            Set.of(AlarmEventCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+            Set.of(AlarmEventCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.TIMESTAMP, ChannelGroup.ALARM_LAST_EVENT);
 
     public static final EnumSet<ModuleType> AS_SET = EnumSet.allOf(ModuleType.class);
@@ -201,19 +207,16 @@ public enum ModuleType {
     }
 
     public boolean isLogical() {
-        return !channelGroups.contains(ChannelGroup.SIGNAL);
+        return !(channelGroups.contains(ChannelGroup.SIGNAL) || channelGroups.contains(ChannelGroup.SIGNAL_EXT));
     }
 
     public boolean supportsPushMode() {
-        return capabilities.stream().anyMatch(HomeSecurityThingCapability.class::isAssignableFrom);
+        return capabilities.stream().anyMatch(HomeSecurityThingCapability.class::isAssignableFrom)
+                || capabilities.stream().anyMatch(WebhookListenerCapability.class::isAssignableFrom);
     }
 
     public boolean supportsUsbStatus() {
-        return !batteryPowered() && (FeatureArea.AIR_CARE.equals(feature) || FeatureArea.AIR_CARE.equals(feature));
-    }
-
-    public boolean hasRFModules() {
-        return ModuleType.WEATHER_STATION.equals(this);
+        return FeatureArea.AIR_CARE.equals(feature) || (!batteryPowered() && FeatureArea.WEATHER.equals(feature));
     }
 
     public boolean isABridge() { // I am a bridge if any module references me as being so

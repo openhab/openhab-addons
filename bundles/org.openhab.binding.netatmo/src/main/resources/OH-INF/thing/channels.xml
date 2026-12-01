@@ -370,13 +370,6 @@
 		<state readOnly="true"/>
 	</channel-type>
 
-	<channel-type id="rf-ambient-status" advanced="true">
-		<item-type>Number</item-type>
-		<label>RF Ambient Status</label>
-		<description>RF ambient status reported by the station.</description>
-		<state readOnly="true" pattern="%d"/>
-	</channel-type>
-
 	<channel-type id="usb-status" advanced="true">
 		<item-type>Switch</item-type>
 		<label>USB Status</label>

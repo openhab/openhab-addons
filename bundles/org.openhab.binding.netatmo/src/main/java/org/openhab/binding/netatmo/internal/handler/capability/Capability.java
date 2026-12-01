@@ -113,6 +113,10 @@ public class Capability {
         return List.of();
     }
 
+    public boolean inPushMode() {
+        return false;
+    }
+
     protected Thing getThing() {
         return handler.getThing();
     }

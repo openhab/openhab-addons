@@ -55,7 +55,6 @@ public abstract class WebhookServlet extends NetatmoServlet {
     private final WebhookApi api;
     private final NADeserializer deserializer;
     private @Nullable URI currentUri;
-
     private boolean hooked;
 
     protected WebhookServlet(ApiBridgeHandler handler, HttpService httpService, NADeserializer deserializer,

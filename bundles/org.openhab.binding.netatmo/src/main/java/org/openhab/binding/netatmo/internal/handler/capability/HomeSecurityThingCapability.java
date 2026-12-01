@@ -23,7 +23,8 @@ import org.openhab.binding.netatmo.internal.handler.channelhelper.EventChannelHe
 import org.openhab.binding.netatmo.internal.providers.NetatmoDescriptionProvider;
 
 /**
- * {@link HomeSecurityThingCapability} is the ancestor of capabilities hosted by a security home
+ * {@link HomeSecurityThingCapability} is the ancestor of capabilities hosted by
+ * a security home
  * e.g. person and camera capabilities
  *
  * @author Gaël L'hopital - Initial contribution
@@ -34,14 +35,12 @@ public abstract class HomeSecurityThingCapability extends Capability {
     protected final NetatmoDescriptionProvider descriptionProvider;
     protected final EventChannelHelper eventHelper;
 
-    private final WebhookRegistration webhookRegistration;
     private @Nullable SecurityCapability securityCapability;
     private @Nullable HomeCapability homeCapability;
 
     public HomeSecurityThingCapability(CommonInterface handler, NetatmoDescriptionProvider descriptionProvider,
             List<ChannelHelper> channelHelpers) {
         super(handler);
-        this.webhookRegistration = new WebhookRegistration(handler);
         this.descriptionProvider = descriptionProvider;
         this.eventHelper = channelHelpers.stream().filter(EventChannelHelper.class::isInstance)
                 .map(EventChannelHelper.class::cast).findFirst().orElseThrow(() -> new IllegalArgumentException(
@@ -52,7 +51,8 @@ public abstract class HomeSecurityThingCapability extends Capability {
     protected Optional<SecurityCapability> getSecurityCapability() {
         if (securityCapability == null) {
             handler.getHomeCapability(SecurityCapability.class).ifPresent(cap -> securityCapability = cap);
-            webhookRegistration.register();
+            handler.getCapabilities().get(WebhookListenerCapability.class)
+                    .ifPresent(WebhookListenerCapability::register);
         }
         return Optional.ofNullable(securityCapability);
     }
@@ -62,15 +62,5 @@ public abstract class HomeSecurityThingCapability extends Capability {
             homeCapability = handler.getHomeCapability(HomeCapability.class).orElse(null);
         }
         return Optional.ofNullable(homeCapability);
-    }
-
-    @Override
-    public void dispose() {
-        webhookRegistration.unregister();
-        super.dispose();
-    }
-
-    protected boolean pullMode() {
-        return !webhookRegistration.isRegistered();
     }
 }

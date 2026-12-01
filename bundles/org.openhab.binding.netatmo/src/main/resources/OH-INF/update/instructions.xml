@@ -84,14 +84,14 @@
 			<add-channel id="average" groupIds="noise">
 				<type>netatmo:noise-average</type>
 			</add-channel>
-            <add-channel id="co2-calibrating" groupIds="airquality">
-                <type>netatmo:co2-calibrating</type>
-            </add-channel>
-            <add-channel id="usb-status">
-                <type>netatmo:usb-status</type>
-            </add-channel>			
-			<add-channel id="rf-ambient-status">
-				<type>netatmo:rf-ambient-status</type>
+			<add-channel id="co2-calibrating" groupIds="airquality">
+				<type>netatmo:co2-calibrating</type>
+			</add-channel>
+			<add-channel id="usb-status">
+				<type>netatmo:usb-status</type>
+			</add-channel>
+			<add-channel id="ambient" groupIds="signal">
+				<type>netatmo:rssi</type>
 			</add-channel>
 		</instruction-set>
 
@@ -103,9 +103,9 @@
 			<add-channel id="average" groupIds="noise">
 				<type>netatmo:noise-average</type>
 			</add-channel>
-            <add-channel id="usb-status">
-                <type>netatmo:usb-status</type>
-            </add-channel>  			
+			<add-channel id="usb-status">
+				<type>netatmo:usb-status</type>
+			</add-channel>
 			<add-channel id="co2-calibrating" groupIds="airquality">
 				<type>netatmo:co2-calibrating</type>
 			</add-channel>

@@ -112,9 +112,6 @@ public class NetatmoThingTypeProvider implements ThingTypeProvider {
         if (thingType.supportsUsbStatus()) {
             channels.add(buildChannelDef(CHANNEL_USB_STATUS));
         }
-        if (thingType.hasRFModules()) {
-            channels.add(buildChannelDef(CHANNEL_RF_AMBIENT_STATUS));
-        }
 
         return channels;
     }

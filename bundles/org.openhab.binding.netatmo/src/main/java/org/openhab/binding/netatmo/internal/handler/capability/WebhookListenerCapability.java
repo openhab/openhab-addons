@@ -13,26 +13,49 @@
 package org.openhab.binding.netatmo.internal.handler.capability;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.netatmo.internal.handler.ApiBridgeHandler;
 import org.openhab.binding.netatmo.internal.handler.CommonInterface;
+import org.openhab.binding.netatmo.internal.servlet.WebhookServlet;
 
-/** Registers non-security Things for push updates. */
+/**
+ * {@link WebhookListenerCapability} registers Things for push updates wia webhooks
+ *
+ * @author Gaël L'hopital - Initial contribution
+ *
+ */
 @NonNullByDefault
 public class WebhookListenerCapability extends Capability {
-    private final WebhookRegistration webhookRegistration;
+    private @Nullable WebhookServlet servlet;
 
     public WebhookListenerCapability(CommonInterface handler) {
         super(handler);
-        webhookRegistration = new WebhookRegistration(handler);
     }
 
     @Override
     protected void internalSetNewData(Object newData) {
-        webhookRegistration.register();
+        register();
+    }
+
+    public void register() {
+        if (servlet == null && handler.getAccountHandler() instanceof ApiBridgeHandler accountHandler
+                && accountHandler.getWebhookServlet() instanceof WebhookServlet webhookServlet) {
+            webhookServlet.registerDataListener(handler);
+            servlet = webhookServlet;
+        }
+    }
+
+    @Override
+    public boolean inPushMode() {
+        return servlet != null;
     }
 
     @Override
     public void dispose() {
-        webhookRegistration.unregister();
+        if (servlet instanceof WebhookServlet local) {
+            local.unregisterDataListener(handler.getId());
+            servlet = null;
+        }
         super.dispose();
     }
 }

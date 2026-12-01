@@ -295,8 +295,8 @@ public class ApiBridgeHandler extends BaseBridgeHandler implements NetatmoHandle
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command == RefreshType.REFRESH && CHANNEL_HOOK_SET.equals(channelUID.getIdWithoutGroup())) {
-            updateState(hookSetChannelUID,
-                    webhookServlet != null ? OnOffType.from(webhookServlet.hookInstalled()) : OnOffType.OFF);
+            WebhookServlet servlet = webhookServlet;
+            updateState(hookSetChannelUID, servlet != null ? OnOffType.from(servlet.hookInstalled()) : OnOffType.OFF);
         }
     }
 
