@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.UnaryOperator;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
@@ -42,6 +43,7 @@ import org.openhab.binding.icloud.internal.ICloudSession;
 import org.openhab.binding.icloud.internal.testing.FakeApnsConnector;
 import org.openhab.binding.icloud.internal.testing.FakeResponse;
 import org.openhab.binding.icloud.internal.testing.Fixtures;
+import org.openhab.binding.icloud.internal.testing.LogCapture;
 import org.openhab.binding.icloud.internal.testing.ScriptedTransport;
 import org.openhab.binding.icloud.internal.testing.TestVerifier;
 import org.openhab.binding.icloud.internal.utilities.JsonUtils;
@@ -128,6 +130,11 @@ class BridgeChallengeTest {
 
     /** Lets the device react to the steps the binding posts. */
     private void playDevice(String deviceCode, int finalStep) {
+        playDevice(deviceCode, finalStep, UnaryOperator.identity());
+    }
+
+    /** Like {@link #playDevice(String, int)}, with the encrypted code changed by {@code wire} before it is pushed. */
+    private void playDevice(String deviceCode, int finalStep, UnaryOperator<String> wire) {
         byte[][] key = new byte[1][];
         transport.onRequest(request -> {
             try {
@@ -141,7 +148,7 @@ class BridgeChallengeTest {
                             .push(push(Map.of("nextStep", 4, "data", data, "idmsdata", "idms-2"))))
                             .get(5, TimeUnit.SECONDS);
                 } else if (request.uri().endsWith("/bridge/step/4") && key[0] != null) {
-                    String encrypted = b64(encrypt(deviceCode, key[0]));
+                    String encrypted = wire.apply(b64(encrypt(deviceCode, key[0])));
                     executor.submit(() -> connector.last().push(
                             push(Map.of("nextStep", finalStep, "encryptedCode", encrypted, "idmsdata", "idms-3"))))
                             .get(5, TimeUnit.SECONDS);
@@ -441,7 +448,43 @@ class BridgeChallengeTest {
         });
         transport.on("POST", "/bridge/step/", FakeResponse.of(200, "{}"));
 
-        assertEquals(new CodeResult.WrongCode(), challenge.submit(CODE));
+        try (LogCapture log = new LogCapture(BridgeChallenge.class.getName())) {
+            assertEquals(new CodeResult.WrongCode(), challenge.submit(CODE));
+
+            assertTrue(log.text().contains("AEADBadTagException, version byte 0, 40 bytes"), log.text());
+            assertFalse(log.text().contains(b64(new byte[40])), "the value itself is not logged");
+        }
+        assertTrue(transport.requests("POST", "/bridge/code/validate").isEmpty());
+    }
+
+    @Test
+    void whenEncryptedCodeContainsLineBreaksThenItIsDecodedLikeABrowserDoes() throws Exception {
+        BridgeChallenge challenge = start();
+        pushStep2();
+        playDevice(CODE, 4, value -> value.substring(0, 10) + "\r\n" + value.substring(10) + "\n");
+        transport.on("POST", "/bridge/step/", FakeResponse.of(200, "{}"));
+        transport.on("POST", "/bridge/code/validate", FakeResponse.of(200, "{}"));
+
+        assertEquals(new CodeResult.Accepted(), challenge.submit(CODE));
+
+        Map<String, Object> validate = JsonUtils
+                .toMap(transport.requests("POST", "/bridge/code/validate").get(0).body());
+        assertEquals(CODE, validate.get("code"));
+    }
+
+    @Test
+    void whenEncryptedCodeIsNotBase64ThenWrongCodeAndTheReasonIsLogged() throws Exception {
+        BridgeChallenge challenge = start();
+        pushStep2();
+        playDevice(CODE, 4, value -> value + "-_");
+        transport.on("POST", "/bridge/step/", FakeResponse.of(200, "{}"));
+
+        try (LogCapture log = new LogCapture(BridgeChallenge.class.getName())) {
+            assertEquals(new CodeResult.WrongCode(), challenge.submit(CODE));
+
+            assertTrue(log.text().contains("not valid base64 (type String"), log.text());
+            assertTrue(log.text().contains("URL-safe characters true"), log.text());
+        }
         assertTrue(transport.requests("POST", "/bridge/code/validate").isEmpty());
     }
 

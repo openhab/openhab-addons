@@ -434,18 +434,42 @@ public final class BridgeChallenge implements TwoFactorChallenge {
         } catch (WaitFailure failure) {
             return failure.result(this);
         }
+        Object encrypted = last.get("encryptedCode");
+        if (encrypted == null) {
+            logger.debug("Bridge push carries no encrypted code.");
+            return new CodeResult.WrongCode();
+        }
+        String text = encrypted.toString();
+        byte[] bytes;
+        try {
+            bytes = decodeEncryptedCode(text);
+        } catch (IllegalArgumentException e) {
+            logger.debug(
+                    "Bridge code is not valid base64 (type {}, {} characters, whitespace {}, URL-safe characters {}).",
+                    encrypted.getClass().getSimpleName(), text.length(), text.chars().anyMatch(Character::isWhitespace),
+                    text.indexOf('-') >= 0 || text.indexOf('_') >= 0);
+            return new CodeResult.WrongCode();
+        }
         String plain;
         try {
-            Object encrypted = last.get("encryptedCode");
-            if (encrypted == null) {
-                return new CodeResult.WrongCode();
-            }
-            plain = BridgeCipher.decryptCode(decode(encrypted), proved.verifierKey());
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            logger.debug("Bridge code could not be decrypted.");
+            plain = BridgeCipher.decryptCode(bytes, proved.verifierKey());
+        } catch (GeneralSecurityException e) {
+            logger.debug("Bridge code could not be decrypted ({}, version byte {}, {} bytes).",
+                    e.getClass().getSimpleName(), bytes.length > 0 ? bytes[0] & 0xff : -1, bytes.length);
             return new CodeResult.WrongCode();
         }
         return validate(plain);
+    }
+
+    /**
+     * Decodes the encrypted code like a browser decodes base64: ASCII whitespace in the value is ignored.
+     *
+     * @param text the value of {@code encryptedCode}
+     * @return the decoded bytes
+     * @throws IllegalArgumentException if the value is not base64
+     */
+    static byte[] decodeEncryptedCode(String text) {
+        return Base64.getDecoder().decode(text.replaceAll("[\\t\\n\\f\\r ]", ""));
     }
 
     private CodeResult validate(String plainCode) throws IOException, InterruptedException {
