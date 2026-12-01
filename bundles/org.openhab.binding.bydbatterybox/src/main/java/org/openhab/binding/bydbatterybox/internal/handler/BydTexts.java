@@ -114,6 +114,14 @@ class BydTexts {
     /** BMS entries whose data use the common layout (warnings, faults, switches, SoC, voltages, current, cells). */
     private static final Set<Integer> BMS_STANDARD_LAYOUT = Set.of(2, 4, 5, 6, 7, 8, 10, 13, 14, 16, 19, 21);
 
+    /**
+     * BMS entries whose data byte 10 was confirmed to hold the state of health, by comparing the entries of a log with
+     * the value the battery reports in its status block. The entries of a state of charge calibration (8, 9, 10 and
+     * 16) hold the state of charge before and after the calibration in the bytes 9 and 10 instead, and the remaining
+     * entries of the common layout have not been seen in the log of a real battery yet.
+     */
+    private static final Set<Integer> BMS_STATE_OF_HEALTH = Set.of(2, 3, 4, 5, 6, 7, 13, 14, 21);
+
     /** Always with seconds and with the offset, so that the time of an entry is a valid ISO-8601 timestamp. */
     private static final DateTimeFormatter EVENT_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
 
@@ -261,6 +269,9 @@ class BydTexts {
             return;
         }
         details.addProperty("soc", record.u8(9));
+        if (BMS_STATE_OF_HEALTH.contains(code)) {
+            details.addProperty("soh", record.u8(10));
+        }
         if (code != EVENT_TIMING_RECORD) {
             details.addProperty("voltage", BigDecimal.valueOf(record.u16LittleEndian(11), 1));
             details.addProperty("current", BigDecimal.valueOf((short) record.u16LittleEndian(15), 1));

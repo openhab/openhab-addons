@@ -226,10 +226,10 @@ Cell and sensor numbers count from 1 within the module.
 
 Updated every `eventLogInterval` from the logs of the BMU and of each tower.
 
-| Channel           | Type     | Description                                                                                                                            |
-|-------------------|----------|----------------------------------------------------------------------------------------------------------------------------------------|
+| Channel           | Type     | Description                                                                                                                             |
+|-------------------|----------|-----------------------------------------------------------------------------------------------------------------------------------------|
 | `last-event`      | String   | Newest log entry with its reason where it has one, e.g. `BMS 1: Stop discharging` or `BMU: System status changed (Pre-charge → Active)` |
-| `last-event-time` | DateTime | Time of the newest log entry                                                                                                           |
+| `last-event-time` | DateTime | Time of the newest log entry                                                                                                            |
 | `event`           | Trigger  | Fired once for every new log entry, oldest first, with the source and event code as payload, e.g. `BMS1:7`                              |
 | `event-details`   | Trigger  | Advanced. Fired after `event` for the same entry, with the entry as a JSON object, see [below](#payload-of-event-details)               |
 
@@ -258,32 +258,35 @@ Use `event-details` where a rule needs the time of the entry, the values it carr
   "code": 5,
   "event": "Stop charging",
   "soc": 7,
+  "soh": 94,
   "voltage": 309.2,
   "current": 0.0,
   "text": "BMS 1: Stop charging (SoC 7 %, 309.2 V, 0.0 A)"
 }
 ```
 
-| Member                                     | Type    | Entries that have it                                    | Description                                                                                             |
-|--------------------------------------------|---------|---------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| Member                                     | Type    | Entries that have it                                    | Description                                                                                              |
+|--------------------------------------------|---------|---------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
 | `time`                                     | string  | all                                                     | Time of the entry in ISO-8601, corrected by the offset of the battery clock, in the time zone of openHAB |
 | `id`                                       | string  | all                                                     | Payload of the `event` trigger of the same entry, e.g. `BMS1:5`                                          |
 | `unit`                                     | string  | all                                                     | `BMU` or `BMS`                                                                                           |
-| `tower`                                    | number  | BMS                                                     | Number of the tower                                                                                     |
-| `code`                                     | number  | all                                                     | Event code                                                                                              |
-| `event`                                    | string  | all                                                     | Name of the event, translated                                                                           |
-| `reason`                                   | string  | entries with a reason                                   | Reason of the entry, translated                                                                         |
+| `tower`                                    | number  | BMS                                                     | Number of the tower                                                                                      |
+| `code`                                     | number  | all                                                     | Event code                                                                                               |
+| `event`                                    | string  | all                                                     | Name of the event, translated                                                                            |
+| `reason`                                   | string  | entries with a reason                                   | Reason of the entry, translated                                                                          |
 | `reasonCode`                               | number  | power off, date/time calibration, BMU events record     | Value the reason is read from; a power off that reports no reason has none                               |
-| `present`                                  | boolean | BMU events record                                       | Whether the condition appeared or disappeared                                                           |
-| `errorBits`                                | number  | BMU events record with `reasonCode` 23                  | Bitmap of the BMU error numbers 0 to 15, which such an entry carries instead of a single error          |
-| `from`, `to`                               | number  | BMU system status changed                               | System status before and after the change                                                               |
-| `warningBits`, `warning3Bits`, `faultBits` | number  | BMS events record                                       | Bitmaps of the warnings and faults, see below; also reported when they are zero                         |
-| `soc`                                      | number  | BMS entries that record values, and the `Timing record` | State of charge in %                                                                                    |
-| `voltage`                                  | number  | BMS entries that record values                          | Battery voltage in V                                                                                    |
-| `current`                                  | number  | BMS entries that record values                          | Current in A, negative while charging                                                                   |
-| `text`                                     | string  | all                                                     | The event, its reason and the recorded values as one translated line, without the time                  |
+| `present`                                  | boolean | BMU events record                                       | Whether the condition appeared or disappeared                                                            |
+| `errorBits`                                | number  | BMU events record with `reasonCode` 23                  | Bitmap of the BMU error numbers 0 to 15, which such an entry carries instead of a single error           |
+| `from`, `to`                               | number  | BMU system status changed                               | System status before and after the change                                                                |
+| `warningBits`, `warning3Bits`, `faultBits` | number  | BMS events record                                       | Bitmaps of the warnings and faults, see below; also reported when they are zero                          |
+| `soc`                                      | number  | BMS entries that record values, and the `Timing record` | State of charge in %                                                                                     |
+| `soh`                                      | number  | BMS entries that record values, except a calibration    | State of health in %                                                                                     |
+| `voltage`                                  | number  | BMS entries that record values                          | Battery voltage in V                                                                                     |
+| `current`                                  | number  | BMS entries that record values                          | Current in A, negative while charging                                                                    |
+| `text`                                     | string  | all                                                     | The event, its reason and the recorded values as one translated line, without the time                   |
 
 Members an entry does not have are left out, so a rule has to check for them.
+The entries of a state of charge calibration hold the state of charge before and after the calibration where the other entries have the state of health, so they report no `soh`.
 `event`, `reason` and `text` follow the language of openHAB; the other members do not depend on it.
 
 The bits of the three bitmaps of a BMS events record have the meaning of the tower `warnings` and `errors` channels:
