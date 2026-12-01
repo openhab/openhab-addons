@@ -96,6 +96,7 @@ public class ShellyManagerServlet extends HttpServlet {
             }
 
             output = manager.generateContent(path, parameters);
+            response.setStatus(output.code);
             response.setContentType(output.mimeType);
             if ("text/html".equals(output.mimeType)) {
                 // Make sure it's UTF-8 encoded
