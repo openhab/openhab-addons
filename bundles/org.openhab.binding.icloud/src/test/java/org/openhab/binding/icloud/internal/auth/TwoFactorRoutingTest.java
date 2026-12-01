@@ -105,6 +105,33 @@ class TwoFactorRoutingTest {
     }
 
     @Test
+    void whenCryptoPolicyIsLimitedThenPushIsSkippedAndSmsIsRequested() throws Exception {
+        transport.on("PUT", "/verify/phone", FakeResponse.of(200));
+        SignInFlow flow = start(Fixtures.options().bridge(true).devices(true).phone(1, "sms", false),
+                TwoFactorMethod.AUTO);
+        flow.aes256Allowed = () -> false;
+
+        AuthResult result = flow.authenticate();
+
+        assertEquals(new AuthResult.CodeRequired(new PendingInfo(Delivery.SMS, Fixtures.MASKED, true)), result);
+        assertTrue(fixture.connector.connections().isEmpty(), "no push connection");
+        assertFalse(sent("POST", "/bridge/step/0"));
+    }
+
+    @Test
+    void whenCryptoPolicyIsLimitedAndNoSmsPhoneThenTrustedDeviceCodeIsRequested() throws Exception {
+        transport.on("PUT", DEVICE_PUT, FakeResponse.of(202));
+        SignInFlow flow = start(Fixtures.options().bridge(true).devices(true).phone(1, "voice", false),
+                TwoFactorMethod.AUTO);
+        flow.aes256Allowed = () -> false;
+
+        AuthResult result = flow.authenticate();
+
+        assertEquals(new AuthResult.CodeRequired(new PendingInfo(Delivery.APPLE_DEVICE, null, true)), result);
+        assertTrue(fixture.connector.connections().isEmpty(), "no push connection");
+    }
+
+    @Test
     void whenBridgeFailsAndNoSmsPhoneThenTrustedDeviceIsRequestedWithoutBody() throws Exception {
         fixture.connector.failOpen();
         transport.on("PUT", DEVICE_PUT, FakeResponse.of(202));

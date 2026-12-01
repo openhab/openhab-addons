@@ -23,6 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+
+import javax.crypto.Cipher;
 
 import org.bouncycastle.crypto.CryptoException;
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -76,6 +79,9 @@ public class SignInFlow {
     private final ApnsConnector connector;
     private final Duration pushWait;
     private final Duration connectWait;
+
+    /** Whether the Java crypto policy allows the AES-256 key that the push needs; replaced in tests. */
+    BooleanSupplier aes256Allowed = SignInFlow::isAes256Allowed;
 
     private volatile @Nullable TwoFactorChallenge challenge;
     private volatile @Nullable Map<String, Object> accountData;
@@ -485,6 +491,7 @@ public class SignInFlow {
     private AuthResult startChallenge(MfaOptions o) throws InterruptedException, SignInException {
         Exception last = null;
         TwoFactorChallenge started = null;
+        boolean pushSkipped = false;
         if (method == TwoFactorMethod.SMS) {
             Phone phone = o.smsPhone().orElseThrow(() -> new SignInException(SignInFailure.NO_DELIVERY, null));
             try {
@@ -493,10 +500,15 @@ public class SignInFlow {
                 throw startFailure(e);
             }
         } else if (o.bridgeEligible()) {
-            try {
-                started = bridge(o);
-            } catch (IOException | ICloudApiResponseException e) {
-                last = e;
+            if (aes256Allowed.getAsBoolean()) {
+                try {
+                    started = bridge(o);
+                } catch (IOException | ICloudApiResponseException e) {
+                    last = e;
+                }
+            } else {
+                logger.debug("The Java crypto policy does not allow AES-256, which the push needs. Skipping the push.");
+                pushSkipped = true;
             }
             if (started == null) {
                 Optional<Phone> phone = o.smsPhone();
@@ -534,7 +546,17 @@ public class SignInFlow {
             throw last == null ? new SignInException(SignInFailure.NO_DELIVERY, null) : startFailure(last);
         }
         challenge = started;
-        return new AuthResult.CodeRequired(started.pendingInfo());
+        PendingInfo pending = started.pendingInfo();
+        return new AuthResult.CodeRequired(
+                pushSkipped ? new PendingInfo(pending.delivery(), pending.maskedNumber(), true) : pending);
+    }
+
+    private static boolean isAes256Allowed() {
+        try {
+            return Cipher.getMaxAllowedKeyLength("AES") >= 256;
+        } catch (NoSuchAlgorithmException e) {
+            return false;
+        }
     }
 
     private @Nullable TwoFactorChallenge bridge(MfaOptions o)

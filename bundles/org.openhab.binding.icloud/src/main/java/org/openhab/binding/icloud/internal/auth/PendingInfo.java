@@ -20,9 +20,14 @@ import org.eclipse.jdt.annotation.Nullable;
  *
  * @param delivery where the code was delivered
  * @param maskedNumber the masked phone number as Apple reports it, only for {@link Delivery#SMS}
+ * @param pushSkipped {@code true} if the push was skipped because the Java crypto policy does not allow AES-256
  *
  * @author Simon Spielmann - Initial contribution
  */
 @NonNullByDefault
-public record PendingInfo(Delivery delivery, @Nullable String maskedNumber) {
+public record PendingInfo(Delivery delivery, @Nullable String maskedNumber, boolean pushSkipped) {
+
+    public PendingInfo(Delivery delivery, @Nullable String maskedNumber) {
+        this(delivery, maskedNumber, false);
+    }
 }

@@ -64,26 +64,37 @@ Disable and re-enable the Thing to request a new code.
 
 Status messages of the account Thing and what to do:
 
-| Status message                                                    | What to do                                                                                     |
-|-------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| Enter the 2-FA code shown on your Apple devices / sent by SMS ... | Enter the code in the `code` parameter.                                                        |
-| The 2-FA code was invalid or has expired. A new code was sent ... | Enter the new code.                                                                            |
-| Invalid 2-FA code. Disable and re-enable this Thing ...           | Disable and re-enable the Thing, then enter the new code.                                      |
-| The 2-FA code request ended without a valid code.                 | Disable and re-enable the Thing, then enter the new code.                                      |
-| Apple did not trust this session after the code was accepted ...  | Disable and re-enable the Thing to try again.                                                  |
-| Invalid credentials.                                              | Check Apple ID and password.                                                                   |
-| Too many 2-FA codes were sent / entered, or code entry is locked  | Wait some time, then disable and re-enable the Thing.                                          |
-| No 2-FA code could be delivered                                   | Make sure a trusted device or phone number is available, then disable and re-enable the Thing. |
-| The 2-FA code could not be requested ...                          | Try again later by disabling and re-enabling the Thing.                                        |
-| The 2-FA options could not be read ...                            | Try again later by disabling and re-enabling the Thing.                                        |
-| Apple reports that the account is locked                          | Unlock the account at iforgot.apple.com, then disable and re-enable the Thing.                 |
-| Apple requires an account repair or acceptance of updated terms   | Sign in at icloud.com, complete the pending steps, then disable and re-enable the Thing.       |
-| Apple requested a sign-in flow / challenge that is not supported  | Not supported, see below.                                                                      |
+| Status message                                                    | What to do                                                                                                  |
+|-------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
+| Enter the 2-FA code shown on your Apple devices / sent by SMS ... | Enter the code in the `code` parameter.                                                                     |
+| ... (limited Java crypto policy, see README)                      | Enter the code; to get the code on your Apple devices again, see [Java Crypto Policy](#java-crypto-policy). |
+| The 2-FA code was invalid or has expired. A new code was sent ... | Enter the new code.                                                                                         |
+| Invalid 2-FA code. Disable and re-enable this Thing ...           | Disable and re-enable the Thing, then enter the new code.                                                   |
+| The 2-FA code request ended without a valid code.                 | Disable and re-enable the Thing, then enter the new code.                                                   |
+| Apple did not trust this session after the code was accepted ...  | Disable and re-enable the Thing to try again.                                                               |
+| Invalid credentials.                                              | Check Apple ID and password.                                                                                |
+| Too many 2-FA codes were sent / entered, or code entry is locked  | Wait some time, then disable and re-enable the Thing.                                                       |
+| No 2-FA code could be delivered                                   | Make sure a trusted device or phone number is available, then disable and re-enable the Thing.              |
+| The 2-FA code could not be requested ...                          | Try again later by disabling and re-enabling the Thing.                                                     |
+| The 2-FA options could not be read ...                            | Try again later by disabling and re-enabling the Thing.                                                     |
+| Apple reports that the account is locked                          | Unlock the account at iforgot.apple.com, then disable and re-enable the Thing.                              |
+| Apple requires an account repair or acceptance of updated terms   | Sign in at icloud.com, complete the pending steps, then disable and re-enable the Thing.                    |
+| Apple requested a sign-in flow / challenge that is not supported  | Not supported, see below.                                                                                   |
 
 Other temporary errors of Apple or the network set the status `OFFLINE` with detail `COMMUNICATION_ERROR`.
 The binding retries with the next refresh.
 
 Security keys as second factor, federated accounts and accounts that require a different sign-in flow are not supported.
+
+#### Java Crypto Policy
+
+Showing the code on your Apple devices needs AES-256, which Java only allows with the unlimited cryptographic strength policy.
+If the Java runtime of openHAB uses the limited policy, the binding requests an SMS or a code on a trusted device instead, and the status message ends with "limited Java crypto policy, see README".
+The official openHAB Docker image uses the limited policy unless configured otherwise.
+
+In case you are allowed to use strong cryptography in your country, set `crypto.policy=unlimited` in `<JAVA_HOME>/conf/security/java.security`.
+With the official openHAB Docker image, set the environment variable `CRYPTO_POLICY=unlimited` instead (see the [openHAB Docker documentation](https://github.com/openhab/openhab-docker#java-cryptographic-strength-policy)).
+Then restart openHAB.
 
 ### Device Thing
 

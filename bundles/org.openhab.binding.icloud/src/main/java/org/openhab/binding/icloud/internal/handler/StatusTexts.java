@@ -35,6 +35,8 @@ public final class StatusTexts {
 
     static final String PENDING_DEVICE = "offline.conf-error.pending-device";
     static final String PENDING_SMS = "offline.conf-error.pending-sms";
+    static final String PENDING_DEVICE_NO_PUSH = "offline.conf-error.pending-device-no-push";
+    static final String PENDING_SMS_NO_PUSH = "offline.conf-error.pending-sms-no-push";
     static final String NUMBER_UNKNOWN = "offline.conf-error.number-unknown";
     static final String NEW_CODE_DEVICE = "offline.conf-error.new-code-device";
     static final String NEW_CODE_SMS = "offline.conf-error.new-code-sms";
@@ -53,10 +55,10 @@ public final class StatusTexts {
     static final String UNSUPPORTED_CHALLENGE = "offline.conf-error.unsupported-challenge";
 
     /** All keys this class can produce. */
-    public static final List<String> KEYS = List.of(PENDING_DEVICE, PENDING_SMS, NUMBER_UNKNOWN, NEW_CODE_DEVICE,
-            NEW_CODE_SMS, CHALLENGE_ENDED, LOCK_TOO_MANY_SENT, LOCK_CODE_ENTRY, LOCK_TOO_MANY_VALIDATED, NO_DELIVERY,
-            CHALLENGE_START_FAILED, OPTIONS_UNREADABLE, ACCOUNT_LOCKED, REPAIR_REQUIRED, UNSUPPORTED_FLOW,
-            UNSUPPORTED_CHALLENGE, INVALID_CODE, TRUST_FAILED);
+    public static final List<String> KEYS = List.of(PENDING_DEVICE, PENDING_SMS, PENDING_DEVICE_NO_PUSH,
+            PENDING_SMS_NO_PUSH, NUMBER_UNKNOWN, NEW_CODE_DEVICE, NEW_CODE_SMS, CHALLENGE_ENDED, LOCK_TOO_MANY_SENT,
+            LOCK_CODE_ENTRY, LOCK_TOO_MANY_VALIDATED, NO_DELIVERY, CHALLENGE_START_FAILED, OPTIONS_UNREADABLE,
+            ACCOUNT_LOCKED, REPAIR_REQUIRED, UNSUPPORTED_FLOW, UNSUPPORTED_CHALLENGE, INVALID_CODE, TRUST_FAILED);
 
     /**
      * Status detail and description of a status update.
@@ -83,6 +85,10 @@ public final class StatusTexts {
      * @return description while the Thing waits for the code
      */
     public static String pending(PendingInfo pending) {
+        if (pending.pushSkipped()) {
+            return pending.delivery() == Delivery.SMS ? key(PENDING_SMS_NO_PUSH, number(pending))
+                    : key(PENDING_DEVICE_NO_PUSH);
+        }
         return pending.delivery() == Delivery.SMS ? key(PENDING_SMS, number(pending)) : key(PENDING_DEVICE);
     }
 

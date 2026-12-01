@@ -56,6 +56,19 @@ class StatusTextsTest {
     }
 
     @Test
+    void whenPushWasSkippedThenPendingTextsPointToTheReadme() {
+        String device = StatusTextResolver
+                .resolve(StatusTexts.pending(new PendingInfo(Delivery.APPLE_DEVICE, null, true)));
+        String sms = StatusTextResolver.resolve(StatusTexts.pending(new PendingInfo(Delivery.SMS, "(•) 42", true)));
+
+        for (String text : new String[] { device, sms }) {
+            assertTrue(text.contains("Code parameter") && text.contains("crypto policy") && text.contains("README"),
+                    text);
+        }
+        assertTrue(sms.contains("SMS") && sms.contains("(•) 42"), sms);
+    }
+
+    @Test
     void whenNewCodeThenTextsSayInvalidOrExpiredAndNewCodeWasSent() {
         String device = StatusTextResolver.resolve(StatusTexts.newCode(new PendingInfo(Delivery.APPLE_DEVICE, null)));
         String sms = StatusTextResolver.resolve(StatusTexts.newCode(new PendingInfo(Delivery.SMS, "(•) 42")));
