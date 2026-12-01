@@ -21,7 +21,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -113,7 +112,6 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
      * Application and phase settings, in the order of BYD's configuration tool. Confirmed on an HVS by changing both
      * settings there and reading the values before and after.
      */
-    private static final DateTimeFormatter EVENT_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String[] APPLICATIONS = { "Off Grid", "On Grid", "Backup" };
     private static final String[] PHASES = { "Single-phase", "Three-phase" };
 
@@ -555,12 +553,9 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             update(GROUP_EVENTS, CHANNEL_LAST_EVENT_TIME, new DateTimeType(eventTime(newest, clockOffset)));
         }
         for (EventRecord record : fresh) {
-            triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT),
-                    (record.isBmu() ? "BMU" : "BMS" + record.getUnit()) + ":" + record.getCode());
-            String time = EVENT_TIME_FORMAT
-                    .format(eventTime(record, clockOffset).atZone(timeZoneProvider.getTimeZone()));
-            triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT_TEXT),
-                    time + " " + texts.eventWithValues(record));
+            triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT), texts.eventId(record));
+            triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT_DETAILS),
+                    texts.eventDetails(record, eventTime(record, clockOffset).atZone(timeZoneProvider.getTimeZone())));
         }
     }
 

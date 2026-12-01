@@ -369,7 +369,7 @@ class BydBatteryBoxHandlerTest {
                 case "tower-1-module-1" -> List.of(ChannelBuilder.create(new ChannelUID(group, "cell-voltage-01")));
                 case "status" -> List.of(ChannelBuilder.create(new ChannelUID(group, "state-of-charge")),
                         ChannelBuilder.create(new ChannelUID(group, "voltage")));
-                case "events" -> List.of(ChannelBuilder.create(new ChannelUID(group, "event-text")));
+                case "events" -> List.of(ChannelBuilder.create(new ChannelUID(group, "event-details")));
                 default -> List.of();
             };
         });
@@ -378,7 +378,7 @@ class BydBatteryBoxHandlerTest {
         localHandler.initialize();
 
         Set<String> expected = Set.of("status#voltage", "status#state-of-charge", "tower-1#voltage",
-                "tower-1-module-3#cell-voltage-32", "tower-1-module-1#cell-voltage-01", "events#event-text");
+                "tower-1-module-3#cell-voltage-32", "tower-1-module-1#cell-voltage-01", "events#event-details");
         verify(callback, timeout(FIRST_CYCLE_TIMEOUT_MILLIS).atLeastOnce()).thingUpdated(argThat(thing -> expected
                 .equals(thing.getChannels().stream().map(c -> c.getUID().getId()).collect(Collectors.toSet()))));
     }
@@ -404,7 +404,7 @@ class BydBatteryBoxHandlerTest {
         ChannelUID lastEvent = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_LAST_EVENT);
         ChannelUID lastEventTime = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_LAST_EVENT_TIME);
         ChannelUID event = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_EVENT);
-        ChannelUID eventText = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_EVENT_TEXT);
+        ChannelUID eventDetails = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_EVENT_DETAILS);
         when(timeZoneProvider.getTimeZone()).thenReturn(ZoneOffset.UTC);
 
         localHandler.publishEvents(List.of(older, newer), newer, Duration.ZERO);
@@ -413,27 +413,31 @@ class BydBatteryBoxHandlerTest {
         inOrder.verify(callback).stateUpdated(eq(lastEvent), argThat(state -> state.toString().startsWith("BMS 1: ")));
         inOrder.verify(callback).stateUpdated(eq(lastEventTime), any());
         inOrder.verify(callback).channelTriggered(any(), eq(event), eq("BMU:32"));
-        inOrder.verify(callback).channelTriggered(any(), eq(eventText), startsWith("2026-11-16 07:42:02 BMU: "));
+        inOrder.verify(callback).channelTriggered(any(), eq(eventDetails),
+                startsWith("{\"time\":\"2026-11-16T07:42:02Z\",\"id\":\"BMU:32\""));
         inOrder.verify(callback).channelTriggered(any(), eq(event), eq("BMS1:38"));
-        inOrder.verify(callback).channelTriggered(any(), eq(eventText), startsWith("2026-11-16 07:42:04 BMS 1: "));
+        inOrder.verify(callback).channelTriggered(any(), eq(eventDetails),
+                startsWith("{\"time\":\"2026-11-16T07:42:04Z\",\"id\":\"BMS1:38\""));
     }
 
     @Test
-    void eventTextCarriesTheCorrectedTimeAndTheRecordedValues() {
+    void eventDetailsCarryTheCorrectedTimeAndTheRecordedValues() {
         BydBatteryBoxHandler localHandler = createHandler(1);
         // data of a record of an HVS 7.7 with SoC 7 %; the battery clock is 16 min ahead, openHAB runs in CET. The
         // translation provider is a mock, so the event name is the fallback text
         EventRecord stopCharging = new EventRecord(1, 5, LocalDateTime.of(2026, 11, 16, 14, 44, 14),
                 HexFormat.of().parseHex("000000000000000001070a170c1d0cfbff9d0c910c1a16"));
         ChannelUID lastEvent = new ChannelUID(localHandler.getThing().getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT);
-        ChannelUID eventText = new ChannelUID(localHandler.getThing().getUID(), GROUP_EVENTS, CHANNEL_EVENT_TEXT);
+        ChannelUID eventDetails = new ChannelUID(localHandler.getThing().getUID(), GROUP_EVENTS, CHANNEL_EVENT_DETAILS);
         when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("Europe/Berlin"));
 
         localHandler.publishEvents(List.of(stopCharging), stopCharging, Duration.ofMinutes(16));
 
         verify(callback).stateUpdated(lastEvent, new StringType("BMS 1: Event 5"));
-        verify(callback).channelTriggered(any(), eq(eventText),
-                eq("2026-11-16 15:28:14 BMS 1: Event 5 (SoC 7 %, 309.5 V, -0.5 A)"));
+        verify(callback).channelTriggered(any(), eq(eventDetails),
+                eq("{\"time\":\"2026-11-16T15:28:14+01:00\",\"id\":\"BMS1:5\",\"unit\":\"BMS\","
+                        + "\"tower\":1,\"code\":5,\"event\":\"Event 5\",\"soc\":7,\"voltage\":309.5,"
+                        + "\"current\":-0.5,\"text\":\"BMS 1: Event 5 (SoC 7 %, 309.5 V, -0.5 A)\"}"));
     }
 
     @Test

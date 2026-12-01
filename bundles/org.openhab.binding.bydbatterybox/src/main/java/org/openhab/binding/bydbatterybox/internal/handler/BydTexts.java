@@ -13,6 +13,8 @@
 package org.openhab.binding.bydbatterybox.internal.handler;
 
 import java.math.BigDecimal;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,8 +23,11 @@ import java.util.Set;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.bydbatterybox.internal.dto.EventRecord;
 
+import com.google.gson.JsonObject;
+
 /**
- * Turns bitmaps and event log entries into human-readable, translatable texts.
+ * Turns bitmaps and event log entries into human-readable, translatable texts, and event log entries into the
+ * details of the {@code event-details} trigger. It is the only place that interprets the data of a log entry.
  *
  * @author Michael Weger - Initial contribution
  */
@@ -109,6 +114,9 @@ class BydTexts {
     /** BMS entries whose data use the common layout (warnings, faults, switches, SoC, voltages, current, cells). */
     private static final Set<Integer> BMS_STANDARD_LAYOUT = Set.of(2, 4, 5, 6, 7, 8, 10, 13, 14, 16, 19, 21);
 
+    /** Always with seconds and with the offset, so that the time of an entry is a valid ISO-8601 timestamp. */
+    private static final DateTimeFormatter EVENT_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
+
     private final TextSource source;
 
     BydTexts(TextSource source) {
@@ -166,9 +174,105 @@ class BydTexts {
                 reason.isEmpty() || values.isEmpty() ? reason + values : reason + ", " + values);
     }
 
+    /**
+     * @return the payload of the {@code event} trigger: the source and the code of the entry, e.g. {@code BMU:32} or
+     *         {@code BMS1:7}
+     */
+    String eventId(EventRecord record) {
+        return (record.isBmu() ? "BMU" : "BMS" + record.getUnit()) + ":" + record.getCode();
+    }
+
+    /**
+     * @param time the time of the entry, corrected by the offset of the battery clock and in the time zone of openHAB
+     * @return the payload of the {@code event-details} trigger: the time, the identifier of the {@code event} trigger,
+     *         the source, the event, its reason, the values the entry carries and the full text as a JSON object.
+     *         Members an entry does not have are left out, so a rule has to check for them.
+     */
+    String eventDetails(EventRecord record, ZonedDateTime time) {
+        JsonObject details = new JsonObject();
+        details.addProperty("time", EVENT_TIME_FORMAT.format(time));
+        details.addProperty("id", eventId(record));
+        details.addProperty("unit", record.isBmu() ? "BMU" : "BMS");
+        if (!record.isBmu()) {
+            details.addProperty("tower", record.getUnit());
+        }
+        details.addProperty("code", record.getCode());
+        details.addProperty("event", eventCodeText(record));
+        String reason = eventReason(record);
+        if (!reason.isEmpty()) {
+            details.addProperty("reason", reason);
+        }
+        addReasonValues(details, record);
+        addRecordedValues(details, record);
+        details.addProperty("text", eventWithValues(record));
+        return details.toString();
+    }
+
+    /**
+     * Adds the values the reason is derived from, so that a rule does not have to parse its translated text. Which of
+     * them an entry carries depends on the event; the bitmaps are also added when they are zero, because that is how
+     * an entry reports a condition that disappeared.
+     */
+    private void addReasonValues(JsonObject details, EventRecord record) {
+        int code = record.getCode();
+        if (record.isBmu()) {
+            switch (code) {
+                case EVENT_POWER_OFF -> {
+                    if (record.u8(0) != 0) {
+                        details.addProperty("reasonCode", record.u8(0));
+                    }
+                }
+                case EVENT_EVENTS_RECORD -> {
+                    details.addProperty("reasonCode", record.u8(1));
+                    details.addProperty("present", record.u8(0) != 0);
+                    if (record.u8(1) == EVENTS_RECORD_WARNINGS) {
+                        details.addProperty("errorBits", record.u16BigEndian(2));
+                    }
+                }
+                case EVENT_SYSTEM_STATUS_CHANGED -> {
+                    details.addProperty("from", record.u8(1));
+                    details.addProperty("to", record.u8(0));
+                }
+                case EVENT_DATE_TIME_CALIBRATION -> details.addProperty("reasonCode", record.u8(0));
+            }
+            return;
+        }
+        switch (code) {
+            case EVENT_POWER_OFF -> {
+                if (record.u8(1) != 0) {
+                    details.addProperty("reasonCode", record.u8(1));
+                }
+            }
+            case EVENT_EVENTS_RECORD -> {
+                details.addProperty("warningBits", record.u16LittleEndian(0) | record.u16LittleEndian(2));
+                details.addProperty("warning3Bits", record.u16LittleEndian(4));
+                details.addProperty("faultBits", record.u16LittleEndian(6));
+            }
+        }
+    }
+
+    /** Adds the values a BMS entry records with the event, in the units of the status channels. */
+    private void addRecordedValues(JsonObject details, EventRecord record) {
+        if (record.isBmu()) {
+            return;
+        }
+        int code = record.getCode();
+        if (code != EVENT_TIMING_RECORD && !BMS_STANDARD_LAYOUT.contains(code)) {
+            return;
+        }
+        details.addProperty("soc", record.u8(9));
+        if (code != EVENT_TIMING_RECORD) {
+            details.addProperty("voltage", BigDecimal.valueOf(record.u16LittleEndian(11), 1));
+            details.addProperty("current", BigDecimal.valueOf((short) record.u16LittleEndian(15), 1));
+        }
+    }
+
     private String eventName(EventRecord record) {
-        return eventSource(record.getUnit()) + ": "
-                + source.get("event.code." + record.getCode(), "Event {0}", record.getCode());
+        return eventSource(record.getUnit()) + ": " + eventCodeText(record);
+    }
+
+    private String eventCodeText(EventRecord record) {
+        return source.get("event.code." + record.getCode(), "Event {0}", record.getCode());
     }
 
     private static String withDetails(String name, String details) {

@@ -226,27 +226,86 @@ Cell and sensor numbers count from 1 within the module.
 
 Updated every `eventLogInterval` from the logs of the BMU and of each tower.
 
-| Channel           | Type     | Description                                                                                                                                                             |
-|-------------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `last-event`      | String   | Newest log entry with its reason where it has one, e.g. `BMS 1: Stop discharging` or `BMU: System status changed (Pre-charge → Active)`                                 |
-| `last-event-time` | DateTime | Time of the newest log entry                                                                                                                                            |
-| `event`           | Trigger  | Fired once for every new log entry, oldest first, with the source and event code as payload, e.g. `BMS1:7`                                                              |
-| `event-text`      | Trigger  | Advanced. Fired after `event` for the same entry, with its time, text and recorded values, e.g. `2026-11-28 15:28:14 BMS 1: Stop discharging (SoC 7 %, 305.3 V, 0.0 A)` |
+| Channel           | Type     | Description                                                                                                                            |
+|-------------------|----------|----------------------------------------------------------------------------------------------------------------------------------------|
+| `last-event`      | String   | Newest log entry with its reason where it has one, e.g. `BMS 1: Stop discharging` or `BMU: System status changed (Pre-charge → Active)` |
+| `last-event-time` | DateTime | Time of the newest log entry                                                                                                           |
+| `event`           | Trigger  | Fired once for every new log entry, oldest first, with the source and event code as payload, e.g. `BMS1:7`                              |
+| `event-details`   | Trigger  | Advanced. Fired after `event` for the same entry, with the entry as a JSON object, see [below](#payload-of-event-details)               |
 
 `last-event` leaves out the values the battery records with an entry, such as the state of charge, voltage and current.
 It therefore takes only a limited number of different texts and is suitable for persistence and for timeline charts.
-The recorded values are part of the `event-text` payload.
-The daily `Timing record` of a BMS shows only the state of charge, because the battery stores different data with this entry depending on its firmware version.
+The recorded values are part of the `event-details` payload.
+The daily `Timing record` of a BMS reports only the state of charge, because the battery stores different data with this entry depending on its firmware version.
 
 Entries with a reason are status changes of the BMU, events records (the error or the warnings that appeared or disappeared), power off and date/time calibration.
 The reasons of power off and date/time calibration and the BMU errors from `Address registration failed` on have not yet been seen in the log of a real battery.
 If you see one, please report it in the community thread.
 
 When a reading finds several new entries, `last-event` and `last-event-time` show the newest of them, while the triggers fire once for each entry.
-A rule triggered by `event` or `event-text` should therefore take the entry from its payload (`receivedEvent`), not from `last-event`.
-Use `event` to react to a specific entry: its payload does not depend on the language.
-The `event-text` payload is meant for notifications and logs; its text follows the language of openHAB and its time is in the time zone of openHAB.
-In the Main UI, the `event` trigger offers the known events by name.
+A rule triggered by `event` or `event-details` should therefore take the entry from its payload (`receivedEvent`), not from `last-event`.
+Use `event` to react to a specific entry: in the Main UI it offers the known events by name, and its payload does not depend on the language.
+Use `event-details` where a rule needs the time of the entry, the values it carries or the reason behind it.
+
+#### Payload of `event-details`
+
+```json
+{
+  "time": "2026-11-28T15:28:14+01:00",
+  "id": "BMS1:5",
+  "unit": "BMS",
+  "tower": 1,
+  "code": 5,
+  "event": "Stop charging",
+  "soc": 7,
+  "voltage": 309.2,
+  "current": 0.0,
+  "text": "BMS 1: Stop charging (SoC 7 %, 309.2 V, 0.0 A)"
+}
+```
+
+| Member                                     | Type    | Entries that have it                                    | Description                                                                                             |
+|--------------------------------------------|---------|---------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| `time`                                     | string  | all                                                     | Time of the entry in ISO-8601, corrected by the offset of the battery clock, in the time zone of openHAB |
+| `id`                                       | string  | all                                                     | Payload of the `event` trigger of the same entry, e.g. `BMS1:5`                                          |
+| `unit`                                     | string  | all                                                     | `BMU` or `BMS`                                                                                           |
+| `tower`                                    | number  | BMS                                                     | Number of the tower                                                                                     |
+| `code`                                     | number  | all                                                     | Event code                                                                                              |
+| `event`                                    | string  | all                                                     | Name of the event, translated                                                                           |
+| `reason`                                   | string  | entries with a reason                                   | Reason of the entry, translated                                                                         |
+| `reasonCode`                               | number  | power off, date/time calibration, BMU events record     | Value the reason is read from; a power off that reports no reason has none                               |
+| `present`                                  | boolean | BMU events record                                       | Whether the condition appeared or disappeared                                                           |
+| `errorBits`                                | number  | BMU events record with `reasonCode` 23                  | Bitmap of the BMU error numbers 0 to 15, which such an entry carries instead of a single error          |
+| `from`, `to`                               | number  | BMU system status changed                               | System status before and after the change                                                               |
+| `warningBits`, `warning3Bits`, `faultBits` | number  | BMS events record                                       | Bitmaps of the warnings and faults, see below; also reported when they are zero                         |
+| `soc`                                      | number  | BMS entries that record values, and the `Timing record` | State of charge in %                                                                                    |
+| `voltage`                                  | number  | BMS entries that record values                          | Battery voltage in V                                                                                    |
+| `current`                                  | number  | BMS entries that record values                          | Current in A, negative while charging                                                                   |
+| `text`                                     | string  | all                                                     | The event, its reason and the recorded values as one translated line, without the time                  |
+
+Members an entry does not have are left out, so a rule has to check for them.
+`event`, `reason` and `text` follow the language of openHAB; the other members do not depend on it.
+
+The bits of the three bitmaps of a BMS events record have the meaning of the tower `warnings` and `errors` channels:
+
+| Bit | `warningBits`                       | `warning3Bits`                     | `faultBits`                              |
+|-----|-------------------------------------|------------------------------------|------------------------------------------|
+| 0   | Battery overvoltage                 | Battery overvoltage                | Cell voltage sensor failure              |
+| 1   | Battery undervoltage                | Battery undervoltage               | Temperature sensor failure               |
+| 2   | Cell overvoltage                    | Cell overvoltage                   | Cell monitoring communication failure    |
+| 3   | Cell undervoltage                   | Cell undervoltage                  | Pack voltage sensor failure              |
+| 4   | Cell imbalance                      | Voltage sensor failure             | Current sensor failure                   |
+| 5   | High temperature while charging     | Temperature sensor failure         | Charging switch failure                  |
+| 6   | Low temperature while charging      | High temperature while discharging | Discharging switch failure               |
+| 7   | High temperature while discharging  | Low temperature while discharging  | Pre-charge switch failure                |
+| 8   | Low temperature while discharging   | High temperature while charging    | Main relay failure                       |
+| 9   | Overcurrent while charging          | Low temperature while charging     | Pre-charge failed                        |
+| 10  | Overcurrent while discharging       | Overcurrent while discharging      | Heater failure                           |
+| 11  | Hardware overcurrent while charging | Overcurrent while charging         | Cooling failure                          |
+| 12  | Short circuit                       | Main circuit failure               | Cell monitoring balancing failure        |
+| 13  | Inverse connection                  | Short circuit alarm                | Cell failure                             |
+| 14  | Interlock switch abnormal           | Cell imbalance                     | Circuit board temperature sensor failure |
+| 15  | Air switch abnormal                 | Current sensor failure             | Functional safety failure                |
 
 The battery keeps several weeks of entries per unit and hands them out in pages of 20, newest first.
 Each request returns the next older page, and only after a pause of about two minutes does the battery start at the newest page again.
@@ -312,9 +371,9 @@ end
 
 rule "Battery event"
 when
-    Channel "bydbatterybox:hv-premium:home:events#event-text" triggered
+    Channel "bydbatterybox:hv-premium:home:events#event-details" triggered
 then
-    logInfo("battery", "Battery event {}", receivedEvent)
+    logInfo("battery", "Battery event {}", transform("JSONPATH", "$.text", receivedEvent))
 end
 
 rule "Battery stopped discharging"
