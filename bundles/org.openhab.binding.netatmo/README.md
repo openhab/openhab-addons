@@ -201,8 +201,8 @@ It will auto-adapt to stick as closely as possible to the last data availability
 | timestamp     | measures            | DateTime             | Moment of the last measures update               |
 | signal        | strength            | Number               | Signal strength (0 for no signal, 1 for weak...) |
 | signal        | value               | Number:Power         | Signal strength in dBm                           |
+| signal        | ambient             | Number:Power         | RF ambient status reported by the station (*)    |
 |               | usb-status          | Switch               | USB status reported by the Thing (*)             |
-|               | rf-ambient-status   | Number               | RF ambient status reported by the station (*)    |
 
 (*) Provided only in push mode
 

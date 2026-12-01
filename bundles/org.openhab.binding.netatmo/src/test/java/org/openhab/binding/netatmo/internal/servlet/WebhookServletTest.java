@@ -54,7 +54,7 @@ import org.ops4j.pax.web.service.http.HttpService;
 @ExtendWith(MockitoExtension.class)
 @NonNullByDefault
 class WebhookServletTest {
-    private static final String WEATHER_STATION_ID = "70:ee:50:00:c1:72";
+    private static final String WEATHER_STATION_ID = "70:ee:70:ee:70:ee";
     private @Nullable WebhookServlet servlet;
     private @Mock @NonNullByDefault({}) ApiBridgeHandler accountHandler;
     private @Mock @NonNullByDefault({}) TimeZoneProvider timeZoneProvider;
@@ -161,19 +161,19 @@ class WebhookServletTest {
     @SuppressWarnings("null")
     private static Stream<Arguments> webhookExamples() {
         return Stream.of(
-                Arguments.of("1-co-abnormal.json", "70:ee:50:8d:80:42", ModuleType.CO_DETECTOR, EventType.CO_DETECTED),
-                Arguments.of("1-co-alarm.json", "70:ee:50:8d:80:42", ModuleType.CO_DETECTOR, EventType.CO_DETECTED),
-                Arguments.of("1-doorbell-pressed.json", "70:ee:50:78:f7:5a", ModuleType.DOORBELL,
+                Arguments.of("1-co-abnormal.json", "70:aa:bb:cc:dd:42", ModuleType.CO_DETECTOR, EventType.CO_DETECTED),
+                Arguments.of("1-co-alarm.json", "70:aa:bb:cc:dd:42", ModuleType.CO_DETECTOR, EventType.CO_DETECTED),
+                Arguments.of("1-doorbell-pressed.json", "70:aa:bb:ff:a1:5a", ModuleType.DOORBELL,
                         EventType.INCOMING_CALL),
                 Arguments.of("1-hush-smoke-detector.json", "70:ee:50:54:28:f0", ModuleType.SMOKE_DETECTOR,
                         EventType.HUSH),
-                Arguments.of("1-welcome-connected.json", "70:ee:50:1d:16:73", ModuleType.WELCOME, EventType.CONNECTION),
-                Arguments.of("1-welcome-move.json", "70:ee:50:1d:16:73", ModuleType.WELCOME, EventType.MOVEMENT),
-                Arguments.of("1-welcome-off.json", "70:ee:50:1d:16:73", ModuleType.WELCOME, EventType.OFF),
-                Arguments.of("1-welcome-on.json", "70:ee:50:1d:16:73", ModuleType.WELCOME, EventType.ON),
-                Arguments.of("1-welcome-recognized.json", "70:ee:50:1d:16:73", ModuleType.WELCOME, EventType.PERSON),
-                Arguments.of("2-boiler-event.json", "70:ee:50:09:cc:98", ModuleType.PLUG, EventType.BOILER_EVENT),
-                Arguments.of("2-temperature-variation.json", "1222145740", ModuleType.ROOM,
+                Arguments.of("1-welcome-connected.json", "70:11:22:11:22:22", ModuleType.WELCOME, EventType.CONNECTION),
+                Arguments.of("1-welcome-move.json", "70:11:22:11:22:22", ModuleType.WELCOME, EventType.MOVEMENT),
+                Arguments.of("1-welcome-off.json", "70:11:22:11:22:22", ModuleType.WELCOME, EventType.OFF),
+                Arguments.of("1-welcome-on.json", "70:11:22:11:22:22", ModuleType.WELCOME, EventType.ON),
+                Arguments.of("1-welcome-recognized.json", "70:11:22:11:22:22", ModuleType.WELCOME, EventType.PERSON),
+                Arguments.of("2-boiler-event.json", "70:ee:55:99:cc:99", ModuleType.PLUG, EventType.BOILER_EVENT),
+                Arguments.of("2-temperature-variation.json", "1222222222240", ModuleType.ROOM,
                         EventType.TEMPERATURE_VARIATION_EVENT),
                 Arguments.of("2-weather-update.json", WEATHER_STATION_ID, ModuleType.WEATHER_STATION,
                         EventType.DEVICE_EVENT),

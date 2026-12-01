@@ -103,18 +103,16 @@ public class ChannelHelperCapability extends Capability {
     protected void internalSetNewData(Object newData) {
         super.internalSetNewData(newData);
         if (newData instanceof NAThing naThing) {
-            if (firstLaunch) {
-                setProperty(PROPERTY_FIRMWARE_VERSION, naThing.getFirmware());
-                if (naThing.getDashboardData() instanceof Dashboard dashboard) {
-                    setProperty(PROPERTY_HOMEKIT_MIGRATED, dashboard.getHomekitMigrated());
-                    setProperty(PROPERTY_HOMEKIT_PAIRED, dashboard.getHomekitPaired());
-                    setProperty(PROPERTY_HARDWARE_VERSION, dashboard.getHardwareVersion());
-                    setProperty(PROPERTY_WIND_GAUGE_FACTORY_CALIBRATED, dashboard.getWindGaugeFactoryCalibrated());
-                }
-            }
+            setProperty(PROPERTY_FIRMWARE_VERSION, naThing.getFirmware());
             if (!naThing.isReachable()) {
                 statusReason = "@text/device-not-connected";
             }
+        }
+        if (newData instanceof Dashboard dashboard) {
+            setProperty(PROPERTY_HOMEKIT_MIGRATED, dashboard.getHomekitMigrated());
+            setProperty(PROPERTY_HOMEKIT_PAIRED, dashboard.getHomekitPaired());
+            setProperty(PROPERTY_HARDWARE_VERSION, dashboard.getHardwareVersion());
+            setProperty(PROPERTY_WIND_GAUGE_FACTORY_CALIBRATED, dashboard.getWindGaugeFactoryCalibrated());
         }
     }
 

@@ -12,10 +12,11 @@
  */
 package org.openhab.binding.netatmo.internal.handler.capability;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.binding.netatmo.internal.api.dto.HomeEvent;
 import org.openhab.binding.netatmo.internal.api.dto.NAObject;
 import org.openhab.binding.netatmo.internal.handler.CommonInterface;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.ChannelHelper;
@@ -37,9 +38,13 @@ public class AlarmEventCapability extends HomeSecurityThingCapability {
 
     @Override
     public List<NAObject> updateReadings() {
-        return pullMode() ? Objects.requireNonNull(
-                getSecurityCapability().map(cap -> cap.getDeviceLastEvent(handler.getId(), moduleType.apiName))
-                        .map(event -> List.of((NAObject) event)).orElse(List.of()))
-                : List.of();
+        List<NAObject> result = new ArrayList<>();
+        getSecurityCapability().ifPresent(cap -> {
+            HomeEvent event = cap.getDeviceLastEvent(handler.getId(), moduleType.apiName);
+            if (event != null) {
+                result.add(event);
+            }
+        });
+        return result;
     }
 }
