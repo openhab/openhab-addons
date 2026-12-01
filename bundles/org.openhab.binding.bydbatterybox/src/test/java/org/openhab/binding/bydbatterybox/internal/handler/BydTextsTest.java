@@ -20,6 +20,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -94,6 +96,8 @@ class BydTextsTest {
         assertEquals("Main relay failure, Functional safety failure", texts.towerErrors(1 << 8 | 1 << 15));
         assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
     }
+
+    private static final ZonedDateTime TIME = ZonedDateTime.of(2026, 11, 22, 8, 0, 0, 0, ZoneOffset.ofHours(1));
 
     private static EventRecord event(int unit, int code, String hex) {
         return new EventRecord(unit, code, LocalDateTime.of(2026, 11, 22, 8, 0), HexFormat.of().parseHex(hex));
@@ -229,5 +233,63 @@ class BydTextsTest {
         EventRecord record = new EventRecord(EventRecord.UNIT_BMU, 200, java.time.LocalDateTime.of(2026, 1, 1, 0, 0),
                 new byte[23]);
         assertEquals("BMU: Event 200", texts.event(record));
+    }
+
+    @Test
+    void eventDetailsOfBmsEntriesCarryTheValuesBehindTheText() {
+        assertEquals(
+                "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMS1:5\",\"unit\":\"BMS\","
+                        + "\"tower\":1,\"code\":5,\"event\":\"Stop charging\",\"soc\":7,\"voltage\":309.5,"
+                        + "\"current\":-0.5,\"text\":\"BMS 1: Stop charging (SoC 7 %, 309.5 V, -0.5 A)\"}",
+                texts.eventDetails(event(1, 5, "000000000000000001070a170c1d0cfbff9d0c910c1a16"), TIME));
+        // the bitmaps are reported even where they are zero, because that is how a cleared condition is recorded
+        assertEquals(
+                "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMS1:2\",\"unit\":\"BMS\","
+                        + "\"tower\":1,\"code\":2,\"event\":\"Events record\","
+                        + "\"reason\":\"Current sensor failure, Main relay failure\","
+                        + "\"warningBits\":0,\"warning3Bits\":32768,\"faultBits\":256,"
+                        + "\"soc\":0,\"voltage\":0.0,\"current\":0.0,\"text\":\"BMS 1: Events record "
+                        + "(Current sensor failure, Main relay failure, SoC 0 %, 0.0 V, 0.0 A)\"}",
+                texts.eventDetails(event(1, 2, "0000000000800001" + "00".repeat(15)), TIME));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
+    void eventDetailsOfBmuEntriesCarryTheValuesBehindTheText() {
+        assertEquals(
+                "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMU:32\",\"unit\":\"BMU\","
+                        + "\"code\":32,\"event\":\"System status changed\",\"reason\":\"Inactive → Active\","
+                        + "\"from\":1,\"to\":3,\"text\":\"BMU: System status changed (Inactive → Active)\"}",
+                texts.eventDetails(event(EventRecord.UNIT_BMU, 32, "0301" + "00".repeat(21)), TIME));
+        assertEquals(
+                "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMU:2\",\"unit\":\"BMU\","
+                        + "\"code\":2,\"event\":\"Events record\","
+                        + "\"reason\":\"Cell voltage too low, Battery imbalance, appeared\","
+                        + "\"reasonCode\":23,\"present\":true,\"errorBits\":16392,"
+                        + "\"text\":\"BMU: Events record (Cell voltage too low, Battery imbalance, appeared)\"}",
+                texts.eventDetails(event(EventRecord.UNIT_BMU, 2, "01174008" + "ff".repeat(19)), TIME));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
+    void eventDetailsLeaveOutMembersAnEntryDoesNotHave() {
+        // a reason named by a single value, and no recorded values, because the entry does not use the common layout
+        assertEquals(
+                "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMS1:1\",\"unit\":\"BMS\","
+                        + "\"tower\":1,\"code\":1,\"event\":\"Power off\",\"reason\":\"Battery undervoltage\","
+                        + "\"reasonCode\":8,\"text\":\"BMS 1: Power off (Battery undervoltage)\"}",
+                texts.eventDetails(event(1, 1, "0008" + "00".repeat(21)), TIME));
+        // the same entry without a reason
+        assertEquals(
+                "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMS1:1\",\"unit\":\"BMS\","
+                        + "\"tower\":1,\"code\":1,\"event\":\"Power off\",\"text\":\"BMS 1: Power off\"}",
+                texts.eventDetails(event(1, 1, "00".repeat(23)), TIME));
+        // the timing record has a state of charge, but no voltage and no current
+        assertEquals(
+                "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMS1:3\",\"unit\":\"BMS\","
+                        + "\"tower\":1,\"code\":3,\"event\":\"Timing record\",\"soc\":6,"
+                        + "\"text\":\"BMS 1: Timing record (SoC 6 %)\"}",
+                texts.eventDetails(event(1, 3, "000000000000000018065e180033cd02000aab02001b17"), TIME));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
     }
 }

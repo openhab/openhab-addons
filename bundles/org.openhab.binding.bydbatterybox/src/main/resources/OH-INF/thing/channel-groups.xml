@@ -355,7 +355,7 @@
 				<description>Time of the newest event, corrected by the offset of the battery clock.</description>
 			</channel>
 			<channel id="event" typeId="event"/>
-			<channel id="event-text" typeId="event-text"/>
+			<channel id="event-details" typeId="event-details"/>
 		</channels>
 	</channel-group-type>
 
