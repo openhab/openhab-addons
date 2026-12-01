@@ -187,8 +187,8 @@ public class Dashboard {
         return Optional.ofNullable(rfAmbientStatus);
     }
 
-    public Optional<Boolean> getUsbStatus() {
-        return Optional.ofNullable(usbStatus);
+    public @Nullable Boolean getUsbStatus() {
+        return usbStatus;
     }
 
     public Optional<Boolean> getWindGaugeFactoryCalibrated() {
