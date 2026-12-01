@@ -20,8 +20,8 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.InterruptedIOException;
 import java.io.OutputStreamWriter;
+import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.security.KeyManagementException;
 import java.security.KeyStore;
@@ -40,8 +40,8 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -93,11 +93,13 @@ import org.slf4j.LoggerFactory;
  * RA2 Select.
  *
  * @author Bob Adair - Initial contribution
+ * @author Cody Cutrer - Automatic connection recovery
  */
 @NonNullByDefault
 public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessageParserCallbacks {
     private static final int DEFAULT_RECONNECT_MINUTES = 5;
     private static final int DEFAULT_HEARTBEAT_MINUTES = 5;
+    private static final int CONNECTION_TIMEOUT_MILLIS = 30_000;
     private static final long KEEPALIVE_TIMEOUT_SECONDS = 30;
 
     private static final String STATUS_INITIALIZING = "Initializing";
@@ -113,14 +115,16 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     private @NonNullByDefault({}) SSLSocketFactory sslsocketfactory;
     private @Nullable SSLSocket sslsocket;
-    private @Nullable BufferedWriter writer;
-    private @Nullable BufferedReader reader;
+    private @Nullable SSLSocket connectingSocket;
+    private boolean connectedOnce;
+    // Workers and timer callbacks retain the generation of the connection attempt that started them.
+    private long connectionGeneration;
 
     private @NonNullByDefault({}) LeapMessageParser leapMessageParser;
 
     private final BlockingQueue<LeapCommand> sendQueue = new LinkedBlockingQueue<>();
 
-    private @Nullable Future<?> asyncInitializeTask;
+    private final ScheduledExecutorService connectionScheduler;
 
     private @Nullable Thread senderThread;
     private @Nullable Thread readerThread;
@@ -128,7 +132,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private @Nullable ScheduledFuture<?> keepAliveJob;
     private @Nullable ScheduledFuture<?> keepAliveReconnectJob;
     private @Nullable ScheduledFuture<?> connectRetryJob;
-    private final Object keepAliveReconnectLock = new Object();
+    private long keepAliveSequence;
 
     private final Map<Integer, Integer> zoneToDevice = new HashMap<>();
     private final Map<Integer, Integer> deviceToZone = new HashMap<>();
@@ -156,7 +160,12 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     public LeapBridgeHandler(Bridge bridge) {
+        this(bridge, null);
+    }
+
+    LeapBridgeHandler(Bridge bridge, @Nullable ScheduledExecutorService connectionScheduler) {
         super(bridge);
+        this.connectionScheduler = connectionScheduler == null ? scheduler : connectionScheduler;
         leapMessageParser = new LeapMessageParser(this);
     }
 
@@ -166,7 +175,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     @Override
-    public void initialize() {
+    public synchronized void initialize() {
+        if (connectRetryJob != null || sslsocket != null) {
+            return;
+        }
         SSLContext sslContext;
 
         childHandlerMap.clear();
@@ -178,6 +190,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         String ipAddress = config.ipAddress;
         if (ipAddress == null || ipAddress.isEmpty()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "bridge address not specified");
+            return;
+        }
+
+        if (config.port < 0 || config.port > 65535) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Invalid port number");
             return;
         }
 
@@ -235,8 +252,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             }
         }
 
+        scheduleConnect(0);
         updateStatus(ThingStatus.OFFLINE, "Connecting");
-        asyncInitializeTask = scheduler.submit(this::connect); // start the async connect task
     }
 
     /**
@@ -275,53 +292,94 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         } };
     }
 
-    private synchronized void connect() {
-        deviceDataLoaded = false;
-        buttonDataLoaded = false;
+    SSLSocket createSocket(SSLSocketFactory factory) throws IOException {
+        return (SSLSocket) factory.createSocket();
+    }
 
-        try {
-            logger.debug("Opening SSL connection to {}:{}", config.ipAddress, config.port);
-            SSLSocket sslsocket = (SSLSocket) sslsocketfactory.createSocket(config.ipAddress, config.port);
-            sslsocket.startHandshake();
-            writer = new BufferedWriter(new OutputStreamWriter(sslsocket.getOutputStream()));
-            reader = new BufferedReader(new InputStreamReader(sslsocket.getInputStream()));
-            this.sslsocket = sslsocket;
-        } catch (UnknownHostException e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Unknown host");
-            return;
-        } catch (IllegalArgumentException e) {
-            // port out of valid range
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Invalid port number");
-            return;
-        } catch (InterruptedIOException e) {
-            logger.debug("Interrupted while establishing connection");
-            Thread.currentThread().interrupt();
-            return;
-        } catch (IOException e) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Error opening SSL connection. Check log.");
-            logger.info("Error opening SSL connection: {}", e.getMessage());
-            disconnect(false);
-            scheduleConnectRetry(reconnectInterval); // Possibly a temporary problem. Try again later.
-            return;
+    private void connect(long generation) {
+        LeapBridgeConfig config;
+        SSLSocketFactory factory;
+        synchronized (this) {
+            if (generation != connectionGeneration) {
+                return;
+            }
+            config = this.config;
+            factory = sslsocketfactory;
         }
 
-        updateStatus(ThingStatus.OFFLINE, STATUS_INITIALIZING);
+        SSLSocket socket = null;
+        try {
+            String address = config.ipAddress;
+            if (address == null) {
+                return;
+            }
+            logger.debug("Opening SSL connection to {}:{}", address, config.port);
+            SSLSocket candidate = createSocket(factory);
+            socket = candidate;
+            synchronized (this) {
+                if (generation != connectionGeneration) {
+                    return;
+                }
+                connectingSocket = candidate;
+            }
+            candidate.connect(new InetSocketAddress(address, config.port), CONNECTION_TIMEOUT_MILLIS);
+            candidate.setSoTimeout(CONNECTION_TIMEOUT_MILLIS);
+            candidate.startHandshake();
+            candidate.setSoTimeout(0);
+            BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(candidate.getOutputStream()));
+            BufferedReader reader = new BufferedReader(new InputStreamReader(candidate.getInputStream()));
 
-        Thread readerThread = new Thread(this::readerThreadJob, "OH-binding-" + getThing().getUID() + "-BridgeReader");
+            synchronized (this) {
+                if (generation == connectionGeneration) {
+                    connectingSocket = null;
+                    connectRetryJob = null;
+                    startConnection(generation, candidate, reader, writer);
+                    socket = null;
+                }
+            }
+        } catch (UnknownHostException e) {
+            connectFailed(generation, e, true);
+        } catch (IOException e) {
+            connectFailed(generation, e, false);
+        } finally {
+            closeSocket(socket);
+        }
+    }
+
+    private synchronized void connectFailed(long generation, IOException error, boolean unknownHost) {
+        if (generation != connectionGeneration) {
+            return;
+        }
+        connectingSocket = null;
+        if (unknownHost && !connectedOnce) {
+            connectRetryJob = null;
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Unknown host");
+        } else {
+            logger.debug("Error opening SSL connection: {}", error.getMessage());
+            scheduleConnect(reconnectInterval);
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Error opening SSL connection. Check log.");
+        }
+    }
+
+    private void startConnection(long generation, SSLSocket socket, BufferedReader reader, BufferedWriter writer) {
+        sslsocket = socket;
+        connectedOnce = true;
+        Thread readerThread = new Thread(() -> readerThreadJob(generation, reader),
+                "OH-binding-" + getThing().getUID() + "-BridgeReader");
         readerThread.setDaemon(true);
-        readerThread.start();
         this.readerThread = readerThread;
 
-        Thread senderThread = new Thread(this::senderThreadJob, "OH-binding-" + getThing().getUID() + "-BridgeSender");
+        Thread senderThread = new Thread(() -> senderThreadJob(generation, writer),
+                "OH-binding-" + getThing().getUID() + "-BridgeSender");
         senderThread.setDaemon(true);
-        senderThread.start();
         this.senderThread = senderThread;
 
         sendCommand(new LeapCommand(Request.getProject()));
-
-        logger.debug("Starting keepalive job with interval {}", heartbeatInterval);
-        keepAliveJob = scheduler.scheduleWithFixedDelay(this::sendKeepAlive, heartbeatInterval, heartbeatInterval,
-                TimeUnit.MINUTES);
+        keepAliveJob = connectionScheduler.scheduleWithFixedDelay(() -> sendKeepAlive(generation), heartbeatInterval,
+                heartbeatInterval, TimeUnit.MINUTES);
+        readerThread.start();
+        senderThread.start();
+        updateStatus(ThingStatus.OFFLINE, STATUS_INITIALIZING);
     }
 
     /**
@@ -339,103 +397,72 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         sendCommand(new LeapCommand(Request.getOccupancyGroups()));
     }
 
-    private void scheduleConnectRetry(long waitMinutes) {
-        logger.debug("Scheduling connection retry in {} minutes", waitMinutes);
-        connectRetryJob = scheduler.schedule(this::connect, waitMinutes, TimeUnit.MINUTES);
+    private void scheduleConnect(long waitMinutes) {
+        long generation = ++connectionGeneration;
+        logger.debug("Scheduling connection attempt in {} minutes", waitMinutes);
+        connectRetryJob = connectionScheduler.schedule(() -> connect(generation), waitMinutes, TimeUnit.MINUTES);
     }
 
-    /**
-     * Disconnect from bridge, cancel retry and keepalive jobs, stop reader and writer threads, and clean up.
-     *
-     * @param interruptAll Set if reconnect task should be interrupted if running. Should be false when calling from
-     *            connect or reconnect, and true when calling from dispose.
-     */
-    private synchronized void disconnect(boolean interruptAll) {
-        logger.debug("Disconnecting");
-
-        ScheduledFuture<?> connectRetryJob = this.connectRetryJob;
-        if (connectRetryJob != null) {
-            connectRetryJob.cancel(true);
-        }
+    private void disconnect() {
         ScheduledFuture<?> keepAliveJob = this.keepAliveJob;
         if (keepAliveJob != null) {
-            keepAliveJob.cancel(true);
+            keepAliveJob.cancel(false);
+            this.keepAliveJob = null;
         }
+        cancelKeepAliveTimeout();
 
-        reconnectTaskCancel(interruptAll); // May be called from keepAliveReconnectJob thread
-
+        SSLSocket socket = sslsocket;
+        sslsocket = null;
         Thread senderThread = this.senderThread;
-        if (senderThread != null && senderThread.isAlive()) {
+        this.senderThread = null;
+        if (senderThread != null && !senderThread.equals(Thread.currentThread())) {
             senderThread.interrupt();
         }
-
         Thread readerThread = this.readerThread;
-        if (readerThread != null && readerThread.isAlive()) {
+        this.readerThread = null;
+        if (readerThread != null && !readerThread.equals(Thread.currentThread())) {
             readerThread.interrupt();
         }
-        SSLSocket sslsocket = this.sslsocket;
-        if (sslsocket != null) {
-            try {
-                sslsocket.close();
-            } catch (IOException e) {
-                logger.debug("Error closing SSL socket: {}", e.getMessage());
-            }
-            this.sslsocket = null;
-        }
-        BufferedReader reader = this.reader;
-        if (reader != null) {
-            try {
-                reader.close();
-            } catch (IOException e) {
-                logger.debug("Error closing reader: {}", e.getMessage());
-            }
-        }
-        BufferedWriter writer = this.writer;
-        if (writer != null) {
-            try {
-                writer.close();
-            } catch (IOException e) {
-                logger.debug("Error closing writer: {}", e.getMessage());
-            }
-        }
-
+        closeSocket(socket);
         deviceDataLoaded = false;
         buttonDataLoaded = false;
     }
 
-    private synchronized void reconnect() {
-        logger.debug("Attempting to reconnect to the bridge");
-        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "reconnecting");
-        disconnect(false);
-        connect();
+    private void closeSocket(@Nullable SSLSocket socket) {
+        if (socket != null) {
+            try {
+                socket.close();
+            } catch (IOException e) {
+                logger.debug("Error closing SSL socket: {}", e.getMessage());
+            }
+        }
     }
 
-    /**
-     * Method executed by the message sender thread (senderThread)
-     */
-    private void senderThreadJob() {
-        logger.debug("Command sender thread started");
+    private synchronized void reconnect(long generation, @Nullable LeapCommand command) {
+        if (generation != connectionGeneration) {
+            return;
+        }
+        logger.debug("Connection lost, reconnecting to the bridge");
+        disconnect();
+        if (command != null) {
+            sendQueue.add(command);
+        }
+        scheduleConnect(0);
+        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Connection lost");
+    }
+
+    private void senderThreadJob(long generation, BufferedWriter writer) {
         try {
-            while (!Thread.currentThread().isInterrupted() && writer != null) {
+            while (!Thread.currentThread().isInterrupted()) {
                 LeapCommand command = sendQueue.take();
                 logger.trace("Sending command {}", command);
-
                 try {
-                    BufferedWriter writer = this.writer;
-                    if (writer != null) {
-                        writer.write(command.toString() + "\n");
-                        writer.flush();
-                    }
-                } catch (InterruptedIOException e) {
-                    logger.debug("Interrupted while sending");
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Interrupted");
-                    break; // exit loop and terminate thread
+                    writer.write(command.toString() + "\n");
+                    writer.flush();
                 } catch (IOException e) {
-                    logger.warn("Communication error, will try to reconnect. Error: {}", e.getMessage());
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
-                    sendQueue.add(command); // Requeue command
-                    reconnect();
-                    break; // reconnect() will start a new thread; terminate this one
+                    logger.debug("I/O error while sending: {}", e.getMessage());
+                    reconnect(generation, command);
+                    return;
                 }
                 if (sendDelay > 0) {
                     Thread.sleep(sendDelay); // introduce delay to throttle send rate
@@ -443,38 +470,27 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } finally {
-            logger.debug("Command sender thread exiting");
         }
     }
 
-    /**
-     * Method executed by the message reader thread (readerThread)
-     */
-    private void readerThreadJob() {
-        logger.debug("Message reader thread started");
-        String msg = null;
+    private void readerThreadJob(long generation, BufferedReader reader) {
         try {
-            BufferedReader reader = this.reader;
-            while (!Thread.interrupted() && reader != null && (msg = reader.readLine()) != null) {
-                leapMessageParser.handleMessage(msg);
+            String message;
+            while ((message = reader.readLine()) != null) {
+                synchronized (this) {
+                    if (generation != connectionGeneration) {
+                        return;
+                    }
+                    leapMessageParser.handleMessage(message);
+                }
             }
-            if (msg == null) {
-                logger.debug("End of input stream detected");
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Connection lost");
-            }
-        } catch (InterruptedIOException e) {
-            logger.debug("Interrupted while reading");
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Interrupted");
+            logger.debug("End of input stream detected");
         } catch (IOException e) {
             logger.debug("I/O error while reading from stream: {}", e.getMessage());
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         } catch (RuntimeException e) {
             logger.warn("Runtime exception in reader thread", e);
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-        } finally {
-            logger.debug("Message reader thread exiting");
         }
+        reconnect(generation, null);
     }
 
     /**
@@ -772,8 +788,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     @Override
-    public void validMessageReceived(String communiqueType) {
-        reconnectTaskCancel(true); // Got a good message, so cancel reconnect task.
+    public synchronized void validMessageReceived(String communiqueType) {
+        cancelKeepAliveTimeout();
     }
 
     /**
@@ -881,48 +897,30 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
     }
 
-    /**
-     * Executed by keepAliveJob. Sends a LEAP ping request and schedules a reconnect task.
-     */
-    private void sendKeepAlive() {
+    private synchronized void sendKeepAlive(long generation) {
+        if (generation != connectionGeneration || keepAliveReconnectJob != null) {
+            return;
+        }
+        long sequence = ++keepAliveSequence;
+        keepAliveReconnectJob = connectionScheduler.schedule(() -> keepaliveTimeoutExpired(generation, sequence),
+                KEEPALIVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         logger.trace("Sending keepalive query");
         sendCommand(new LeapCommand(Request.ping()));
-        // Reconnect if no response is received within KEEPALIVE_TIMEOUT_SECONDS.
-        reconnectTaskSchedule();
     }
 
-    /**
-     * Schedules the reconnect task keepAliveReconnectJob to execute in KEEPALIVE_TIMEOUT_SECONDS. This should be
-     * cancelled by calling reconnectTaskCancel() if a valid response is received from the bridge.
-     */
-    private void reconnectTaskSchedule() {
-        synchronized (keepAliveReconnectLock) {
-            keepAliveReconnectJob = scheduler.schedule(this::keepaliveTimeoutExpired, KEEPALIVE_TIMEOUT_SECONDS,
-                    TimeUnit.SECONDS);
+    private void cancelKeepAliveTimeout() {
+        ScheduledFuture<?> timeout = keepAliveReconnectJob;
+        if (timeout != null) {
+            timeout.cancel(false);
+            keepAliveReconnectJob = null;
         }
     }
 
-    /**
-     * Cancels the reconnect task keepAliveReconnectJob.
-     */
-    private void reconnectTaskCancel(boolean interrupt) {
-        synchronized (keepAliveReconnectLock) {
-            ScheduledFuture<?> keepAliveReconnectJob = this.keepAliveReconnectJob;
-            if (keepAliveReconnectJob != null) {
-                logger.trace("Canceling scheduled reconnect job.");
-                keepAliveReconnectJob.cancel(interrupt);
-                this.keepAliveReconnectJob = null;
-            }
+    private synchronized void keepaliveTimeoutExpired(long generation, long sequence) {
+        if (generation == connectionGeneration && keepAliveReconnectJob != null && sequence == keepAliveSequence) {
+            logger.debug("Keepalive response timeout expired");
+            reconnect(generation, null);
         }
-    }
-
-    /**
-     * Executed by keepAliveReconnectJob if it is not cancelled by the LEAP message parser calling
-     * validMessageReceived() which in turn calls reconnectTaskCancel().
-     */
-    private void keepaliveTimeoutExpired() {
-        logger.debug("Keepalive response timeout expired. Initiating reconnect.");
-        reconnect();
     }
 
     @Override
@@ -966,11 +964,16 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     @Override
-    public void dispose() {
-        Future<?> asyncInitializeTask = this.asyncInitializeTask;
-        if (asyncInitializeTask != null && !asyncInitializeTask.isDone()) {
-            asyncInitializeTask.cancel(true); // Interrupt async init task if it isn't done yet
+    public synchronized void dispose() {
+        connectionGeneration++;
+        ScheduledFuture<?> retry = connectRetryJob;
+        if (retry != null) {
+            retry.cancel(true);
+            connectRetryJob = null;
         }
-        disconnect(true);
+        closeSocket(connectingSocket);
+        connectingSocket = null;
+        connectedOnce = false;
+        disconnect();
     }
 }
