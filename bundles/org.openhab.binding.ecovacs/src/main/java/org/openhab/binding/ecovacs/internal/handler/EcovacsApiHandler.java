@@ -127,7 +127,13 @@ public class EcovacsApiHandler extends BaseBridgeHandler {
     public boolean requestVerificationCode() {
         try {
             logger.debug("Requesting verification code for Ecovacs API account '{}'", getThing().getUID().getId());
-            getApi().startLoginAndRequestVerificationCode();
+            Credentials creds = getApi().startLoginAndRequestVerificationCode();
+            if (creds != null) {
+                logger.debug("Ecovacs API login completed without verification");
+                cacheCredentials(creds);
+                scheduleTokenRefresh(creds);
+                updateStatus(ThingStatus.ONLINE);
+            }
             return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
