@@ -7656,7 +7656,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | mode                       | Number               | Scene                                    | Value mapping `["0"="Manual","1"="Passion Party","2"="Romantic Time","3"="Bright","4"="Warm"]` |
 | brightness                 | Dimmer               | Brightness                               |            |
 | cct                        | Number:Temperature   | Color Temperature                        |            |
-| color                      | Color                | Color                                    | RGB color of the light. The brightness part of a color command scales the RGB value, use the brightness channel to dim the light. |
+| color                      | Color                | Color                                    |            |
 | colorMode                  | Number               | Color Mode                               | Value mapping `["0"="White","1"="Color"]` |
 | dv                         | Number:Time          | Delayed Turn-off                         |            |
 | WallSceneEn                | Switch               | Wall Switch Scenes                       |            |
@@ -7670,7 +7670,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | on                         | Switch               | Power                                    |            |
 | mode                       | Number               | Scene                                    | 0 is the color set with the color channel or a custom mode selected with the custom mode channel. Value mapping `["0"="Custom","1"="Feeling of Love","2"="Cozy Bonfire","3"="Northern European Aurora","4"="Beach Walk","5"="Dreamlike Colors","6"="Midsummer","7"="Rapid Changes","8"="Seasons"]` |
 | brightness                 | Dimmer               | Brightness                               |            |
-| color                      | Color                | Color                                    | RGB color of the light. The brightness part of a color command scales the RGB value, use the brightness channel to dim the light. |
+| color                      | Color                | Color                                    |            |
 | musicSync                  | Switch               | Music Sync                               | Interaction of light and sound. |
 | tvSync                     | Switch               | TV Sync                                  | The color follows the picture of a connected Xiaomi TV. The Mi Home app of the strip5 and of strip3 with firmware up to 2.1.8_0026 does not offer to switch it. |
 | tvConnected                | Switch               | TV Connected                             |            |
@@ -7690,7 +7690,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | on                         | Switch               | Power                                    |            |
 | mode                       | Number               | Scene                                    | 0 is the color set with the color channel or a custom mode selected with the custom mode channel. Value mapping `["0"="Custom","1"="Feeling of Love","2"="Cozy Bonfire","3"="Northern European Aurora","4"="Beach Walk","5"="Dreamlike Colors","6"="Midsummer","7"="Rapid Changes","8"="Seasons"]` |
 | brightness                 | Dimmer               | Brightness                               |            |
-| color                      | Color                | Color                                    | RGB color of the light. The brightness part of a color command scales the RGB value, use the brightness channel to dim the light. |
+| color                      | Color                | Color                                    |            |
 | musicSync                  | Switch               | Music Sync                               | Interaction of light and sound. |
 | tvSync                     | Switch               | TV Sync                                  | The color follows the picture of a connected Xiaomi TV. The Mi Home app of the strip5 and of strip3 with firmware up to 2.1.8_0026 does not offer to switch it. |
 | tvConnected                | Switch               | TV Connected                             |            |
