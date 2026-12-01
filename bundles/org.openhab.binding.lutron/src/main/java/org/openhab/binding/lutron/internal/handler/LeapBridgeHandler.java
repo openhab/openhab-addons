@@ -47,6 +47,7 @@ import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
@@ -119,6 +120,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private boolean connectedOnce;
     // Workers and timer callbacks retain the generation of the connection attempt that started them.
     private long connectionGeneration;
+    private long lifecycleGeneration;
 
     private @NonNullByDefault({}) LeapMessageParser leapMessageParser;
 
@@ -355,9 +357,14 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             connectRetryJob = null;
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Unknown host");
         } else {
-            logger.debug("Error opening SSL connection: {}", error.getMessage());
             scheduleConnect(reconnectInterval);
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Error opening SSL connection. Check log.");
+            if (error instanceof SSLException) {
+                logger.info("Error opening SSL connection: {}", error.getMessage());
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Error opening SSL connection. Check log.");
+            } else {
+                logger.debug("Error opening SSL connection: {}", error.getMessage());
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Error opening SSL connection");
+            }
         }
     }
 
@@ -369,7 +376,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         readerThread.setDaemon(true);
         this.readerThread = readerThread;
 
-        Thread senderThread = new Thread(() -> senderThreadJob(generation, writer),
+        long lifecycle = lifecycleGeneration;
+        Thread senderThread = new Thread(() -> senderThreadJob(generation, lifecycle, writer),
                 "OH-binding-" + getThing().getUID() + "-BridgeSender");
         senderThread.setDaemon(true);
         this.senderThread = senderThread;
@@ -438,20 +446,25 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
     }
 
-    private synchronized void reconnect(long generation, @Nullable LeapCommand command) {
+    private synchronized void reconnect(long generation) {
         if (generation != connectionGeneration) {
             return;
         }
         logger.debug("Connection lost, reconnecting to the bridge");
         disconnect();
-        if (command != null) {
-            sendQueue.add(command);
-        }
         scheduleConnect(0);
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Connection lost");
     }
 
-    private void senderThreadJob(long generation, BufferedWriter writer) {
+    private synchronized void handleSendFailure(long generation, long lifecycle, LeapCommand command) {
+        if (lifecycle == lifecycleGeneration) {
+            // A reader or heartbeat may already have started the next connection.
+            sendQueue.add(command);
+            reconnect(generation);
+        }
+    }
+
+    private void senderThreadJob(long generation, long lifecycle, BufferedWriter writer) {
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 LeapCommand command = sendQueue.take();
@@ -461,7 +474,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                     writer.flush();
                 } catch (IOException e) {
                     logger.debug("I/O error while sending: {}", e.getMessage());
-                    reconnect(generation, command);
+                    handleSendFailure(generation, lifecycle, command);
                     return;
                 }
                 if (sendDelay > 0) {
@@ -490,7 +503,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         } catch (RuntimeException e) {
             logger.warn("Runtime exception in reader thread", e);
         }
-        reconnect(generation, null);
+        reconnect(generation);
     }
 
     /**
@@ -919,7 +932,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private synchronized void keepaliveTimeoutExpired(long generation, long sequence) {
         if (generation == connectionGeneration && keepAliveReconnectJob != null && sequence == keepAliveSequence) {
             logger.debug("Keepalive response timeout expired");
-            reconnect(generation, null);
+            reconnect(generation);
         }
     }
 
@@ -965,6 +978,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     @Override
     public synchronized void dispose() {
+        lifecycleGeneration++;
         connectionGeneration++;
         ScheduledFuture<?> retry = connectRetryJob;
         if (retry != null) {
@@ -975,5 +989,6 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         connectingSocket = null;
         connectedOnce = false;
         disconnect();
+        sendQueue.clear();
     }
 }

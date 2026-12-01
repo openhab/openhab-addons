@@ -31,6 +31,7 @@ import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -38,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -48,10 +50,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.openhab.binding.lutron.internal.protocol.DeviceCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
+import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
@@ -69,6 +74,20 @@ class LeapBridgeHandlerTest {
     private static final String INITIALIZATION_RESPONSES = """
             {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition"},"Body":{"Devices":[]}}
             {"CommuniqueType":"ReadResponse","Header":{"Url":"/buttongroup","StatusCode":"204 NoContent"}}
+            """;
+
+    private static final String PROJECT_RESPONSE = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},\
+            "Body":{"Project":{"ProductType":"Lutron Caseta Project","MasterDeviceList":{"Devices":[]}}}}
+            """;
+    private static final String PICO_DEFINITIONS = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition"},"Body":{"Devices":[]}}
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupDefinition"},\
+            "Body":{"ButtonGroups":[{"href":"/buttongroup/1","Parent":{"href":"/device/2"},"Buttons":[{"href":"/button/5"}]}]}}
+            """;
+    private static final String PICO_PRESS = """
+            {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneButtonStatusEvent"},\
+            "Body":{"ButtonStatus":{"Button":{"href":"/button/5"},"ButtonEvent":{"EventType":"Press"}}}}
             """;
 
     private final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
@@ -186,6 +205,120 @@ class LeapBridgeHandlerTest {
     }
 
     @Test
+    void retriesInFlightCommandWhenReaderDisconnectsFirst() throws Exception {
+        String command = Request.ping();
+        CountDownLatch writingCommand = new CountDownLatch(1);
+        PipedOutputStream first = addConnection(false, new OutputStream() {
+            @Override
+            public void write(int value) {
+            }
+
+            @Override
+            public void write(byte @Nullable [] bytes, int offset, int length) throws IOException {
+                if (bytes != null
+                        && (command + "\n").equals(new String(bytes, offset, length, StandardCharsets.UTF_8))) {
+                    writingCommand.countDown();
+                    try {
+                        assertTrue(new CountDownLatch(1).await(5, TimeUnit.SECONDS), "Sender was not interrupted");
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Write failed after disconnect", e);
+                    }
+                }
+            }
+        });
+        BlockingQueue<String> recoveredRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream recovered = addConnection(false, recordRequests(recoveredRequests));
+        start(first);
+        handler.sendCommand(new LeapCommand(command));
+        assertTrue(writingCommand.await(5, TimeUnit.SECONDS));
+
+        first.close();
+        assertLostConnection();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        finishInitialization(recovered);
+
+        awaitRequest(recoveredRequests, command);
+        assertTrue(tasks.isEmpty());
+    }
+
+    @Test
+    void restoresPicoSubscriptionAndDispatchesPressAfterReconnect() throws Exception {
+        PicoKeypadHandler pico = mock(PicoKeypadHandler.class);
+        when(pico.getIntegrationId()).thenReturn(2);
+        BlockingQueue<String> firstRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream first = addConnection(false, recordRequests(firstRequests));
+        BlockingQueue<String> recoveredRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream recovered = addConnection(false, recordRequests(recoveredRequests));
+
+        handler.initialize();
+        handler.childHandlerInitialized(pico, mock(Thing.class));
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        finishPicoInitialization(first, firstRequests);
+        first.write(PICO_PRESS.getBytes(StandardCharsets.UTF_8));
+        verify(pico, timeout(5_000)).handleUpdate(LutronCommandType.DEVICE, "1",
+                String.valueOf(DeviceCommand.ACTION_PRESS));
+
+        first.close();
+        assertLostConnection();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        finishPicoInitialization(recovered, recoveredRequests);
+        recovered.write(PICO_PRESS.getBytes(StandardCharsets.UTF_8));
+
+        verify(pico, timeout(5_000).times(2)).handleUpdate(LutronCommandType.DEVICE, "1",
+                String.valueOf(DeviceCommand.ACTION_PRESS));
+    }
+
+    @Test
+    void handshakeFailureDirectsUserToLog() throws IOException {
+        SSLSocket socket = mock(SSLSocket.class);
+        doThrow(new SSLHandshakeException("Certificate validation failed")).when(socket).startHandshake();
+        sockets.add(socket);
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+
+        nextTask(0, TimeUnit.MINUTES).command().run();
+
+        assertEquals("Error opening SSL connection. Check log.",
+                assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR).getDescription());
+        nextTask(2, TimeUnit.MINUTES);
+    }
+
+    private void finishPicoInitialization(PipedOutputStream hub, BlockingQueue<String> requests) throws Exception {
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.getButtonGroups());
+        hub.write(PICO_DEFINITIONS.getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.subscribeButtonStatus(5));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    private void awaitRequest(BlockingQueue<String> requests, String expected) throws InterruptedException {
+        String request;
+        do {
+            request = requests.poll(5, TimeUnit.SECONDS);
+            assertNotNull(request, () -> "Missing LEAP request " + expected);
+        } while (!expected.equals(request));
+    }
+
+    private OutputStream recordRequests(BlockingQueue<String> requests) {
+        return new OutputStream() {
+            @Override
+            public void write(int value) {
+                fail("Expected the LEAP writer to flush a complete request");
+            }
+
+            @Override
+            public void write(byte @Nullable [] bytes, int offset, int length) {
+                assertNotNull(bytes);
+                new String(bytes, offset, length, StandardCharsets.UTF_8).lines().forEach(requests::add);
+            }
+        };
+    }
+
+    @Test
     void reconnectsWhenHeartbeatGetsNoReply() throws IOException, InterruptedException {
         startOnline(false, new AtomicBoolean());
         PipedOutputStream recovered = addConnection(false, new AtomicBoolean());
@@ -220,14 +353,29 @@ class LeapBridgeHandlerTest {
 
     private PipedOutputStream startOnline(boolean failOnEof, AtomicBoolean failWrites) throws IOException {
         PipedOutputStream hub = addConnection(failOnEof, failWrites);
+        start(hub);
+        return hub;
+    }
+
+    private void start(PipedOutputStream hub) throws IOException {
         handler.initialize();
         assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
         nextTask(0, TimeUnit.MINUTES).command().run();
         finishInitialization(hub);
-        return hub;
     }
 
     private PipedOutputStream addConnection(boolean failOnEof, AtomicBoolean failWrites) throws IOException {
+        return addConnection(failOnEof, new OutputStream() {
+            @Override
+            public void write(int value) throws IOException {
+                if (failWrites.get()) {
+                    throw new IOException("Connection reset");
+                }
+            }
+        });
+    }
+
+    private PipedOutputStream addConnection(boolean failOnEof, OutputStream output) throws IOException {
         PipedOutputStream hub = new PipedOutputStream();
         PipedInputStream input = new PipedInputStream(hub) {
             @Override
@@ -237,14 +385,6 @@ class LeapBridgeHandlerTest {
                     throw new IOException("Connection reset");
                 }
                 return count;
-            }
-        };
-        OutputStream output = new OutputStream() {
-            @Override
-            public void write(int value) throws IOException {
-                if (failWrites.get()) {
-                    throw new IOException("Connection reset");
-                }
             }
         };
         SSLSocket socket = mock(SSLSocket.class);
