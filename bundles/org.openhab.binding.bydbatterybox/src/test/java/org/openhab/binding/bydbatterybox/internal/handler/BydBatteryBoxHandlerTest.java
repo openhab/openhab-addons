@@ -423,10 +423,10 @@ class BydBatteryBoxHandlerTest {
     @Test
     void eventDetailsCarryTheCorrectedTimeAndTheRecordedValues() {
         BydBatteryBoxHandler localHandler = createHandler(1);
-        // data of a record of an HVS 7.7 with SoC 7 %; the battery clock is 16 min ahead, openHAB runs in CET. The
+        // data of a record of an HVS 7.7 with SoC 8 %; the battery clock is 16 min ahead, openHAB runs in CET. The
         // translation provider is a mock, so the event name is the fallback text
         EventRecord stopCharging = new EventRecord(1, 5, LocalDateTime.of(2026, 11, 16, 14, 44, 14),
-                HexFormat.of().parseHex("000000000000000001070a170c1d0cfbff9d0c910c1a16"));
+                HexFormat.of().parseHex("000000000000000018085e170c1d0cffff9b0c7d0c1b17"));
         ChannelUID lastEvent = new ChannelUID(localHandler.getThing().getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT);
         ChannelUID eventDetails = new ChannelUID(localHandler.getThing().getUID(), GROUP_EVENTS, CHANNEL_EVENT_DETAILS);
         when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("Europe/Berlin"));
@@ -436,8 +436,8 @@ class BydBatteryBoxHandlerTest {
         verify(callback).stateUpdated(lastEvent, new StringType("BMS 1: Event 5"));
         verify(callback).channelTriggered(any(), eq(eventDetails),
                 eq("{\"time\":\"2026-11-16T15:28:14+01:00\",\"id\":\"BMS1:5\",\"unit\":\"BMS\","
-                        + "\"tower\":1,\"code\":5,\"event\":\"Event 5\",\"soc\":7,\"voltage\":309.5,"
-                        + "\"current\":-0.5,\"text\":\"BMS 1: Event 5 (SoC 7 %, 309.5 V, -0.5 A)\"}"));
+                        + "\"tower\":1,\"code\":5,\"event\":\"Event 5\",\"soc\":8,\"soh\":94,\"voltage\":309.5,"
+                        + "\"current\":-0.1,\"text\":\"BMS 1: Event 5 (SoC 8 %, 309.5 V, -0.1 A)\"}"));
     }
 
     @Test

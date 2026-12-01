@@ -108,6 +108,12 @@ class BydTextsTest {
         // recorded on an HVS 7.7 on 2026-11-16 and 2026-11-22
         assertEquals("BMS 1: SoC calibration stop (SoC 9 %, 309.5 V, -0.5 A)",
                 texts.eventWithValues(event(1, 10, "000000000000000001090a170c1d0cfbff9d0c910c1a16")));
+        assertEquals(
+                "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMS1:10\",\"unit\":\"BMS\","
+                        + "\"tower\":1,\"code\":10,\"event\":\"SoC calibration stop\",\"soc\":9,"
+                        + "\"voltage\":309.5,\"current\":-0.5,"
+                        + "\"text\":\"BMS 1: SoC calibration stop (SoC 9 %, 309.5 V, -0.5 A)\"}",
+                texts.eventDetails(event(1, 10, "000000000000000001090a170c1d0cfbff9d0c910c1a16"), TIME));
         assertEquals("BMS 1: Events additional info (SoC 5 %, 307.2 V, 0.0 A)",
                 texts.eventWithValues(event(1, 21, "000000000000000018055e000c050c00003205011e0000")));
         assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
@@ -239,16 +245,16 @@ class BydTextsTest {
     void eventDetailsOfBmsEntriesCarryTheValuesBehindTheText() {
         assertEquals(
                 "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMS1:5\",\"unit\":\"BMS\","
-                        + "\"tower\":1,\"code\":5,\"event\":\"Stop charging\",\"soc\":7,\"voltage\":309.5,"
-                        + "\"current\":-0.5,\"text\":\"BMS 1: Stop charging (SoC 7 %, 309.5 V, -0.5 A)\"}",
-                texts.eventDetails(event(1, 5, "000000000000000001070a170c1d0cfbff9d0c910c1a16"), TIME));
+                        + "\"tower\":1,\"code\":5,\"event\":\"Stop charging\",\"soc\":8,\"soh\":94,\"voltage\":309.5,"
+                        + "\"current\":-0.1,\"text\":\"BMS 1: Stop charging (SoC 8 %, 309.5 V, -0.1 A)\"}",
+                texts.eventDetails(event(1, 5, "000000000000000018085e170c1d0cffff9b0c7d0c1b17"), TIME));
         // the bitmaps are reported even where they are zero, because that is how a cleared condition is recorded
         assertEquals(
                 "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMS1:2\",\"unit\":\"BMS\","
                         + "\"tower\":1,\"code\":2,\"event\":\"Events record\","
                         + "\"reason\":\"Current sensor failure, Main relay failure\","
                         + "\"warningBits\":0,\"warning3Bits\":32768,\"faultBits\":256,"
-                        + "\"soc\":0,\"voltage\":0.0,\"current\":0.0,\"text\":\"BMS 1: Events record "
+                        + "\"soc\":0,\"soh\":0,\"voltage\":0.0,\"current\":0.0,\"text\":\"BMS 1: Events record "
                         + "(Current sensor failure, Main relay failure, SoC 0 %, 0.0 V, 0.0 A)\"}",
                 texts.eventDetails(event(1, 2, "0000000000800001" + "00".repeat(15)), TIME));
         assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
@@ -287,7 +293,7 @@ class BydTextsTest {
         // the timing record has a state of charge, but no voltage and no current
         assertEquals(
                 "{\"time\":\"2026-11-22T08:00:00+01:00\",\"id\":\"BMS1:3\",\"unit\":\"BMS\","
-                        + "\"tower\":1,\"code\":3,\"event\":\"Timing record\",\"soc\":6,"
+                        + "\"tower\":1,\"code\":3,\"event\":\"Timing record\",\"soc\":6,\"soh\":94,"
                         + "\"text\":\"BMS 1: Timing record (SoC 6 %)\"}",
                 texts.eventDetails(event(1, 3, "000000000000000018065e180033cd02000aab02001b17"), TIME));
         assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
