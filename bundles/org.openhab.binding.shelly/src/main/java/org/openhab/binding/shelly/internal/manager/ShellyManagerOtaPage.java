@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
@@ -48,17 +49,24 @@ import org.slf4j.LoggerFactory;
  * {@link ShellyManagerOtaPage} implements the Shelly Manager's download proxy for images (load them from bundle)
  *
  * @author Markus Michels - Initial contribution
+ * @author Leo Siepel - Scope device firmware downloads to authorized updates
  * @author Leo Siepel - Restrict firmware proxy sources
  */
 @NonNullByDefault
 public class ShellyManagerOtaPage extends ShellyManagerPage {
     protected final Logger logger = LoggerFactory.getLogger(ShellyManagerOtaPage.class);
+    private static final String TICKET_PARAMETER = "ticket";
+    private final ShellyManagerCache<String, String> firmwareDownloads = new ShellyManagerCache<>();
 
     public ShellyManagerOtaPage(ConfigurationAdmin configurationAdmin, ShellyTranslationProvider translationProvider,
             HttpClient httpClient, String localIp, int localPort, ShellyHandlerFactory handlerFactory,
             ShellyManagerCache<String, FwRepoEntry> firmwareRepo, ShellyManagerCache<String, FwArchList> firmwareArch) {
         super(configurationAdmin, translationProvider, httpClient, localIp, localPort, handlerFactory, firmwareRepo,
                 firmwareArch);
+    }
+
+    void dispose() {
+        firmwareDownloads.dispose();
     }
 
     @Override
@@ -74,10 +82,15 @@ public class ShellyManagerOtaPage extends ShellyManagerPage {
         String uid = getUrlParm(parameters, URLPARM_UID);
         String version = getUrlParm(parameters, URLPARM_VERSION);
         String update = getUrlParm(parameters, URLPARM_UPDATE);
-        String connection = getUrlParm(parameters, URLPARM_CONNECTION);
+        String connection = switch (getUrlParm(parameters, URLPARM_CONNECTION)) {
+            case CONNECTION_TYPE_LOCAL -> CONNECTION_TYPE_LOCAL;
+            case CONNECTION_TYPE_INTERNET -> CONNECTION_TYPE_INTERNET;
+            case CONNECTION_TYPE_CUSTOM -> CONNECTION_TYPE_CUSTOM;
+            default -> "";
+        };
         String url = getUrlParm(parameters, URLPARM_URL);
         if (uid.isEmpty() || (version.isEmpty() && connection.isEmpty()) || !getThingHandlers().containsKey(uid)) {
-            return new ShellyMgrResponse("Invalid URL parameters: " + parameters, HttpStatus.BAD_REQUEST_400);
+            return new ShellyMgrResponse("Invalid firmware update parameters.", HttpStatus.BAD_REQUEST_400);
         }
 
         Map<String, String> properties = new HashMap<>();
@@ -89,32 +102,39 @@ public class ShellyManagerOtaPage extends ShellyManagerPage {
             String deviceType = getDeviceType(properties);
 
             String mode = getString(profile.device.mode);
-            String uri = !url.isEmpty() && connection.equals(CONNECTION_TYPE_CUSTOM) ? url
-                    : getFirmwareUrl(deviceType, mode, version, connection.equals(CONNECTION_TYPE_LOCAL));
-            if (connection.equalsIgnoreCase(CONNECTION_TYPE_INTERNET)) {
-                // If target
-                // - contains "update=xx" then use -> ?update=true for release and ?beta=true for beta
-                // - otherwise qualify full url with ?url=xxxx
-                if (uri.contains("update=") || uri.contains("beta=")) {
-                    url = uri;
-                } else {
+            String uri;
+            switch (connection) {
+                case CONNECTION_TYPE_INTERNET:
+                    uri = getFirmwareUrl(deviceType, mode, version, false);
+                    url = uri.contains("update=") || uri.contains("beta=") ? uri : URLPARM_URL + "=" + uri;
+                    break;
+                case CONNECTION_TYPE_LOCAL:
+                    uri = getFirmwareUrl(deviceType, mode, version, true);
+                    if ("yes".equalsIgnoreCase(update)) {
+                        String ticket = issueDownloadTicket(uri);
+                        if (ticket == null) {
+                            return new ShellyMgrResponse(getHtmlMessage("fwupdate.notfound", deviceType, version, ""),
+                                    HttpStatus.BAD_REQUEST_400);
+                        }
+                        url = URLPARM_URL + "=http://" + localIp + ":" + localPort + SHELLY_MGR_OTA_URI
+                                + urlEncode("?" + TICKET_PARAMETER + "=" + ticket);
+                    }
+                    break;
+                case CONNECTION_TYPE_CUSTOM:
+                    uri = url;
                     url = URLPARM_URL + "=" + uri;
-                }
-            } else if (connection.equalsIgnoreCase(CONNECTION_TYPE_LOCAL)) {
-                // redirect to local server -> http://<oh-ip>:<oh-port>/shelly/manager/ota?deviceType=xxx&version=xxx
-                String modeParm = !mode.isEmpty() ? "&" + URLPARM_DEVMODE + "=" + mode : "";
-                url = URLPARM_URL + "=http://" + localIp + ":" + localPort + SHELLY_MGR_OTA_URI + urlEncode(
-                        "?" + URLPARM_DEVTYPE + "=" + deviceType + modeParm + "&" + URLPARM_VERSION + "=" + version);
-            } else if (connection.equalsIgnoreCase(CONNECTION_TYPE_CUSTOM)) {
-                // else custom -> don't modify url
-                uri = url;
-                url = URLPARM_URL + "=" + uri;
+                    break;
+                default:
+                    if ("yes".equalsIgnoreCase(update)) {
+                        return new ShellyMgrResponse("Select a firmware connection type.", HttpStatus.BAD_REQUEST_400);
+                    }
+                    uri = getFirmwareUrl(deviceType, mode, version, false);
+                    break;
             }
             String updateUrl = url;
 
             properties.put(ATTRIBUTE_VERSION, version);
             properties.put(ATTRIBUTE_FW_URL, uri);
-            properties.put(ATTRIBUTE_UPDATE_URL, "http://" + getDeviceIp(properties) + "/ota?" + updateUrl);
             properties.put(URLPARM_CONNECTION, connection);
 
             if ("yes".equalsIgnoreCase(update)) {
@@ -133,13 +153,13 @@ public class ShellyManagerOtaPage extends ShellyManagerPage {
                         scheduleUpdate(th, uid + "_upgrade", profile.isMotion ? 110 : 30);
                     } catch (ShellyApiException e) {
                         // maybe the device restarts before returning the http response
-                        logger.warn("{}: {}", th.getThingName(), getMessage("fwupdate.initiated", e.toString()));
+                        logger.warn("{}: {}", th.getThingName(),
+                                getMessage("fwupdate.failed", e.getClass().getSimpleName()));
                     }
                 }, "OH-binding-" + ShellyBindingConstants.BINDING_ID + "-" + uid + "-scheduleUpdate").start();
             } else {
-                String message = getMessageP("fwupdate.confirm", MCINFO);
-                properties.put(ATTRIBUTE_MESSAGE, message);
-                html += loadHTML(FWUPDATE1_HTML, properties);
+                html += loadHTML(FWUPDATE1_HTML, properties,
+                        Map.of(ATTRIBUTE_MESSAGE, getMessageP("fwupdate.confirm", MCINFO)));
             }
         }
 
@@ -147,29 +167,28 @@ public class ShellyManagerOtaPage extends ShellyManagerPage {
         return new ShellyMgrResponse(html, HttpStatus.OK_200);
     }
 
+    @Nullable
+    String issueDownloadTicket(String url) {
+        if (!isApprovedFirmwareDownload(url)) {
+            return null;
+        }
+        String ticket = ShellyManagerAuth.randomToken();
+        firmwareDownloads.put(ticket, url);
+        return ticket;
+    }
+
     protected ShellyMgrResponse loadFirmware(String path, Map<String, String[]> parameters) throws ShellyApiException {
-        String deviceType = getUrlParm(parameters, URLPARM_DEVTYPE);
-        String deviceMode = getUrlParm(parameters, URLPARM_DEVMODE);
-        String version = getUrlParm(parameters, URLPARM_VERSION);
-        if (parameters.containsKey(URLPARM_URL)) {
-            return new ShellyMgrResponse(getMessage("fwupdate.notfound", deviceType, version, ""),
-                    HttpStatus.BAD_REQUEST_400);
+        String url = firmwareDownloads.get(getUrlParm(parameters, TICKET_PARAMETER));
+        if (url == null) {
+            return new ShellyMgrResponse("Firmware download link is invalid or expired.", HttpStatus.FORBIDDEN_403);
         }
-
-        String url = getFirmwareUrl(deviceType, deviceMode, version, true);
-        String failure = getMessage("fwupdate.notfound", deviceType, version, url);
-        if (url.isEmpty()) {
-            logger.warn("ShellyManager: {}", failure);
-            return new ShellyMgrResponse(failure, HttpStatus.BAD_REQUEST_400);
-        }
-
-        logger.info("ShellyManager: {}", getMessage("fwupdate.info", deviceType, version, url));
+        String failure = getMessage("fwupdate.failed", "download");
         try {
             Request request = httpClient.newRequest(url).followRedirects(false).method(HttpMethod.GET)
                     .timeout(SHELLY_API_TIMEOUT_MS, TimeUnit.MILLISECONDS);
             ContentResponse contentResponse = request.send();
             if (contentResponse.getStatus() != HttpStatus.OK_200) {
-                logger.debug("ShellyManager: Firmware download from {} returned {}", url, contentResponse.getStatus());
+                logger.debug("ShellyManager: Firmware download returned {}", contentResponse.getStatus());
                 return new ShellyMgrResponse(failure, HttpStatus.BAD_GATEWAY_502);
             }
             HttpFields fields = contentResponse.getHeaders();

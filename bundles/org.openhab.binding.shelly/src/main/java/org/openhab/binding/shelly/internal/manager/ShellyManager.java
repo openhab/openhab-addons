@@ -69,6 +69,7 @@ public class ShellyManager {
     private final Logger logger = LoggerFactory.getLogger(ShellyManager.class);
     private final ShellyManagerCache<String, FwRepoEntry> firmwareRepo;
     private final ShellyManagerCache<String, FwArchList> firmwareArch;
+    private final ShellyManagerOtaPage otaPage;
 
     @Activate
     public ShellyManager(@Reference ConfigurationAdmin configurationAdmin,
@@ -86,10 +87,10 @@ public class ShellyManager {
                 httpClient, localIp, localPort, handlerFactory, firmwareRepo, firmwareArch));
         pages.put(SHELLY_MGR_ACTION_URI, new ShellyManagerActionPage(configurationAdmin, translationProvider,
                 httpClient, localIp, localPort, handlerFactory, firmwareRepo, firmwareArch));
-        pages.put(SHELLY_MGR_FWUPDATE_URI, new ShellyManagerOtaPage(configurationAdmin, translationProvider, httpClient,
-                localIp, localPort, handlerFactory, firmwareRepo, firmwareArch));
-        pages.put(SHELLY_MGR_OTA_URI, new ShellyManagerOtaPage(configurationAdmin, translationProvider, httpClient,
-                localIp, localPort, handlerFactory, firmwareRepo, firmwareArch));
+        otaPage = new ShellyManagerOtaPage(configurationAdmin, translationProvider, httpClient, localIp, localPort,
+                handlerFactory, firmwareRepo, firmwareArch);
+        pages.put(SHELLY_MGR_FWUPDATE_URI, otaPage);
+        pages.put(SHELLY_MGR_OTA_URI, otaPage);
         pages.put(SHELLY_MGR_IMAGES_URI, new ShellyManagerImageLoader(configurationAdmin, translationProvider,
                 httpClient, localIp, localPort, handlerFactory, firmwareRepo, firmwareArch));
         pages.put(SHELLY_MANAGER_URI, new ShellyManagerOverviewPage(configurationAdmin, translationProvider, httpClient,
@@ -102,6 +103,7 @@ public class ShellyManager {
 
     @Deactivate
     protected void deactivate() {
+        otaPage.dispose();
         firmwareRepo.dispose();
         firmwareArch.dispose();
     }

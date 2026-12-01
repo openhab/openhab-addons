@@ -24,18 +24,22 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.net.URLEncoder;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -63,6 +67,7 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+import org.openhab.core.util.StringUtils;
 import org.osgi.service.cm.Configuration;
 import org.osgi.service.cm.ConfigurationAdmin;
 import org.slf4j.Logger;
@@ -75,10 +80,20 @@ import com.google.gson.annotations.SerializedName;
  * {@link ShellyManagerOtaPage} implements the Shelly Manager's page template
  *
  * @author Markus Michels - Initial contribution
+ * @author Leo Siepel - Escape manager template values and validate firmware sources
  * @author Leo Siepel - Constrain firmware catalog requests
  */
 @NonNullByDefault
 public class ShellyManagerPage {
+    private static final Pattern TEMPLATE_ATTRIBUTE = Pattern.compile("\\$\\{([^{}]+)}");
+
+    private static final String SHELLY_FIRMWARE_REPOSITORY = "repo.shelly.cloud";
+    private static final String SHELLY_LEGACY_FIRMWARE_HOST = "firmware.shelly.cloud";
+    private static final String SHELLY_ARCHIVE_HOST = "archive.shelly-tools.de";
+    private static final Pattern SHELLY_REGIONAL_FIRMWARE_HOST = Pattern.compile("shelly-[0-9]+-eu\\.shelly\\.cloud");
+    private static final Set<String> FIRMWARE_DOWNLOAD_HOSTS = Set.of(SHELLY_FIRMWARE_REPOSITORY,
+            SHELLY_LEGACY_FIRMWARE_HOST, SHELLY_ARCHIVE_HOST);
+
     private final Logger logger = LoggerFactory.getLogger(ShellyManagerPage.class);
     protected final ShellyTranslationProvider resources;
 
@@ -190,9 +205,31 @@ public class ShellyManagerPage {
     }
 
     protected String loadHTML(String template, Map<String, String> properties) throws ShellyApiException {
-        properties.put(ATTRIBUTE_URI, SHELLY_MANAGER_URI);
-        String html = loadHTML(template);
-        return fillAttributes(html, properties);
+        return fillAttributes(loadHTML(template), properties);
+    }
+
+    protected String loadHTML(String template, Map<String, String> properties, Map<String, String> htmlFragments)
+            throws ShellyApiException {
+        return fillAttributes(loadHTML(template), properties, htmlFragments);
+    }
+
+    protected String fillAttributes(String template, Map<String, String> properties) {
+        return fillAttributes(template, properties, Map.of());
+    }
+
+    private String fillAttributes(String template, Map<String, String> properties, Map<String, String> htmlFragments) {
+        return TEMPLATE_ATTRIBUTE.matcher(template).replaceAll(match -> {
+            String name = match.group(1);
+            if (ATTRIBUTE_URI.equals(name)) {
+                return SHELLY_MANAGER_URI;
+            }
+            String fragment = htmlFragments.get(name);
+            return Matcher.quoteReplacement(fragment != null ? fragment : escapeHtml(getValue(properties, name)));
+        });
+    }
+
+    protected static String escapeHtml(String text) {
+        return getString(StringUtils.escapeXml(text));
     }
 
     protected Map<String, String> fillProperties(Map<String, String> properties, String uid,
@@ -365,25 +402,6 @@ public class ShellyManagerPage {
         properties.put(attribute, value);
     }
 
-    protected String fillAttributes(String template, Map<String, String> properties) {
-        if (!template.contains("${")) {
-            // no replacement necessary
-            return template;
-        }
-
-        String result = template;
-        for (Map.Entry<String, String> var : properties.entrySet()) {
-            result = result.replaceAll(java.util.regex.Pattern.quote("${" + var.getKey() + "}"),
-                    getValue(properties, var.getKey()));
-        }
-
-        if (result.contains("${")) {
-            return result.replaceAll("\\Q${\\E.*}", "");
-        } else {
-            return result;
-        }
-    }
-
     protected String getValue(Map<String, String> properties, String attribute) {
         String value = getString(properties.get(attribute));
         if (!value.isEmpty()) {
@@ -404,6 +422,45 @@ public class ShellyManagerPage {
             }
         }
         return value;
+    }
+
+    protected static boolean isApprovedFirmwareDownload(String url) {
+        try {
+            return isApprovedFirmwareDownload(URI.create(url));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static boolean isApprovedFirmwareDownload(URI uri) {
+        return "https".equalsIgnoreCase(uri.getScheme()) && uri.getRawUserInfo() == null
+                && (uri.getPort() == -1 || uri.getPort() == 443)
+                && FIRMWARE_DOWNLOAD_HOSTS.contains(getString(uri.getHost()).toLowerCase(Locale.ROOT));
+    }
+
+    private static String catalogDownloadUrl(@Nullable String url) {
+        try {
+            URI uri = URI.create(getString(url));
+            if (isApprovedFirmwareDownload(uri)) {
+                return getString(url);
+            }
+
+            // The official catalog still publishes legacy HTTP links mirrored by the HTTPS repository.
+            if ("http".equalsIgnoreCase(uri.getScheme()) && uri.getPort() == -1 && uri.getRawUserInfo() == null
+                    && uri.getRawQuery() == null && uri.getRawFragment() == null) {
+                String host = getString(uri.getHost()).toLowerCase(Locale.ROOT);
+                String path = getString(uri.getRawPath());
+                if (SHELLY_LEGACY_FIRMWARE_HOST.equals(host) && path.startsWith("/gen1/")) {
+                    return "https://" + SHELLY_FIRMWARE_REPOSITORY + "/firmware/" + path.substring("/gen1/".length());
+                }
+                if (SHELLY_REGIONAL_FIRMWARE_HOST.matcher(host).matches() && path.startsWith("/firmware/")) {
+                    return "https://" + SHELLY_FIRMWARE_REPOSITORY + path;
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            // An invalid catalog URL is treated as an unavailable download.
+        }
+        return "";
     }
 
     protected FwRepoEntry getFirmwareRepoEntry(String deviceType, String mode) throws ShellyApiException {
@@ -436,6 +493,8 @@ public class ShellyManagerPage {
              * },
              */
             fw = fromJson(gson, entry, FwRepoEntry.class);
+            fw.url = catalogDownloadUrl(fw.url);
+            fw.betaUrl = catalogDownloadUrl(fw.betaUrl);
 
             // RGBW2 has distinct firmware files for its white and color modes.
             if (!splitMode.isEmpty()) {
@@ -466,7 +525,7 @@ public class ShellyManagerPage {
 
         try {
             if (!deviceType.isEmpty()) {
-                json = httpGet(FWREPO_ARCH_URL + "?type=" + URLEncoder.encode(deviceType, StandardCharsets.UTF_8));
+                json = httpGet(FWREPO_ARCH_URL + "?type=" + urlEncode(deviceType));
             }
         } catch (ShellyApiException e) {
             logger.debug("{}: Unable to get firmware list for device type {}: {}", LOG_PREFIX, deviceType,
@@ -490,7 +549,7 @@ public class ShellyManagerPage {
 
     protected boolean testUrl(String url) {
         try {
-            if (url.isEmpty()) {
+            if (!isApprovedFirmwareDownload(url)) {
                 return false;
             }
             httpHeadl(url); // causes exception on 404
@@ -542,12 +601,18 @@ public class ShellyManagerPage {
         return resources.get("manager." + key, arguments);
     }
 
+    protected String getHtmlMessage(String key, Object... arguments) {
+        Object[] escapedArguments = Arrays.stream(arguments)
+                .map(argument -> argument instanceof String text ? escapeHtml(text) : argument).toArray();
+        return getMessage(key, escapedArguments);
+    }
+
     protected String getMessageP(String key, String msgClass, Object... arguments) {
-        return "<p class=\"" + msgClass + "\">" + getMessage(key, arguments) + "</p>\n";
+        return "<p class=\"" + escapeHtml(msgClass) + "\">" + getHtmlMessage(key, arguments) + "</p>\n";
     }
 
     protected String getMessageS(String key, String msgClass, Object... arguments) {
-        return "<span class=\"" + msgClass + "\">" + getMessage(key, arguments) + "</span>\n";
+        return "<span class=\"" + escapeHtml(msgClass) + "\">" + getHtmlMessage(key, arguments) + "</span>\n";
     }
 
     protected static String getDeviceType(Map<String, String> properties) {

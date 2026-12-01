@@ -38,6 +38,43 @@
     </style>
         
     ${cssHeader}
+    <meta name="shelly-manager-csrf" content="{{shellyManagerCsrf}}">
+    <script>
+        function shellyManagerNavigate(target) {
+            const url = new URL(target, location.href);
+            if (url.origin !== location.origin) {
+                return;
+            }
+            if (!url.searchParams.has('action') && !url.searchParams.has('update')) {
+                location.assign(url.href);
+                return;
+            }
+            const form = document.createElement('form');
+            form.method = 'post';
+            form.action = url.pathname;
+            url.searchParams.set('shellyManagerCsrf', document.querySelector('meta[name="shelly-manager-csrf"]').content);
+            for (const [name, value] of url.searchParams) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value;
+                form.appendChild(input);
+            }
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        document.addEventListener('click', event => {
+            const link = event.target.closest('a[href]');
+            if (!link) return;
+            const url = new URL(link.href);
+            if (url.origin === location.origin && url.pathname.startsWith('${uri}/')
+                    && url.searchParams.has('action')) {
+                event.preventDefault();
+                shellyManagerNavigate(url.href);
+            }
+        });
+    </script>
 </head>
 
 <body>

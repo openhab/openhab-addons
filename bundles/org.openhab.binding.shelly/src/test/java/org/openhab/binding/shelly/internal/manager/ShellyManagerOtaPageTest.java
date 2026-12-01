@@ -42,7 +42,7 @@ import org.osgi.service.cm.ConfigurationAdmin;
  */
 @NonNullByDefault
 class ShellyManagerOtaPageTest {
-    private static final String FIRMWARE_URL = "http://firmware.shelly.cloud/gen1/SHRGBW2.zip";
+    private static final String FIRMWARE_URL = "https://repo.shelly.cloud/firmware/SHRGBW2.zip";
     private static final String CATALOG = """
             {"SHRGBW2":{
               "url":"http://firmware.shelly.cloud/gen1/SHRGBW2.zip",
@@ -65,11 +65,10 @@ class ShellyManagerOtaPageTest {
 
     @Test
     void rejectsADirectDownloadUrl() throws Exception {
-        doReturn("Firmware not found").when(page).getMessage("fwupdate.notfound", "", "", "");
         ShellyMgrResponse response = page.generateContent(SHELLY_MGR_OTA_URI,
                 Map.of(URLPARM_URL, new String[] { "https://example.invalid/firmware.zip" }));
 
-        assertEquals(HttpStatus.BAD_REQUEST_400, response.code);
+        assertEquals(HttpStatus.FORBIDDEN_403, response.code);
         verifyNoInteractions(httpClient);
     }
 
@@ -86,9 +85,9 @@ class ShellyManagerOtaPageTest {
         doReturn(CATALOG).when(page).httpGet(FWREPO_PROD_URL);
         doReturn(true).when(page).testUrl(anyString());
 
-        assertEquals("http://firmware.shelly.cloud/gen1/SHRGBW2-white.zip",
+        assertEquals("https://repo.shelly.cloud/firmware/SHRGBW2-white.zip",
                 page.getFirmwareUrl(SHELLYDT_RGBW2, "white", FWPROD, true));
-        assertEquals("http://firmware.shelly.cloud/gen1/SHRGBW2-color.zip",
+        assertEquals("https://repo.shelly.cloud/firmware/SHRGBW2-color.zip",
                 page.getFirmwareUrl(SHELLYDT_RGBW2, "color", FWPROD, true));
     }
 
@@ -106,8 +105,10 @@ class ShellyManagerOtaPageTest {
         when(firmware.getMediaType()).thenReturn("application/zip");
         when(firmware.getContent()).thenReturn(payload);
 
+        String ticket = page.issueDownloadTicket(page.getFirmwareUrl(SHELLYDT_RGBW2, "", FWPROD, true));
+        assertNotNull(ticket);
         ShellyMgrResponse response = page.generateContent(SHELLY_MGR_OTA_URI,
-                Map.of(URLPARM_DEVTYPE, new String[] { SHELLYDT_RGBW2 }, URLPARM_VERSION, new String[] { FWPROD }));
+                Map.of("ticket", new String[] { ticket }));
 
         assertEquals(HttpStatus.OK_200, response.code);
         assertArrayEquals(payload, assertInstanceOf(byte[].class, response.data));
