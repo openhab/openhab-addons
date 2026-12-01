@@ -13,6 +13,7 @@
 
 package org.openhab.binding.icloud.internal.testing;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -51,13 +52,23 @@ public final class LogCapture implements AutoCloseable {
     }
 
     public List<String> messages() {
-        return appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+        return events().stream().map(ILoggingEvent::getFormattedMessage).toList();
     }
 
     /** @return the formatted messages of the TRACE events */
     public List<String> traceMessages() {
-        return appender.list.stream().filter(e -> e.getLevel() == Level.TRACE).map(ILoggingEvent::getFormattedMessage)
+        return events().stream().filter(e -> e.getLevel() == Level.TRACE).map(ILoggingEvent::getFormattedMessage)
                 .toList();
+    }
+
+    /**
+     * Copies the events under the appender's lock: logback appends under it, possibly from handler threads that are
+     * still running while the test reads.
+     */
+    private List<ILoggingEvent> events() {
+        synchronized (appender) {
+            return new ArrayList<>(appender.list);
+        }
     }
 
     @Override
