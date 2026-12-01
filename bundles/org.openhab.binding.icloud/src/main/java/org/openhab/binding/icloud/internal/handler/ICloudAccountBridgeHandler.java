@@ -277,14 +277,14 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                     authState = AuthState.INITIAL;
                 } catch (IOException e) {
                     logger.debug("Unable to refresh device data", e);
-                    reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, String.valueOf(e.getMessage()));
+                    reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, describe(e));
                     return null;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return null;
                 } catch (Exception e) {
                     logger.debug("Unexpected exception occurred", e);
-                    reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, String.valueOf(e.getMessage()));
+                    reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, describe(e));
                     return null;
                 }
 
@@ -518,6 +518,15 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         }
     }
 
+    /**
+     * @param e the exception to report
+     * @return its message, or its class name if it has none, as some exceptions of Java's HTTP client do
+     */
+    private static String describe(Exception e) {
+        String message = e.getMessage();
+        return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
+    }
+
     @Override
     public void handleRemoval() {
         // The storage holds cookies and tokens: it is deleted with the Thing, not when it is only disposed.
@@ -611,7 +620,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         } catch (IOException e) {
             // authState is left unchanged, so the login is retried with the next refresh.
             logger.debug("iCloud authentication failed due to a communication error.", e);
-            reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, String.valueOf(e.getMessage()));
+            reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, describe(e));
             return false;
         } catch (ICloudApiResponseException e) {
             int statusCode = e.getStatusCode();
@@ -637,7 +646,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             Thread.currentThread().interrupt();
             return false;
         } catch (Exception e) {
-            reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR, String.valueOf(e.getMessage()));
+            reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR, describe(e));
             return false;
         }
     }

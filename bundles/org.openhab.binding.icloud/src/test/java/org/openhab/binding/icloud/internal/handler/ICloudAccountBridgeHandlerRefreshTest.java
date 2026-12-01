@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
@@ -137,6 +138,14 @@ class ICloudAccountBridgeHandlerRefreshTest {
 
         assertEquals(ONLINE, lastStatus());
         verify(listener, atLeastOnce()).deviceInformationUpdate(argThat(list -> list.size() == 1));
+    }
+
+    @Test
+    void networkErrorWithoutMessageIsReportedWithItsTypeInsteadOfNull() throws Exception {
+        when(service.authenticate()).thenThrow(new ConnectException()).thenReturn(new AuthResult.Authenticated());
+        initAndWait();
+
+        assertEquals(offline(ThingStatusDetail.COMMUNICATION_ERROR, "ConnectException"), lastStatus());
     }
 
     @Test
