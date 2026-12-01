@@ -225,6 +225,12 @@ public class BaseHomeConnectDirectHandler extends BaseThingHandler implements We
             initializeAllStates();
             initializeStarted();
 
+            var previousWebSocketClientService = this.webSocketClientService;
+            if (previousWebSocketClientService != null) {
+                this.webSocketClientService = null;
+                previousWebSocketClientService.dispose();
+            }
+
             try {
                 if (profile.credentials() instanceof AesCredentials(String key, String iv)) {
                     URI uri = URI.create(WS_AES_URI_TEMPLATE.formatted(configuration.address));
