@@ -21,6 +21,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.netatmo.internal.api.dto.Device;
 import org.openhab.binding.netatmo.internal.api.dto.Home;
 import org.openhab.binding.netatmo.internal.api.dto.NAThing;
+import org.openhab.binding.netatmo.internal.api.dto.Place;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
@@ -45,7 +46,7 @@ public class LocationChannelHelper extends ChannelHelper {
             if (naThing instanceof Home home) {
                 point = home.getLocation();
             } else if (naThing instanceof Device device) {
-                point = device.getPlace().map(place -> place.getLocation()).orElse(point);
+                point = device.getPlace().map(Place::getLocation).orElse(point);
             }
             return point;
         }

@@ -13,7 +13,7 @@
 package org.openhab.binding.netatmo.internal.handler.channelhelper;
 
 import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.*;
-import static org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils.toQuantityType;
+import static org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils.*;
 
 import java.util.Set;
 
@@ -41,8 +41,9 @@ public class AirQualityChannelHelper extends ChannelHelper {
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
         return switch (channelId) {
             case CHANNEL_CO2 -> toQuantityType(dashboard.getCo2(), MeasureClass.CO2);
+            case CHANNEL_CALIBRATING -> toSwitchType(dashboard.getCo2Calibrating());
             case CHANNEL_HEALTH_INDEX -> new DecimalType(dashboard.getHealthIdx());
-            default -> null;
+            default -> super.internalGetDashboard(channelId, dashboard);
         };
     }
 }

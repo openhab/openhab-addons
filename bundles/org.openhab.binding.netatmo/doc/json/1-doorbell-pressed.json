@@ -1,0 +1,14 @@
+{
+  "user_id": "51c55d041877596321000035",
+  "event_type": "incoming_call",
+  "device_id": "70:ee:50:78:f7:5a",
+  "home_id": "60be3f90fcb4a02d086ea475",
+  "home_name": "Ma maison",
+  "camera_id": "70:ee:50:78:f7:5a",
+  "event_id": "618xxxxxxxxxxxxxxxxxx",
+  "subevent_id": "a363x-xxxx-xxx-xxxx-xxxxxxxxxxx",
+  "snapshot_url": "https://netatmocameraimage.blob.core.windows.net/production/6181xxxxxxxxxxxx",
+  "vignette_url": "https://netatmocameraimage.blob.core.windows.net/production/6181xxxxxxxxxxx",
+  "session_id": "088xxxxx-xxxx-xxxx-xxxx-xxxxxxxxx",
+  "push_type": "NDB-incoming_call"
+}
