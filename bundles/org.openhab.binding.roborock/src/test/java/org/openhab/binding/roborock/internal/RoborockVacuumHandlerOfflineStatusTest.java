@@ -141,7 +141,8 @@ class RoborockVacuumHandlerOfflineStatusTest {
 
     @Test
     void initializationInDirectModeIsOnlineRightAway() {
-        when(accountHandler.getHomeData()).thenReturn(homeData(false));
+        // the poll that the initialization schedules fails, so only the initialization can report the vacuum online
+        when(accountHandler.getHomeData()).thenReturn(null);
         start("direct");
 
         handler.initDevice();
