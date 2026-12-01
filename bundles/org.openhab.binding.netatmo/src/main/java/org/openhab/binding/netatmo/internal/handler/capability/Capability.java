@@ -66,6 +66,7 @@ public class Capability {
 
     protected void beforeNewData() {
         properties = new HashMap<>(getThing().getProperties());
+        propertiesModified = false;
         statusReason = null;
     }
 

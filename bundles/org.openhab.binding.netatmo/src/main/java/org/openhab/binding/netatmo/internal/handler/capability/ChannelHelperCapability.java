@@ -23,6 +23,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.netatmo.internal.api.data.EventSubType;
 import org.openhab.binding.netatmo.internal.api.data.EventType;
+import org.openhab.binding.netatmo.internal.api.dto.Dashboard;
 import org.openhab.binding.netatmo.internal.api.dto.Event;
 import org.openhab.binding.netatmo.internal.api.dto.NAError;
 import org.openhab.binding.netatmo.internal.api.dto.NAThing;
@@ -102,7 +103,15 @@ public class ChannelHelperCapability extends Capability {
     protected void internalSetNewData(Object newData) {
         super.internalSetNewData(newData);
         if (newData instanceof NAThing naThing) {
-            setProperty(PROPERTY_FIRMWARE_VERSION, naThing.getFirmware());
+            if (firstLaunch) {
+                setProperty(PROPERTY_FIRMWARE_VERSION, naThing.getFirmware());
+                if (naThing.getDashboardData() instanceof Dashboard dashboard) {
+                    setProperty(PROPERTY_HOMEKIT_MIGRATED, dashboard.getHomekitMigrated());
+                    setProperty(PROPERTY_HOMEKIT_PAIRED, dashboard.getHomekitPaired());
+                    setProperty(PROPERTY_HARDWARE_VERSION, dashboard.getHardwareVersion());
+                    setProperty(PROPERTY_WIND_GAUGE_FACTORY_CALIBRATED, dashboard.getWindGaugeFactoryCalibrated());
+                }
+            }
             if (!naThing.isReachable()) {
                 statusReason = "@text/device-not-connected";
             }

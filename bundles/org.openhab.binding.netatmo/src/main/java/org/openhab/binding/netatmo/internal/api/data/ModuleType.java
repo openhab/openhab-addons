@@ -42,6 +42,7 @@ import org.openhab.binding.netatmo.internal.handler.capability.RefreshAutoCapabi
 import org.openhab.binding.netatmo.internal.handler.capability.RefreshCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.RoomCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.WeatherCapability;
+import org.openhab.binding.netatmo.internal.handler.capability.WebhookListenerCapability;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.AirQualityChannelHelper;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.CameraChannelHelper;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.DoorTagChannelHelper;
@@ -72,7 +73,8 @@ public enum ModuleType {
     ACCOUNT(FeatureArea.NONE, "", 2, "api_bridge", null, Set.of()),
 
     HOME(FeatureArea.NONE, "NAHome", 1, "home", ACCOUNT,
-            Set.of(HomeCapability.class, ChannelHelperCapability.class, RefreshCapability.class),
+            Set.of(HomeCapability.class, ChannelHelperCapability.class, RefreshCapability.class,
+                    WebhookListenerCapability.class),
             new ChannelGroup(SecurityChannelHelper.class, GROUP_SECURITY_EVENT, GROUP_SECURITY),
             new ChannelGroup(EnergyChannelHelper.class, GROUP_ENERGY)),
 
@@ -108,53 +110,60 @@ public enum ModuleType {
                     GROUP_DOORBELL_LIVE),
             new ChannelGroup(EventCameraChannelHelper.class, GROUP_DOORBELL_LAST_EVENT, GROUP_DOORBELL_SUB_EVENT)),
 
-    WEATHER_STATION(FeatureArea.WEATHER, "NAMain", 1, "weather", ACCOUNT,
+    WEATHER_STATION(FeatureArea.WEATHER, "NAMain", 2, "weather", ACCOUNT,
             Set.of(DeviceCapability.class, WeatherCapability.class, MeasureCapability.class,
-                    ChannelHelperCapability.class, RefreshAutoCapability.class),
+                    ChannelHelperCapability.class, RefreshAutoCapability.class, WebhookListenerCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.HUMIDITY, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE,
             ChannelGroup.AIR_QUALITY, ChannelGroup.LOCATION, ChannelGroup.NOISE, ChannelGroup.TEMP_INSIDE_EXT,
             new ChannelGroup(PressureChannelHelper.class, MeasureClass.PRESSURE, GROUP_TYPE_PRESSURE_EXTENDED)),
 
     OUTDOOR(FeatureArea.WEATHER, "NAModule1", 1, "device", WEATHER_STATION,
-            Set.of(MeasureCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+            Set.of(MeasureCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.HUMIDITY, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE,
             ChannelGroup.BATTERY, ChannelGroup.TEMP_OUTSIDE_EXT),
 
     WIND(FeatureArea.WEATHER, "NAModule2", 1, "device", WEATHER_STATION,
-            Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class), ChannelGroup.SIGNAL,
-            ChannelGroup.TSTAMP_EXT, ChannelGroup.BATTERY, new ChannelGroup(WindChannelHelper.class, GROUP_WIND)),
+            Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class, WebhookListenerCapability.class),
+            ChannelGroup.SIGNAL, ChannelGroup.TSTAMP_EXT, ChannelGroup.BATTERY,
+            new ChannelGroup(WindChannelHelper.class, GROUP_WIND)),
 
     RAIN(FeatureArea.WEATHER, "NAModule3", 1, "device", WEATHER_STATION,
-            Set.of(MeasureCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+            Set.of(MeasureCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE, ChannelGroup.BATTERY,
             new ChannelGroup(RainChannelHelper.class, MeasureClass.RAIN_QUANTITY, GROUP_RAIN)),
 
-    INDOOR(FeatureArea.WEATHER, "NAModule4", 1, "device", WEATHER_STATION,
-            Set.of(MeasureCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+    INDOOR(FeatureArea.WEATHER, "NAModule4", 2, "device", WEATHER_STATION,
+            Set.of(MeasureCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE, ChannelGroup.BATTERY,
             ChannelGroup.HUMIDITY, ChannelGroup.TEMP_INSIDE_EXT, ChannelGroup.AIR_QUALITY),
 
-    HOME_COACH(FeatureArea.AIR_CARE, "NHC", 1, "weather", ACCOUNT,
+    HOME_COACH(FeatureArea.AIR_CARE, "NHC", 2, "weather", ACCOUNT,
             Set.of(DeviceCapability.class, AirCareCapability.class, MeasureCapability.class,
-                    ChannelHelperCapability.class, RefreshAutoCapability.class),
+                    ChannelHelperCapability.class, RefreshAutoCapability.class,WebhookListenerCapability.class),
             ChannelGroup.LOCATION, ChannelGroup.SIGNAL, ChannelGroup.NOISE, ChannelGroup.HUMIDITY,
             ChannelGroup.TEMP_INSIDE, ChannelGroup.MEASURE, ChannelGroup.TSTAMP_EXT,
             new ChannelGroup(AirQualityChannelHelper.class, GROUP_TYPE_AIR_QUALITY_EXTENDED),
             new ChannelGroup(PressureChannelHelper.class, MeasureClass.PRESSURE, GROUP_PRESSURE)),
 
     PLUG(FeatureArea.ENERGY, "NAPlug", 1, "device", HOME,
-            Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class), ChannelGroup.SIGNAL),
+            Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class, WebhookListenerCapability.class),
+            ChannelGroup.SIGNAL),
 
     VALVE(FeatureArea.ENERGY, "NRV", 1, "device", PLUG,
-            Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class), ChannelGroup.SIGNAL,
-            ChannelGroup.BATTERY_EXT),
+            Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class, WebhookListenerCapability.class),
+            ChannelGroup.SIGNAL, ChannelGroup.BATTERY_EXT),
 
     THERMOSTAT(FeatureArea.ENERGY, "NATherm1", 1, "device", PLUG,
-            Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class), ChannelGroup.SIGNAL,
-            ChannelGroup.BATTERY_EXT, new ChannelGroup(Therm1ChannelHelper.class, GROUP_TYPE_TH_PROPERTIES)),
+            Set.of(ChannelHelperCapability.class, ParentUpdateCapability.class, WebhookListenerCapability.class),
+            ChannelGroup.SIGNAL, ChannelGroup.BATTERY_EXT,
+            new ChannelGroup(Therm1ChannelHelper.class, GROUP_TYPE_TH_PROPERTIES)),
 
     ROOM(FeatureArea.ENERGY, "NARoom", 1, "virtual", HOME,
-            Set.of(RoomCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
+            Set.of(RoomCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class,
+                    WebhookListenerCapability.class),
             new ChannelGroup(RoomChannelHelper.class, GROUP_TYPE_ROOM_PROPERTIES, GROUP_TYPE_ROOM_TEMPERATURE),
             new ChannelGroup(SetpointChannelHelper.class, GROUP_SETPOINT)),
 
@@ -197,6 +206,14 @@ public enum ModuleType {
         return capabilities.stream().anyMatch(HomeSecurityThingCapability.class::isAssignableFrom);
     }
 
+    public boolean supportsUsbStatus() {
+        return !batteryPowered() && (FeatureArea.AIR_CARE.equals(feature) || FeatureArea.AIR_CARE.equals(feature));
+    }
+
+    public boolean hasRFModules() {
+        return ModuleType.WEATHER_STATION.equals(this);
+    }
+
     public boolean isABridge() { // I am a bridge if any module references me as being so
         return AS_SET.stream().anyMatch(mt -> equals(mt.getBridge()));
     }
@@ -209,11 +226,13 @@ public enum ModuleType {
         return channelGroups.stream().map(cg -> cg.groupTypes).flatMap(Set::stream).toList();
     }
 
+    public boolean batteryPowered() {
+        return (channelGroups.contains(ChannelGroup.BATTERY) || channelGroups.contains(ChannelGroup.BATTERY_EXT));
+    }
+
     public int[] getSignalLevels() {
         if (!isLogical()) {
-            return (channelGroups.contains(ChannelGroup.BATTERY) || channelGroups.contains(ChannelGroup.BATTERY_EXT))
-                    ? RADIO_SIGNAL_LEVELS
-                    : WIFI_SIGNAL_LEVELS;
+            return batteryPowered() ? RADIO_SIGNAL_LEVELS : WIFI_SIGNAL_LEVELS;
         }
         throw new IllegalArgumentException(
                 "getSignalLevels should not be called for module type: '%s', please file a bug report."

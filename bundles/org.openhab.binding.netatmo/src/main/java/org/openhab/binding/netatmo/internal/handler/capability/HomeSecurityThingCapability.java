@@ -17,12 +17,10 @@ import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.openhab.binding.netatmo.internal.handler.ApiBridgeHandler;
 import org.openhab.binding.netatmo.internal.handler.CommonInterface;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.ChannelHelper;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.EventChannelHelper;
 import org.openhab.binding.netatmo.internal.providers.NetatmoDescriptionProvider;
-import org.openhab.binding.netatmo.internal.servlet.WebhookServlet;
 
 /**
  * {@link HomeSecurityThingCapability} is the ancestor of capabilities hosted by a security home
@@ -36,13 +34,14 @@ public abstract class HomeSecurityThingCapability extends Capability {
     protected final NetatmoDescriptionProvider descriptionProvider;
     protected final EventChannelHelper eventHelper;
 
-    private @Nullable WebhookServlet webhookServlet;
+    private final WebhookRegistration webhookRegistration;
     private @Nullable SecurityCapability securityCapability;
     private @Nullable HomeCapability homeCapability;
 
     public HomeSecurityThingCapability(CommonInterface handler, NetatmoDescriptionProvider descriptionProvider,
             List<ChannelHelper> channelHelpers) {
         super(handler);
+        this.webhookRegistration = new WebhookRegistration(handler);
         this.descriptionProvider = descriptionProvider;
         this.eventHelper = channelHelpers.stream().filter(EventChannelHelper.class::isInstance)
                 .map(EventChannelHelper.class::cast).findFirst().orElseThrow(() -> new IllegalArgumentException(
@@ -53,13 +52,7 @@ public abstract class HomeSecurityThingCapability extends Capability {
     protected Optional<SecurityCapability> getSecurityCapability() {
         if (securityCapability == null) {
             handler.getHomeCapability(SecurityCapability.class).ifPresent(cap -> securityCapability = cap);
-            if (handler.getAccountHandler() instanceof ApiBridgeHandler accountHandler) {
-                webhookServlet = null;
-                if (accountHandler.getWebhookServlet() instanceof WebhookServlet servlet) {
-                    webhookServlet = servlet;
-                    servlet.registerDataListener(handler);
-                }
-            }
+            webhookRegistration.register();
         }
         return Optional.ofNullable(securityCapability);
     }
@@ -73,14 +66,11 @@ public abstract class HomeSecurityThingCapability extends Capability {
 
     @Override
     public void dispose() {
-        if (webhookServlet instanceof WebhookServlet webhook) {
-            webhook.unregisterDataListener(handler.getId());
-            webhookServlet = null;
-        }
+        webhookRegistration.unregister();
         super.dispose();
     }
 
     protected boolean pullMode() {
-        return webhookServlet == null;
+        return !webhookRegistration.isRegistered();
     }
 }

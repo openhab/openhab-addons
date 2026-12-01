@@ -12,7 +12,7 @@
  */
 package org.openhab.binding.netatmo.internal.handler.channelhelper;
 
-import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.CHANNEL_VALUE;
+import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.*;
 import static org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils.toQuantityType;
 
 import java.util.Set;
@@ -24,7 +24,8 @@ import org.openhab.binding.netatmo.internal.api.dto.Dashboard;
 import org.openhab.core.types.State;
 
 /**
- * The {@link NoiseChannelHelper} handles specific channels of modules measuring sound level
+ * The {@link NoiseChannelHelper} handles specific channels of modules measuring
+ * sound level
  *
  * @author Gaël L'hopital - Initial contribution
  *
@@ -40,6 +41,7 @@ public class NoiseChannelHelper extends ChannelHelper {
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
         return switch (channelId) {
             case CHANNEL_VALUE -> toNoiseQuantity(dashboard.getNoise());
+            case CHANNEL_AVERAGE -> toNoiseQuantity(dashboard.getNoiseAvg());
             default -> super.internalGetDashboard(channelId, dashboard);
         };
     }

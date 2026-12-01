@@ -45,6 +45,7 @@ import org.openhab.binding.netatmo.internal.handler.capability.RefreshAutoCapabi
 import org.openhab.binding.netatmo.internal.handler.capability.RefreshCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.RoomCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.WeatherCapability;
+import org.openhab.binding.netatmo.internal.handler.capability.WebhookListenerCapability;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.ChannelHelper;
 import org.openhab.binding.netatmo.internal.providers.NetatmoDescriptionProvider;
 import org.openhab.core.auth.client.oauth2.OAuthFactory;
@@ -193,6 +194,8 @@ public class NetatmoHandlerFactory extends BaseThingHandlerFactory {
                 newCap = new RefreshCapability(handler);
             } else if (capability == ParentUpdateCapability.class) {
                 newCap = new ParentUpdateCapability(handler);
+            } else if (capability == WebhookListenerCapability.class) {
+                newCap = new WebhookListenerCapability(handler);
             }
             if (newCap != null) {
                 handler.getCapabilities().put(newCap);

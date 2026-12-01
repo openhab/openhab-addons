@@ -14,6 +14,7 @@ package org.openhab.binding.netatmo.internal.providers;
 
 import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.*;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -103,10 +104,23 @@ public class NetatmoThingTypeProvider implements ThingTypeProvider {
     }
 
     private List<ChannelDefinition> getChannelDefinitions(ModuleType thingType) {
-        return thingType.supportsPushMode() ? List
-                .of(new ChannelDefinitionBuilder(CHANNEL_PUSH_MODE, new ChannelTypeUID(BINDING_ID, CHANNEL_PUSH_MODE))
-                        .build())
-                : List.of();
+        List<ChannelDefinition> channels = new ArrayList<>(3);
+
+        if (thingType.supportsPushMode()) {
+            channels.add(buildChannelDef(CHANNEL_PUSH_MODE));
+        }
+        if (thingType.supportsUsbStatus()) {
+            channels.add(buildChannelDef(CHANNEL_USB_STATUS));
+        }
+        if (thingType.hasRFModules()) {
+            channels.add(buildChannelDef(CHANNEL_RF_AMBIENT_STATUS));
+        }
+
+        return channels;
+    }
+
+    private ChannelDefinition buildChannelDef(String channelId) {
+        return new ChannelDefinitionBuilder(channelId, new ChannelTypeUID(BINDING_ID, channelId)).build();
     }
 
     public static String toGroupName(String groupeTypeName) {
