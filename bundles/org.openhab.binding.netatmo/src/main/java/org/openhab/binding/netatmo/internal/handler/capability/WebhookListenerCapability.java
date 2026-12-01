@@ -19,7 +19,8 @@ import org.openhab.binding.netatmo.internal.handler.CommonInterface;
 import org.openhab.binding.netatmo.internal.servlet.WebhookServlet;
 
 /**
- * {@link WebhookListenerCapability} registers Things for push updates wia webhooks
+ * {@link WebhookListenerCapability} registers Things for push updates wia
+ * webhooks
  *
  * @author Gaël L'hopital - Initial contribution
  *

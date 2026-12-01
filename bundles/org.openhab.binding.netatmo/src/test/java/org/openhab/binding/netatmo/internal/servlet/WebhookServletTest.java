@@ -86,7 +86,6 @@ class WebhookServletTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("webhookExamples")
-    @SuppressWarnings("null")
     void dispatchesDocumentedWebhookExamples(String exampleFile, String targetId, ModuleType moduleType,
             EventType expectedEventType) throws IOException {
         String payload = Files.readString(Path.of("doc/json", exampleFile));
@@ -132,16 +131,6 @@ class WebhookServletTest {
             assertEquals(OnOffType.OFF,
                     airQualityChannelHelper.getChannelState("calibrating", "airquality", new Configuration()));
 
-            /*
-             * DeviceStatusChannelHelper deviceStatusChannelHelper = new DeviceStatusChannelHelper(
-             * Set.of("device-status"));
-             * deviceStatusChannelHelper.setNewData(module);
-             * assertEquals(new DecimalType(107), deviceStatusChannelHelper.getChannelState("rf-ambient-status",
-             * "device-status", new Configuration()));
-             * assertEquals(OnOffType.OFF,
-             * deviceStatusChannelHelper.getChannelState("usb-status", "device-status", new Configuration()));
-             */
-
             NoiseChannelHelper noiseChannelHelper = new NoiseChannelHelper(Set.of("noise"));
             noiseChannelHelper.setNewData(dashboard);
             assertEquals(34,
@@ -158,7 +147,6 @@ class WebhookServletTest {
         }
     }
 
-    @SuppressWarnings("null")
     private static Stream<Arguments> webhookExamples() {
         return Stream.of(
                 Arguments.of("1-co-abnormal.json", "70:aa:bb:cc:dd:42", ModuleType.CO_DETECTOR, EventType.CO_DETECTED),

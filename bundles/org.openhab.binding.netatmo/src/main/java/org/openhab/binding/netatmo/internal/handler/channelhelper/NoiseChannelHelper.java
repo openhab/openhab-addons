@@ -24,8 +24,7 @@ import org.openhab.binding.netatmo.internal.api.dto.Dashboard;
 import org.openhab.core.types.State;
 
 /**
- * The {@link NoiseChannelHelper} handles specific channels of modules measuring
- * sound level
+ * The {@link NoiseChannelHelper} handles specific channels of modules measuring sound level
  *
  * @author Gaël L'hopital - Initial contribution
  *
