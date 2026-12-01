@@ -123,7 +123,7 @@ class WebhookServletTest {
             assertEquals(false, dashboard.getHomekitMigrated().orElseThrow());
             assertEquals(false, dashboard.getHomekitPaired().orElseThrow());
             assertEquals(107, dashboard.getRfAmbientStatus().orElseThrow());
-            assertEquals(false, dashboard.getUsbStatus().orElseThrow());
+            assertEquals(false, dashboard.getUsbStatus());
             assertEquals(false, dashboard.getWindGaugeFactoryCalibrated().orElseThrow());
 
             AirQualityChannelHelper airQualityChannelHelper = new AirQualityChannelHelper(Set.of("airquality"));
