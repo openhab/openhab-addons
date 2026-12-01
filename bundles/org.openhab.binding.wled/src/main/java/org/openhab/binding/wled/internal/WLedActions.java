@@ -215,7 +215,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get setting", description = "Get one setting of the WLED device")
-    public @ActionOutput(name = "value", type = "java.lang.String") String getSetting(
+    public @ActionOutput(type = "java.lang.String") String getSetting(
             @ActionInput(name = "path", label = "Path", description = "The names of the setting separated by dots, like um.AudioReactive.sync.mode") String path) {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getSetting(path);
