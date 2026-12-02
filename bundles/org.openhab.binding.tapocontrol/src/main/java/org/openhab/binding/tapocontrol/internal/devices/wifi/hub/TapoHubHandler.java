@@ -157,7 +157,7 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
         requests = new ArrayList<>();
         TapoTriggerLogParams triggerLogParams = new TapoTriggerLogParams();
         triggerLogParams.setStartId(0);
-        triggerLogParams.setPageSize(5);
+        triggerLogParams.setPageSize(PAGE_SIZE_TRIGGER_LOGS);
         requests.add(new TapoRequest(DEVICE_CMD_GET_TRIGGER_LOGS, triggerLogParams));
         TapoMultipleRequest multiRequest = new TapoMultipleRequest(requests);
         ControlChildParam childParams = new ControlChildParam();

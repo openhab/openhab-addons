@@ -162,6 +162,7 @@ public class TapoThingConstants {
 
     /*** THINGS WITH Trigger Logs ***/
     public static final Set<String> SUPPORTED_TRIGGER_LOGS = Set.of(DEVICE_S200B, DEVICE_S200D);
+    public static final Integer PAGE_SIZE_TRIGGER_LOGS = 5;
 
     public static final String CHILD_REPRESENTATION_PROPERTY = "serialNumber";
 

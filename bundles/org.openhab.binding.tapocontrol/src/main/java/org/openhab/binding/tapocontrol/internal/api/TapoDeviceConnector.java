@@ -375,8 +375,19 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
     @Override
     public void handleResponse(TapoResponse response, String command, @Nullable String childId) {
         if (!response.hasError()) {
-            if (DEVICE_CMD_MULTIPLE_REQ.equals(command) || DEVICE_CMD_CONTROL_CHILD.equals(command)) {
+            // real MultiresposeRequest
+            if (DEVICE_CMD_MULTIPLE_REQ.equals(command)) {
                 handleMultipleRespone(response, childId);
+            }
+            // control child request !Attention, could respond a multi response (get triggerlogs) or a single response
+            // (set values)
+            else if (DEVICE_CMD_CONTROL_CHILD.equals(command)) {
+                // childId is set for trigger logs
+                if (childId != null) {
+                    handleMultipleRespone(response, childId);
+                } else {
+                    handleSingleResponse(response, command, childId);
+                }
             } else {
                 handleSingleResponse(response, command, childId);
             }

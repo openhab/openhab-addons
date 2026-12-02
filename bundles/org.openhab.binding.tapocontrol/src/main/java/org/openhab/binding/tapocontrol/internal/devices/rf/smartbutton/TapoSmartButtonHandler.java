@@ -63,6 +63,9 @@ public class TapoSmartButtonHandler extends TapoChildDeviceHandler {
         ArrayList<Integer> newLogsIds = newLogsIds(logData.getStartIndex());
         for (int logId : newLogsIds) {
             TapoChildLogData log = logData.getEvent(logId);
+            if (log == null) {
+                return;
+            }
             switch (log.getEvent()) {
                 case (EVENT_SINGLE_CLICK):
                     triggerChannel(getChannelID(CHANNEL_GROUP_TRIGGER_EVENTS, EVENT_SINGLE_CLICK), EVENT_SINGLE_CLICK);
@@ -89,8 +92,13 @@ public class TapoSmartButtonHandler extends TapoChildDeviceHandler {
 
     private ArrayList<Integer> newLogsIds(int startIndex) {
         ArrayList<Integer> logs = new ArrayList<>();
+        int maxCount = PAGE_SIZE_TRIGGER_LOGS;
         for (int idx = startIndex; idx > lastIndex; idx--) {
             logs.add(idx);
+            maxCount--;
+            if (maxCount <= 0) {
+                break;
+            }
         }
         lastIndex = startIndex;
         return logs;
