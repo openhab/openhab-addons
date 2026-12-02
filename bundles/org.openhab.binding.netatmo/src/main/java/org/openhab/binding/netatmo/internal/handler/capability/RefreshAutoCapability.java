@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.netatmo.internal.handler.capability;
 
+import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.PROPERTY_PROBING;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
@@ -163,7 +165,7 @@ public class RefreshAutoCapability extends RefreshCapability {
 
     @Override
     protected void afterNewData(Object newData) {
-        properties.put("probing", Boolean.valueOf(dataTimestamp == null).toString());
+        setProperty(PROPERTY_PROBING, Boolean.valueOf(dataTimestamp == null));
         super.afterNewData(newData);
     }
 }

@@ -42,11 +42,12 @@ public class TimestampChannelHelper extends ChannelHelper {
     @Override
     protected @Nullable State internalGetProperty(String channelId, NAThing naThing, Configuration config) {
         ZonedDateTime lastSeen = naThing.getLastSeen();
-        return CHANNEL_LAST_SEEN.equals(channelId) && lastSeen != null ? toDateTimeType(lastSeen) : null;
+        return CHANNEL_LAST_SEEN.equals(channelId) ? toDateTimeType(lastSeen) : null;
     }
 
     @Override
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
-        return CHANNEL_MEASURES_TIMESTAMP.equals(channelId) ? toDateTimeType(dashboard.getTimeUtc()) : null;
+        return CHANNEL_MEASURES_TIMESTAMP.equals(channelId) ? toDateTimeType(dashboard.getTimeUtc())
+                : super.internalGetDashboard(channelId, dashboard);
     }
 }

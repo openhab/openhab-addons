@@ -14,6 +14,7 @@ package org.openhab.binding.netatmo.internal.handler;
 
 import static java.util.Comparator.*;
 import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.*;
+import static org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils.toSwitchType;
 
 import java.io.IOException;
 import java.net.URI;
@@ -295,8 +296,8 @@ public class ApiBridgeHandler extends BaseBridgeHandler implements NetatmoHandle
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command == RefreshType.REFRESH && CHANNEL_HOOK_SET.equals(channelUID.getIdWithoutGroup())) {
-            updateState(hookSetChannelUID,
-                    webhookServlet != null ? OnOffType.from(webhookServlet.hookInstalled()) : OnOffType.OFF);
+            WebhookServlet servlet = webhookServlet;
+            updateState(hookSetChannelUID, servlet != null ? toSwitchType(servlet.hookInstalled()) : OnOffType.OFF);
         }
     }
 

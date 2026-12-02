@@ -84,8 +84,7 @@ public abstract class WebhookServlet extends NetatmoServlet {
             logger.info("Releasing webhook");
             try {
                 List<Webhook> currentHooks = api.getWebhooks();
-                URI uri = currentUri;
-                if (uri != null) {
+                if (currentUri instanceof URI uri) {
                     currentHooks.removeIf(url -> url.getUri().equals(uri));
                 }
                 if (currentHooks.isEmpty()) {
@@ -181,7 +180,7 @@ public abstract class WebhookServlet extends NetatmoServlet {
     }
 
     private void notifyListeners(WebhookEvent event) {
-        event.getNAObjectList().forEach(id -> {
+        event.getNAObjects().forEach(id -> {
             if (dataListeners.get(id) instanceof CommonInterface handler
                     && event.getEventType().validFor(handler.getModuleType())) {
                 logger.trace("Dispatching webhook event to {}", id);

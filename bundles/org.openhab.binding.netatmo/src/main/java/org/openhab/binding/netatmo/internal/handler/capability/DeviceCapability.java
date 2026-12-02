@@ -38,9 +38,9 @@ public class DeviceCapability extends Capability {
         if (newData instanceof NAMain naMain) {
             if (firstLaunch) {
                 naMain.getPlace().ifPresent(place -> {
-                    place.getCity().map(city -> properties.put(PROPERTY_CITY, city));
-                    place.getCountry().map(country -> properties.put(PROPERTY_COUNTRY, country));
-                    place.getTimezone().map(tz -> properties.put(PROPERTY_TIMEZONE, tz));
+                    setProperty(PROPERTY_CITY, place.getCity());
+                    setProperty(PROPERTY_COUNTRY, place.getCountry());
+                    setProperty(PROPERTY_TIMEZONE, place.getTimezone());
                 });
             }
 

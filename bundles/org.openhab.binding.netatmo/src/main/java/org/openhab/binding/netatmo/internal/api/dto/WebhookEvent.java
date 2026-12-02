@@ -15,6 +15,8 @@ package org.openhab.binding.netatmo.internal.api.dto;
 import java.time.ZonedDateTime;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -75,20 +77,14 @@ public class WebhookEvent extends Event {
         return vignetteUrl;
     }
 
-    public Set<String> getNAObjectList() {
+    public Set<String> getNAObjects() {
         Set<String> result = new LinkedHashSet<>();
-        addNotBlank(result, homeId);
-        addNotBlank(result, deviceId);
-        addNotBlank(result, roomId);
-        addNotBlank(result, getCameraId());
+        result.add(homeId);
+        result.add(deviceId);
+        result.add(roomId);
+        result.add(getCameraId());
         result.addAll(getPersons().keySet());
-        return result;
-    }
-
-    private void addNotBlank(Set<String> collection, String value) {
-        if (!value.isBlank()) {
-            collection.add(value);
-        }
+        return result.stream().filter(Predicate.not(String::isBlank)).collect(Collectors.toSet());
     }
 
     public TopologyChange getChange() {
