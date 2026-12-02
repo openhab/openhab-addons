@@ -160,6 +160,9 @@ public class NetatmoHandlerFactory extends BaseThingHandlerFactory {
         CommonInterface handler = moduleType.isABridge() ? new DeviceHandler((Bridge) thing) : new ModuleHandler(thing);
 
         List<ChannelHelper> helpers = moduleType.channelGroups.stream().map(ChannelGroup::getHelperInstance).toList();
+        if (moduleType.supportsPushMode()) {
+            handler.getCapabilities().put(new WebhookListenerCapability(handler));
+        }
 
         moduleType.capabilities.forEach(capability -> {
             Capability newCap = null;
@@ -194,8 +197,6 @@ public class NetatmoHandlerFactory extends BaseThingHandlerFactory {
                 newCap = new RefreshCapability(handler);
             } else if (capability == ParentUpdateCapability.class) {
                 newCap = new ParentUpdateCapability(handler);
-            } else if (capability == WebhookListenerCapability.class) {
-                newCap = new WebhookListenerCapability(handler);
             }
             if (newCap != null) {
                 handler.getCapabilities().put(newCap);

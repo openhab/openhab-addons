@@ -19,7 +19,6 @@ import java.net.URI;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
-import org.openhab.binding.netatmo.internal.handler.capability.WebhookListenerCapability;
 
 /**
  * @author Gaël L'hopital - Initial contribution
@@ -56,8 +55,7 @@ public class ModuleTypeTest {
     @Test
     public void checkPushModeChannelIsUngrouped() {
         ModuleType.AS_SET.forEach(moduleType -> {
-            boolean supportsPushMode = moduleType.capabilities.stream()
-                    .anyMatch(WebhookListenerCapability.class::isAssignableFrom);
+            boolean supportsPushMode = EventType.DEVICE_EVENT.validFor(moduleType);
             assertEquals(supportsPushMode, moduleType.supportsPushMode(), moduleType.name());
         });
     }

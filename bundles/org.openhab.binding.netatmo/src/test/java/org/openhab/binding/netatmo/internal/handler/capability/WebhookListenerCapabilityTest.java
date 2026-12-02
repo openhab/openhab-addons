@@ -44,6 +44,7 @@ class WebhookListenerCapabilityTest {
     private @Mock @NonNullByDefault({}) Thing thing;
     private @Mock @NonNullByDefault({}) ApiBridgeHandler accountHandler;
     private @Mock @NonNullByDefault({}) WebhookServlet webhookServlet;
+    private @Mock @NonNullByDefault({}) WebhookServlet replacementServlet;
     private @Mock @NonNullByDefault({}) NAObject data;
     private @Mock @NonNullByDefault({}) NAError error;
     private @NonNullByDefault({}) WebhookListenerCapability capability;
@@ -72,7 +73,7 @@ class WebhookListenerCapabilityTest {
     }
 
     @Test
-    void pushModeSkipsPullReadingsUntilDisabled() {
+    void pullReadingsContinueUntilHookIsInstalledAndAfterDeletion() {
         CommonInterface localHandler = Objects.requireNonNull(handler);
         CapabilityMap capabilities = new CapabilityMap();
         capabilities.put(Objects.requireNonNull(capability));
@@ -89,9 +90,30 @@ class WebhookListenerCapabilityTest {
                 .thenReturn(Objects.requireNonNull(webhookServlet));
 
         capability.setNewData(Objects.requireNonNull(data));
+        assertEquals(List.of(Objects.requireNonNull(data)), localHandler.updateReadings());
+
+        when(Objects.requireNonNull(webhookServlet).hookInstalled()).thenReturn(true);
         assertTrue(localHandler.updateReadings().isEmpty());
 
-        capability.dispose();
+        when(webhookServlet.hookInstalled()).thenReturn(false);
         assertEquals(List.of(Objects.requireNonNull(data)), localHandler.updateReadings());
+    }
+
+    @Test
+    void registersWithReplacementServlet() {
+        CommonInterface localHandler = Objects.requireNonNull(handler);
+        ApiBridgeHandler localAccountHandler = Objects.requireNonNull(accountHandler);
+        WebhookServlet localServlet = Objects.requireNonNull(webhookServlet);
+        WebhookServlet localReplacementServlet = Objects.requireNonNull(replacementServlet);
+        when(localHandler.getId()).thenReturn("station");
+        when(localHandler.getAccountHandler()).thenReturn(localAccountHandler);
+        when(localAccountHandler.getWebhookServlet()).thenReturn(localServlet, localReplacementServlet);
+        when(localReplacementServlet.hookInstalled()).thenReturn(true);
+
+        capability.register();
+        assertTrue(capability.inPushMode());
+
+        verify(localServlet).unregisterDataListener("station");
+        verify(localReplacementServlet).registerDataListener(localHandler);
     }
 }
