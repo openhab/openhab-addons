@@ -13,13 +13,17 @@
 package org.openhab.binding.myvaillant.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -27,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.openhab.binding.myvaillant.internal.api.MyVaillantQuotaExceededException;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
@@ -37,7 +42,7 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 
 /**
- * Tests the configuration checks of {@link AccountHandler}.
+ * Tests the configuration checks and the handling of account failures of {@link AccountHandler}.
  *
  * @author Marius Korte - Initial contribution
  */
@@ -64,6 +69,37 @@ class AccountHandlerTest {
                 && status.getStatusDetail() == ThingStatusDetail.CONFIGURATION_ERROR
                 && "@text/offline.conf-error.invalid-country [\"United Kingdom\"]".equals(status.getDescription())));
         verifyNoInteractions(httpClientFactory);
+    }
+
+    @Test
+    void exceededEnergyDataQuotaKeepsTheAccountOnline() {
+        AccountHandler handler = new AccountHandler(bridge, httpClientFactory, timeZoneProvider, requestCountStorage);
+        handler.setCallback(callback);
+
+        assertTrue(handler
+                .handleAccountFailure(new MyVaillantQuotaExceededException(Instant.now().plusSeconds(3600), true)));
+
+        verifyNoInteractions(callback);
+    }
+
+    @Test
+    void exceededQuotaTakesTheAccountOfflineUntilTheNextTry() {
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("Europe/Berlin"));
+        AccountHandler handler = new AccountHandler(bridge, httpClientFactory, timeZoneProvider, requestCountStorage);
+        handler.setCallback(callback);
+        Instant until = ZonedDateTime.of(2099, 1, 2, 3, 4, 0, 0, ZoneId.of("Europe/Berlin")).toInstant();
+
+        try {
+            assertTrue(handler.handleAccountFailure(new MyVaillantQuotaExceededException(until, false)));
+
+            verify(callback).statusUpdated(same(bridge),
+                    argThat(status -> status.getStatus() == ThingStatus.OFFLINE
+                            && status.getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR
+                            && "@text/offline.comm-error.quota-exceeded [\"2099-01-02 03:04\"]"
+                                    .equals(status.getDescription())));
+        } finally {
+            handler.dispose();
+        }
     }
 
     @Test

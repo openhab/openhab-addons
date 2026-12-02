@@ -116,9 +116,12 @@ public class MyVaillantApi {
     private final Object tokenLock = new Object();
     private @Nullable Token token;
 
-    private volatile @Nullable Instant blockedUntil;
-    /** When the quota was exceeded first, {@code null} once a request worked again */
-    private volatile @Nullable Instant quotaExceededSince;
+    /**
+     * Vaillant limits the energy data (buckets) separately: when only that quota is exceeded, the other requests still
+     * work. An exceeded quota of the other requests also blocks the energy data.
+     */
+    private final Quota requestQuota = new Quota("requests");
+    private final Quota energyDataQuota = new Quota("energy data");
     private final Map<String, String> controlIdentifiers = new ConcurrentHashMap<>();
     private final Map<String, ZoneId> timeZones = new ConcurrentHashMap<>();
     private volatile @Nullable JsonArray homes;
@@ -163,8 +166,12 @@ public class MyVaillantApi {
 
     /** Time until which the exceeded call volume quota blocks all requests, {@code null} if it is not exceeded */
     public @Nullable Instant getBlockedUntil() {
-        Instant until = blockedUntil;
-        return until != null && until.isAfter(Instant.now()) ? until : null;
+        return requestQuota.getBlockedUntil();
+    }
+
+    /** Whether a request to the path (without query) reads energy data, which has its own quota */
+    static boolean isEnergyData(String path) {
+        return path.endsWith("/buckets");
     }
 
     /**
@@ -646,9 +653,16 @@ public class MyVaillantApi {
 
     private JsonElement send(HttpMethod method, String url, @Nullable JsonObject body)
             throws MyVaillantException, InterruptedException {
-        Instant until = getBlockedUntil();
+        String path = url.substring(API_BASE_URL.length()).replaceFirst("\\?.*", "");
+        boolean energyData = isEnergyData(path);
+        Quota quota = energyData ? energyDataQuota : requestQuota;
+        Instant until = requestQuota.getBlockedUntil();
         if (until != null) {
-            throw new MyVaillantQuotaExceededException(until);
+            throw new MyVaillantQuotaExceededException(until, false);
+        }
+        until = quota.getBlockedUntil();
+        if (until != null) {
+            throw new MyVaillantQuotaExceededException(until, true);
         }
         ContentResponse response = send(authorizedRequest(method, url, body, getAccessToken(false)));
         if (response.getStatus() == HttpStatus.UNAUTHORIZED_401) {
@@ -658,7 +672,6 @@ public class MyVaillantApi {
 
         int status = response.getStatus();
         String content = response.getContentAsString();
-        String path = url.substring(API_BASE_URL.length()).replaceFirst("\\?.*", "");
         if (status == HttpStatus.FORBIDDEN_403 || status == HttpStatus.TOO_MANY_REQUESTS_429) {
             // The quota is only reported as text, e.g. "Out of call volume quota. Quota will be replenished in
             // 00:29:12."
@@ -666,26 +679,20 @@ public class MyVaillantApi {
             if (lowerContent.contains("quota exceeded") || lowerContent.contains("out of call volume quota")) {
                 Duration reported = getQuotaPause(content, response.getHeaders().get("Retry-After"));
                 Duration pause = reported.compareTo(MAX_QUOTA_PAUSE) > 0 ? MAX_QUOTA_PAUSE : reported;
-                Instant now = Instant.now();
-                Instant blocked = now.plus(pause);
-                blockedUntil = blocked;
-                if (quotaExceededSince == null) {
-                    quotaExceededSince = now;
-                }
+                Instant blocked = quota.exceeded(pause);
                 logger.info(
-                        "myVAILLANT call volume quota exceeded ({} {} after {} requests today), Vaillant reports it replenished in {}, next try at {}: {}",
-                        method.asString(), path, getRequestCount(), formatDuration(reported), formatTime(blocked),
-                        abbreviate(content));
-                throw new MyVaillantQuotaExceededException(blocked);
+                        "myVAILLANT call volume quota for {} exceeded ({} {} after {} requests today), Vaillant reports it replenished in {}, next try at {}: {}",
+                        quota.name, method.asString(), path, getRequestCount(), formatDuration(reported),
+                        formatTime(blocked), abbreviate(content));
+                throw new MyVaillantQuotaExceededException(blocked, energyData);
             }
         }
         if (status < 200 || status >= 300) {
             throw new MyVaillantApiException(method.asString(), path, status, content);
         }
-        Instant exceededSince = quotaExceededSince;
+        Instant exceededSince = quota.replenished();
         if (exceededSince != null) {
-            quotaExceededSince = null;
-            logger.info("myVAILLANT requests work again, the call volume quota was exceeded since {} ({})",
+            logger.info("myVAILLANT {} work again, the call volume quota was exceeded since {} ({})", quota.name,
                     formatTime(exceededSince), formatDuration(Duration.between(exceededSince, Instant.now())));
         }
         if (content.isBlank()) {
@@ -783,5 +790,42 @@ public class MyVaillantApi {
             count = ++requestCount;
         }
         requestCountListener.accept(today, count);
+    }
+
+    /** State of one call volume quota of the account */
+    private static class Quota {
+        private final String name;
+        private volatile @Nullable Instant blockedUntil;
+        /** When the quota was exceeded first, {@code null} once a request worked again */
+        private volatile @Nullable Instant exceededSince;
+
+        Quota(String name) {
+            this.name = name;
+        }
+
+        @Nullable
+        Instant getBlockedUntil() {
+            Instant until = blockedUntil;
+            return until != null && until.isAfter(Instant.now()) ? until : null;
+        }
+
+        /** @return the time until which requests are paused */
+        Instant exceeded(Duration pause) {
+            Instant now = Instant.now();
+            Instant until = now.plus(pause);
+            blockedUntil = until;
+            if (exceededSince == null) {
+                exceededSince = now;
+            }
+            return until;
+        }
+
+        /** @return when the quota was exceeded first if a request works again after that, else {@code null} */
+        @Nullable
+        Instant replenished() {
+            Instant since = exceededSince;
+            exceededSince = null;
+            return since;
+        }
     }
 }

@@ -228,7 +228,8 @@ public class AccountHandler extends BaseBridgeHandler {
 
     /**
      * Failures that concern the whole account: wrong credentials take the account offline until its configuration
-     * changes, an exceeded quota until the quota is replenished. Other failures are handled by the caller.
+     * changes, an exceeded quota until the quota is replenished. An exceeded quota of the energy data only pauses the
+     * energy data, the account stays online. Other failures are handled by the caller.
      *
      * @return whether the failure concerned the account
      */
@@ -239,6 +240,11 @@ public class AccountHandler extends BaseBridgeHandler {
         }
         if (e instanceof MyVaillantQuotaExceededException quotaException) {
             Instant until = quotaException.getBlockedUntil();
+            if (quotaException.isEnergyData()) {
+                logger.debug("Call volume quota for energy data exceeded, pausing energy data requests until {}",
+                        until);
+                return true;
+            }
             logger.debug("Call volume quota exceeded, pausing requests until {}", until);
             updateStatus(ThingStatusDetail.OFFLINE.COMMUNICATION_ERROR, "@text/offline.comm-error.quota-exceeded [\""
                     + NEXT_TRY.format(until.atZone(timeZoneProvider.getTimeZone())) + "\"]");
@@ -253,7 +259,8 @@ public class AccountHandler extends BaseBridgeHandler {
         if (future != null) {
             future.cancel(false);
         }
-        connectFuture = scheduler.schedule(this::connect, Math.max(0, delay.toSeconds()), TimeUnit.SECONDS);
+        // Milliseconds: a connect rounded down to the second would start before the end of a quota pause
+        connectFuture = scheduler.schedule(this::connect, Math.max(0, delay.toMillis()), TimeUnit.MILLISECONDS);
     }
 
     private void connect() {

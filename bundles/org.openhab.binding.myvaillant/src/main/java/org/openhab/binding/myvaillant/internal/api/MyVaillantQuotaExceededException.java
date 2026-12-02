@@ -18,7 +18,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
  * Vaillant limits the call volume per account. Once exceeded, every request fails until the quota is replenished, so
- * no requests are sent until then.
+ * no requests are sent until then. The energy data has its own quota, the other requests keep working while only
+ * that one is exceeded.
  *
  * @author Marius Korte - Initial contribution
  */
@@ -28,13 +29,23 @@ public class MyVaillantQuotaExceededException extends MyVaillantException {
     private static final long serialVersionUID = 1L;
 
     private final Instant blockedUntil;
+    private final boolean energyData;
 
-    public MyVaillantQuotaExceededException(Instant blockedUntil) {
-        super("API call volume quota exceeded until " + blockedUntil);
+    /**
+     * @param energyData whether only the quota of the energy data is exceeded
+     */
+    public MyVaillantQuotaExceededException(Instant blockedUntil, boolean energyData) {
+        super("API call volume quota " + (energyData ? "for energy data " : "") + "exceeded until " + blockedUntil);
         this.blockedUntil = blockedUntil;
+        this.energyData = energyData;
     }
 
     public Instant getBlockedUntil() {
         return blockedUntil;
+    }
+
+    /** Whether only the quota of the energy data is exceeded, the other requests still work */
+    public boolean isEnergyData() {
+        return energyData;
     }
 }
