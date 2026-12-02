@@ -88,7 +88,7 @@ class WebhookServletTest {
     @MethodSource("webhookExamples")
     void dispatchesDocumentedWebhookExamples(String exampleFile, String targetId, ModuleType moduleType,
             EventType expectedEventType) throws IOException {
-        String payload = Files.readString(Path.of("doc/json", exampleFile));
+        String payload = Files.readString(Path.of("src/test/json", exampleFile));
 
         WebhookServlet localServlet = Objects.requireNonNull(servlet);
         CommonInterface localListener = Objects.requireNonNull(listener);
