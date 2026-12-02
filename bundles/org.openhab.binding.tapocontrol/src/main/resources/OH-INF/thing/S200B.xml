@@ -7,7 +7,7 @@
 	<!--S200B THING-TYPE (SMART Button) -->
 	<thing-type id="S200B">
 		<supported-bridge-type-refs>
-			<bridge-type-ref id="H100" />
+			<bridge-type-ref id="H100"/>
 		</supported-bridge-type-refs>
 
 		<label>S200B Smart Button</label>

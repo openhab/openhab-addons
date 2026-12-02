@@ -373,10 +373,6 @@ public class TapoHubHandler extends TapoBaseDeviceHandler implements BridgeHandl
     @Nullable
     public TapoChildLogListData getChildTriggerLogs(String deviceId) {
         TapoChildLogListData logList = tapoLogList.getResult(deviceId);
-        if (logList == null) {
-            return null;
-        }
         return logList;
     }
-
 }

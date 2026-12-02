@@ -17,7 +17,7 @@
 			<point>Switch</point>
 			<property>Power</property>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 	<!-- LightOn/Off Channel Type -->
@@ -30,7 +30,7 @@
 			<point>Switch</point>
 			<property>Light</property>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 	<!-- Dimmer Channel Type -->
@@ -43,7 +43,7 @@
 			<point>Control</point>
 			<property>Brightness</property>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 	<!-- Color Bulb Mode -->
@@ -56,7 +56,7 @@
 			<point>Control</point>
 			<property>Mode</property>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 		<command>
 			<options>
 				<option value="WHITE_LIGHT">White</option>
@@ -76,7 +76,7 @@
 			<point>Control</point>
 			<property>Color</property>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 	<!-- Rollershutter Type -->
@@ -88,7 +88,7 @@
 		<tags>
 			<tag>Control</tag>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 
@@ -103,7 +103,7 @@
 			<point>Status</point>
 			<property>OpenState</property>
 		</tags>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- Temperature Channel Type -->
@@ -116,7 +116,7 @@
 			<point>Measurement</point>
 			<property>Temperature</property>
 		</tags>
-		<state readOnly="true" pattern="%.1f %unit%" step="0.1" />
+		<state readOnly="true" pattern="%.1f %unit%" step="0.1"/>
 	</channel-type>
 
 	<!-- Humidity Channel Type -->
@@ -129,7 +129,7 @@
 			<point>Measurement</point>
 			<property>Humidity</property>
 		</tags>
-		<state readOnly="true" pattern="%.0f %%" />
+		<state readOnly="true" pattern="%.0f %%"/>
 	</channel-type>
 
 
@@ -140,7 +140,7 @@
 		<label>On-Time</label>
 		<description>Number of seconds since the device was powered on</description>
 		<category>Time</category>
-		<state readOnly="true" pattern="%s %unit%" />
+		<state readOnly="true" pattern="%s %unit%"/>
 	</channel-type>
 
 	<!-- overheated -->
@@ -149,7 +149,7 @@
 		<label>Device Overheated</label>
 		<description>ON if device is overheated</description>
 		<category>Alarm</category>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- is Online -->
@@ -157,7 +157,7 @@
 		<item-type>Switch</item-type>
 		<label>Is Online</label>
 		<description>Device is Online</description>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- battery Level -->
@@ -170,7 +170,7 @@
 			<point>Status</point>
 			<property>LowBattery</property>
 		</tags>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- ENERGY USAGE CHANNEL TYPES -->
@@ -184,7 +184,7 @@
 			<point>Measurement</point>
 			<property>Power</property>
 		</tags>
-		<state readOnly="true" pattern="%.1f %unit%" />
+		<state readOnly="true" pattern="%.1f %unit%"/>
 	</channel-type>
 
 	<!-- today energy usage -->
@@ -197,7 +197,7 @@
 			<point>Measurement</point>
 			<property>Energy</property>
 		</tags>
-		<state readOnly="true" pattern="%.2f %unit%" />
+		<state readOnly="true" pattern="%.2f %unit%"/>
 	</channel-type>
 
 	<!-- today runtime -->
@@ -206,7 +206,7 @@
 		<label>Today Runtime</label>
 		<description>Today runtime (On-Time)</description>
 		<category>Time</category>
-		<state readOnly="true" pattern="%.0f %unit%" />
+		<state readOnly="true" pattern="%.0f %unit%"/>
 	</channel-type>
 
 	<!-- month energy usage -->
@@ -219,7 +219,7 @@
 			<point>Measurement</point>
 			<property>Energy</property>
 		</tags>
-		<state readOnly="true" pattern="%.2f %unit%" />
+		<state readOnly="true" pattern="%.2f %unit%"/>
 	</channel-type>
 
 	<!-- month runtime -->
@@ -228,7 +228,7 @@
 		<label>Month Runtime</label>
 		<description>Runtime last month (On-Time)</description>
 		<category>Time</category>
-		<state readOnly="true" pattern="%.0f %unit%" />
+		<state readOnly="true" pattern="%.0f %unit%"/>
 	</channel-type>
 
 	<!-- ADVANCED SETTING CHANNELS -->
@@ -262,7 +262,7 @@
 		<tags>
 			<point>Alarm</point>
 		</tags>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- active alarm source -->
@@ -271,7 +271,7 @@
 		<label>Alarm Source</label>
 		<description>Source of active alarm</description>
 		<category>Alarm</category>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- TRIGGER CHANNELS -->
@@ -326,7 +326,7 @@
 		<tags>
 			<point>Switch</point>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 	<!-- alarm mode -->
@@ -355,7 +355,7 @@
 		<label>Last Alarm Type</label>
 		<description>Type of the last recorded alarm event</description>
 		<category>Alarm</category>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="lastAlarmTimeChannel">
@@ -363,7 +363,7 @@
 		<label>Last Alarm Time</label>
 		<description>Date and time of the last recorded alarm event</description>
 		<category>Time</category>
-		<state readOnly="true" />
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- privacy mode (lens mask) -->
@@ -375,7 +375,7 @@
 		<tags>
 			<point>Switch</point>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 	<!-- motion detection -->
@@ -388,14 +388,14 @@
 			<point>Switch</point>
 			<property>Motion</property>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 	<channel-type id="motionSensitivityChannel">
 		<item-type>Dimmer</item-type>
 		<label>Detection Sensitivity</label>
 		<description>Sensitivity of the motion detection (model dependent scale)</description>
-		<state readOnly="false" step="10" />
+		<state readOnly="false" step="10"/>
 	</channel-type>
 
 	<!-- presets -->
@@ -403,7 +403,7 @@
 		<item-type>Number</item-type>
 		<label>Preset Position</label>
 		<description>Moves the camera to a stored preset position</description>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 	<!-- camera status led -->
@@ -415,7 +415,7 @@
 		<tags>
 			<point>Switch</point>
 		</tags>
-		<state readOnly="false" />
+		<state readOnly="false"/>
 	</channel-type>
 
 </thing:thing-descriptions>

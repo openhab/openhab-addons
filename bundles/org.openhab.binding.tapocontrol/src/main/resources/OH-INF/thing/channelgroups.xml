@@ -12,9 +12,9 @@
 		<label>Device State</label>
 		<description>Information about the device</description>
 		<channels>
-			<channel id="wifiSignal" typeId="system.signal-strength" />
-			<channel id="onTime" typeId="ontime" />
-			<channel id="overheated" typeId="overheated" />
+			<channel id="wifiSignal" typeId="system.signal-strength"/>
+			<channel id="onTime" typeId="ontime"/>
+			<channel id="overheated" typeId="overheated"/>
 		</channels>
 	</channel-group-type>
 
@@ -23,8 +23,8 @@
 		<label>Device State</label>
 		<description>Information about the device</description>
 		<channels>
-			<channel id="wifiSignal" typeId="system.signal-strength" />
-			<channel id="overheated" typeId="overheated" />
+			<channel id="wifiSignal" typeId="system.signal-strength"/>
+			<channel id="overheated" typeId="overheated"/>
 		</channels>
 	</channel-group-type>
 
@@ -33,9 +33,9 @@
 		<label>Device State</label>
 		<description>Information about the device</description>
 		<channels>
-			<channel id="signalStrength" typeId="system.signal-strength" />
-			<channel id="batteryLow" typeId="batteryLowChannel" />
-			<channel id="batteryIsLow" typeId="batteryLowEvent" />
+			<channel id="signalStrength" typeId="system.signal-strength"/>
+			<channel id="batteryLow" typeId="batteryLowChannel"/>
+			<channel id="batteryIsLow" typeId="batteryLowEvent"/>
 		</channels>
 	</channel-group-type>
 
@@ -44,7 +44,7 @@
 		<label>SmartPlug</label>
 		<description>Tapo Smart Plug Power Outlet</description>
 		<channels>
-			<channel id="output" typeId="outputChannel" />
+			<channel id="output" typeId="outputChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -102,8 +102,8 @@
 		<label>Light Bulb</label>
 		<description>Tapo Smart Light Bulb</description>
 		<channels>
-			<channel id="output" typeId="lightOn" />
-			<channel id="brightness" typeId="dimmerChannel" />
+			<channel id="output" typeId="lightOn"/>
+			<channel id="brightness" typeId="dimmerChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -111,8 +111,8 @@
 		<label>Dimmer Switch</label>
 		<description>Kasa Smart Wi-Fi Dimmer Switch</description>
 		<channels>
-			<channel id="output" typeId="lightOn" />
-			<channel id="brightness" typeId="dimmerChannel" />
+			<channel id="output" typeId="lightOn"/>
+			<channel id="brightness" typeId="dimmerChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -121,11 +121,11 @@
 		<label>Color Light Bulb</label>
 		<description>Tapo Multicolor Smart Light Bulb</description>
 		<channels>
-			<channel id="output" typeId="lightOn" />
-			<channel id="mode" typeId="colorBulbMode" />
-			<channel id="brightness" typeId="dimmerChannel" />
-			<channel id="color" typeId="colorChannel" />
-			<channel id="colorTemperature" typeId="system.color-temperature-abs" />
+			<channel id="output" typeId="lightOn"/>
+			<channel id="mode" typeId="colorBulbMode"/>
+			<channel id="brightness" typeId="dimmerChannel"/>
+			<channel id="color" typeId="colorChannel"/>
+			<channel id="colorTemperature" typeId="system.color-temperature-abs"/>
 		</channels>
 	</channel-group-type>
 
@@ -134,9 +134,9 @@
 		<label>Color Light Strip</label>
 		<description>Tapo Multicolor Smart Light Strip</description>
 		<channels>
-			<channel id="output" typeId="lightOn" />
-			<channel id="brightness" typeId="dimmerChannel" />
-			<channel id="color" typeId="colorChannel" />
+			<channel id="output" typeId="lightOn"/>
+			<channel id="brightness" typeId="dimmerChannel"/>
+			<channel id="color" typeId="colorChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -145,11 +145,11 @@
 		<label>Energy Usage</label>
 		<description>Energy and Power usage</description>
 		<channels>
-			<channel id="actualPower" typeId="actualPowerChannel" />
-			<channel id="todayEnergyUsage" typeId="todayEnergyUsageChannel" />
-			<channel id="todayRuntime" typeId="todayRuntimeChannel" />
-			<channel id="monthEnergyUsage" typeId="monthEnergyUsageChannel" />
-			<channel id="monthRuntime" typeId="monthRuntimeChannel" />
+			<channel id="actualPower" typeId="actualPowerChannel"/>
+			<channel id="todayEnergyUsage" typeId="todayEnergyUsageChannel"/>
+			<channel id="todayRuntime" typeId="todayRuntimeChannel"/>
+			<channel id="monthEnergyUsage" typeId="monthEnergyUsageChannel"/>
+			<channel id="monthRuntime" typeId="monthRuntimeChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -158,8 +158,8 @@
 		<label>Smart Hub Alarms</label>
 		<description>Tapo Smart Hub Alarms</description>
 		<channels>
-			<channel id="alarmActive" typeId="alarmIsActiveChannel" />
-			<channel id="alarmSource" typeId="alarmSourceChannel" />
+			<channel id="alarmActive" typeId="alarmIsActiveChannel"/>
+			<channel id="alarmSource" typeId="alarmSourceChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -168,9 +168,9 @@
 		<label>Contact Sensor</label>
 		<description>Door/Window Contact Sensor Channels</description>
 		<channels>
-			<channel id="isOpen" typeId="isOpenChannel" />
-			<channel id="contactOpened" typeId="contactOpenEvent" />
-			<channel id="contactClosed" typeId="contactCloseEvent" />
+			<channel id="isOpen" typeId="isOpenChannel"/>
+			<channel id="contactOpened" typeId="contactOpenEvent"/>
+			<channel id="contactClosed" typeId="contactCloseEvent"/>
 		</channels>
 	</channel-group-type>
 
@@ -179,8 +179,8 @@
 		<label>Weather Sensor</label>
 		<description>Temperature and Humidity Sensor Channels</description>
 		<channels>
-			<channel id="currentTemp" typeId="temperatureChannel" />
-			<channel id="currentHumidity" typeId="humidityChannel" />
+			<channel id="currentTemp" typeId="temperatureChannel"/>
+			<channel id="currentHumidity" typeId="humidityChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -189,9 +189,9 @@
 		<label>Smart Switch Module</label>
 		<description>Channels for Smart Switch Module S112</description>
 		<channels>
-			<channel id="output1" typeId="outputChannel" />
-			<channel id="output2" typeId="outputChannel" />
-			<channel id="rollershutter" typeId="rollershutterChannel" />
+			<channel id="output1" typeId="outputChannel"/>
+			<channel id="output2" typeId="outputChannel"/>
+			<channel id="rollershutter" typeId="rollershutterChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -200,10 +200,10 @@
 		<label>Smart Button</label>
 		<description>Channels for Smart Button S200B</description>
 		<channels>
-			<channel id="singleClick" typeId="buttonClicked" />
-			<channel id="doubleClick" typeId="buttonDoubleClicked" />
-			<channel id="rotateRight" typeId="buttonRotadedRight" />
-			<channel id="rotateLeft" typeId="buttonRotadedLeft" />
+			<channel id="singleClick" typeId="buttonClicked"/>
+			<channel id="doubleClick" typeId="buttonDoubleClicked"/>
+			<channel id="rotateRight" typeId="buttonRotadedRight"/>
+			<channel id="rotateLeft" typeId="buttonRotadedLeft"/>
 		</channels>
 	</channel-group-type>
 
@@ -212,7 +212,7 @@
 		<label>Light Switch</label>
 		<description>Tapo Smart Light Switch</description>
 		<channels>
-			<channel id="output" typeId="lightOn" />
+			<channel id="output" typeId="lightOn"/>
 		</channels>
 	</channel-group-type>
 
@@ -221,10 +221,10 @@
 		<label>Alarm Control</label>
 		<description>Siren control and alarm information of the camera</description>
 		<channels>
-			<channel id="manualAlarm" typeId="manualAlarmChannel" />
-			<channel id="alarmMode" typeId="cameraAlarmModeChannel" />
-			<channel id="lastAlarmType" typeId="lastAlarmTypeChannel" />
-			<channel id="lastAlarmTime" typeId="lastAlarmTimeChannel" />
+			<channel id="manualAlarm" typeId="manualAlarmChannel"/>
+			<channel id="alarmMode" typeId="cameraAlarmModeChannel"/>
+			<channel id="lastAlarmType" typeId="lastAlarmTypeChannel"/>
+			<channel id="lastAlarmTime" typeId="lastAlarmTimeChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -232,7 +232,7 @@
 		<label>Privacy</label>
 		<description>Privacy shutter control of the camera</description>
 		<channels>
-			<channel id="privacyMode" typeId="privacyModeChannel" />
+			<channel id="privacyMode" typeId="privacyModeChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -240,8 +240,8 @@
 		<label>Motion Detection</label>
 		<description>Motion detection settings of the camera</description>
 		<channels>
-			<channel id="enabled" typeId="motionEnabledChannel" />
-			<channel id="sensitivity" typeId="motionSensitivityChannel" />
+			<channel id="enabled" typeId="motionEnabledChannel"/>
+			<channel id="sensitivity" typeId="motionSensitivityChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -249,7 +249,7 @@
 		<label>Presets</label>
 		<description>Preset positions of the camera</description>
 		<channels>
-			<channel id="gotoPreset" typeId="gotoPresetChannel" />
+			<channel id="gotoPreset" typeId="gotoPresetChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -257,7 +257,7 @@
 		<label>Device Settings</label>
 		<description>Basic device settings of the camera</description>
 		<channels>
-			<channel id="ledStatus" typeId="cameraLedStatusChannel" />
+			<channel id="ledStatus" typeId="cameraLedStatusChannel"/>
 		</channels>
 	</channel-group-type>
 

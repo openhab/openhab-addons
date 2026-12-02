@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010-2025 Contributors to the openHAB project
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
  *
  * See the NOTICE file(s) distributed with this work for additional
  * information.
@@ -19,7 +19,7 @@ import com.google.gson.annotations.Expose;
 /**
  * request parameter to build a request on the hub to get trigger logs
  *
- * @author Manfred Kraemer
+ * @author Manfred Kraemer - Initial contribution
  */
 @NonNullByDefault
 public class TapoTriggerLogParams {
@@ -52,5 +52,4 @@ public class TapoTriggerLogParams {
     public void setStartId(int startId) {
         start_id = startId;
     }
-
 }
