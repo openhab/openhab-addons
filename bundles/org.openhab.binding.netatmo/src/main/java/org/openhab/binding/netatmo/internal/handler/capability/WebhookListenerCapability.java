@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.netatmo.internal.handler.capability;
 
+import java.util.Objects;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.netatmo.internal.handler.ApiBridgeHandler;
@@ -41,7 +43,7 @@ public class WebhookListenerCapability extends Capability {
     public synchronized void register() {
         WebhookServlet currentServlet = (handler.getAccountHandler() instanceof ApiBridgeHandler accountHandler
                 && accountHandler.getWebhookServlet() instanceof WebhookServlet webhookServlet) ? webhookServlet : null;
-        if (servlet != currentServlet) {
+        if (!Objects.equals(currentServlet, servlet)) {
             unregister();
             servlet = currentServlet;
             if (currentServlet != null) {
