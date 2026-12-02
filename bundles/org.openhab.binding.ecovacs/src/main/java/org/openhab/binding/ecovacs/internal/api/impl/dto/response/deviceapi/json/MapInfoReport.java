@@ -56,6 +56,9 @@ public class MapInfoReport {
         } catch (JsonParseException e) {
             throw new DataParsingException(e);
         }
+        if (layers == null) {
+            throw new DataParsingException("Map info without outline data");
+        }
         List<MapLayout.Area> rooms = List.of();
         List<MapLayout.Area> floor = List.of();
         List<List<MapPoint>> walls = new ArrayList<>();

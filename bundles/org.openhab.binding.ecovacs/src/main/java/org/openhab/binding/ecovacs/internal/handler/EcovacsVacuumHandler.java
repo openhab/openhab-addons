@@ -663,8 +663,15 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             }
 
             if (device.hasCapability(DeviceCapability.USES_MAP_INFO_V2) && isLinked(CHANNEL_ID_CURRENT_MAP)) {
-                currentMap.refresh(device);
-                updateCurrentMapChannel();
+                try {
+                    currentMap.refresh(device);
+                    updateCurrentMapChannel();
+                } catch (EcovacsApiException e) {
+                    if (e.isAuthFailure) {
+                        throw e;
+                    }
+                    logger.debug("{}: Fetching the map failed", serialNumber, e);
+                }
             }
 
             if (device.hasCapability(DeviceCapability.CLEAN_SPEED_CONTROL)) {

@@ -48,6 +48,8 @@ import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
 public class MapRenderer {
     private static final double MM_PER_PIXEL = 20;
     private static final int MARGIN = 20;
+    // limits the image to about 64 MB of memory, which is enough for an area of 80 x 80 meters
+    private static final long MAX_PIXELS = 16_000_000;
     // dark enough for the white trace to be visible
     private static final Color[] ROOM_COLORS = { new Color(0x64b5f6), new Color(0x81c784), new Color(0xe57373),
             new Color(0xffb74d), new Color(0xba68c8), new Color(0x4db6ac), new Color(0x7986cb), new Color(0xa1887f) };
@@ -80,9 +82,12 @@ public class MapRenderer {
 
     public byte[] render(List<MapRoom> rooms, List<List<MapPoint>> virtualWalls, MapPositions positions,
             List<MapTrace.Point> trace) throws IOException {
-        int width = (int) Math.ceil((maxX - minX) / MM_PER_PIXEL) + 2 * MARGIN;
-        int height = (int) Math.ceil((maxY - minY) / MM_PER_PIXEL) + 2 * MARGIN;
-        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        long width = (long) Math.ceil(((long) maxX - minX) / MM_PER_PIXEL) + 2 * MARGIN;
+        long height = (long) Math.ceil(((long) maxY - minY) / MM_PER_PIXEL) + 2 * MARGIN;
+        if (width * height > MAX_PIXELS) {
+            throw new IOException("Map of " + width + " x " + height + " pixels is too large");
+        }
+        BufferedImage image = new BufferedImage((int) width, (int) height, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = image.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -203,11 +208,11 @@ public class MapRenderer {
     }
 
     private double toX(MapPoint point) {
-        return MARGIN + (point.x() - minX) / MM_PER_PIXEL;
+        return MARGIN + ((double) point.x() - minX) / MM_PER_PIXEL;
     }
 
     // the device's y axis points up
     private double toY(MapPoint point) {
-        return MARGIN + (maxY - point.y()) / MM_PER_PIXEL;
+        return MARGIN + ((double) maxY - point.y()) / MM_PER_PIXEL;
     }
 }

@@ -44,8 +44,14 @@ public interface EcovacsDevice {
 
         void onErrorReported(EcovacsDevice device, int errorCode);
 
+        /**
+         * Called when the device reports the position of the robot or the charging station on the map.
+         */
         void onMapPositionsUpdated(EcovacsDevice device, MapPositions positions);
 
+        /**
+         * Called when the device reports a new part of the path driven during the current cleaning run.
+         */
         void onMapTraceUpdated(EcovacsDevice device, MapTrace trace);
 
         void onEventStreamFailure(EcovacsDevice device, Throwable error);
