@@ -150,10 +150,55 @@ class RoborockVacuumHandlerOfflineStatusTest {
         verify(callback).statusUpdated(eq(thing), argThat(status -> status.getStatus() == ThingStatus.ONLINE));
     }
 
+    @Test
+    void vacuumMissingFromTheCloudResponseKeepsItsStatus() {
+        when(accountHandler.getHomeData()).thenReturn(homeData(false));
+        start("cloud");
+        handler.pollData();
+
+        when(accountHandler.getHomeData()).thenReturn(homeDataWithoutVacuum());
+        handler.pollData();
+
+        List<ThingStatusInfo> statuses = statuses();
+        assertFalse(statuses.stream().anyMatch(s -> s.getStatus() == ThingStatus.ONLINE), statuses.toString());
+        assertEquals(ThingStatus.OFFLINE, statuses.getLast().getStatus());
+    }
+
+    @Test
+    void vacuumMissingFromTheCloudResponseIsNotReportedOnline() {
+        when(accountHandler.getHomeData()).thenReturn(homeDataWithoutVacuum());
+        start("cloud");
+
+        handler.pollData();
+
+        List<ThingStatusInfo> statuses = statuses();
+        assertEquals(List.of(ThingStatus.UNKNOWN), statuses.stream().map(ThingStatusInfo::getStatus).toList());
+    }
+
+    @Test
+    void directModeIsOnlineWhenTheCloudDoesNotListTheVacuum() {
+        when(accountHandler.getHomeData()).thenReturn(homeDataWithoutVacuum());
+        start("direct");
+
+        handler.pollData();
+
+        assertEquals(ThingStatus.ONLINE, statuses().getLast().getStatus());
+    }
+
     private List<ThingStatusInfo> statuses() {
         ArgumentCaptor<ThingStatusInfo> captor = ArgumentCaptor.forClass(ThingStatusInfo.class);
         verify(callback, atLeastOnce()).statusUpdated(eq(thing), captor.capture());
         return captor.getAllValues();
+    }
+
+    private static HomeData homeDataWithoutVacuum() {
+        HomeData.Devices other = new HomeData.Devices();
+        other.duid = "other";
+        other.online = true;
+        HomeData homeData = new HomeData();
+        homeData.result = new HomeData.Result();
+        homeData.result.devices = new HomeData.Devices[] { other };
+        return homeData;
     }
 
     private static HomeData homeData(boolean online) {
