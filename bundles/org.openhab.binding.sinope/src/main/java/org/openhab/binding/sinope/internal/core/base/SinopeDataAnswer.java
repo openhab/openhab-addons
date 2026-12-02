@@ -50,6 +50,7 @@ public abstract class SinopeDataAnswer extends SinopeAnswer {
 
     private static final int APP_DATA_ID_SIZE = 4;
     private static final int APP_DATA_LEN_SIZE = 1;
+    private static final byte STATUS_DATA_ANSWER = 0x0A;
 
     /** The app data. */
     private SinopeAppData appData;
@@ -62,6 +63,19 @@ public abstract class SinopeDataAnswer extends SinopeAnswer {
      * @throws IOException Signals that an I/O exception has occurred.
      */
     public SinopeDataAnswer(InputStream r, SinopeAppData appData) throws IOException {
+        this(r, appData, false);
+    }
+
+    /**
+     * Instantiates a new sinope data answer.
+     *
+     * @param r the r
+     * @param appData the app data
+     * @param requireValueOnSuccess whether a successful final reply (status 0x0A, more 0x00) must include a nested
+     *            value when {@code appData} declares an expected value length
+     * @throws IOException Signals that an I/O exception has occurred.
+     */
+    protected SinopeDataAnswer(InputStream r, SinopeAppData appData, boolean requireValueOnSuccess) throws IOException {
         super(r);
         byte[] frameData = this.getFrameData();
         if (frameData.length < MIN_FRAME_DATA_SIZE) {
@@ -74,17 +88,20 @@ public abstract class SinopeDataAnswer extends SinopeAnswer {
                     + (frameData.length - MIN_FRAME_DATA_SIZE));
         }
         byte[] data = getData();
+        int expectedDataLength = appData.getExpectedDataLength();
         if (data.length > APP_DATA_ID_SIZE) {
             int nestedLength = data[APP_DATA_ID_SIZE] & 0xFF;
             if (data.length < APP_DATA_ID_SIZE + APP_DATA_LEN_SIZE + nestedLength) {
                 throw new IOException("Truncated Sinope nested app data: declared " + nestedLength
                         + " bytes, available " + (data.length - APP_DATA_ID_SIZE - APP_DATA_LEN_SIZE));
             }
-            int expectedDataLength = appData.getExpectedDataLength();
             if (expectedDataLength > 0 && nestedLength < expectedDataLength) {
                 throw new IOException("Truncated Sinope app data value: expected at least " + expectedDataLength
                         + " bytes, got " + nestedLength);
             }
+        } else if (requireValueOnSuccess && expectedDataLength > 0 && getStatus() == STATUS_DATA_ANSWER
+                && getMore() == 0x00) {
+            throw new IOException("Missing Sinope app data value: expected at least " + expectedDataLength + " bytes");
         }
         this.appData = appData;
         try {

@@ -44,6 +44,7 @@ import org.openhab.binding.sinope.internal.core.SinopeApiLoginAnswer;
 import org.openhab.binding.sinope.internal.core.SinopeApiLoginRequest;
 import org.openhab.binding.sinope.internal.core.SinopeAuthenticationKeyAnswer;
 import org.openhab.binding.sinope.internal.core.SinopeDataReadAnswer;
+import org.openhab.binding.sinope.internal.core.SinopeDataWriteAnswer;
 import org.openhab.binding.sinope.internal.core.SinopeDeviceReportAnswer;
 import org.openhab.binding.sinope.internal.core.SinopePingAnswer;
 import org.openhab.binding.sinope.internal.core.appdata.SinopeRoomTempData;
@@ -585,6 +586,53 @@ public class SinopeDiscoveryAndPairingTest {
         };
         byte[] undersizedValueFrame = buildFrame((byte) 0x02, (byte) 0x01, undersizedValueData);
         assertThrows(IOException.class, () -> new SinopeDataReadAnswer(new ByteArrayInputStream(undersizedValueFrame),
+                new SinopeRoomTempData()));
+
+        // Successful final read reply (status=0x0A, more=0x00) with app-data length = 0 must fail with IOException
+        byte[] zeroLenFinalRead = new byte[] { 0x01, 0x00, 0x00, 0x00, // seq
+                0x0A, // status = DATA_ANSWER
+                0x00, // attempt
+                0x00, // more = final
+                0x01, 0x02, 0x03, 0x04, // srcDeviceId
+                0x00 // outer app data length = 0
+        };
+        assertThrows(IOException.class,
+                () -> new SinopeDataReadAnswer(
+                        new ByteArrayInputStream(buildFrame((byte) 0x02, (byte) 0x41, zeroLenFinalRead)),
+                        new SinopeRoomTempData()));
+
+        // Successful final read reply with 4-byte ID only (no nested value) must fail with IOException
+        byte[] idOnlyFinalRead = new byte[] { 0x01, 0x00, 0x00, 0x00, // seq
+                0x0A, // status = DATA_ANSWER
+                0x00, // attempt
+                0x00, // more = final
+                0x01, 0x02, 0x03, 0x04, // srcDeviceId
+                0x04, // outer app data length = 4 (ID only)
+                0x00, 0x00, 0x02, 0x03 // dataId
+        };
+        assertThrows(IOException.class,
+                () -> new SinopeDataReadAnswer(
+                        new ByteArrayInputStream(buildFrame((byte) 0x02, (byte) 0x41, idOnlyFinalRead)),
+                        new SinopeRoomTempData()));
+
+        // Intermediate ACK (more=0x01) with zero-length app-data must still be accepted
+        byte[] intermediateAck = new byte[] { 0x01, 0x00, 0x00, 0x00, // seq
+                0x0A, // status
+                0x00, // attempt
+                0x01, // more = intermediate
+                0x01, 0x02, 0x03, 0x04, // srcDeviceId
+                0x00 // outer app data length = 0
+        };
+        assertDoesNotThrow(() -> new SinopeDataReadAnswer(
+                new ByteArrayInputStream(buildFrame((byte) 0x02, (byte) 0x41, intermediateAck)),
+                new SinopeRoomTempData()));
+
+        // Data-less write acknowledgement (status=0x0A, more=0x00, app-data length = 0 or 4) must still be accepted
+        assertDoesNotThrow(() -> new SinopeDataWriteAnswer(
+                new ByteArrayInputStream(buildFrame((byte) 0x02, (byte) 0x45, zeroLenFinalRead)),
+                new SinopeRoomTempData()));
+        assertDoesNotThrow(() -> new SinopeDataWriteAnswer(
+                new ByteArrayInputStream(buildFrame((byte) 0x02, (byte) 0x45, idOnlyFinalRead)),
                 new SinopeRoomTempData()));
     }
 
@@ -1167,6 +1215,80 @@ public class SinopeDiscoveryAndPairingTest {
                         "Thermostat with invalid/empty deviceId must not open gateway connection");
             } finally {
                 gatewayHandler.dispose();
+            }
+        }
+    }
+
+    @Test
+    @Timeout(15)
+    public void testConcurrentStopAndStartSearchKeepsLatestScanRunning() throws Exception {
+        byte[] expectedDeviceId = new byte[] { 0x00, 0x00, 0x35, (byte) 0x86 };
+        CountDownLatch discoveredLatch = new CountDownLatch(1);
+
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread mockGateway = new Thread(() -> {
+                while (!server.isClosed()) {
+                    try (Socket s = server.accept()) {
+                        InputStream in = s.getInputStream();
+                        OutputStream out = s.getOutputStream();
+                        readFrame(in); // ping
+                        out.write(buildFrame((byte) 0x00, (byte) 0x13, new byte[0]));
+                        out.flush();
+                        readFrame(in); // login
+                        out.write(buildFrame((byte) 0x01, (byte) 0x11, new byte[10]));
+                        out.flush();
+                        ByteBuffer reportData = ByteBuffer.allocate(5);
+                        reportData.put((byte) 0x00);
+                        reportData.put(ByteUtil.reverse(expectedDeviceId));
+                        out.write(buildFrame((byte) 0x01, (byte) 0x16, reportData.array()));
+                        out.flush();
+                        in.read();
+                    } catch (IOException ignored) {
+                    }
+                }
+            });
+            mockGateway.setDaemon(true);
+            mockGateway.start();
+
+            Bridge bridge = BridgeBuilder.create(SinopeBindingConstants.THING_TYPE_GATEWAY, "racescan")
+                    .withConfiguration(new Configuration(Map.of("hostname", "127.0.0.1", "port", server.getLocalPort(),
+                            "gatewayId", "002f-c2c2-dd88-aaaa", "apiKey", "0x12 0x57 0x55 0xD5 0xCD 0x4A 0xD5 0x33",
+                            "refresh", 60)))
+                    .build();
+            SinopeGatewayHandler handler = new SinopeGatewayHandler(bridge);
+            handler.setCallback(mock(ThingHandlerCallback.class));
+
+            try {
+                Thread stopper = new Thread(() -> {
+                    for (int i = 0; i < 20; i++) {
+                        handler.stopSearch();
+                    }
+                });
+                Thread starter = new Thread(() -> {
+                    for (int i = 0; i < 20; i++) {
+                        try {
+                            handler.startSearch(id -> {
+                            });
+                        } catch (IOException ignored) {
+                        }
+                    }
+                });
+                stopper.start();
+                starter.start();
+                stopper.join(5000);
+                starter.join(5000);
+
+                // Final startSearch after concurrent stop/start churn must run and discover devices
+                handler.startSearch(id -> {
+                    if (java.util.Arrays.equals(expectedDeviceId, id)) {
+                        discoveredLatch.countDown();
+                    }
+                });
+                assertTrue(discoveredLatch.await(10, TimeUnit.SECONDS),
+                        "Latest startSearch must run after concurrent stopSearch/startSearch");
+            } finally {
+                handler.stopSearch();
+                handler.dispose();
             }
         }
     }

@@ -279,14 +279,13 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
                 oldSearch = searchSocket.getAndSet(null);
                 oldConnecting = connectingSocket.getAndSet(null);
                 oldClient = clientSocketRef.getAndSet(null);
-            }
-
-            synchronized (schedulerLock) {
-                cancelFuture(connectFuture, true);
-                connectFuture = null;
-                cancelFuture(pollFuture, true);
-                pollFuture = null;
-                shutdownIoExecutorLocked(true);
+                synchronized (schedulerLock) {
+                    cancelFuture(connectFuture, true);
+                    connectFuture = null;
+                    cancelFuture(pollFuture, true);
+                    pollFuture = null;
+                    shutdownIoExecutorLocked(true);
+                }
             }
             pairedApiKey = null;
         }
@@ -915,6 +914,9 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
         Socket oldSearch;
         Socket oldConnecting;
         Socket oldClient;
+        ScheduledFuture<?> oldPollFuture;
+        ScheduledFuture<?> oldPollSearch;
+        Future<?> oldSearchTask;
         synchronized (socketOwnershipLock) {
             lifecycleGen = lifecycleGeneration.get();
             if (!isActiveGeneration(lifecycleGen) || pairing) {
@@ -926,24 +928,26 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             oldSearch = searchSocket.getAndSet(null);
             oldConnecting = connectingSocket.getAndSet(null);
             oldClient = clientSocketRef.getAndSet(null);
+            synchronized (schedulerLock) {
+                oldPollFuture = this.pollFuture;
+                this.pollFuture = null;
+                oldPollSearch = this.pollSearch;
+                this.pollSearch = null;
+                oldSearchTask = this.searchTaskFuture;
+                this.searchTaskFuture = null;
+                ensureIoExecutorLocked();
+                this.pollSearch = scheduler.schedule(
+                        () -> submitSearch(lifecycleGen, scanGen, deviceDiscoveredCallback), FIRST_POLL_INTERVAL,
+                        TimeUnit.SECONDS);
+            }
         }
 
-        stopPoll();
+        cancelFuture(oldPollFuture, true);
+        cancelFuture(oldPollSearch, true);
+        cancelFuture(oldSearchTask, true);
         closeQuietly(oldSearch);
         closeQuietly(oldConnecting);
         closeQuietly(oldClient);
-
-        synchronized (schedulerLock) {
-            if (!isCurrentSearch(lifecycleGen, scanGen)) {
-                return;
-            }
-            cancelFuture(pollSearch, true);
-            cancelFuture(searchTaskFuture, true);
-            searchTaskFuture = null;
-            ensureIoExecutorLocked();
-            pollSearch = scheduler.schedule(() -> submitSearch(lifecycleGen, scanGen, deviceDiscoveredCallback),
-                    FIRST_POLL_INTERVAL, TimeUnit.SECONDS);
-        }
     }
 
     private void submitSearch(long lifecycleGen, long scanGen, final Consumer<byte[]> deviceDiscoveredCallback) {
@@ -1024,20 +1028,32 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
 
     private void finishSearch(long lifecycleGen, long scanGen) {
         boolean shouldResumePoll = false;
+        ExecutorService executorToShutdown = null;
         synchronized (socketOwnershipLock) {
             if (searchGeneration.get() == scanGen && isActiveGeneration(lifecycleGen)) {
                 searching = false;
                 shouldResumePoll = true;
+                synchronized (schedulerLock) {
+                    if (!pairing && !searching) {
+                        executorToShutdown = ioExecutor;
+                        ioExecutor = null;
+                    }
+                }
             }
         }
+        if (executorToShutdown != null) {
+            executorToShutdown.shutdown();
+        }
         if (shouldResumePoll) {
-            shutdownIoExecutorIfIdle(lifecycleGen);
             schedulePoll(lifecycleGen);
         }
     }
 
     public void stopSearch() {
         Socket oldSearch;
+        ScheduledFuture<?> oldPollSearch;
+        Future<?> oldSearchTask;
+        ExecutorService executorToShutdown = null;
         long generation;
         boolean shouldResumePoll;
         synchronized (socketOwnershipLock) {
@@ -1046,15 +1062,21 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             oldSearch = this.searchSocket.getAndSet(null);
             generation = lifecycleGeneration.get();
             shouldResumePoll = isActiveGeneration(generation);
-        }
-        synchronized (schedulerLock) {
-            cancelFuture(pollSearch, true);
-            this.pollSearch = null;
-            cancelFuture(searchTaskFuture, true);
-            this.searchTaskFuture = null;
-            if (!pairing && !searching) {
-                shutdownIoExecutorLocked(false);
+            synchronized (schedulerLock) {
+                oldPollSearch = this.pollSearch;
+                this.pollSearch = null;
+                oldSearchTask = this.searchTaskFuture;
+                this.searchTaskFuture = null;
+                if (!pairing && !searching) {
+                    executorToShutdown = this.ioExecutor;
+                    this.ioExecutor = null;
+                }
             }
+        }
+        cancelFuture(oldPollSearch, true);
+        cancelFuture(oldSearchTask, true);
+        if (executorToShutdown != null) {
+            executorToShutdown.shutdown();
         }
         closeQuietly(oldSearch);
 
