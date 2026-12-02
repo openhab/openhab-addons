@@ -19,6 +19,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.dataexchange.BridgeListResponse;
+import org.openhab.binding.nuki.internal.dataexchange.NukiHttpClient;
 import org.openhab.binding.nuki.internal.dto.BridgeApiListDeviceDto;
 import org.openhab.binding.nuki.internal.handler.NukiBridgeHandler;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
@@ -53,12 +54,16 @@ public class NukiDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
             return;
         }
 
+        NukiHttpClient client = bridgeHandler.getNukiHttpClient();
+        if (client == null) {
+            return;
+        }
         scheduler.execute(() -> {
-            bridgeHandler.withHttpClient(client -> {
-                BridgeListResponse list = client.getList();
+            BridgeListResponse list = client.getList(() -> bridgeHandler.isCurrentClient(client));
+            if (bridgeHandler.isCurrentClient(client)) {
                 list.getDevices().stream().map(device -> createDiscoveryResult(device, bridgeHandler))
                         .flatMap(Optional::stream).forEach(this::thingDiscovered);
-            });
+            }
         });
     }
 
