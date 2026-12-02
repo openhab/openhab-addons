@@ -15,6 +15,7 @@ package org.openhab.binding.ojelectronics.internal.services;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -42,6 +43,7 @@ import com.google.gson.JsonSyntaxException;
  * Handles the refreshing of the devices of a session
  *
  * @author Christian Kittel - Initial Contribution
+ * @author Arne Seime - Restart a lost SignalR connection, ignore callbacks of stopped connections
  */
 @NonNullByDefault
 public final class RefreshService implements AutoCloseable {
@@ -51,14 +53,18 @@ public final class RefreshService implements AutoCloseable {
     private final HttpClient httpClient;
     private final Gson gson = OJGSonBuilder.getGSon();
 
+    private final Function<String, Connection> connectionFactory;
+
     private @Nullable Consumer<@Nullable String> connectionLost;
+    private @Nullable Runnable connectionInterrupted;
     private @Nullable BiConsumer<@Nullable GroupContentResponseModel, @Nullable String> initializationDone;
     private @Nullable BiConsumer<@Nullable SignalRResultModel, @Nullable String> refreshDone;
     private @Nullable Runnable unauthorized;
     private @Nullable String sessionId;
-    private @Nullable Connection signalRConnection;
-    private boolean destroyed = false;
-    private boolean isInitializing = false;
+    private volatile @Nullable Connection signalRConnection;
+    // incremented by every start() and stop(), so callbacks of an earlier run are ignored
+    private volatile int run = 0;
+    private volatile boolean isInitializing = false;
 
     /**
      * Creates a new instance of {@link RefreshService}
@@ -67,9 +73,15 @@ public final class RefreshService implements AutoCloseable {
      * @param httpClient HTTP client
      */
     public RefreshService(OJElectronicsBridgeConfiguration config, HttpClient httpClient) {
+        this(config, httpClient, url -> new Connection(url, new SignalRLogger()));
+        Platform.loadPlatformComponent(null);
+    }
+
+    RefreshService(OJElectronicsBridgeConfiguration config, HttpClient httpClient,
+            Function<String, Connection> connectionFactory) {
         this.config = config;
         this.httpClient = httpClient;
-        Platform.loadPlatformComponent(null);
+        this.connectionFactory = connectionFactory;
     }
 
     /**
@@ -78,42 +90,62 @@ public final class RefreshService implements AutoCloseable {
      * @param sessionId Session-Id
      * @param refreshDone This method is called if refreshing is done.
      * @param connectionLost This method is called if no connection could established.
+     * @param connectionInterrupted This method is called if an established SignalR connection is lost while the
+     *            session may still be valid, for example when the server's keep-alive messages are late.
      * @param unauthorized This method is called if the result is unauthorized.
      */
     public void start(String sessionId,
             BiConsumer<@Nullable GroupContentResponseModel, @Nullable String> initializationDone,
             BiConsumer<@Nullable SignalRResultModel, @Nullable String> refreshDone,
-            Consumer<@Nullable String> connectionLost, Runnable unauthorized) {
-        logger.trace("RefreshService.startService({})", sessionId);
-        this.connectionLost = connectionLost;
-        this.initializationDone = initializationDone;
-        this.refreshDone = refreshDone;
-        this.unauthorized = unauthorized;
-        this.sessionId = sessionId;
+            Consumer<@Nullable String> connectionLost, Runnable connectionInterrupted, Runnable unauthorized) {
+        logger.trace("RefreshService.startService()");
+        final int run;
+        final Connection previousSignalRConnection;
+        synchronized (this) {
+            this.connectionLost = connectionLost;
+            this.connectionInterrupted = connectionInterrupted;
+            this.initializationDone = initializationDone;
+            this.refreshDone = refreshDone;
+            this.unauthorized = unauthorized;
+            this.sessionId = sessionId;
 
-        signalRConnection = createSignalRConnection();
-        destroyed = false;
-        isInitializing = false;
-        initializeGroups(true);
+            run = ++this.run;
+            previousSignalRConnection = signalRConnection;
+            signalRConnection = createSignalRConnection(run);
+            isInitializing = false;
+        }
+        if (previousSignalRConnection != null) {
+            previousSignalRConnection.stop();
+        }
+        initializeGroups(run, true);
     }
 
     /**
      * Stops refreshing.
      */
     public void stop() {
-        destroyed = true;
-        final Connection localSignalRConnection = signalRConnection;
+        final Connection localSignalRConnection;
+        synchronized (this) {
+            run++;
+            localSignalRConnection = signalRConnection;
+            signalRConnection = null;
+        }
+        // outside the lock: the library calls back into this service while holding its own locks
         if (localSignalRConnection != null) {
             localSignalRConnection.stop();
-            signalRConnection = null;
         }
     }
 
-    private Connection createSignalRConnection() {
-        Connection signalRConnection = new Connection(config.getSignalRUrl(), new SignalRLogger());
+    private boolean isCurrent(int run) {
+        return run == this.run;
+    }
+
+    private Connection createSignalRConnection(int run) {
+        Connection signalRConnection = connectionFactory.apply(config.getSignalRUrl());
+        // the library's own reconnect loops without backoff, see OJCloudHandler for how a lost connection is restarted
         signalRConnection.setReconnectOnError(false);
         signalRConnection.received(json -> {
-            if (json != null && json.isJsonObject()) {
+            if (isCurrent(run) && json != null && json.isJsonObject()) {
                 BiConsumer<@Nullable SignalRResultModel, @Nullable String> refreshDone = this.refreshDone;
                 if (refreshDone != null) {
                     logger.trace("refresh {}", json);
@@ -130,27 +162,34 @@ public final class RefreshService implements AutoCloseable {
         });
         signalRConnection.stateChanged((oldState, newState) -> {
             logger.trace("Connection state changed from {} to {}", oldState, newState);
-            if (newState == ConnectionState.Disconnected && !destroyed) {
-                handleConnectionLost("Connection broken");
+            if (newState == ConnectionState.Disconnected && isCurrent(run)) {
+                if (oldState == ConnectionState.Connected) {
+                    handleConnectionInterrupted();
+                } else {
+                    handleConnectionLost("Connection broken");
+                }
             }
         });
         signalRConnection.reconnected(() -> {
-            initializeGroups(false);
+            initializeGroups(run, false);
         });
         signalRConnection.connected(() -> {
-            signalRConnection.send(sessionId);
+            if (isCurrent(run)) {
+                signalRConnection.send(sessionId);
+            }
         });
-        signalRConnection.error(error -> logger.info("SignalR error {}", error.getLocalizedMessage()));
+        signalRConnection.error(error -> logger.debug("SignalR error {}", error.getLocalizedMessage()));
         return signalRConnection;
     }
 
-    private void initializeGroups(boolean shouldStartSignalRService) {
-        if (destroyed || isInitializing) {
+    private void initializeGroups(int run, boolean shouldStartSignalRService) {
+        if (!isCurrent(run) || isInitializing) {
             return;
         }
         final String sessionId = this.sessionId;
         if (sessionId == null) {
             handleConnectionLost("No session id");
+            return;
         }
         isInitializing = true;
         logger.trace("initializeGroups started");
@@ -158,13 +197,16 @@ public final class RefreshService implements AutoCloseable {
         createRequest().send(new BufferingResponseListener() {
             @Override
             public void onComplete(@Nullable Result result) {
+                if (!isCurrent(run)) {
+                    return;
+                }
                 try {
-                    if (destroyed || result == null) {
+                    if (result == null) {
                         return;
                     }
                     if (result.isFailed()) {
                         final Throwable failure = result.getFailure();
-                        logger.error("Error initializing groups", failure);
+                        logger.debug("Error initializing groups", failure);
                         handleConnectionLost(failure.getLocalizedMessage());
                     } else {
                         int status = result.getResponse().getStatus();
@@ -218,6 +260,13 @@ public final class RefreshService implements AutoCloseable {
         final Consumer<@Nullable String> connectionLost = this.connectionLost;
         if (connectionLost != null) {
             connectionLost.accept(message);
+        }
+    }
+
+    private void handleConnectionInterrupted() {
+        final Runnable connectionInterrupted = this.connectionInterrupted;
+        if (connectionInterrupted != null) {
+            connectionInterrupted.run();
         }
     }
 
