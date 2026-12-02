@@ -49,20 +49,12 @@ public class SetpointChannelHelper extends ChannelHelper {
                 case CHANNEL_SETPOINT_END_TIME:
                     return toDateTimeType(room.getSetpointEnd());
                 case CHANNEL_VALUE:
-                    switch (room.getSetpointMode()) {
-                        case OFF:
-                        case MAX:
-                            return UnDefType.UNDEF;
-                        case AWAY:
-                        case HOME:
-                        case MANUAL:
-                        case SCHEDULE:
-                        case FROST_GUARD:
-                        case PROGRAM:
-                            return toQuantityType(room.getSetpointTemp(), MeasureClass.INSIDE_TEMPERATURE);
-                        case UNKNOWN:
-                            return UnDefType.NULL;
-                    }
+                    return switch (room.getSetpointMode()) {
+                        case OFF, MAX -> UnDefType.UNDEF;
+                        case AWAY, HOME, MANUAL, SCHEDULE, FROST_GUARD, PROGRAM ->
+                            toQuantityType(room.getSetpointTemp(), MeasureClass.INSIDE_TEMPERATURE);
+                        default -> UnDefType.NULL;
+                    };
             }
         }
         return null;

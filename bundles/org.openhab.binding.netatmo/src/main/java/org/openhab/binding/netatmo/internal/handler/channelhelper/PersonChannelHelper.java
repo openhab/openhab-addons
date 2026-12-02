@@ -49,8 +49,7 @@ public class PersonChannelHelper extends ChannelHelper {
                 case CHANNEL_PERSON_AVATAR:
                     return toRawType(person.getUrl().orElse(null));
             }
-        }
-        if (naThing instanceof HomeStatusPerson person) {
+        } else if (naThing instanceof HomeStatusPerson person) {
             switch (channelId) {
                 case CHANNEL_PERSON_AT_HOME:
                     return OnOffType.from(person.atHome());

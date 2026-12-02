@@ -88,8 +88,8 @@ public class EventChannelHelper extends ChannelHelper {
         }
         return switch (channelId) {
             case CHANNEL_EVENT_VIDEO_STATUS -> toStringType(event.getVideoStatus());
-            case CHANNEL_EVENT_VIDEO_LOCAL_URL -> getStreamURL(true, event.getVideoId(), event.getVideoStatus());
-            case CHANNEL_EVENT_VIDEO_VPN_URL -> getStreamURL(false, event.getVideoId(), event.getVideoStatus());
+            case CHANNEL_EVENT_VIDEO_LOCAL_URL -> getStreamURL(true, videoId, event.getVideoStatus());
+            case CHANNEL_EVENT_VIDEO_VPN_URL -> getStreamURL(false, videoId, event.getVideoStatus());
             default -> null;
         };
     }
