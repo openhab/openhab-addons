@@ -232,10 +232,7 @@ public interface CommonInterface {
 
     default List<NAObject> updateReadings() {
         List<NAObject> result = new ArrayList<>();
-        boolean pushMode = getCapabilities().values().stream().anyMatch(Capability::inPushMode);
-        if (!pushMode) {
-            getCapabilities().values().forEach(cap -> result.addAll(cap.updateReadings()));
-        }
+        getCapabilities().values().forEach(cap -> result.addAll(cap.updateReadings()));
         getActiveChildren().forEach(child -> result.addAll(child.updateReadings()));
         return result;
     }
