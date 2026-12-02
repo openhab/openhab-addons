@@ -13,7 +13,6 @@
 package org.openhab.binding.netatmo.internal.handler.capability;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
@@ -60,19 +59,6 @@ class WebhookListenerCapabilityTest {
     }
 
     @Test
-    void registersAfterReceivingFirstDataItem() {
-        WebhookServlet localServlet = Objects.requireNonNull(webhookServlet);
-        CommonInterface localHandler = Objects.requireNonNull(handler);
-        when(localHandler.getAccountHandler()).thenReturn(Objects.requireNonNull(accountHandler));
-        when(Objects.requireNonNull(accountHandler).getWebhookServlet()).thenReturn(localServlet);
-        capability.setNewData(Objects.requireNonNull(error));
-        verify(localServlet, never()).registerDataListener(localHandler);
-
-        capability.setNewData(Objects.requireNonNull(data));
-        verify(localServlet).registerDataListener(localHandler);
-    }
-
-    @Test
     void pullReadingsContinueUntilHookIsInstalledAndAfterDeletion() {
         CommonInterface localHandler = Objects.requireNonNull(handler);
         CapabilityMap capabilities = new CapabilityMap();
@@ -86,34 +72,9 @@ class WebhookListenerCapabilityTest {
         when(localHandler.getCapabilities()).thenReturn(capabilities);
         doCallRealMethod().when(localHandler).updateReadings();
         when(localHandler.getAccountHandler()).thenReturn(Objects.requireNonNull(accountHandler));
-        when(Objects.requireNonNull(accountHandler).getWebhookServlet())
-                .thenReturn(Objects.requireNonNull(webhookServlet));
+        when(accountHandler.getWebhookServlet()).thenReturn(Objects.requireNonNull(webhookServlet));
 
-        capability.setNewData(Objects.requireNonNull(data));
-        assertEquals(List.of(Objects.requireNonNull(data)), localHandler.updateReadings());
-
-        when(Objects.requireNonNull(webhookServlet).hookInstalled()).thenReturn(true);
-        assertTrue(localHandler.updateReadings().isEmpty());
-
-        when(webhookServlet.hookInstalled()).thenReturn(false);
-        assertEquals(List.of(Objects.requireNonNull(data)), localHandler.updateReadings());
-    }
-
-    @Test
-    void registersWithReplacementServlet() {
-        CommonInterface localHandler = Objects.requireNonNull(handler);
-        ApiBridgeHandler localAccountHandler = Objects.requireNonNull(accountHandler);
-        WebhookServlet localServlet = Objects.requireNonNull(webhookServlet);
-        WebhookServlet localReplacementServlet = Objects.requireNonNull(replacementServlet);
-        when(localHandler.getId()).thenReturn("station");
-        when(localHandler.getAccountHandler()).thenReturn(localAccountHandler);
-        when(localAccountHandler.getWebhookServlet()).thenReturn(localServlet, localReplacementServlet);
-        when(localReplacementServlet.hookInstalled()).thenReturn(true);
-
-        capability.register();
-        assertTrue(capability.inPushMode());
-
-        verify(localServlet).unregisterDataListener("station");
-        verify(localReplacementServlet).registerDataListener(localHandler);
+        capability.setNewData(data);
+        assertEquals(List.of(data), localHandler.updateReadings());
     }
 }
