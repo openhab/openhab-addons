@@ -34,29 +34,40 @@ public class WebhookListenerCapability extends Capability {
     }
 
     @Override
-    protected void internalSetNewData(Object newData) {
+    protected void afterNewData(Object newData) {
         register();
     }
 
-    public void register() {
-        if (servlet == null && handler.getAccountHandler() instanceof ApiBridgeHandler accountHandler
-                && accountHandler.getWebhookServlet() instanceof WebhookServlet webhookServlet) {
-            webhookServlet.registerDataListener(handler);
-            servlet = webhookServlet;
+    public synchronized void register() {
+        WebhookServlet currentServlet = (handler.getAccountHandler() instanceof ApiBridgeHandler accountHandler
+                && accountHandler.getWebhookServlet() instanceof WebhookServlet webhookServlet) ? webhookServlet : null;
+        if (servlet != currentServlet) {
+            unregister();
+            servlet = currentServlet;
+            if (currentServlet != null) {
+                currentServlet.registerDataListener(handler);
+            }
         }
     }
 
     @Override
-    public boolean inPushMode() {
-        return servlet != null;
+    public synchronized boolean inPushMode() {
+        if (servlet instanceof WebhookServlet local) {
+            return local.hookInstalled();
+        }
+        return false;
     }
 
     @Override
-    public void dispose() {
+    public synchronized void dispose() {
+        unregister();
+        super.dispose();
+    }
+
+    private void unregister() {
         if (servlet instanceof WebhookServlet local) {
             local.unregisterDataListener(handler.getId());
             servlet = null;
         }
-        super.dispose();
     }
 }
