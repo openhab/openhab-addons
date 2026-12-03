@@ -116,7 +116,7 @@ A failed read block makes its affected channels `UNDEF`; if all blocks fail, the
 
 ### Profile Selection and Compatibility
 
-To keep an existing installation, retain its `inverterType` and Item links.
+For an existing legacy profile, retain its `inverterType` and Item links.
 Before selecting an advanced profile:
 
 1. Save the Thing configuration, Item links and device settings, and suspend rules that send commands.
@@ -129,10 +129,10 @@ For example, legacy `time-of-use-time-of-use-soc-1` becomes `prog1-capacity` in 
 String controls may become Switch Items, and combined controls may become separate masked controls.
 The six time-of-use SOC commands remain separate transactions; failure of one does not roll back the others.
 
-The earlier `solarman:sunsynk-*` Thing types remain hidden compatibility types with their previous defaults, including a 30-second refresh interval.
-Existing configurations can still load them. Moving to `solarman:logger` requires a new Thing UID and updated Item links.
-Shared channel types retain the existing channel IDs and Item types; the framework updates type references in existing hidden compatibility Things.
-For those updated channels, customized channel labels and descriptions may revert to the profile defaults. Item names and channel link targets remain unchanged.
+Advanced Things created with earlier development JARs need to be recreated once, including those already using `solarman:logger`.
+Save their configuration and Item links, then recreate them as `solarman:logger` with the matching advanced profile.
+Keep your existing Items and restore their channel links where needed. The earlier `solarman:sunsynk-*` Thing types are no longer supported, and old channel-type aliases are not provided.
+This recreation step applies to the advanced development profiles; existing legacy profile configurations remain supported.
 
 The upstream `deye_hybrid` definition removed `inverter-gen-connected-status` and `inverter-gen-power`; selecting legacy again does not restore them.
 Eight legacy hour-based channels now use `Number:Time` instead of `Number`. Check their Item types when upgrading.

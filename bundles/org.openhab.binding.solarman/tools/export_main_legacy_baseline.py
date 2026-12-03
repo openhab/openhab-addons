@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-from profile_resources import compact_legacy_baseline, load_legacy_baseline, reference_unchanged_profiles, write_fixture
+from profile_resources import compact_legacy_baseline, load_legacy_baseline, reference_unchanged_profiles, write_json
 
 REVISION = '821bb618754b6a0973ae4a11a28ac93133be278c'
 MODULE = Path(__file__).resolve().parent.parent
@@ -91,7 +91,7 @@ def main():
                   provenance='Pinned upstream Java classes compiled in isolation; no working production classes used.',
                   source_sha256=dict(sorted(hashes.items())), profiles=reference_unchanged_profiles(profiles, historical))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    write_fixture(args.output, compact_legacy_baseline(result))
+    write_json(args.output, compact_legacy_baseline(result))
     print(f'Exported {len(profiles)} upstream profiles to {args.output}')
 
 

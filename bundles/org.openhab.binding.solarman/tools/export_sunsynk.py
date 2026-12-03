@@ -18,7 +18,7 @@ import types
 from collections import Counter
 from pathlib import Path
 
-from profile_resources import write_fixture
+from profile_resources import write_json
 
 
 def presentation(sensor_id, name):
@@ -247,18 +247,22 @@ def export(source, destination):
                 oracle.append({"profile": name, "sensor": sensor.id, "kind": item["kind"], "cases": cases})
         profiles[name] = result
     destination.mkdir(parents=True, exist_ok=True)
-    for name, items in profiles.items():
+    for items in profiles.values():
         for item in items:
             if item["mask"] == 0:
                 del item["mask"]
             if item["writable"] is False:
                 del item["writable"]
-        (destination / (name + ".json")).write_text(json.dumps(items, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    for name, items in profiles.items():
+        if name == "single_phase_16kw":
+            base = {item["id"]: item for item in profiles["single_phase"]}
+            items = [item for item in items if item != base[item["id"]]]
+        write_json(destination / (name + ".json"), items)
         print(name, len(items), dict(Counter(i["kind"] for i in items)))
     test_resource = Path(__file__).resolve().parent.parent / "src/test/resources/sunsynk/oracle.json"
     test_resource.parent.mkdir(parents=True, exist_ok=True)
-    write_fixture(test_resource, group_fixtures(oracle))
-    write_fixture(test_resource.with_name("write-oracle.json"), group_fixtures(write_oracle))
+    write_json(test_resource, group_fixtures(oracle))
+    write_json(test_resource.with_name("write-oracle.json"), group_fixtures(write_oracle))
     print("Python differential fixtures:", len(oracle))
     print("Python write fixtures:", len(write_oracle))
 

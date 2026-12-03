@@ -30,6 +30,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,12 +47,14 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.thing.type.ChannelTypeUID;
+import org.w3c.dom.Element;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Exercises dynamic channel upgrades from the archived pre-metadata Thing structure without recreating the Thing.
+ * Checks channel rebuilding and development-Thing recreation against the archived channel structure.
+ * Handler-only rebuilding does not exercise the core's persisted-type prerequisites.
  *
  * @author Ricardo Costa - Initial contribution
  */
@@ -58,7 +62,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 class SolarmanExistingThingTest {
     @ParameterizedTest
     @ValueSource(strings = { "initialize", "same-handler", "replacement-handler" })
-    void oldSinglePhaseThingAcquiresMetadataWithoutLosingIdentityOrConfiguration(String lifecycle) throws IOException {
+    void handlerRebuildRetainsChannelIdentityAndConfiguration(String lifecycle) throws IOException {
         Thing original = historicalThing();
         assertEquals(147, original.getChannels().size());
         Set<String> metadata = Set.of("communication-board-version", "control-board-version", "inverter-id");
@@ -110,6 +114,46 @@ class SolarmanExistingThingTest {
         }
         verify(handler.futures.getLast()).cancel(true);
         verify(handler.testScheduler, never()).shutdown();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void recreatedDevelopmentThingUsesCurrentTypesAndRetainsHistoricalItemTypes(boolean sameUid) throws Exception {
+        Thing previous = historicalThing();
+        var type = SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER;
+        var uid = sameUid ? previous.getUID() : new ThingUID(type, "recreated");
+        Thing recreated = ThingBuilder.create(type, uid)
+                .withConfiguration(new Configuration(previous.getConfiguration().getProperties())).build();
+        var factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        Set<String> declaredTypes = new HashSet<>();
+        try (var stream = Objects
+                .requireNonNull(getClass().getResourceAsStream("/OH-INF/thing/sunsynk-channel-types.xml"))) {
+            var nodes = factory.newDocumentBuilder().parse(stream).getElementsByTagName("channel-type");
+            for (int index = 0; index < nodes.getLength(); index++) {
+                declaredTypes.add(((Element) nodes.item(index)).getAttribute("id"));
+            }
+        }
+        TestHandler handler = new TestHandler(recreated);
+        try {
+            handler.initialize();
+            Thing current = handler.getThing();
+            assertEquals(150, current.getChannels().size());
+            assertEquals(previous.getConfiguration().getProperties(), current.getConfiguration().getProperties());
+            for (var channel : current.getChannels()) {
+                assertTrue(declaredTypes.contains(Objects.requireNonNull(channel.getChannelTypeUID()).getId()));
+            }
+            for (var old : previous.getChannels()) {
+                var channel = Objects.requireNonNull(current.getChannel(old.getUID().getId()));
+                assertEquals(old.getAcceptedItemType(), channel.getAcceptedItemType());
+                assertEquals(new ChannelUID(uid, old.getUID().getId()), channel.getUID());
+                assertEquals(sameUid, old.getUID().equals(channel.getUID()));
+            }
+            assertEquals(1, handler.futures.size());
+        } finally {
+            handler.dispose();
+        }
+        verify(handler.futures.getFirst()).cancel(true);
     }
 
     private static Thing historicalThing() throws IOException {

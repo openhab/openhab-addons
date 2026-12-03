@@ -40,9 +40,9 @@ import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.solarman.internal.modbus.SolarmanLoggerConnection;
@@ -83,21 +83,20 @@ import org.slf4j.Logger;
 @NonNullByDefault
 class SolarmanAdvancedCommandTest {
     static Stream<Arguments> clockRepairCases() {
-        Stream<Arguments> repairs = SolarmanBindingConstants.SUNSYNK_PROFILES.values().stream().sorted().flatMap(
-                profile -> Stream.of(false, true).flatMap(compatibility -> Stream.of("month", "day", "calendar", "time")
-                        .map(scenario -> Arguments.of(profile, compatibility, scenario))));
-        Stream<Arguments> failures = Stream.of(false, true)
-                .flatMap(compatibility -> Stream
-                        .of("missing", "malformed", "transport", "before-year", "after-year", "type", "rejected",
-                                "readback-date", "readback-missing", "readback-transport")
-                        .map(scenario -> Arguments.of("single_phase", compatibility, scenario)));
+        Stream<Arguments> repairs = SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.values().stream().sorted()
+                .flatMap(profile -> Stream.of("month", "day", "calendar", "time")
+                        .map(scenario -> Arguments.of(profile, scenario)));
+        Stream<Arguments> failures = Stream
+                .of("missing", "malformed", "transport", "before-year", "after-year", "type", "rejected",
+                        "readback-date", "readback-missing", "readback-transport")
+                .map(scenario -> Arguments.of("single_phase", scenario));
         return Stream.concat(repairs, failures);
     }
 
-    @ParameterizedTest(name = "{0}, compatibility={1}, {2}")
+    @ParameterizedTest(name = "{0}, {1}")
     @MethodSource("clockRepairCases")
-    void invalidDeviceClockCanBeRepairedWithoutWeakeningWriteValidation(String profileName, boolean compatibility,
-            String scenario) throws Exception {
+    void invalidDeviceClockCanBeRepairedWithoutWeakeningWriteValidation(String profileName, String scenario)
+            throws Exception {
         var profile = new SunsynkProfile(profileName);
         var sensor = profile.sensors().stream().filter(s -> "SystemTimeRWSensor".equals(s.kind())).findFirst()
                 .orElseThrow();
@@ -160,10 +159,7 @@ class SolarmanAdvancedCommandTest {
                         return true;
                     });
                 })) {
-            var type = compatibility
-                    ? SolarmanBindingConstants.SUNSYNK_PROFILES.entrySet().stream()
-                            .filter(entry -> profileName.equals(entry.getValue())).findFirst().orElseThrow().getKey()
-                    : SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER;
+            var type = SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER;
             Thing thing = ThingBuilder.create(type, new ThingUID(type, "clock"))
                     .withConfiguration(new Configuration(Map.of("hostname", "127.0.0.1", "serialNumber", "1234567890",
                             "inverterType", "sunsynk_" + profileName, "timeZone", "UTC")))
@@ -264,8 +260,8 @@ class SolarmanAdvancedCommandTest {
                         return true;
                     });
                 })) {
-            Thing thing = clockThing(false, Map.of("hostname", "127.0.0.1", "serialNumber", "1234567890",
-                    "inverterType", "sunsynk_single_phase", "timeZone", "UTC"));
+            Thing thing = clockThing(Map.of("hostname", "127.0.0.1", "serialNumber", "1234567890", "inverterType",
+                    "sunsynk_single_phase", "timeZone", "UTC"));
             WorkerHandler handler = new WorkerHandler(thing);
             ChannelUID channel = new ChannelUID(thing.getUID(), "prog6-time");
             StringType requested = new StringType("outside".equals(scenario) ? "12:30" : "20:30");
@@ -298,10 +294,8 @@ class SolarmanAdvancedCommandTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "false,unset", "true,unset", "false,empty", "true,empty", "false,blank", "true,blank",
-            "false,explicit", "true,explicit" })
-    void advancedClockUsesOpenhabZoneUnlessExplicitlyConfigured(boolean compatibility, String setting)
-            throws Exception {
+    @ValueSource(strings = { "unset", "empty", "blank", "explicit" })
+    void advancedClockUsesOpenhabZoneUnlessExplicitlyConfigured(String setting) throws Exception {
         Instant commandTime = Instant.parse("2026-07-01T00:00:00Z");
         ZoneId initialZone = ZoneId.of("Pacific/Kiritimati");
         if (initialZone.getRules().getOffset(commandTime)
@@ -349,7 +343,7 @@ class SolarmanAdvancedCommandTest {
                         return true;
                     });
                 })) {
-            Thing thing = clockThing(compatibility, config);
+            Thing thing = clockThing(config);
             WorkerHandler handler = new WorkerHandler(thing, provider);
             ChannelUID clock = new ChannelUID(thing.getUID(), "date-time");
             try {
@@ -382,11 +376,10 @@ class SolarmanAdvancedCommandTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void invalidExplicitClockZoneIsConfigurationError(boolean compatibility) {
-        Thing thing = clockThing(compatibility, Map.of("hostname", "127.0.0.1", "serialNumber", "1234567890",
-                "inverterType", "sunsynk_single_phase", "timeZone", "Invalid/Zone"));
+    @Test
+    void invalidExplicitClockZoneIsConfigurationError() {
+        Thing thing = clockThing(Map.of("hostname", "127.0.0.1", "serialNumber", "1234567890", "inverterType",
+                "sunsynk_single_phase", "timeZone", "Invalid/Zone"));
         WorkerHandler handler = new WorkerHandler(thing, () -> ZoneOffset.UTC);
         try {
             handler.initialize();
@@ -401,11 +394,8 @@ class SolarmanAdvancedCommandTest {
         }
     }
 
-    private static Thing clockThing(boolean compatibility, Map<String, Object> configuration) {
-        var type = compatibility
-                ? SolarmanBindingConstants.SUNSYNK_PROFILES.entrySet().stream()
-                        .filter(entry -> "single_phase".equals(entry.getValue())).findFirst().orElseThrow().getKey()
-                : SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER;
+    private static Thing clockThing(Map<String, Object> configuration) {
+        var type = SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER;
         return ThingBuilder.create(type, new ThingUID(type, "clock"))
                 .withConfiguration(new Configuration(configuration)).build();
     }

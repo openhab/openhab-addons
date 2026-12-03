@@ -3,9 +3,7 @@
     "id": "pv_power",
     "name": "PV Power",
     "kind": "PVDynamicTotalSensor",
-    "registers": [
-      0
-    ],
+    "registers": [0],
     "unit": "W",
     "factor": 1,
     "factors": [],
@@ -24,9 +22,7 @@
     "id": "battery_soc",
     "name": "Battery SoC",
     "kind": "Sensor",
-    "registers": [
-      1069
-    ],
+    "registers": [1069],
     "unit": "%",
     "factor": 1,
     "description": "Battery state of charge."
@@ -35,9 +31,7 @@
     "id": "battery_voltage",
     "name": "Battery Voltage",
     "kind": "Sensor",
-    "registers": [
-      1067
-    ],
+    "registers": [1067],
     "unit": "V",
     "factor": 0.01
   },
@@ -45,9 +39,7 @@
     "id": "battery_current",
     "name": "Battery Current",
     "kind": "Sensor",
-    "registers": [
-      1068
-    ],
+    "registers": [1068],
     "unit": "A",
     "factor": -0.01
   },
@@ -55,9 +47,7 @@
     "id": "battery_power",
     "name": "Battery Power",
     "kind": "Sensor",
-    "registers": [
-      1071
-    ],
+    "registers": [1071],
     "unit": "W",
     "factor": -1
   },
@@ -65,9 +55,7 @@
     "id": "battery_temperature",
     "name": "Battery Temperature",
     "kind": "Sensor",
-    "registers": [
-      1070
-    ],
+    "registers": [1070],
     "unit": "°C",
     "factor": -0.1
   },
@@ -75,9 +63,7 @@
     "id": "battery_cell_voltage_max",
     "name": "Cell Voltage Max.",
     "kind": "Sensor",
-    "registers": [
-      408
-    ],
+    "registers": [408],
     "unit": "V",
     "factor": 0.001,
     "description": "Battery cell maximum voltage."
@@ -86,9 +72,7 @@
     "id": "battery_cell_voltage_min",
     "name": "Cell Voltage Min.",
     "kind": "Sensor",
-    "registers": [
-      409
-    ],
+    "registers": [409],
     "unit": "V",
     "factor": 0.001,
     "description": "Battery cell minimum voltage."
@@ -97,9 +81,7 @@
     "id": "battery_cell_temperature_max",
     "name": "Cell Temp. Max.",
     "kind": "Sensor",
-    "registers": [
-      410
-    ],
+    "registers": [410],
     "unit": "°C",
     "factor": -0.1,
     "description": "Battery cell maximum temperature."
@@ -108,9 +90,7 @@
     "id": "battery_cell_temperature_min",
     "name": "Cell Temp. Min.",
     "kind": "Sensor",
-    "registers": [
-      411
-    ],
+    "registers": [411],
     "unit": "°C",
     "factor": -0.1,
     "description": "Battery cell minimum temperature."
@@ -119,9 +99,7 @@
     "id": "battery_modules",
     "name": "Battery Modules",
     "kind": "Sensor",
-    "registers": [
-      412
-    ],
+    "registers": [412],
     "unit": "",
     "factor": 1
   },
@@ -129,9 +107,7 @@
     "id": "battery_capacity",
     "name": "Battery Capacity",
     "kind": "Sensor",
-    "registers": [
-      407
-    ],
+    "registers": [407],
     "unit": "Ah",
     "factor": 0.1
   },
@@ -139,9 +115,7 @@
     "id": "battery_soh",
     "name": "Battery SoH",
     "kind": "Sensor",
-    "registers": [
-      392
-    ],
+    "registers": [392],
     "unit": "%",
     "factor": 1,
     "description": "Battery state of health."
@@ -150,9 +124,7 @@
     "id": "bms_charge_voltage",
     "name": "BMS Charge Voltage",
     "kind": "Sensor",
-    "registers": [
-      372
-    ],
+    "registers": [372],
     "unit": "V",
     "factor": 0.01
   },
@@ -160,9 +132,7 @@
     "id": "battery_charge_limit_current",
     "name": "Charge Current Limit",
     "kind": "Sensor",
-    "registers": [
-      374
-    ],
+    "registers": [374],
     "unit": "A",
     "factor": 1,
     "description": "Battery charge limit current."
@@ -171,9 +141,7 @@
     "id": "battery_discharge_limit_current",
     "name": "Discharge Limit",
     "kind": "Sensor",
-    "registers": [
-      375
-    ],
+    "registers": [375],
     "unit": "A",
     "factor": 1,
     "description": "Battery discharge limit current."
@@ -182,9 +150,7 @@
     "id": "bms_soc",
     "name": "BMS SoC",
     "kind": "Sensor",
-    "registers": [
-      376
-    ],
+    "registers": [376],
     "unit": "%",
     "factor": 1,
     "description": "Battery management system state of charge."
@@ -193,9 +159,7 @@
     "id": "bms_voltage",
     "name": "BMS Voltage",
     "kind": "Sensor",
-    "registers": [
-      377
-    ],
+    "registers": [377],
     "unit": "V",
     "factor": 0.01
   },
@@ -203,9 +167,7 @@
     "id": "bms_current",
     "name": "BMS Current",
     "kind": "Sensor",
-    "registers": [
-      378
-    ],
+    "registers": [378],
     "unit": "A",
     "factor": -1
   },
@@ -213,9 +175,7 @@
     "id": "bms_temperature",
     "name": "BMS Temperature",
     "kind": "Sensor",
-    "registers": [
-      379
-    ],
+    "registers": [379],
     "unit": "°C",
     "factor": -0.1
   },
@@ -223,9 +183,7 @@
     "id": "grid_voltage",
     "name": "Grid Voltage",
     "kind": "Sensor",
-    "registers": [
-      1034
-    ],
+    "registers": [1034],
     "unit": "V",
     "factor": 0.1
   },
@@ -233,9 +191,7 @@
     "id": "grid_frequency",
     "name": "Grid Frequency",
     "kind": "Sensor",
-    "registers": [
-      1035
-    ],
+    "registers": [1035],
     "unit": "Hz",
     "factor": 0.01
   },
@@ -243,9 +199,7 @@
     "id": "grid_current",
     "name": "Grid Current",
     "kind": "Sensor",
-    "registers": [
-      1078
-    ],
+    "registers": [1078],
     "unit": "A",
     "factor": 0.1
   },
@@ -253,9 +207,7 @@
     "id": "grid_power",
     "name": "Grid Power",
     "kind": "Sensor",
-    "registers": [
-      1083
-    ],
+    "registers": [1083],
     "unit": "W",
     "factor": -1
   },
@@ -263,9 +215,7 @@
     "id": "grid_connected",
     "name": "Grid Connected",
     "kind": "BinarySensor",
-    "registers": [
-      1080
-    ],
+    "registers": [1080],
     "unit": "",
     "factor": 1,
     "on": 2,
@@ -275,9 +225,7 @@
     "id": "load_voltage",
     "name": "Load Voltage",
     "kind": "Sensor",
-    "registers": [
-      1033
-    ],
+    "registers": [1033],
     "unit": "V",
     "factor": 0.1
   },
@@ -285,9 +233,7 @@
     "id": "load_frequency",
     "name": "Load Frequency",
     "kind": "Sensor",
-    "registers": [
-      1037
-    ],
+    "registers": [1037],
     "unit": "Hz",
     "factor": 0.01
   },
@@ -295,9 +241,7 @@
     "id": "load_power",
     "name": "Load Power",
     "kind": "Sensor",
-    "registers": [
-      1087
-    ],
+    "registers": [1087],
     "unit": "W",
     "factor": 1
   },
@@ -305,10 +249,7 @@
     "id": "inverter_power",
     "name": "Inverter Power",
     "kind": "Sensor",
-    "registers": [
-      1028,
-      1029
-    ],
+    "registers": [1028, 1029],
     "unit": "W",
     "factor": -0.1
   },
@@ -316,9 +257,7 @@
     "id": "inverter_current",
     "name": "Inverter Current",
     "kind": "Sensor",
-    "registers": [
-      1081
-    ],
+    "registers": [1081],
     "unit": "A",
     "factor": 0.1
   },
@@ -326,9 +265,7 @@
     "id": "radiator_temperature",
     "name": "Radiator Temperature",
     "kind": "TempSensor",
-    "registers": [
-      1032
-    ],
+    "registers": [1032],
     "unit": "°C",
     "factor": 0.01,
     "offset": 10
@@ -337,9 +274,7 @@
     "id": "inverter_temperature",
     "name": "Inverter Temperature",
     "kind": "Sensor",
-    "registers": [
-      1127
-    ],
+    "registers": [1127],
     "unit": "°C",
     "factor": 1
   },
@@ -347,9 +282,7 @@
     "id": "overall_state",
     "name": "Overall State",
     "kind": "EnumSensor",
-    "registers": [
-      1001
-    ],
+    "registers": [1001],
     "unit": "",
     "factor": 1,
     "options": {
@@ -361,9 +294,7 @@
     "id": "day_battery_charge",
     "name": "Day Battery Charge",
     "kind": "Sensor",
-    "registers": [
-      1073
-    ],
+    "registers": [1073],
     "unit": "kWh",
     "factor": 0.1
   },
@@ -371,9 +302,7 @@
     "id": "day_battery_discharge",
     "name": "Day Battery Discharge",
     "kind": "Sensor",
-    "registers": [
-      1072
-    ],
+    "registers": [1072],
     "unit": "kWh",
     "factor": 0.1
   },
@@ -381,9 +310,7 @@
     "id": "day_grid_import",
     "name": "Day Grid Import",
     "kind": "Sensor",
-    "registers": [
-      1089
-    ],
+    "registers": [1089],
     "unit": "kWh",
     "factor": 0.1
   },
@@ -391,9 +318,7 @@
     "id": "day_grid_export",
     "name": "Day Grid Export",
     "kind": "Sensor",
-    "registers": [
-      1090
-    ],
+    "registers": [1090],
     "unit": "kWh",
     "factor": 0.1
   },
@@ -401,9 +326,7 @@
     "id": "day_load_energy",
     "name": "Day Load Energy",
     "kind": "Sensor",
-    "registers": [
-      1098
-    ],
+    "registers": [1098],
     "unit": "kWh",
     "factor": 0.1
   },
@@ -411,10 +334,7 @@
     "id": "total_battery_charge",
     "name": "Total Battery Charge",
     "kind": "Sensor",
-    "registers": [
-      1076,
-      1077
-    ],
+    "registers": [1076, 1077],
     "unit": "kWh",
     "factor": 0.1
   },
@@ -422,10 +342,7 @@
     "id": "total_battery_discharge",
     "name": "Total Bat. Discharge",
     "kind": "Sensor",
-    "registers": [
-      1074,
-      1075
-    ],
+    "registers": [1074, 1075],
     "unit": "kWh",
     "factor": 0.1,
     "description": "Total battery discharge."
@@ -434,10 +351,7 @@
     "id": "total_grid_import",
     "name": "Total Grid Import",
     "kind": "Sensor",
-    "registers": [
-      1091,
-      1092
-    ],
+    "registers": [1091, 1092],
     "unit": "kWh",
     "factor": 0.1
   },
@@ -445,10 +359,7 @@
     "id": "total_grid_export",
     "name": "Total Grid Export",
     "kind": "Sensor",
-    "registers": [
-      1093,
-      1094
-    ],
+    "registers": [1093, 1094],
     "unit": "kWh",
     "factor": 0.1
   },
@@ -456,10 +367,7 @@
     "id": "total_load_energy",
     "name": "Total Load Energy",
     "kind": "Sensor",
-    "registers": [
-      1099,
-      1100
-    ],
+    "registers": [1099, 1100],
     "unit": "kWh",
     "factor": 0.1
   },
@@ -467,9 +375,7 @@
     "id": "rated_power",
     "name": "Rated Power",
     "kind": "Sensor",
-    "registers": [
-      17
-    ],
+    "registers": [17],
     "unit": "W",
     "factor": 0.1
   },
@@ -477,11 +383,7 @@
     "id": "date_time",
     "name": "Device Clock",
     "kind": "SystemTimeRWSensor",
-    "registers": [
-      22,
-      23,
-      24
-    ],
+    "registers": [22, 23, 24],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -492,9 +394,7 @@
     "id": "battery_shutdown_capacity",
     "name": "Shutdown Capacity",
     "kind": "NumberRWSensor",
-    "registers": [
-      319
-    ],
+    "registers": [319],
     "unit": "%",
     "factor": 1,
     "writable": true,
@@ -508,9 +408,7 @@
     "id": "battery_restart_capacity",
     "name": "Restart Capacity",
     "kind": "NumberRWSensor",
-    "registers": [
-      320
-    ],
+    "registers": [320],
     "unit": "%",
     "factor": 1,
     "writable": true,
@@ -524,9 +422,7 @@
     "id": "battery_low_capacity",
     "name": "Battery Low Capacity",
     "kind": "NumberRWSensor",
-    "registers": [
-      321
-    ],
+    "registers": [321],
     "unit": "%",
     "factor": 1,
     "writable": true,
@@ -539,9 +435,7 @@
     "id": "battery_max_charge_current",
     "name": "Max. Charge Current",
     "kind": "NumberRWSensor",
-    "registers": [
-      312
-    ],
+    "registers": [312],
     "unit": "A",
     "factor": 0.01,
     "writable": true,
@@ -553,9 +447,7 @@
     "id": "battery_max_discharge_current",
     "name": "Max. Discharge Current",
     "kind": "NumberRWSensor",
-    "registers": [
-      313
-    ],
+    "registers": [313],
     "unit": "A",
     "factor": 0.01,
     "writable": true,
@@ -567,9 +459,7 @@
     "id": "work_mode",
     "name": "Work Mode",
     "kind": "SelectRWSensor",
-    "registers": [
-      334
-    ],
+    "registers": [334],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -583,9 +473,7 @@
     "id": "use_timer",
     "name": "Use Timer",
     "kind": "SwitchRWSensor",
-    "registers": [
-      335
-    ],
+    "registers": [335],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -596,9 +484,7 @@
     "id": "grid_charge_enabled",
     "name": "Grid Charge Enabled",
     "kind": "SwitchRWSensor",
-    "registers": [
-      328
-    ],
+    "registers": [328],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -609,9 +495,7 @@
     "id": "priority_load",
     "name": "Priority Load",
     "kind": "SelectRWSensor",
-    "registers": [
-      329
-    ],
+    "registers": [329],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -624,9 +508,7 @@
     "id": "solar_export",
     "name": "Solar Export",
     "kind": "SwitchRWSensor",
-    "registers": [
-      333
-    ],
+    "registers": [333],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -637,9 +519,7 @@
     "id": "max_sell_power",
     "name": "Max Sell Power",
     "kind": "NumberRWSensor",
-    "registers": [
-      331
-    ],
+    "registers": [331],
     "unit": "W",
     "factor": 1,
     "writable": true,
@@ -652,9 +532,7 @@
     "id": "load_limit",
     "name": "Load Limit",
     "kind": "EnumSensor",
-    "registers": [
-      330
-    ],
+    "registers": [330],
     "unit": "",
     "factor": 1,
     "options": {
@@ -669,9 +547,7 @@
     "id": "prog1_time",
     "name": "Program 1 Time",
     "kind": "TimeRWSensor",
-    "registers": [
-      336
-    ],
+    "registers": [336],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -686,9 +562,7 @@
     "id": "prog2_time",
     "name": "Program 2 Time",
     "kind": "TimeRWSensor",
-    "registers": [
-      337
-    ],
+    "registers": [337],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -703,9 +577,7 @@
     "id": "prog3_time",
     "name": "Program 3 Time",
     "kind": "TimeRWSensor",
-    "registers": [
-      338
-    ],
+    "registers": [338],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -720,9 +592,7 @@
     "id": "prog4_time",
     "name": "Program 4 Time",
     "kind": "TimeRWSensor",
-    "registers": [
-      339
-    ],
+    "registers": [339],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -737,9 +607,7 @@
     "id": "prog5_time",
     "name": "Program 5 Time",
     "kind": "TimeRWSensor",
-    "registers": [
-      340
-    ],
+    "registers": [340],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -754,9 +622,7 @@
     "id": "prog6_time",
     "name": "Program 6 Time",
     "kind": "TimeRWSensor",
-    "registers": [
-      341
-    ],
+    "registers": [341],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -771,9 +637,7 @@
     "id": "prog1_power",
     "name": "Program 1 Power",
     "kind": "NumberRWSensor",
-    "registers": [
-      342
-    ],
+    "registers": [342],
     "unit": "W",
     "factor": 1,
     "writable": true,
@@ -786,9 +650,7 @@
     "id": "prog2_power",
     "name": "Program 2 Power",
     "kind": "NumberRWSensor",
-    "registers": [
-      343
-    ],
+    "registers": [343],
     "unit": "W",
     "factor": 1,
     "writable": true,
@@ -801,9 +663,7 @@
     "id": "prog3_power",
     "name": "Program 3 Power",
     "kind": "NumberRWSensor",
-    "registers": [
-      344
-    ],
+    "registers": [344],
     "unit": "W",
     "factor": 1,
     "writable": true,
@@ -816,9 +676,7 @@
     "id": "prog4_power",
     "name": "Program 4 Power",
     "kind": "NumberRWSensor",
-    "registers": [
-      345
-    ],
+    "registers": [345],
     "unit": "W",
     "factor": 1,
     "writable": true,
@@ -831,9 +689,7 @@
     "id": "prog5_power",
     "name": "Program 5 Power",
     "kind": "NumberRWSensor",
-    "registers": [
-      346
-    ],
+    "registers": [346],
     "unit": "W",
     "factor": 1,
     "writable": true,
@@ -846,9 +702,7 @@
     "id": "prog6_power",
     "name": "Program 6 Power",
     "kind": "NumberRWSensor",
-    "registers": [
-      347
-    ],
+    "registers": [347],
     "unit": "W",
     "factor": 1,
     "writable": true,
@@ -861,9 +715,7 @@
     "id": "prog1_capacity",
     "name": "Program 1 Capacity",
     "kind": "NumberRWSensor",
-    "registers": [
-      354
-    ],
+    "registers": [354],
     "unit": "%",
     "factor": 1,
     "writable": true,
@@ -876,9 +728,7 @@
     "id": "prog2_capacity",
     "name": "Program 2 Capacity",
     "kind": "NumberRWSensor",
-    "registers": [
-      355
-    ],
+    "registers": [355],
     "unit": "%",
     "factor": 1,
     "writable": true,
@@ -891,9 +741,7 @@
     "id": "prog3_capacity",
     "name": "Program 3 Capacity",
     "kind": "NumberRWSensor",
-    "registers": [
-      356
-    ],
+    "registers": [356],
     "unit": "%",
     "factor": 1,
     "writable": true,
@@ -906,9 +754,7 @@
     "id": "prog4_capacity",
     "name": "Program 4 Capacity",
     "kind": "NumberRWSensor",
-    "registers": [
-      357
-    ],
+    "registers": [357],
     "unit": "%",
     "factor": 1,
     "writable": true,
@@ -921,9 +767,7 @@
     "id": "prog5_capacity",
     "name": "Program 5 Capacity",
     "kind": "NumberRWSensor",
-    "registers": [
-      358
-    ],
+    "registers": [358],
     "unit": "%",
     "factor": 1,
     "writable": true,
@@ -936,9 +780,7 @@
     "id": "prog6_capacity",
     "name": "Program 6 Capacity",
     "kind": "NumberRWSensor",
-    "registers": [
-      359
-    ],
+    "registers": [359],
     "unit": "%",
     "factor": 1,
     "writable": true,
@@ -951,9 +793,7 @@
     "id": "prog1_charge",
     "name": "Program 1 Charge",
     "kind": "SwitchRWSensor",
-    "registers": [
-      360
-    ],
+    "registers": [360],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -964,9 +804,7 @@
     "id": "prog2_charge",
     "name": "Program 2 Charge",
     "kind": "SwitchRWSensor",
-    "registers": [
-      361
-    ],
+    "registers": [361],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -977,9 +815,7 @@
     "id": "prog3_charge",
     "name": "Program 3 Charge",
     "kind": "SwitchRWSensor",
-    "registers": [
-      362
-    ],
+    "registers": [362],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -990,9 +826,7 @@
     "id": "prog4_charge",
     "name": "Program 4 Charge",
     "kind": "SwitchRWSensor",
-    "registers": [
-      363
-    ],
+    "registers": [363],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -1003,9 +837,7 @@
     "id": "prog5_charge",
     "name": "Program 5 Charge",
     "kind": "SwitchRWSensor",
-    "registers": [
-      364
-    ],
+    "registers": [364],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -1016,9 +848,7 @@
     "id": "prog6_charge",
     "name": "Program 6 Charge",
     "kind": "SwitchRWSensor",
-    "registers": [
-      365
-    ],
+    "registers": [365],
     "unit": "",
     "factor": 1,
     "writable": true,
@@ -1029,9 +859,7 @@
     "id": "grid_reconnect_delay",
     "name": "Grid Reconnect Delay",
     "kind": "Sensor",
-    "registers": [
-      32
-    ],
+    "registers": [32],
     "unit": "s",
     "factor": 1
   },
@@ -1039,9 +867,7 @@
     "id": "inverter_enabled",
     "name": "Inverter Enabled",
     "kind": "BinarySensor",
-    "registers": [
-      34
-    ],
+    "registers": [34],
     "unit": "",
     "factor": 1,
     "on": null,
@@ -1051,9 +877,7 @@
     "id": "island_mode",
     "name": "Island Mode",
     "kind": "BinarySensor",
-    "registers": [
-      35
-    ],
+    "registers": [35],
     "unit": "",
     "factor": 1,
     "on": null,
@@ -1063,9 +887,7 @@
     "id": "insulation_check",
     "name": "Insulation Check",
     "kind": "BinarySensor",
-    "registers": [
-      36
-    ],
+    "registers": [36],
     "unit": "",
     "factor": 1,
     "on": null,
@@ -1075,9 +897,7 @@
     "id": "neutral_to_earth",
     "name": "Neutral To Earth",
     "kind": "BinarySensor",
-    "registers": [
-      38
-    ],
+    "registers": [38],
     "unit": "",
     "factor": 1,
     "on": null,

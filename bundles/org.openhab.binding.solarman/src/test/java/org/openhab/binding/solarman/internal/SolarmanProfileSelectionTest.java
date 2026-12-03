@@ -90,20 +90,19 @@ class SolarmanProfileSelectionTest {
     }
 
     @Test
-    void publishedSelectorsAndFactorySupportUnifiedAndCompatibilityThings() throws Exception {
+    void publishedSelectorsUseTheLoggerAndRetiredThingTypesAreRejected() throws Exception {
         var names = selectorValues();
         assertEquals(23, names.size());
         assertTrue(names.containsAll(SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.keySet()));
-        assertEquals(new java.util.HashSet<>(SolarmanBindingConstants.SUNSYNK_PROFILES.values()),
-                new java.util.HashSet<>(SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.values()));
         SolarmanHandlerFactory factory = new SolarmanHandlerFactory(() -> ZoneOffset.UTC);
         for (String name : names) {
             assertInstanceOf(SolarmanLoggerHandler.class, factory.createHandler(thing(name)));
         }
-        for (var type : SolarmanBindingConstants.SUNSYNK_PROFILES.keySet()) {
-            assertTrue(factory.supportsThingType(type));
-            assertInstanceOf(org.openhab.binding.solarman.internal.sunsynk.SunsynkHandler.class,
-                    factory.createHandler(ThingBuilder.create(type, new ThingUID(type, "compatibility")).build()));
+        assertTrue(factory.supportsThingType(SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER));
+        for (String profile : SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.values()) {
+            var type = new org.openhab.core.thing.ThingTypeUID("solarman", "sunsynk-" + profile.replace('_', '-'));
+            assertFalse(factory.supportsThingType(type));
+            assertNull(factory.createHandler(ThingBuilder.create(type, new ThingUID(type, "retired")).build()));
         }
     }
 

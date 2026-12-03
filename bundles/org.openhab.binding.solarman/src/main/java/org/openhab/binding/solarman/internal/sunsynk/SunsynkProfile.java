@@ -17,6 +17,7 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,28 +46,42 @@ public final class SunsynkProfile {
     private final Map<String, SunsynkSensor> sensors = new LinkedHashMap<>();
 
     public SunsynkProfile(String name) throws IOException {
-        if (!SolarmanBindingConstants.SUNSYNK_PROFILES.containsValue(name)) {
+        if (!SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.containsValue(name)) {
             throw new IllegalArgumentException("Unknown Sunsynk profile");
         }
+        boolean variant = "single_phase_16kw".equals(name);
+        String baseName = variant ? "single_phase" : name;
         try (InputStream stream = Objects.requireNonNull(
-                SunsynkProfile.class.getResourceAsStream("/sunsynk/" + name + ".json"), "Missing profile resource")) {
-            loadSensors(stream);
+                SunsynkProfile.class.getResourceAsStream("/sunsynk/" + baseName + ".json"),
+                "Missing profile resource")) {
+            loadSensors(stream, false);
+        }
+        if (variant) {
+            try (InputStream stream = Objects.requireNonNull(
+                    SunsynkProfile.class.getResourceAsStream("/sunsynk/" + name + ".json"),
+                    "Missing profile resource")) {
+                loadSensors(stream, true);
+            }
         }
         Optional<InputStream> metadata = Optional
                 .ofNullable(SunsynkProfile.class.getResourceAsStream("/sunsynk/metadata/" + name + ".json"));
         if (metadata.isPresent()) {
             try (InputStream stream = metadata.orElseThrow()) {
-                loadSensors(stream);
+                loadSensors(stream, false);
             }
         }
     }
 
-    private void loadSensors(InputStream stream) throws IOException {
+    private void loadSensors(InputStream stream, boolean overrides) throws IOException {
         JsonNode array = Objects.requireNonNull(new ObjectMapper().readTree(stream));
+        var ids = new HashSet<String>();
         for (JsonNode item : array) {
             SunsynkSensor sensor = new SunsynkSensor(item);
-            if (sensors.containsKey(sensor.id())) {
+            if (!ids.add(sensor.id()) || (!overrides && sensors.containsKey(sensor.id()))) {
                 throw new IOException("Duplicate Sunsynk channel ID: " + sensor.id());
+            }
+            if (overrides && !sensors.containsKey(sensor.id())) {
+                throw new IOException("Unknown Sunsynk override ID: " + sensor.id());
             }
             sensors.put(sensor.id(), sensor);
         }

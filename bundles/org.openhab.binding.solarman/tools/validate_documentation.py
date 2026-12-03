@@ -6,19 +6,14 @@ import argparse
 import csv
 import json
 import re
-import xml.etree.ElementTree as ET
 from decimal import Decimal
 from pathlib import Path
 
-from profile_resources import load_legacy_baseline, load_profile
+from profile_resources import item_type, load_legacy_baseline, load_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY = load_legacy_baseline(ROOT / 'src/test/resources/legacy/main-baseline.json')['profiles']
 DIFFERENCES = json.loads((ROOT / 'src/test/resources/legacy/main-reviewed-differences.json').read_text(encoding='utf-8'))
-XML = ET.parse(ROOT / 'src/main/resources/OH-INF/thing/sunsynk.xml').getroot()
-TYPES = {node.attrib['id']: node.findtext('item-type')
-         for path in sorted((ROOT / 'src/main/resources/OH-INF/thing').glob('sunsynk*channel-types.xml'))
-         for node in ET.parse(path).getroot().findall('channel-type')}
 ITEM = re.compile(r'^\s*(Group|Number(?::\w+)?|String|Switch|DateTime)\s+(\w+)\b', re.M)
 WARNING = "Writing settings changes the inverter's operating configuration. Verify that the selected profile matches your inverter and that the requested settings are appropriate for your installation. Incorrect settings may affect inverter or battery operation. Use write functionality at your own risk."
 
@@ -27,9 +22,8 @@ def metadata(profile):
     if profile in LEGACY:
         return {node['id']: dict(item_type=DIFFERENCES['item_type_changes'].get(profile + '/' + node['id'], {}).get('after', node['itemType']), unit=node['configuration'].get('uom', ''), writable=node['configuration'].get('readOnly') is False) for node in LEGACY[profile]['channels']}
     name = profile.removeprefix('sunsynk_')
-    thing = next(node for node in XML.findall('thing-type') if node.attrib['id'] == 'sunsynk-' + name.replace('_', '-'))
-    channels = {node.attrib['id']: TYPES[node.attrib['typeId']] for node in thing.findall('./channels/channel')}
-    return {sensor['id'].replace('_', '-'): dict(sensor, item_type=channels[sensor['id'].replace('_', '-')]) for sensor in load_profile(ROOT / 'src/main/resources/sunsynk' / (name + '.json'))}
+    return {sensor['id'].replace('_', '-').replace('&', '-'): dict(sensor, item_type=item_type(sensor))
+            for sensor in load_profile(ROOT / 'src/main/resources/sunsynk' / (name + '.json'))}
 
 
 def items(text, profile, custom=None):

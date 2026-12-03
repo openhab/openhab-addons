@@ -6,7 +6,6 @@ Requires development-only PyYAML. Does not change runtime resources or personal 
 import csv
 import json
 import re
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from markdown_format import format_markdown
@@ -14,7 +13,7 @@ from markdown_format import format_markdown
 import yaml
 
 from compare_profile_definitions import legacy_items, numeric_signature
-from profile_resources import load_legacy_baseline, load_profile
+from profile_resources import item_type, load_legacy_baseline, load_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "target/profile-channel-lists"
@@ -80,16 +79,11 @@ def generate():
                            "label": item["name"], "group": group["group"], "item_type": legacy_type(item),
                            "unit": item.get("uom") or "", "writable": item.get("isReadOnly") is False,
                            "registers": item.get("registers", []), "options": [entry["value"] for entry in item.get("lookup", [])]})
-    metadata = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk.xml").getroot()
-    channel_types = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk-channel-types.xml").getroot()
-    types = {node.attrib["id"]: node.findtext("item-type") for node in channel_types.findall("channel-type")}
-    thing = next(node for node in metadata.findall("thing-type") if node.attrib["id"] == "sunsynk-single-phase")
-    channels = {node.attrib["id"]: node.attrib["typeId"] for node in thing.findall("./channels/channel")}
     advanced = []
     for sensor in load_profile(ROOT / "src/main/resources/sunsynk/single_phase.json"):
         channel = re.sub(r"[^a-z0-9-]", "-", sensor["id"].lower().replace("_", "-"))
         advanced.append({"channel": channel, "label": sensor["name"], "group": channel.split("-", 1)[0],
-                         "item_type": types[channels[channel]], "unit": sensor.get("unit") or "",
+                         "item_type": item_type(sensor), "unit": sensor.get("unit") or "",
                          "writable": sensor["writable"], "registers": sensor["registers"],
                          "options": list(sensor.get("options", {}).values())})
     all_rows = []

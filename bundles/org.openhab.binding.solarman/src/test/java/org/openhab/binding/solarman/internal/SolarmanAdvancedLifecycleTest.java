@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.binding.solarman.internal.sunsynk;
+package org.openhab.binding.solarman.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -31,13 +31,13 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
-import org.openhab.binding.solarman.internal.SolarmanBindingConstants;
+import org.openhab.binding.solarman.internal.sunsynk.SunsynkProfile;
 import org.openhab.binding.solarman.internal.util.SolarmanWorkQueue;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Thing;
-import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
 
 /**
  * Verifies that concurrent or reentrant disposal cannot leave a newly scheduled worker behind.
@@ -45,13 +45,13 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
  * @author Ricardo Costa - Initial contribution
  */
 @NonNullByDefault
-class SunsynkHandlerTest {
+class SolarmanAdvancedLifecycleTest {
     @Test
     void disposalDuringProfileLoadingPreventsSchedulingAndLateCallbacks() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger scheduled = new AtomicInteger();
-        SunsynkHandler handler = new SunsynkHandler(thing(), () -> ZoneOffset.UTC) {
+        SolarmanLoggerHandler handler = new SolarmanLoggerHandler(thing(), () -> ZoneOffset.UTC) {
             @Override
             protected SunsynkProfile loadProfile(String name) throws IOException {
                 entered.countDown();
@@ -102,7 +102,7 @@ class SunsynkHandlerTest {
         ScheduledFuture<?> future = mock(ScheduledFuture.class);
         doReturn(future).when(testScheduler).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(),
                 any(TimeUnit.class));
-        SunsynkHandler handler = new SunsynkHandler(thing(), () -> ZoneOffset.UTC) {
+        SolarmanLoggerHandler handler = new SolarmanLoggerHandler(thing(), () -> ZoneOffset.UTC) {
             @Override
             protected SolarmanWorkQueue createWorkQueue(Runnable poll, int interval, Consumer<Exception> errors) {
                 return new SolarmanWorkQueue(testScheduler, poll, interval, errors);
@@ -125,12 +125,10 @@ class SunsynkHandlerTest {
     }
 
     private static Thing thing() {
-        ThingTypeUID type = SolarmanBindingConstants.SUNSYNK_PROFILES.keySet().iterator().next();
-        Thing thing = mock(Thing.class);
-        when(thing.getThingTypeUID()).thenReturn(type);
-        when(thing.getUID()).thenReturn(new ThingUID(type, "lifecycle"));
-        when(thing.getConfiguration()).thenReturn(
-                new Configuration(Map.of("hostname", "127.0.0.1", "serialNumber", "1234567890", "timeZone", "UTC")));
-        return thing;
+        var type = SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER;
+        return ThingBuilder.create(type, new ThingUID(type, "lifecycle"))
+                .withConfiguration(new Configuration(Map.of("hostname", "127.0.0.1", "serialNumber", "1234567890",
+                        "inverterType", "sunsynk_single_phase", "timeZone", "UTC")))
+                .build();
     }
 }

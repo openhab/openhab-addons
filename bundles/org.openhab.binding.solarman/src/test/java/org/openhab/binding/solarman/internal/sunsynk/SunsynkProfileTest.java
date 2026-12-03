@@ -58,7 +58,7 @@ class SunsynkProfileTest {
     }
 
     static Stream<String> profiles() {
-        return SolarmanBindingConstants.SUNSYNK_PROFILES.values().stream();
+        return SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.values().stream();
     }
 
     static Stream<JsonNode> writeOracle() throws IOException {
@@ -250,6 +250,25 @@ class SunsynkProfileTest {
     }
 
     @Test
+    void singlePhaseVariantRetainsChannelOrderAndModelSpecificValues() throws IOException {
+        SunsynkProfile standard = new SunsynkProfile("single_phase");
+        SunsynkProfile variant = new SunsynkProfile("single_phase_16kw");
+        assertEquals(147, variant.sensors().size());
+        assertEquals(standard.sensors().stream()
+                .filter(sensor -> !"binding:deye_hybrid".equals(sensor.definition().path("source").asText()))
+                .map(SunsynkSensor::id).toList(), variant.sensors().stream().map(SunsynkSensor::id).toList());
+        for (String id : List.of("grid_power", "grid_ct_power")) {
+            assertEquals(-1, find(standard, id).definition().path("factor").asInt());
+            assertEquals(-10, find(variant, id).definition().path("factor").asInt());
+        }
+        for (var entry : Map.of("grid_charge_battery_current", 140, "battery_max_charge_current", 290,
+                "battery_max_discharge_current", 290).entrySet()) {
+            assertEquals(185, find(standard, entry.getKey()).definition().path("max").asInt());
+            assertEquals(entry.getValue().intValue(), find(variant, entry.getKey()).definition().path("max").asInt());
+        }
+    }
+
+    @Test
     void normalizesUnitsAndRejectsInvalidLimitsOrPrecision() throws IOException {
         SunsynkProfile profile = new SunsynkProfile("single_phase");
         SunsynkSensor current = find(profile, "battery_max_charge_current");
@@ -259,6 +278,11 @@ class SunsynkProfileTest {
                 () -> current.encode(new DecimalType(186), Map.of(), Map.of(), ZoneOffset.UTC));
         assertThrows(IllegalArgumentException.class,
                 () -> current.encode(new QuantityType<>(10, Units.VOLT), Map.of(), Map.of(), ZoneOffset.UTC));
+        SunsynkSensor current16kw = find(new SunsynkProfile("single_phase_16kw"), "battery_max_charge_current");
+        assertEquals(186, unsigned(current16kw.encode(new DecimalType(186), Map.of(), Map.of(), ZoneOffset.UTC)));
+        assertEquals(290, unsigned(current16kw.encode(new DecimalType(290), Map.of(), Map.of(), ZoneOffset.UTC)));
+        assertThrows(IllegalArgumentException.class,
+                () -> current16kw.encode(new DecimalType(291), Map.of(), Map.of(), ZoneOffset.UTC));
         SunsynkProfile micro = new SunsynkProfile("micro_hybrid_ess");
         SunsynkSensor microCurrent = find(micro, "battery_max_charge_current");
         assertEquals(2050, unsigned(microCurrent.encode(new DecimalType("20.5"), Map.of(), Map.of(), ZoneOffset.UTC)));
@@ -358,7 +382,7 @@ class SunsynkProfileTest {
         for (String id : ids) {
             assertEquals("binding:deye_hybrid", find(profile, id).definition().path("source").asText());
         }
-        for (String name : SolarmanBindingConstants.SUNSYNK_PROFILES.values()) {
+        for (String name : SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.values()) {
             if (!"single_phase".equals(name)) {
                 assertTrue(new SunsynkProfile(name).sensors().stream().noneMatch(s -> ids.contains(s.id())));
             }

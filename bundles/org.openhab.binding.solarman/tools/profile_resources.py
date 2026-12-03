@@ -3,9 +3,29 @@
 from copy import deepcopy
 import json
 
+UNITS = {"%": "Dimensionless", "A": "ElectricCurrent", "Ah": "ElectricCharge", "Hz": "Frequency", "V": "ElectricPotential", "W": "Power", "kWh": "Energy", "kVarh": "Energy", "°C": "Temperature", "s": "Time", "h": "Time", "Hours": "Time", "days": "Time", "mΩ": "ElectricResistance"}
+
+
+def item_type(sensor):
+    kind = sensor["kind"]
+    if kind in ("BinarySensor", "SwitchRWSensor"):
+        return "Switch"
+    if kind == "SystemTimeRWSensor":
+        return "DateTime"
+    if kind in ("SelectRWSensor", "TimeRWSensor", "EnumSensor", "FaultSensor", "HVFaultSensor", "InverterStateSensor", "SDStatusSensor", "RegisterStringSensor", "RegisterTextSensor"):
+        return "String"
+    return "Number" + ((":" + UNITS[sensor["unit"]]) if sensor["unit"] else "")
+
+
 
 def load_profile(path):
     original = json.loads(path.read_text(encoding="utf-8"))
+    if path.stem == "single_phase_16kw":
+        overrides = {sensor["id"]: sensor for sensor in original}
+        base = json.loads(path.with_name("single_phase.json").read_text(encoding="utf-8"))
+        assert len(overrides) == len(original), "Duplicate profile override ID"
+        assert overrides.keys() <= {sensor["id"] for sensor in base}, "Unknown profile override ID"
+        original = [overrides.get(sensor["id"], sensor) for sensor in base]
     supplement = path.parent / "metadata" / path.name
     additions = json.loads(supplement.read_text(encoding="utf-8")) if supplement.exists() else []
     assert all(s["source"] == "binding:deye_hybrid" and not s["writable"] for s in additions)
@@ -59,7 +79,7 @@ def compact_legacy_baseline(baseline):
     return result
 
 
-def write_fixture(path, value):
+def write_json(path, value):
     def render(node, depth):
         indent = "  " * depth
         if isinstance(node, dict):

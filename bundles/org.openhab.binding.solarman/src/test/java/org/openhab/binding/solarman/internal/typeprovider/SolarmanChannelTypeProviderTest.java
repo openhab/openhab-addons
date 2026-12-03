@@ -12,10 +12,8 @@
  */
 package org.openhab.binding.solarman.internal.typeprovider;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -53,6 +51,13 @@ import org.w3c.dom.Element;
 public class SolarmanChannelTypeProviderTest {
     private static final ChannelTypeUID CHANNEL_TYPE_UID = new ChannelTypeUID("solarman", "test");
     private final SolarmanChannelTypeProvider provider = createProvider();
+
+    @ParameterizedTest
+    @ValueSource(strings = { "sunsynk-single-phase-pv-power", "prog1-time", "percentage-setting-prog1-capacity" })
+    void developmentChannelTypesAreNotSynthesized(String id) {
+        assertNull(provider.getChannelType(new ChannelTypeUID("solarman", id), null));
+        assertTrue(provider.getChannelTypes(null).isEmpty());
+    }
 
     @ParameterizedTest
     @MethodSource("itemPatterns")

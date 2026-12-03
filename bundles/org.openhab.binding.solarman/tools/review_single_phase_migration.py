@@ -8,12 +8,11 @@ import csv
 import hashlib
 import json
 import re
-import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
 from markdown_format import format_markdown
-from profile_resources import load_profile
+from profile_resources import item_type as profile_item_type, load_profile
 
 import yaml
 
@@ -44,11 +43,7 @@ def review(source=None, output=None):
         for item in group["items"]:
             legacy[escape_name(group["group"]) + "-" + escape_name(item["name"])] = item
     advanced = {item["id"].replace("_", "-"): item for item in load_profile(ADVANCED_PATH)}
-    xml = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk.xml").getroot()
-    type_xml = ET.parse(ROOT / "src/main/resources/OH-INF/thing/sunsynk-channel-types.xml").getroot()
-    channel_types = {node.get("id"): node.findtext("item-type") for node in type_xml.findall("channel-type")}
-    thing = next(node for node in xml.findall("thing-type") if node.get("id") == "sunsynk-single-phase")
-    types = {node.get("id"): channel_types[node.get("typeId")] for node in thing.findall("./channels/channel")}
+    types = {channel: profile_item_type(sensor) for channel, sensor in advanced.items()}
     decisions = {}
     for channel, old in legacy.items():
         direct = {key: item for key, item in advanced.items()

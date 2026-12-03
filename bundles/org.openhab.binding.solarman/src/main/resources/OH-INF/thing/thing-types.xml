@@ -101,39 +101,4 @@
 		</config-description>
 	</thing-type>
 
-	<!-- Reserved type foundation; no advanced channels are attached to the legacy logger. -->
-	<channel-type id="sunsynk-power">
-		<item-type>Number:Power</item-type>
-		<label>Sunsynk Power</label>
-		<description>Power reading or control value for a profile-specific Deye/Sunsynk channel.</description>
-		<state pattern="%.0f %unit%"/>
-	</channel-type>
-
-	<channel-type id="sunsynk-voltage">
-		<item-type>Number:ElectricPotential</item-type>
-		<label>Sunsynk Voltage</label>
-		<description>Voltage reading or control value for a profile-specific Deye/Sunsynk channel.</description>
-		<state pattern="%.2f %unit%"/>
-	</channel-type>
-
-	<channel-type id="sunsynk-current">
-		<item-type>Number:ElectricCurrent</item-type>
-		<label>Sunsynk Current</label>
-		<description>Current reading or control value for a profile-specific Deye/Sunsynk channel.</description>
-		<state pattern="%.2f %unit%"/>
-	</channel-type>
-
-	<channel-type id="sunsynk-capacity">
-		<item-type>Number:Dimensionless</item-type>
-		<label>Sunsynk Capacity</label>
-		<description>Battery state of charge or capacity target for a profile-specific Deye/Sunsynk channel.</description>
-		<state min="0" max="100" pattern="%.0f %unit%"/>
-	</channel-type>
-
-	<channel-type id="sunsynk-program-time">
-		<item-type>String</item-type>
-		<label>Sunsynk Program Time</label>
-		<description>Start time in HH:mm format for a profile-specific Deye/Sunsynk program period.</description>
-	</channel-type>
-
 </thing:thing-descriptions>

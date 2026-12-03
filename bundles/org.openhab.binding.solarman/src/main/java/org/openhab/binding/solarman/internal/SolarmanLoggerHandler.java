@@ -170,10 +170,7 @@ public class SolarmanLoggerHandler extends BaseThingHandler {
     public void initialize() {
         long currentGeneration = resetWork(false);
         SolarmanLoggerConfiguration config = getConfigAs(SolarmanLoggerConfiguration.class);
-        String profile = SolarmanBindingConstants.SUNSYNK_PROFILES.get(thing.getThingTypeUID());
-        if (profile == null) {
-            profile = SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.get(config.inverterType);
-        }
+        String profile = SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.get(config.inverterType);
         if (profile != null) {
             initializeAdvanced(profile, currentGeneration);
             return;
@@ -263,9 +260,8 @@ public class SolarmanLoggerHandler extends BaseThingHandler {
                     || configuration.slaveId < 1 || configuration.slaveId > 247) {
                 throw new IllegalArgumentException("Invalid hostname, port, serial number or refresh interval");
             }
-            if (SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER.equals(thing.getThingTypeUID())
-                    && thing.getChannels().stream()
-                            .anyMatch(channel -> !channel.getProperties().containsKey(DYNAMIC_CHANNEL))) {
+            if (thing.getChannels().stream()
+                    .anyMatch(channel -> !channel.getProperties().containsKey(DYNAMIC_CHANNEL))) {
                 throw new IllegalArgumentException("Custom channels require a legacy inverter profile");
             }
             Supplier<ZoneId> zone = timeZone(configuration);
@@ -275,9 +271,7 @@ public class SolarmanLoggerHandler extends BaseThingHandler {
             }
             SunsynkProfile profile = loadProfile(profileName);
             List<Request> plan = profile.readPlan();
-            boolean dynamicProfile = SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER
-                    .equals(thing.getThingTypeUID());
-            Thing updatedThing = dynamicProfile ? buildAdvancedChannels(profileName, profile) : thing;
+            Thing updatedThing = buildAdvancedChannels(profileName, profile);
             Map<String, SunsynkSensor> channelMappings = profile.sensors().stream()
                     .collect(Collectors.toUnmodifiableMap(SunsynkSensor::channelId, s -> s));
             SolarmanProtocol protocol = configuration.getSolarmanLoggerMode() == SolarmanLoggerMode.RAWMODBUS
@@ -291,9 +285,7 @@ public class SolarmanLoggerHandler extends BaseThingHandler {
                     currentConnector.close();
                     return;
                 }
-                if (dynamicProfile) {
-                    updateThing(updatedThing);
-                }
+                updateThing(updatedThing);
                 if (disposed || generation != currentGeneration) {
                     currentConnector.close();
                     return;

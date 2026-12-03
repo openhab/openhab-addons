@@ -14,6 +14,8 @@ from pathlib import Path
 
 import yaml
 
+from profile_resources import load_profile
+
 ROOT = Path(__file__).resolve().parents[1]
 PAIRS = [
     ("single_phase", ["deye_hybrid"], True),
@@ -60,10 +62,13 @@ def run():
     rows, summaries, inputs = [], [], {}
     for profile, legacy_names, comparable in PAIRS:
         resource = ROOT / "src/main/resources/sunsynk" / (profile + ".json")
-        sensors = json.loads(resource.read_text(encoding="utf-8"))
+        sensors = [sensor for sensor in load_profile(resource) if sensor.get("source") != "binding:deye_hybrid"]
         old = [item for name in legacy_names for item in legacy_items(name)]
         for source in [resource] + [ROOT / "src/main/resources/definitions" / (name + ".yaml") for name in legacy_names]:
             inputs[source.relative_to(ROOT).as_posix()] = hashlib.sha256(source.read_bytes()).hexdigest()
+        if profile == "single_phase_16kw":
+            base = resource.with_name("single_phase.json")
+            inputs[base.relative_to(ROOT).as_posix()] = hashlib.sha256(base.read_bytes()).hexdigest()
         old_addresses = {reg for item in old for reg in item.get("registers", [])}
         counts = Counter()
         unique = set()
