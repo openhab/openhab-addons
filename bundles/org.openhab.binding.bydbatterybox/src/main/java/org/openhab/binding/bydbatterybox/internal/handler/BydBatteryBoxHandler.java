@@ -543,8 +543,11 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
                 try {
-                    logs.put(unit, context.eventTracker.collect(unit, unit == historyUnit,
-                            () -> client.readEventLog(logUnit)));
+                    List<EventRecord> entries = context.eventTracker.collect(unit, unit == historyUnit,
+                            () -> client.readEventLog(logUnit));
+                    logger.debug("Event log of unit {} of {} returned {} entry(s)", unit, getThing().getUID(),
+                            entries.size());
+                    logs.put(unit, entries);
                 } catch (BydCommunicationException e) {
                     if (e.getReason() != BydCommunicationException.Reason.NOT_READY) {
                         throw e;
@@ -750,10 +753,11 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         if (callback == null) {
             return;
         }
-        List<Channel> obsolete = thing.getChannels().stream().filter(c -> !exists(c.getUID(), info)).toList();
         Set<ChannelUID> present = new HashSet<>();
         thing.getChannels().forEach(c -> present.add(c.getUID()));
         List<Channel> missing = new ArrayList<>();
+        Set<ChannelUID> defined = new HashSet<>();
+        Set<String> describedGroups = new HashSet<>();
         Map<String, ChannelGroupTypeUID> groups = new LinkedHashMap<>();
         groups.put(GROUP_STATUS, GROUP_TYPE_STATUS);
         groups.put(GROUP_EVENTS, GROUP_TYPE_EVENTS);
@@ -767,11 +771,21 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             for (ChannelBuilder builder : callback.createChannelBuilders(new ChannelGroupUID(thing.getUID(), group),
                     groupType)) {
                 Channel channel = builder.build();
+                defined.add(channel.getUID());
+                describedGroups.add(group);
                 if (!present.contains(channel.getUID()) && exists(channel.getUID(), info)) {
                     missing.add(channel);
                 }
             }
         }
+        // a channel of a group the binding fills that its group type no longer describes was renamed or dropped by
+        // an earlier version of the binding; it keeps a channel type that does not exist, which openHAB cannot
+        // resolve. Only groups that described at least one channel are cleaned up, so that a group type the registry
+        // does not hold yet does not take its channels with it.
+        List<Channel> obsolete = thing.getChannels().stream()
+                .filter(c -> !exists(c.getUID(), info)
+                        || (describedGroups.contains(c.getUID().getGroupId()) && !defined.contains(c.getUID())))
+                .toList();
         if (!obsolete.isEmpty() || !missing.isEmpty()) {
             logger.debug("Adapting channels of {} to {} tower(s) with {} {} module(s): removing {}, adding {}",
                     thing.getUID(), info.towers(), info.modulesPerTower(), info.batteryType(), obsolete.size(),

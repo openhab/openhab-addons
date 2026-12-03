@@ -363,11 +363,13 @@ class BydBatteryBoxHandlerTest {
         ThingUID thingUID = new ThingUID(THING_TYPE_HV_PREMIUM, "test");
         List<Channel> channels = Stream
                 .of("status#voltage", "tower-1#voltage", "tower-2#voltage", "tower-1-module-3#cell-voltage-32",
-                        "tower-1-module-4#cell-voltage-01")
+                        "tower-1-module-4#cell-voltage-01", "events#event-text")
                 .map(id -> ChannelBuilder.create(new ChannelUID(thingUID, id)).build()).toList();
         // the framework would create all channels of a group; one channel per group is enough to show what is
         // added: a missing channel of module 1, a missing status channel (e.g. lost by an earlier version) and a
-        // channel that a later version added to the events group
+        // channel that a later version added to the events group. The events group also shows that a channel an
+        // earlier version named differently is removed, while the groups the mock describes with no channel keep
+        // theirs.
         when(callback.createChannelBuilders(any(), any())).thenAnswer(invocation -> {
             ChannelGroupUID group = invocation.getArgument(0);
             return switch (group.getId()) {
