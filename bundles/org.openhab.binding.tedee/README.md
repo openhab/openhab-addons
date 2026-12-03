@@ -146,6 +146,10 @@ The Lock Thing exposes these properties:
 
 The Things can be defined in a `.things` file.
 
+For a Thing nested inside a Bridge, use the Thing type and Thing ID as
+separate fields (`Thing lock lockname`). The resulting Thing UID includes the
+binding and bridge IDs, for example `tedee:lock:home:lockname`.
+
 ### Local Tedee Bridge
 
 ```java
@@ -155,7 +159,7 @@ Bridge tedee:local-bridge:home "Tedee Bridge" [
     apiToken="YOUR_API_TOKEN",
     pollInterval=300
 ] {
-    Thing lock:lockname "lock label" [
+    Thing lock lockname "lock label" [
         deviceId=XXX,
         pollInterval=300
     ]
@@ -169,7 +173,7 @@ Bridge tedee:cloud-bridge:cloud "Tedee Cloud" [
     personalAccessKey="YOUR_PERSONAL_ACCESS_KEY",
     pollInterval=300
 ] {
-    Thing lock:lockname "Lock label" [
+    Thing lock lockname "Lock label" [
         deviceId=XXXX,
         pollInterval=300
     ]
@@ -441,7 +445,7 @@ Bridge tedee:local-bridge:home "Tedee Bridge" [
     apiToken="YOUR_API_TOKEN",
     pollInterval=300
 ] {
-    Thing lock:lockname "Lock label" [
+    Thing lock lockname "Lock label" [
         deviceId=XXXXXX,
         pollInterval=300
     ]
@@ -451,7 +455,7 @@ Bridge tedee:cloud-bridge:cloud "Tedee Cloud" [
     personalAccessKey="YOUR_PERSONAL_ACCESS_KEY",
     pollInterval=300
 ] {
-    Thing lock:lockname "Lock label" [
+    Thing lock lockname "Lock label" [
         deviceId=XXXXXX,
         pollInterval=300
     ]
@@ -491,7 +495,7 @@ Bridge tedee:local-bridge:home "Tedee Bridge" [
     apiToken="YOUR_API_TOKEN",
     pollInterval=300
 ] {
-    Thing lock:frontdoor "Front Door" [
+    Thing lock frontdoor "Front Door" [
         deviceId=123456,
         pollInterval=300
     ]
@@ -501,7 +505,7 @@ Bridge tedee:cloud-bridge:account "Tedee Cloud" [
     personalAccessKey="YOUR_PERSONAL_ACCESS_KEY",
     pollInterval=300
 ] {
-    Thing lock:frontdoor-cloud "Front Door (Cloud)" [
+    Thing lock frontdoor-cloud "Front Door (Cloud)" [
         deviceId=123456,
         pollInterval=300
     ]
