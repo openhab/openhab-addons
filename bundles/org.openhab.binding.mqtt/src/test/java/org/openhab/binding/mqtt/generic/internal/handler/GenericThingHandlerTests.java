@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -255,6 +256,34 @@ public class GenericThingHandlerTests {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    public void bridgeGoingOfflineWhileStartingRemovesTheAvailabilitySubscription() throws Exception {
+        configureAvailabilityTopic();
+        Thread[] offline = new Thread[1];
+        doAnswer(invocation -> {
+            // the start was validated; the bridge goes offline before the start subscribes
+            offline[0] = new Thread(() -> thingHandler
+                    .bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null)));
+            offline[0].start();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (offline[0].isAlive() && offline[0].getState() != Thread.State.BLOCKED
+                    && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            return invocation.callRealMethod();
+        }).when(thingHandler).start(any(), anyInt());
+
+        thingHandler.initialize();
+        offline[0].join(TimeUnit.SECONDS.toMillis(10));
+
+        assertThat(offline[0].isAlive(), is(false));
+        InOrder inOrder = inOrder(connectionMock);
+        inOrder.verify(connectionMock).subscribe(eq(AVAILABILITY_TOPIC), any());
+        inOrder.verify(connectionMock).unsubscribe(eq(AVAILABILITY_TOPIC), any());
+        assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
+        assertThat(lastStatus().getStatusDetail(), is(ThingStatusDetail.BRIDGE_OFFLINE));
     }
 
     @Test

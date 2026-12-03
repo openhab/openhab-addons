@@ -90,6 +90,10 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
     // Incremented by stop(). Subscriptions of an earlier start may complete after stop(), and must not update the
     // status then. Guarded by this.
     private int startGeneration;
+    // Held while a start subscribes and while stop() cleans up, so that a start cannot subscribe after a concurrent
+    // stop() removed the subscriptions. Not taken by message callbacks: subscribing may deliver retained messages on
+    // the calling thread while the broker connection holds its own lock, and those callbacks synchronize on this.
+    private final Object startLock = new Object();
     // Whether the availability was pending when the status was last calculated. Guarded by this.
     private boolean availabilityPending;
     private AvailabilityMode availabilityMode = AvailabilityMode.ALL;
@@ -149,6 +153,16 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
         messageReceived.set(false);
     }
 
+    /**
+     * Calls {@link #stop()} so that a start that is subscribing concurrently either completes before, and its
+     * subscriptions are removed, or does not subscribe at all.
+     */
+    private void stopExclusively() {
+        synchronized (startLock) {
+            stop();
+        }
+    }
+
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (connection == null) {
@@ -194,13 +208,13 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
         // stop() first, so that a start that completes in the meantime cannot overwrite the status set here
         if (bridgeStatusInfo.getStatus() == ThingStatus.OFFLINE) {
-            stop();
+            stopExclusively();
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             connection = null;
             return;
         }
         if (bridgeStatusInfo.getStatus() != ThingStatus.ONLINE) {
-            stop();
+            stopExclusively();
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
             return;
         }
@@ -227,20 +241,23 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
             }
             return;
         }
-        synchronized (this) {
-            if (generation != startGeneration) {
-                logger.debug("Not starting {}, as it was stopped while waiting for the broker connection",
-                        thing.getUID());
-                return;
-            }
-            this.connection = connection;
-        }
-
         // Start up (subscribe to MQTT topics). Limit with a timeout and catch exceptions.
         // We do not set the thing to ONLINE here in the AbstractBase, that is the responsibility of a derived
         // class.
+        final CompletableFuture<@Nullable Void> started;
+        synchronized (startLock) {
+            synchronized (this) {
+                if (generation != startGeneration) {
+                    logger.debug("Not starting {}, as it was stopped while waiting for the broker connection",
+                            thing.getUID());
+                    return;
+                }
+                this.connection = connection;
+            }
+            started = start(connection, generation);
+        }
         try {
-            start(connection, generation).get(subscribeTimeout, TimeUnit.MILLISECONDS);
+            started.get(subscribeTimeout, TimeUnit.MILLISECONDS);
         } catch (InterruptedException | ExecutionException | TimeoutException ignored) {
             synchronized (this) {
                 // the subscriptions may fail after the bridge went offline, which set its own status
@@ -281,13 +298,13 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
 
     @Override
     public void handleRemoval() {
-        stop();
+        stopExclusively();
         super.handleRemoval();
     }
 
     @Override
     public void dispose() {
-        stop();
+        stopExclusively();
         try {
             unsubscribeAll().get(500, TimeUnit.MILLISECONDS);
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
