@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -43,13 +44,13 @@ class EventTrackerTest {
 
     @Test
     void firstReadReportsNothing() throws BydCommunicationException {
-        assertTrue(tracker.update(1, log()).isEmpty());
+        assertTrue(tracker.update(1, log()).fresh().isEmpty());
     }
 
     @Test
     void sameLogAgainReportsNothing() throws BydCommunicationException {
         tracker.update(1, log());
-        assertTrue(tracker.update(1, log()).isEmpty());
+        assertTrue(tracker.update(1, log()).fresh().isEmpty());
     }
 
     @Test
@@ -58,7 +59,7 @@ class EventTrackerTest {
         // the previous read ended three entries earlier
         tracker.update(1, all.subList(3, all.size()));
 
-        List<EventRecord> fresh = tracker.update(1, all);
+        List<EventRecord> fresh = tracker.update(1, all).fresh();
 
         assertEquals(List.of(all.get(2), all.get(1), all.get(0)), fresh);
     }
@@ -68,7 +69,7 @@ class EventTrackerTest {
         List<EventRecord> all = log();
         tracker.update(1, all.subList(19, 20));
 
-        assertEquals(19, tracker.update(1, all.subList(0, 19)).size());
+        assertEquals(19, tracker.update(1, all.subList(0, 19)).fresh().size());
     }
 
     @Test
@@ -76,8 +77,8 @@ class EventTrackerTest {
         List<EventRecord> all = log();
         tracker.update(1, all.subList(1, all.size()));
 
-        assertTrue(tracker.update(2, all).isEmpty());
-        assertEquals(1, tracker.update(1, all).size());
+        assertTrue(tracker.update(2, all).fresh().isEmpty());
+        assertEquals(1, tracker.update(1, all).fresh().size());
     }
 
     @Test
@@ -85,8 +86,42 @@ class EventTrackerTest {
         List<EventRecord> all = log();
         tracker.update(1, all.subList(1, all.size()));
 
-        assertTrue(tracker.update(1, List.of()).isEmpty());
-        assertEquals(1, tracker.update(1, all).size());
+        assertTrue(tracker.update(1, List.of()).fresh().isEmpty());
+        assertEquals(1, tracker.update(1, all).fresh().size());
+    }
+
+    @Test
+    void restoredPositionLimitsTheReadAndReportsNothing() throws BydCommunicationException {
+        List<EventRecord> all = log();
+        tracker.restore(Map.of(1, all.get(3)));
+
+        // the first read after the restart closes the gap to the stored position
+        EventTracker.Update first = tracker.update(1, all.subList(1, all.size()));
+
+        assertEquals(List.of(all.get(2), all.get(1)), first.history());
+        assertTrue(first.fresh().isEmpty());
+
+        // the next read of the same unit reports normally again
+        EventTracker.Update next = tracker.update(1, all);
+
+        assertEquals(List.of(all.getFirst()), next.history());
+        assertEquals(List.of(all.getFirst()), next.fresh());
+    }
+
+    @Test
+    void restoredUnitsReadNoHistory() throws BydCommunicationException {
+        tracker.restore(Map.of(EventRecord.UNIT_BMU, log().getFirst()));
+
+        assertEquals(1, tracker.nextHistoryUnit(2));
+    }
+
+    @Test
+    void newestSeenIsTheNewestEntryOfEveryUnit() throws BydCommunicationException {
+        List<EventRecord> all = log();
+        tracker.update(1, all);
+        tracker.update(2, all.subList(1, all.size()));
+
+        assertEquals(Map.of(1, all.getFirst(), 2, all.get(1)), tracker.newestSeen());
     }
 
     private static final LocalDateTime START = LocalDateTime.of(2026, 11, 1, 0, 0);
@@ -138,7 +173,7 @@ class EventTrackerTest {
         assertEquals(EventTracker.MAX_PAGES, pages.requests);
         assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, entries.size());
         // still no entry is reported, so that a restart triggers nothing
-        assertTrue(tracker.update(1, entries).isEmpty());
+        assertTrue(tracker.update(1, entries).fresh().isEmpty());
     }
 
     @Test
@@ -168,7 +203,7 @@ class EventTrackerTest {
         tracker.update(1, page(2));
         Pages pages = new Pages(page(0), page(1), page(2), page(3));
 
-        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages));
+        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages)).fresh();
 
         assertEquals(3, pages.requests);
         // the 40 entries of pages 0 and 1, oldest first
@@ -185,7 +220,7 @@ class EventTrackerTest {
         assertTrue(tracker.collect(1, false, pages).isEmpty());
         assertEquals(1, pages.requests);
         // the tracker did not move: the newest page again reports nothing new
-        assertTrue(tracker.update(1, page(0)).isEmpty());
+        assertTrue(tracker.update(1, page(0)).fresh().isEmpty());
     }
 
     @Test
@@ -193,7 +228,7 @@ class EventTrackerTest {
         tracker.update(1, List.of(entry(0)));
         Pages pages = new Pages(page(0), page(1), page(2), page(3), page(4), page(5), page(6));
 
-        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages));
+        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages)).fresh();
 
         assertEquals(EventTracker.MAX_PAGES, pages.requests);
         assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, fresh.size());

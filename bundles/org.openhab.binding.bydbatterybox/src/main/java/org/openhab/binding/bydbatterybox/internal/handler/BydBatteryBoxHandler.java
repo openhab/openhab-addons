@@ -64,6 +64,7 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.MetricPrefix;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.storage.Storage;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelGroupUID;
 import org.openhab.core.thing.ChannelUID;
@@ -129,6 +130,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     private final LocaleProvider localeProvider;
     private final TimeZoneProvider timeZoneProvider;
     private final Bundle bundle;
+    private final EventLogStore eventLogStore;
     private final BydClient.Sleeper sleeper;
     private final BydTexts texts;
 
@@ -153,6 +155,8 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         Instant lastEventLogRequest;
         @Nullable
         String topology;
+        boolean positionsLoaded;
+        Map<Integer, EventRecord> savedPositions = Map.of();
         Duration clockOffset = Duration.ZERO;
         int failures;
         long skipCycles;
@@ -165,17 +169,18 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     public BydBatteryBoxHandler(Thing thing, TranslationProvider i18nProvider, LocaleProvider localeProvider,
-            TimeZoneProvider timeZoneProvider, Bundle bundle) {
-        this(thing, i18nProvider, localeProvider, timeZoneProvider, bundle, Thread::sleep);
+            TimeZoneProvider timeZoneProvider, Bundle bundle, Storage<String> storage) {
+        this(thing, i18nProvider, localeProvider, timeZoneProvider, bundle, storage, Thread::sleep);
     }
 
     BydBatteryBoxHandler(Thing thing, TranslationProvider i18nProvider, LocaleProvider localeProvider,
-            TimeZoneProvider timeZoneProvider, Bundle bundle, BydClient.Sleeper sleeper) {
+            TimeZoneProvider timeZoneProvider, Bundle bundle, Storage<String> storage, BydClient.Sleeper sleeper) {
         super(thing);
         this.i18nProvider = i18nProvider;
         this.localeProvider = localeProvider;
         this.timeZoneProvider = timeZoneProvider;
         this.bundle = bundle;
+        this.eventLogStore = new EventLogStore(storage, thing.getUID());
         this.sleeper = sleeper;
         this.texts = new BydTexts(this::text);
     }
@@ -197,6 +202,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         PollContext context = new PollContext(generation.incrementAndGet(), config);
         pollJob = executor.scheduleWithFixedDelay(() -> poll(context), INITIAL_DELAY_SECONDS, config.refreshInterval,
                 TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void handleRemoval() {
+        eventLogStore.remove();
+        super.handleRemoval();
     }
 
     @Override
@@ -515,6 +526,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
      */
     private boolean readEventLogs(PollContext context, BydClient client, SystemInfo info)
             throws BydCommunicationException, InterruptedException {
+        if (!context.positionsLoaded) {
+            context.eventTracker.restore(eventLogStore.load(info.serialNumber()));
+            context.positionsLoaded = true;
+        }
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
         // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
         int historyUnit = context.eventTracker.nextHistoryUnit(info.towers());
@@ -545,10 +560,9 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         EventRecord newest = null;
         for (Map.Entry<Integer, List<EventRecord>> log : logs.entrySet()) {
             List<EventRecord> records = log.getValue();
-            List<EventRecord> freshOfUnit = context.eventTracker.update(log.getKey(), records);
-            fresh.addAll(freshOfUnit);
-            // the first read of a unit reports no entry, but its whole log belongs into the history
-            history.addAll(log.getKey() == historyUnit ? records : freshOfUnit);
+            EventTracker.Update update = context.eventTracker.update(log.getKey(), records);
+            fresh.addAll(update.fresh());
+            history.addAll(update.history());
             if (!records.isEmpty()
                     && (newest == null || records.getFirst().getTimestamp().isAfter(newest.getTimestamp()))) {
                 newest = records.getFirst();
@@ -557,6 +571,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         fresh.sort(BY_TIME);
         history.sort(BY_TIME);
         publishEvents(fresh, history, newest, context.clockOffset);
+        // only a read that published its entries advances the position a later run continues from
+        Map<Integer, EventRecord> positions = context.eventTracker.newestSeen();
+        if (!positions.equals(context.savedPositions)) {
+            eventLogStore.save(info.serialNumber(), positions);
+            context.savedPositions = positions;
+        }
         return true;
     }
 

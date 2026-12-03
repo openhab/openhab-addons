@@ -62,6 +62,7 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.test.storage.VolatileStorageService;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelGroupUID;
 import org.openhab.core.thing.ChannelUID;
@@ -134,7 +135,7 @@ class BydBatteryBoxHandlerTest {
         Thing thing = ThingBuilder.create(THING_TYPE_HV_PREMIUM, "test")
                 .withConfiguration(new Configuration(properties)).withChannels(channels).build();
         BydBatteryBoxHandler localHandler = new BydBatteryBoxHandler(thing, i18nProvider, localeProvider,
-                timeZoneProvider, bundle, sleeper);
+                timeZoneProvider, bundle, new VolatileStorageService().getStorage(BINDING_ID), sleeper);
         localHandler.setCallback(callback);
         handler = localHandler;
         return localHandler;

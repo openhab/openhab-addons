@@ -346,10 +346,16 @@ Three conditions have to be met for the history to be stored:
 The history is written with the policy `ADD`, which adds the entries without removing anything.
 Reading a log again therefore offers the same entries at the same times, which a persistence service keeps as one value per time instead of a duplicate.
 
-After a restart the binding reads one log as far back as the battery keeps it, **one unit per cycle**: the BMU in the first reading, tower 1 in the second and so on.
-A whole log takes about three seconds per page and up to five pages, long enough to be interrupted by the outage of a battery without internet access, and an interrupted reading has to start over because the battery rewinds to its newest page after about two minutes.
-Reading one unit per cycle keeps each reading short; a battery with three towers has its whole history after four readings.
-These readings fire no trigger, so a restart causes no notifications for entries that are only being recovered.
+The binding remembers the newest entry of every unit across restarts, so after a restart it reads a log only back to the entry it reported last and closes exactly the gap openHAB missed.
+The position is kept per thing together with the serial number of the battery and is dropped when the battery is replaced or the thing is removed.
+A unit the binding has no position for, for example after the thing was created, is read as far back as the battery offers, which is five pages of 20 entries.
+
+Such a reading takes about three seconds per page, long enough to be interrupted by the outage of a battery without internet access, and an interrupted reading has to start over because the battery rewinds to its newest page after about two minutes.
+The binding therefore recovers **one unit per cycle**: the BMU in the first reading of the log, tower 1 in the second and so on.
+A battery with three towers has its whole history after four readings.
+
+The first reading of a unit after a restart fires no trigger, so a restart causes no notifications for entries that are only being recovered; those entries still reach the history.
+If more entries were written than a reading can reach, the entries in between are out of reach, because the battery always answers with its newest page again.
 
 ### Group `diagnostics`
 

@@ -15,8 +15,10 @@ package org.openhab.binding.bydbatterybox.internal.handler;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.bydbatterybox.internal.dto.EventRecord;
@@ -47,7 +49,30 @@ class EventTracker {
         List<EventRecord> nextPage() throws BydCommunicationException, InterruptedException;
     }
 
+    /**
+     * @param fresh the entries to report through the triggers, oldest first; empty for the first read of a unit
+     * @param history the entries to publish as a time series, oldest first
+     */
+    record Update(List<EventRecord> fresh, List<EventRecord> history) {
+        static final Update NOTHING = new Update(List.of(), List.of());
+    }
+
     private final Map<Integer, EventRecord> newestSeen = new HashMap<>();
+    private final Set<Integer> reported = new HashSet<>();
+
+    /**
+     * Takes over the positions of a previous run, so that the logs of those units are only read back to the entry
+     * that was reported last. Their entries are still published as a time series, but they trigger nothing: a
+     * restart after a long downtime would otherwise report every entry of the gap.
+     */
+    void restore(Map<Integer, EventRecord> positions) {
+        newestSeen.putAll(positions);
+    }
+
+    /** @return the newest entry of every unit that was read, to be taken over by the next run */
+    Map<Integer, EventRecord> newestSeen() {
+        return Map.copyOf(newestSeen);
+    }
 
     /**
      * @param units the highest unit number in use, i.e. the number of towers
@@ -97,26 +122,26 @@ class EventTracker {
     }
 
     /**
+     * Advances the position of the unit to the newest entry read. It advances even when the entries did not reach
+     * the previous position, because the battery always answers with its newest page again: the entries in between
+     * are out of reach and waiting for them would stall the unit forever.
+     *
      * @param newestFirst entries as returned by {@link #collect}
-     * @return the entries not seen before, oldest first
      */
-    List<EventRecord> update(int unit, List<EventRecord> newestFirst) {
+    Update update(int unit, List<EventRecord> newestFirst) {
         if (newestFirst.isEmpty()) {
-            return List.of();
+            return Update.NOTHING;
         }
         EventRecord previous = newestSeen.put(unit, newestFirst.getFirst());
-        if (previous == null) {
-            return List.of();
-        }
-        List<EventRecord> fresh = new ArrayList<>();
+        boolean first = reported.add(unit);
+        List<EventRecord> entries = new ArrayList<>();
         for (EventRecord record : newestFirst) {
             if (record.equals(previous)) {
                 break;
             }
-            fresh.add(record);
+            entries.add(record);
         }
-        // if the previously newest entry was not reached, all entries are new and some were missed
-        Collections.reverse(fresh);
-        return fresh;
+        Collections.reverse(entries);
+        return new Update(first ? List.of() : entries, entries);
     }
 }
