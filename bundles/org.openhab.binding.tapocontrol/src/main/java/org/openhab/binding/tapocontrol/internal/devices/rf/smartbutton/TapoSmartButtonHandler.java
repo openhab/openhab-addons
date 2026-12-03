@@ -17,6 +17,7 @@ import static org.openhab.binding.tapocontrol.internal.constants.TapoThingConsta
 import java.util.ArrayList;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildLogData;
 import org.openhab.binding.tapocontrol.internal.devices.dto.TapoChildLogListData;
 import org.openhab.binding.tapocontrol.internal.devices.rf.TapoChildDeviceHandler;
@@ -50,12 +51,15 @@ public class TapoSmartButtonHandler extends TapoChildDeviceHandler {
      * called from hub when list of trigger logs changed
      */
     @Override
-    protected void logListChanged(TapoChildLogListData loglist) {
+    protected void logListChanged(@Nullable TapoChildLogListData loglist) {
         getTriggerLogs(loglist);
     }
 
     // set event channels
-    private void getTriggerLogs(TapoChildLogListData logData) {
+    private void getTriggerLogs(@Nullable TapoChildLogListData logData) {
+        if (logData == null) {
+            return;
+        }
         if (firstGetLogs) {
             firstGetLogs = false;
             lastIndex = logData.getStartIndex();

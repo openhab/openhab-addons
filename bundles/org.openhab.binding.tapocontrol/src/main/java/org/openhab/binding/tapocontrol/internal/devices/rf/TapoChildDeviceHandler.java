@@ -188,7 +188,7 @@ public abstract class TapoChildDeviceHandler extends BaseThingHandler {
      *
      * @param logListData childs loglist
      */
-    protected void logListChanged(TapoChildLogListData logListData) {
+    protected void logListChanged(@Nullable TapoChildLogListData logListData) {
         logger.trace("({}) Trigger Logs changed ", uid);
     }
 
