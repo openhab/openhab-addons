@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -105,6 +106,12 @@ public class DeviceHandler extends ViessmannThingHandler {
     private ThingsConfig config = new ThingsConfig();
 
     private final StoredChannelValues storedChannelValues = new StoredChannelValues();
+
+    /**
+     * Holiday start/end dates entered by the user that have not been sent to the API yet. They are only sent
+     * together with the activation via the #active channel, so polling must not overwrite them until then.
+     */
+    private final Map<String, String> pendingHolidayDates = new ConcurrentHashMap<>();
 
     private final ItemChannelLinkRegistry linkRegistry;
     private final ManagedItemProvider managedItemProvider;
@@ -348,6 +355,11 @@ public class DeviceHandler extends ViessmannThingHandler {
             logger.warn("Channel {} misconfigured (no URI)", channelUID);
             return;
         }
+        if (channelId.contains("holiday")) {
+            // the cached dates are part of this command now, polling may update them again
+            pendingHolidayDates.remove(channelId + "#start");
+            pendingHolidayDates.remove(channelId + "#end");
+        }
         sendChannelCommand(up.uri(), up.param(), feature != null && feature.contains("oneTimeCharge") ? 2 : 0,
                 feature != null && feature.contains("oneTimeCharge"));
     }
@@ -378,6 +390,14 @@ public class DeviceHandler extends ViessmannThingHandler {
             return;
         }
 
+        String regEx = prop.get(suffix + "RegEx");
+        // channels without a regEx constraint store an empty string, which must not reject the value
+        if (regEx != null && !regEx.isEmpty() && !value.toString().matches(regEx)) {
+            logger.warn("Value '{}' for Channel {} does not match the expected format {}, command ignored", value,
+                    channelUID, regEx);
+            return;
+        }
+
         storedChannelValues.putProperty(channelUID.getId(), value.toString());
 
         UriParam up = resolveCommand(prop, channelId, suffix, params, com, value);
@@ -389,6 +409,7 @@ public class DeviceHandler extends ViessmannThingHandler {
 
         if (channelUID.getId().contains("holiday")) {
             logger.debug("Command cached for activation via active channel");
+            pendingHolidayDates.put(channelUID.getId(), value.toString());
             String url = up.uri().replace("schedule", "unschedule");
             String param = "{}";
             sendChannelCommand(url, param, 0, false);
@@ -1084,13 +1105,24 @@ public class DeviceHandler extends ViessmannThingHandler {
                             final String channelId = msg.getChannelId();
                             final String stored = storedChannelValues.getProperty(channelId);
 
+                            // keep dates the user entered but has not activated yet
+                            final String pending = pendingHolidayDates.get(channelId);
+                            if (pending != null && ("start".equals(entry) || "end".equals(entry))) {
+                                valueEntry = pending;
+                                msg.setValue(pending);
+                            }
+
                             String startDate = "start".equals(entry) ? valueEntry
                                     : storedChannelValues.getProperty(channelId.replace("#end", "#start"));
                             String endDate = "end".equals(entry) ? valueEntry
                                     : storedChannelValues.getProperty(channelId.replace("#start", "#end"));
 
-                            boolean isActive = isTodayWithinRange(startDate, endDate);
-                            if (!isActive) {
+                            // while dates are pending the program is unscheduled, see handleString
+                            final boolean hasPending = pendingHolidayDates
+                                    .containsKey(channelId.replace("#end", "#start"))
+                                    || pendingHolidayDates.containsKey(channelId.replace("#start", "#end"));
+                            boolean isActive = !hasPending && isTodayWithinRange(startDate, endDate);
+                            if (!isActive && !hasPending) {
                                 LocalDate today = LocalDate.now(ViessmannUtil.getOpenHABZoneId());
                                 String ld = today.format(API_DATE_FORMATTER);
                                 isActive = isTodayWithinRange(ld, endDate);
@@ -1399,7 +1431,8 @@ public class DeviceHandler extends ViessmannThingHandler {
         }
 
         LocalDate today = LocalDate.now(ViessmannUtil.getOpenHABZoneId());
-        return !today.isBefore(startDate) && !today.isAfter(endDate.minusDays(1));
+        // the end date is the last day of the program (inclusive), as shown in the ViCare app
+        return !today.isBefore(startDate) && !today.isAfter(endDate);
     }
 
     private @Nullable LocalDate parseApiDate(@Nullable String dateAsString) {
