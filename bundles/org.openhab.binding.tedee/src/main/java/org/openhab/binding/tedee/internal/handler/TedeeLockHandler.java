@@ -41,12 +41,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * Handles a Tedee lock Thing, including polling its status, processing commands,
  * and applying updates received through webhooks.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - PIN creation command support
  */
 @NonNullByDefault
 public class TedeeLockHandler extends BaseThingHandler {
@@ -57,6 +61,13 @@ public class TedeeLockHandler extends BaseThingHandler {
 
     private long commandGeneration;
     private boolean disposed;
+    private @Nullable String pin;
+    private @Nullable String pinAlias;
+    private @Nullable String pinStartDate;
+    private @Nullable String pinEndDate;
+    private @Nullable String pinDayStartTime;
+    private @Nullable String pinDayEndTime;
+    private @Nullable String pinWeekdays;
 
     /**
      * Creates a handler for a Tedee lock.
@@ -120,7 +131,11 @@ public class TedeeLockHandler extends BaseThingHandler {
             return;
         }
 
-        logger.debug("Command '{}' received on channel '{}' for Tedee lock {}", x, c.getId(), deviceId);
+        if (c.getId().startsWith("pin")) {
+            logger.debug("PIN command received on channel '{}' for Tedee lock {}", c.getId(), deviceId);
+        } else {
+            logger.debug("Command '{}' received on channel '{}' for Tedee lock {}", x, c.getId(), deviceId);
+        }
 
         TedeeTransportProvider provider = transportProvider();
         if (provider == null || !provider.ready()) {
@@ -132,6 +147,95 @@ public class TedeeLockHandler extends BaseThingHandler {
             queueAction(provider, deviceId, x == OnOffType.ON ? "LOCK" : "UNLOCK");
         } else if (TedeeBindingConstants.C_ACTION.equals(c.getId()) && x instanceof StringType) {
             queueAction(provider, deviceId, x.toString().toUpperCase(Locale.ROOT));
+        } else if (x instanceof StringType stringCommand) {
+            switch (c.getId()) {
+                case TedeeBindingConstants.C_PIN -> pin = stringCommand.toString();
+                case TedeeBindingConstants.C_PIN_ALIAS -> {
+                    pinAlias = stringCommand.toString();
+                    updateState(TedeeBindingConstants.C_PIN_ALIAS, stringCommand);
+                }
+                case TedeeBindingConstants.C_PIN_START_DATE -> {
+                    pinStartDate = stringCommand.toString();
+                    updateState(TedeeBindingConstants.C_PIN_START_DATE, stringCommand);
+                }
+                case TedeeBindingConstants.C_PIN_END_DATE -> {
+                    pinEndDate = stringCommand.toString();
+                    updateState(TedeeBindingConstants.C_PIN_END_DATE, stringCommand);
+                }
+                case TedeeBindingConstants.C_PIN_DAY_START_TIME -> {
+                    pinDayStartTime = stringCommand.toString();
+                    updateState(TedeeBindingConstants.C_PIN_DAY_START_TIME, stringCommand);
+                }
+                case TedeeBindingConstants.C_PIN_DAY_END_TIME -> {
+                    pinDayEndTime = stringCommand.toString();
+                    updateState(TedeeBindingConstants.C_PIN_DAY_END_TIME, stringCommand);
+                }
+                case TedeeBindingConstants.C_PIN_COMMAND ->
+                    queuePinCreate(provider, deviceId, stringCommand.toString());
+                default -> {
+                }
+            }
+        } else if (TedeeBindingConstants.C_PIN_WEEKDAYS.equals(c.getId()) && x instanceof DecimalType decimal) {
+            pinWeekdays = decimal.toString();
+            updateState(TedeeBindingConstants.C_PIN_WEEKDAYS, decimal);
+        }
+    }
+
+    private void queuePinCreate(TedeeTransportProvider provider, int deviceId, String command) {
+        JsonObject request;
+        try {
+            request = command.trim().startsWith("{") ? JsonParser.parseString(command).getAsJsonObject()
+                    : createPinRequest();
+            if (request.has("action")) {
+                if (!"CREATE".equalsIgnoreCase(request.get("action").getAsString())) {
+                    throw new IllegalArgumentException("Only CREATE is supported");
+                }
+                request.remove("action");
+            }
+            validatePinRequest(request);
+        } catch (RuntimeException e) {
+            updateState(TedeeBindingConstants.C_PIN_RESULT, new StringType("ERROR: invalid PIN request"));
+            return;
+        }
+
+        scheduler.execute(() -> {
+            try {
+                provider.createPin(deviceId, request);
+                updateState(TedeeBindingConstants.C_PIN_RESULT, new StringType("CREATED"));
+            } catch (TedeeApiException e) {
+                updateState(TedeeBindingConstants.C_PIN_RESULT, new StringType("ERROR: " + e.getMessage()));
+            }
+        });
+    }
+
+    private JsonObject createPinRequest() {
+        JsonObject request = new JsonObject();
+        if (pin != null) {
+            request.addProperty("pin", pin);
+        }
+        request.addProperty("alias", pinAlias == null ? "" : pinAlias);
+        addIfPresent(request, "startDate", pinStartDate);
+        addIfPresent(request, "endDate", pinEndDate);
+        addIfPresent(request, "dayStartTime", pinDayStartTime);
+        addIfPresent(request, "dayEndTime", pinDayEndTime);
+        addIfPresent(request, "weekDays", pinWeekdays);
+        return request;
+    }
+
+    private static void addIfPresent(JsonObject request, String name, @Nullable String value) {
+        if (value != null && !value.isBlank()) {
+            if (value.matches("-?[0-9]+")) {
+                request.addProperty(name, Long.parseLong(value));
+            } else {
+                request.addProperty(name, value);
+            }
+        }
+    }
+
+    private static void validatePinRequest(JsonObject request) {
+        JsonElement value = request.get("pin");
+        if (value == null || !value.isJsonPrimitive() || !value.getAsString().matches("[0-9]{5,8}")) {
+            throw new IllegalArgumentException("PIN must contain 5 to 8 digits");
         }
     }
 

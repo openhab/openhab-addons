@@ -70,6 +70,15 @@
 			<channel id="jammed" typeId="jammed"/>
 			<channel id="connected" typeId="connected"/>
 			<channel id="action" typeId="action"/>
+			<channel id="pin-command" typeId="pin-command"/>
+			<channel id="pin" typeId="pin-input"/>
+			<channel id="pin-alias" typeId="pin-input"/>
+			<channel id="pin-start-date" typeId="pin-input"/>
+			<channel id="pin-end-date" typeId="pin-input"/>
+			<channel id="pin-day-start-time" typeId="pin-input"/>
+			<channel id="pin-day-end-time" typeId="pin-input"/>
+			<channel id="pin-weekdays" typeId="pin-weekdays"/>
+			<channel id="pin-result" typeId="pin-result"/>
 
 			<channel id="auto-lock-enabled" typeId="setting-switch"/>
 			<channel id="auto-lock-delay" typeId="setting-number"/>
@@ -103,6 +112,25 @@
 				<label>Poll Interval</label>
 				<description>Interval in seconds for reading the lock status.</description>
 				<default>300</default>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="keypad">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="cloud-bridge"/>
+		</supported-bridge-type-refs>
+		<label>Tedee Keypad</label>
+		<description>State of a Tedee keypad reported by the Tedee Cloud API.</description>
+		<channels>
+			<channel id="keypad-battery" typeId="system.battery-level"/>
+			<channel id="keypad-connected" typeId="keypad-connected"/>
+			<channel id="keypad-connected-lock" typeId="keypad-connected-lock"/>
+		</channels>
+		<config-description>
+			<parameter name="keypadId" type="integer" min="1" required="true">
+				<label>Keypad ID</label>
+				<description>Numeric Tedee keypad ID.</description>
 			</parameter>
 		</config-description>
 	</thing-type>
@@ -214,6 +242,52 @@
 				<option value="PULL">Pull</option>
 			</options>
 		</command>
+	</channel-type>
+
+	<channel-type id="pin-command">
+		<item-type>String</item-type>
+		<label>PIN Command</label>
+		<description>Send CREATE or a JSON PIN creation request.</description>
+		<command>
+			<options>
+				<option value="CREATE">Create PIN from the PIN input channels</option>
+			</options>
+		</command>
+	</channel-type>
+
+	<channel-type id="pin-input">
+		<item-type>String</item-type>
+		<label>PIN Input</label>
+		<description>Transient input used by the PIN command.</description>
+		<state readOnly="false"/>
+	</channel-type>
+
+	<channel-type id="pin-weekdays">
+		<item-type>Number</item-type>
+		<label>PIN Weekdays</label>
+		<description>Weekday bitmask for a new PIN, where Monday is bit 0.</description>
+		<state readOnly="false"/>
+	</channel-type>
+
+	<channel-type id="pin-result">
+		<item-type>String</item-type>
+		<label>PIN Result</label>
+		<description>Result of the last PIN command.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="keypad-connected">
+		<item-type>Switch</item-type>
+		<label>Keypad Connected</label>
+		<description>Whether the keypad is connected to the Tedee Cloud.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="keypad-connected-lock">
+		<item-type>String</item-type>
+		<label>Connected Lock</label>
+		<description>Name of the lock connected to the keypad.</description>
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- Read-only boolean settings -->

@@ -45,6 +45,16 @@ The Personal Access Key should be treated as a secret and must not be published 
 | `deviceId`     | integer | Yes      | —       | Numeric Tedee device ID                 |
 | `pollInterval` | integer | No       | `300`   | Lock status polling interval in seconds |
 
+### Tedee Keypad
+
+Keypad state is available through the Tedee Cloud API. The keypad is paired
+with a lock; PINs are managed on the lock rather than by sending commands to
+the keypad itself.
+
+| Parameter  | Type    | Required | Default | Description                 |
+|------------|---------|---------:|--------:|-----------------------------|
+| `keypadId` | integer | Yes      | —       | Numeric Tedee keypad ID     |
+
 ## Channels
 
 The Lock Thing exposes the following channels.
@@ -71,6 +81,68 @@ The `action` channel provides explicit actions:
 
 When the Tedee lock has automatic pull spring enabled, normal `UNLOCK` can also perform the pull spring operation.
 `UNLOCK_NO_PULL` unlocks without pulling the spring.
+
+### Keypad State
+
+The Cloud API exposes these read-only keypad channels. The Local Bridge API
+does not expose a separate keypad device endpoint.
+
+| Channel ID             | Item Type | Description                              |
+|------------------------|-----------|------------------------------------------|
+| `keypad-battery`       | Number    | Keypad battery level in percent          |
+| `keypad-connected`     | Switch    | Whether the keypad is connected          |
+| `keypad-connected-lock` | String    | Name of the connected lock              |
+
+A keypad is configured below the Cloud Bridge using its numeric Tedee ID:
+
+```java
+Thing keypad frontdoor-keypad "Front Door Keypad" [
+    keypadId=987654
+]
+```
+
+The resulting Thing UID is `tedee:keypad:<bridge-id>:frontdoor-keypad`. The
+keypad is paired with a lock in Tedee; it does not need to be configured below
+the Lock Thing.
+
+### PIN Creation
+
+PINs can be created on a Lock Thing through either the Cloud API or the Local
+Bridge API. The `pin-command` channel accepts either `CREATE` (using the
+separate input channels) or a JSON object:
+
+```json
+{"pin":"827364","alias":"Cleaner","startDate":0,"endDate":0,"dayStartTime":0,"dayEndTime":0,"weekDays":127}
+```
+
+The separate input channels are `pin`, `pin-alias`, `pin-start-date`,
+`pin-end-date`, `pin-day-start-time`, `pin-day-end-time`, and `pin-weekdays`.
+Send `CREATE` to `pin-command` after setting those fields. Date and time
+values must use the format required by the selected API: Unix values for the
+Local Bridge API and the Cloud API's date-time representation for the Cloud
+API. `pin-result` reports `CREATED` or a non-secret error description.
+
+PIN values are accepted as commands only and are not published as Item state.
+
+The separate input commands do not create a PIN independently. 
+They populate transient fields in the Lock handler; all desired fields must be sent before
+the final `CREATE` command. 
+The values are lost if the Thing handler restarts.
+For example, the following commands create a PIN and can be used through individual gui fields.
+
+```java
+sendCommand(TedeeFrontDoorPin, "827364")
+sendCommand(TedeeFrontDoorPinAlias, "Cleaner")
+sendCommand(TedeeFrontDoorPinWeekdays, "127")
+sendCommand(TedeeFrontDoorPinCommand, "CREATE")
+```
+
+Alternatively, send the complete JSON object directly to
+`TedeeFrontDoorPinCommand`:
+
+```java
+sendCommand(TedeeFrontDoorPinCommand, '{"pin":"827364","alias":"Cleaner","weekDays":127}')
+```
 
 ### Lock State
 
@@ -509,6 +581,10 @@ Bridge tedee:cloud-bridge:account "Tedee Cloud" [
         deviceId=123456,
         pollInterval=300
     ]
+
+    Thing keypad frontdoor-keypad "Front Door Keypad" [
+        keypadId=987654
+    ]
 }
 ```
 
@@ -529,8 +605,20 @@ Switch TedeeFrontDoorConnected "Front Door Connected" (gTedee) {channel="tedee:l
 String TedeeFrontDoorAction "Front Door Action [%s]" (gTedee) {channel="tedee:lock:home:frontdoor:action"}
 Switch TedeeFrontDoorAutoLockEnabled "Front Door Auto-Lock" (gTedee) {channel="tedee:lock:home:frontdoor:auto-lock-enabled"}
 Number TedeeFrontDoorAutoLockDelay "Front Door Auto-Lock Delay [%d s]" (gTedee) {channel="tedee:lock:home:frontdoor:auto-lock-delay"}
+String TedeeFrontDoorPin "Front Door PIN" (gTedee) {channel="tedee:lock:home:frontdoor:pin"}
+String TedeeFrontDoorPinAlias "Front Door PIN Alias" (gTedee) {channel="tedee:lock:home:frontdoor:pin-alias"}
+String TedeeFrontDoorPinStartDate "Front Door PIN Start Date" (gTedee) {channel="tedee:lock:home:frontdoor:pin-start-date"}
+String TedeeFrontDoorPinEndDate "Front Door PIN End Date" (gTedee) {channel="tedee:lock:home:frontdoor:pin-end-date"}
+String TedeeFrontDoorPinDayStart "Front Door PIN Daily Start" (gTedee) {channel="tedee:lock:home:frontdoor:pin-day-start-time"}
+String TedeeFrontDoorPinDayEnd "Front Door PIN Daily End" (gTedee) {channel="tedee:lock:home:frontdoor:pin-day-end-time"}
+Number TedeeFrontDoorPinWeekdays "Front Door PIN Weekdays" (gTedee) {channel="tedee:lock:home:frontdoor:pin-weekdays"}
+String TedeeFrontDoorPinCommand "Front Door PIN Command" (gTedee) {channel="tedee:lock:home:frontdoor:pin-command"}
+String TedeeFrontDoorPinResult "Front Door PIN Result [%s]" (gTedee) {channel="tedee:lock:home:frontdoor:pin-result"}
 Switch TedeeCloudFrontDoorLock "Front Door Lock (Cloud)" {channel="tedee:lock:account:frontdoor-cloud:lock"}
 String TedeeCloudFrontDoorState "Front Door State (Cloud) [%s]" {channel="tedee:lock:account:frontdoor-cloud:state"}
+Number TedeeFrontDoorKeypadBattery "Front Door Keypad Battery [%d %%]" {channel="tedee:keypad:account:frontdoor-keypad:keypad-battery"}
+Switch TedeeFrontDoorKeypadConnected "Front Door Keypad Connected" {channel="tedee:keypad:account:frontdoor-keypad:keypad-connected"}
+String TedeeFrontDoorKeypadLock "Front Door Keypad Lock [%s]" {channel="tedee:keypad:account:frontdoor-keypad:keypad-connected-lock"}
 ```
 
 The `lock` channel accepts `ON` and `OFF` commands. Use the `action` channel to send the string commands `LOCK`, `UNLOCK`, `UNLOCK_NO_PULL`, `UNLOCK_OR_PULL`, or `PULL`.
@@ -556,10 +644,14 @@ sitemap tedee label="Tedee Locks" {
         Text item=TedeeFrontDoorConnected label="Connected"
         Text item=TedeeFrontDoorAutoLockEnabled label="Auto-lock enabled"
         Text item=TedeeFrontDoorAutoLockDelay label="Auto-lock delay"
+        Text item=TedeeFrontDoorPinResult label="PIN result"
     }
     Frame label="Front Door (Cloud)" {
         Switch item=TedeeCloudFrontDoorLock label="Lock"
         Text item=TedeeCloudFrontDoorState label="Lock state"
+        Default item=TedeeFrontDoorKeypadBattery label="Keypad battery"
+        Text item=TedeeFrontDoorKeypadConnected label="Keypad connected"
+        Text item=TedeeFrontDoorKeypadLock label="Keypad lock"
     }
 }
 ```
