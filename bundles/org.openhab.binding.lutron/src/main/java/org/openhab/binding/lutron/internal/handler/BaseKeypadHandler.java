@@ -375,8 +375,14 @@ public abstract class BaseKeypadHandler extends LutronHandler {
             }
 
             // LEAP buttons need to be translated back from their index to component id
-            if (leapButtonInverseMap != null) {
-                component = leapButtonInverseMap.get(component);
+            Map<Integer, Integer> inverseMap = leapButtonInverseMap;
+            if (inverseMap != null) {
+                Integer mapped = inverseMap.get(component);
+                if (mapped == null) {
+                    logger.debug("Ignoring unknown LEAP button index {} from keypad {}", component, integrationId);
+                    return;
+                }
+                component = mapped;
             }
 
             ChannelUID channelUID = channelFromComponent(component);

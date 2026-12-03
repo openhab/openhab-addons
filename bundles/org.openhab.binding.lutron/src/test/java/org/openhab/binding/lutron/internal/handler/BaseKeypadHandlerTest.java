@@ -189,6 +189,21 @@ public class BaseKeypadHandlerTest {
     }
 
     @Test
+    public void leapButtonIndexIsTranslatedToComponent() {
+        handler.leapButtonInverseMap = Map.of(7, BUTTON_1);
+        receiveDeviceUpdate(7, 3);
+        verify(callback).channelTriggered(thing, BUTTON_1_UID, CommonTriggerEvents.PRESSED);
+        verifyNoMoreTriggersOrStates();
+    }
+
+    @Test
+    public void unknownLeapButtonIndexIsIgnored() {
+        handler.leapButtonInverseMap = Map.of(7, BUTTON_1);
+        receiveDeviceUpdate(8, 3);
+        verifyNoInteractions(callback);
+    }
+
+    @Test
     public void switchModePressWithAutoReleaseUpdatesOnThenOff() {
         handler.useTriggerChannels = false;
         handler.autoRelease = true;
