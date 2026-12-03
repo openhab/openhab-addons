@@ -101,14 +101,6 @@ class EventTracker {
     }
 
     /**
-     * Marks the history of the unit as published, so that it is not read again. Only call it once the entries really
-     * reached their channels: a read that was aborted has to be repeated.
-     */
-    void historyPublished(int unit) {
-        recovered.add(unit);
-    }
-
-    /**
      * Reads the pages of one unit until they reach the newest entry seen before, so that no entry is lost if more than
      * one page of entries was written since. Does not change the tracker; pass the result to {@link #update}.
      *
@@ -156,6 +148,10 @@ class EventTracker {
             return Update.NOTHING;
         }
         EventRecord previous = newestSeen.put(unit, newestFirst.getFirst());
+        // a reading that returned nothing returned above, so the history of this unit is really the one it has
+        if (history) {
+            recovered.add(unit);
+        }
         boolean first = reported.add(unit);
         List<EventRecord> entries = new ArrayList<>();
         for (EventRecord record : newestFirst) {

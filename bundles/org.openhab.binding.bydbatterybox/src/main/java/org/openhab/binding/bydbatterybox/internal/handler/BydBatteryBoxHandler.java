@@ -581,9 +581,6 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         fresh.sort(BY_TIME);
         history.sort(BY_TIME);
         publishEvents(fresh, history, newest, context.clockOffset);
-        if (historyUnit >= 0) {
-            context.eventTracker.historyPublished(historyUnit);
-        }
         // only a read that published its entries advances the position a later run continues from
         Map<Integer, EventRecord> positions = context.eventTracker.newestSeen();
         Set<Integer> recovered = context.eventTracker.recoveredUnits();

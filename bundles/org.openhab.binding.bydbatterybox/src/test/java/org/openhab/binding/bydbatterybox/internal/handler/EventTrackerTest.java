@@ -199,13 +199,13 @@ class EventTrackerTest {
     void historyIsReadOncePerUnitAndOneUnitPerCycle() {
         assertEquals(EventRecord.UNIT_BMU, tracker.nextHistoryUnit(2, ANY));
 
-        tracker.historyPublished(EventRecord.UNIT_BMU);
+        tracker.update(EventRecord.UNIT_BMU, List.of(entry(1)), true);
         assertEquals(1, tracker.nextHistoryUnit(2, ANY));
 
-        tracker.historyPublished(1);
+        tracker.update(1, List.of(entry(1)), true);
         assertEquals(2, tracker.nextHistoryUnit(2, ANY));
 
-        tracker.historyPublished(2);
+        tracker.update(2, List.of(entry(1)), true);
         assertEquals(-1, tracker.nextHistoryUnit(2, ANY));
     }
 
@@ -223,6 +223,16 @@ class EventTrackerTest {
         assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, update.history().size());
         // nothing of it is reported again
         assertTrue(update.fresh().isEmpty());
+        // the unit is done, its log is not read again
+        assertEquals(-1, tracker.nextHistoryUnit(1, unit -> unit == 1));
+    }
+
+    @Test
+    void aHistoryThatReturnedNothingIsReadAgain() {
+        tracker.update(1, List.of(), true);
+
+        // an empty reading says nothing about the log of the unit, so it stays pending
+        assertEquals(1, tracker.nextHistoryUnit(1, unit -> unit == 1));
     }
 
     @Test
