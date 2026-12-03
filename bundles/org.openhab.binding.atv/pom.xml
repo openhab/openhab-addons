@@ -83,7 +83,7 @@
         <artifactId>protobuf-maven-plugin</artifactId>
         <version>5.1.13</version>
         <configuration>
-          <protocVersion>${protobuf.version}</protocVersion>
+          <protoc>${protobuf.version}</protoc>
           <sourceDirectories>
             <sourceDirectory>${project.basedir}/src/main/proto</sourceDirectory>
           </sourceDirectories>
