@@ -31,6 +31,7 @@ import java.security.UnrecoverableKeyException;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.AbstractMap.SimpleEntry;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -99,6 +100,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private static final int DEFAULT_RECONNECT_MINUTES = 5;
     private static final int DEFAULT_HEARTBEAT_MINUTES = 5;
     private static final long KEEPALIVE_TIMEOUT_SECONDS = 30;
+    private static final long CONNECTION_LOST_RETRY_SECONDS = 5;
 
     private static final String STATUS_INITIALIZING = "Initializing";
     private static final String LUTRON_RADIORA_3_PROJECT = "Lutron RadioRA 3 Project";
@@ -340,8 +342,30 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     private void scheduleConnectRetry(long waitMinutes) {
-        logger.debug("Scheduling connection retry in {} minutes", waitMinutes);
-        connectRetryJob = scheduler.schedule(this::connect, waitMinutes, TimeUnit.MINUTES);
+        scheduleConnectRetry(waitMinutes, TimeUnit.MINUTES);
+    }
+
+    private void scheduleConnectRetry(long delay, TimeUnit unit) {
+        logger.debug("Scheduling connection retry in {} {}", delay, unit);
+        connectRetryJob = scheduler.schedule(this::connect, delay, unit);
+    }
+
+    /**
+     * Called by the reader thread when the bridge closes the connection or reading fails. Without this, a lost
+     * connection would only be noticed when the next keepalive goes unanswered, up to the heartbeat interval plus
+     * KEEPALIVE_TIMEOUT_SECONDS later.
+     * <p>
+     * A reader that was interrupted, or that is no longer the current reader, belongs to a connection that
+     * disconnect() already closed, so it must not start another one. Both are checked while holding the same lock as
+     * disconnect(), so a retry scheduled here is either cancelled by a later disconnect() or never scheduled.
+     */
+    private synchronized void connectionLost(String reason) {
+        if (Thread.currentThread().isInterrupted() || !Thread.currentThread().equals(readerThread)) {
+            return;
+        }
+        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, reason);
+        disconnect(false);
+        scheduleConnectRetry(CONNECTION_LOST_RETRY_SECONDS, TimeUnit.SECONDS);
     }
 
     /**
@@ -461,14 +485,14 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             }
             if (msg == null) {
                 logger.debug("End of input stream detected");
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Connection lost");
+                connectionLost("Connection lost");
             }
         } catch (InterruptedIOException e) {
             logger.debug("Interrupted while reading");
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Interrupted");
         } catch (IOException e) {
             logger.debug("I/O error while reading from stream: {}", e.getMessage());
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            connectionLost(String.valueOf(e.getMessage()));
         } catch (RuntimeException e) {
             logger.warn("Runtime exception in reader thread", e);
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
@@ -599,7 +623,13 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             int parentDevice = buttonGroup.getParentDevice();
             logger.trace("Found ButtonGroup: {} parent device: {}", buttonGroup.getButtonGroup(), parentDevice);
             List<Integer> buttonList = buttonGroup.getButtonList();
-            deviceButtonMap.put(parentDevice, buttonList);
+            // A device such as a keypad can have several button groups; keep the buttons of all of them.
+            List<Integer> deviceButtons = deviceButtonMap.get(parentDevice);
+            if (deviceButtons == null) {
+                deviceButtons = new ArrayList<>();
+                deviceButtonMap.put(parentDevice, deviceButtons);
+            }
+            deviceButtons.addAll(buttonList);
             for (Integer buttonId : buttonList) {
                 buttonToDevice.put(buttonId, parentDevice);
                 sendCommand(new LeapCommand(Request.subscribeButtonStatus(buttonId)));
@@ -871,13 +901,14 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             if (deviceId == null) {
                 return null;
             }
-            List<Integer> buttonList = deviceButtonMap.get(deviceId);
-            int buttonIndex = buttonList.indexOf(buttonId);
+            Map<Integer, List<Integer>> deviceButtonMap = this.deviceButtonMap;
+            List<Integer> buttonList = deviceButtonMap == null ? null : deviceButtonMap.get(deviceId);
+            int buttonIndex = buttonList == null ? -1 : buttonList.indexOf(buttonId);
             if (buttonIndex == -1) {
                 return null;
             }
 
-            return new SimpleEntry(deviceId, buttonIndex + 1);
+            return new SimpleEntry<>(deviceId, buttonIndex + 1);
         }
     }
 
