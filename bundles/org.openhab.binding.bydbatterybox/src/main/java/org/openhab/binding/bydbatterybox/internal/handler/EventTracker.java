@@ -66,16 +66,23 @@ class EventTracker {
      * Takes over the positions of a previous run, so that the logs of those units are only read back to the entry
      * that was reported last. Their entries are still published as a time series, but they trigger nothing: a
      * restart after a long downtime would otherwise report every entry of the gap.
+     *
+     * @param published the units whose history a previous run published, which are not read again
      */
-    void restore(Map<Integer, EventRecord> positions) {
+    void restore(Map<Integer, EventRecord> positions, Set<Integer> published) {
         newestSeen.putAll(positions);
-        // the gap to a stored position is small enough for an ordinary read
-        recovered.addAll(positions.keySet());
+        // only a unit whose history reached its channels is done; a position alone says nothing about that
+        recovered.addAll(published);
     }
 
     /** @return the newest entry of every unit that was read, to be taken over by the next run */
     Map<Integer, EventRecord> newestSeen() {
         return Map.copyOf(newestSeen);
+    }
+
+    /** @return the units whose history was published, to be taken over by the next run */
+    Set<Integer> recoveredUnits() {
+        return Set.copyOf(recovered);
     }
 
     /**

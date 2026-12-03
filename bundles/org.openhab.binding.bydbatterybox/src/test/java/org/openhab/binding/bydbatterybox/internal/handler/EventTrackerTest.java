@@ -19,6 +19,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 
@@ -94,7 +95,7 @@ class EventTrackerTest {
     @Test
     void restoredPositionLimitsTheReadAndReportsNothing() throws BydCommunicationException {
         List<EventRecord> all = log();
-        tracker.restore(Map.of(1, all.get(3)));
+        tracker.restore(Map.of(1, all.get(3)), Set.of(1));
 
         // the first read after the restart closes the gap to the stored position
         EventTracker.Update first = tracker.update(1, all.subList(1, all.size()));
@@ -110,8 +111,15 @@ class EventTrackerTest {
     }
 
     @Test
+    void aStoredPositionWithoutAPublishedHistoryStillReadsIt() throws BydCommunicationException {
+        tracker.restore(Map.of(EventRecord.UNIT_BMU, log().getFirst()), Set.of());
+
+        assertEquals(EventRecord.UNIT_BMU, tracker.nextHistoryUnit(2, ANY));
+    }
+
+    @Test
     void restoredUnitsReadNoHistory() throws BydCommunicationException {
-        tracker.restore(Map.of(EventRecord.UNIT_BMU, log().getFirst()));
+        tracker.restore(Map.of(EventRecord.UNIT_BMU, log().getFirst()), Set.of(EventRecord.UNIT_BMU));
 
         assertEquals(1, tracker.nextHistoryUnit(2, ANY));
     }

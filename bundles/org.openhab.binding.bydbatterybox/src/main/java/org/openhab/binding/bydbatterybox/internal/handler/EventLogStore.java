@@ -15,8 +15,10 @@ package org.openhab.binding.bydbatterybox.internal.handler;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.bydbatterybox.internal.dto.EventRecord;
@@ -34,6 +36,9 @@ import com.google.gson.JsonParser;
  * Remembers the newest event log entry of every unit across restarts, so that the binding reads a log only as far
  * back as openHAB missed instead of as far back as the battery offers.
  * <p>
+ * It also remembers whether the history of a unit was published, which a position alone does not say: a log read
+ * while no item was linked advances the position although the history reached nobody.
+ * <p>
  * The position belongs to one battery: a replaced battery starts its logs over, and an entry of the old one would
  * never be reached again. The serial number is therefore stored with the position and a position of another battery
  * is discarded.
@@ -48,6 +53,7 @@ class EventLogStore {
     private static final String CODE = "code";
     private static final String TIME = "time";
     private static final String DATA = "data";
+    private static final String HISTORY = "history";
 
     private final Logger logger = LoggerFactory.getLogger(EventLogStore.class);
     private final Storage<String> storage;
@@ -59,44 +65,59 @@ class EventLogStore {
     }
 
     /**
-     * @param serialNumber serial number of the battery that is being read
-     * @return the newest entry of every unit when it was last read, or empty if nothing was stored for this battery
+     * @param positions the newest entry of every unit when it was last read
+     * @param recovered the units whose history was published
      */
-    Map<Integer, EventRecord> load(String serialNumber) {
+    record Stored(Map<Integer, EventRecord> positions, Set<Integer> recovered) {
+        static final Stored NOTHING = new Stored(Map.of(), Set.of());
+    }
+
+    /**
+     * @param serialNumber serial number of the battery that is being read
+     * @return what was stored for this battery, or nothing
+     */
+    Stored load(String serialNumber) {
         String stored = storage.get(key);
         if (stored == null) {
-            return Map.of();
+            return Stored.NOTHING;
         }
         try {
             JsonObject root = JsonParser.parseString(stored).getAsJsonObject();
             if (!serialNumber.equals(string(root, SERIAL_NUMBER))) {
                 logger.debug("Discarding the event log position of {}: it belongs to another battery", key);
                 storage.remove(key);
-                return Map.of();
+                return Stored.NOTHING;
             }
             Map<Integer, EventRecord> positions = new HashMap<>();
+            Set<Integer> recovered = new HashSet<>();
             for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject(UNITS).entrySet()) {
                 int unit = Integer.parseInt(entry.getKey());
                 JsonObject record = entry.getValue().getAsJsonObject();
                 positions.put(unit, new EventRecord(unit, record.get(CODE).getAsInt(),
                         LocalDateTime.parse(string(record, TIME)), HexFormat.of().parseHex(string(record, DATA))));
+                // a position without the member was written before the history was tracked, so it counts as missing
+                JsonElement history = record.get(HISTORY);
+                if (history != null && history.getAsBoolean()) {
+                    recovered.add(unit);
+                }
             }
-            return positions;
+            return new Stored(positions, recovered);
         } catch (JsonParseException | IllegalStateException | IllegalArgumentException | DateTimeException e) {
             // the text was written by another version of the binding, or the storage is damaged
             logger.warn("Discarding the unreadable event log position of {}: {}", key, e.getMessage());
             storage.remove(key);
-            return Map.of();
+            return Stored.NOTHING;
         }
     }
 
-    void save(String serialNumber, Map<Integer, EventRecord> newestSeen) {
+    void save(String serialNumber, Map<Integer, EventRecord> newestSeen, Set<Integer> recovered) {
         JsonObject units = new JsonObject();
         newestSeen.forEach((unit, record) -> {
             JsonObject stored = new JsonObject();
             stored.addProperty(CODE, record.getCode());
             stored.addProperty(TIME, record.getTimestamp().toString());
             stored.addProperty(DATA, record.dataHex());
+            stored.addProperty(HISTORY, recovered.contains(unit));
             units.add(String.valueOf(unit), stored);
         });
         JsonObject root = new JsonObject();

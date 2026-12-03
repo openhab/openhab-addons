@@ -18,6 +18,7 @@ import static org.openhab.binding.bydbatterybox.internal.BydBatteryBoxBindingCon
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,36 +54,51 @@ class EventLogStoreTest {
 
     @Test
     void nothingIsStoredForAnUnknownThing() {
-        assertEquals(Map.of(), store.load(SERIAL));
+        assertEquals(EventLogStore.Stored.NOTHING, store.load(SERIAL));
     }
 
     @Test
     void savedPositionsComeBackUnchanged() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER));
+        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), Set.of(EventRecord.UNIT_BMU));
 
-        assertEquals(Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), store.load(SERIAL));
+        EventLogStore.Stored stored = store.load(SERIAL);
+
+        assertEquals(Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), stored.positions());
+        // the tower was read, but its history did not reach a channel yet
+        assertEquals(Set.of(EventRecord.UNIT_BMU), stored.recovered());
+    }
+
+    @Test
+    void positionWrittenBeforeTheHistoryWasTrackedCountsAsMissing() {
+        storage.put(THING.getAsString(), "{\"serialNumber\":\"" + SERIAL + "\",\"units\":{\"0\":{\"code\":32,"
+                + "\"time\":\"2026-11-29T18:27:56\",\"data\":\"" + BMU.dataHex() + "\"}}}");
+
+        EventLogStore.Stored stored = store.load(SERIAL);
+
+        assertEquals(Map.of(EventRecord.UNIT_BMU, BMU), stored.positions());
+        assertEquals(Set.of(), stored.recovered());
     }
 
     @Test
     void positionOfAnotherBatteryIsDiscarded() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU));
+        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Set.of());
 
-        assertEquals(Map.of(), store.load("P030T020Z0000000000"));
+        assertEquals(EventLogStore.Stored.NOTHING, store.load("P030T020Z0000000000"));
         // the position of the battery that is gone is not kept around
-        assertEquals(Map.of(), store.load(SERIAL));
+        assertEquals(EventLogStore.Stored.NOTHING, store.load(SERIAL));
     }
 
     @Test
     void unreadablePositionIsDiscarded() {
         storage.put(THING.getAsString(), "{\"serialNumber\":\"" + SERIAL + "\",\"units\":{\"0\":{\"code\":32}}}");
 
-        assertEquals(Map.of(), store.load(SERIAL));
+        assertEquals(EventLogStore.Stored.NOTHING, store.load(SERIAL));
         assertNull(storage.get(THING.getAsString()));
     }
 
     @Test
     void removedThingLeavesNothingBehind() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU));
+        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Set.of());
 
         store.remove();
 

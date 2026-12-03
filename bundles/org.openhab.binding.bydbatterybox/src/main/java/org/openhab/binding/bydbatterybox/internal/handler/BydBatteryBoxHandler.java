@@ -157,6 +157,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         String topology;
         boolean positionsLoaded;
         Map<Integer, EventRecord> savedPositions = Map.of();
+        Set<Integer> savedRecovered = Set.of();
         Duration clockOffset = Duration.ZERO;
         int failures;
         long skipCycles;
@@ -527,7 +528,8 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     private boolean readEventLogs(PollContext context, BydClient client, SystemInfo info)
             throws BydCommunicationException, InterruptedException {
         if (!context.positionsLoaded) {
-            context.eventTracker.restore(eventLogStore.load(info.serialNumber()));
+            EventLogStore.Stored stored = eventLogStore.load(info.serialNumber());
+            context.eventTracker.restore(stored.positions(), stored.recovered());
             context.positionsLoaded = true;
         }
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
@@ -580,9 +582,11 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         // only a read that published its entries advances the position a later run continues from
         Map<Integer, EventRecord> positions = context.eventTracker.newestSeen();
-        if (!positions.equals(context.savedPositions)) {
-            eventLogStore.save(info.serialNumber(), positions);
+        Set<Integer> recovered = context.eventTracker.recoveredUnits();
+        if (!positions.equals(context.savedPositions) || !recovered.equals(context.savedRecovered)) {
+            eventLogStore.save(info.serialNumber(), positions, recovered);
             context.savedPositions = positions;
+            context.savedRecovered = recovered;
         }
         return true;
     }
