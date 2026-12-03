@@ -19,6 +19,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -112,7 +113,7 @@ class EventTrackerTest {
     void restoredUnitsReadNoHistory() throws BydCommunicationException {
         tracker.restore(Map.of(EventRecord.UNIT_BMU, log().getFirst()));
 
-        assertEquals(1, tracker.nextHistoryUnit(2));
+        assertEquals(1, tracker.nextHistoryUnit(2, ANY));
     }
 
     @Test
@@ -123,6 +124,8 @@ class EventTrackerTest {
 
         assertEquals(Map.of(1, all.getFirst(), 2, all.get(1)), tracker.newestSeen());
     }
+
+    private static final IntPredicate ANY = unit -> true;
 
     private static final LocalDateTime START = LocalDateTime.of(2026, 11, 1, 0, 0);
 
@@ -185,17 +188,30 @@ class EventTrackerTest {
     }
 
     @Test
-    void historyIsWantedOncePerUnitAndOneUnitPerCycle() {
-        assertEquals(EventRecord.UNIT_BMU, tracker.nextHistoryUnit(2));
+    void historyIsReadOncePerUnitAndOneUnitPerCycle() {
+        assertEquals(EventRecord.UNIT_BMU, tracker.nextHistoryUnit(2, ANY));
 
+        tracker.historyPublished(EventRecord.UNIT_BMU);
+        assertEquals(1, tracker.nextHistoryUnit(2, ANY));
+
+        tracker.historyPublished(1);
+        assertEquals(2, tracker.nextHistoryUnit(2, ANY));
+
+        tracker.historyPublished(2);
+        assertEquals(-1, tracker.nextHistoryUnit(2, ANY));
+    }
+
+    @Test
+    void historyIsOnlyReadForAUnitThatReachesAnItem() {
+        // nothing is linked yet, as while a thing is being set up
+        assertEquals(-1, tracker.nextHistoryUnit(2, unit -> false));
+
+        // reading the log meanwhile does not consume the history of the unit
         tracker.update(EventRecord.UNIT_BMU, List.of(entry(1)));
-        assertEquals(1, tracker.nextHistoryUnit(2));
+        assertEquals(-1, tracker.nextHistoryUnit(2, unit -> false));
 
-        tracker.update(1, List.of(entry(1)));
-        assertEquals(2, tracker.nextHistoryUnit(2));
-
-        tracker.update(2, List.of(entry(1)));
-        assertEquals(-1, tracker.nextHistoryUnit(2));
+        // once an item is linked, the history is read after all
+        assertEquals(EventRecord.UNIT_BMU, tracker.nextHistoryUnit(2, ANY));
     }
 
     @Test

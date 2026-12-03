@@ -19,6 +19,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntPredicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.bydbatterybox.internal.dto.EventRecord;
@@ -59,6 +60,7 @@ class EventTracker {
 
     private final Map<Integer, EventRecord> newestSeen = new HashMap<>();
     private final Set<Integer> reported = new HashSet<>();
+    private final Set<Integer> recovered = new HashSet<>();
 
     /**
      * Takes over the positions of a previous run, so that the logs of those units are only read back to the entry
@@ -67,6 +69,8 @@ class EventTracker {
      */
     void restore(Map<Integer, EventRecord> positions) {
         newestSeen.putAll(positions);
+        // the gap to a stored position is small enough for an ordinary read
+        recovered.addAll(positions.keySet());
     }
 
     /** @return the newest entry of every unit that was read, to be taken over by the next run */
@@ -76,16 +80,25 @@ class EventTracker {
 
     /**
      * @param units the highest unit number in use, i.e. the number of towers
-     * @return the unit whose log should be read as far back as possible in this cycle, or {@code -1} if every unit was
-     *         read before
+     * @param wanted whether the history of a unit reaches an item at all; a history nobody is linked to would be
+     *            dropped and the unit would never offer it again
+     * @return the unit whose log should be read as far back as possible in this cycle, or {@code -1} if there is none
      */
-    int nextHistoryUnit(int units) {
+    int nextHistoryUnit(int units, IntPredicate wanted) {
         for (int unit = EventRecord.UNIT_BMU; unit <= units; unit++) {
-            if (!newestSeen.containsKey(unit)) {
+            if (!recovered.contains(unit) && wanted.test(unit)) {
                 return unit;
             }
         }
         return -1;
+    }
+
+    /**
+     * Marks the history of the unit as published, so that it is not read again. Only call it once the entries really
+     * reached their channels: a read that was aborted has to be repeated.
+     */
+    void historyPublished(int unit) {
+        recovered.add(unit);
     }
 
     /**

@@ -532,7 +532,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
         // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
-        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers());
+        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::historyReachesAnItem);
         try {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
@@ -571,6 +571,9 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         fresh.sort(BY_TIME);
         history.sort(BY_TIME);
         publishEvents(fresh, history, newest, context.clockOffset);
+        if (historyUnit >= 0) {
+            context.eventTracker.historyPublished(historyUnit);
+        }
         // only a read that published its entries advances the position a later run continues from
         Map<Integer, EventRecord> positions = context.eventTracker.newestSeen();
         if (!positions.equals(context.savedPositions)) {
@@ -600,6 +603,25 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT_DETAILS),
                     texts.eventDetails(record, eventTime(record, clockOffset).atZone(timeZoneProvider.getTimeZone())));
         }
+    }
+
+    /**
+     * The history of a unit is read once and only reaches a persistence service through a linked item. Reading it
+     * while no item is linked would drop it and the unit would never offer it again, which is what happens while a
+     * thing is being set up: the first reading of the log follows the first status reading within seconds, long
+     * before the items of the thing exist.
+     *
+     * @return whether an item is linked to a channel the history of the unit fills
+     */
+    private boolean historyReachesAnItem(int unit) {
+        if (isLinked(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT))) {
+            return true;
+        }
+        if (unit == EventRecord.UNIT_BMU) {
+            return isLinked(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_BMU_EVENT))
+                    || isLinked(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_SYSTEM_STATE));
+        }
+        return isLinked(new ChannelUID(thing.getUID(), ChannelLayout.towerGroup(unit), CHANNEL_TOWER_EVENT));
     }
 
     /**

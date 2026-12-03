@@ -349,6 +349,8 @@ Reading a log again therefore offers the same entries at the same times, which a
 The binding remembers the newest entry of every unit across restarts, so after a restart it reads a log only back to the entry it reported last and closes exactly the gap openHAB missed.
 The position is kept per thing together with the serial number of the battery and is dropped when the battery is replaced or the thing is removed.
 A unit the binding has no position for, for example after the thing was created, is read as far back as the battery offers, which is five pages of 20 entries.
+That reading only happens once an item is linked to one of the channels it fills, because a time series without a linked item is dropped and the unit would never offer its history again.
+Link the items first, then the history arrives with the next reading of the log; the order in which you create them does not matter.
 
 Such a reading takes about three seconds per page, long enough to be interrupted by the outage of a battery without internet access, and an interrupted reading has to start over because the battery rewinds to its newest page after about two minutes.
 The binding therefore recovers **one unit per cycle**: the BMU in the first reading of the log, tower 1 in the second and so on.
