@@ -476,6 +476,47 @@ public class TailwindHandlerTest {
     }
 
     @Test
+    public void commandsAreSuspendedWhileAnotherControllerHasTheAddress() {
+        initializeOnline();
+        clearInvocations(callback);
+        controller.answerWith(received -> "dev_st".equals(received.name())
+                ? new Answer(200, FakeController.STATUS.replace("_30_ae_a4_80_18_80_", "_30_ae_a4_80_18_81_"))
+                : new Answer(200, FakeController.OK));
+        handler.poll();
+        verifyStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+
+        handler.handleCommand(channel("door1", "control"), new StringType("open"));
+        handler.handleCommand(channel("controller", "command"), new StringType("identify"));
+
+        verify(callback, after(500).never()).stateUpdated(any(), any());
+        assertTrue(controller.requestsNamed("door_op").isEmpty());
+        assertTrue(controller.requestsNamed("identify").isEmpty());
+
+        clearInvocations(callback);
+        controller.answerWith(received -> "dev_st".equals(received.name()) ? new Answer(200, FakeController.STATUS)
+                : new Answer(200, FakeController.OK));
+        handler.poll();
+        verifyStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+
+        handler.handleCommand(channel("door1", "control"), new StringType("close"));
+
+        awaitRequests("door_op", 1);
+    }
+
+    @Test
+    public void commandsBeforeTheFirstStatusAreNotSent() {
+        controller.setUnreachable(true);
+        handler.initialize();
+        verifyStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+        controller.setUnreachable(false);
+
+        handler.handleCommand(channel("door1", "control"), new StringType("open"));
+
+        verify(callback, after(500).never()).stateUpdated(any(), any());
+        assertTrue(controller.requestsNamed("door_op").isEmpty());
+    }
+
+    @Test
     public void statusReportsAreIgnoredWhileOffline() throws Exception {
         initializeOnline();
         int port = notificationPort();

@@ -89,6 +89,8 @@ public class TailwindHandler extends BaseThingHandler {
     private volatile @Nullable String notifyAddress;
     // While false, the status request decides when the controller counts as reachable again
     private volatile boolean reachable;
+    // Commands go out only after the controller at the address of the API proved to be this Thing's controller
+    private volatile boolean identityVerified;
     private @Nullable ScheduledFuture<?> pollJob;
     // A status request of an older generation does not schedule the next one
     private int pollGeneration;
@@ -127,6 +129,7 @@ public class TailwindHandler extends BaseThingHandler {
             return;
         }
         reachable = false;
+        identityVerified = false;
         updateStatus(ThingStatus.UNKNOWN);
         lastStatus = null;
         controllerAddresses = Set.of();
@@ -180,6 +183,7 @@ public class TailwindHandler extends BaseThingHandler {
         lastStatus = null;
         notifyAddress = null;
         reachable = false;
+        identityVerified = false;
     }
 
     @Override
@@ -203,6 +207,10 @@ public class TailwindHandler extends BaseThingHandler {
 
     private void sendCommand(TailwindApi currentApi, ChannelUID channelUID, Command command) {
         if (!isCurrent(currentApi)) {
+            return;
+        }
+        if (!identityVerified) {
+            logger.debug("Not sending {} for {}: the controller at the address is not verified", command, channelUID);
             return;
         }
         String group = channelUID.getGroupId();
@@ -291,8 +299,7 @@ public class TailwindHandler extends BaseThingHandler {
         boolean online = false;
         try {
             ResolvedHost resolved = resolveHost();
-            currentApi.setHost(resolved.host());
-            TailwindStatus status = currentApi.getStatus();
+            TailwindStatus status = currentApi.getStatus(resolved.host());
             if (!isCurrent(currentApi)) {
                 return;
             }
@@ -300,10 +307,13 @@ public class TailwindHandler extends BaseThingHandler {
             String mac = thing.getProperties().get(Thing.PROPERTY_MAC_ADDRESS);
             if (reportedMac != null && mac != null && !mac.equals(reportedMac)) {
                 // For example after the router gave the last known address of the controller to another one
+                identityVerified = false;
                 reachable = false;
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                         "@text/offline.comm-error.other-controller [\"" + reportedMac + "\"]");
             } else {
+                currentApi.setHost(resolved.host());
+                identityVerified = true;
                 reachable = true;
                 updateStatus(ThingStatus.ONLINE);
                 handleStatus(status);

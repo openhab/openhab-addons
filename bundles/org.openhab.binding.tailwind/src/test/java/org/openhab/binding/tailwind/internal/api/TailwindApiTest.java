@@ -37,6 +37,15 @@ public class TailwindApiTest {
     private final TailwindApi api = new TailwindApi(controller.httpClient, "192.168.1.50", "123456");
 
     @Test
+    public void statusRequestToAnotherAddressDoesNotMoveLaterRequests() throws TailwindException, InterruptedException {
+        api.getStatus("192.168.1.77");
+        api.openDoor(0);
+
+        assertEquals("http://192.168.1.77/json", controller.requests.get(0).url());
+        assertEquals("http://192.168.1.50/json", controller.requests.get(1).url());
+    }
+
+    @Test
     public void statusRequestIsSentWithTheTokenAndParsed() throws TailwindException, InterruptedException {
         TailwindStatus status = api.getStatus();
 

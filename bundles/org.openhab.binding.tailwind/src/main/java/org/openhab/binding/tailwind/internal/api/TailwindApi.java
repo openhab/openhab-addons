@@ -63,16 +63,27 @@ public class TailwindApi {
 
     public TailwindApi(HttpClient httpClient, String hostname, String token) {
         this.httpClient = httpClient;
-        this.url = "http://" + hostname + "/json";
+        this.url = url(hostname);
         this.token = token;
     }
 
     public void setHost(String hostname) {
-        url = "http://" + hostname + "/json";
+        url = url(hostname);
+    }
+
+    private static String url(String hostname) {
+        return "http://" + hostname + "/json";
     }
 
     public TailwindStatus getStatus() throws TailwindException, InterruptedException {
         return send(VERSION_0_1, TYPE_GET, "dev_st", null);
+    }
+
+    /**
+     * Asks the controller at the given address for its status, without sending later requests there.
+     */
+    public TailwindStatus getStatus(String hostname) throws TailwindException, InterruptedException {
+        return send(url(hostname), VERSION_0_1, TYPE_GET, "dev_st", null);
     }
 
     public void setNotifyUrl(String hostAndPort) throws TailwindException, InterruptedException {
@@ -135,6 +146,11 @@ public class TailwindApi {
 
     private TailwindStatus send(String version, String type, String name, @Nullable JsonObject value)
             throws TailwindException, InterruptedException {
+        return send(url, version, type, name, value);
+    }
+
+    private TailwindStatus send(String requestUrl, String version, String type, String name, @Nullable JsonObject value)
+            throws TailwindException, InterruptedException {
         JsonObject data = new JsonObject();
         data.addProperty("type", type);
         data.addProperty("name", name);
@@ -146,7 +162,6 @@ public class TailwindApi {
         request.addProperty("version", version);
         request.add("data", data);
 
-        String requestUrl = url;
         String body = GSON.toJson(request);
         // The Local Control Key is sent as a header, so the body can be logged
         logger.trace("Request to {}: {}", host(requestUrl), body);
