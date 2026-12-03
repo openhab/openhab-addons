@@ -41,15 +41,11 @@ public class LocationChannelHelper extends ChannelHelper {
 
     @Override
     protected @Nullable State internalGetProperty(String channelId, NAThing naThing, Configuration config) {
-        if (CHANNEL_VALUE.equals(channelId)) {
-            State point = UnDefType.UNDEF;
-            if (naThing instanceof Home home) {
-                point = home.getLocation();
-            } else if (naThing instanceof Device device) {
-                point = device.getPlace().map(Place::getLocation).orElse(point);
-            }
-            return point;
-        }
-        return null;
+        return CHANNEL_VALUE.equals(channelId) ? //
+                switch (naThing) {
+                    case Home home -> home.getLocation();
+                    case Device device -> device.getPlace().map(Place::getLocation).orElse(UnDefType.UNDEF);
+                    default -> UnDefType.UNDEF;
+                } : null;
     }
 }
