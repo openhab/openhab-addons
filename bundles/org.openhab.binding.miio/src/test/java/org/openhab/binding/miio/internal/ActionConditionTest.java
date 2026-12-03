@@ -18,9 +18,16 @@ import java.util.Collections;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.miio.internal.basic.ActionConditions;
 import org.openhab.binding.miio.internal.basic.MiIoDeviceActionCondition;
+import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.HSBType;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.StringType;
+import org.openhab.core.types.Command;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
@@ -84,5 +91,35 @@ public class ActionConditionTest {
         assertEquals(new JsonPrimitive(true),
                 ActionConditions.executeAction(condition, deviceVariables, new JsonPrimitive(true), null));
         assertNull(ActionConditions.executeAction(condition, deviceVariables, null, null));
+    }
+
+    @Test
+    public void assertHsbToHue() {
+        assertEquals(new JsonPrimitive(240L), hsbToHue(HSBType.valueOf("240,100,50")));
+        assertEquals(new JsonPrimitive(0L), hsbToHue(HSBType.valueOf("0,100,50")));
+        assertEquals(new JsonPrimitive(359L), hsbToHue(HSBType.valueOf("359,100,50")));
+        assertEquals(new JsonPrimitive(359L), hsbToHue(HSBType.valueOf("359.4,100,50")));
+        // rounds to 360
+        assertEquals(new JsonPrimitive(0L), hsbToHue(HSBType.valueOf("359.6,100,50")));
+        assertEquals(new JsonPrimitive(240L), hsbToHue(HSBType.valueOf("240,1,1")));
+    }
+
+    @Test
+    public void assertHsbToHueRejectsCommandsWithoutHue() {
+        assertNull(hsbToHue(HSBType.valueOf("240,100,0")));
+        assertNull(hsbToHue(HSBType.valueOf("240,100,0.5")));
+        assertNull(hsbToHue(HSBType.valueOf("240,0,50")));
+        assertNull(hsbToHue(HSBType.valueOf("240,0.5,50")));
+        assertNull(hsbToHue(new PercentType(40)));
+        assertNull(hsbToHue(new DecimalType(240)));
+        assertNull(hsbToHue(OnOffType.ON));
+        assertNull(hsbToHue(new StringType("240")));
+        assertNull(hsbToHue(null));
+    }
+
+    private static @Nullable JsonElement hsbToHue(@Nullable Command command) {
+        MiIoDeviceActionCondition condition = new MiIoDeviceActionCondition();
+        condition.setName("HSBToHue");
+        return ActionConditions.executeAction(condition, Map.of(), new JsonPrimitive(50), command);
     }
 }
