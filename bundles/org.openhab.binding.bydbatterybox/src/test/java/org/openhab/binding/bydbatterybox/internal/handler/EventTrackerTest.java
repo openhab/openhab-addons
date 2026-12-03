@@ -46,22 +46,22 @@ class EventTrackerTest {
 
     @Test
     void firstReadReportsNothing() throws BydCommunicationException {
-        assertTrue(tracker.update(1, log()).fresh().isEmpty());
+        assertTrue(tracker.update(1, log(), false).fresh().isEmpty());
     }
 
     @Test
     void sameLogAgainReportsNothing() throws BydCommunicationException {
-        tracker.update(1, log());
-        assertTrue(tracker.update(1, log()).fresh().isEmpty());
+        tracker.update(1, log(), false);
+        assertTrue(tracker.update(1, log(), false).fresh().isEmpty());
     }
 
     @Test
     void newEntriesAreReportedOldestFirst() throws BydCommunicationException {
         List<EventRecord> all = log();
         // the previous read ended three entries earlier
-        tracker.update(1, all.subList(3, all.size()));
+        tracker.update(1, all.subList(3, all.size()), false);
 
-        List<EventRecord> fresh = tracker.update(1, all).fresh();
+        List<EventRecord> fresh = tracker.update(1, all, false).fresh();
 
         assertEquals(List.of(all.get(2), all.get(1), all.get(0)), fresh);
     }
@@ -69,27 +69,27 @@ class EventTrackerTest {
     @Test
     void allEntriesAreNewIfThePreviousOneLeftTheWindow() throws BydCommunicationException {
         List<EventRecord> all = log();
-        tracker.update(1, all.subList(19, 20));
+        tracker.update(1, all.subList(19, 20), false);
 
-        assertEquals(19, tracker.update(1, all.subList(0, 19)).fresh().size());
+        assertEquals(19, tracker.update(1, all.subList(0, 19), false).fresh().size());
     }
 
     @Test
     void unitsAreTrackedSeparately() throws BydCommunicationException {
         List<EventRecord> all = log();
-        tracker.update(1, all.subList(1, all.size()));
+        tracker.update(1, all.subList(1, all.size()), false);
 
-        assertTrue(tracker.update(2, all).fresh().isEmpty());
-        assertEquals(1, tracker.update(1, all).fresh().size());
+        assertTrue(tracker.update(2, all, false).fresh().isEmpty());
+        assertEquals(1, tracker.update(1, all, false).fresh().size());
     }
 
     @Test
     void emptyLogKeepsThePreviousState() throws BydCommunicationException {
         List<EventRecord> all = log();
-        tracker.update(1, all.subList(1, all.size()));
+        tracker.update(1, all.subList(1, all.size()), false);
 
-        assertTrue(tracker.update(1, List.of()).fresh().isEmpty());
-        assertEquals(1, tracker.update(1, all).fresh().size());
+        assertTrue(tracker.update(1, List.of(), false).fresh().isEmpty());
+        assertEquals(1, tracker.update(1, all, false).fresh().size());
     }
 
     @Test
@@ -98,13 +98,13 @@ class EventTrackerTest {
         tracker.restore(Map.of(1, all.get(3)), Set.of(1));
 
         // the first read after the restart closes the gap to the stored position
-        EventTracker.Update first = tracker.update(1, all.subList(1, all.size()));
+        EventTracker.Update first = tracker.update(1, all.subList(1, all.size()), false);
 
         assertEquals(List.of(all.get(2), all.get(1)), first.history());
         assertTrue(first.fresh().isEmpty());
 
         // the next read of the same unit reports normally again
-        EventTracker.Update next = tracker.update(1, all);
+        EventTracker.Update next = tracker.update(1, all, false);
 
         assertEquals(List.of(all.getFirst()), next.history());
         assertEquals(List.of(all.getFirst()), next.fresh());
@@ -127,8 +127,8 @@ class EventTrackerTest {
     @Test
     void newestSeenIsTheNewestEntryOfEveryUnit() throws BydCommunicationException {
         List<EventRecord> all = log();
-        tracker.update(1, all);
-        tracker.update(2, all.subList(1, all.size()));
+        tracker.update(1, all, false);
+        tracker.update(2, all.subList(1, all.size()), false);
 
         assertEquals(Map.of(1, all.getFirst(), 2, all.get(1)), tracker.newestSeen());
     }
@@ -184,7 +184,7 @@ class EventTrackerTest {
         assertEquals(EventTracker.MAX_PAGES, pages.requests);
         assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, entries.size());
         // still no entry is reported, so that a restart triggers nothing
-        assertTrue(tracker.update(1, entries).fresh().isEmpty());
+        assertTrue(tracker.update(1, entries, false).fresh().isEmpty());
     }
 
     @Test
@@ -210,12 +210,28 @@ class EventTrackerTest {
     }
 
     @Test
+    void aHistoryIsReadToTheEndOfTheLogAlthoughThePositionIsKnown() throws Exception {
+        // the unit was read once before, as every tower is while another unit recovers its history
+        tracker.update(1, page(0), false);
+        Pages pages = new Pages(page(0), page(1), page(2), page(3), page(4), page(5));
+
+        List<EventRecord> entries = tracker.collect(1, true, pages);
+        EventTracker.Update update = tracker.update(1, entries, true);
+
+        // the previous entry does not stop the reading, and the whole log becomes the history
+        assertEquals(EventTracker.MAX_PAGES, pages.requests);
+        assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, update.history().size());
+        // nothing of it is reported again
+        assertTrue(update.fresh().isEmpty());
+    }
+
+    @Test
     void historyIsOnlyReadForAUnitThatReachesAnItem() {
         // nothing is linked yet, as while a thing is being set up
         assertEquals(-1, tracker.nextHistoryUnit(2, unit -> false));
 
         // reading the log meanwhile does not consume the history of the unit
-        tracker.update(EventRecord.UNIT_BMU, List.of(entry(1)));
+        tracker.update(EventRecord.UNIT_BMU, List.of(entry(1)), false);
         assertEquals(-1, tracker.nextHistoryUnit(2, unit -> false));
 
         // once an item is linked, the history is read after all
@@ -224,10 +240,10 @@ class EventTrackerTest {
 
     @Test
     void collectReadsOlderPagesUntilThePreviouslyNewestEntry() throws Exception {
-        tracker.update(1, page(2));
+        tracker.update(1, page(2), false);
         Pages pages = new Pages(page(0), page(1), page(2), page(3));
 
-        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages)).fresh();
+        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages), false).fresh();
 
         assertEquals(3, pages.requests);
         // the 40 entries of pages 0 and 1, oldest first
@@ -238,21 +254,21 @@ class EventTrackerTest {
 
     @Test
     void collectIgnoresAPageOlderThanThePreviouslyNewestEntry() throws Exception {
-        tracker.update(1, page(0));
+        tracker.update(1, page(0), false);
         Pages pages = new Pages(page(1), page(2));
 
         assertTrue(tracker.collect(1, false, pages).isEmpty());
         assertEquals(1, pages.requests);
         // the tracker did not move: the newest page again reports nothing new
-        assertTrue(tracker.update(1, page(0)).fresh().isEmpty());
+        assertTrue(tracker.update(1, page(0), false).fresh().isEmpty());
     }
 
     @Test
     void collectStopsAfterTheMaximumNumberOfPages() throws Exception {
-        tracker.update(1, List.of(entry(0)));
+        tracker.update(1, List.of(entry(0)), false);
         Pages pages = new Pages(page(0), page(1), page(2), page(3), page(4), page(5), page(6));
 
-        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages)).fresh();
+        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages), false).fresh();
 
         assertEquals(EventTracker.MAX_PAGES, pages.requests);
         assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, fresh.size());
@@ -260,7 +276,7 @@ class EventTrackerTest {
 
     @Test
     void collectStopsAtTheEndOfTheLog() throws Exception {
-        tracker.update(1, List.of(entry(0)));
+        tracker.update(1, List.of(entry(0)), false);
         Pages pages = new Pages(page(0), page(1).subList(0, 5), page(2));
 
         assertEquals(EventTracker.PAGE_SIZE + 5, tracker.collect(1, false, pages).size());
@@ -269,7 +285,7 @@ class EventTrackerTest {
 
     @Test
     void collectStopsWhenTheLogStartsOverWithANewerPage() throws Exception {
-        tracker.update(1, List.of(entry(0)));
+        tracker.update(1, List.of(entry(0)), false);
         Pages pages = new Pages(page(1), page(0));
 
         assertEquals(page(1), tracker.collect(1, false, pages));

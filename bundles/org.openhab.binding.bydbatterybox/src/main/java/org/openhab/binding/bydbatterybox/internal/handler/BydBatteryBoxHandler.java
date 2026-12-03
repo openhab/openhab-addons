@@ -569,7 +569,8 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         EventRecord newest = null;
         for (Map.Entry<Integer, List<EventRecord>> log : logs.entrySet()) {
             List<EventRecord> records = log.getValue();
-            EventTracker.Update update = context.eventTracker.update(log.getKey(), records);
+            EventTracker.Update update = context.eventTracker.update(log.getKey(), records,
+                    log.getKey() == historyUnit);
             fresh.addAll(update.fresh());
             history.addAll(update.history());
             if (!records.isEmpty()

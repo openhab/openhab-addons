@@ -124,8 +124,9 @@ class EventTracker {
             return List.of();
         }
         List<EventRecord> entries = new ArrayList<>(page);
-        for (int pages = 1; (previous != null || history) && pages < MAX_PAGES && page.size() == PAGE_SIZE
-                && (previous == null || !reaches(page, previous)); pages++) {
+        // a history is read to the end of the log; an ordinary read only closes the gap to the previous entry
+        for (int pages = 1; pages < MAX_PAGES && page.size() == PAGE_SIZE
+                && (history || (previous != null && !reaches(page, previous))); pages++) {
             List<EventRecord> next = source.nextPage();
             // an empty or newer page means the end of the log was passed
             if (next.isEmpty() || next.getFirst().getTimestamp().isAfter(page.getLast().getTimestamp())) {
@@ -147,8 +148,10 @@ class EventTracker {
      * are out of reach and waiting for them would stall the unit forever.
      *
      * @param newestFirst entries as returned by {@link #collect}
+     * @param history the entries were read to recover the log, so all of them belong into the history and not only
+     *            the ones written since the previous reading
      */
-    Update update(int unit, List<EventRecord> newestFirst) {
+    Update update(int unit, List<EventRecord> newestFirst, boolean history) {
         if (newestFirst.isEmpty()) {
             return Update.NOTHING;
         }
@@ -162,6 +165,11 @@ class EventTracker {
             entries.add(record);
         }
         Collections.reverse(entries);
-        return new Update(first ? List.of() : entries, entries);
+        if (!history) {
+            return new Update(first ? List.of() : entries, entries);
+        }
+        List<EventRecord> all = new ArrayList<>(newestFirst);
+        Collections.reverse(all);
+        return new Update(first ? List.of() : entries, all);
     }
 }
