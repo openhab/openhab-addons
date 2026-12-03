@@ -29,6 +29,10 @@ import org.openhab.binding.bydbatterybox.internal.protocol.BydCommunicationExcep
  * only after a pause of about two minutes without requests does the battery start at the newest page again. The first
  * read of a unit only remembers the newest entry, so that a restart does not report old entries again. Not
  * thread-safe; used by the polling job only.
+ * <p>
+ * A unit that was not read before can be read as far back as the battery keeps its log, to recover the entries written
+ * while openHAB was down. Such a read takes about three seconds per page, long enough to be hit by the outage of a
+ * battery without internet access, so {@link #nextHistoryUnit} names one unit per cycle instead of all of them.
  *
  * @author Michael Weger - Initial contribution
  */
@@ -46,21 +50,37 @@ class EventTracker {
     private final Map<Integer, EventRecord> newestSeen = new HashMap<>();
 
     /**
+     * @param units the highest unit number in use, i.e. the number of towers
+     * @return the unit whose log should be read as far back as possible in this cycle, or {@code -1} if every unit was
+     *         read before
+     */
+    int nextHistoryUnit(int units) {
+        for (int unit = EventRecord.UNIT_BMU; unit <= units; unit++) {
+            if (!newestSeen.containsKey(unit)) {
+                return unit;
+            }
+        }
+        return -1;
+    }
+
+    /**
      * Reads the pages of one unit until they reach the newest entry seen before, so that no entry is lost if more than
      * one page of entries was written since. Does not change the tracker; pass the result to {@link #update}.
      *
+     * @param history read up to {@link #MAX_PAGES} pages although the unit was not read before, to recover its log
      * @return the entries of the pages read, newest first; empty if the first page is older than the newest entry seen
      *         before, i.e. the battery did not start at its newest page
      */
-    List<EventRecord> collect(int unit, PageSource source) throws BydCommunicationException, InterruptedException {
+    List<EventRecord> collect(int unit, boolean history, PageSource source)
+            throws BydCommunicationException, InterruptedException {
         EventRecord previous = newestSeen.get(unit);
         List<EventRecord> page = source.nextPage();
         if (previous != null && !page.isEmpty() && page.getFirst().getTimestamp().isBefore(previous.getTimestamp())) {
             return List.of();
         }
         List<EventRecord> entries = new ArrayList<>(page);
-        for (int pages = 1; previous != null && pages < MAX_PAGES && page.size() == PAGE_SIZE
-                && !reaches(page, previous); pages++) {
+        for (int pages = 1; (previous != null || history) && pages < MAX_PAGES && page.size() == PAGE_SIZE
+                && (previous == null || !reaches(page, previous)); pages++) {
             List<EventRecord> next = source.nextPage();
             // an empty or newer page means the end of the log was passed
             if (next.isEmpty() || next.getFirst().getTimestamp().isAfter(page.getLast().getTimestamp())) {

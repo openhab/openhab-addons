@@ -164,35 +164,36 @@ For batteries with an unknown module type, such as the HVL, they are `UNDEF`.
 One group per tower, updated every `detailInterval`.
 Minimum, maximum, average and spread cover all cells of the tower; cells and sensors are numbered from 1 within the tower.
 
-| Channel                       | Type                     | Description                                                                               |
-|-------------------------------|--------------------------|-------------------------------------------------------------------------------------------|
-| `state-of-charge`             | Number:Dimensionless     | State of charge (0.1 % resolution)                                                        |
-| `state-of-health`             | Number:Dimensionless     | State of health                                                                           |
-| `voltage`                     | Number:ElectricPotential | Tower voltage                                                                             |
-| `output-voltage`              | Number:ElectricPotential | Voltage at the tower output, behind the main relay                                        |
-| `current`                     | Number:ElectricCurrent   | Tower current                                                                             |
-| `power`                       | Number:Power             | Tower current × tower output voltage                                                      |
-| `charged-energy`              | Number:Energy            | Lifetime charged energy of the tower (Wh resolution)                                      |
-| `discharged-energy`           | Number:Energy            | Lifetime discharged energy of the tower (Wh resolution)                                   |
-| `usable-capacity`             | Number:Energy            | Nominal capacity of the tower reduced by its state of health                              |
-| `stored-energy`               | Number:Energy            | Usable capacity of the tower multiplied by its state of charge (0.1 % resolution)         |
-| `efficiency`                  | Number:Dimensionless     | Lifetime discharged energy of the tower divided by its lifetime charged energy (advanced) |
-| `max-cell-voltage`            | Number:ElectricPotential | Highest cell voltage                                                                      |
-| `max-cell-voltage-cell`       | Number                   | Number of the cell with the highest voltage                                               |
-| `min-cell-voltage`            | Number:ElectricPotential | Lowest cell voltage                                                                       |
-| `min-cell-voltage-cell`       | Number                   | Number of the cell with the lowest voltage                                                |
-| `average-cell-voltage`        | Number:ElectricPotential | Average cell voltage                                                                      |
-| `cell-voltage-spread`         | Number:ElectricPotential | Highest minus lowest cell voltage (1 mV resolution)                                       |
-| `max-cell-temperature`        | Number:Temperature       | Highest cell temperature                                                                  |
-| `max-cell-temperature-sensor` | Number                   | Number of the sensor with the highest temperature                                         |
-| `min-cell-temperature`        | Number:Temperature       | Lowest cell temperature                                                                   |
-| `min-cell-temperature-sensor` | Number                   | Number of the sensor with the lowest temperature                                          |
-| `average-cell-temperature`    | Number:Temperature       | Average temperature of all sensors of the tower                                           |
-| `balancing-cells`             | Number                   | Number of cells currently being balanced                                                  |
-| `warning`                     | Switch                   | `ON` while the tower reports a warning                                                    |
-| `warnings`                    | String                   | The tower warnings as text, or `None`                                                     |
-| `error`                       | Switch                   | `ON` while the tower reports an error                                                     |
-| `errors`                      | String                   | The tower errors as text, e.g. `Main relay failure`, or `None`                            |
+| Channel                       | Type                     | Description                                                                                              |
+|-------------------------------|--------------------------|----------------------------------------------------------------------------------------------------------|
+| `state-of-charge`             | Number:Dimensionless     | State of charge (0.1 % resolution)                                                                       |
+| `state-of-health`             | Number:Dimensionless     | State of health                                                                                          |
+| `voltage`                     | Number:ElectricPotential | Tower voltage                                                                                            |
+| `output-voltage`              | Number:ElectricPotential | Voltage at the tower output, behind the main relay                                                       |
+| `current`                     | Number:ElectricCurrent   | Tower current                                                                                            |
+| `power`                       | Number:Power             | Tower current × tower output voltage                                                                     |
+| `charged-energy`              | Number:Energy            | Lifetime charged energy of the tower (Wh resolution)                                                     |
+| `discharged-energy`           | Number:Energy            | Lifetime discharged energy of the tower (Wh resolution)                                                  |
+| `usable-capacity`             | Number:Energy            | Nominal capacity of the tower reduced by its state of health                                             |
+| `stored-energy`               | Number:Energy            | Usable capacity of the tower multiplied by its state of charge (0.1 % resolution)                        |
+| `efficiency`                  | Number:Dimensionless     | Lifetime discharged energy of the tower divided by its lifetime charged energy (advanced)                |
+| `max-cell-voltage`            | Number:ElectricPotential | Highest cell voltage                                                                                     |
+| `max-cell-voltage-cell`       | Number                   | Number of the cell with the highest voltage                                                              |
+| `min-cell-voltage`            | Number:ElectricPotential | Lowest cell voltage                                                                                      |
+| `min-cell-voltage-cell`       | Number                   | Number of the cell with the lowest voltage                                                               |
+| `average-cell-voltage`        | Number:ElectricPotential | Average cell voltage                                                                                     |
+| `cell-voltage-spread`         | Number:ElectricPotential | Highest minus lowest cell voltage (1 mV resolution)                                                      |
+| `max-cell-temperature`        | Number:Temperature       | Highest cell temperature                                                                                 |
+| `max-cell-temperature-sensor` | Number                   | Number of the sensor with the highest temperature                                                        |
+| `min-cell-temperature`        | Number:Temperature       | Lowest cell temperature                                                                                  |
+| `min-cell-temperature-sensor` | Number                   | Number of the sensor with the lowest temperature                                                         |
+| `average-cell-temperature`    | Number:Temperature       | Average temperature of all sensors of the tower                                                          |
+| `balancing-cells`             | Number                   | Number of cells currently being balanced                                                                 |
+| `warning`                     | Switch                   | `ON` while the tower reports a warning                                                                   |
+| `warnings`                    | String                   | The tower warnings as text, or `None`                                                                    |
+| `error`                       | Switch                   | `ON` while the tower reports an error                                                                    |
+| `errors`                      | String                   | The tower errors as text, e.g. `Main relay failure`, or `None`                                           |
+| `event`                       | Number                   | Advanced. Code of the newest entry of the event log of the tower, see [below](#history-of-the-event-log) |
 
 ### Group `tower-<n>-module-<m>`
 
@@ -232,6 +233,8 @@ Updated every `eventLogInterval` from the logs of the BMU and of each tower.
 | `last-event-time` | DateTime | Time of the newest log entry                                                                                                            |
 | `event`           | Trigger  | Fired once for every new log entry, oldest first, with the source and event code as payload, e.g. `BMS1:7`                              |
 | `event-details`   | Trigger  | Advanced. Fired after `event` for the same entry, with the entry as a JSON object, see [below](#payload-of-event-details)               |
+| `bmu-event`       | Number   | Advanced. Code of the newest entry of the event log of the BMU, see [below](#history-of-the-event-log)                                  |
+| `system-state`    | Number   | Advanced. System state after the newest change of it, see [below](#history-of-the-event-log)                                            |
 
 `last-event` leaves out the values the battery records with an entry, such as the state of charge, voltage and current.
 It therefore takes only a limited number of different texts and is suitable for persistence and for timeline charts.
@@ -241,6 +244,8 @@ The daily `Timing record` of a BMS reports only the state of charge, because the
 Entries with a reason are status changes of the BMU, events records (the error or the warnings that appeared or disappeared), power off and date/time calibration.
 The reasons of power off and date/time calibration and the BMU errors from `Address registration failed` on have not yet been seen in the log of a real battery.
 If you see one, please report it in the community thread.
+
+The entries of the BMU and of the towers are read one log after the other, but reported as one stream ordered by time.
 
 When a reading finds several new entries, `last-event` and `last-event-time` show the newest of them, while the triggers fire once for each entry.
 A rule triggered by `event` or `event-details` should therefore take the entry from its payload (`receivedEvent`), not from `last-event`.
@@ -316,6 +321,35 @@ The binding therefore reads the event logs at most every 150 seconds, also when 
 If more than 20 entries were written since the previous reading, it reads up to 5 pages, so that up to 100 new entries fire the trigger.
 After a restart of openHAB or of the binding, entries that were already in the log do not fire the trigger again; only newer entries do.
 The battery clock is not set automatically, so the binding corrects the times of the log entries by the measured deviation (see `bmu-clock-offset`).
+
+### History of the Event Log
+
+The battery keeps a log of its last entries and hands it out page by page, so a log holds entries from before openHAB started.
+The binding publishes those entries as a [time series](https://www.openhab.org/docs/concepts/persistence.html), which records each entry at the time the battery logged it instead of the time openHAB read it.
+
+| Channel               | Value                                                                  |
+|-----------------------|------------------------------------------------------------------------|
+| `events#bmu-event`    | Code of each entry of the BMU log                                      |
+| `tower-<n>#event`     | Code of each entry of the log of tower n                               |
+| `events#system-state` | State the system changed to, from the BMU entries that report a change |
+| `events#last-event`   | Text of each entry of every log                                        |
+
+The codes and states are numbers, so that persistence and charts do not depend on the language; the Main UI shows the text of each value.
+`system-state` has no other source than the event log: the status block of the battery does not carry the system state, so the channel stays undefined until the log holds a change of it.
+
+Three conditions have to be met for the history to be stored:
+
+- The persistence service has to be able to store historic values, which in openHAB means a `ModifiablePersistenceService`, for example InfluxDB or JDBC. rrd4j and MapDB cannot.
+- The items have to be persisted with the strategy `everyUpdate` or `forecast`. Do not add `everyChange` or `everyMinute` for them, because that records a second value at the time of the reading.
+- The thing has to have read the log at least once, which happens every `eventLogInterval`.
+
+The history is written with the policy `ADD`, which adds the entries without removing anything.
+Reading a log again therefore offers the same entries at the same times, which a persistence service keeps as one value per time instead of a duplicate.
+
+After a restart the binding reads one log as far back as the battery keeps it, **one unit per cycle**: the BMU in the first reading, tower 1 in the second and so on.
+A whole log takes about three seconds per page and up to five pages, long enough to be interrupted by the outage of a battery without internet access, and an interrupted reading has to start over because the battery rewinds to its newest page after about two minutes.
+Reading one unit per cycle keeps each reading short; a battery with three towers has its whole history after four readings.
+These readings fire no trigger, so a restart causes no notifications for entries that are only being recovered.
 
 ### Group `diagnostics`
 

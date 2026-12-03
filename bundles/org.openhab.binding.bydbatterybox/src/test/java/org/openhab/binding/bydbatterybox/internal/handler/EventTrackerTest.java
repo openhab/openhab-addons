@@ -125,8 +125,42 @@ class EventTrackerTest {
     void firstCollectReadsOnePage() throws Exception {
         Pages pages = new Pages(page(0), page(1));
 
-        assertEquals(page(0), tracker.collect(1, pages));
+        assertEquals(page(0), tracker.collect(1, false, pages));
         assertEquals(1, pages.requests);
+    }
+
+    @Test
+    void firstCollectReadsTheWholeLogWhenTheHistoryIsWanted() throws Exception {
+        Pages pages = new Pages(page(0), page(1), page(2), page(3), page(4), page(5));
+
+        List<EventRecord> entries = tracker.collect(1, true, pages);
+
+        assertEquals(EventTracker.MAX_PAGES, pages.requests);
+        assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, entries.size());
+        // still no entry is reported, so that a restart triggers nothing
+        assertTrue(tracker.update(1, entries).isEmpty());
+    }
+
+    @Test
+    void historyReadStopsAtTheEndOfTheLog() throws Exception {
+        Pages pages = new Pages(page(0), page(1).subList(0, 5), page(2));
+
+        assertEquals(EventTracker.PAGE_SIZE + 5, tracker.collect(1, true, pages).size());
+        assertEquals(2, pages.requests);
+    }
+
+    @Test
+    void historyIsWantedOncePerUnitAndOneUnitPerCycle() {
+        assertEquals(EventRecord.UNIT_BMU, tracker.nextHistoryUnit(2));
+
+        tracker.update(EventRecord.UNIT_BMU, List.of(entry(1)));
+        assertEquals(1, tracker.nextHistoryUnit(2));
+
+        tracker.update(1, List.of(entry(1)));
+        assertEquals(2, tracker.nextHistoryUnit(2));
+
+        tracker.update(2, List.of(entry(1)));
+        assertEquals(-1, tracker.nextHistoryUnit(2));
     }
 
     @Test
@@ -134,7 +168,7 @@ class EventTrackerTest {
         tracker.update(1, page(2));
         Pages pages = new Pages(page(0), page(1), page(2), page(3));
 
-        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, pages));
+        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages));
 
         assertEquals(3, pages.requests);
         // the 40 entries of pages 0 and 1, oldest first
@@ -148,7 +182,7 @@ class EventTrackerTest {
         tracker.update(1, page(0));
         Pages pages = new Pages(page(1), page(2));
 
-        assertTrue(tracker.collect(1, pages).isEmpty());
+        assertTrue(tracker.collect(1, false, pages).isEmpty());
         assertEquals(1, pages.requests);
         // the tracker did not move: the newest page again reports nothing new
         assertTrue(tracker.update(1, page(0)).isEmpty());
@@ -159,7 +193,7 @@ class EventTrackerTest {
         tracker.update(1, List.of(entry(0)));
         Pages pages = new Pages(page(0), page(1), page(2), page(3), page(4), page(5), page(6));
 
-        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, pages));
+        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages));
 
         assertEquals(EventTracker.MAX_PAGES, pages.requests);
         assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, fresh.size());
@@ -170,7 +204,7 @@ class EventTrackerTest {
         tracker.update(1, List.of(entry(0)));
         Pages pages = new Pages(page(0), page(1).subList(0, 5), page(2));
 
-        assertEquals(EventTracker.PAGE_SIZE + 5, tracker.collect(1, pages).size());
+        assertEquals(EventTracker.PAGE_SIZE + 5, tracker.collect(1, false, pages).size());
         assertEquals(2, pages.requests);
     }
 
@@ -179,7 +213,7 @@ class EventTrackerTest {
         tracker.update(1, List.of(entry(0)));
         Pages pages = new Pages(page(1), page(0));
 
-        assertEquals(page(1), tracker.collect(1, pages));
+        assertEquals(page(1), tracker.collect(1, false, pages));
         assertEquals(2, pages.requests);
     }
 }

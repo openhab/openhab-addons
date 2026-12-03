@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -77,6 +78,7 @@ import org.openhab.core.thing.type.ChannelGroupTypeUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.TimeSeries;
 import org.openhab.core.types.UnDefType;
 import org.osgi.framework.Bundle;
 import org.slf4j.Logger;
@@ -99,6 +101,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     private static final long INITIAL_DELAY_SECONDS = 2;
     static final long RETRY_DELAY_MILLIS = 20_000;
     static final Duration MIN_EVENT_LOG_SPACING = Duration.ofSeconds(150);
+    /**
+     * The BMU and the towers keep their own logs, which are read one after the other. Their entries are ordered by
+     * time before they are reported, so that the {@code event} trigger delivers one chronological stream.
+     */
+    private static final Comparator<EventRecord> BY_TIME = Comparator.comparing(EventRecord::getTimestamp)
+            .thenComparingInt(EventRecord::getUnit);
     /**
      * Inverter setting of HVS and HVM systems, in the order of the inverter list of BYD's configuration tool, as used
      * by the Home Assistant integration byd_battery_box. LVS and HVL systems number their inverters differently.
@@ -508,11 +516,14 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     private boolean readEventLogs(PollContext context, BydClient client, SystemInfo info)
             throws BydCommunicationException, InterruptedException {
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
+        // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
+        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers());
         try {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
                 try {
-                    logs.put(unit, context.eventTracker.collect(unit, () -> client.readEventLog(logUnit)));
+                    logs.put(unit, context.eventTracker.collect(unit, unit == historyUnit,
+                            () -> client.readEventLog(logUnit)));
                 } catch (BydCommunicationException e) {
                     if (e.getReason() != BydCommunicationException.Reason.NOT_READY) {
                         throw e;
@@ -530,32 +541,91 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         // the tracker only advances once all units were read, so that an aborted cycle loses no events
         List<EventRecord> fresh = new ArrayList<>();
+        List<EventRecord> history = new ArrayList<>();
         EventRecord newest = null;
         for (Map.Entry<Integer, List<EventRecord>> log : logs.entrySet()) {
             List<EventRecord> records = log.getValue();
-            fresh.addAll(context.eventTracker.update(log.getKey(), records));
+            List<EventRecord> freshOfUnit = context.eventTracker.update(log.getKey(), records);
+            fresh.addAll(freshOfUnit);
+            // the first read of a unit reports no entry, but its whole log belongs into the history
+            history.addAll(log.getKey() == historyUnit ? records : freshOfUnit);
             if (!records.isEmpty()
                     && (newest == null || records.getFirst().getTimestamp().isAfter(newest.getTimestamp()))) {
                 newest = records.getFirst();
             }
         }
-        publishEvents(fresh, newest, context.clockOffset);
+        fresh.sort(BY_TIME);
+        history.sort(BY_TIME);
+        publishEvents(fresh, history, newest, context.clockOffset);
         return true;
     }
 
     /**
-     * Updates the last event channels to the newest entry before triggering, so that they are current when rules run.
-     * With several new entries, the channels describe the newest one; the trigger payloads describe each entry.
+     * Updates the last event channels to the newest entry and publishes the history before triggering, so that both
+     * are current when rules run. With several new entries, the channels describe the newest one; the trigger payloads
+     * describe each entry.
+     *
+     * @param fresh the entries not reported before, oldest first across all units
+     * @param history the entries to publish as a time series, oldest first across all units
      */
-    void publishEvents(List<EventRecord> fresh, @Nullable EventRecord newest, Duration clockOffset) {
+    void publishEvents(List<EventRecord> fresh, List<EventRecord> history, @Nullable EventRecord newest,
+            Duration clockOffset) {
         if (newest != null) {
             update(GROUP_EVENTS, CHANNEL_LAST_EVENT, new StringType(texts.event(newest)));
             update(GROUP_EVENTS, CHANNEL_LAST_EVENT_TIME, new DateTimeType(eventTime(newest, clockOffset)));
         }
+        publishHistory(history, clockOffset);
         for (EventRecord record : fresh) {
             triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT), texts.eventId(record));
             triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT_DETAILS),
                     texts.eventDetails(record, eventTime(record, clockOffset).atZone(timeZoneProvider.getTimeZone())));
+        }
+    }
+
+    /**
+     * Publishes the entries as a time series per channel, so that a persistence service records each entry at the
+     * time the battery logged it instead of the time openHAB read it. {@link TimeSeries.Policy#ADD} is used because
+     * the log only grows: re-reading a log after a restart offers the same entries at the same times again, which a
+     * persistence service keeps as one value per time, while replacing the window would also drop everything else
+     * recorded in it.
+     * <p>
+     * Only a {@code ModifiablePersistenceService} stores a time series, and only for an item with the {@code
+     * everyUpdate} or {@code forecast} strategy.
+     */
+    private void publishHistory(List<EventRecord> history, Duration clockOffset) {
+        if (history.isEmpty()) {
+            return;
+        }
+        Map<ChannelUID, TimeSeries> series = new LinkedHashMap<>();
+        Map<ChannelUID, State> current = new LinkedHashMap<>();
+        ChannelUID lastEvent = new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT);
+        ChannelUID systemState = new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_SYSTEM_STATE);
+        for (EventRecord record : history) {
+            Instant time = eventTime(record, clockOffset);
+            ChannelUID code = record.isBmu() ? new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_BMU_EVENT)
+                    : new ChannelUID(thing.getUID(), ChannelLayout.towerGroup(record.getUnit()), CHANNEL_TOWER_EVENT);
+            add(series, current, code, time, new DecimalType(record.getCode()));
+            // the last event channels are updated from the newest entry of all units, so only the series is built here
+            add(series, null, lastEvent, time, new StringType(texts.event(record)));
+            texts.recordedSystemState(record)
+                    .ifPresent(state -> add(series, current, systemState, time, new DecimalType(state)));
+        }
+        // the entries are ordered by time, so the last value of a channel is its current one
+        current.forEach(this::update);
+        series.forEach(this::sendTimeSeries);
+    }
+
+    /**
+     * A {@link TimeSeries} keeps one entry per time, and the first one added wins. Entries are added oldest first, so
+     * that the older of two entries of the same second survives on the channels several units share.
+     *
+     * @param current also remembers the state as the newest one of the channel, unless {@code null}
+     */
+    private static void add(Map<ChannelUID, TimeSeries> series, @Nullable Map<ChannelUID, State> current,
+            ChannelUID channel, Instant time, State state) {
+        series.computeIfAbsent(channel, uid -> new TimeSeries(TimeSeries.Policy.ADD)).add(time, state);
+        if (current != null) {
+            current.put(channel, state);
         }
     }
 
@@ -738,7 +808,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     private void update(String group, String channel, State state) {
-        ChannelUID channelUID = new ChannelUID(thing.getUID(), group, channel);
+        update(new ChannelUID(thing.getUID(), group, channel), state);
+    }
+
+    private void update(ChannelUID channelUID, State state) {
         lastStates.put(channelUID, state);
         updateState(channelUID, state);
     }

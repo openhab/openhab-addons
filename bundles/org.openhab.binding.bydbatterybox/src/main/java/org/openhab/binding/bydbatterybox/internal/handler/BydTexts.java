@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -188,6 +189,17 @@ class BydTexts {
      */
     String eventId(EventRecord record) {
         return (record.isBmu() ? "BMU" : "BMS" + record.getUnit()) + ":" + record.getCode();
+    }
+
+    /**
+     * The system state is only recorded by the entries of the BMU that report a change of it; nothing else in the
+     * protocol carries it, so the {@code system-state} channel follows the event log and not the status block.
+     *
+     * @return the state the entry leaves the system in, or empty if the entry records no state change
+     */
+    OptionalInt recordedSystemState(EventRecord record) {
+        return record.isBmu() && record.getCode() == EVENT_SYSTEM_STATUS_CHANGED ? OptionalInt.of(record.u8(0))
+                : OptionalInt.empty();
     }
 
     /**
