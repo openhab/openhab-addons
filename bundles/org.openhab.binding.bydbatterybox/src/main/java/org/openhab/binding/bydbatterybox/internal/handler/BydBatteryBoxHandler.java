@@ -533,6 +533,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
         // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
         int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::historyReachesAnItem);
+        if (historyUnit >= 0) {
+            logger.debug("Reading the whole event log of unit {} of {} to recover its history", historyUnit,
+                    getThing().getUID());
+        }
         try {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
@@ -655,6 +659,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         // the entries are ordered by time, so the last value of a channel is its current one
         current.forEach(this::update);
         series.forEach(this::sendTimeSeries);
+        if (logger.isDebugEnabled()) {
+            logger.debug("Published {} event log entries of {} from {} to {} as a time series on {}", history.size(),
+                    getThing().getUID(), eventTime(history.getFirst(), clockOffset),
+                    eventTime(history.getLast(), clockOffset),
+                    series.keySet().stream().map(ChannelUID::getId).toList());
+        }
     }
 
     /**
