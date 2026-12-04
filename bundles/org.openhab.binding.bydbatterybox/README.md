@@ -362,6 +362,8 @@ The binding remembers which channels a history reached, so a channel that is lin
 Such a reading takes about three seconds per page, long enough to be interrupted by the outage of a battery without internet access, and an interrupted reading has to start over because the battery rewinds to its newest page after about two minutes.
 A battery without internet access goes silent for about 20 seconds every two minutes, which is why the default stays at 5 pages; a battery that stays reachable can be read deeper.
 `eventLogPages` has no upper bound, because a reading stops at the end of the log: a value beyond the length of the log reads the whole log.
+A log can reach back years — an HVS 7.7 returned 11820 entries of its BMU log, back to the day it was commissioned — so a recovery can reach past the retention of the persistence service.
+A service that rejects values older than its retention window logs an error for the entries it drops while storing the rest; the entries are not lost by the binding, they are refused by the service.
 The pages of a unit are read in one cycle, and the battery reports nothing else while that cycle runs, so a value of 1000 keeps the thing busy for the better part of an hour and its other channels do not update in the meantime.
 Raising `eventLogPages` recovers the history of every unit again, as far back as the new value allows, because the log reaches further back than the entries that were published before.
 Lowering it changes nothing, so a value that was once used is not read again with fewer pages.
