@@ -23,8 +23,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public class MowerConfiguration {
     public String serialNumber = "";
-    public int refreshStatusInterval = 600;
-    public int pollingInterval = 3600;
+    public int refreshStatusInterval = 3600;
+    public int pollingInterval = 1200;
 
     @Override
     public String toString() {

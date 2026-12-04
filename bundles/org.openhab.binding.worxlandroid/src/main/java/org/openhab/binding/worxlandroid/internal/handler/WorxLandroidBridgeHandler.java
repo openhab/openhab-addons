@@ -12,109 +12,231 @@
  */
 package org.openhab.binding.worxlandroid.internal.handler;
 
-import java.io.IOException;
+import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.paho.client.mqttv3.MqttException;
 import org.openhab.binding.worxlandroid.internal.api.WebApiException;
-import org.openhab.binding.worxlandroid.internal.api.WorxApiHandler;
+import org.openhab.binding.worxlandroid.internal.api.WorxApiDeserializer;
 import org.openhab.binding.worxlandroid.internal.api.dto.ProductItemStatus;
+import org.openhab.binding.worxlandroid.internal.cloud.CloudType;
+import org.openhab.binding.worxlandroid.internal.cloud.PositecApiClient;
+import org.openhab.binding.worxlandroid.internal.cloud.PositecApiException;
+import org.openhab.binding.worxlandroid.internal.cloud.PositecAuthService;
 import org.openhab.binding.worxlandroid.internal.config.WebApiConfiguration;
-import org.openhab.core.auth.client.oauth2.AccessTokenRefreshListener;
-import org.openhab.core.auth.client.oauth2.AccessTokenResponse;
-import org.openhab.core.auth.client.oauth2.OAuthClientService;
-import org.openhab.core.auth.client.oauth2.OAuthException;
-import org.openhab.core.auth.client.oauth2.OAuthFactory;
-import org.openhab.core.auth.client.oauth2.OAuthResponseException;
+import org.openhab.binding.worxlandroid.internal.discovery.MowerDiscoveryService;
+import org.openhab.binding.worxlandroid.internal.mqtt.PositecMqttClient;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
+import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.gson.JsonObject;
+
 /**
- * The {@link WorxLandroidBridgeHandler} is responsible for handling commands, which are
- * sent to one of the channels.
+ * The {@link WorxLandroidBridgeHandler} manages Positec cloud OAuth2 authentication,
+ * REST API v2 access, and the shared Paho WSS MQTT connection for all child mowers.
  *
  * @author Nils Billing - Initial contribution
  * @author Gaël L'hopital - Refactored with oAuthFactory, removed AWSClient
+ * @author Pauli Anttila - Multi-brand cloud support, proactive OAuth2, shared Paho MQTT
  */
 @NonNullByDefault
-public class WorxLandroidBridgeHandler extends BaseBridgeHandler
-        implements AccessTokenRefreshListener, ThingHandlerHelper {
-    private static final String URL_OAUTH_TOKEN = "https://id.worx.com/oauth/token";
-    private static final String CLIENT_ID = "013132A8-DB34-4101-B993-3C8348EA0EBC";
+public class WorxLandroidBridgeHandler extends BaseBridgeHandler implements ThingHandlerHelper {
+    private static final int MIN_REFRESH_INTERVAL_SECONDS = 300;
+    private static final int DEFAULT_REFRESH_INTERVAL_SECONDS = 600;
+    private static final int INITIAL_RETRY_DELAY_SECONDS = 15;
+    private static final int MAX_RETRY_DELAY_SECONDS = 300;
+    private static final int RATE_LIMIT_RETRY_DELAY_SECONDS = 900;
 
     private final Logger logger = LoggerFactory.getLogger(WorxLandroidBridgeHandler.class);
-    private final WorxApiHandler apiHandler;
-    private final OAuthFactory oAuthFactory;
+    private final HttpClient httpClient;
+    private final WorxApiDeserializer deserializer;
+    private final Map<String, ProductItemStatus> cachedDevices = new ConcurrentHashMap<>();
 
-    public final OAuthClientService oAuthClientService;
+    private volatile CloudType cloudType = CloudType.WORX;
+    private volatile @Nullable Consumer<List<ProductItemStatus>> discoveryListener;
+    private volatile boolean disposed;
+    private @Nullable PositecAuthService authService;
+    private @Nullable PositecApiClient apiClient;
+    private @Nullable PositecMqttClient mqttClient;
+    private @Nullable ScheduledFuture<?> apiRefreshJob;
+    private @Nullable ScheduledFuture<?> reconnectJob;
 
-    private String accessToken = "";
-    private int retryCount = 3;
-    private int retryDelayS = 1;
-    private @Nullable ScheduledFuture<?> tokenRefreshJob;
-    private @Nullable ScheduledFuture<?> connectionJob;
-
-    public WorxLandroidBridgeHandler(Bridge bridge, WorxApiHandler apiHandler, OAuthFactory oAuthFactory) {
+    public WorxLandroidBridgeHandler(Bridge bridge, HttpClient httpClient, WorxApiDeserializer deserializer) {
         super(bridge);
-        this.apiHandler = apiHandler;
-        this.oAuthFactory = oAuthFactory;
-        this.oAuthClientService = oAuthFactory.createOAuthClientService(getThing().getUID().getAsString(),
-                URL_OAUTH_TOKEN, null, CLIENT_ID, null, "*", true);
-        oAuthClientService.addAccessTokenRefreshListener(this);
+        this.httpClient = httpClient;
+        this.deserializer = deserializer;
+    }
+
+    @Override
+    public Collection<Class<? extends ThingHandlerService>> getServices() {
+        return Set.of(MowerDiscoveryService.class);
+    }
+
+    public void setDiscoveryListener(@Nullable Consumer<List<ProductItemStatus>> listener) {
+        this.discoveryListener = listener;
+    }
+
+    public List<ProductItemStatus> getCachedDevices() {
+        return List.copyOf(cachedDevices.values());
     }
 
     @Override
     public void initialize() {
-        logger.debug("Initializing Landroid API bridge handler.");
+        logger.debug("Initializing Positec Landroid API bridge handler.");
+        disposed = false;
+        stopReconnectJob();
         WebApiConfiguration config = getConfigAs(WebApiConfiguration.class);
 
         if (config.username.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error-no-username");
             return;
         }
-
         if (config.password.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error-no-password");
             return;
         }
 
+        CloudType resolvedCloud;
+        try {
+            resolvedCloud = CloudType.fromId(config.cloud);
+        } catch (IllegalArgumentException e) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
+            return;
+        }
+        this.cloudType = resolvedCloud;
+
+        PositecAuthService auth = new PositecAuthService(httpClient, resolvedCloud, scheduler);
+        PositecApiClient api = new PositecApiClient(httpClient, auth, deserializer);
+        PositecMqttClient mqtt = new PositecMqttClient(resolvedCloud, scheduler);
+        auth.setTokenRefreshListener(mqtt::updateToken);
+        mqtt.setConnectionStateListener(this::onMqttConnectionStateChanged);
+
+        this.authService = auth;
+        this.apiClient = api;
+        this.mqttClient = mqtt;
+
         updateStatus(ThingStatus.UNKNOWN);
-        scheduler.execute(() -> initiateConnection(config.username, config.password));
+        int refreshSeconds = config.refreshInterval >= MIN_REFRESH_INTERVAL_SECONDS ? config.refreshInterval
+                : DEFAULT_REFRESH_INTERVAL_SECONDS;
+        scheduler.execute(() -> initiateConnection(config.username, config.password, refreshSeconds,
+                INITIAL_RETRY_DELAY_SECONDS));
     }
 
-    private void initiateConnection(String username, String password) {
-        stopConnectionJob();
+    private void initiateConnection(String username, String password, int refreshSeconds, int retryDelaySeconds) {
+        PositecAuthService auth = this.authService;
+        PositecApiClient api = this.apiClient;
+        PositecMqttClient mqtt = this.mqttClient;
+        if (disposed || auth == null || api == null || mqtt == null) {
+            return;
+        }
+
         try {
-            String token = oAuthClientService.getAccessTokenByResourceOwnerPasswordCredentials(username, password, "*")
-                    .getAccessToken();
-            if (token != null) {
-                accessToken = token;
-                updateStatus(ThingStatus.ONLINE);
+            String token = auth.authenticate(username, password);
+            List<ProductItemStatus> devices = api.getProductItems();
+            stopReconnectJob();
+            updateDeviceCache(devices);
+            updateStatus(ThingStatus.ONLINE);
+
+            connectSharedMqtt(mqtt, devices, token);
+            startApiRefreshJob(refreshSeconds);
+        } catch (PositecApiException e) {
+            if (e.isAuthError()) {
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/oauth-connection-error");
+            } else {
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                int delay = e.isRateLimited() ? RATE_LIMIT_RETRY_DELAY_SECONDS : retryDelaySeconds;
+                scheduleReconnect(username, password, refreshSeconds, delay);
             }
-        } catch (IOException e) {
+        } catch (WebApiException e) {
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-        } catch (OAuthResponseException e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/oauth-connection-error");
-        } catch (OAuthException e) {
-            Throwable cause = e.getCause();
-            if (cause != null) {
-                String message = cause.getMessage();
-                if (message != null && message.contains("http code 403")) {
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/oauth-connection-error");
-                    return;
+            scheduleReconnect(username, password, refreshSeconds, retryDelaySeconds);
+        }
+    }
+
+    private void scheduleReconnect(String username, String password, int refreshSeconds, int delaySeconds) {
+        if (disposed) {
+            return;
+        }
+        stopReconnectJob();
+        int nextDelay = Math.min(delaySeconds * 2, MAX_RETRY_DELAY_SECONDS);
+        logger.debug("Scheduling Positec bridge reconnect in {} seconds", delaySeconds);
+        reconnectJob = scheduler.schedule(() -> initiateConnection(username, password, refreshSeconds, nextDelay),
+                delaySeconds, TimeUnit.SECONDS);
+    }
+
+    private void connectSharedMqtt(PositecMqttClient mqtt, List<ProductItemStatus> devices, String token) {
+        for (ProductItemStatus device : devices) {
+            if (!device.mqttEndpoint.isBlank() && !device.userId.isBlank()) {
+                try {
+                    mqtt.connect(device.mqttEndpoint, device.userId, token);
+                } catch (MqttException e) {
+                    logger.warn("Initial Positec MQTT connection to {} failed (will retry): {}", device.mqttEndpoint,
+                            e.getMessage());
                 }
+                return;
             }
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/oauth-connection-error");
+        }
+        logger.debug("No mower with mqttEndpoint/userId found yet; deferring shared MQTT connection");
+    }
+
+    private void startApiRefreshJob(int refreshSeconds) {
+        stopApiRefreshJob();
+        apiRefreshJob = scheduler.scheduleWithFixedDelay(() -> {
+            PositecApiClient api = this.apiClient;
+            PositecAuthService auth = this.authService;
+            PositecMqttClient mqtt = this.mqttClient;
+            if (api == null || auth == null || mqtt == null) {
+                return;
+            }
+            try {
+                List<ProductItemStatus> devices = api.getProductItems();
+                updateDeviceCache(devices);
+                if (!mqtt.isConnected() && !devices.isEmpty()) {
+                    connectSharedMqtt(mqtt, devices, auth.getValidAccessToken());
+                }
+            } catch (WebApiException e) {
+                logger.debug("Scheduled Positec API refresh failed: {}", e.getMessage());
+            }
+        }, refreshSeconds, refreshSeconds, TimeUnit.SECONDS);
+    }
+
+    private void updateDeviceCache(List<ProductItemStatus> devices) {
+        cachedDevices.clear();
+        for (ProductItemStatus device : devices) {
+            if (!device.serialNumber.isBlank()) {
+                cachedDevices.put(device.serialNumber, device);
+            }
+        }
+        Consumer<List<ProductItemStatus>> listener = discoveryListener;
+        if (listener != null && !devices.isEmpty()) {
+            listener.accept(devices);
+        }
+    }
+
+    private void onMqttConnectionStateChanged(boolean connected) {
+        for (Thing child : getThing().getThings()) {
+            if (child.getHandler() instanceof WorxLandroidMowerHandler mowerHandler) {
+                mowerHandler.onMqttConnectionChanged(connected);
+            }
         }
     }
 
@@ -125,79 +247,133 @@ public class WorxLandroidBridgeHandler extends BaseBridgeHandler
 
     @Override
     public void dispose() {
-        stopConnectionJob();
-        stopTokenRefreshJob();
+        disposed = true;
+        stopReconnectJob();
+        stopApiRefreshJob();
 
-        oAuthClientService.removeAccessTokenRefreshListener(this);
-        oAuthFactory.ungetOAuthService(getThing().getUID().getAsString());
+        PositecMqttClient mqtt = this.mqttClient;
+        this.mqttClient = null;
+        if (mqtt != null) {
+            mqtt.setConnectionStateListener(null);
+            mqtt.dispose();
+        }
+
+        PositecAuthService auth = this.authService;
+        this.authService = null;
+        if (auth != null) {
+            auth.setTokenRefreshListener(null);
+            auth.dispose();
+        }
+
+        this.apiClient = null;
+        cachedDevices.clear();
         super.dispose();
     }
 
-    private void stopTokenRefreshJob() {
-        ScheduledFuture<?> job = tokenRefreshJob;
+    private void stopApiRefreshJob() {
+        ScheduledFuture<?> job = apiRefreshJob;
         if (job != null) {
             job.cancel(true);
-            tokenRefreshJob = null;
+            apiRefreshJob = null;
         }
     }
 
-    private void stopConnectionJob() {
-        ScheduledFuture<?> job = connectionJob;
+    private void stopReconnectJob() {
+        ScheduledFuture<?> job = reconnectJob;
         if (job != null) {
             job.cancel(true);
-            connectionJob = null;
+            reconnectJob = null;
         }
     }
 
-    @Override
-    public void onAccessTokenResponse(AccessTokenResponse tokenResponse) {
-        String token = tokenResponse.getAccessToken();
-        if (token != null) {
-            accessToken = token;
+    public CloudType getCloudType() {
+        return cloudType;
+    }
+
+    public boolean isMqttConnected() {
+        PositecMqttClient mqtt = this.mqttClient;
+        return mqtt != null && mqtt.isConnected();
+    }
+
+    public void subscribeMower(String commandOutTopic, Consumer<String> listener) {
+        PositecMqttClient mqtt = this.mqttClient;
+        if (mqtt != null && !commandOutTopic.isBlank()) {
+            mqtt.subscribe(commandOutTopic, listener);
         }
     }
 
-    public void requestTokenRefresh() {
-        if (tokenRefreshJob != null) {
+    public void unsubscribeMower(String commandOutTopic) {
+        PositecMqttClient mqtt = this.mqttClient;
+        if (mqtt != null && !commandOutTopic.isBlank()) {
+            mqtt.unsubscribe(commandOutTopic);
+        }
+    }
+
+    public void publishCommand(String commandInTopic, int protocol, String serialNumber, String deviceUuid,
+            ZoneId mowerZone, String rawPayload, boolean acceptAnyResponseId) {
+        PositecMqttClient mqtt = this.mqttClient;
+        if (mqtt == null) {
+            logger.warn("Cannot publish MQTT command to {}: bridge MQTT client not initialized", commandInTopic);
             return;
         }
-
-        try {
-            oAuthClientService.refreshToken();
-            retryCount = 3;
-            stopTokenRefreshJob();
-        } catch (IOException | OAuthResponseException e) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-        } catch (OAuthException e) {
-            if (retryCount > 0) {
-                tokenRefreshJob = scheduler.schedule(() -> {
-                    retryCount--;
-                    requestTokenRefresh();
-                }, retryDelayS, TimeUnit.MINUTES);
-            } else {
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/oauth-refresh-error");
-            }
-        }
-    }
-
-    public String getAccessToken() {
-        return accessToken;
+        mqtt.publishAsync(commandInTopic, protocol, serialNumber, deviceUuid, mowerZone, rawPayload,
+                acceptAnyResponseId);
     }
 
     public @Nullable ProductItemStatus retrieveDeviceStatus(String serialNumber) throws WebApiException {
-        return apiHandler.retrieveDeviceStatus(accessToken, serialNumber);
+        PositecApiClient api = this.apiClient;
+        if (api == null) {
+            throw new PositecApiException("Bridge API client not initialized");
+        }
+        ProductItemStatus item = api.getProductItem(serialNumber);
+        if (!item.serialNumber.isBlank()) {
+            cachedDevices.put(item.serialNumber, item);
+        }
+        return item;
     }
 
     public List<ProductItemStatus> retrieveAllDevices() throws WebApiException {
-        return apiHandler.retrieveDeviceStatus(accessToken);
+        PositecApiClient api = this.apiClient;
+        if (api == null) {
+            throw new PositecApiException("Bridge API client not initialized");
+        }
+        List<ProductItemStatus> devices = api.getProductItems();
+        updateDeviceCache(devices);
+        return devices;
     }
 
     public boolean resetBladeTime(String serialNumber) {
-        return apiHandler.resetBladeTime(accessToken, serialNumber);
+        PositecApiClient api = this.apiClient;
+        return api != null && api.resetBladeTime(serialNumber);
     }
 
     public boolean resetBatteryCycles(String serialNumber) {
-        return apiHandler.resetBatteryCycles(accessToken, serialNumber);
+        PositecApiClient api = this.apiClient;
+        return api != null && api.resetBatteryCycles(serialNumber);
+    }
+
+    public void updateProductItem(String serialNumber, String jsonBody) throws PositecApiException {
+        PositecApiClient api = this.apiClient;
+        if (api == null) {
+            throw new PositecApiException("Bridge API client not initialized");
+        }
+        api.updateProductItem(serialNumber, jsonBody);
+    }
+
+    public @Nullable JsonObject getFirmwareUpgradeInfo(String serialNumber) throws PositecApiException {
+        PositecApiClient api = this.apiClient;
+        if (api == null) {
+            throw new PositecApiException("Bridge API client not initialized");
+        }
+        return api.getFirmwareUpgradeInfo(serialNumber);
+    }
+
+    public void startFirmwareUpgrade(String serialNumber) throws PositecApiException {
+        PositecApiClient api = this.apiClient;
+        if (api == null) {
+            throw new PositecApiException("Bridge API client not initialized");
+        }
+        api.startFirmwareUpgrade(serialNumber);
     }
 
     @Override

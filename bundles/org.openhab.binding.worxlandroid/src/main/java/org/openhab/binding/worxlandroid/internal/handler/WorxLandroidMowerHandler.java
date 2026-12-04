@@ -15,18 +15,23 @@ package org.openhab.binding.worxlandroid.internal.handler;
 import static org.openhab.binding.worxlandroid.internal.WorxLandroidBindingConstants.*;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.Collections;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
 import javax.measure.Unit;
@@ -34,66 +39,116 @@ import javax.measure.Unit;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.worxlandroid.internal.api.WebApiException;
-import org.openhab.binding.worxlandroid.internal.api.WorxApiDeserializer;
-import org.openhab.binding.worxlandroid.internal.api.dto.Commands.MowerCommand;
-import org.openhab.binding.worxlandroid.internal.api.dto.Commands.OneTimeCommand;
-import org.openhab.binding.worxlandroid.internal.api.dto.Commands.ScheduleCommand;
-import org.openhab.binding.worxlandroid.internal.api.dto.Commands.ScheduleDaysCommand;
-import org.openhab.binding.worxlandroid.internal.api.dto.Commands.SetRainDelay;
-import org.openhab.binding.worxlandroid.internal.api.dto.Commands.ZoneMeterAlloc;
-import org.openhab.binding.worxlandroid.internal.api.dto.Commands.ZoneMeterCommand;
-import org.openhab.binding.worxlandroid.internal.api.dto.Payload;
-import org.openhab.binding.worxlandroid.internal.api.dto.Payload.Dat.Axis;
 import org.openhab.binding.worxlandroid.internal.api.dto.ProductItemStatus;
+import org.openhab.binding.worxlandroid.internal.cloud.PositecApiException;
 import org.openhab.binding.worxlandroid.internal.codes.WorxLandroidActionCodes;
 import org.openhab.binding.worxlandroid.internal.codes.WorxLandroidDayCodes;
 import org.openhab.binding.worxlandroid.internal.codes.WorxLandroidModeCodes;
 import org.openhab.binding.worxlandroid.internal.codes.WorxLandroidStatusCodes;
 import org.openhab.binding.worxlandroid.internal.config.MowerConfiguration;
-import org.openhab.binding.worxlandroid.internal.vo.Mower;
-import org.openhab.binding.worxlandroid.internal.vo.ScheduledDay;
+import org.openhab.binding.worxlandroid.internal.model.AutoScheduleState;
+import org.openhab.binding.worxlandroid.internal.model.DeviceCapability;
+import org.openhab.binding.worxlandroid.internal.model.FirmwareState;
+import org.openhab.binding.worxlandroid.internal.model.LawnState;
+import org.openhab.binding.worxlandroid.internal.model.LocationState;
+import org.openhab.binding.worxlandroid.internal.model.ModuleState;
+import org.openhab.binding.worxlandroid.internal.model.MowerSnapshot;
+import org.openhab.binding.worxlandroid.internal.model.ScheduleModel;
+import org.openhab.binding.worxlandroid.internal.model.ScheduleSlot;
+import org.openhab.binding.worxlandroid.internal.model.WarrantyState;
+import org.openhab.binding.worxlandroid.internal.model.ZoneState;
+import org.openhab.binding.worxlandroid.internal.protocol.Protocol1Codec;
+import org.openhab.binding.worxlandroid.internal.protocol.ProtocolCodec;
+import org.openhab.binding.worxlandroid.internal.protocol.ProtocolCodecFactory;
+import org.openhab.binding.worxlandroid.internal.protocol.ScheduleCodec;
+import org.openhab.binding.worxlandroid.internal.protocol.ScheduleCodec.ScheduleWindow;
 import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.library.types.DateTimeType;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.PointType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.MetricPrefix;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonSyntaxException;
+
 /**
- * The{@link WorxLandroidMowerHandler} is responsible for handling commands, which are
- * sent to one of the channels.
+ * The {@link WorxLandroidMowerHandler} manages a single Positec mower Thing,
+ * updating channels from
+ * immutable {@link MowerSnapshot} states and dispatching commands through
+ * {@link ProtocolCodec}.
  *
  * @author Nils Billing - Initial contribution
- *
+ * @author Pauli Anttila - Thread-safe MowerSnapshot, ProtocolCodec, and
+ *         unit-safe command handling
  */
 @NonNullByDefault
-public class WorxLandroidMowerHandler extends AWSClientThingHandler {
-    private static final String EMPTY_PAYLOAD = "{}";
+public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingHandlerHelper {
+    private static final String POLL_PAYLOAD = "{\"cmd\":0}";
+    private static final int INITIAL_RETRY_DELAY_SECONDS = 15;
+    private static final int MAX_RETRY_DELAY_SECONDS = 300;
+    private static final int RATE_LIMIT_RETRY_DELAY_SECONDS = 900;
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+    private static final List<Integer> MULTI_ZONE_DISABLED = List.of(0, 0, 0, 0);
+    private static final List<Integer> MULTI_ZONE_DEFAULT_ENABLE = List.of(1, 0, 0, 0);
+    private static final Set<WorxLandroidStatusCodes> ZONE_START_PENDING_STATES = EnumSet.of(
+            WorxLandroidStatusCodes.HOME, WorxLandroidStatusCodes.START_SEQUENCE, WorxLandroidStatusCodes.LEAVING_HOME,
+            WorxLandroidStatusCodes.SEARCHING_ZONE);
 
     private final Logger logger = LoggerFactory.getLogger(WorxLandroidMowerHandler.class);
     private final TimeZoneProvider timeZoneProvider;
+    private final AtomicReference<@Nullable MowerSnapshot> snapshotRef = new AtomicReference<>();
+
+    private volatile ProtocolCodec codec;
+    private volatile boolean disposed;
+    private @Nullable ScheduledFuture<?> initRetryJob;
     private @Nullable ScheduledFuture<?> refreshJob;
     private @Nullable ScheduledFuture<?> pollingJob;
-    private @Nullable Mower mower;
+    private String subscribedTopic = "";
+    private int lastEnabledTimeExtension = 0;
+    private @Nullable List<Integer> savedZoneMeters;
+    private @Nullable List<Integer> pendingRestoreZoneMeters;
 
-    public WorxLandroidMowerHandler(Thing thing, WorxApiDeserializer deserializer, TimeZoneProvider timeZoneProvider) {
-        super(thing, deserializer);
+    public WorxLandroidMowerHandler(Thing thing, TimeZoneProvider timeZoneProvider) {
+        this(thing, timeZoneProvider, ProtocolCodecFactory.forProtocol(0));
+    }
+
+    public WorxLandroidMowerHandler(Thing thing, TimeZoneProvider timeZoneProvider, ProtocolCodec codec) {
+        super(thing);
         this.timeZoneProvider = timeZoneProvider;
+        this.codec = codec;
+    }
+
+    @Override
+    public Collection<Class<? extends ThingHandlerService>> getServices() {
+        return Set.of(WorxLandroidActions.class);
     }
 
     @Override
     public void initialize() {
-        super.initialize();
+        disposed = false;
+        stopInitRetryJob();
         MowerConfiguration config = getConfigAs(MowerConfiguration.class);
 
         if (config.serialNumber.isBlank()) {
@@ -101,14 +156,35 @@ public class WorxLandroidMowerHandler extends AWSClientThingHandler {
             return;
         }
 
-        WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
-        if (bridgeHandler != null) {
-            initializeData(bridgeHandler);
+        Bridge bridge = getBridge();
+        WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(bridge, WorxLandroidBridgeHandler.class);
+        if (bridge != null && bridge.getStatus() == ThingStatus.ONLINE && bridgeHandler != null) {
+            scheduler.execute(() -> initializeData(bridgeHandler, INITIAL_RETRY_DELAY_SECONDS));
+        } else {
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "");
         }
     }
 
     @Override
     public void dispose() {
+        disposed = true;
+        stopInitRetryJob();
+        stopScheduledJobs();
+        restorePendingZonesIfNeeded();
+        unsubscribeFromBridge();
+        snapshotRef.set(null);
+        super.dispose();
+    }
+
+    private void stopInitRetryJob() {
+        ScheduledFuture<?> job = initRetryJob;
+        if (job != null) {
+            job.cancel(true);
+            initRetryJob = null;
+        }
+    }
+
+    private void stopScheduledJobs() {
         ScheduledFuture<?> job = refreshJob;
         if (job != null) {
             job.cancel(true);
@@ -120,95 +196,204 @@ public class WorxLandroidMowerHandler extends AWSClientThingHandler {
             job.cancel(true);
             pollingJob = null;
         }
-
-        super.dispose();
     }
 
-    private void initializeData(WorxLandroidBridgeHandler bridgeHandler) {
+    private void unsubscribeFromBridge() {
+        String topic = subscribedTopic;
+        subscribedTopic = "";
+        if (!topic.isEmpty()) {
+            WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
+            if (bridgeHandler != null) {
+                bridgeHandler.unsubscribeMower(topic);
+            }
+        }
+    }
+
+    private void restorePendingZonesIfNeeded() {
+        List<Integer> restore = pendingRestoreZoneMeters;
+        MowerSnapshot snapshot = snapshotRef.get();
+        if (restore != null && snapshot != null) {
+            pendingRestoreZoneMeters = null;
+            publishCommand(snapshot, codec.encodeZones(restore), false);
+        }
+    }
+
+    private void initializeData(WorxLandroidBridgeHandler bridgeHandler, int retryDelaySeconds) {
+        if (disposed) {
+            return;
+        }
         MowerConfiguration config = getConfigAs(MowerConfiguration.class);
         logger.debug("Initializing WorxLandroidMowerHandler for serial number '{}'", config.serialNumber);
         try {
             ProductItemStatus product = bridgeHandler.retrieveDeviceStatus(config.serialNumber);
             if (product != null) {
-                connectAws(product.mqttEndpoint, product.uuid, product.userId, product.mqttTopics.commandOut);
-                Mower newMower = new Mower(this, product);
-                mower = newMower;
-                setChannelsAndProperties(newMower);
-                processStatusMessage(newMower);
+                stopInitRetryJob();
+                unsubscribeFromBridge();
+                ProtocolCodec resolvedCodec = ProtocolCodecFactory.forProtocol(product.protocol);
+                this.codec = resolvedCodec;
+                MowerSnapshot snapshot = resolvedCodec.decodeFromRest(product, bridgeHandler.getCloudType(),
+                        timeZoneProvider.getTimeZone(), snapshotRef.get());
+                snapshot = enrichFirmwareInfo(bridgeHandler, snapshot);
+                snapshotRef.set(snapshot);
+                rememberTimeExtension(snapshot);
 
-                updateStatus(product.online ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
-                startScheduledJobs(bridgeHandler, newMower, config);
+                setChannelsAndProperties(snapshot, bridgeHandler.getCloudType().getVendorName());
+                updateChannelsFromSnapshot(snapshot);
+
+                if (!snapshot.commandOutTopic().isBlank()) {
+                    subscribedTopic = snapshot.commandOutTopic();
+                    bridgeHandler.subscribeMower(snapshot.commandOutTopic(), this::onMqttMessage);
+                }
+                updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, bridgeHandler.isMqttConnected());
+                updateStatus(snapshot.online() ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
+                startScheduledJobs(bridgeHandler, config);
+            }
+        } catch (PositecApiException e) {
+            logger.warn("Failed to initialize mower {} ({}): {}", config.serialNumber, getThing().getUID(),
+                    e.getMessage());
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            if (!e.isAuthError() && !e.isNotFound()) {
+                int delay = e.isRateLimited() ? RATE_LIMIT_RETRY_DELAY_SECONDS : retryDelaySeconds;
+                scheduleInitRetry(delay);
             }
         } catch (WebApiException e) {
-            logger.warn("initialize mower: id {} - {}::{}", config.serialNumber, getThing().getLabel(),
-                    getThing().getUID());
+            logger.warn("Failed to initialize mower {} ({}): {}", config.serialNumber, getThing().getUID(),
+                    e.getMessage());
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            scheduleInitRetry(retryDelaySeconds);
         }
     }
 
-    private void setChannelsAndProperties(Mower mower) {
+    private void scheduleInitRetry(int delaySeconds) {
+        if (disposed) {
+            return;
+        }
+        stopInitRetryJob();
+        int nextDelay = Math.min(delaySeconds * 2, MAX_RETRY_DELAY_SECONDS);
+        logger.debug("Scheduling mower {} initialization retry in {} seconds", getThing().getUID(), delaySeconds);
+        initRetryJob = scheduler.schedule(() -> {
+            Bridge bridge = getBridge();
+            WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(bridge, WorxLandroidBridgeHandler.class);
+            if (!disposed && bridge != null && bridge.getStatus() == ThingStatus.ONLINE && bridgeHandler != null) {
+                initializeData(bridgeHandler, nextDelay);
+            }
+        }, delaySeconds, TimeUnit.SECONDS);
+    }
+
+    private void setChannelsAndProperties(MowerSnapshot snapshot, String vendorName) {
         ThingBuilder thingBuilder = editThing();
         Set<ChannelUID> toRemove = new HashSet<>();
 
-        if (!mower.lockSupported()) { // lock channel only when supported
+        if (!snapshot.hasCapability(DeviceCapability.LOCK)) {
             toRemove.add(getChannelUID(GROUP_COMMON, CHANNEL_LOCK));
         }
-
-        if (!mower.rainDelaySupported()) { // rainDelay channel only when supported
+        if (!snapshot.hasCapability(DeviceCapability.RAIN_DELAY)) {
             toRemove.add(getChannelUID(GROUP_RAIN, CHANNEL_DELAY));
         }
-
-        if (!mower.rainDelayStartSupported()) { // // rainDelayStart channel only when supported
+        if (!snapshot.hasCapability(DeviceCapability.RAIN_SENSOR)) {
             toRemove.addAll(getChannelUIDs(GROUP_RAIN, Set.of(CHANNEL_RAIN_STATE, CHANNEL_RAIN_COUNTER)));
         }
-
-        if (!mower.multiZoneSupported()) { // multizone channels only when supported
+        if (!snapshot.hasCapability(DeviceCapability.MULTI_ZONE)) {
+            toRemove.add(getChannelUID(GROUP_MULTI_ZONES, CHANNEL_ENABLE));
             toRemove.add(getChannelUID(GROUP_MULTI_ZONES, CHANNEL_LAST_ZONE));
-
-            // remove zone meter channels
-            IntStream.range(0, mower.getMultiZoneCount())
-                    .forEach(index -> toRemove.add(getChannelUID(GROUP_MULTI_ZONES, "zone-%d".formatted(index + 1))));
-            // remove allocation channels
-            IntStream.range(0, 10).forEach(index -> toRemove
-                    .add(getChannelUID(GROUP_MULTI_ZONES, "%s-%d".formatted(CHANNEL_PREFIX_ALLOCATION, index))));
+            IntStream.range(0, ZoneState.P0_ZONE_COUNT).forEach(
+                    index -> toRemove.add(getChannelUID(GROUP_MULTI_ZONES, CHANNEL_PREFIX_ZONE.formatted(index + 1))));
+            IntStream.range(0, ZoneState.P0_ALLOCATION_COUNT).forEach(index -> toRemove
+                    .add(getChannelUID(GROUP_MULTI_ZONES, CHANNEL_PREFIX_ALLOCATION.formatted(index))));
         }
-
-        if (!mower.oneTimeSchedulerSupported()) { // oneTimeScheduler channel only when supported
-            toRemove.addAll(getChannelUIDs(GROUP_ONE_TIME, Set.of(CHANNEL_DURATION, CHANNEL_EDGECUT, CHANNEL_MODE)));
+        if (!snapshot.hasCapability(DeviceCapability.ONE_TIME_SCHEDULE)) {
+            toRemove.addAll(getChannelUIDs(GROUP_ONE_TIME, Set.of(CHANNEL_DURATION, CHANNEL_EDGECUT)));
         }
-
-        if (!mower.scheduler2Supported()) { // Scheduler 2 channels only when supported version
+        if (!snapshot.hasCapability(DeviceCapability.PARTY_MODE)) {
+            toRemove.add(getChannelUID(GROUP_SCHEDULE, CHANNEL_MODE));
+        }
+        if (snapshot.protocol() != 0) {
+            toRemove.add(getChannelUID(GROUP_SCHEDULE, CHANNEL_TIME_EXTENSION));
+        }
+        if (!snapshot.hasCapability(DeviceCapability.TWO_SLOT_SCHEDULE)) {
             EnumSet.allOf(WorxLandroidDayCodes.class).stream()
                     .map(dayCode -> "%s2".formatted(dayCode.getDescription().toLowerCase(Locale.ROOT)))
                     .forEach(groupName -> toRemove.addAll(getChannelUIDs(groupName,
                             Set.of(CHANNEL_ENABLE, CHANNEL_DURATION, CHANNEL_EDGECUT, CHANNEL_TIME))));
         }
+        if (!snapshot.hasCapability(DeviceCapability.TORQUE)) {
+            toRemove.add(getChannelUID(GROUP_MODULES, CHANNEL_TORQUE));
+        }
+        if (!snapshot.hasCapability(DeviceCapability.ACS)) {
+            toRemove.add(getChannelUID(GROUP_MODULES, CHANNEL_ACS));
+        }
+        if (!snapshot.hasCapability(DeviceCapability.OFF_LIMITS)) {
+            toRemove.addAll(getChannelUIDs(GROUP_MODULES, Set.of(CHANNEL_OFF_LIMITS, CHANNEL_OFF_LIMITS_SHORTCUT)));
+        }
+        if (!snapshot.hasCapability(DeviceCapability.POSITION_LIGHT)) {
+            toRemove.add(getChannelUID(GROUP_MODULES, CHANNEL_POSITION_LIGHT));
+        }
+        if (!snapshot.hasCapability(DeviceCapability.CUTTING_HEIGHT)) {
+            toRemove.add(getChannelUID(GROUP_MODULES, CHANNEL_CUTTING_HEIGHT));
+        }
+        if (!snapshot.hasCapability(DeviceCapability.BORDER_CUT_SETTINGS)) {
+            toRemove.addAll(getChannelUIDs(GROUP_MODULES, Set.of(CHANNEL_CUT_OVER_BORDER, CHANNEL_BORDER_DISTANCE)));
+        }
+        if (!snapshot.hasCapability(DeviceCapability.GPS)) {
+            toRemove.add(getChannelUID(GROUP_LOCATION, CHANNEL_GPS));
+        }
+        if (!snapshot.hasCapability(DeviceCapability.AUTO_SCHEDULE)) {
+            toRemove.addAll(getChannelUIDs(GROUP_AUTO_SCHEDULE,
+                    Set.of(CHANNEL_ENABLE, CHANNEL_AUTO_BOOST, CHANNEL_AUTO_EXCLUDE_NIGHTS, CHANNEL_AUTO_IRRIGATION)));
+        }
 
-        toRemove.stream().forEach(thingBuilder::withoutChannel);
+        toRemove.forEach(thingBuilder::withoutChannel);
         updateThing(thingBuilder.build());
 
-        updateProperties(Map.of(Thing.PROPERTY_MAC_ADDRESS, mower.getMacAddress(), Thing.PROPERTY_VENDOR, "Worx",
-                "productId", mower.getId(), "language", mower.getLanguage(), "mqtt_endpoint", endpoint));
+        Map<String, String> properties = new HashMap<>();
+        properties.put(Thing.PROPERTY_MAC_ADDRESS, snapshot.macAddress());
+        properties.put(Thing.PROPERTY_VENDOR, vendorName);
+        properties.put(Thing.PROPERTY_FIRMWARE_VERSION, snapshot.firmwareVersion());
+        properties.put("productId", snapshot.id());
+        properties.put("protocol", Integer.toString(snapshot.protocol()));
+        properties.put("language", snapshot.language());
+        properties.put("timeZone", snapshot.timeZone().getId());
+        properties.put("mqtt_endpoint", snapshot.mqttEndpoint());
+        if (!snapshot.uuid().isBlank()) {
+            properties.put("uuid", snapshot.uuid());
+        }
+
+        WarrantyState warranty = snapshot.warranty();
+        properties.put("warrantyRegistered", Boolean.toString(warranty.registered()));
+        Instant expiresAt = warranty.expiresAt();
+        if (expiresAt != null) {
+            properties.put("warrantyExpiresAt", expiresAt.toString());
+        }
+        Boolean expired = warranty.expired();
+        if (expired != null) {
+            properties.put("warrantyExpired", expired.toString());
+        }
+
+        LawnState lawn = snapshot.lawn();
+        if (lawn.sizeSqm() > 0) {
+            properties.put("lawnSize", String.format(Locale.ROOT, "%.0f m\u00B2", lawn.sizeSqm()));
+        }
+        if (lawn.perimeterMeters() > 0) {
+            properties.put("lawnPerimeter", String.format(Locale.ROOT, "%.0f m", lawn.perimeterMeters()));
+        }
+
+        updateProperties(properties);
     }
 
-    private void processStatusMessage(Mower mower) {
-        updateStateCfg(mower);
-        updateStateDat(mower);
-        thing.setProperty(Thing.PROPERTY_FIRMWARE_VERSION, mower.getFirmwareVersion());
-    }
-
-    /**
-     * Start scheduled jobs.
-     * Jobs are only started if interval > 0
-     */
-    private void startScheduledJobs(WorxLandroidBridgeHandler bridgeHandler, Mower theMower,
-            MowerConfiguration config) {
+    private void startScheduledJobs(WorxLandroidBridgeHandler bridgeHandler, MowerConfiguration config) {
+        stopScheduledJobs();
         if (config.refreshStatusInterval > 0) {
             refreshJob = scheduler.scheduleWithFixedDelay(() -> {
                 try {
                     ProductItemStatus product = bridgeHandler.retrieveDeviceStatus(config.serialNumber);
                     updateChannelDateTime(GROUP_COMMON, CHANNEL_ONLINE_TIMESTAMP, Instant.now());
-                    updateChannelOnOff(GROUP_COMMON, CHANNEL_ONLINE, product != null && product.online);
-                    updateStatus(product != null ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
+                    boolean isOnline = product != null && product.online;
+                    updateChannelOnOff(GROUP_COMMON, CHANNEL_ONLINE, isOnline);
+                    MowerSnapshot current = snapshotRef.get();
+                    if (current != null && current.online() != isOnline) {
+                        snapshotRef.set(current.withOnline(isOnline));
+                    }
+                    updateStatus(isOnline ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
                 } catch (WebApiException e) {
                     logger.debug("Refreshing Thing {} failed, handler might be OFFLINE", config.serialNumber);
                 }
@@ -216,370 +401,693 @@ public class WorxLandroidMowerHandler extends AWSClientThingHandler {
         }
 
         if (config.pollingInterval > 0) {
-            pollingJob = scheduler.scheduleWithFixedDelay(() -> sendCommand(theMower, EMPTY_PAYLOAD), 5,
-                    config.pollingInterval, TimeUnit.SECONDS);
+            pollingJob = scheduler.scheduleWithFixedDelay(() -> {
+                MowerSnapshot current = snapshotRef.get();
+                if (current != null) {
+                    publishCommand(current, POLL_PAYLOAD, true);
+                }
+            }, 5, config.pollingInterval, TimeUnit.SECONDS);
         }
     }
 
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
-        super.bridgeStatusChanged(bridgeStatusInfo);
-        WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
-        if (bridgeHandler != null) {
-            initializeData(bridgeHandler);
+        if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
+            stopInitRetryJob();
+            WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
+            if (bridgeHandler != null) {
+                scheduler.execute(() -> initializeData(bridgeHandler, INITIAL_RETRY_DELAY_SECONDS));
+            }
+        } else {
+            stopInitRetryJob();
+            stopScheduledJobs();
+            updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, false);
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "");
         }
+    }
+
+    public void onMqttConnectionChanged(boolean connected) {
+        updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, connected);
     }
 
     @Override
-    protected void internalHandleCommand(@Nullable String groupId, String channelId, Command command) {
-        Mower theMower = mower;
-        if (theMower == null) {
+    public void handleCommand(ChannelUID channelUID, Command command) {
+        if (command instanceof RefreshType) {
+            MowerSnapshot current = snapshotRef.get();
+            if (current != null) {
+                updateChannelsFromSnapshot(current);
+            }
+            return;
+        }
+        WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
+        if (bridgeHandler == null) {
+            logger.error("No bridgeHandler available for {}", getThing().getUID());
+            return;
+        }
+        if (!isOnline()) {
+            logger.warn("handleCommand mower: {} is offline!", getThing().getUID());
+            return;
+        }
+        MowerSnapshot snapshot = snapshotRef.get();
+        if (snapshot == null) {
+            return;
+        }
+        dispatchCommand(snapshot, channelUID.getGroupId(), channelUID.getIdWithoutGroup(), command);
+    }
+
+    void dispatchCommand(MowerSnapshot snapshot, @Nullable String groupId, String channelId, Command command) {
+        if (GROUP_MULTI_ZONES.equals(groupId)) {
+            handleMultiZonesCommand(snapshot, channelId, command);
+        } else if (GROUP_AWS.equals(groupId)) {
+            handleAwsCommand(snapshot, channelId);
+        } else if (GROUP_SCHEDULE.equals(groupId)) {
+            handleScheduleCommand(snapshot, channelId, command);
+        } else if (GROUP_ONE_TIME.equals(groupId)) {
+            handleOneTimeSchedule(snapshot, channelId, command);
+        } else if (GROUP_COMMON.equals(groupId)) {
+            handleCommonGroup(snapshot, channelId, command);
+        } else if (GROUP_MODULES.equals(groupId)) {
+            handleModulesCommand(snapshot, channelId, command);
+        } else if (GROUP_FIRMWARE.equals(groupId)) {
+            handleFirmwareCommand(snapshot, channelId, command);
+        } else if (GROUP_AUTO_SCHEDULE.equals(groupId)) {
+            handleAutoScheduleCommand(snapshot, channelId, command);
+        } else if (groupId != null && groupId.contains("day")) {
+            handleDayScheduleCommand(snapshot, groupId, channelId, command);
+        } else if (CHANNEL_DELAY.equals(channelId)) {
+            int minutes = commandToInt(command, Units.MINUTE);
+            publishCommand(snapshot, codec.encodeRainDelay(minutes), false);
+        } else if (CHANNEL_BLADE_TIME.equals(channelId) || CHANNEL_CHARGE_CYCLES.equals(channelId)) {
+            resetStat(channelId, snapshot.serialNumber());
+        } else {
+            logger.debug("Command for channel {}:{} not supported: {}", groupId, channelId, command);
+        }
+    }
+
+    private void handleAwsCommand(MowerSnapshot snapshot, String channelId) {
+        if (CHANNEL_POLL.equals(channelId)) {
+            publishCommand(snapshot, POLL_PAYLOAD, true);
+            updateChannelOnOff(GROUP_AWS, CHANNEL_POLL, false);
+        } else {
+            logger.warn("No action identified on channel {}", channelId);
+        }
+    }
+
+    private void handleCommonGroup(MowerSnapshot snapshot, String channelId, Command command) {
+        if (CHANNEL_ACTION.equals(channelId)) {
+            try {
+                WorxLandroidActionCodes actionCode = WorxLandroidActionCodes
+                        .valueOf(command.toString().toUpperCase(Locale.ROOT));
+                String payload = actionCode == WorxLandroidActionCodes.EDGE_CUT ? codec.encodeEdgeCut()
+                        : codec.encodeAction(actionCode);
+                publishCommand(snapshot, payload, false);
+            } catch (IllegalArgumentException e) {
+                logger.warn("Unsupported action command '{}' on {}", command, getThing().getUID());
+            }
+        } else if (CHANNEL_LOCK.equals(channelId)) {
+            publishCommand(snapshot, codec.encodeLock(OnOffType.ON.equals(command)), false);
+        } else if (CHANNEL_ENABLE.equals(channelId)) {
+            boolean enable = OnOffType.ON.equals(command);
+            ScheduleModel updated = snapshot.protocol() == 0
+                    ? snapshot.schedule().withTimeExtension(enable ? lastEnabledTimeExtension : -100)
+                    : snapshot.schedule().withEnabled(enable);
+            publishCommand(snapshot,
+                    codec.encodeSchedule(updated, snapshot.hasCapability(DeviceCapability.TWO_SLOT_SCHEDULE)), false);
+        } else {
+            logger.warn("No action identified for command {} on channel {}", command, channelId);
+        }
+    }
+
+    private void handleOneTimeSchedule(MowerSnapshot snapshot, String channelId, Command command) {
+        if (CHANNEL_DURATION.equals(channelId)) {
+            int minutes = commandToInt(command, Units.MINUTE);
+            publishCommand(snapshot, codec.encodeOneTimeSchedule(false, minutes), false);
+        } else if (CHANNEL_EDGECUT.equals(channelId)) {
+            publishCommand(snapshot, codec.encodeOneTimeSchedule(OnOffType.ON.equals(command), 0), false);
+        } else {
+            logger.warn("No action identified for command {} on channel {}", command, channelId);
+        }
+    }
+
+    private void handleScheduleCommand(MowerSnapshot snapshot, String channelId, Command command) {
+        if (CHANNEL_MODE.equals(channelId)) {
+            try {
+                WorxLandroidModeCodes modeCode = WorxLandroidModeCodes
+                        .valueOf(command.toString().toUpperCase(Locale.ROOT));
+                publishCommand(snapshot, codec.encodePartyMode(modeCode == WorxLandroidModeCodes.PARTY), false);
+            } catch (IllegalArgumentException e) {
+                logger.warn("Unsupported schedule mode '{}' on {}", command, getThing().getUID());
+            }
+        } else if (CHANNEL_TIME_EXTENSION.equals(channelId)) {
+            int percent = commandToInt(command, Units.PERCENT);
+            ScheduleModel updated = snapshot.schedule().withTimeExtension(percent);
+            publishCommand(snapshot,
+                    codec.encodeSchedule(updated, snapshot.hasCapability(DeviceCapability.TWO_SLOT_SCHEDULE)), false);
+        } else {
+            logger.warn("No action identified for command {} on channel {}", command, channelId);
+        }
+    }
+
+    private void handleMultiZonesCommand(MowerSnapshot snapshot, String channelId, Command command) {
+        ZoneState zones = snapshot.zones();
+        if (CHANNEL_ENABLE.equals(channelId)) {
+            boolean enable = OnOffType.ON.equals(command);
+            List<Integer> targetMeters;
+            if (!enable) {
+                if (zones.isMultiZoneEnabled()) {
+                    savedZoneMeters = zones.startingPoints();
+                }
+                targetMeters = MULTI_ZONE_DISABLED;
+            } else {
+                List<Integer> saved = savedZoneMeters;
+                targetMeters = saved != null && !saved.isEmpty() ? saved : MULTI_ZONE_DEFAULT_ENABLE;
+            }
+            publishCommand(snapshot, codec.encodeZones(targetMeters), false);
+        } else if (channelId.startsWith("zone-")) {
+            int zoneIndex = Integer.parseInt(channelId.split("-")[1]) - 1;
+            int meters = commandToInt(command, SIUnits.METRE);
+            List<Integer> updated = zones.withUpdatedStartingPoint(zoneIndex, meters);
+            publishCommand(snapshot, codec.encodeZones(updated), false);
+        } else if (channelId.startsWith("allocation-")) {
+            int allocationIndex = Integer.parseInt(channelId.split("-")[1]);
+            int zone = commandToInt(command, Units.ONE);
+            List<Integer> updated = zones.withUpdatedAllocation(allocationIndex, zone);
+            publishCommand(snapshot, codec.encodeZoneAllocations(updated), false);
+        } else if (CHANNEL_LAST_ZONE.equals(channelId)) {
+            startZoneImmediately(snapshot, commandToInt(command, Units.ONE));
+        } else {
+            logger.warn("No action identified for command {} on channel {}", command, channelId);
+        }
+    }
+
+    private void startZoneImmediately(MowerSnapshot snapshot, int zoneIndex) {
+        if (snapshot.statusCode() != WorxLandroidStatusCodes.HOME) {
+            logger.warn("Zone can only be started when mower is HOME (current status: {})", snapshot.statusCode());
+            return;
+        }
+        List<Integer> currentMeters = snapshot.zones().startingPoints();
+        if (zoneIndex < 0 || zoneIndex >= currentMeters.size() || currentMeters.get(zoneIndex) <= 0) {
+            logger.warn("Zone {} is not defined or has distance 0m", zoneIndex);
+            return;
+        }
+        int targetMeter = currentMeters.get(zoneIndex);
+        pendingRestoreZoneMeters = currentMeters;
+        publishCommand(snapshot, codec.encodeZones(List.of(targetMeter, targetMeter, targetMeter, targetMeter)), false);
+        scheduler.schedule(() -> {
+            MowerSnapshot latest = snapshotRef.get();
+            if (latest != null) {
+                publishCommand(latest, codec.encodeAction(WorxLandroidActionCodes.START), false);
+            }
+        }, 2, TimeUnit.SECONDS);
+    }
+
+    private void handleDayScheduleCommand(MowerSnapshot snapshot, String groupId, String channelId, Command command) {
+        boolean isSlot2 = groupId.endsWith("2");
+        int slotIndex = isSlot2 ? 1 : 0;
+        String dayName = isSlot2 ? groupId.substring(0, groupId.length() - 1) : groupId;
+        WorxLandroidDayCodes dayCode;
+        try {
+            dayCode = WorxLandroidDayCodes.valueOf(dayName.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            logger.warn("Unknown schedule day group '{}'", groupId);
             return;
         }
 
-        if (GROUP_MULTI_ZONES.equals(groupId)) {
-            handleMultiZonesCommand(theMower, channelId, command);
-        } else if (GROUP_AWS.equals(groupId)) {
-            handleAWSCommand(theMower, channelId);
-        } else if (GROUP_SCHEDULE.equals(groupId)) {
-            handleScheduleCommand(theMower, channelId, command);
-        } else if (GROUP_ONE_TIME.equals(groupId)) {
-            handleOneTimeSchedule(theMower, channelId, command);
-        } else if (GROUP_COMMON.equals(groupId)) {
-            handleCommonGroup(theMower, channelId, command);
-        } else if (groupId != null && groupId.contains("day")) {
-            setScheduledDays(theMower, groupId, channelId, command);
-            sendCommand(theMower,
-                    theMower.scheduler2Supported()
-                            ? new ScheduleDaysCommand(theMower.getTimeExtension(), theMower.getScheduleArray1(),
-                                    theMower.getScheduleArray2())
-                            : new ScheduleDaysCommand(theMower.getTimeExtension(), theMower.getScheduleArray1()));
-        } else if (CHANNEL_DELAY.equals(channelId)) {
-            int delaySec = commandToInt(command, Units.SECOND);
-            sendCommand(theMower, new SetRainDelay(delaySec / 60));
-        } else if (CHANNEL_BLADE_TIME.equals(channelId) || CHANNEL_CHARGE_CYCLES.equals(channelId)) {
-            resetStat(channelId, theMower.getSerialNumber());
-        } else {
-            logger.debug("command for channel {} not supported: {}", channelId, command);
-        }
-    }
+        Optional<ScheduleSlot> maybeSlot = snapshot.schedule().getSlot(dayCode.code, slotIndex);
+        ScheduleSlot current = maybeSlot.isPresent() ? maybeSlot.get()
+                : new ScheduleSlot(dayCode.code, slotIndex, LocalTime.MIDNIGHT, 0, false, List.of(), false);
 
-    private void handleAWSCommand(Mower theMower, String channel) {
-        if (CHANNEL_POLL.equals(channel)) {
-            sendCommand(theMower, EMPTY_PAYLOAD);
-            updateState(CHANNEL_POLL, OnOffType.OFF);
-        } else {
-            logger.warn("No action identified on channel {}", channel);
-        }
-    }
-
-    private void handleCommonGroup(Mower theMower, String channel, Command command) {
-        if (CHANNEL_ACTION.equals(channel)) {
-            WorxLandroidActionCodes actionCode = WorxLandroidActionCodes.valueOf(command.toString());
-            sendCommand(theMower, new MowerCommand(actionCode));
-        } else if (CHANNEL_LOCK.equals(channel)) {
-            WorxLandroidActionCodes lockCode = OnOffType.ON.equals(command) ? WorxLandroidActionCodes.LOCK
-                    : WorxLandroidActionCodes.UNLOCK;
-            sendCommand(theMower, new MowerCommand(lockCode));
-        } else if (CHANNEL_ENABLE.equals(channel)) {
-            theMower.setEnable(OnOffType.ON.equals(command));
-            sendCommand(theMower,
-                    theMower.scheduler2Supported()
-                            ? new ScheduleDaysCommand(theMower.getTimeExtension(), theMower.getScheduleArray1(),
-                                    theMower.getScheduleArray2())
-                            : new ScheduleDaysCommand(theMower.getTimeExtension(), theMower.getScheduleArray1()));
-        } else {
-            logger.warn("No action identified for command {} on channel {}", command, channel);
-        }
-    }
-
-    private void handleOneTimeSchedule(Mower theMower, String channel, Command command) {
-        if (CHANNEL_DURATION.equals(channel)) {
-            sendCommand(theMower, new OneTimeCommand(0, Integer.parseInt(command.toString())));
-        } else if (CHANNEL_EDGECUT.equals(channel)) {
-            sendCommand(theMower, new OneTimeCommand(OnOffType.ON.equals(command) ? 1 : 0, 0));
-        } else {
-            logger.warn("No action identified for command {} on channel {}", command, channel);
-        }
-    }
-
-    private void handleScheduleCommand(Mower theMower, String channel, Command command) {
-        if (CHANNEL_MODE.equals(channel)) {
-            WorxLandroidModeCodes modeCode = WorxLandroidModeCodes.valueOf(command.toString().toUpperCase(Locale.ROOT));
-            sendCommand(theMower, new ScheduleCommand(modeCode.code));
-        } else if (CHANNEL_TIME_EXTENSION.equals(channel)) {
-            int timeExtension = Integer.parseInt(command.toString());
-            theMower.setTimeExtension(timeExtension);
-            sendCommand(theMower,
-                    theMower.scheduler2Supported()
-                            ? new ScheduleDaysCommand(theMower.getTimeExtension(), theMower.getScheduleArray1(),
-                                    theMower.getScheduleArray2())
-                            : new ScheduleDaysCommand(theMower.getTimeExtension(), theMower.getScheduleArray1()));
-        } else {
-            logger.warn("No action identified for command {} on channel {}", command, channel);
-        }
-    }
-
-    private void handleMultiZonesCommand(Mower theMower, String channel, Command command) {
-        if (CHANNEL_ENABLE.equals(channel)) {
-            theMower.setMultiZoneEnable(OnOffType.ON.equals(command));
-            sendCommand(theMower, new ZoneMeterCommand(theMower.getZoneMeters()));
-        } else if (CHANNEL_LAST_ZONE.equals(channel)) {
-            if (!WorxLandroidStatusCodes.HOME.equals(theMower.getStatusCode())) {
-                logger.warn("Cannot start zone because mower must be at HOME!");
+        ScheduleSlot updated;
+        if (CHANNEL_ENABLE.equals(channelId)) {
+            boolean enable = OnOffType.ON.equals(command);
+            updated = enable && current.durationMinutes() == 0 ? current.withDuration(30).withEnabled(true)
+                    : current.withEnabled(enable);
+        } else if (CHANNEL_TIME.equals(channelId)) {
+            LocalTime startTime = parseTimeCommand(command, snapshot);
+            if (startTime == null) {
+                logger.warn("Incorrect time command {} on channel {}:{}", command, groupId, channelId);
                 return;
             }
-
-            theMower.setZoneTo(Integer.parseInt(command.toString()));
-            sendCommand(theMower, new ZoneMeterCommand(theMower.getZoneMeters()));
-            scheduler.schedule(() -> sendCommand(theMower, new MowerCommand(WorxLandroidActionCodes.START)), 2000,
-                    TimeUnit.MILLISECONDS);
+            updated = current.withStartTime(startTime);
+        } else if (CHANNEL_DURATION.equals(channelId)) {
+            int minutes = commandToInt(command, Units.MINUTE);
+            updated = current.withDuration(minutes).withEnabled(minutes > 0);
+        } else if (CHANNEL_EDGECUT.equals(channelId)) {
+            updated = current.withEdgecut(OnOffType.ON.equals(command));
         } else {
-            String[] names = channel.split("-");
-            int index = Integer.valueOf(names[1]);
-
-            if (CHANNEL_PREFIX_ZONE.startsWith(names[0])) {
-                int meterValue = commandToInt(command, SIUnits.METRE);
-                theMower.setZoneMeter(index - 1, meterValue);
-                sendCommand(theMower, new ZoneMeterCommand(theMower.getZoneMeters()));
-            } else if (CHANNEL_PREFIX_ALLOCATION.startsWith(names[0])) {
-                theMower.setAllocation(index, Integer.parseInt(command.toString()));
-                sendCommand(theMower, new ZoneMeterAlloc(theMower.getAllocations()));
-            } else {
-                logger.warn("No action identified for command {} on channel {}", command, channel);
-            }
-        }
-    }
-
-    private int commandToInt(Command command, @Nullable Unit<?> targetUnit) {
-        if (command instanceof QuantityType<?> qtty && targetUnit != null) {
-            QuantityType<?> inTarget = qtty.toUnit(targetUnit);
-            if (inTarget != null) {
-                return inTarget.intValue();
-            }
-        }
-        return Integer.parseInt(command.toString());
-    }
-
-    /**
-     * Set scheduled days
-     *
-     * @param theMower
-     *
-     * @param scDaysIndex 1 or 2
-     * @param channelUID
-     * @param command
-     */
-    private void setScheduledDays(Mower theMower, String groupId, String channelId, Command command) {
-        int scDaysSlot = groupId.endsWith("2") ? 2 : 1;
-        WorxLandroidDayCodes dayCodeUpdated = WorxLandroidDayCodes
-                .valueOf(groupId.replace("2", "").toUpperCase(Locale.ROOT));
-
-        ScheduledDay scheduledDayUpdated = theMower.getScheduledDay(scDaysSlot, dayCodeUpdated);
-        if (scheduledDayUpdated == null) {
+            logger.warn("Unsupported schedule channel {}:{}", groupId, channelId);
             return;
         }
 
+        ScheduleModel updatedSchedule = snapshot.schedule().withUpdatedSlot(updated);
+        publishCommand(snapshot,
+                codec.encodeSchedule(updatedSchedule, snapshot.hasCapability(DeviceCapability.TWO_SLOT_SCHEDULE)),
+                false);
+    }
+
+    private @Nullable LocalTime parseTimeCommand(Command command, MowerSnapshot snapshot) {
+        if (command instanceof DateTimeType dateTime) {
+            return dateTime.getInstant().atZone(snapshot.timeZone()).toLocalTime().withSecond(0).withNano(0);
+        }
+        if (command instanceof StringType stringType) {
+            try {
+                return LocalTime.parse(stringType.toString(), HH_MM);
+            } catch (DateTimeParseException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    static int commandToInt(Command command, Unit<?> targetUnit) {
+        if (command instanceof QuantityType<?> quantity) {
+            QuantityType<?> converted = quantity.toUnit(targetUnit);
+            return converted != null ? (int) Math.round(converted.doubleValue())
+                    : (int) Math.round(quantity.doubleValue());
+        }
+        if (command instanceof DecimalType decimal) {
+            return (int) Math.round(decimal.doubleValue());
+        }
+        return (int) Math.round(Double.parseDouble(command.toString().trim()));
+    }
+
+    private void onMqttMessage(String messagePayload) {
+        logger.debug("onMessage: {}", messagePayload);
+        MowerSnapshot previous = snapshotRef.get();
+        WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
+        if (previous == null || bridgeHandler == null) {
+            return;
+        }
+        try {
+            JsonElement parsed = JsonParser.parseString(messagePayload);
+            if (!parsed.isJsonObject()) {
+                return;
+            }
+            MowerSnapshot updated = codec.decodeFromMqtt(parsed.getAsJsonObject(), previous,
+                    bridgeHandler.getCloudType());
+            snapshotRef.set(updated);
+            rememberTimeExtension(updated);
+            checkPendingZoneRestore(updated);
+            updateChannelsFromSnapshot(updated);
+        } catch (JsonSyntaxException e) {
+            logger.warn("Error parsing incoming MQTT message: {}", e.getMessage());
+        }
+    }
+
+    private void checkPendingZoneRestore(MowerSnapshot snapshot) {
+        List<Integer> restore = pendingRestoreZoneMeters;
+        if (restore != null && !ZONE_START_PENDING_STATES.contains(snapshot.statusCode())) {
+            pendingRestoreZoneMeters = null;
+            publishCommand(snapshot, codec.encodeZones(restore), false);
+        }
+    }
+
+    private void rememberTimeExtension(MowerSnapshot snapshot) {
+        int ext = snapshot.schedule().timeExtension();
+        if (ext != -100) {
+            lastEnabledTimeExtension = ext;
+        }
+    }
+
+    private void updateChannelsFromSnapshot(MowerSnapshot snapshot) {
+        updateChannelQuantity(GROUP_ORIENTATION, CHANNEL_PITCH, snapshot.orientation().pitch(), Units.DEGREE_ANGLE);
+        updateChannelQuantity(GROUP_ORIENTATION, CHANNEL_ROLL, snapshot.orientation().roll(), Units.DEGREE_ANGLE);
+        updateChannelQuantity(GROUP_ORIENTATION, CHANNEL_YAW, snapshot.orientation().yaw(), Units.DEGREE_ANGLE);
+        updateChannelEnum(GROUP_COMMON, CHANNEL_STATUS_CODE, snapshot.statusCode());
+        updateChannelEnum(GROUP_COMMON, CHANNEL_ERROR_CODE, snapshot.errorCode());
+        updateChannelOnOff(GROUP_COMMON, CHANNEL_ONLINE, snapshot.online());
+        updateChannelOnOff(GROUP_COMMON, CHANNEL_ENABLE, snapshot.schedule().enabled());
+
+        if (snapshot.hasCapability(DeviceCapability.LOCK)) {
+            updateChannelOnOff(GROUP_COMMON, CHANNEL_LOCK, snapshot.locked());
+        }
+
+        updateChannelDecimal(GROUP_BATTERY, CHANNEL_CHARGE_CYCLES, snapshot.battery().getCurrentCycles());
+        updateChannelDecimal(GROUP_BATTERY, CHANNEL_CHARGE_CYCLES_TOTAL, snapshot.battery().totalCycles());
+        updateChannelQuantity(GROUP_BATTERY, CHANNEL_TEMPERATURE, snapshot.battery().temperature(), SIUnits.CELSIUS);
+        updateChannelQuantity(GROUP_BATTERY, CHANNEL_VOLTAGE, snapshot.battery().voltage(), Units.VOLT);
+        updateChannelDecimal(GROUP_BATTERY, CHANNEL_LEVEL, snapshot.battery().level());
+        Boolean charging = snapshot.battery().charging();
+        if (charging != null) {
+            updateChannelOnOff(GROUP_BATTERY, CHANNEL_CHARGING, charging);
+        }
+
+        updateChannelQuantity(GROUP_METRICS, CHANNEL_BLADE_TIME, snapshot.metrics().getCurrentBladeTime(),
+                Units.MINUTE);
+        updateChannelQuantity(GROUP_METRICS, CHANNEL_BLADE_TIME_TOTAL, snapshot.metrics().totalBladeTime(),
+                Units.MINUTE);
+        updateChannelQuantity(GROUP_METRICS, CHANNEL_DISTANCE, snapshot.metrics().totalDistance(), SIUnits.METRE);
+        updateChannelQuantity(GROUP_METRICS, CHANNEL_TOTAL_TIME, snapshot.metrics().totalWorkTime(), Units.MINUTE);
+
+        if (snapshot.hasCapability(DeviceCapability.RAIN_SENSOR)) {
+            Boolean raining = snapshot.rain().raining();
+            if (raining != null) {
+                updateChannelOnOff(GROUP_RAIN, CHANNEL_RAIN_STATE, raining);
+            }
+            updateChannelQuantity(GROUP_RAIN, CHANNEL_RAIN_COUNTER, snapshot.rain().counterMinutes(), Units.MINUTE);
+        }
+        if (snapshot.hasCapability(DeviceCapability.RAIN_DELAY)) {
+            updateChannelQuantity(GROUP_RAIN, CHANNEL_DELAY, snapshot.rain().delayMinutes(), Units.MINUTE);
+        }
+
+        updateChannelQuantity(GROUP_WIFI, CHANNEL_RSSI, snapshot.rssi(), Units.DECIBEL_MILLIWATTS);
+        updateChannelDecimal(GROUP_WIFI, CHANNEL_WIFI_QUALITY, snapshot.getWifiQuality());
+
+        Instant updated = snapshot.lastUpdated();
+        if (updated != null) {
+            updateChannelDateTime(GROUP_CONFIG, CHANNEL_TIMESTAMP, updated);
+        }
+        updateChannelDecimal(GROUP_CONFIG, CHANNEL_COMMAND, snapshot.lastCommand());
+
+        if (snapshot.hasCapability(DeviceCapability.MULTI_ZONE)) {
+            ZoneState zones = snapshot.zones();
+            updateChannelOnOff(GROUP_MULTI_ZONES, CHANNEL_ENABLE, zones.isMultiZoneEnabled());
+            updateChannelDecimal(GROUP_MULTI_ZONES, CHANNEL_LAST_ZONE, zones.getCurrentZone().orElse(null));
+            for (int i = 0; i < Math.min(ZoneState.P0_ZONE_COUNT, zones.startingPoints().size()); i++) {
+                updateChannelQuantity(GROUP_MULTI_ZONES, CHANNEL_PREFIX_ZONE.formatted(i + 1),
+                        zones.startingPoints().get(i), SIUnits.METRE);
+            }
+            for (int i = 0; i < Math.min(ZoneState.P0_ALLOCATION_COUNT, zones.allocations().size()); i++) {
+                updateChannelDecimal(GROUP_MULTI_ZONES, CHANNEL_PREFIX_ALLOCATION.formatted(i),
+                        zones.allocations().get(i));
+            }
+        }
+
+        updateScheduleChannels(snapshot);
+        updateExtendedChannels(snapshot);
+        thing.setProperty(Thing.PROPERTY_FIRMWARE_VERSION, snapshot.firmwareVersion());
+    }
+
+    private MowerSnapshot enrichFirmwareInfo(WorxLandroidBridgeHandler bridgeHandler, MowerSnapshot snapshot) {
+        try {
+            JsonObject fwInfo = bridgeHandler.getFirmwareUpgradeInfo(snapshot.serialNumber());
+            if (fwInfo != null) {
+                String latest = null;
+                if (fwInfo.has("product") && fwInfo.get("product").isJsonObject()) {
+                    JsonObject prod = fwInfo.getAsJsonObject("product");
+                    if (prod.has("version") && !prod.get("version").isJsonNull()) {
+                        latest = prod.get("version").getAsString();
+                    }
+                }
+                boolean updateAvailable = fwInfo.has("has_ota_upgrade")
+                        && fwInfo.get("has_ota_upgrade").isJsonPrimitive()
+                        && fwInfo.get("has_ota_upgrade").getAsBoolean();
+                FirmwareState currentFw = snapshot.firmware();
+                return snapshot.toBuilder().firmware(
+                        new FirmwareState(currentFw.version(), currentFw.autoUpgrade(), latest, updateAvailable))
+                        .build();
+            }
+        } catch (PositecApiException e) {
+            logger.debug("Could not retrieve firmware upgrade info for {}: {}", snapshot.serialNumber(),
+                    e.getMessage());
+        }
+        return snapshot;
+    }
+
+    private void handleModulesCommand(MowerSnapshot snapshot, String channelId, Command command) {
+        ModuleState modules = snapshot.modules();
+        if (CHANNEL_TORQUE.equals(channelId)) {
+            publishCommand(snapshot, codec.encodeTorque(commandToInt(command, Units.PERCENT)), false);
+        } else if (CHANNEL_ACS.equals(channelId)) {
+            publishCommand(snapshot, codec.encodeAcs(OnOffType.ON.equals(command)), false);
+        } else if (CHANNEL_OFF_LIMITS.equals(channelId)) {
+            boolean shortcut = Boolean.TRUE.equals(modules.offLimitsShortcut());
+            publishCommand(snapshot, codec.encodeOffLimits(OnOffType.ON.equals(command), shortcut), false);
+        } else if (CHANNEL_OFF_LIMITS_SHORTCUT.equals(channelId)) {
+            boolean enabled = Boolean.TRUE.equals(modules.offLimitsEnabled());
+            publishCommand(snapshot, codec.encodeOffLimits(enabled, OnOffType.ON.equals(command)), false);
+        } else if (CHANNEL_POSITION_LIGHT.equals(channelId)) {
+            publishCommand(snapshot, codec.encodePositionLight(OnOffType.ON.equals(command)), false);
+        } else if (CHANNEL_CUTTING_HEIGHT.equals(channelId)) {
+            int heightMm = commandToInt(command, MetricPrefix.MILLI(SIUnits.METRE));
+            publishCommand(snapshot, codec.encodeCuttingHeight(heightMm), false);
+        } else if (CHANNEL_CUT_OVER_BORDER.equals(channelId) && codec instanceof Protocol1Codec p1) {
+            publishCommand(snapshot, p1.encodeBorderCutSettings(snapshot.rawCfg(), OnOffType.ON.equals(command), null),
+                    false);
+        } else if (CHANNEL_BORDER_DISTANCE.equals(channelId) && codec instanceof Protocol1Codec p1) {
+            int distMm = commandToInt(command, MetricPrefix.MILLI(SIUnits.METRE));
+            try {
+                publishCommand(snapshot, p1.encodeBorderCutSettings(snapshot.rawCfg(), null, distMm), false);
+            } catch (IllegalArgumentException e) {
+                logger.warn("Invalid border distance {}: {}", distMm, e.getMessage());
+            }
+        } else {
+            logger.warn("Unsupported module command {} on channel {}", command, channelId);
+        }
+    }
+
+    private void handleFirmwareCommand(MowerSnapshot snapshot, String channelId, Command command) {
+        if (CHANNEL_FIRMWARE_AUTO_UPGRADE.equals(channelId)) {
+            JsonObject body = new JsonObject();
+            body.addProperty("firmware_auto_upgrade", OnOffType.ON.equals(command));
+            updateProductItemRest(snapshot.serialNumber(), body.toString());
+        }
+    }
+
+    private void handleAutoScheduleCommand(MowerSnapshot snapshot, String channelId, Command command) {
+        JsonObject body = new JsonObject();
         if (CHANNEL_ENABLE.equals(channelId)) {
-            scheduledDayUpdated.setEnable(OnOffType.ON.equals(command));
-        } else if (CHANNEL_TIME.equals(channelId)) {
-            if (command instanceof DateTimeType dateTime) {
-                scheduledDayUpdated.setStartTime(dateTime.getInstant());
-            } else if (command instanceof StringType stringType) {
-                scheduledDayUpdated.setStartTime(stringType.toString());
+            body.addProperty("auto_schedule", OnOffType.ON.equals(command));
+        } else {
+            JsonObject settings = new JsonObject();
+            if (CHANNEL_AUTO_BOOST.equals(channelId)) {
+                int boost = Math.max(0, Math.min(2, commandToInt(command, Units.ONE)));
+                settings.addProperty("boost", boost);
+            } else if (CHANNEL_AUTO_IRRIGATION.equals(channelId)) {
+                settings.addProperty("irrigation", OnOffType.ON.equals(command));
+            } else if (CHANNEL_AUTO_EXCLUDE_NIGHTS.equals(channelId)) {
+                JsonObject excl = new JsonObject();
+                excl.addProperty("exclude_nights", OnOffType.ON.equals(command));
+                settings.add("exclusion_scheduler", excl);
             } else {
-                logger.warn("Incorrect command {} on channel {}:{} ", command, groupId, channelId);
+                return;
             }
-        } else if (CHANNEL_DURATION.equals(channelId)) {
-            scheduledDayUpdated.setDuration(Integer.parseInt(command.toString()));
-        } else if (CHANNEL_EDGECUT.equals(channelId)) {
-            scheduledDayUpdated.setEdgecut(OnOffType.ON.equals(command));
+            body.add("auto_schedule_settings", settings);
+        }
+        updateProductItemRest(snapshot.serialNumber(), body.toString());
+    }
+
+    private void updateProductItemRest(String serialNumber, String jsonBody) {
+        WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
+        if (bridgeHandler == null) {
+            return;
+        }
+        scheduler.execute(() -> {
+            try {
+                bridgeHandler.updateProductItem(serialNumber, jsonBody);
+            } catch (PositecApiException e) {
+                logger.warn("Failed to update product item {} via REST: {}", serialNumber, e.getMessage());
+            }
+        });
+    }
+
+    private void updateExtendedChannels(MowerSnapshot snapshot) {
+        ModuleState modules = snapshot.modules();
+        if (snapshot.hasCapability(DeviceCapability.TORQUE)) {
+            updateChannelQuantity(GROUP_MODULES, CHANNEL_TORQUE, modules.torque(), Units.PERCENT);
+        }
+        if (snapshot.hasCapability(DeviceCapability.ACS) && modules.acsEnabled() != null) {
+            updateChannelOnOff(GROUP_MODULES, CHANNEL_ACS, Boolean.TRUE.equals(modules.acsEnabled()));
+        }
+        if (snapshot.hasCapability(DeviceCapability.OFF_LIMITS)) {
+            if (modules.offLimitsEnabled() != null) {
+                updateChannelOnOff(GROUP_MODULES, CHANNEL_OFF_LIMITS, Boolean.TRUE.equals(modules.offLimitsEnabled()));
+            }
+            if (modules.offLimitsShortcut() != null) {
+                updateChannelOnOff(GROUP_MODULES, CHANNEL_OFF_LIMITS_SHORTCUT,
+                        Boolean.TRUE.equals(modules.offLimitsShortcut()));
+            }
+        }
+        if (snapshot.hasCapability(DeviceCapability.POSITION_LIGHT) && modules.positionLightEnabled() != null) {
+            updateChannelOnOff(GROUP_MODULES, CHANNEL_POSITION_LIGHT,
+                    Boolean.TRUE.equals(modules.positionLightEnabled()));
+        }
+        if (snapshot.hasCapability(DeviceCapability.CUTTING_HEIGHT)) {
+            updateChannelQuantity(GROUP_MODULES, CHANNEL_CUTTING_HEIGHT, modules.cuttingHeightMm(),
+                    MetricPrefix.MILLI(SIUnits.METRE));
+        }
+        if (snapshot.hasCapability(DeviceCapability.BORDER_CUT_SETTINGS)) {
+            if (modules.cutOverBorder() != null) {
+                updateChannelOnOff(GROUP_MODULES, CHANNEL_CUT_OVER_BORDER,
+                        Boolean.TRUE.equals(modules.cutOverBorder()));
+            }
+            updateChannelQuantity(GROUP_MODULES, CHANNEL_BORDER_DISTANCE, modules.borderDistanceMm(),
+                    MetricPrefix.MILLI(SIUnits.METRE));
+        }
+
+        if (snapshot.hasCapability(DeviceCapability.GPS)) {
+            LocationState loc = snapshot.location();
+            Double lat = loc.latitude();
+            Double lon = loc.longitude();
+            if (loc.isValid() && lat != null && lon != null) {
+                updateIfActive(GROUP_LOCATION, CHANNEL_GPS, new PointType(new DecimalType(lat), new DecimalType(lon)));
+            }
+        }
+
+        FirmwareState fw = snapshot.firmware();
+        updateChannelString(GROUP_FIRMWARE, CHANNEL_FIRMWARE_LATEST, fw.latestVersion());
+        updateChannelOnOff(GROUP_FIRMWARE, CHANNEL_FIRMWARE_UPDATE_AVAILABLE, fw.updateAvailable());
+        updateChannelOnOff(GROUP_FIRMWARE, CHANNEL_FIRMWARE_AUTO_UPGRADE, fw.autoUpgrade());
+
+        if (snapshot.hasCapability(DeviceCapability.AUTO_SCHEDULE)) {
+            AutoScheduleState auto = snapshot.autoSchedule();
+            updateChannelOnOff(GROUP_AUTO_SCHEDULE, CHANNEL_ENABLE, auto.enabled());
+            updateChannelDecimal(GROUP_AUTO_SCHEDULE, CHANNEL_AUTO_BOOST, auto.boost());
+            if (auto.excludeNights() != null) {
+                updateChannelOnOff(GROUP_AUTO_SCHEDULE, CHANNEL_AUTO_EXCLUDE_NIGHTS,
+                        Boolean.TRUE.equals(auto.excludeNights()));
+            }
+            if (auto.irrigation() != null) {
+                updateChannelOnOff(GROUP_AUTO_SCHEDULE, CHANNEL_AUTO_IRRIGATION,
+                        Boolean.TRUE.equals(auto.irrigation()));
+            }
         }
     }
 
-    private void sendCommand(Mower theMower, Object command) {
-        logger.debug("send command: {}", command);
-        publishMessage(theMower.getMqttCommandIn(), command);
+    // --- Thing Action entry points ---
+
+    public void startOneTimeSchedule(int durationMinutes, boolean borderCut) {
+        MowerSnapshot snapshot = snapshotRef.get();
+        if (snapshot != null) {
+            publishCommand(snapshot, codec.encodeOneTimeSchedule(borderCut, durationMinutes), false);
+        }
     }
 
-    /**
-     * Update states for data values
-     *
-     * @param theMower
-     *
-     * @param dat
-     */
-    private void updateStateDat(Mower theMower) {
-        updateChannelQuantity(GROUP_ORIENTATION, CHANNEL_PITCH, theMower.getAngle(Axis.PITCH), Units.DEGREE_ANGLE);
-        updateChannelQuantity(GROUP_ORIENTATION, CHANNEL_ROLL, theMower.getAngle(Axis.ROLL), Units.DEGREE_ANGLE);
-        updateChannelQuantity(GROUP_ORIENTATION, CHANNEL_YAW, theMower.getAngle(Axis.YAW), Units.DEGREE_ANGLE);
-        updateChannelEnum(GROUP_COMMON, CHANNEL_STATUS_CODE, theMower.getPayloadDat().statusCode);
-        updateChannelEnum(GROUP_COMMON, CHANNEL_ERROR_CODE, theMower.getPayloadDat().errorCode);
-        updateChannelDecimal(GROUP_MULTI_ZONES, CHANNEL_LAST_ZONE, theMower.getLastZone());
+    public void edgeCut() {
+        MowerSnapshot snapshot = snapshotRef.get();
+        if (snapshot != null) {
+            publishCommand(snapshot, codec.encodeEdgeCut(), false);
+        }
+    }
 
-        updateChannelDecimal(GROUP_BATTERY, CHANNEL_CHARGE_CYCLES, theMower.getCurrentChargeCycles());
-        updateChannelDecimal(GROUP_BATTERY, CHANNEL_CHARGE_CYCLES_TOTAL, theMower.getTotalChargeCycles());
-        updateChannelQuantity(GROUP_METRICS, CHANNEL_BLADE_TIME, theMower.getCurrentBladeTime(), Units.MINUTE);
-        updateChannelQuantity(GROUP_METRICS, CHANNEL_BLADE_TIME_TOTAL, theMower.getTotalBladeTime(), Units.MINUTE);
+    public void resetBladeCounter() {
+        MowerSnapshot snapshot = snapshotRef.get();
+        if (snapshot != null) {
+            resetStat(CHANNEL_BLADE_TIME, snapshot.serialNumber());
+        }
+    }
 
-        theMower.getBattery().ifPresent(battery -> {
-            updateChannelQuantity(GROUP_BATTERY, CHANNEL_TEMPERATURE, battery.temp != -1 ? battery.temp : null,
-                    SIUnits.CELSIUS);
-            updateChannelQuantity(GROUP_BATTERY, CHANNEL_VOLTAGE, battery.voltage != -1 ? battery.voltage : null,
-                    Units.VOLT);
-            updateChannelDecimal(GROUP_BATTERY, CHANNEL_LEVEL, battery.level);
-            updateChannelOnOff(GROUP_BATTERY, CHANNEL_CHARGING, battery.charging);
-        });
+    public void resetBatteryCounter() {
+        MowerSnapshot snapshot = snapshotRef.get();
+        if (snapshot != null) {
+            resetStat(CHANNEL_CHARGE_CYCLES, snapshot.serialNumber());
+        }
+    }
 
-        theMower.getStats().ifPresent(stats -> {
-            updateChannelQuantity(GROUP_METRICS, CHANNEL_DISTANCE,
-                    stats.distanceCovered != -1 ? stats.distanceCovered : null, SIUnits.METRE);
-            updateChannelQuantity(GROUP_METRICS, CHANNEL_TOTAL_TIME,
-                    stats.mowerWorkTime != -1 ? stats.mowerWorkTime : null, Units.MINUTE);
-        });
+    public void startFirmwareUpgrade() {
+        MowerSnapshot snapshot = snapshotRef.get();
+        WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
+        if (snapshot != null && bridgeHandler != null) {
+            scheduler.execute(() -> {
+                try {
+                    bridgeHandler.startFirmwareUpgrade(snapshot.serialNumber());
+                } catch (PositecApiException e) {
+                    logger.warn("Failed to start firmware upgrade for {}: {}", snapshot.serialNumber(), e.getMessage());
+                }
+            });
+        }
+    }
 
-        int rssi = theMower.getPayloadDat().wifiQuality;
-        updateChannelDecimal(GROUP_WIFI, CHANNEL_WIFI_QUALITY, rssi <= 0 ? toQoS(rssi) : null);
-        updateChannelQuantity(GROUP_WIFI, CHANNEL_RSSI,
-                rssi <= 0 ? new QuantityType<>(rssi, Units.DECIBEL_MILLIWATTS) : null);
+    public void setZone(int zoneIndex) {
+        MowerSnapshot snapshot = snapshotRef.get();
+        if (snapshot == null) {
+            return;
+        }
+        Optional<List<Integer>> rotated = snapshot.zones().rotateAllocationsForZone(zoneIndex);
+        if (rotated.isPresent()) {
+            publishCommand(snapshot, codec.encodeZoneAllocations(rotated.get()), false);
+        } else {
+            logger.warn("Cannot select zone {}: zone is not defined or has 0% allocation", zoneIndex);
+        }
+    }
 
-        if (theMower.lockSupported()) {
-            updateChannelOnOff(GROUP_COMMON, CHANNEL_LOCK, theMower.getPayloadDat().isLocked());
+    public void setZoneCuttingHeight(int zoneId, int heightMm) {
+        MowerSnapshot snapshot = snapshotRef.get();
+        if (snapshot != null && codec instanceof Protocol1Codec p1) {
+            try {
+                publishCommand(snapshot, p1.encodeZoneCuttingHeight(snapshot.rawCfg(), zoneId, heightMm), false);
+            } catch (IllegalArgumentException e) {
+                logger.warn("Cannot set cutting height for RTK zone {}: {}", zoneId, e.getMessage());
+            }
+        } else {
+            logger.warn("setZoneCuttingHeight is only supported on Protocol 1 RTK mowers");
+        }
+    }
+
+    public void sendRawCommand(String jsonPayload) {
+        MowerSnapshot snapshot = snapshotRef.get();
+        if (snapshot != null) {
+            try {
+                JsonParser.parseString(jsonPayload).getAsJsonObject();
+                publishCommand(snapshot, jsonPayload, false);
+            } catch (JsonSyntaxException | IllegalStateException e) {
+                logger.warn("Ignoring invalid JSON raw command '{}': {}", jsonPayload, e.getMessage());
+            }
+        }
+    }
+
+    private void updateScheduleChannels(MowerSnapshot snapshot) {
+        ScheduleModel schedule = snapshot.schedule();
+        if (snapshot.hasCapability(DeviceCapability.PARTY_MODE)) {
+            updateChannelEnum(GROUP_SCHEDULE, CHANNEL_MODE,
+                    schedule.partyMode() ? WorxLandroidModeCodes.PARTY : WorxLandroidModeCodes.NORMAL);
+        }
+        if (snapshot.protocol() == 0) {
+            updateChannelQuantity(GROUP_SCHEDULE, CHANNEL_TIME_EXTENSION, schedule.timeExtension(), Units.PERCENT);
         }
 
-        theMower.getRain().ifPresent(rain -> {
-            if (theMower.rainDelayStartSupported()) {
-                updateChannelOnOff(GROUP_RAIN, CHANNEL_RAIN_STATE, rain.raining);
-                updateChannelQuantity(GROUP_RAIN, CHANNEL_RAIN_COUNTER, rain.counter, Units.MINUTE);
-            }
-        });
-    }
-
-    /**
-     * Update states for cfg values
-     *
-     * @param theMower
-     *
-     * @param cfg
-     * @param zoneId
-     */
-    private void updateStateCfg(Mower theMower) {
-        updateChannelDateTime(GROUP_CONFIG, CHANNEL_TIMESTAMP, theMower.getLastUpdate());
-
-        theMower.getOneTimeSchedule().ifPresent(ots -> {
-            updateChannelOnOff(GROUP_ONE_TIME, CHANNEL_EDGECUT, ots.getEdgeCut());
-            updateChannelQuantity(GROUP_ONE_TIME, CHANNEL_DURATION, ots.duration != -1 ? ots.duration : null,
-                    Units.MINUTE);
-        });
-
-        theMower.getSchedule().ifPresent(schedule -> {
-            if (theMower.oneTimeSchedulerSupported()) {
-                updateChannelEnum(GROUP_SCHEDULE, CHANNEL_MODE, schedule.scheduleMode);
-            }
-
-            if (schedule.timeExtension != -1) {
-                updateChannelQuantity(GROUP_SCHEDULE, CHANNEL_TIME_EXTENSION, schedule.timeExtension, Units.PERCENT);
-                updateChannelOnOff(GROUP_COMMON, CHANNEL_ENABLE, theMower.isEnable());
-            }
-
-            if (schedule.dd != null) {
-                updateStateCfgScDays(theMower, 2, schedule.dd);
-            }
-
-            if (schedule.d != null) {
-                updateStateCfgScDays(theMower, 1, schedule.d);
-            }
-        });
-
-        int command = theMower.getPayloadCfg().cmd;
-        updateChannelDecimal(GROUP_CONFIG, CHANNEL_COMMAND, command != -1 ? command : null);
-
-        if (theMower.multiZoneSupported()) {
-            for (int zoneIndex = 0; zoneIndex < theMower.getZonesSize(); zoneIndex++) {
-                updateChannelQuantity(GROUP_MULTI_ZONES, CHANNEL_PREFIX_ZONE.formatted(zoneIndex + 1),
-                        theMower.getZoneMeter(zoneIndex), SIUnits.METRE);
-            }
-
-            for (int allocationIndex = 0; allocationIndex < theMower.getAllocationsSize(); allocationIndex++) {
-                updateChannelDecimal(GROUP_MULTI_ZONES, CHANNEL_PREFIX_ALLOCATION.formatted(allocationIndex),
-                        theMower.getAllocation(allocationIndex));
-            }
-            updateChannelOnOff(GROUP_MULTI_ZONES, CHANNEL_ENABLE, theMower.isMultiZoneEnable());
+        if (snapshot.hasCapability(DeviceCapability.ONE_TIME_SCHEDULE)) {
+            updateChannelOnOff(GROUP_ONE_TIME, CHANNEL_EDGECUT, schedule.oneTimeEdgecut());
+            updateChannelQuantity(GROUP_ONE_TIME, CHANNEL_DURATION, schedule.oneTimeDuration(), Units.MINUTE);
         }
 
-        int rainDelay = theMower.getPayloadCfg().rainDelay;
-        updateChannelQuantity(GROUP_RAIN, CHANNEL_DELAY,
-                theMower.rainDelaySupported() && rainDelay != -1 ? rainDelay : null, Units.MINUTE);
-    }
-
-    /**
-     * @param theMower
-     * @param scDSlot scheduled day slot
-     * @param d scheduled day
-     */
-    private void updateStateCfgScDays(Mower theMower, int scDSlot, List<List<String>> d) {
-        List<ZonedDateTime> nextStarts = new ArrayList<>();
-        List<ZonedDateTime> nextEnds = new ArrayList<>();
+        ZonedDateTime now = ZonedDateTime.now(snapshot.timeZone());
+        LocalDate today = now.toLocalDate();
+        boolean twoSlots = snapshot.hasCapability(DeviceCapability.TWO_SLOT_SCHEDULE);
 
         for (WorxLandroidDayCodes dayCode : WorxLandroidDayCodes.values()) {
-            ScheduledDay scheduledDay = theMower.getScheduledDay(scDSlot, dayCode);
-            if (scheduledDay == null) {
-                return;
-            }
-
-            String groupName = "%s%s".formatted(dayCode.getDescription().toLowerCase(Locale.ROOT),
-                    scDSlot == 1 ? "" : String.valueOf(scDSlot));
-
-            updateChannelOnOff(groupName, CHANNEL_ENABLE, scheduledDay.isEnabled());
-            updateChannelOnOff(groupName, CHANNEL_EDGECUT, scheduledDay.isEdgecut());
-            updateChannelQuantity(groupName, CHANNEL_DURATION, scheduledDay.getDuration(), Units.MINUTE);
-
-            ZonedDateTime now = ZonedDateTime.now(timeZoneProvider.getTimeZone());
-            if (scheduledDay.isEnabled()) {
-                ZonedDateTime scheduleStart = now.truncatedTo(ChronoUnit.MINUTES).with(scheduledDay.getStartTime());
-                scheduleStart = ZonedDateTime.from(dayCode.dayOfWeek.adjustInto(scheduleStart));
-                updateChannelDateTime(groupName, CHANNEL_TIME, scheduleStart);
-                ZonedDateTime scheduleEnd = scheduleStart.plusMinutes(scheduledDay.getDuration());
-                if (scheduleStart.isBefore(now)) {
-                    scheduleStart = scheduleStart.plusDays(7);
-                }
-                if (scheduleEnd.isBefore(now)) {
-                    scheduleEnd = scheduleEnd.plusDays(7);
-                }
-
-                nextStarts.add(scheduleStart);
-                nextEnds.add(scheduleEnd);
+            String baseGroup = dayCode.getDescription().toLowerCase(Locale.ROOT);
+            updateDaySlotChannels(baseGroup, schedule.getSlot(dayCode.code, 0).orElse(null), today, snapshot);
+            if (twoSlots) {
+                updateDaySlotChannels(baseGroup + "2", schedule.getSlot(dayCode.code, 1).orElse(null), today, snapshot);
             }
         }
-        if (!nextStarts.isEmpty()) {
-            Collections.sort(nextStarts);
-            Collections.sort(nextEnds);
-            updateChannelDateTime(GROUP_SCHEDULE, CHANNEL_START, nextStarts.get(0));
-            updateChannelDateTime(GROUP_SCHEDULE, CHANNEL_STOP, nextEnds.get(0));
+
+        Optional<ScheduleWindow> nextWindow = ScheduleCodec.findNextWindow(schedule, now);
+        if (nextWindow.isPresent()) {
+            updateChannelDateTime(GROUP_SCHEDULE, CHANNEL_START, nextWindow.get().start());
+            updateChannelDateTime(GROUP_SCHEDULE, CHANNEL_STOP, nextWindow.get().stop());
+        } else {
+            updateIfActive(GROUP_SCHEDULE, CHANNEL_START, UnDefType.NULL);
+            updateIfActive(GROUP_SCHEDULE, CHANNEL_STOP, UnDefType.NULL);
         }
     }
 
-    private int toQoS(int rssi) {
-        return rssi > -50 ? 4 : rssi > -60 ? 3 : rssi > -70 ? 2 : rssi > -85 ? 1 : 0;
-    }
-
-    public void publishMessage(String topic, Object command) {
-        publishMessage(topic, deserializer.toJson(command));
-    }
-
-    @Override
-    protected void internalHandlePayload(Payload payload) {
-        Mower theMower = mower;
-        if (theMower == null) {
+    private void updateDaySlotChannels(String groupId, @Nullable ScheduleSlot slot, LocalDate referenceDate,
+            MowerSnapshot snapshot) {
+        if (slot == null) {
+            updateChannelOnOff(groupId, CHANNEL_ENABLE, false);
+            updateChannelQuantity(groupId, CHANNEL_DURATION, 0, Units.MINUTE);
+            updateChannelOnOff(groupId, CHANNEL_EDGECUT, false);
             return;
         }
-
-        theMower.setStatus(payload);
-        updateStateCfg(theMower);
-        updateStateDat(theMower);
+        updateChannelOnOff(groupId, CHANNEL_ENABLE, slot.isActive());
+        updateChannelDateTime(groupId, CHANNEL_TIME,
+                ZonedDateTime.of(referenceDate, slot.startTime(), snapshot.timeZone()));
+        updateChannelQuantity(groupId, CHANNEL_DURATION, slot.durationMinutes(), Units.MINUTE);
+        updateChannelOnOff(groupId, CHANNEL_EDGECUT, slot.edgecut());
     }
 
-    private boolean resetStat(String channelId, String serialNumber) {
+    private void publishCommand(MowerSnapshot snapshot, String payload, boolean acceptAnyResponseId) {
+        WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
+        if (bridgeHandler == null || snapshot.commandInTopic().isBlank()) {
+            return;
+        }
+        bridgeHandler.publishCommand(snapshot.commandInTopic(), snapshot.protocol(), snapshot.serialNumber(),
+                snapshot.uuid(), snapshot.timeZone(), payload, acceptAnyResponseId);
+    }
+
+    private void resetStat(String channelId, String serialNumber) {
         WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
         if (bridgeHandler != null) {
             logger.debug("Resetting {}", channelId);
@@ -589,6 +1097,20 @@ public class WorxLandroidMowerHandler extends AWSClientThingHandler {
                 bridgeHandler.resetBatteryCycles(serialNumber);
             }
         }
-        return true;
+    }
+
+    @Override
+    public boolean isLinked(ChannelUID channelUID) {
+        return super.isLinked(channelUID);
+    }
+
+    @Override
+    public void updateState(ChannelUID channelUID, State state) {
+        super.updateState(channelUID, state);
+    }
+
+    @Override
+    public void updateStatus(ThingStatusDetail statusDetail, @Nullable String description) {
+        super.updateStatus(statusDetail, description);
     }
 }

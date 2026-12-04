@@ -1,9 +1,9 @@
 
 # WorxLandroid Binding
 
-This is the binding for Worx Landroid robotic lawn mowers.
-It connects openHAB with your WorxLandroid mower using the API and MQTT.
-This binding allows you to integrate, view and control supported Worx lawn mowers with openHAB.
+This is the binding for Worx Landroid, Kress, and Landxcape robotic lawn mowers (Positec cloud, supporting both Protocol 0 boundary-wire models and Protocol 1 Vision / Kress RTKn models).
+It connects openHAB with your mower using the Positec REST API v2 and a shared MQTT-over-WebSockets connection.
+This binding allows you to integrate, monitor, and control supported lawn mowers with openHAB.
 
 ## Supported Things
 
@@ -22,10 +22,12 @@ Once the Bridge has been added Worx Landroid mowers will be discovered automatic
 
 The following options can be set for the `bridge`:
 
-| Property | Description                              |
-|----------|------------------------------------------|
-| username | Username to access the WorxLandroid API. |
-| password | Password to access the WorxLandroid API. |
+| Property        | Description                                                             | Default | Advanced |
+|-----------------|-------------------------------------------------------------------------|---------|----------|
+| cloud           | Positec cloud brand (`worx`, `kress`, or `landxcape`).                  | `worx`  | No       |
+| username        | Username to access the Positec cloud API.                               | -       | No       |
+| password        | Password to access the Positec cloud API.                               | -       | No       |
+| refreshInterval | Interval in seconds for refreshing mower metadata from the cloud API.   | 600     | Yes      |
 
 The following options can be set for the `mower`:
 
@@ -37,6 +39,13 @@ The following options can be set for the `mower`:
 
 Default values for `refreshStatusInterval` and `pollingInterval` are the recommended settings in order to prevent a 24h ban from Worx.
 Lower polling and refresh values will likely result in a 24h ban for your account.
+
+### Connection & Retry Behavior
+
+- **Transient communication errors** (`COMMUNICATION_ERROR`, e.g., network outage or cloud service unavailable): Both the `bridge` and `mower` Things automatically retry connecting with exponential backoff starting at 15 seconds and doubling up to a maximum of 5 minutes (`15s -> 30s -> 60s -> 120s -> 240s -> 300s`).
+- **Rate limiting** (HTTP `429`): Retries back off to 15 minutes (`900s`) to avoid extending a Positec cloud ban.
+- **Authentication errors** (`CONFIGURATION_ERROR`, HTTP `400`/`401`/`403`): Automatic retries are disabled until credentials are corrected, preventing account lockouts.
+- **MQTT connection**: Once online, the shared MQTT-over-WebSockets connection automatically reconnects and rotates OAuth2 access tokens proactively before expiration.
 
 ## Channels
 
@@ -50,7 +59,7 @@ Currently following **Channels** are supported on the **Landroid Mower**:
 | error            | String   | common#error            | *2 (see below)    |
 | online           | Switch   | common#online           |                   |
 | online-timestamp | DateTime | common#online-timestamp |                   |
-| action           | String   | common#action           | START, STOP, HOME |
+| action           | String   | common#action           | START, STOP, HOME, SAFE_HOME, ZONETRAINING, EDGE_CUT, RESTART |
 | enable           | Switch   | common#enable           |                   |
 | lock             | Switch   | common#lock             |                   |
 
@@ -139,7 +148,7 @@ And so on for each day of the week along with the Slot 2 when supported.
 | Channel  | Type   | ChannelName       |
 |----------|--------|-------------------|
 | edgecut  | Switch | one-time#edgecut  |
-| duration | Switch | one-time#duration |
+| duration | Number:Time | one-time#duration |
 
 ### Battery
 
@@ -183,6 +192,67 @@ And so on for each day of the week along with the Slot 2 when supported.
 |--------------|--------------|-------------------|
 | rssi         | Number:Power | wifi#rssi         |
 | wifi-quality | Number       | wifi#wifi-quality |
+
+### Modules & Accessories (if supported)
+
+| Channel             | Type                 | ChannelName                 |
+|---------------------|----------------------|-----------------------------|
+| torque              | Number:Dimensionless | modules#torque              |
+| acs                 | Switch               | modules#acs                 |
+| off-limits          | Switch               | modules#off-limits          |
+| off-limits-shortcut | Switch               | modules#off-limits-shortcut |
+| position-light      | Switch               | modules#position-light      |
+| cutting-height      | Number:Length        | modules#cutting-height      |
+| cut-over-border     | Switch               | modules#cut-over-border     |
+| border-distance     | Number:Length        | modules#border-distance     |
+
+### Location (if GPS supported)
+
+| Channel | Type     | ChannelName  |
+|---------|----------|--------------|
+| gps     | Location | location#gps |
+
+### Firmware
+
+| Channel          | Type   | ChannelName               |
+|------------------|--------|---------------------------|
+| latest-version   | String | firmware#latest-version   |
+| update-available | Switch | firmware#update-available |
+| auto-upgrade     | Switch | firmware#auto-upgrade     |
+
+### Auto-Schedule (if supported)
+
+| Channel        | Type   | ChannelName                  |
+|----------------|--------|------------------------------|
+| enable         | Switch | auto-schedule#enable         |
+| boost          | Number | auto-schedule#boost          |
+| exclude-nights | Switch | auto-schedule#exclude-nights |
+| irrigation     | Switch | auto-schedule#irrigation     |
+
+## Thing Properties
+
+Static device metadata is exposed as **Thing Properties** on the `mower` Thing: `macAddress`, `vendor`, `firmwareVersion`, `productId`, `protocol`, `uuid`, `language`, `timeZone`, `mqtt_endpoint`, `warrantyRegistered`, `warrantyExpiresAt`, `warrantyExpired`, `lawnSize`, and `lawnPerimeter`.
+
+## Thing Actions
+
+The `mower` Thing exposes the following rule actions in the `worxlandroid` scope:
+
+- `startOneTimeSchedule(int durationMinutes, boolean borderCut)`
+- `edgeCut()`
+- `resetBladeCounter()`
+- `resetBatteryCounter()`
+- `startFirmwareUpgrade()`
+- `setZone(int zone)` (rotates multi-zone allocation list so zone `0..3` is mowed next)
+- `setZoneCuttingHeight(int zoneId, int heightMm)` (Protocol 1 RTK mowers)
+- `sendRawCommand(String jsonPayload)`
+
+Example DSL rule:
+
+```java
+val actions = getActions("worxlandroid", "worxlandroid:mower:mybridge:mymower")
+actions.startOneTimeSchedule(45, true)
+actions.setZone(1)
+```
 
 ## Provided icon set
 
@@ -465,77 +535,5 @@ sitemap landroid label="Landroid"
         }
     }
 }
-
-```
-
-### $OPENHAB_CONF/rules/landroid.rules
-
-```java
-
-rule "Landroid mower status"
-when
-  Item LandroidMowerCommonError changed or
-  Item LandroidMowerCommonStatus changed
-then
-  if (LandroidMowerCommonError.state != "NO_ERR") {
-    MyMower.postUpdate(transform("MAP", "landroid_error_de.map", LandroidMowerCommonError.state.toString))
-  } else {
-    MyMower.postUpdate(transform("MAP", "landroid_status_de.map", LandroidMowerCommonStatus.state.toString))
-  }
-end
-
-```
-
-### $OPENHAB_CONF/transform/landroid_error_en.map
-
-```text
-
-UNKNOWN=unknown
-NO_ERR=no error
-TRAPPED=trapped
-LIFTED=lifted
-WIRE_MISSING=wire missing
-OUTSIDE_WIRE=outside wire
-RAINING=raining
-CLOSE_DOOR_TO_MOW=close door to mow
-CLOSE_DOOR_TO_GO_HOME=close door to go home
-BLADE_MOTOR_BLOCKED=blade motor blocked
-WHEEL_MOTOR_BLOKED=wheel motor blocked
-TRAPPED_TIMEOUT=trapped timeout
-UPSIDE_DOWN=upside down
-BATTERY_LOW=battery low
-REVERSE_WIRE=reverse wire
-CHARGE_ERROR=charge error
-TIMEOUT_FINDING_HOME=timeout finding home
-MOWER_LOCKED=mower locked
-BATTERY_OVER_TEMPERATURE=battery over temperature
-MOWER_OUTSIDE_WIRE=mower outside wire
-
-```
-
-### $OPENHAB_CONF/transform/landroid_status_en.map
-
-```text
-
-UNKNOWN=unknown
-IDLE=idle
-HOME=home
-START_SEQUENCE=start sequence
-LEAVING_HOME=leaving home
-FOLLOW_WIRE=follow wire
-SEARCHING_HOME=searching home
-SEARCHING_WIRE=searching wire
-MOWING=mowing
-LIFTED=lifted
-TRAPPED=trapped
-BLADE_BLOCKED=blade blocked
-DEBUG=debug
-REMOTE_CONTROL=remote control
-GOING_HOME=going home
-ZONE_TRAINING=zone training
-BORDER_CUT=border cut
-SEARCHING_ZONE=searching zone
-PAUSE=pause
-MANUEL_STOP=manuel stop
 
 ```
