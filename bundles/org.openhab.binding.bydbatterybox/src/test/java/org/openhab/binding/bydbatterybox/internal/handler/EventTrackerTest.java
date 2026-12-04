@@ -164,8 +164,8 @@ class EventTrackerTest {
         @Override
         public List<EventRecord> nextPage() {
             requests++;
-            List<EventRecord> page = pages.poll();
-            return page != null ? page : List.of();
+            // past the given pages the source answers with an empty page, as the battery does past its log
+            return pages.isEmpty() ? List.of() : pages.pop();
         }
     }
 
