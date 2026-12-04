@@ -60,6 +60,7 @@ class EventLogStore {
     private final Logger logger = LoggerFactory.getLogger(EventLogStore.class);
     private final Storage<String> storage;
     private final String key;
+    private volatile boolean removed;
 
     EventLogStore(Storage<String> storage, ThingUID thingUID) {
         this.storage = storage;
@@ -113,6 +114,9 @@ class EventLogStore {
     }
 
     void save(String serialNumber, Map<Integer, EventRecord> newestSeen, Set<Integer> recovered) {
+        if (removed) {
+            return;
+        }
         JsonObject units = new JsonObject();
         newestSeen.forEach((unit, record) -> {
             JsonObject stored = new JsonObject();
@@ -128,7 +132,12 @@ class EventLogStore {
         storage.put(key, root.toString());
     }
 
+    /**
+     * Forgets the position of the thing for good. The polling job is only stopped after the thing was removed, so a
+     * cycle that is still running would otherwise write the position of a thing that is gone back into the storage.
+     */
     void remove() {
+        removed = true;
         storage.remove(key);
     }
 
