@@ -38,7 +38,8 @@
     <dependency>
       <groupId>org.glassfish.jersey.containers</groupId>
       <artifactId>jersey-container-grizzly2-http</artifactId>
-      <version>${jersey.version}</version>
+      <!-- keep in sync with the Jersey version shipped by openHAB core (jersey.version in openhab-core) -->
+      <version>3.1.12</version>
       <scope>test</scope>
     </dependency>
   </dependencies>
