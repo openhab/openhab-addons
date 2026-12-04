@@ -50,7 +50,7 @@ Please check these VictoriaMetrics settings, as their defaults do not fit typica
 - `-retentionPeriod`: the default retention is 1 month, older data is deleted.
   Set it to the period you want to keep, e.g. `-retentionPeriod=10y`.
 - `-dedup.minScrapeInterval`: set it to `1ms`, so VictoriaMetrics keeps only one sample per series and timestamp.
-  Otherwise states that are written twice are also stored and returned twice, e.g. states sent again after a timeout although VictoriaMetrics had already stored them (see [Unavailable Database](#unavailable-database)), or data imported twice.
+  Otherwise states that are written twice are also stored and returned twice, e.g. states sent again after a timeout although VictoriaMetrics had already stored them (see [Unavailable Database](#unavailable-database)), states [stored with a timestamp](#storing-states-with-a-timestamp) twice, or data imported twice.
   Do not use larger intervals, as only one sample per interval is kept and the other state changes within it are dropped.
 
 ## Configuration
@@ -58,17 +58,18 @@ Please check these VictoriaMetrics settings, as their defaults do not fit typica
 This service can be configured in the UI under `Settings` → `Other Services` → `VictoriaMetrics Persistence Service` or in the file `services/victoriametrics.cfg`.
 Attention: The file-based configuration overrides the UI configuration.
 
-| Property        | Default                 | Required | Description                                                                                                                                                                      |
-| --------------- | ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| url             | <http://127.0.0.1:8428> | No       | Database URL                                                                                                                                                                     |
-| user            |                         | No       | Username for HTTP basic authentication, e.g. when VictoriaMetrics runs with `-httpAuth.username` or behind vmauth or a reverse proxy                                             |
-| password        |                         | No(\*)   | Password for HTTP basic authentication                                                                                                                                           |
-| token           |                         | No       | Bearer token to authenticate, e.g. for vmauth or a reverse proxy. Only used if no user is set                                                                                    |
-| metricPrefix    |                         | No       | Prefix added to all metric names, e.g. `openhab_`. Must be a valid metric name. Useful if VictoriaMetrics also stores other metrics                                              |
-| metricSuffix    |                         | No       | Suffix added to all metric names. Set it to `_value` to continue using data written by the InfluxDB persistence service, see [Migrating from InfluxDB](#migrating-from-influxdb) |
-| maxStringStates | 50                      | No       | Maximum number of distinct string states stored per item, see [String States](#string-states)                                                                                    |
-| maxQueueSize    | 100000                  | No       | Maximum number of states kept in memory until they are written, e.g. while VictoriaMetrics is not available, see [Unavailable Database](#unavailable-database)                   |
-| queueOverflow   | dropOldest              | No       | States to drop when the queue is full: `dropOldest` or `dropNewest`                                                                                                              |
+| Property           | Default                 | Required | Description                                                                                                                                                                                              |
+| ------------------ | ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| url                | <http://127.0.0.1:8428> | No       | Database URL                                                                                                                                                                                             |
+| user               |                         | No       | Username for HTTP basic authentication, e.g. when VictoriaMetrics runs with `-httpAuth.username` or behind vmauth or a reverse proxy                                                                     |
+| password           |                         | No(\*)   | Password for HTTP basic authentication                                                                                                                                                                   |
+| token              |                         | No       | Bearer token to authenticate, e.g. for vmauth or a reverse proxy. Only used if no user is set                                                                                                            |
+| metricPrefix       |                         | No       | Prefix added to all metric names, e.g. `openhab_`. Must be a valid metric name. Useful if VictoriaMetrics also stores other metrics                                                                      |
+| metricSuffix       |                         | No       | Suffix added to all metric names. Set it to `_value` to continue using data written by the InfluxDB persistence service, see [Migrating from InfluxDB](#migrating-from-influxdb)                         |
+| maxStringStates    | 50                      | No       | Maximum number of distinct string states stored per item, see [String States](#string-states)                                                                                                            |
+| maxQueueSize       | 100000                  | No       | Maximum number of states kept in memory until they are written, e.g. while VictoriaMetrics is not available, see [Unavailable Database](#unavailable-database)                                           |
+| queueOverflow      | dropOldest              | No       | States to drop when the queue is full: `dropOldest` or `dropNewest`                                                                                                                                      |
+| storeWithTimestamp | false                   | No       | Offer the service as modifiable persistence service, so that rules, the REST API and bindings can store states with a timestamp, see [Storing States With a Timestamp](#storing-states-with-a-timestamp) |
 
 (\*) A single-node VictoriaMetrics server does not require authentication by default.
 If a user is set, a password must be set as well.
@@ -94,6 +95,29 @@ A warning is logged when states start being dropped, and the number of dropped s
 
 When the service stops, e.g. on shutdown or when its configuration changes, it writes the pending states for at most 30 seconds.
 Writes still running after 30 seconds are aborted, and the states that could not be written are logged as lost.
+
+### Storing States With a Timestamp
+
+With `storeWithTimestamp=true`, the service is offered as modifiable persistence service.
+Rules, the REST API (`PUT /persistence/items/{itemname}` with a time) and bindings sending time series can then store states with a timestamp, e.g. entries of a device log that openHAB reads some time after they were written:
+
+```javascript
+items.getItem("Battery_Event").persistence.persist(time.toZDT("2026-11-29T19:21:54"), "BMS1:13", "victoriametrics");
+```
+
+These states are stored like the other states, e.g. string states only for items with the [opt-in](#string-states).
+As VictoriaMetrics cannot replace or remove stored samples, this is not a complete modifiable persistence service:
+
+- Only states up to 5 seconds after the current time are stored, states further in the future (e.g. forecasts) are ignored.
+  The 5 seconds cover devices whose clock is corrected to whole seconds.
+- A state stored for a timestamp that already has a state does not replace it.
+  With `-dedup.minScrapeInterval=1ms` (see [Prerequisites](#prerequisites)), VictoriaMetrics keeps the higher value.
+  String states of different values are both kept, so two states are returned for that time.
+- Removing states is not supported, e.g. `removeAllStatesBetween` in rules, `DELETE /persistence/items/{itemname}` of the REST API, or time series replacing their time range.
+  Nothing is removed, and the REST API still answers with success.
+- VictoriaMetrics drops states outside of its retention period (`-retentionPeriod`, `-maxBackfillAge`) without an error message in openHAB.
+
+Enabling it also changes how openHAB uses the service: time series of bindings are stored for items with the `everyUpdate` or `forecast` strategy, and openHAB updates such items with the newest past state of a time series if it is newer than their last update.
 
 ### Additional configuration for customized storage options in VictoriaMetrics
 
@@ -296,8 +320,8 @@ To connect samples up to a given interval, set e.g. `-search.minStalenessInterva
 - String items are only persisted if enabled per item, with a limited number of distinct states, see [String States](#string-states).
   Image and Call items are not persisted.
 - Values are stored as 64-bit floating point numbers, so decimal values with more than 15 significant digits lose precision.
-- States are only stored with the current time.
-  Storing states with another timestamp (e.g. forecasts from time series, or `persist` with a timestamp in rules or the REST API) and removing persisted data are not supported.
+- States are stored with the current time, unless [storing states with a timestamp](#storing-states-with-a-timestamp) is enabled, which is still limited to states up to 5 seconds after the current time.
+  Replacing stored states and removing persisted data are not supported.
   VictoriaMetrics cannot replace a stored sample with a new value for the same timestamp, and can only delete complete series, so the replacement of stored states that openHAB expects is not possible.
   To delete all data of an item, use the VictoriaMetrics API `/api/v1/admin/tsdb/delete_series`.
 - Queries load the matching raw samples of the requested time range from VictoriaMetrics and apply the state filter, ordering and paging in openHAB.

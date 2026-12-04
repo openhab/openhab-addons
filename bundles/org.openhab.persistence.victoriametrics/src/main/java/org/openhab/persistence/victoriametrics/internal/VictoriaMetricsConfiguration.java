@@ -27,7 +27,8 @@ import org.slf4j.LoggerFactory;
  *
  * @author Joan Pujol Espinar - Initial contribution
  * @author Franz - Initial VictoriaMetrics adaptation
- * @author Michael Weger - Remove case conversion, add metric prefix and suffix, limit string states and the queue
+ * @author Michael Weger - Remove case conversion, add metric prefix and suffix, limit string states and the queue,
+ *         store states with a timestamp
  */
 @NonNullByDefault
 public class VictoriaMetricsConfiguration {
@@ -44,6 +45,7 @@ public class VictoriaMetricsConfiguration {
     public static final String MAX_STRING_STATES_PARAM = "maxStringStates";
     public static final String MAX_QUEUE_SIZE_PARAM = "maxQueueSize";
     public static final String QUEUE_OVERFLOW_PARAM = "queueOverflow";
+    public static final String STORE_WITH_TIMESTAMP_PARAM = "storeWithTimestamp";
     public static final int DEFAULT_MAX_STRING_STATES = 50;
     public static final int DEFAULT_MAX_QUEUE_SIZE = 100_000;
     private static final Map<String, OverflowStrategy> QUEUE_OVERFLOW_OPTIONS = Map.of( //
@@ -63,6 +65,7 @@ public class VictoriaMetricsConfiguration {
     private final int maxStringStates;
     private final int maxQueueSize;
     private final @Nullable OverflowStrategy queueOverflow;
+    private final boolean storeWithTimestamp;
 
     public VictoriaMetricsConfiguration(Map<String, Object> config) {
         url = ConfigParser.valueAsOrElse(config.get(URL_PARAM), String.class, "http://127.0.0.1:8428");
@@ -81,6 +84,7 @@ public class VictoriaMetricsConfiguration {
                 DEFAULT_MAX_QUEUE_SIZE);
         queueOverflow = QUEUE_OVERFLOW_OPTIONS
                 .get(ConfigParser.valueAsOrElse(config.get(QUEUE_OVERFLOW_PARAM), String.class, "dropOldest"));
+        storeWithTimestamp = ConfigParser.valueAsOrElse(config.get(STORE_WITH_TIMESTAMP_PARAM), Boolean.class, false);
     }
 
     public boolean isValid() {
@@ -181,12 +185,17 @@ public class VictoriaMetricsConfiguration {
         return queueOverflow;
     }
 
+    public boolean isStoreWithTimestamp() {
+        return storeWithTimestamp;
+    }
+
     @Override
     public String toString() {
         return "VictoriaMetricsConfiguration{url='" + url + "', user='" + user + "', password='" + password.length()
                 + " chars', token='" + token.length() + " chars', metricPrefix='" + metricPrefix + "', metricSuffix='"
                 + metricSuffix + "', addCategoryTag=" + addCategoryTag + ", addTypeTag=" + addTypeTag + ", addLabelTag="
                 + addLabelTag + ", addUnitTag=" + addUnitTag + ", maxStringStates=" + maxStringStates
-                + ", maxQueueSize=" + maxQueueSize + ", queueOverflow=" + queueOverflow + '}';
+                + ", maxQueueSize=" + maxQueueSize + ", queueOverflow=" + queueOverflow + ", storeWithTimestamp="
+                + storeWithTimestamp + '}';
     }
 }

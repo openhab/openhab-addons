@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Hashtable;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +54,7 @@ import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.persistence.FilterCriteria;
 import org.openhab.core.persistence.HistoricItem;
+import org.openhab.core.persistence.ModifiablePersistenceService;
 import org.openhab.core.persistence.PersistenceItemInfo;
 import org.openhab.core.persistence.PersistenceService;
 import org.openhab.core.persistence.QueryablePersistenceService;
@@ -70,7 +72,9 @@ import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsPointQueu
 import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsRepository;
 import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsStateConvertUtils;
 import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsStringStateLimiter;
+import org.osgi.framework.BundleContext;
 import org.osgi.framework.Constants;
+import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -88,11 +92,12 @@ import org.slf4j.LoggerFactory;
  * @author Joan Pujol Espinar - Original InfluxDB implementation
  * @author Michael Weger - Use Jetty, fix query with alias, store numeric states, components and string states, flush
  *         pending states on deactivation within a deadline, bound the queue, protect internal labels, convert filter
- *         and stored units, defer string states of items whose stored states cannot be read
+ *         and stored units, defer string states of items whose stored states cannot be read, store states with a
+ *         timestamp
  */
 @NonNullByDefault
-@Component(service = { PersistenceService.class,
-        QueryablePersistenceService.class }, configurationPid = "org.openhab.victoriametrics", //
+// the services are registered on activation, see registerService
+@Component(service = {}, configurationPid = "org.openhab.victoriametrics", //
         property = Constants.SERVICE_PID + "=org.openhab.victoriametrics")
 @ConfigurableService(category = "persistence", label = "VictoriaMetrics Persistence Service", description_uri = VictoriaMetricsPersistenceService.CONFIG_URI)
 public class VictoriaMetricsPersistenceService implements QueryablePersistenceService {
@@ -137,11 +142,13 @@ public class VictoriaMetricsPersistenceService implements QueryablePersistenceSe
     // serializes the scheduled commits and the final commit on deactivation, which may re-queue points
     private final ReentrantLock commitLock = new ReentrantLock();
     private final Set<String> loggedUnsupportedItems = ConcurrentHashMap.newKeySet();
+    private final ServiceRegistration<?> serviceRegistration;
 
     @Activate
     public VictoriaMetricsPersistenceService(final @Reference ItemRegistry itemRegistry,
             final @Reference VictoriaMetricsMetadataService metadataService,
-            final @Reference HttpClientFactory httpClientFactory, Map<String, Object> config) {
+            final @Reference HttpClientFactory httpClientFactory, BundleContext bundleContext,
+            Map<String, Object> config) {
         this.itemRegistry = itemRegistry;
         this.metadataService = metadataService;
         this.httpClient = httpClientFactory.getCommonHttpClient();
@@ -161,7 +168,27 @@ public class VictoriaMetricsPersistenceService implements QueryablePersistenceSe
             throw new IllegalArgumentException("Configuration invalid.");
         }
 
+        serviceRegistration = registerService(bundleContext, config);
         logger.info("VictoriaMetrics persistence service started.");
+    }
+
+    /**
+     * openHAB treats a persistence service as modifiable if it is an instance of {@link ModifiablePersistenceService},
+     * e.g. it then also passes time series of bindings to it. To offer this only if enabled, the component registers
+     * this service or, with storing states with a timestamp enabled, a modifiable service delegating to it.
+     */
+    private ServiceRegistration<?> registerService(BundleContext bundleContext, Map<String, Object> config) {
+        // the properties of the component, as Declarative Services would register them, e.g. for the configuration UI
+        Hashtable<String, Object> properties = new Hashtable<>(config);
+        if (configuration.isStoreWithTimestamp()) {
+            return bundleContext.registerService(
+                    new String[] { PersistenceService.class.getName(), QueryablePersistenceService.class.getName(),
+                            ModifiablePersistenceService.class.getName() },
+                    new VictoriaMetricsModifiablePersistenceService(this), properties);
+        }
+        return bundleContext.registerService(
+                new String[] { PersistenceService.class.getName(), QueryablePersistenceService.class.getName() }, this,
+                properties);
     }
 
     // Visible for testing
@@ -183,6 +210,11 @@ public class VictoriaMetricsPersistenceService implements QueryablePersistenceSe
      */
     @Deactivate
     public void deactivate() {
+        try {
+            serviceRegistration.unregister();
+        } catch (IllegalStateException e) {
+            // already unregistered by the framework, the pending states are written anyway
+        }
         Duration stopTimeout = getStopTimeout();
         long deadline = System.nanoTime() + stopTimeout.toNanos();
         List<CompletableFuture<@Nullable Void>> stores;
@@ -263,6 +295,10 @@ public class VictoriaMetricsPersistenceService implements QueryablePersistenceSe
 
     @Override
     public void store(Item item, @Nullable String alias) {
+        store(item, item.getState(), Instant.now(), alias);
+    }
+
+    void store(Item item, State state, Instant timeStamp, @Nullable String alias) {
         CompletableFuture<@Nullable Void> pendingStore = new CompletableFuture<>();
         synchronized (pendingStores) {
             if (!serviceActivated) {
@@ -271,7 +307,7 @@ public class VictoriaMetricsPersistenceService implements QueryablePersistenceSe
             }
             pendingStores.add(pendingStore);
         }
-        convert(item, item.getState(), Instant.now(), alias).thenAccept(point -> {
+        convert(item, state, timeStamp, alias).thenAccept(point -> {
             if (point == null) {
                 logger.trace("Ignoring item {}, conversion to a VictoriaMetrics point failed.", item.getName());
                 return;

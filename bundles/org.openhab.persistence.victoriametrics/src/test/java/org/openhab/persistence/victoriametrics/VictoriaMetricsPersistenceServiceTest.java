@@ -17,13 +17,21 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.openhab.persistence.victoriametrics.internal.VictoriaMetricsConfiguration.*;
 
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -37,6 +45,7 @@ import javax.measure.quantity.Temperature;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -49,23 +58,30 @@ import org.openhab.core.items.MetadataKey;
 import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.library.items.NumberItem;
 import org.openhab.core.library.items.StringItem;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.ImperialUnits;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.persistence.FilterCriteria;
+import org.openhab.core.persistence.HistoricItem;
 import org.openhab.core.persistence.ModifiablePersistenceService;
+import org.openhab.core.persistence.PersistenceService;
+import org.openhab.core.persistence.QueryablePersistenceService;
+import org.openhab.core.types.UnDefType;
 import org.openhab.persistence.victoriametrics.internal.ItemTestHelper;
 import org.openhab.persistence.victoriametrics.internal.UnexpectedConditionException;
 import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsMetadataService;
 import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsPoint;
 import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsRepository;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.ServiceRegistration;
 
 /**
  * @author Joan Pujol Espinar - Initial contribution
  * @author Franz - Initial VictoriaMetrics adaptation
  * @author Michael Weger - Add configuration validation, deactivation, stop deadline, queue, filter unit and string
- *         state read tests
+ *         state read tests, store with timestamp tests
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -83,6 +99,10 @@ public class VictoriaMetricsPersistenceServiceTest {
             URL_PARAM, "http://localhost:8428", //
             TOKEN_PARAM, "sampletoken");
 
+    private static final Map<String, Object> VALID_CONFIGURATION_STORE_WITH_TIMESTAMP = Map.of( //
+            URL_PARAM, "http://localhost:8428", //
+            STORE_WITH_TIMESTAMP_PARAM, true);
+
     private static final Map<String, Object> INVALID_CONFIGURATION_WITHOUT_PASSWORD = Map.of( //
             URL_PARAM, "http://localhost:8428", //
             USER_PARAM, "user");
@@ -96,6 +116,8 @@ public class VictoriaMetricsPersistenceServiceTest {
     private final ItemRegistry itemRegistry = mock(ItemRegistry.class);
     private final MetadataRegistry metadataRegistry = mock(MetadataRegistry.class);
     private final VictoriaMetricsMetadataService metadataService = new VictoriaMetricsMetadataService(metadataRegistry);
+    private final BundleContext bundleContext = mock(BundleContext.class);
+    private final ServiceRegistration<?> serviceRegistration = mock(ServiceRegistration.class);
 
     @Test
     public void activateWithValidConfigWithoutAuthenticationShouldConnectRepository() {
@@ -237,6 +259,45 @@ public class VictoriaMetricsPersistenceServiceTest {
     }
 
     @Test
+    public void queryMapsSamplesToStatesOfTheItem() {
+        VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_WITHOUT_AUTHENTICATION);
+        when(repositoryMock.isConnected()).thenReturn(true);
+        UnitProvider unitProvider = mock(UnitProvider.class);
+        when(unitProvider.getUnit(Temperature.class)).thenReturn(SIUnits.CELSIUS);
+        NumberItem item = new NumberItem("Number:Temperature", "temperature", unitProvider);
+        when(itemRegistry.get("temperature")).thenReturn(item);
+        Instant time = Instant.parse("2026-01-01T00:00:00Z");
+        when(repositoryMock.query(any(), isNull(), eq(SIUnits.CELSIUS))).thenReturn(
+                List.of(new VictoriaMetricsRepository.VictoriaMetricsRow(time, "temperature", new BigDecimal("21.5")),
+                        new VictoriaMetricsRepository.VictoriaMetricsRow(time.plusSeconds(60), "temperature",
+                                new BigDecimal("22"))));
+
+        List<HistoricItem> result = new ArrayList<>();
+        instance.query(new FilterCriteria().setItemName("temperature")).forEach(result::add);
+
+        assertThat(result.stream().map(HistoricItem::getState).toList(),
+                is(List.of(new QuantityType<>(new BigDecimal("21.5"), SIUnits.CELSIUS),
+                        new QuantityType<>(new BigDecimal("22"), SIUnits.CELSIUS))));
+        assertThat(result.stream().map(HistoricItem::getInstant).toList(), is(List.of(time, time.plusSeconds(60))));
+        // the item is looked up once per query, not once per sample
+        verify(itemRegistry, times(1)).get("temperature");
+    }
+
+    @Test
+    public void queryOfItemMissingInRegistryReturnsStringStates() {
+        VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_WITHOUT_AUTHENTICATION);
+        when(repositoryMock.isConnected()).thenReturn(true);
+        when(repositoryMock.query(any(), isNull(), isNull())).thenReturn(
+                List.of(new VictoriaMetricsRepository.VictoriaMetricsRow(Instant.parse("2026-01-01T00:00:00Z"),
+                        "removed", new BigDecimal("5"))));
+
+        Iterator<HistoricItem> result = instance.query(new FilterCriteria().setItemName("removed")).iterator();
+
+        assertThat(result.next().getState(), is(new StringType("5")));
+        assertFalse(result.hasNext());
+    }
+
+    @Test
     public void deactivateShouldCloseRepository() {
         VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_WITHOUT_AUTHENTICATION);
         instance.deactivate();
@@ -374,9 +435,104 @@ public class VictoriaMetricsPersistenceServiceTest {
     }
 
     @Test
-    public void serviceIsNotModifiable() {
+    public void serviceIsRegisteredAsQueryableByDefault() {
+        VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_WITHOUT_AUTHENTICATION);
+
         // VictoriaMetrics cannot replace samples with the same timestamp or delete time ranges
-        assertFalse(getService(VALID_CONFIGURATION_WITHOUT_AUTHENTICATION) instanceof ModifiablePersistenceService);
+        assertFalse(instance instanceof ModifiablePersistenceService);
+        verify(bundleContext).registerService(
+                aryEq(new String[] { PersistenceService.class.getName(), QueryablePersistenceService.class.getName() }),
+                same(instance), any());
+    }
+
+    @Test
+    public void serviceIsRegisteredAsModifiableIfStoreWithTimestampIsEnabled() {
+        getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
+
+        verify(bundleContext).registerService(
+                aryEq(new String[] { PersistenceService.class.getName(), QueryablePersistenceService.class.getName(),
+                        ModifiablePersistenceService.class.getName() }),
+                any(ModifiablePersistenceService.class), any());
+        assertThat(getRegisteredModifiableService().getId(), is(VictoriaMetricsPersistenceService.SERVICE_NAME));
+    }
+
+    @Test
+    public void deactivateUnregistersService() {
+        getService(VALID_CONFIGURATION_WITHOUT_AUTHENTICATION).deactivate();
+        verify(serviceRegistration).unregister();
+    }
+
+    @Test
+    public void storeWithTimestampWritesStatesWithThatTime() throws Exception {
+        VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
+        ModifiablePersistenceService service = getRegisteredModifiableService();
+        List<VictoriaMetricsPoint> written = captureWrittenPoints();
+        MetadataKey modeKey = new MetadataKey(VictoriaMetricsPersistenceService.SERVICE_NAME, "Mode");
+        when(metadataRegistry.get(modeKey)).thenReturn(new Metadata(modeKey, "", Map.of("stringStates", true)));
+        when(repositoryMock.getStringStates("Mode", "Mode")).thenReturn(Set.of());
+        ZonedDateTime recently = ZonedDateTime.now().minusMinutes(5);
+        ZonedDateTime longAgo = ZonedDateTime.of(2018, 3, 1, 12, 0, 0, 0, ZoneId.of("Europe/Vienna"));
+
+        service.store(new NumberItem("number"), recently, new DecimalType(5));
+        service.store(new NumberItem("Number:Temperature", "temperature", mock(UnitProvider.class)), longAgo,
+                new QuantityType<>("21.5 °C"));
+        service.store(new StringItem("Mode"), recently, new StringType("IDLE"));
+        service.store(new NumberItem("aliased"), longAgo, new DecimalType(7), "alias");
+        // within the tolerance for a device clock that is corrected to whole seconds
+        ZonedDateTime soon = ZonedDateTime.now().plusSeconds(2);
+        service.store(new NumberItem("soon"), soon, new DecimalType(9));
+        CompletableFuture.runAsync(instance::deactivate).get(30, TimeUnit.SECONDS);
+
+        assertThat(written.size(), is(5));
+        assertThat(point(written, "number").getTime(), is(recently.toInstant()));
+        assertThat(point(written, "number").getValue(), is(new BigDecimal(5)));
+        assertThat(point(written, "temperature").getTime(), is(longAgo.toInstant()));
+        assertThat(point(written, "temperature").getValue(), is(new BigDecimal("21.5")));
+        assertThat(point(written, "Mode").getTime(), is(recently.toInstant()));
+        assertThat(point(written, "Mode").getStringState(), is("IDLE"));
+        assertThat(point(written, "alias").getTime(), is(longAgo.toInstant()));
+        assertThat(point(written, "alias").getTags(), hasEntry("item", "alias"));
+        assertThat(point(written, "soon").getTime(), is(soon.toInstant()));
+    }
+
+    @Test
+    public void storeWithTimestampIgnoresStatesThatCannotBeStored() throws Exception {
+        VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
+        ModifiablePersistenceService service = getRegisteredModifiableService();
+        captureWrittenPoints();
+        ZonedDateTime recently = ZonedDateTime.now().minusMinutes(5);
+
+        // a future timestamp, UNDEF, and a string state without the opt-in
+        service.store(new NumberItem("number"), ZonedDateTime.now().plusHours(1), new DecimalType(5));
+        service.store(new NumberItem("number"), recently, UnDefType.UNDEF);
+        service.store(new StringItem("text"), recently, new StringType("free text"));
+        CompletableFuture.runAsync(instance::deactivate).get(30, TimeUnit.SECONDS);
+
+        verify(repositoryMock, never()).write(any());
+    }
+
+    @Test
+    public void storeWithTimestampAfterDeactivateIsRejected() {
+        VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
+        ModifiablePersistenceService service = getRegisteredModifiableService();
+        when(repositoryMock.isConnected()).thenReturn(true);
+        instance.deactivate();
+
+        service.store(new NumberItem("number"), ZonedDateTime.now().minusMinutes(5), new DecimalType(5));
+
+        verifyNoInteractions(metadataRegistry);
+        verify(repositoryMock, never()).write(any());
+    }
+
+    @Test
+    public void removeIsNotSupported() {
+        getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
+        ModifiablePersistenceService service = getRegisteredModifiableService();
+
+        assertFalse(service.remove(new FilterCriteria().setItemName("number")));
+        assertFalse(service.remove(new FilterCriteria().setItemName("number"), "alias"));
+        assertThrows(IllegalArgumentException.class, () -> service.remove(new FilterCriteria()));
+        verify(repositoryMock, never()).write(any());
     }
 
     private VictoriaMetricsPersistenceService getService(Map<String, Object> config) {
@@ -384,8 +540,9 @@ public class VictoriaMetricsPersistenceServiceTest {
     }
 
     private VictoriaMetricsPersistenceService getService(Map<String, Object> config, Duration stopTimeout) {
+        doReturn(serviceRegistration).when(bundleContext).registerService(any(String[].class), any(), any());
         return new VictoriaMetricsPersistenceService(itemRegistry, metadataService, mock(HttpClientFactory.class),
-                config) {
+                bundleContext, config) {
             @Override
             protected VictoriaMetricsRepository createVictoriaMetricsRepository() {
                 return repositoryMock;
@@ -396,5 +553,26 @@ public class VictoriaMetricsPersistenceServiceTest {
                 return stopTimeout;
             }
         };
+    }
+
+    private ModifiablePersistenceService getRegisteredModifiableService() {
+        ArgumentCaptor<Object> service = ArgumentCaptor.forClass(Object.class);
+        verify(bundleContext).registerService(any(String[].class), service.capture(), any());
+        return (ModifiablePersistenceService) service.getValue();
+    }
+
+    private List<VictoriaMetricsPoint> captureWrittenPoints() {
+        when(repositoryMock.isConnected()).thenReturn(true);
+        List<VictoriaMetricsPoint> written = new CopyOnWriteArrayList<>();
+        when(repositoryMock.write(any())).thenAnswer(invocation -> {
+            written.addAll(invocation.<List<VictoriaMetricsPoint>> getArgument(0));
+            return true;
+        });
+        return written;
+    }
+
+    private static VictoriaMetricsPoint point(List<VictoriaMetricsPoint> points, String metricName) {
+        return Objects.requireNonNull(
+                points.stream().filter(p -> p.getMetricName().equals(metricName)).findFirst().orElse(null), metricName);
     }
 }
