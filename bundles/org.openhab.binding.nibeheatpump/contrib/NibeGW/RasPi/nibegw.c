@@ -299,7 +299,7 @@ int checkMessage(const unsigned char* const data, int len)
 			{
 				// check special case, if checksum is 0x5C (start character), 
 				// heat pump seems to send 0xC5 checksum
-				if (calc_checksum != 0x5C && msg_checksum != 0xC5)
+				if (calc_checksum != 0x5C || msg_checksum != 0xC5)
 				{
 					if (verbose) printf("ERROR)\n");
 					return -2;
