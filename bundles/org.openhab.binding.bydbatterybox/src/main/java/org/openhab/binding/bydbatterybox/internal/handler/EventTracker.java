@@ -19,6 +19,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.IntFunction;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -46,6 +47,9 @@ import org.slf4j.LoggerFactory;
 class EventTracker {
 
     static final int PAGE_SIZE = 20;
+
+    /** Pages between two progress reports of a long reading, which is the resolution of where one failed. */
+    private static final int PROGRESS_PAGES = 25;
 
     private final Logger logger = LoggerFactory.getLogger(EventTracker.class);
 
@@ -134,6 +138,7 @@ class EventTracker {
      */
     List<EventRecord> collect(int unit, int maxPages, boolean history, PageSource source)
             throws BydCommunicationException, InterruptedException {
+        long startNanos = System.nanoTime();
         EventRecord previous = newestSeen.get(unit);
         List<EventRecord> page = source.nextPage();
         if (previous != null && !page.isEmpty() && page.getFirst().getTimestamp().isBefore(previous.getTimestamp())) {
@@ -162,6 +167,11 @@ class EventTracker {
             }
             entries.addAll(next);
             page = next;
+            if ((pages + 1) % PROGRESS_PAGES == 0) {
+                // a long reading that fails leaves no other trace of how far it got and how fast it was going
+                logger.debug("Event log of unit {}: {} page(s) in {} ms, oldest entry {}", unit, pages + 1,
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos), next.getLast().getTimestamp());
+            }
         }
         return entries;
     }
