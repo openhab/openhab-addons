@@ -132,6 +132,19 @@
 					multiple of the refresh interval.</description>
 				<default>600</default>
 			</parameter>
+			<parameter name="eventLogPages" type="integer" min="1" max="100">
+				<label>Event Log Pages</label>
+				<description>Pages of 20 entries to read from a log at most, which limits how far back the history of a unit is
+					recovered and how large a gap a reading can close. A page takes about three seconds, so a high value is only
+					useful
+					for a battery that stays reachable; a battery without internet access goes silent for about 20 seconds
+					every two
+					minutes and interrupts a long reading. Raising the value recovers the history of every unit again,
+					as far back as
+					the new value allows.</description>
+				<default>5</default>
+				<advanced>true</advanced>
+			</parameter>
 			<parameter name="readExtendedCells" type="boolean">
 				<label>Read Cells 129-160</label>
 				<description>Also reads cells 129-160 of towers with 5 modules, using a second measurement of about 3 seconds per

@@ -44,7 +44,6 @@ import org.openhab.binding.bydbatterybox.internal.protocol.BydCommunicationExcep
 class EventTracker {
 
     static final int PAGE_SIZE = 20;
-    static final int MAX_PAGES = 5;
 
     @FunctionalInterface
     interface PageSource {
@@ -59,22 +58,33 @@ class EventTracker {
         static final Update NOTHING = new Update(List.of(), List.of());
     }
 
+    /**
+     * What a unit no longer owes: the channels its history was published to and how many pages it was read back. A
+     * unit is read again for a channel that was linked afterwards, and when the configured number of pages exceeds
+     * the one the history was read with, because the log then reaches further back than it did before.
+     *
+     * @param channels ids of the channels the history reached
+     * @param pages the number of pages the history was read with
+     */
+    record Recovery(Set<String> channels, int pages) {
+        static final Recovery NONE = new Recovery(Set.of(), 0);
+    }
+
     private final Map<Integer, EventRecord> newestSeen = new HashMap<>();
     private final Set<Integer> reported = new HashSet<>();
-    /** Per unit the history channels its log was published to, so that a channel linked later is filled too. */
-    private final Map<Integer, Set<String>> recovered = new HashMap<>();
+    private final Map<Integer, Recovery> recovered = new HashMap<>();
 
     /**
      * Takes over the positions of a previous run, so that the logs of those units are only read back to the entry
      * that was reported last. Their entries are still published as a time series, but they trigger nothing: a
      * restart after a long downtime would otherwise report every entry of the gap.
      *
-     * @param published per unit the channels a previous run published its history to, which are not read again
+     * @param published per unit what a previous run recovered, which is not read again
      */
-    void restore(Map<Integer, EventRecord> positions, Map<Integer, Set<String>> published) {
+    void restore(Map<Integer, EventRecord> positions, Map<Integer, Recovery> published) {
         newestSeen.putAll(positions);
         // only a unit whose history reached its channels is done; a position alone says nothing about that
-        published.forEach((unit, channels) -> recovered.put(unit, new HashSet<>(channels)));
+        recovered.putAll(published);
     }
 
     /** @return the newest entry of every unit that was read, to be taken over by the next run */
@@ -82,24 +92,27 @@ class EventTracker {
         return Map.copyOf(newestSeen);
     }
 
-    /** @return per unit the channels its history was published to, to be taken over by the next run */
-    Map<Integer, Set<String>> recoveredChannels() {
-        Map<Integer, Set<String>> copy = new HashMap<>();
-        recovered.forEach((unit, channels) -> copy.put(unit, Set.copyOf(channels)));
-        return Map.copyOf(copy);
+    /** @return per unit what its history was recovered with, to be taken over by the next run */
+    Map<Integer, Recovery> recoveredUnits() {
+        return Map.copyOf(recovered);
     }
 
     /**
      * @param units the highest unit number in use, i.e. the number of towers
      * @param linked the history channels of a unit that an item is linked to; a history nobody is linked to would be
      *            dropped and the unit would never offer it again
+     * @param pages the configured number of pages a history is read with
      * @return the unit whose log should be read as far back as possible in this cycle, or {@code -1} if there is none
      */
-    int nextHistoryUnit(int units, IntFunction<Set<String>> linked) {
+    int nextHistoryUnit(int units, IntFunction<Set<String>> linked, int pages) {
         for (int unit = EventRecord.UNIT_BMU; unit <= units; unit++) {
             Set<String> channels = linked.apply(unit);
-            // a channel linked after the history was published has not seen it, so the unit is read again for it
-            if (!channels.isEmpty() && !recovered.getOrDefault(unit, Set.of()).containsAll(channels)) {
+            if (channels.isEmpty()) {
+                continue;
+            }
+            Recovery done = recovered.getOrDefault(unit, Recovery.NONE);
+            // a channel linked afterwards has not seen the history, and more pages reach further back than before
+            if (!done.channels().containsAll(channels) || done.pages() < pages) {
                 return unit;
             }
         }
@@ -110,11 +123,12 @@ class EventTracker {
      * Reads the pages of one unit until they reach the newest entry seen before, so that no entry is lost if more than
      * one page of entries was written since. Does not change the tracker; pass the result to {@link #update}.
      *
-     * @param history read up to {@link #MAX_PAGES} pages although the unit was not read before, to recover its log
+     * @param maxPages the number of pages to read at most
+     * @param history read up to {@code maxPages} pages although the unit was not read before, to recover its log
      * @return the entries of the pages read, newest first; empty if the first page is older than the newest entry seen
      *         before, i.e. the battery did not start at its newest page
      */
-    List<EventRecord> collect(int unit, boolean history, PageSource source)
+    List<EventRecord> collect(int unit, int maxPages, boolean history, PageSource source)
             throws BydCommunicationException, InterruptedException {
         EventRecord previous = newestSeen.get(unit);
         List<EventRecord> page = source.nextPage();
@@ -123,7 +137,7 @@ class EventTracker {
         }
         List<EventRecord> entries = new ArrayList<>(page);
         // a history is read to the end of the log; an ordinary read only closes the gap to the previous entry
-        for (int pages = 1; pages < MAX_PAGES && page.size() == PAGE_SIZE
+        for (int pages = 1; pages < maxPages && page.size() == PAGE_SIZE
                 && (history || (previous != null && !reaches(page, previous))); pages++) {
             List<EventRecord> next = source.nextPage();
             // an empty or newer page means the end of the log was passed
@@ -146,19 +160,21 @@ class EventTracker {
      * are out of reach and waiting for them would stall the unit forever.
      *
      * @param newestFirst entries as returned by {@link #collect}
-     * @param historyChannels the channels the log was read for, so that all of its entries belong into the history
-     *            and not only the ones written since the previous reading; {@code null} for an ordinary reading
+     * @param history the channels the log was read for and the pages it was read with, so that all of its entries
+     *            belong into the history and not only the ones written since the previous reading; {@code null} for
+     *            an ordinary reading
      */
-    Update update(int unit, List<EventRecord> newestFirst, @Nullable Set<String> historyChannels) {
+    Update update(int unit, List<EventRecord> newestFirst, @Nullable Recovery history) {
         if (newestFirst.isEmpty()) {
             return Update.NOTHING;
         }
         EventRecord previous = newestSeen.put(unit, newestFirst.getFirst());
         // a reading that returned nothing returned above, so the history of this unit is really the one it has
-        if (historyChannels != null) {
-            recovered.merge(unit, new HashSet<>(historyChannels), (seen, added) -> {
-                seen.addAll(added);
-                return seen;
+        if (history != null) {
+            recovered.merge(unit, history, (done, read) -> {
+                Set<String> channels = new HashSet<>(done.channels());
+                channels.addAll(read.channels());
+                return new Recovery(channels, Math.max(done.pages(), read.pages()));
             });
         }
         boolean first = reported.add(unit);
@@ -170,7 +186,7 @@ class EventTracker {
             entries.add(record);
         }
         Collections.reverse(entries);
-        if (historyChannels == null) {
+        if (history == null) {
             return new Update(first ? List.of() : entries, entries);
         }
         List<EventRecord> all = new ArrayList<>(newestFirst);

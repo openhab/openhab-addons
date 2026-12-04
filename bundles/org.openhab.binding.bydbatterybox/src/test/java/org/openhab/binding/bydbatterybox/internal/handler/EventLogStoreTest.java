@@ -42,7 +42,8 @@ class EventLogStoreTest {
             LocalDateTime.of(2026, 11, 29, 18, 27, 56), HexFormat.of().parseHex("0307" + "ff".repeat(21)));
     private static final EventRecord TOWER = new EventRecord(1, 5, LocalDateTime.of(2026, 11, 29, 13, 55, 45),
             HexFormat.of().parseHex("000000000000000018085e170c1d0cffff9b0c7d0c1b17"));
-    private static final Set<String> BMU_CHANNELS = Set.of("events#bmu-event", "events#last-event");
+    private static final EventTracker.Recovery BMU_RECOVERY = new EventTracker.Recovery(
+            Set.of("events#bmu-event", "events#last-event"), 5);
 
     private @NonNullByDefault({}) Storage<String> storage;
     private @NonNullByDefault({}) EventLogStore store;
@@ -60,13 +61,27 @@ class EventLogStoreTest {
 
     @Test
     void savedPositionsComeBackUnchanged() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), Map.of(EventRecord.UNIT_BMU, BMU_CHANNELS));
+        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), Map.of(EventRecord.UNIT_BMU, BMU_RECOVERY));
 
         EventLogStore.Stored stored = store.load(SERIAL);
 
         assertEquals(Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), stored.positions());
         // the tower was read, but its history did not reach a channel yet
-        assertEquals(Map.of(EventRecord.UNIT_BMU, BMU_CHANNELS, 1, Set.of()), stored.recovered());
+        assertEquals(Map.of(EventRecord.UNIT_BMU, BMU_RECOVERY, 1, EventTracker.Recovery.NONE), stored.recovered());
+    }
+
+    /** A record of a version that did not name the pages counts as read with the five pages of that version. */
+    @Test
+    void positionWithoutPagesCountsAsTheOldDepth() {
+        storage.put(THING.getAsString(),
+                "{\"serialNumber\":\"" + SERIAL + "\",\"units\":{\"0\":{\"code\":32,"
+                        + "\"time\":\"2026-11-29T18:27:56\",\"data\":\"" + BMU.dataHex()
+                        + "\",\"history\":[\"events#bmu-event\"]}}}");
+
+        EventLogStore.Stored stored = store.load(SERIAL);
+
+        assertEquals(Map.of(EventRecord.UNIT_BMU, new EventTracker.Recovery(Set.of("events#bmu-event"), 5)),
+                stored.recovered());
     }
 
     /**
@@ -126,7 +141,7 @@ class EventLogStoreTest {
     void aWriteAfterTheRemovalIsIgnored() {
         store.remove();
 
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Map.of(EventRecord.UNIT_BMU, BMU_CHANNELS));
+        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Map.of(EventRecord.UNIT_BMU, BMU_RECOVERY));
 
         assertNull(storage.get(THING.getAsString()));
     }

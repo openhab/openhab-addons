@@ -162,7 +162,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         String topology;
         boolean positionsLoaded;
         Map<Integer, EventRecord> savedPositions = Map.of();
-        Map<Integer, Set<String>> savedRecovered = Map.of();
+        Map<Integer, EventTracker.Recovery> savedRecovered = Map.of();
         Duration clockOffset = Duration.ZERO;
         int failures;
         long skipCycles;
@@ -205,6 +205,11 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         if (config.refreshInterval < BydBatteryBoxConfiguration.MIN_REFRESH_INTERVAL || config.detailInterval < 0
                 || config.eventLogInterval < 0 || config.connectionTimeout < 1) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.invalid-interval");
+            return;
+        }
+        if (config.eventLogPages < BydBatteryBoxConfiguration.MIN_EVENT_LOG_PAGES
+                || config.eventLogPages > BydBatteryBoxConfiguration.MAX_EVENT_LOG_PAGES) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.invalid-event-log-pages");
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
@@ -546,18 +551,20 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
         // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
-        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels);
+        int pages = context.config.eventLogPages;
+        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels, pages);
         // the links are captured once, so that the channels the history is recorded for are the ones it was read for
-        Set<String> historyChannels = historyUnit < 0 ? Set.of() : linkedHistoryChannels(historyUnit);
-        if (historyUnit >= 0) {
-            logger.debug("Reading the whole event log of unit {} of {} to recover the history of {}", historyUnit,
-                    getThing().getUID(), historyChannels);
+        EventTracker.Recovery recovery = historyUnit < 0 ? null
+                : new EventTracker.Recovery(linkedHistoryChannels(historyUnit), pages);
+        if (recovery != null) {
+            logger.debug("Reading up to {} page(s) of the event log of unit {} of {} to recover the history of {}",
+                    pages, historyUnit, getThing().getUID(), recovery.channels());
         }
         try {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
                 try {
-                    List<EventRecord> entries = context.eventTracker.collect(unit, unit == historyUnit,
+                    List<EventRecord> entries = context.eventTracker.collect(unit, pages, unit == historyUnit,
                             () -> client.readEventLog(logUnit));
                     logger.debug("Event log of unit {} of {} returned {} entry(s)", unit, getThing().getUID(),
                             entries.size());
@@ -584,7 +591,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         for (Map.Entry<Integer, List<EventRecord>> log : logs.entrySet()) {
             List<EventRecord> records = log.getValue();
             EventTracker.Update update = context.eventTracker.update(log.getKey(), records,
-                    log.getKey() == historyUnit ? historyChannels : null);
+                    log.getKey() == historyUnit ? recovery : null);
             fresh.addAll(update.fresh());
             history.addAll(update.history());
             if (!records.isEmpty()
@@ -597,7 +604,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         publishEvents(fresh, history, newest, context.clockOffset);
         // only a read that published its entries advances the position a later run continues from
         Map<Integer, EventRecord> positions = context.eventTracker.newestSeen();
-        Map<Integer, Set<String>> recovered = context.eventTracker.recoveredChannels();
+        Map<Integer, EventTracker.Recovery> recovered = context.eventTracker.recoveredUnits();
         if (!positions.equals(context.savedPositions) || !recovered.equals(context.savedRecovered)) {
             eventLogStore.save(info.serialNumber(), positions, recovered);
             context.savedPositions = positions;

@@ -39,8 +39,10 @@ import com.google.gson.JsonPrimitive;
  * Remembers the newest event log entry of every unit across restarts, so that the binding reads a log only as far
  * back as openHAB missed instead of as far back as the battery offers.
  * <p>
- * It also remembers whether the history of a unit was published, which a position alone does not say: a log read
- * while no item was linked advances the position although the history reached nobody.
+ * It also remembers what the history of a unit was recovered with, which a position alone does not say: a log
+ * read while no item was linked advances the position although the history reached nobody, a channel that is
+ * linked later has to be filled from a new reading, and a log has to be read again when more pages are allowed
+ * than the history was read with.
  * <p>
  * The position belongs to one battery: a replaced battery starts its logs over, and an entry of the old one would
  * never be reached again. The serial number is therefore stored with the position and a position of another battery
@@ -57,6 +59,9 @@ class EventLogStore {
     private static final String TIME = "time";
     private static final String DATA = "data";
     private static final String HISTORY = "history";
+    private static final String PAGES = "pages";
+    /** Pages a history was read with before the number became configurable, for a record that does not name it. */
+    private static final int LEGACY_PAGES = 5;
 
     private final Logger logger = LoggerFactory.getLogger(EventLogStore.class);
     private final Storage<String> storage;
@@ -72,9 +77,9 @@ class EventLogStore {
 
     /**
      * @param positions the newest entry of every unit when it was last read
-     * @param recovered per unit the channels its history was published to
+     * @param recovered per unit what its history was recovered with
      */
-    record Stored(Map<Integer, EventRecord> positions, Map<Integer, Set<String>> recovered) {
+    record Stored(Map<Integer, EventRecord> positions, Map<Integer, EventTracker.Recovery> recovered) {
         static final Stored NOTHING = new Stored(Map.of(), Map.of());
     }
 
@@ -95,7 +100,7 @@ class EventLogStore {
                 return Stored.NOTHING;
             }
             Map<Integer, EventRecord> positions = new HashMap<>();
-            Map<Integer, Set<String>> recovered = new HashMap<>();
+            Map<Integer, EventTracker.Recovery> recovered = new HashMap<>();
             for (Map.Entry<String, JsonElement> entry : object(root.get(UNITS), UNITS).entrySet()) {
                 int unit = Integer.parseInt(entry.getKey());
                 JsonObject record = object(entry.getValue(), entry.getKey());
@@ -112,7 +117,9 @@ class EventLogStore {
                             channels.add(channel.getAsString());
                         }
                     });
-                    recovered.put(unit, channels);
+                    JsonElement pages = record.get(PAGES);
+                    recovered.put(unit, new EventTracker.Recovery(channels,
+                            pages != null && pages.isJsonPrimitive() ? pages.getAsInt() : LEGACY_PAGES));
                 }
             }
             return new Stored(positions, recovered);
@@ -124,16 +131,19 @@ class EventLogStore {
         }
     }
 
-    void save(String serialNumber, Map<Integer, EventRecord> newestSeen, Map<Integer, Set<String>> recovered) {
+    void save(String serialNumber, Map<Integer, EventRecord> newestSeen,
+            Map<Integer, EventTracker.Recovery> recovered) {
         JsonObject units = new JsonObject();
         newestSeen.forEach((unit, record) -> {
             JsonObject stored = new JsonObject();
             stored.addProperty(CODE, record.getCode());
             stored.addProperty(TIME, record.getTimestamp().toString());
             stored.addProperty(DATA, record.dataHex());
+            EventTracker.Recovery done = recovered.getOrDefault(unit, EventTracker.Recovery.NONE);
             JsonArray channels = new JsonArray();
-            recovered.getOrDefault(unit, Set.of()).stream().sorted().forEach(channels::add);
+            done.channels().stream().sorted().forEach(channels::add);
             stored.add(HISTORY, channels);
+            stored.addProperty(PAGES, done.pages());
             units.add(String.valueOf(unit), stored);
         });
         JsonObject root = new JsonObject();

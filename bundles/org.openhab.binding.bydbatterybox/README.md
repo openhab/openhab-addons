@@ -69,15 +69,16 @@ Add the Thing manually with its hostname or IP address.
 
 ### `hv-premium` Thing Configuration
 
-| Name                | Type    | Description                                                                                           | Default | Required | Advanced |
-|---------------------|---------|-------------------------------------------------------------------------------------------------------|---------|----------|----------|
-| `hostname`          | text    | Hostname or IP address of the battery, or of the forwarding host                                      | N/A     | yes      | no       |
-| `port`              | integer | Port of the battery                                                                                   | 8080    | no       | yes      |
-| `refreshInterval`   | integer | Seconds between two status readings (minimum 30)                                                      | 60      | no       | no       |
-| `detailInterval`    | integer | Seconds between two cell measurements, `0` turns them off                                             | 600     | no       | no       |
-| `eventLogInterval`  | integer | Seconds between two event log readings (at least 150), `0` turns them off                             | 600     | no       | no       |
-| `readExtendedCells` | boolean | Also read cells 129–160 of towers with 5 modules, see [Towers With 160 Cells](#towers-with-160-cells) | false   | no       | yes      |
-| `connectionTimeout` | integer | Seconds to wait for the battery to connect and to answer                                              | 5       | no       | yes      |
+| Name                | Type    | Description                                                                                                          | Default | Required | Advanced |
+|---------------------|---------|----------------------------------------------------------------------------------------------------------------------|---------|----------|----------|
+| `hostname`          | text    | Hostname or IP address of the battery, or of the forwarding host                                                     | N/A     | yes      | no       |
+| `port`              | integer | Port of the battery                                                                                                  | 8080    | no       | yes      |
+| `refreshInterval`   | integer | Seconds between two status readings (minimum 30)                                                                     | 60      | no       | no       |
+| `detailInterval`    | integer | Seconds between two cell measurements, `0` turns them off                                                            | 600     | no       | no       |
+| `eventLogInterval`  | integer | Seconds between two event log readings (at least 150), `0` turns them off                                            | 600     | no       | no       |
+| `eventLogPages`     | integer | Pages of 20 entries to read from a log at most (1 to 100), see [History of the Event Log](#history-of-the-event-log) | 5       | no       | yes      |
+| `readExtendedCells` | boolean | Also read cells 129–160 of towers with 5 modules, see [Towers With 160 Cells](#towers-with-160-cells)                | false   | no       | yes      |
+| `connectionTimeout` | integer | Seconds to wait for the battery to connect and to answer                                                             | 5       | no       | yes      |
 
 Cell measurements and event logs are read together with a status reading.
 Their intervals are therefore rounded up to a multiple of `refreshInterval`: with `refreshInterval=60`, a `detailInterval` of 90 seconds results in a cell measurement every 120 seconds.
@@ -352,13 +353,16 @@ Several entries of a unit can share one second; because a time series holds one 
 
 The binding remembers the newest entry of every unit across restarts, so after a restart it reads a log only back to the entry it reported last and closes exactly the gap openHAB missed.
 The position is kept per thing together with the serial number of the battery and is dropped when the battery is replaced or the thing is removed.
-A unit whose history the binding has not published yet, for example after the thing was created, is read as far back as the battery offers, which is at most five pages of 20 entries; an older entry cannot be reached.
+A unit whose history the binding has not published yet, for example after the thing was created, is read as far back as `eventLogPages` allows, 5 pages of 20 entries by default; an older entry cannot be reached.
 That reading only happens once an item is linked to one of the channels it fills, because a time series without a linked item is dropped and the unit would never offer its history again.
 Link the items first, then the history arrives with the next reading of the log; the order in which you create them does not matter.
 The binding remembers which channels a history reached, so a channel that is linked later is filled from a new reading of the log instead of staying empty.
 `events#last-event` carries the entries of every unit, so linking it does not count as the history of the `event` channel of a tower.
 
 Such a reading takes about three seconds per page, long enough to be interrupted by the outage of a battery without internet access, and an interrupted reading has to start over because the battery rewinds to its newest page after about two minutes.
+A battery without internet access goes silent for about 20 seconds every two minutes, which is why the default stays at 5 pages; a battery that stays reachable can be read deeper.
+Raising `eventLogPages` recovers the history of every unit again, as far back as the new value allows, because the log reaches further back than the entries that were published before.
+Lowering it changes nothing, so a value that was once used is not read again with fewer pages.
 The binding therefore recovers **one unit per cycle**: the BMU in the first reading of the log, tower 1 in the second and so on.
 A battery with three towers has its whole history after four readings.
 
