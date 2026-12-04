@@ -1,0 +1,563 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="nadavr"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<!-- Thing types: one per supported model, plus a generic type for other NAD models -->
+
+	<thing-type id="avr">
+		<label>NAD AV Receiver</label>
+		<description>NAD surround sound receiver of a model without its own thing type</description>
+		<semantic-equipment-tag>Receiver</semantic-equipment-tag>
+		<channel-groups>
+			<channel-group id="zone1" typeId="main-zone"/>
+			<channel-group id="zone2" typeId="zone">
+				<label>Zone 2</label>
+			</channel-group>
+			<channel-group id="zone3" typeId="zone">
+				<label>Zone 3</label>
+			</channel-group>
+			<channel-group id="zone4" typeId="zone">
+				<label>Zone 4</label>
+			</channel-group>
+			<channel-group id="tuner" typeId="tuner"/>
+		</channel-groups>
+		<properties>
+			<property name="vendor">NAD</property>
+		</properties>
+		<representation-property>serialNumber</representation-property>
+		<config-description-ref uri="thing-type:nadavr:config"/>
+	</thing-type>
+
+	<thing-type id="t187">
+		<label>NAD T 187 Preamp Processor</label>
+		<description>NAD T 187 surround sound preamp processor</description>
+		<semantic-equipment-tag>Receiver</semantic-equipment-tag>
+		<channel-groups>
+			<channel-group id="zone1" typeId="main-zone"/>
+			<channel-group id="zone2" typeId="zone">
+				<label>Zone 2</label>
+			</channel-group>
+			<channel-group id="zone3" typeId="zone">
+				<label>Zone 3</label>
+			</channel-group>
+			<channel-group id="zone4" typeId="zone">
+				<label>Zone 4</label>
+			</channel-group>
+		</channel-groups>
+		<properties>
+			<property name="vendor">NAD</property>
+			<property name="modelId">T187</property>
+		</properties>
+		<representation-property>serialNumber</representation-property>
+		<config-description-ref uri="thing-type:nadavr:config"/>
+	</thing-type>
+
+	<thing-type id="t765">
+		<label>NAD T 765 Receiver</label>
+		<description>NAD T 765 surround sound receiver, connected through a serial to Ethernet converter</description>
+		<semantic-equipment-tag>Receiver</semantic-equipment-tag>
+		<channel-groups>
+			<channel-group id="zone1" typeId="main-zone"/>
+			<channel-group id="zone2" typeId="zone">
+				<label>Zone 2</label>
+			</channel-group>
+			<channel-group id="zone3" typeId="zone">
+				<label>Zone 3</label>
+			</channel-group>
+			<channel-group id="zone4" typeId="zone">
+				<label>Zone 4</label>
+			</channel-group>
+			<channel-group id="tuner" typeId="tuner"/>
+		</channel-groups>
+		<properties>
+			<property name="vendor">NAD</property>
+			<property name="modelId">T765</property>
+		</properties>
+		<representation-property>serialNumber</representation-property>
+		<config-description-ref uri="thing-type:nadavr:config"/>
+	</thing-type>
+
+	<thing-type id="t775">
+		<label>NAD T 775 Receiver</label>
+		<description>NAD T 775 surround sound receiver, connected through a serial to Ethernet converter</description>
+		<semantic-equipment-tag>Receiver</semantic-equipment-tag>
+		<channel-groups>
+			<channel-group id="zone1" typeId="main-zone"/>
+			<channel-group id="zone2" typeId="zone">
+				<label>Zone 2</label>
+			</channel-group>
+			<channel-group id="zone3" typeId="zone">
+				<label>Zone 3</label>
+			</channel-group>
+			<channel-group id="zone4" typeId="zone">
+				<label>Zone 4</label>
+			</channel-group>
+			<channel-group id="tuner" typeId="tuner"/>
+		</channel-groups>
+		<properties>
+			<property name="vendor">NAD</property>
+			<property name="modelId">T775</property>
+		</properties>
+		<representation-property>serialNumber</representation-property>
+		<config-description-ref uri="thing-type:nadavr:config"/>
+	</thing-type>
+
+	<thing-type id="t777">
+		<label>NAD T 777 Receiver</label>
+		<description>NAD T 777 surround sound receiver</description>
+		<semantic-equipment-tag>Receiver</semantic-equipment-tag>
+		<channel-groups>
+			<channel-group id="zone1" typeId="main-zone"/>
+			<channel-group id="zone2" typeId="zone">
+				<label>Zone 2</label>
+			</channel-group>
+			<channel-group id="zone3" typeId="zone">
+				<label>Zone 3</label>
+			</channel-group>
+			<channel-group id="zone4" typeId="zone">
+				<label>Zone 4</label>
+			</channel-group>
+			<channel-group id="tuner" typeId="tuner"/>
+		</channel-groups>
+		<properties>
+			<property name="vendor">NAD</property>
+			<property name="modelId">T777</property>
+		</properties>
+		<representation-property>serialNumber</representation-property>
+		<config-description-ref uri="thing-type:nadavr:config"/>
+	</thing-type>
+
+	<thing-type id="t778">
+		<label>NAD T 778 Receiver</label>
+		<description>NAD T 778 surround sound receiver</description>
+		<semantic-equipment-tag>Receiver</semantic-equipment-tag>
+		<channel-groups>
+			<channel-group id="zone1" typeId="main-zone"/>
+			<channel-group id="zone2" typeId="zone">
+				<label>Zone 2</label>
+			</channel-group>
+		</channel-groups>
+		<properties>
+			<property name="vendor">NAD</property>
+			<property name="modelId">T778</property>
+		</properties>
+		<representation-property>serialNumber</representation-property>
+		<config-description-ref uri="thing-type:nadavr:config"/>
+	</thing-type>
+
+	<thing-type id="t785">
+		<label>NAD T 785 Receiver</label>
+		<description>NAD T 785 surround sound receiver, connected through a serial to Ethernet converter</description>
+		<semantic-equipment-tag>Receiver</semantic-equipment-tag>
+		<channel-groups>
+			<channel-group id="zone1" typeId="main-zone"/>
+			<channel-group id="zone2" typeId="zone">
+				<label>Zone 2</label>
+			</channel-group>
+			<channel-group id="zone3" typeId="zone">
+				<label>Zone 3</label>
+			</channel-group>
+			<channel-group id="zone4" typeId="zone">
+				<label>Zone 4</label>
+			</channel-group>
+			<channel-group id="tuner" typeId="tuner"/>
+		</channel-groups>
+		<properties>
+			<property name="vendor">NAD</property>
+			<property name="modelId">T785</property>
+		</properties>
+		<representation-property>serialNumber</representation-property>
+		<config-description-ref uri="thing-type:nadavr:config"/>
+	</thing-type>
+
+	<thing-type id="t787">
+		<label>NAD T 787 Receiver</label>
+		<description>NAD T 787 surround sound receiver</description>
+		<semantic-equipment-tag>Receiver</semantic-equipment-tag>
+		<channel-groups>
+			<channel-group id="zone1" typeId="main-zone"/>
+			<channel-group id="zone2" typeId="zone">
+				<label>Zone 2</label>
+			</channel-group>
+			<channel-group id="zone3" typeId="zone">
+				<label>Zone 3</label>
+			</channel-group>
+			<channel-group id="zone4" typeId="zone">
+				<label>Zone 4</label>
+			</channel-group>
+			<channel-group id="tuner" typeId="tuner"/>
+		</channel-groups>
+		<properties>
+			<property name="vendor">NAD</property>
+			<property name="modelId">T787</property>
+		</properties>
+		<representation-property>serialNumber</representation-property>
+		<config-description-ref uri="thing-type:nadavr:config"/>
+	</thing-type>
+
+	<thing-type id="c427">
+		<label>NAD C 427 Tuner</label>
+		<description>NAD C 427 AM/FM stereo tuner, connected through a serial to Ethernet converter</description>
+		<semantic-equipment-tag>Receiver</semantic-equipment-tag>
+		<channel-groups>
+			<channel-group id="zone1" typeId="c427-main"/>
+			<channel-group id="tuner" typeId="c427-tuner"/>
+		</channel-groups>
+		<properties>
+			<property name="vendor">NAD</property>
+			<property name="modelId">C427</property>
+		</properties>
+		<representation-property>serialNumber</representation-property>
+		<config-description-ref uri="thing-type:nadavr:config"/>
+	</thing-type>
+
+	<!-- Channel groups -->
+
+	<channel-group-type id="main-zone">
+		<label>Main Zone</label>
+		<channels>
+			<channel id="power" typeId="system.power"/>
+			<channel id="source" typeId="source"/>
+			<channel id="volume" typeId="system.volume"/>
+			<channel id="volume-db" typeId="volume-db"/>
+			<channel id="mute" typeId="system.mute"/>
+			<channel id="listening-mode" typeId="listening-mode"/>
+			<channel id="sleep" typeId="sleep"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="zone">
+		<label>Zone</label>
+		<channels>
+			<channel id="power" typeId="system.power"/>
+			<channel id="source" typeId="source"/>
+			<channel id="volume" typeId="system.volume"/>
+			<channel id="volume-db" typeId="volume-db"/>
+			<channel id="mute" typeId="system.mute"/>
+			<channel id="volume-control" typeId="volume-control"/>
+			<channel id="volume-fixed" typeId="volume-fixed"/>
+			<channel id="volume-fixed-db" typeId="volume-fixed-db"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="tuner">
+		<label>Tuner</label>
+		<channels>
+			<channel id="band" typeId="band"/>
+			<channel id="am-frequency" typeId="am-frequency"/>
+			<channel id="fm-frequency" typeId="fm-frequency"/>
+			<channel id="fm-mute" typeId="fm-mute"/>
+			<channel id="preset" typeId="preset"/>
+			<channel id="preset-detail" typeId="preset-detail"/>
+			<channel id="fm-rds-name" typeId="fm-rds-name"/>
+			<channel id="fm-rds-text" typeId="fm-rds-text"/>
+			<channel id="xm-channel" typeId="xm-channel"/>
+			<channel id="xm-channel-name" typeId="xm-channel-name"/>
+			<channel id="xm-artist" typeId="system.media-artist"/>
+			<channel id="xm-song-title" typeId="system.media-title"/>
+			<channel id="dab-service-name" typeId="dab-service-name"/>
+			<channel id="dab-dls-text" typeId="dab-dls-text"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="c427-main">
+		<label>Main</label>
+		<channels>
+			<channel id="power" typeId="system.power"/>
+			<channel id="model" typeId="model"/>
+			<channel id="sleep" typeId="sleep"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="c427-tuner">
+		<label>Tuner</label>
+		<channels>
+			<channel id="band" typeId="band"/>
+			<channel id="am-frequency" typeId="am-frequency"/>
+			<channel id="fm-frequency" typeId="fm-frequency"/>
+			<channel id="fm-mute" typeId="fm-mute"/>
+			<channel id="fm-blend" typeId="fm-blend"/>
+			<channel id="preset" typeId="preset"/>
+			<channel id="preset-detail" typeId="preset-detail"/>
+			<channel id="fm-rds-name" typeId="fm-rds-name"/>
+			<channel id="fm-rds-text" typeId="fm-rds-text"/>
+		</channels>
+	</channel-group-type>
+
+	<!-- Zone channels -->
+
+	<channel-type id="source">
+		<item-type>String</item-type>
+		<label>Input Source</label>
+		<description>Input source of the zone. The options show the input names set on the receiver.</description>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<state>
+			<options>
+				<option value="1">Source 1</option>
+				<option value="2">Source 2</option>
+				<option value="3">Source 3</option>
+				<option value="4">Source 4</option>
+				<option value="5">Source 5</option>
+				<option value="6">Source 6</option>
+				<option value="7">Source 7</option>
+				<option value="8">Source 8</option>
+				<option value="9">Source 9</option>
+				<option value="10">Source 10</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="volume-db">
+		<item-type>Number</item-type>
+		<label>Volume (dB)</label>
+		<description>Volume of the zone in dB</description>
+		<category>SoundVolume</category>
+		<tags>
+			<point>Control</point>
+			<property>SoundVolume</property>
+		</tags>
+		<state min="-99" max="19" step="1" pattern="%d dB"/>
+	</channel-type>
+
+	<channel-type id="listening-mode" advanced="true">
+		<item-type>String</item-type>
+		<label>Listening Mode</label>
+		<description>Surround mode of the main zone</description>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<state>
+			<options>
+				<option value="None">Direct</option>
+				<option value="PLIIMusic">Dolby Pro Logic IIx Music</option>
+				<option value="PLIIMovie">Dolby Pro Logic IIx Movie</option>
+				<option value="EnhancedStereo">Enhanced Stereo</option>
+				<option value="AnalogBypass">Analog Bypass</option>
+				<option value="ProLogic">Dolby Pro Logic IIx</option>
+				<option value="NEO6Cinema">DTS NEO:6 Cinema</option>
+				<option value="NEO6Music">DTS NEO:6 Music</option>
+				<option value="EARS">EARS</option>
+				<option value="SurroundEX">Surround EX</option>
+				<option value="StereoDownmix">Stereo Downmix</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="sleep">
+		<item-type>Number</item-type>
+		<label>Sleep Timer</label>
+		<description>Minutes until the sleep timer switches the device off, 0 when the timer is off</description>
+		<category>Time</category>
+		<tags>
+			<point>Control</point>
+			<property>Duration</property>
+		</tags>
+		<state min="0" max="90" step="1" pattern="%d min"/>
+	</channel-type>
+
+	<channel-type id="volume-control" advanced="true">
+		<item-type>String</item-type>
+		<label>Volume Control</label>
+		<description>Whether the volume of the zone is variable or fixed</description>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<state>
+			<options>
+				<option value="Fixed">Fixed</option>
+				<option value="Variable">Variable</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="volume-fixed" advanced="true">
+		<item-type>Dimmer</item-type>
+		<label>Fixed Volume</label>
+		<description>Volume of the zone while volume control is set to fixed</description>
+		<category>SoundVolume</category>
+		<tags>
+			<point>Setpoint</point>
+			<property>SoundVolume</property>
+		</tags>
+		<state min="0" max="100" step="1" pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="volume-fixed-db" advanced="true">
+		<item-type>Number</item-type>
+		<label>Fixed Volume (dB)</label>
+		<description>Volume of the zone in dB while volume control is set to fixed</description>
+		<category>SoundVolume</category>
+		<tags>
+			<point>Setpoint</point>
+			<property>SoundVolume</property>
+		</tags>
+		<state min="-99" max="19" step="1" pattern="%d dB"/>
+	</channel-type>
+
+	<channel-type id="model" advanced="true">
+		<item-type>String</item-type>
+		<label>Model</label>
+		<description>Model reported by the device</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<!-- Tuner channels -->
+
+	<channel-type id="band">
+		<item-type>String</item-type>
+		<label>Band</label>
+		<description>Band the tuner receives</description>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<state>
+			<options>
+				<option value="FM">FM</option>
+				<option value="AM">AM</option>
+				<option value="DAB">DAB</option>
+				<option value="XM">XM</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="am-frequency">
+		<item-type>Number</item-type>
+		<label>AM Frequency</label>
+		<description>AM frequency the tuner is set to, in kHz</description>
+		<tags>
+			<point>Control</point>
+			<property>Frequency</property>
+		</tags>
+		<state min="530" max="1710" step="10" pattern="%d kHz"/>
+	</channel-type>
+
+	<channel-type id="fm-frequency">
+		<item-type>Number</item-type>
+		<label>FM Frequency</label>
+		<description>FM frequency the tuner is set to, in MHz</description>
+		<tags>
+			<point>Control</point>
+			<property>Frequency</property>
+		</tags>
+		<state min="87.5" max="108" step="0.1" pattern="%.1f MHz"/>
+	</channel-type>
+
+	<channel-type id="fm-mute">
+		<item-type>Switch</item-type>
+		<label>FM Mute</label>
+		<description>When ON, the tuner mutes weak FM stations while searching</description>
+		<tags>
+			<point>Switch</point>
+			<property>Mode</property>
+		</tags>
+	</channel-type>
+
+	<channel-type id="fm-blend">
+		<item-type>Switch</item-type>
+		<label>FM Blend</label>
+		<description>When ON, reduces noise and hiss on weak FM stations while keeping some stereo separation</description>
+		<tags>
+			<point>Switch</point>
+			<property>Mode</property>
+		</tags>
+	</channel-type>
+
+	<channel-type id="preset">
+		<item-type>String</item-type>
+		<label>Preset</label>
+		<description>Recalls a tuner preset. The options show the preset names from the preset file, if one is set.</description>
+		<tags>
+			<point>Control</point>
+			<property>Channel</property>
+		</tags>
+	</channel-type>
+
+	<channel-type id="preset-detail">
+		<item-type>String</item-type>
+		<label>Preset Detail</label>
+		<description>Band, frequency and name of the current preset, from the preset file</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="fm-rds-name">
+		<item-type>String</item-type>
+		<label>FM Station Name</label>
+		<description>Name the FM station sends by RDS</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="fm-rds-text">
+		<item-type>String</item-type>
+		<label>FM RDS Text</label>
+		<description>Text the FM station sends by RDS, such as the program or the song playing</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="xm-channel" advanced="true">
+		<item-type>String</item-type>
+		<label>XM Channel</label>
+		<description>XM channel number the tuner is set to</description>
+		<tags>
+			<point>Control</point>
+			<property>Channel</property>
+		</tags>
+	</channel-type>
+
+	<channel-type id="xm-channel-name" advanced="true">
+		<item-type>String</item-type>
+		<label>XM Channel Name</label>
+		<description>Name of the XM channel the tuner is set to</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="dab-service-name" advanced="true">
+		<item-type>String</item-type>
+		<label>DAB Service Name</label>
+		<description>Name of the DAB station the tuner is set to</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="dab-dls-text" advanced="true">
+		<item-type>String</item-type>
+		<label>DAB Text</label>
+		<description>Dynamic Label Segment text the DAB station sends, such as the program or the song playing</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+</thing:thing-descriptions>
