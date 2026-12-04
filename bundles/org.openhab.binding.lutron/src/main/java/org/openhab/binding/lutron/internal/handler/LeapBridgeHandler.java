@@ -118,6 +118,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private @Nullable SSLSocket sslsocket;
     private @Nullable SSLSocket connectingSocket;
     private boolean connectedOnce;
+    private boolean connectionInitialized;
     // Workers and timer callbacks retain the generation of the connection attempt that started them.
     private long connectionGeneration;
     private long lifecycleGeneration;
@@ -196,7 +197,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
 
         if (config.port < 0 || config.port > 65535) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Invalid port number");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-invalid-port");
             return;
         }
 
@@ -355,11 +356,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         connectingSocket = null;
         if (unknownHost && !connectedOnce) {
             connectRetryJob = null;
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Unknown host");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-unknown-host");
         } else {
             scheduleConnect(reconnectInterval);
             if (error instanceof SSLException) {
-                logger.info("Error opening SSL connection: {}", error.getMessage());
+                logger.warn("Error opening SSL connection: {}", error.getMessage());
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Error opening SSL connection. Check log.");
             } else {
                 logger.debug("Error opening SSL connection: {}", error.getMessage());
@@ -382,7 +383,6 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         senderThread.setDaemon(true);
         this.senderThread = senderThread;
 
-        sendCommand(new LeapCommand(Request.getProject()));
         keepAliveJob = connectionScheduler.scheduleWithFixedDelay(() -> sendKeepAlive(generation), heartbeatInterval,
                 heartbeatInterval, TimeUnit.MINUTES);
         readerThread.start();
@@ -432,6 +432,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             readerThread.interrupt();
         }
         closeSocket(socket);
+        connectionInitialized = false;
         deviceDataLoaded = false;
         buttonDataLoaded = false;
     }
@@ -450,10 +451,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         if (generation != connectionGeneration) {
             return;
         }
-        logger.debug("Connection lost, reconnecting to the bridge");
+        long waitMinutes = connectionInitialized ? 0 : reconnectInterval;
+        logger.debug("Connection lost, reconnecting to the bridge in {} minutes", waitMinutes);
         disconnect();
-        scheduleConnect(0);
-        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Connection lost");
+        scheduleConnect(waitMinutes);
+        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.connection-lost");
     }
 
     private synchronized void handleSendFailure(long generation, long lifecycle, LeapCommand command) {
@@ -465,25 +467,38 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     private void senderThreadJob(long generation, long lifecycle, BufferedWriter writer) {
+        // Each connection starts with its own project request, independent of queued commands.
+        try {
+            writeCommand(writer, new LeapCommand(Request.getProject()));
+        } catch (IOException e) {
+            logger.debug("I/O error while requesting project data: {}", e.getMessage());
+            reconnect(generation);
+            return;
+        }
+
         try {
             while (!Thread.currentThread().isInterrupted()) {
+                if (sendDelay > 0) {
+                    Thread.sleep(sendDelay); // introduce delay to throttle send rate
+                }
                 LeapCommand command = sendQueue.take();
-                logger.trace("Sending command {}", command);
                 try {
-                    writer.write(command.toString() + "\n");
-                    writer.flush();
+                    writeCommand(writer, command);
                 } catch (IOException e) {
                     logger.debug("I/O error while sending: {}", e.getMessage());
                     handleSendFailure(generation, lifecycle, command);
                     return;
                 }
-                if (sendDelay > 0) {
-                    Thread.sleep(sendDelay); // introduce delay to throttle send rate
-                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private void writeCommand(BufferedWriter writer, LeapCommand command) throws IOException {
+        logger.trace("Sending command {}", command);
+        writer.write(command.toString() + "\n");
+        writer.flush();
     }
 
     private void readerThreadJob(long generation, BufferedReader reader) {
@@ -529,6 +544,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         ThingStatusInfo statusInfo = getThing().getStatusInfo();
         if (statusInfo.getStatus() == ThingStatus.OFFLINE && STATUS_INITIALIZING.equals(statusInfo.getDescription())) {
             if (deviceDataLoaded && buttonDataLoaded) {
+                connectionInitialized = true;
                 updateStatus(ThingStatus.ONLINE);
             }
         }

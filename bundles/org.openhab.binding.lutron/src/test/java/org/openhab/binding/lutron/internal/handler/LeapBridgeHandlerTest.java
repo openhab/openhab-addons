@@ -179,6 +179,33 @@ class LeapBridgeHandlerTest {
     }
 
     @Test
+    void delaysRetriesUntilInitializedAndSendsOneProjectRequestPerConnection() throws Exception {
+        PipedOutputStream first = startOnline(false, new AtomicBoolean());
+        addConnection(false, new AtomicBoolean(true));
+        BlockingQueue<String> earlyRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream early = addConnection(false, recordRequests(earlyRequests));
+        BlockingQueue<String> recoveredRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream recovered = addConnection(false, recordRequests(recoveredRequests));
+
+        first.close();
+        assertLostConnection();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        assertLostConnection();
+        nextTask(2, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        assertEquals(Request.getProject(), earlyRequests.poll(5, TimeUnit.SECONDS));
+
+        early.close();
+        assertLostConnection();
+        handler.sendCommand(new LeapCommand(Request.ping()));
+        nextTask(2, TimeUnit.MINUTES).command().run();
+        assertEquals(Request.getProject(), recoveredRequests.poll(5, TimeUnit.SECONDS));
+        assertEquals(Request.ping(), recoveredRequests.poll(5, TimeUnit.SECONDS));
+        finishInitialization(recovered);
+    }
+
+    @Test
     void reconnectsAfterReadFailure() throws IOException {
         PipedOutputStream first = startOnline(true, new AtomicBoolean());
         PipedOutputStream recovered = addConnection(false, new AtomicBoolean());
@@ -407,7 +434,7 @@ class LeapBridgeHandlerTest {
 
     private void assertLostConnection() {
         ThingStatusInfo status = assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
-        assertEquals("Connection lost", status.getDescription());
+        assertEquals("@text/offline.connection-lost", status.getDescription());
     }
 
     private ThingStatusInfo assertStatus(ThingStatus expectedStatus, ThingStatusDetail expectedDetail) {
