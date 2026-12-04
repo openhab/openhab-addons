@@ -80,6 +80,11 @@
           <groupId>org.apache.logging.log4j</groupId>
           <artifactId>log4j-1.2-api</artifactId>
         </exclusion>
+        <!-- not embedded in or imported by the bundle, keeps vulnerable groovy-all 2.4.5 out of the dependency graph -->
+        <exclusion>
+          <groupId>org.codehaus.groovy</groupId>
+          <artifactId>groovy-all</artifactId>
+        </exclusion>
       </exclusions>
     </dependency>
     <dependency>
