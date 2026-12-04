@@ -25,6 +25,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.bydbatterybox.internal.dto.EventRecord;
 import org.openhab.binding.bydbatterybox.internal.protocol.BydCommunicationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Determines which event log entries are new since the previous read of the same unit.
@@ -44,6 +46,8 @@ import org.openhab.binding.bydbatterybox.internal.protocol.BydCommunicationExcep
 class EventTracker {
 
     static final int PAGE_SIZE = 20;
+
+    private final Logger logger = LoggerFactory.getLogger(EventTracker.class);
 
     @FunctionalInterface
     interface PageSource {
@@ -140,11 +144,20 @@ class EventTracker {
         for (int pages = 1; pages < maxPages && page.size() == PAGE_SIZE
                 && (history || (previous != null && !reaches(page, previous))); pages++) {
             List<EventRecord> next = source.nextPage();
-            // an empty or newer page means the end of the log was passed, and a page the battery hands out again
-            // means it stopped advancing; what it really answers at the end of its log is not documented, so the
-            // reading has to end on its own rather than trust a page to differ from the previous one
-            if (next.isEmpty() || next.getFirst().getTimestamp().isAfter(page.getLast().getTimestamp())
-                    || next.equals(page)) {
+            // what the battery answers once its log is exhausted is not documented, so every answer that does not
+            // continue the log ends the reading; the reasons are logged apart because only an observed one tells
+            // which of them a battery really uses
+            if (next.isEmpty()) {
+                logger.debug("Event log of unit {} ends after {} page(s): no further page", unit, pages);
+                break;
+            }
+            if (next.getFirst().getTimestamp().isAfter(page.getLast().getTimestamp())) {
+                logger.debug("Event log of unit {} ends after {} page(s): the battery returned a newer page", unit,
+                        pages);
+                break;
+            }
+            if (next.equals(page)) {
+                logger.debug("Event log of unit {} ends after {} page(s): the battery repeated a page", unit, pages);
                 break;
             }
             entries.addAll(next);
