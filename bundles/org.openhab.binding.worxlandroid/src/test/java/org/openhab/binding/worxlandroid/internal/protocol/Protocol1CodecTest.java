@@ -169,4 +169,26 @@ class Protocol1CodecTest {
         assertEquals(WorxLandroidErrorCodes.BLADE_HEIGHT_ADJUSTMENT_BLOCKED, WorxLandroidErrorCodes.fromCode(116));
         assertEquals(WorxLandroidErrorCodes.UNKNOWN, WorxLandroidErrorCodes.fromCode(9999));
     }
+
+    @Test
+    void decodesVisionPerZoneBorderCutSettingsWhenTopLevelCutMissing() {
+        Protocol1Codec codec = new Protocol1Codec(Clock.fixed(Instant.parse("2026-06-01T12:00:00Z"), ZoneOffset.UTC));
+        ProductItemStatus product = new ProductItemStatus();
+        product.serialNumber = "VISION-MZ";
+        product.protocol = 1;
+        product.lastStatus = new LastStatus();
+        product.lastStatus.payload = JsonParser.parseString("""
+                {
+                  "cfg": {
+                    "id": 1,
+                    "mz": { "s": [ { "id": 1, "cfg": { "cut": { "ob": 1, "bd": 150 } } } ] }
+                  },
+                  "dat": { "ls": 1, "le": 0, "tm": "2026-06-01T12:00:00.000Z" }
+                }
+                """).getAsJsonObject();
+
+        MowerSnapshot snapshot = codec.decodeFromRest(product, CloudType.WORX, ZoneOffset.UTC, null);
+        assertEquals(Boolean.TRUE, snapshot.modules().cutOverBorder());
+        assertEquals(150, snapshot.modules().borderDistanceMm());
+    }
 }

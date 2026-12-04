@@ -34,7 +34,6 @@ import org.openhab.binding.worxlandroid.internal.api.dto.ProductItemStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
@@ -56,8 +55,6 @@ public class PositecApiClient {
     private final PositecAuthService authService;
     private final WorxApiDeserializer deserializer;
 
-    private volatile @Nullable JsonElement cachedProducts;
-
     public PositecApiClient(HttpClient httpClient, PositecAuthService authService, WorxApiDeserializer deserializer) {
         this.httpClient = httpClient;
         this.authService = authService;
@@ -65,8 +62,7 @@ public class PositecApiClient {
     }
 
     private String getApiBaseUrl() {
-        String override = System.getProperty("worxlandroid.apiBaseUrl");
-        return override != null && !override.isBlank() ? override : authService.getCloudType().getApiBaseUrl();
+        return CloudType.resolveLoopbackOverride("worxlandroid.apiBaseUrl", authService.getCloudType().getApiBaseUrl());
     }
 
     public List<ProductItemStatus> getProductItems() throws WebApiException {
@@ -79,22 +75,6 @@ public class PositecApiClient {
         String url = "%s/product-items/%s?status=1".formatted(getApiBaseUrl(), serialNumber);
         String body = executeRequest(HttpMethod.GET, url, null);
         return deserializer.deserialize(ProductItemStatus.class, body);
-    }
-
-    public JsonElement getProducts() throws PositecApiException {
-        JsonElement cached = cachedProducts;
-        if (cached != null) {
-            return cached;
-        }
-        String url = getApiBaseUrl() + "/products";
-        String body = executeRequest(HttpMethod.GET, url, null);
-        try {
-            JsonElement parsed = JsonParser.parseString(body);
-            cachedProducts = parsed;
-            return parsed;
-        } catch (JsonSyntaxException e) {
-            throw new PositecApiException("Failed to parse products catalog: " + e.getMessage(), e);
-        }
     }
 
     public void updateProductItem(String serialNumber, String jsonBody) throws PositecApiException {

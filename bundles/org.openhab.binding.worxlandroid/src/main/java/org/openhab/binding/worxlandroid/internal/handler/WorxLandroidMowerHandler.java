@@ -122,10 +122,12 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
 
     private volatile ProtocolCodec codec;
     private volatile boolean disposed;
-    private @Nullable ScheduledFuture<?> initRetryJob;
-    private @Nullable ScheduledFuture<?> refreshJob;
-    private @Nullable ScheduledFuture<?> pollingJob;
-    private String subscribedTopic = "";
+    private volatile @Nullable ScheduledFuture<?> initRetryJob;
+    private volatile @Nullable ScheduledFuture<?> refreshJob;
+    private volatile @Nullable ScheduledFuture<?> pollingJob;
+    private volatile @Nullable ScheduledFuture<?> zoneStartJob;
+    private volatile @Nullable ScheduledFuture<?> offlineRecoveryJob;
+    private volatile String subscribedTopic = "";
     private int lastEnabledTimeExtension = 0;
     private @Nullable List<Integer> savedZoneMeters;
     private @Nullable List<Integer> pendingRestoreZoneMeters;
@@ -184,6 +186,10 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         }
     }
 
+    public String getSerialNumber() {
+        return getConfigAs(MowerConfiguration.class).serialNumber;
+    }
+
     private void stopScheduledJobs() {
         ScheduledFuture<?> job = refreshJob;
         if (job != null) {
@@ -196,13 +202,25 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
             job.cancel(true);
             pollingJob = null;
         }
+
+        job = zoneStartJob;
+        if (job != null) {
+            job.cancel(true);
+            zoneStartJob = null;
+        }
+
+        job = offlineRecoveryJob;
+        if (job != null) {
+            job.cancel(true);
+            offlineRecoveryJob = null;
+        }
     }
 
     private void unsubscribeFromBridge() {
         String topic = subscribedTopic;
         subscribedTopic = "";
         if (!topic.isEmpty()) {
-            WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
+            WorxLandroidBridgeHandler bridgeHandler = findBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
             if (bridgeHandler != null) {
                 bridgeHandler.unsubscribeMower(topic);
             }
@@ -226,29 +244,36 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         logger.debug("Initializing WorxLandroidMowerHandler for serial number '{}'", config.serialNumber);
         try {
             ProductItemStatus product = bridgeHandler.retrieveDeviceStatus(config.serialNumber);
-            if (product != null) {
-                stopInitRetryJob();
-                unsubscribeFromBridge();
-                ProtocolCodec resolvedCodec = ProtocolCodecFactory.forProtocol(product.protocol);
-                this.codec = resolvedCodec;
-                MowerSnapshot snapshot = resolvedCodec.decodeFromRest(product, bridgeHandler.getCloudType(),
-                        timeZoneProvider.getTimeZone(), snapshotRef.get());
-                snapshot = enrichFirmwareInfo(bridgeHandler, snapshot);
-                snapshotRef.set(snapshot);
-                rememberTimeExtension(snapshot);
-
-                setChannelsAndProperties(snapshot, bridgeHandler.getCloudType().getVendorName());
-                updateChannelsFromSnapshot(snapshot);
-
-                if (!snapshot.commandOutTopic().isBlank()) {
-                    subscribedTopic = snapshot.commandOutTopic();
-                    bridgeHandler.subscribeMower(snapshot.commandOutTopic(), this::onMqttMessage);
-                }
-                updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, bridgeHandler.isMqttConnected());
-                updateStatus(snapshot.online() ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
-                startScheduledJobs(bridgeHandler, config);
+            if (disposed || product == null) {
+                return;
             }
+            stopInitRetryJob();
+            unsubscribeFromBridge();
+            ProtocolCodec resolvedCodec = ProtocolCodecFactory.forProtocol(product.protocol);
+            this.codec = resolvedCodec;
+            MowerSnapshot snapshot = resolvedCodec.decodeFromRest(product, bridgeHandler.getCloudType(),
+                    timeZoneProvider.getTimeZone(), snapshotRef.get());
+            snapshot = enrichFirmwareInfo(bridgeHandler, snapshot);
+            if (disposed) {
+                return;
+            }
+            snapshotRef.set(snapshot);
+            rememberTimeExtension(snapshot);
+
+            setChannelsAndProperties(snapshot, bridgeHandler.getCloudType().getVendorName());
+            updateChannelsFromSnapshot(snapshot);
+
+            if (!snapshot.commandOutTopic().isBlank()) {
+                subscribedTopic = snapshot.commandOutTopic();
+                bridgeHandler.subscribeMower(snapshot.commandOutTopic(), this::onMqttMessage);
+            }
+            updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, bridgeHandler.isMqttConnected());
+            updateStatus(snapshot.online() ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
+            startScheduledJobs(bridgeHandler, config);
         } catch (PositecApiException e) {
+            if (disposed) {
+                return;
+            }
             logger.warn("Failed to initialize mower {} ({}): {}", config.serialNumber, getThing().getUID(),
                     e.getMessage());
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
@@ -257,6 +282,9 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
                 scheduleInitRetry(delay);
             }
         } catch (WebApiException e) {
+            if (disposed) {
+                return;
+            }
             logger.warn("Failed to initialize mower {} ({}): {}", config.serialNumber, getThing().getUID(),
                     e.getMessage());
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
@@ -384,15 +412,20 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         stopScheduledJobs();
         if (config.refreshStatusInterval > 0) {
             refreshJob = scheduler.scheduleWithFixedDelay(() -> {
+                if (disposed) {
+                    return;
+                }
                 try {
                     ProductItemStatus product = bridgeHandler.retrieveDeviceStatus(config.serialNumber);
+                    if (disposed) {
+                        return;
+                    }
                     updateChannelDateTime(GROUP_COMMON, CHANNEL_ONLINE_TIMESTAMP, Instant.now());
                     boolean isOnline = product != null && product.online;
                     updateChannelOnOff(GROUP_COMMON, CHANNEL_ONLINE, isOnline);
-                    MowerSnapshot current = snapshotRef.get();
-                    if (current != null && current.online() != isOnline) {
-                        snapshotRef.set(current.withOnline(isOnline));
-                    }
+                    snapshotRef.updateAndGet(
+                            current -> current != null && current.online() != isOnline ? current.withOnline(isOnline)
+                                    : current);
                     updateStatus(isOnline ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
                 } catch (WebApiException e) {
                     logger.debug("Refreshing Thing {} failed, handler might be OFFLINE", config.serialNumber);
@@ -426,6 +459,18 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         }
     }
 
+    public void onDeviceRefreshed(ProductItemStatus product) {
+        if (disposed) {
+            return;
+        }
+        updateChannelDateTime(GROUP_COMMON, CHANNEL_ONLINE_TIMESTAMP, Instant.now());
+        boolean isOnline = product.online;
+        updateChannelOnOff(GROUP_COMMON, CHANNEL_ONLINE, isOnline);
+        snapshotRef.updateAndGet(
+                current -> current != null && current.online() != isOnline ? current.withOnline(isOnline) : current);
+        updateStatus(isOnline ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
+    }
+
     public void onMqttConnectionChanged(boolean connected) {
         updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, connected);
     }
@@ -435,7 +480,7 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         if (command instanceof RefreshType) {
             MowerSnapshot current = snapshotRef.get();
             if (current != null) {
-                updateChannelsFromSnapshot(current);
+                refreshChannelGroup(current, channelUID.getGroupId());
             }
             return;
         }
@@ -456,31 +501,35 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
     }
 
     void dispatchCommand(MowerSnapshot snapshot, @Nullable String groupId, String channelId, Command command) {
-        if (GROUP_MULTI_ZONES.equals(groupId)) {
-            handleMultiZonesCommand(snapshot, channelId, command);
-        } else if (GROUP_AWS.equals(groupId)) {
-            handleAwsCommand(snapshot, channelId);
-        } else if (GROUP_SCHEDULE.equals(groupId)) {
-            handleScheduleCommand(snapshot, channelId, command);
-        } else if (GROUP_ONE_TIME.equals(groupId)) {
-            handleOneTimeSchedule(snapshot, channelId, command);
-        } else if (GROUP_COMMON.equals(groupId)) {
-            handleCommonGroup(snapshot, channelId, command);
-        } else if (GROUP_MODULES.equals(groupId)) {
-            handleModulesCommand(snapshot, channelId, command);
-        } else if (GROUP_FIRMWARE.equals(groupId)) {
-            handleFirmwareCommand(snapshot, channelId, command);
-        } else if (GROUP_AUTO_SCHEDULE.equals(groupId)) {
-            handleAutoScheduleCommand(snapshot, channelId, command);
-        } else if (groupId != null && groupId.contains("day")) {
-            handleDayScheduleCommand(snapshot, groupId, channelId, command);
-        } else if (CHANNEL_DELAY.equals(channelId)) {
-            int minutes = commandToInt(command, Units.MINUTE);
-            publishCommand(snapshot, codec.encodeRainDelay(minutes), false);
-        } else if (CHANNEL_BLADE_TIME.equals(channelId) || CHANNEL_CHARGE_CYCLES.equals(channelId)) {
-            resetStat(channelId, snapshot.serialNumber());
-        } else {
-            logger.debug("Command for channel {}:{} not supported: {}", groupId, channelId, command);
+        try {
+            if (GROUP_MULTI_ZONES.equals(groupId)) {
+                handleMultiZonesCommand(snapshot, channelId, command);
+            } else if (GROUP_AWS.equals(groupId)) {
+                handleAwsCommand(snapshot, channelId);
+            } else if (GROUP_SCHEDULE.equals(groupId)) {
+                handleScheduleCommand(snapshot, channelId, command);
+            } else if (GROUP_ONE_TIME.equals(groupId)) {
+                handleOneTimeSchedule(snapshot, channelId, command);
+            } else if (GROUP_COMMON.equals(groupId)) {
+                handleCommonGroup(snapshot, channelId, command);
+            } else if (GROUP_MODULES.equals(groupId)) {
+                handleModulesCommand(snapshot, channelId, command);
+            } else if (GROUP_FIRMWARE.equals(groupId)) {
+                handleFirmwareCommand(snapshot, channelId, command);
+            } else if (GROUP_AUTO_SCHEDULE.equals(groupId)) {
+                handleAutoScheduleCommand(snapshot, channelId, command);
+            } else if (groupId != null && groupId.contains("day")) {
+                handleDayScheduleCommand(snapshot, groupId, channelId, command);
+            } else if (CHANNEL_DELAY.equals(channelId)) {
+                int minutes = commandToInt(command, Units.MINUTE);
+                publishCommand(snapshot, codec.encodeRainDelay(minutes), false);
+            } else if (CHANNEL_BLADE_TIME.equals(channelId) || CHANNEL_CHARGE_CYCLES.equals(channelId)) {
+                resetStat(channelId, snapshot.serialNumber());
+            } else {
+                logger.debug("Command for channel {}:{} not supported: {}", groupId, channelId, command);
+            }
+        } catch (NumberFormatException e) {
+            logger.warn("Ignoring invalid numeric command '{}' on channel {}:{}", command, groupId, channelId);
         }
     }
 
@@ -593,7 +642,14 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         int targetMeter = currentMeters.get(zoneIndex);
         pendingRestoreZoneMeters = currentMeters;
         publishCommand(snapshot, codec.encodeZones(List.of(targetMeter, targetMeter, targetMeter, targetMeter)), false);
-        scheduler.schedule(() -> {
+        ScheduledFuture<?> existing = zoneStartJob;
+        if (existing != null) {
+            existing.cancel(false);
+        }
+        zoneStartJob = scheduler.schedule(() -> {
+            if (disposed) {
+                return;
+            }
             MowerSnapshot latest = snapshotRef.get();
             if (latest != null) {
                 publishCommand(latest, codec.encodeAction(WorxLandroidActionCodes.START), false);
@@ -683,15 +739,35 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
             if (!parsed.isJsonObject()) {
                 return;
             }
+            boolean wasOffline = !previous.online();
             MowerSnapshot updated = codec.decodeFromMqtt(parsed.getAsJsonObject(), previous,
                     bridgeHandler.getCloudType());
+            if (wasOffline) {
+                updated = updated.withOnline(true);
+            }
             snapshotRef.set(updated);
             rememberTimeExtension(updated);
             checkPendingZoneRestore(updated);
             updateChannelsFromSnapshot(updated);
+            if (wasOffline) {
+                updateStatus(ThingStatus.ONLINE);
+                scheduleOfflineRecoveryRefresh(bridgeHandler);
+            }
         } catch (JsonSyntaxException e) {
             logger.warn("Error parsing incoming MQTT message: {}", e.getMessage());
         }
+    }
+
+    private void scheduleOfflineRecoveryRefresh(WorxLandroidBridgeHandler bridgeHandler) {
+        if (disposed || offlineRecoveryJob != null) {
+            return;
+        }
+        offlineRecoveryJob = scheduler.schedule(() -> {
+            offlineRecoveryJob = null;
+            if (!disposed) {
+                initializeData(bridgeHandler, INITIAL_RETRY_DELAY_SECONDS);
+            }
+        }, 2, TimeUnit.SECONDS);
     }
 
     private void checkPendingZoneRestore(MowerSnapshot snapshot) {
@@ -706,6 +782,83 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         int ext = snapshot.schedule().timeExtension();
         if (ext != -100) {
             lastEnabledTimeExtension = ext;
+        }
+    }
+
+    private void refreshChannelGroup(MowerSnapshot snapshot, @Nullable String groupId) {
+        if (groupId == null) {
+            updateChannelsFromSnapshot(snapshot);
+        } else if (GROUP_COMMON.equals(groupId)) {
+            updateChannelEnum(GROUP_COMMON, CHANNEL_STATUS_CODE, snapshot.statusCode());
+            updateChannelEnum(GROUP_COMMON, CHANNEL_ERROR_CODE, snapshot.errorCode());
+            updateChannelOnOff(GROUP_COMMON, CHANNEL_ONLINE, snapshot.online());
+            updateChannelOnOff(GROUP_COMMON, CHANNEL_ENABLE, snapshot.schedule().enabled());
+            if (snapshot.hasCapability(DeviceCapability.LOCK)) {
+                updateChannelOnOff(GROUP_COMMON, CHANNEL_LOCK, snapshot.locked());
+            }
+        } else if (GROUP_ORIENTATION.equals(groupId)) {
+            updateChannelQuantity(GROUP_ORIENTATION, CHANNEL_PITCH, snapshot.orientation().pitch(), Units.DEGREE_ANGLE);
+            updateChannelQuantity(GROUP_ORIENTATION, CHANNEL_ROLL, snapshot.orientation().roll(), Units.DEGREE_ANGLE);
+            updateChannelQuantity(GROUP_ORIENTATION, CHANNEL_YAW, snapshot.orientation().yaw(), Units.DEGREE_ANGLE);
+        } else if (GROUP_BATTERY.equals(groupId)) {
+            updateChannelDecimal(GROUP_BATTERY, CHANNEL_CHARGE_CYCLES, snapshot.battery().getCurrentCycles());
+            updateChannelDecimal(GROUP_BATTERY, CHANNEL_CHARGE_CYCLES_TOTAL, snapshot.battery().totalCycles());
+            updateChannelQuantity(GROUP_BATTERY, CHANNEL_TEMPERATURE, snapshot.battery().temperature(),
+                    SIUnits.CELSIUS);
+            updateChannelQuantity(GROUP_BATTERY, CHANNEL_VOLTAGE, snapshot.battery().voltage(), Units.VOLT);
+            updateChannelDecimal(GROUP_BATTERY, CHANNEL_LEVEL, snapshot.battery().level());
+            Boolean charging = snapshot.battery().charging();
+            if (charging != null) {
+                updateChannelOnOff(GROUP_BATTERY, CHANNEL_CHARGING, charging);
+            }
+        } else if (GROUP_METRICS.equals(groupId)) {
+            updateChannelQuantity(GROUP_METRICS, CHANNEL_BLADE_TIME, snapshot.metrics().getCurrentBladeTime(),
+                    Units.MINUTE);
+            updateChannelQuantity(GROUP_METRICS, CHANNEL_BLADE_TIME_TOTAL, snapshot.metrics().totalBladeTime(),
+                    Units.MINUTE);
+            updateChannelQuantity(GROUP_METRICS, CHANNEL_DISTANCE, snapshot.metrics().totalDistance(), SIUnits.METRE);
+            updateChannelQuantity(GROUP_METRICS, CHANNEL_TOTAL_TIME, snapshot.metrics().totalWorkTime(), Units.MINUTE);
+        } else if (GROUP_RAIN.equals(groupId)) {
+            if (snapshot.hasCapability(DeviceCapability.RAIN_SENSOR)) {
+                Boolean raining = snapshot.rain().raining();
+                if (raining != null) {
+                    updateChannelOnOff(GROUP_RAIN, CHANNEL_RAIN_STATE, raining);
+                }
+                updateChannelQuantity(GROUP_RAIN, CHANNEL_RAIN_COUNTER, snapshot.rain().counterMinutes(), Units.MINUTE);
+            }
+            if (snapshot.hasCapability(DeviceCapability.RAIN_DELAY)) {
+                updateChannelQuantity(GROUP_RAIN, CHANNEL_DELAY, snapshot.rain().delayMinutes(), Units.MINUTE);
+            }
+        } else if (GROUP_WIFI.equals(groupId)) {
+            updateChannelQuantity(GROUP_WIFI, CHANNEL_RSSI, snapshot.rssi(), Units.DECIBEL_MILLIWATTS);
+            updateChannelDecimal(GROUP_WIFI, CHANNEL_WIFI_QUALITY, snapshot.getWifiQuality());
+        } else if (GROUP_CONFIG.equals(groupId)) {
+            Instant updated = snapshot.lastUpdated();
+            if (updated != null) {
+                updateChannelDateTime(GROUP_CONFIG, CHANNEL_TIMESTAMP, updated);
+            }
+            updateChannelDecimal(GROUP_CONFIG, CHANNEL_COMMAND, snapshot.lastCommand());
+        } else if (GROUP_AWS.equals(groupId)) {
+            WorxLandroidBridgeHandler bridgeHandler = findBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
+            updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, bridgeHandler != null && bridgeHandler.isMqttConnected());
+        } else if (GROUP_MULTI_ZONES.equals(groupId)) {
+            if (snapshot.hasCapability(DeviceCapability.MULTI_ZONE)) {
+                ZoneState zones = snapshot.zones();
+                updateChannelOnOff(GROUP_MULTI_ZONES, CHANNEL_ENABLE, zones.isMultiZoneEnabled());
+                updateChannelDecimal(GROUP_MULTI_ZONES, CHANNEL_LAST_ZONE, zones.getCurrentZone().orElse(null));
+                for (int i = 0; i < Math.min(ZoneState.P0_ZONE_COUNT, zones.startingPoints().size()); i++) {
+                    updateChannelQuantity(GROUP_MULTI_ZONES, CHANNEL_PREFIX_ZONE.formatted(i + 1),
+                            zones.startingPoints().get(i), SIUnits.METRE);
+                }
+                for (int i = 0; i < Math.min(ZoneState.P0_ALLOCATION_COUNT, zones.allocations().size()); i++) {
+                    updateChannelDecimal(GROUP_MULTI_ZONES, CHANNEL_PREFIX_ALLOCATION.formatted(i),
+                            zones.allocations().get(i));
+                }
+            }
+        } else if (GROUP_SCHEDULE.equals(groupId) || GROUP_ONE_TIME.equals(groupId) || groupId.contains("day")) {
+            updateScheduleChannels(snapshot);
+        } else {
+            updateExtendedChannels(snapshot);
         }
     }
 
@@ -1090,12 +1243,17 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
     private void resetStat(String channelId, String serialNumber) {
         WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
         if (bridgeHandler != null) {
-            logger.debug("Resetting {}", channelId);
-            if (CHANNEL_BLADE_TIME.equals(channelId)) {
-                bridgeHandler.resetBladeTime(serialNumber);
-            } else {
-                bridgeHandler.resetBatteryCycles(serialNumber);
-            }
+            scheduler.execute(() -> {
+                if (disposed) {
+                    return;
+                }
+                logger.debug("Resetting {}", channelId);
+                if (CHANNEL_BLADE_TIME.equals(channelId)) {
+                    bridgeHandler.resetBladeTime(serialNumber);
+                } else {
+                    bridgeHandler.resetBatteryCycles(serialNumber);
+                }
+            });
         }
     }
 

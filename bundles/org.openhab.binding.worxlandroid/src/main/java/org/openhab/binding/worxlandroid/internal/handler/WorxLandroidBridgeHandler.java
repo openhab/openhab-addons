@@ -14,6 +14,7 @@ package org.openhab.binding.worxlandroid.internal.handler;
 
 import java.time.ZoneId;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -74,11 +75,11 @@ public class WorxLandroidBridgeHandler extends BaseBridgeHandler implements Thin
     private volatile CloudType cloudType = CloudType.WORX;
     private volatile @Nullable Consumer<List<ProductItemStatus>> discoveryListener;
     private volatile boolean disposed;
-    private @Nullable PositecAuthService authService;
-    private @Nullable PositecApiClient apiClient;
-    private @Nullable PositecMqttClient mqttClient;
-    private @Nullable ScheduledFuture<?> apiRefreshJob;
-    private @Nullable ScheduledFuture<?> reconnectJob;
+    private volatile @Nullable PositecAuthService authService;
+    private volatile @Nullable PositecApiClient apiClient;
+    private volatile @Nullable PositecMqttClient mqttClient;
+    private volatile @Nullable ScheduledFuture<?> apiRefreshJob;
+    private volatile @Nullable ScheduledFuture<?> reconnectJob;
 
     public WorxLandroidBridgeHandler(Bridge bridge, HttpClient httpClient, WorxApiDeserializer deserializer) {
         super(bridge);
@@ -128,6 +129,7 @@ public class WorxLandroidBridgeHandler extends BaseBridgeHandler implements Thin
         PositecApiClient api = new PositecApiClient(httpClient, auth, deserializer);
         PositecMqttClient mqtt = new PositecMqttClient(resolvedCloud, scheduler);
         auth.setTokenRefreshListener(mqtt::updateToken);
+        auth.setAuthFailureListener(this::onAuthFailure);
         mqtt.setConnectionStateListener(this::onMqttConnectionStateChanged);
 
         this.authService = auth;
@@ -152,6 +154,9 @@ public class WorxLandroidBridgeHandler extends BaseBridgeHandler implements Thin
         try {
             String token = auth.authenticate(username, password);
             List<ProductItemStatus> devices = api.getProductItems();
+            if (disposed) {
+                return;
+            }
             stopReconnectJob();
             updateDeviceCache(devices);
             updateStatus(ThingStatus.ONLINE);
@@ -159,6 +164,9 @@ public class WorxLandroidBridgeHandler extends BaseBridgeHandler implements Thin
             connectSharedMqtt(mqtt, devices, token);
             startApiRefreshJob(refreshSeconds);
         } catch (PositecApiException e) {
+            if (disposed) {
+                return;
+            }
             if (e.isAuthError()) {
                 updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/oauth-connection-error");
             } else {
@@ -167,6 +175,9 @@ public class WorxLandroidBridgeHandler extends BaseBridgeHandler implements Thin
                 scheduleReconnect(username, password, refreshSeconds, delay);
             }
         } catch (WebApiException e) {
+            if (disposed) {
+                return;
+            }
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
             scheduleReconnect(username, password, refreshSeconds, retryDelaySeconds);
         }
@@ -209,7 +220,11 @@ public class WorxLandroidBridgeHandler extends BaseBridgeHandler implements Thin
             }
             try {
                 List<ProductItemStatus> devices = api.getProductItems();
+                if (disposed) {
+                    return;
+                }
                 updateDeviceCache(devices);
+                notifyChildMowers(devices);
                 if (!mqtt.isConnected() && !devices.isEmpty()) {
                     connectSharedMqtt(mqtt, devices, auth.getValidAccessToken());
                 }
@@ -220,16 +235,44 @@ public class WorxLandroidBridgeHandler extends BaseBridgeHandler implements Thin
     }
 
     private void updateDeviceCache(List<ProductItemStatus> devices) {
-        cachedDevices.clear();
+        Map<String, ProductItemStatus> fresh = new HashMap<>();
         for (ProductItemStatus device : devices) {
             if (!device.serialNumber.isBlank()) {
-                cachedDevices.put(device.serialNumber, device);
+                fresh.put(device.serialNumber, device);
             }
         }
+        cachedDevices.putAll(fresh);
+        cachedDevices.keySet().retainAll(fresh.keySet());
         Consumer<List<ProductItemStatus>> listener = discoveryListener;
         if (listener != null && !devices.isEmpty()) {
             listener.accept(devices);
         }
+    }
+
+    private void notifyChildMowers(List<ProductItemStatus> devices) {
+        Map<String, ProductItemStatus> bySerial = new HashMap<>();
+        for (ProductItemStatus device : devices) {
+            if (!device.serialNumber.isBlank()) {
+                bySerial.put(device.serialNumber, device);
+            }
+        }
+        for (Thing child : getThing().getThings()) {
+            if (child.getHandler() instanceof WorxLandroidMowerHandler mowerHandler) {
+                ProductItemStatus device = bySerial.get(mowerHandler.getSerialNumber());
+                if (device != null) {
+                    mowerHandler.onDeviceRefreshed(device);
+                }
+            }
+        }
+    }
+
+    private void onAuthFailure(PositecApiException error) {
+        if (disposed) {
+            return;
+        }
+        stopApiRefreshJob();
+        stopReconnectJob();
+        updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/oauth-connection-error");
     }
 
     private void onMqttConnectionStateChanged(boolean connected) {

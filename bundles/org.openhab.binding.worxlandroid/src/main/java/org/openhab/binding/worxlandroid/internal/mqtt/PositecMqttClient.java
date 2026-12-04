@@ -112,13 +112,13 @@ public class PositecMqttClient {
     private volatile @Nullable Consumer<Boolean> connectionStateListener;
     private volatile @Nullable PendingResponse pendingResponse;
 
-    private @Nullable IMqttAsyncClient mqttClient;
-    private @Nullable ScheduledFuture<?> reconnectFuture;
+    private volatile @Nullable IMqttAsyncClient mqttClient;
+    private volatile @Nullable ScheduledFuture<?> reconnectFuture;
     private String endpoint = "";
     private String userId = "";
     private String accessToken = "";
     private long reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS;
-    private boolean disposed;
+    private volatile boolean disposed;
 
     private String lastDedupKey = "";
     private Instant lastPublishTime = Instant.MIN;
@@ -293,12 +293,27 @@ public class PositecMqttClient {
     }
 
     public void dispose() {
-        synchronized (lifecycleLock) {
-            disposed = true;
-            cancelReconnectLocked();
-            activeGeneration.incrementAndGet();
-            disconnectClientLocked();
-            topicListeners.clear();
+        disposed = true;
+        activeGeneration.incrementAndGet();
+        connectionStateListener = null;
+        topicListeners.clear();
+        ScheduledFuture<?> future = reconnectFuture;
+        reconnectFuture = null;
+        if (future != null) {
+            future.cancel(true);
+        }
+        IMqttAsyncClient client = mqttClient;
+        mqttClient = null;
+        connected.set(false);
+        if (client != null) {
+            try {
+                if (client.isConnected()) {
+                    client.disconnectForcibly(500, 500);
+                }
+            } catch (MqttException e) {
+                logger.debug("Error disconnecting MQTT client on dispose: {}", e.getMessage());
+            }
+            closeQuietly(client);
         }
     }
 
@@ -306,15 +321,9 @@ public class PositecMqttClient {
         disconnectClientLocked();
         long generation = activeGeneration.incrementAndGet();
 
-        String overrideUri = System.getProperty("worxlandroid.mqttUri");
-        String serverUri;
-        if (overrideUri != null && !overrideUri.isBlank()) {
-            serverUri = overrideUri;
-        } else if (endpoint.startsWith("ws://") || endpoint.startsWith("wss://")) {
-            serverUri = endpoint;
-        } else {
-            serverUri = "wss://" + endpoint + ":443/mqtt";
-        }
+        String defaultUri = (endpoint.startsWith("ws://") || endpoint.startsWith("wss://")) ? endpoint
+                : "wss://" + endpoint + ":443/mqtt";
+        String serverUri = CloudType.resolveLoopbackOverride("worxlandroid.mqttUri", defaultUri);
         String clientId = MqttEnvelopeCodec.buildClientId(cloudType, userId);
         String username = MqttEnvelopeCodec.buildAuthorizerUsername(accessToken);
 

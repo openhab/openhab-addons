@@ -58,4 +58,25 @@ class CloudTypeTest {
         assertEquals("https://id.landxcape-services.com/oauth/token", CloudType.LANDXCAPE.getTokenUrl());
         assertEquals("https://api.landxcape-services.com/api/v2", CloudType.LANDXCAPE.getApiBaseUrl());
     }
+
+    @Test
+    void allowsOnlyLoopbackUrlOverrides() {
+        String key = "worxlandroid.test.overrideUrl";
+        String fallback = "https://api.worxlandroid.com/api/v2";
+        try {
+            System.setProperty(key, "http://127.0.0.1:8088/api/v2");
+            assertEquals("http://127.0.0.1:8088/api/v2", CloudType.resolveLoopbackOverride(key, fallback));
+
+            System.setProperty(key, "ws://localhost:9001/mqtt");
+            assertEquals("ws://localhost:9001/mqtt", CloudType.resolveLoopbackOverride(key, fallback));
+
+            System.setProperty(key, "http://evil.example.com/api/v2");
+            assertEquals(fallback, CloudType.resolveLoopbackOverride(key, fallback));
+
+            System.setProperty(key, "   ");
+            assertEquals(fallback, CloudType.resolveLoopbackOverride(key, fallback));
+        } finally {
+            System.clearProperty(key);
+        }
+    }
 }

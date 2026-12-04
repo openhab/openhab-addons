@@ -151,6 +151,6 @@ class PositecAuthServiceTest {
         verify(scheduler).schedule(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS));
 
         auth.dispose();
-        verify(scheduledFuture, atLeastOnce()).cancel(false);
+        verify(scheduledFuture, atLeastOnce()).cancel(true);
     }
 }

@@ -17,7 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -48,7 +48,7 @@ public class Protocol0Codec extends AbstractProtocolCodec {
     }
 
     @Override
-    protected @Nullable Instant parseTimestamp(@Nullable JsonObject cfg, @Nullable JsonObject dat) {
+    protected @Nullable Instant parseTimestamp(@Nullable JsonObject cfg, @Nullable JsonObject dat, ZoneId mowerZone) {
         String dt = getString(cfg, "dt", "");
         String tm = getString(cfg, "tm", "");
         if (dt.isBlank() || tm.isBlank()) {
@@ -57,7 +57,7 @@ public class Protocol0Codec extends AbstractProtocolCodec {
         try {
             LocalDate date = LocalDate.parse(dt, P0_DATE);
             LocalTime time = LocalTime.parse(tm, P0_TIME);
-            return LocalDateTime.of(date, time).toInstant(ZoneOffset.UTC);
+            return LocalDateTime.of(date, time).atZone(mowerZone).toInstant();
         } catch (DateTimeParseException e) {
             return null;
         }

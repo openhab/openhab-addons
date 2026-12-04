@@ -51,12 +51,20 @@ public interface ThingHandlerHelper {
 
     void updateStatus(ThingStatusDetail statusDetail, @Nullable String description);
 
+    default @Nullable <T extends BridgeHandler> T findBridgeHandler(@Nullable Bridge bridge, Class<T> clazz) {
+        if (bridge != null && bridge.getHandler() instanceof BridgeHandler bridgeHandler
+                && bridgeHandler.getClass() == clazz) {
+            return clazz.cast(bridgeHandler);
+        }
+        return null;
+    }
+
     default @Nullable <T extends BridgeHandler> T getBridgeHandler(@Nullable Bridge bridge, Class<T> clazz) {
         if (bridge != null && bridge.getStatus() == ThingStatus.ONLINE) {
-            if (bridge.getHandler() instanceof BridgeHandler bridgeHandler) {
-                if (bridgeHandler.getClass() == clazz) {
-                    return clazz.cast(bridgeHandler);
-                }
+            @Nullable
+            T handler = findBridgeHandler(bridge, clazz);
+            if (handler != null) {
+                return handler;
             }
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/incorrect-bridge");
         } else {

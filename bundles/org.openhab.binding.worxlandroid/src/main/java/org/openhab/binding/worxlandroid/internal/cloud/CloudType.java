@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.worxlandroid.internal.cloud;
 
+import java.net.URI;
 import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -88,5 +89,27 @@ public enum CloudType {
             }
         }
         throw new IllegalArgumentException("Unsupported Positec cloud type: " + id);
+    }
+
+    /**
+     * Resolves an optional JVM system property URL override for local mock testing.
+     * Only loopback hosts ({@code localhost}, {@code 127.0.0.1}, {@code ::1}) are permitted.
+     */
+    public static String resolveLoopbackOverride(String propertyName, String defaultUrl) {
+        String override = System.getProperty(propertyName);
+        if (override == null || override.isBlank()) {
+            return defaultUrl;
+        }
+        String trimmed = override.trim();
+        try {
+            String host = URI.create(trimmed).getHost();
+            if (host != null && ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "::1".equals(host)
+                    || "[::1]".equals(host))) {
+                return trimmed;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Invalid URI; ignore override
+        }
+        return defaultUrl;
     }
 }
