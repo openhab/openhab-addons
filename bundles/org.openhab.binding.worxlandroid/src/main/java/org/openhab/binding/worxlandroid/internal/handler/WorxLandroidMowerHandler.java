@@ -598,6 +598,11 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
     }
 
     private void handleMultiZonesCommand(MowerSnapshot snapshot, String channelId, Command command) {
+        if (snapshot.protocol() != 0) {
+            logger.warn("Legacy multi-zone channel '{}' is not supported on Protocol {} mowers", channelId,
+                    snapshot.protocol());
+            return;
+        }
         ZoneState zones = snapshot.zones();
         if (CHANNEL_ENABLE.equals(channelId)) {
             boolean enable = OnOffType.ON.equals(command);
@@ -1144,6 +1149,10 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
     public void setZone(int zoneIndex) {
         MowerSnapshot snapshot = snapshotRef.get();
         if (snapshot == null) {
+            return;
+        }
+        if (snapshot.protocol() != 0) {
+            logger.warn("setZone is only supported on Protocol 0 multi-zone mowers");
             return;
         }
         Optional<List<Integer>> rotated = snapshot.zones().rotateAllocationsForZone(zoneIndex);

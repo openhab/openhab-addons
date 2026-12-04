@@ -116,7 +116,9 @@ public class MqttEnvelopeCodec {
             if (parsed.isJsonObject()) {
                 JsonObject payloadObj = parsed.getAsJsonObject();
                 for (var entry : payloadObj.entrySet()) {
-                    envelope.add(entry.getKey(), entry.getValue());
+                    if (!"id".equals(entry.getKey())) {
+                        envelope.add(entry.getKey(), entry.getValue());
+                    }
                 }
             }
         }
