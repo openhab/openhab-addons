@@ -12,11 +12,14 @@
  */
 package org.openhab.binding.bigassfan.internal;
 
+import static org.openhab.binding.bigassfan.internal.BigAssFanBindingConstants.LEGACY_THING_TYPES_UIDS;
 import static org.openhab.binding.bigassfan.internal.BigAssFanBindingConstants.SUPPORTED_THING_TYPES_UIDS;
+import static org.openhab.binding.bigassfan.internal.BigAssFanBindingConstants.THING_TYPE_FAN_V3;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.bigassfan.internal.handler.BigAssFanHandler;
+import org.openhab.binding.bigassfan.internal.v3.BigAssFanV3Handler;
 import org.openhab.core.net.NetworkAddressService;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
@@ -32,6 +35,7 @@ import org.osgi.service.component.annotations.Reference;
  * handlers.
  *
  * @author Mark Hilbush - Initial contribution
+ * @author Uli Joergens - Added firmware 3.x fans
  */
 @NonNullByDefault
 @Component(service = ThingHandlerFactory.class, configurationPid = "binding.bigassfan")
@@ -52,7 +56,10 @@ public class BigAssFanHandlerFactory extends BaseThingHandlerFactory {
     @Override
     protected @Nullable ThingHandler createHandler(Thing thing) {
         ThingTypeUID thingTypeUID = thing.getThingTypeUID();
-        if (SUPPORTED_THING_TYPES_UIDS.contains(thingTypeUID)) {
+        if (THING_TYPE_FAN_V3.equals(thingTypeUID)) {
+            return new BigAssFanV3Handler(thing);
+        }
+        if (LEGACY_THING_TYPES_UIDS.contains(thingTypeUID)) {
             return new BigAssFanHandler(thing, networkAddressService.getPrimaryIpv4HostAddress());
         }
         return null;

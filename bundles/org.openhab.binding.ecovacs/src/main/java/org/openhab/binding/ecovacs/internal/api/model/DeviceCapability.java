@@ -51,6 +51,8 @@ public enum DeviceCapability {
     UNIT_CARE_LIFESPAN,
     @SerializedName("uses_clean_results_log_api")
     USES_CLEAN_RESULTS_LOG_API,
+    @SerializedName("uses_work_state_query")
+    USES_WORK_STATE_QUERY,
     @SerializedName("round_mop_lifespan")
     ROUND_MOP_LIFESPAN,
     @SerializedName("air_drying")

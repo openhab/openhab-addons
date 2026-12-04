@@ -27,6 +27,7 @@ The following devices will likely work because they are using similar protocols 
 - Deebot OZMO T5
 - Deebot (OZMO) T8 series
 - Deebot T9 series
+- DEEBOT X12S
 - Deebot T10 series
 - Deebot T20 series
 - Deebot Slim 2

@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -245,8 +246,12 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
                     } else if (paramType == CommandParameterType.COLOR) {
                         if (command instanceof HSBType) {
                             HSBType hsb = (HSBType) command;
+                            // the brightness action only sends values from 1% on
+                            float brightness = hsb.getBrightness().intValue() >= 1
+                                    && handlesBrightnessSeparately(miIoBasicChannel) ? 1
+                                            : hsb.getBrightness().floatValue() / 100;
                             Color color = Color.getHSBColor(hsb.getHue().floatValue() / 360,
-                                    hsb.getSaturation().floatValue() / 100, hsb.getBrightness().floatValue() / 100);
+                                    hsb.getSaturation().floatValue() / 100, brightness);
                             value = new JsonPrimitive(
                                     (color.getRed() << 16) + (color.getGreen() << 8) + color.getBlue());
                         } else if (command instanceof DecimalType) {
@@ -372,6 +377,27 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
         } else {
             logger.debug("Actions not loaded yet, or none available");
         }
+    }
+
+    /**
+     * Checks whether the channel writes the brightness with its own action and adds it again when reading the color.
+     */
+    private static boolean handlesBrightnessSeparately(MiIoBasicChannel channel) {
+        if (getSourceProperties(channel).isEmpty()) {
+            return false;
+        }
+        for (MiIoDeviceAction action : channel.getActions()) {
+            MiIoDeviceActionCondition condition = action.getCondition();
+            if (condition != null && "BrightnessExisting".equalsIgnoreCase(condition.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> getSourceProperties(MiIoBasicChannel channel) {
+        String transformation = channel.getTransformation();
+        return transformation != null ? Conversions.getSourceProperties(transformation) : List.of();
     }
 
     /**
@@ -706,10 +732,7 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
             getPropString.add(childId);
             maxProperties++;
         }
-        for (MiIoBasicChannel miChannel : refreshList) {
-            if (customRefreshIntervalCheck(miChannel) || !linkedChannelCheck(miChannel)) {
-                continue;
-            }
+        for (MiIoBasicChannel miChannel : getChannelsToRefresh()) {
             JsonElement property;
             if (miChannel.isMiOt()) {
                 JsonObject json = new JsonObject();
@@ -733,6 +756,24 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
             sendRefreshProperties(command, getPropString);
         }
         return true;
+    }
+
+    /**
+     * Returns the linked channels that are due, plus the channels of the properties their transformations read.
+     */
+    private List<MiIoBasicChannel> getChannelsToRefresh() {
+        Set<MiIoBasicChannel> due = new HashSet<>();
+        for (MiIoBasicChannel miChannel : refreshList) {
+            if (!customRefreshIntervalCheck(miChannel) && linkedChannelCheck(miChannel)) {
+                due.add(miChannel);
+            }
+        }
+        Set<String> missing = new HashSet<>();
+        due.forEach(channel -> missing.addAll(getSourceProperties(channel)));
+        due.forEach(channel -> missing.remove(channel.getProperty()));
+        // keeps the database order; removing the property adds each source once
+        return refreshList.stream().filter(channel -> due.contains(channel) || missing.remove(channel.getProperty()))
+                .toList();
     }
 
     protected void sendRefreshProperties(String command, JsonArray getPropString) {

@@ -523,12 +523,12 @@ This makes possible following the communication between the binding and the gate
 
 ### Enable debug logging for the binding
 
-- Login to the [openHAB Console](https://www.openhab.org/docs/administration/console.html)
+- Login to the [openHAB Console](/docs/administration/console.html)
 - Enter ```log:set TRACE org.openhab.binding.mihome``` in the console to enable full logs
 
     _When you are done you can disable the extended logging with ```log:set DEFAULT org.openhab.binding.mihome```_
 
-- Enter ```log:tail``` in the console or exit the console and start [viewing the logs](https://www.openhab.org/docs/tutorial/logs.html)
+- Enter ```log:tail``` in the console or exit the console and start [viewing the logs](/docs/tutorial/logs.html)
 
 ## Troubleshooting
 

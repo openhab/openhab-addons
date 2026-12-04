@@ -21,6 +21,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.bouncycastle.crypto.CryptoException;
@@ -62,8 +63,11 @@ public class SrpAuthentication {
                     + "37655006751328447510550299250924469288819");
     private static final BigInteger g = BigInteger.valueOf(2L);
 
-    // Username
-    private String I;
+    // Account name as sent to Apple
+    private final String accountName;
+
+    // SRP identity used in the client proof M1. Apple expects the trimmed account name in lower case.
+    private final String I;
 
     private static MessageDigest md;
     static {
@@ -82,7 +86,8 @@ public class SrpAuthentication {
      * @param sessionHeaders list of session headers
      */
     public SrpAuthentication(String accountName, String password, List<Pair<String, String>> sessionHeaders) {
-        this.I = accountName;
+        this.accountName = accountName.trim();
+        this.I = this.accountName.toLowerCase(Locale.ROOT);
         this.password = password;
         this.sessionHeaders = sessionHeaders;
     }
@@ -122,7 +127,7 @@ public class SrpAuthentication {
         BigInteger A = g.modPow(a, N);
 
         // Prepare initial authentication request
-        Map<String, Object> initData = Map.of("a", b64Encode(A), "accountName", I, "protocols",
+        Map<String, Object> initData = Map.of("a", b64Encode(A), "accountName", accountName, "protocols",
                 new String[] { "s2k", "s2k_fo" });
 
         String initResponse = httpClient.post(authEndpoint + "/signin/init", JsonUtils.toJson(initData),
@@ -172,7 +177,7 @@ public class SrpAuthentication {
         byte[] M2 = sha256(concat(toUnsigned(A, 256), M1, K));
 
         Map<String, Object> requestBody = new HashMap<>();
-        requestBody.put("accountName", I);
+        requestBody.put("accountName", accountName);
         requestBody.put("c", c);
         requestBody.put("m1", b64Encode(M1));
         requestBody.put("m2", b64Encode(M2));

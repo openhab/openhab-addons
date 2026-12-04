@@ -76,6 +76,14 @@ public class BydBatteryBoxBindingConstants {
     public static final String CHANNEL_LAST_EVENT = "last-event";
     public static final String CHANNEL_LAST_EVENT_TIME = "last-event-time";
     public static final String CHANNEL_EVENT = "event";
+    public static final String CHANNEL_EVENT_DETAILS = "event-details";
+    public static final String CHANNEL_BMU_EVENT = "bmu-event";
+    public static final String CHANNEL_SYSTEM_STATE = "system-state";
+    /**
+     * Event code of a tower. Shares its identifier with {@link #CHANNEL_EVENT}, which is the trigger channel of the
+     * events group; the two are told apart by their group.
+     */
+    public static final String CHANNEL_TOWER_EVENT = "event";
     public static final String CHANNEL_BMU_CLOCK_OFFSET = "bmu-clock-offset";
     public static final String CHANNEL_LAST_DETAIL_UPDATE = "last-detail-update";
 

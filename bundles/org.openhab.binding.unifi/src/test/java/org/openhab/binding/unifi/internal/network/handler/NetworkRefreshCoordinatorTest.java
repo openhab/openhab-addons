@@ -29,9 +29,12 @@ import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedConstruction;
 import org.openhab.binding.unifi.internal.api.UniFiSession;
 import org.openhab.binding.unifi.internal.handler.UniFiControllerBridgeHandler;
 import org.openhab.binding.unifi.internal.network.api.UniFiController;
+import org.openhab.binding.unifi.internal.network.api.UniFiException;
+import org.openhab.binding.unifi.internal.network.api.UniFiInvalidCredentialsException;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
@@ -48,6 +51,7 @@ import org.openhab.core.thing.binding.builder.ThingBuilder;
  * that a removed and re-created or re-initialized bridge does not leave the Network things without updates.
  *
  * @author Mikhail Obodnikov - Initial contribution
+ * @author Arne Seime - Tests for tolerating single failed refreshes
  */
 @NonNullByDefault
 public class NetworkRefreshCoordinatorTest {
@@ -145,8 +149,92 @@ public class NetworkRefreshCoordinatorTest {
                 mock(UniFiBaseThingHandler.class));
 
         // An exception escaping the task would silently cancel all later runs of the fixed-delay schedule.
-        assertDoesNotThrow(bridge.refreshTask()::run);
+        Runnable refresh = bridge.refreshTask();
+        for (int i = 0; i <= NetworkRefreshCoordinator.TOLERATED_CONSECUTIVE_FAILURES; i++) {
+            assertDoesNotThrow(refresh::run);
+        }
         assertNotNull(coordinator.getLastError());
+    }
+
+    @Test
+    public void singleFailedRefreshIsNotReported() throws UniFiException {
+        try (MockedConstruction<UniFiController> controllers = mockConstruction(UniFiController.class,
+                (controller, context) -> doThrow(serverError()).doNothing().when(controller).refresh())) {
+            BridgeFixture bridge = new BridgeFixture(bridgeUID);
+            bridge.login(unreachableHttpClient());
+            UniFiBaseThingHandler<?, ?> subscriber = mock(UniFiBaseThingHandler.class);
+            NetworkRefreshCoordinator coordinator = NetworkRefreshCoordinator.attach(bridge.handler, subscriber);
+            Runnable refresh = bridge.refreshTask();
+
+            refresh.run();
+            assertNull(coordinator.getLastError());
+            verify(subscriber, never()).onCoordinatorRefresh();
+
+            refresh.run();
+            assertNull(coordinator.getLastError());
+            verify(subscriber).onCoordinatorRefresh();
+        }
+    }
+
+    @Test
+    public void persistingFailureIsReported() throws UniFiException {
+        try (MockedConstruction<UniFiController> controllers = mockConstruction(UniFiController.class,
+                (controller, context) -> doThrow(serverError()).when(controller).refresh())) {
+            BridgeFixture bridge = new BridgeFixture(bridgeUID);
+            bridge.login(unreachableHttpClient());
+            UniFiBaseThingHandler<?, ?> subscriber = mock(UniFiBaseThingHandler.class);
+            NetworkRefreshCoordinator coordinator = NetworkRefreshCoordinator.attach(bridge.handler, subscriber);
+            Runnable refresh = bridge.refreshTask();
+
+            for (int i = 0; i < NetworkRefreshCoordinator.TOLERATED_CONSECUTIVE_FAILURES; i++) {
+                refresh.run();
+            }
+            verify(subscriber, never()).onCoordinatorRefresh();
+
+            refresh.run();
+            assertNotNull(coordinator.getLastError());
+            verify(subscriber).onCoordinatorRefresh();
+        }
+    }
+
+    @Test
+    public void successfulRefreshResetsFailureCount() throws UniFiException {
+        try (MockedConstruction<UniFiController> controllers = mockConstruction(UniFiController.class,
+                (controller, context) -> doThrow(serverError()).doThrow(serverError()).doNothing()
+                        .doThrow(serverError()).doThrow(serverError()).when(controller).refresh())) {
+            BridgeFixture bridge = new BridgeFixture(bridgeUID);
+            bridge.login(unreachableHttpClient());
+            UniFiBaseThingHandler<?, ?> subscriber = mock(UniFiBaseThingHandler.class);
+            NetworkRefreshCoordinator coordinator = NetworkRefreshCoordinator.attach(bridge.handler, subscriber);
+            Runnable refresh = bridge.refreshTask();
+
+            for (int i = 0; i < 5; i++) {
+                refresh.run();
+            }
+            assertNull(coordinator.getLastError());
+            verify(subscriber, times(1)).onCoordinatorRefresh();
+        }
+    }
+
+    @Test
+    public void rejectedCredentialsAreReportedImmediately() throws UniFiException {
+        try (MockedConstruction<UniFiController> controllers = mockConstruction(UniFiController.class,
+                (controller, context) -> doThrow(new UniFiInvalidCredentialsException("Invalid Credentials"))
+                        .when(controller).refresh())) {
+            BridgeFixture bridge = new BridgeFixture(bridgeUID);
+            bridge.login(unreachableHttpClient());
+            UniFiBaseThingHandler<?, ?> subscriber = mock(UniFiBaseThingHandler.class);
+            NetworkRefreshCoordinator coordinator = NetworkRefreshCoordinator.attach(bridge.handler, subscriber);
+
+            bridge.refreshTask().run();
+
+            assertInstanceOf(UniFiInvalidCredentialsException.class, coordinator.getLastError());
+            verify(subscriber).onCoordinatorRefresh();
+        }
+    }
+
+    private static UniFiException serverError() {
+        return new UniFiException("Unknown HTTP status code 500 returned by the controller");
     }
 
     private UniFiClientThingHandler newClientHandler() {

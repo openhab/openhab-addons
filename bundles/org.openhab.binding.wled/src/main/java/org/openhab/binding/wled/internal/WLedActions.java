@@ -132,7 +132,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get presets", description = "Get a text with a line for each WLED preset and playlist, with the timing and effects")
-    public @ActionOutput(name = "presets", type = "java.lang.String") String getPresets() {
+    public @ActionOutput(type = "java.lang.String") String getPresets() {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getPresetsText();
     }
@@ -145,7 +145,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get presets as JSON", description = "Get the presets.json of the WLED device with all settings of every preset")
-    public @ActionOutput(name = "presetsJson", type = "java.lang.String") String getPresetsJson() {
+    public @ActionOutput(type = "java.lang.String") String getPresetsJson() {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getPresetsJson();
     }
@@ -202,7 +202,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get settings", description = "Get all settings of the WLED device as JSON, like the /json/cfg of the device")
-    public @ActionOutput(name = "settings", type = "java.lang.String") String getSettings() {
+    public @ActionOutput(type = "java.lang.String") String getSettings() {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getSettingsJson();
     }
@@ -215,7 +215,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get setting", description = "Get one setting of the WLED device")
-    public @ActionOutput(name = "value", type = "java.lang.String") String getSetting(
+    public @ActionOutput(type = "java.lang.String") String getSetting(
             @ActionInput(name = "path", label = "Path", description = "The names of the setting separated by dots, like um.AudioReactive.sync.mode") String path) {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getSetting(path);
@@ -264,7 +264,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get state", description = "Get the raw /json/state of the WLED device")
-    public @ActionOutput(name = "state", type = "java.lang.String") String getStateJson() {
+    public @ActionOutput(type = "java.lang.String") String getStateJson() {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getStateJson();
     }
@@ -277,7 +277,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get info", description = "Get the raw /json/info of the WLED device")
-    public @ActionOutput(name = "info", type = "java.lang.String") String getInfoJson() {
+    public @ActionOutput(type = "java.lang.String") String getInfoJson() {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getInfoJson();
     }
@@ -290,7 +290,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get nodes", description = "Get the other WLED devices that this device has found in the network")
-    public @ActionOutput(name = "nodes", type = "java.lang.String") String getNodes() {
+    public @ActionOutput(type = "java.lang.String") String getNodes() {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getNodesJson();
     }
@@ -303,7 +303,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get live LED colors", description = "Get the colors that every LED shows right now as JSON")
-    public @ActionOutput(name = "leds", type = "java.lang.String") String getLiveLeds() {
+    public @ActionOutput(type = "java.lang.String") String getLiveLeds() {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getLiveJson();
     }
@@ -316,7 +316,7 @@ public class WLedActions implements ThingActions {
     }
 
     @RuleAction(label = "get effect data", description = "Get what each effect uses, like the names of the sliders and colors")
-    public @ActionOutput(name = "effectData", type = "java.lang.String") String getEffectData() {
+    public @ActionOutput(type = "java.lang.String") String getEffectData() {
         WLedBridgeHandler localHandler = handler;
         return localHandler == null ? "" : localHandler.getEffectDataJson();
     }

@@ -23,9 +23,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,6 +55,7 @@ import org.openhab.binding.bydbatterybox.internal.protocol.BydCommunicationExcep
 import org.openhab.binding.bydbatterybox.internal.protocol.BydConnection;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
@@ -62,6 +65,7 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.MetricPrefix;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.storage.Storage;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelGroupUID;
 import org.openhab.core.thing.ChannelUID;
@@ -72,10 +76,14 @@ import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.thing.type.ChannelDefinition;
+import org.openhab.core.thing.type.ChannelGroupType;
+import org.openhab.core.thing.type.ChannelGroupTypeRegistry;
 import org.openhab.core.thing.type.ChannelGroupTypeUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.TimeSeries;
 import org.openhab.core.types.UnDefType;
 import org.osgi.framework.Bundle;
 import org.slf4j.Logger;
@@ -99,6 +107,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     static final long RETRY_DELAY_MILLIS = 20_000;
     static final Duration MIN_EVENT_LOG_SPACING = Duration.ofSeconds(150);
     /**
+     * The BMU and the towers keep their own logs, which are read one after the other. Their entries are ordered by
+     * time before they are reported, so that the {@code event} trigger delivers one chronological stream.
+     */
+    private static final Comparator<EventRecord> BY_TIME = Comparator.comparing(EventRecord::getTimestamp)
+            .thenComparingInt(EventRecord::getUnit);
+    /**
      * Inverter setting of HVS and HVM systems, in the order of the inverter list of BYD's configuration tool, as used
      * by the Home Assistant integration byd_battery_box. LVS and HVL systems number their inverters differently.
      */
@@ -118,7 +132,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     private final ScheduledExecutorService executor = ThreadPoolManager.getScheduledPool(BINDING_ID);
     private final TranslationProvider i18nProvider;
     private final LocaleProvider localeProvider;
+    private final TimeZoneProvider timeZoneProvider;
+    private final ChannelGroupTypeRegistry channelGroupTypeRegistry;
     private final Bundle bundle;
+    private final EventLogStore eventLogStore;
     private final BydClient.Sleeper sleeper;
     private final BydTexts texts;
 
@@ -143,6 +160,9 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         Instant lastEventLogRequest;
         @Nullable
         String topology;
+        boolean positionsLoaded;
+        Map<Integer, EventRecord> savedPositions = Map.of();
+        Map<Integer, Set<String>> savedRecovered = Map.of();
         Duration clockOffset = Duration.ZERO;
         int failures;
         long skipCycles;
@@ -155,16 +175,22 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     public BydBatteryBoxHandler(Thing thing, TranslationProvider i18nProvider, LocaleProvider localeProvider,
-            Bundle bundle) {
-        this(thing, i18nProvider, localeProvider, bundle, Thread::sleep);
+            TimeZoneProvider timeZoneProvider, ChannelGroupTypeRegistry channelGroupTypeRegistry, Bundle bundle,
+            Storage<String> storage) {
+        this(thing, i18nProvider, localeProvider, timeZoneProvider, channelGroupTypeRegistry, bundle, storage,
+                Thread::sleep);
     }
 
-    BydBatteryBoxHandler(Thing thing, TranslationProvider i18nProvider, LocaleProvider localeProvider, Bundle bundle,
-            BydClient.Sleeper sleeper) {
+    BydBatteryBoxHandler(Thing thing, TranslationProvider i18nProvider, LocaleProvider localeProvider,
+            TimeZoneProvider timeZoneProvider, ChannelGroupTypeRegistry channelGroupTypeRegistry, Bundle bundle,
+            Storage<String> storage, BydClient.Sleeper sleeper) {
         super(thing);
         this.i18nProvider = i18nProvider;
         this.localeProvider = localeProvider;
+        this.timeZoneProvider = timeZoneProvider;
+        this.channelGroupTypeRegistry = channelGroupTypeRegistry;
         this.bundle = bundle;
+        this.eventLogStore = new EventLogStore(storage, thing.getUID());
         this.sleeper = sleeper;
         this.texts = new BydTexts(this::text);
     }
@@ -186,6 +212,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         PollContext context = new PollContext(generation.incrementAndGet(), config);
         pollJob = executor.scheduleWithFixedDelay(() -> poll(context), INITIAL_DELAY_SECONDS, config.refreshInterval,
                 TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void handleRemoval() {
+        eventLogStore.remove();
+        super.handleRemoval();
     }
 
     @Override
@@ -504,12 +536,32 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
      */
     private boolean readEventLogs(PollContext context, BydClient client, SystemInfo info)
             throws BydCommunicationException, InterruptedException {
+        if (!context.positionsLoaded) {
+            EventLogStore.Stored stored = eventLogStore.load(info.serialNumber());
+            context.eventTracker.restore(stored.positions(), stored.recovered());
+            // what was loaded counts as saved, so that an unchanged position is not written back on every start
+            context.savedPositions = stored.positions();
+            context.savedRecovered = stored.recovered();
+            context.positionsLoaded = true;
+        }
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
+        // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
+        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels);
+        // the links are captured once, so that the channels the history is recorded for are the ones it was read for
+        Set<String> historyChannels = historyUnit < 0 ? Set.of() : linkedHistoryChannels(historyUnit);
+        if (historyUnit >= 0) {
+            logger.debug("Reading the whole event log of unit {} of {} to recover the history of {}", historyUnit,
+                    getThing().getUID(), historyChannels);
+        }
         try {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
                 try {
-                    logs.put(unit, context.eventTracker.collect(unit, () -> client.readEventLog(logUnit)));
+                    List<EventRecord> entries = context.eventTracker.collect(unit, unit == historyUnit,
+                            () -> client.readEventLog(logUnit));
+                    logger.debug("Event log of unit {} of {} returned {} entry(s)", unit, getThing().getUID(),
+                            entries.size());
+                    logs.put(unit, entries);
                 } catch (BydCommunicationException e) {
                     if (e.getReason() != BydCommunicationException.Reason.NOT_READY) {
                         throw e;
@@ -527,33 +579,161 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         // the tracker only advances once all units were read, so that an aborted cycle loses no events
         List<EventRecord> fresh = new ArrayList<>();
+        List<EventRecord> history = new ArrayList<>();
         EventRecord newest = null;
         for (Map.Entry<Integer, List<EventRecord>> log : logs.entrySet()) {
             List<EventRecord> records = log.getValue();
-            fresh.addAll(context.eventTracker.update(log.getKey(), records));
+            EventTracker.Update update = context.eventTracker.update(log.getKey(), records,
+                    log.getKey() == historyUnit ? historyChannels : null);
+            fresh.addAll(update.fresh());
+            history.addAll(update.history());
             if (!records.isEmpty()
                     && (newest == null || records.getFirst().getTimestamp().isAfter(newest.getTimestamp()))) {
                 newest = records.getFirst();
             }
         }
-        publishEvents(fresh, newest, context.clockOffset);
+        fresh.sort(BY_TIME);
+        history.sort(BY_TIME);
+        publishEvents(fresh, history, newest, context.clockOffset);
+        // only a read that published its entries advances the position a later run continues from
+        Map<Integer, EventRecord> positions = context.eventTracker.newestSeen();
+        Map<Integer, Set<String>> recovered = context.eventTracker.recoveredChannels();
+        if (!positions.equals(context.savedPositions) || !recovered.equals(context.savedRecovered)) {
+            eventLogStore.save(info.serialNumber(), positions, recovered);
+            context.savedPositions = positions;
+            context.savedRecovered = recovered;
+        }
         return true;
     }
 
     /**
-     * Updates the last event channels to the newest entry before triggering, so that they are current when rules run.
-     * With several new entries, the channels describe the newest one; the trigger payload identifies each entry.
+     * Updates the last event channels to the newest entry and publishes the history before triggering, so that both
+     * are current when rules run. With several new entries, the channels describe the newest one; the trigger payloads
+     * describe each entry.
+     *
+     * @param fresh the entries not reported before, oldest first across all units
+     * @param history the entries to publish as a time series, oldest first across all units
      */
-    void publishEvents(List<EventRecord> fresh, @Nullable EventRecord newest, Duration clockOffset) {
+    void publishEvents(List<EventRecord> fresh, List<EventRecord> history, @Nullable EventRecord newest,
+            Duration clockOffset) {
         if (newest != null) {
             update(GROUP_EVENTS, CHANNEL_LAST_EVENT, new StringType(texts.event(newest)));
-            Instant time = newest.getTimestamp().toInstant(ZoneOffset.UTC).minus(clockOffset);
-            update(GROUP_EVENTS, CHANNEL_LAST_EVENT_TIME, new DateTimeType(time));
+            update(GROUP_EVENTS, CHANNEL_LAST_EVENT_TIME, new DateTimeType(eventTime(newest, clockOffset)));
         }
+        publishHistory(history, clockOffset);
         for (EventRecord record : fresh) {
-            triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT),
-                    (record.isBmu() ? "BMU" : "BMS" + record.getUnit()) + ":" + record.getCode());
+            triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT), texts.eventId(record));
+            triggerChannel(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_EVENT_DETAILS),
+                    texts.eventDetails(record, eventTime(record, clockOffset).atZone(timeZoneProvider.getTimeZone())));
         }
+    }
+
+    /**
+     * The history of a unit only reaches a persistence service through a linked item. Publishing it while no item is
+     * linked would drop it, which is what happens while a thing is being set up: the first reading of the log
+     * follows the first status reading within seconds, long before the items of the thing exist. The channels a
+     * history was published to are therefore remembered, so that a channel linked later is filled from a new
+     * reading. {@code events#last-event} carries the entries of every unit, so linking it says nothing about the own
+     * code channel of a unit.
+     *
+     * @return the channels the history of the unit would reach, i.e. those an item is linked to
+     */
+    private Set<String> linkedHistoryChannels(int unit) {
+        Set<String> linked = new LinkedHashSet<>();
+        addIfLinked(linked, new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT));
+        if (unit == EventRecord.UNIT_BMU) {
+            addIfLinked(linked, new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_BMU_EVENT));
+            addIfLinked(linked, new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_SYSTEM_STATE));
+        } else {
+            addIfLinked(linked, new ChannelUID(thing.getUID(), ChannelLayout.towerGroup(unit), CHANNEL_TOWER_EVENT));
+        }
+        return linked;
+    }
+
+    private void addIfLinked(Set<String> linked, ChannelUID channelUID) {
+        if (isLinked(channelUID)) {
+            linked.add(channelUID.getId());
+        }
+    }
+
+    /**
+     * Publishes the entries as a time series per channel, so that a persistence service records each entry at the
+     * time the battery logged it instead of the time openHAB read it. {@link TimeSeries.Policy#ADD} is used because
+     * the log only grows: re-reading a log after a restart offers the same entries at the same times again, which a
+     * persistence service keeps as one value per time, while replacing the window would also drop everything else
+     * recorded in it.
+     * <p>
+     * Only a {@code ModifiablePersistenceService} stores a time series, and only for an item with the {@code
+     * everyUpdate} or {@code forecast} strategy.
+     */
+    private void publishHistory(List<EventRecord> history, Duration clockOffset) {
+        if (history.isEmpty()) {
+            return;
+        }
+        Map<ChannelUID, TimeSeries> series = new LinkedHashMap<>();
+        Map<ChannelUID, State> current = new LinkedHashMap<>();
+        Map<ChannelUID, Instant> published = new HashMap<>();
+        ChannelUID lastEvent = new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT);
+        ChannelUID systemState = new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_SYSTEM_STATE);
+        for (EventRecord record : history) {
+            Instant time = eventTime(record, clockOffset);
+            ChannelUID code = record.isBmu() ? new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_BMU_EVENT)
+                    : new ChannelUID(thing.getUID(), ChannelLayout.towerGroup(record.getUnit()), CHANNEL_TOWER_EVENT);
+            add(series, published, current, code, time, new DecimalType(record.getCode()));
+            // the last event channels are updated from the newest entry of all units, so only the series is built here
+            add(series, published, null, lastEvent, time, new StringType(texts.event(record)));
+            texts.recordedSystemState(record)
+                    .ifPresent(state -> add(series, published, current, systemState, time, new DecimalType(state)));
+        }
+        // the entries are ordered by time, so the last value of a channel is its current one
+        current.forEach(this::update);
+        series.forEach(this::sendTimeSeries);
+        if (logger.isDebugEnabled()) {
+            logger.debug("Published {} event log entries of {} from {} to {} as a time series on {}", history.size(),
+                    getThing().getUID(), eventTime(history.getFirst(), clockOffset),
+                    eventTime(history.getLast(), clockOffset),
+                    series.keySet().stream().map(ChannelUID::getId).toList());
+        }
+    }
+
+    /**
+     * A {@link TimeSeries} keeps one entry per time, and the first one added wins. Entries are added oldest first, so
+     * that the older of two entries of the same second survives on the channels several units share.
+     *
+     * @param current also remembers the state as the newest one of the channel, unless {@code null}
+     */
+    /**
+     * Adds one entry to the series of a channel. The battery logs whole seconds, so several entries of a unit can
+     * carry the same time, and a {@link TimeSeries} keeps one entry per timestamp. An entry that would land on the
+     * time of the previous one is therefore moved a millisecond further, which keeps every entry and the order the
+     * battery logged them in. Requires the entries to be passed oldest first.
+     */
+    private static void add(Map<ChannelUID, TimeSeries> series, Map<ChannelUID, Instant> published,
+            @Nullable Map<ChannelUID, State> current, ChannelUID channel, Instant time, State state) {
+        Instant previous = published.get(channel);
+        Instant at = previous == null || time.isAfter(previous) ? time : previous.plusMillis(1);
+        published.put(channel, at);
+        TimeSeries channelSeries = series.get(channel);
+        if (channelSeries == null) {
+            channelSeries = new TimeSeries(TimeSeries.Policy.ADD);
+            series.put(channel, channelSeries);
+        }
+        channelSeries.add(at, state);
+        if (current != null) {
+            current.put(channel, state);
+        }
+    }
+
+    /** The battery clock has no time zone and is not synchronized; its offset is read in the same session. */
+    /**
+     * The battery logs whole seconds, but the offset of its clock is measured against {@link Instant#now()} and
+     * carries a fraction of a second that differs on every reading. The offset is therefore rounded to seconds: an
+     * entry that is read again keeps the time it was published with, so that a persistence service stores it over
+     * the value it already holds instead of next to it, and the time of an entry claims no precision the battery
+     * does not report.
+     */
+    private static Instant eventTime(EventRecord record, Duration clockOffset) {
+        return record.getTimestamp().toInstant(ZoneOffset.UTC).minusSeconds(Math.round(clockOffset.toMillis() / 1000d));
     }
 
     private void applyIdentity(PollContext context, SystemInfo info) {
@@ -591,9 +771,9 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
                     info.batteryTypeCode(), getThing().getUID());
         }
         String topology = info.batteryType() + "/" + info.towers() + "/" + info.modulesPerTower();
-        if (!topology.equals(context.topology)) {
+        // an incomplete reconciliation is repeated with the next reading instead of being remembered as done
+        if (!topology.equals(context.topology) && reconcileChannels(info)) {
             context.topology = topology;
-            reconcileChannels(info);
         }
 
         LocalDateTime clock = info.clock();
@@ -610,16 +790,21 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
      * Removes the channels of towers, modules, cells and sensors that do not exist, and adds back missing channels of
      * the static groups and of the reported topology (e.g. after a module was added). Idempotent: the Thing is only
      * updated if channels need to be removed or added.
+     *
+     * @return whether every type the groups need was available, so that the result is complete; openHAB reports that
+     *         the types of a binding that was just installed can take over two minutes to appear
      */
-    private void reconcileChannels(SystemInfo info) {
+    private boolean reconcileChannels(SystemInfo info) {
         ThingHandlerCallback callback = getCallback();
         if (callback == null) {
-            return;
+            return false;
         }
-        List<Channel> obsolete = thing.getChannels().stream().filter(c -> !exists(c.getUID(), info)).toList();
+        boolean complete = true;
         Set<ChannelUID> present = new HashSet<>();
         thing.getChannels().forEach(c -> present.add(c.getUID()));
         List<Channel> missing = new ArrayList<>();
+        Set<ChannelUID> defined = new HashSet<>();
+        Set<String> knownGroups = new HashSet<>();
         Map<String, ChannelGroupTypeUID> groups = new LinkedHashMap<>();
         groups.put(GROUP_STATUS, GROUP_TYPE_STATUS);
         groups.put(GROUP_EVENTS, GROUP_TYPE_EVENTS);
@@ -629,15 +814,30 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         for (Map.Entry<String, ChannelGroupTypeUID> entry : groups.entrySet()) {
             String group = entry.getKey();
-            ChannelGroupTypeUID groupType = entry.getValue();
-            for (ChannelBuilder builder : callback.createChannelBuilders(new ChannelGroupUID(thing.getUID(), group),
-                    groupType)) {
+            ChannelGroupUID groupUID = new ChannelGroupUID(thing.getUID(), group);
+            ChannelGroupType groupType = channelGroupTypeRegistry.getChannelGroupType(entry.getValue());
+            if (groupType == null) {
+                complete = false;
+                continue;
+            }
+            knownGroups.add(group);
+            // the definitions of the group type, not the builders: a channel whose channel type the registry does
+            // not hold yet is silently left out of the builders, and must not count as a channel that was dropped
+            List<ChannelDefinition> definitions = groupType.getChannelDefinitions();
+            definitions.forEach(definition -> defined.add(new ChannelUID(groupUID, definition.getId())));
+            List<ChannelBuilder> builders = callback.createChannelBuilders(groupUID, entry.getValue());
+            complete &= builders.size() == definitions.size();
+            for (ChannelBuilder builder : builders) {
                 Channel channel = builder.build();
                 if (!present.contains(channel.getUID()) && exists(channel.getUID(), info)) {
                     missing.add(channel);
                 }
             }
         }
+        // a channel of a group the binding fills that its group type does not describe was renamed or dropped by an
+        // earlier version of the binding; it keeps a channel type that does not exist, which openHAB cannot resolve
+        List<Channel> obsolete = thing.getChannels().stream().filter(c -> !exists(c.getUID(), info)
+                || (knownGroups.contains(c.getUID().getGroupId()) && !defined.contains(c.getUID()))).toList();
         if (!obsolete.isEmpty() || !missing.isEmpty()) {
             logger.debug("Adapting channels of {} to {} tower(s) with {} {} module(s): removing {}, adding {}",
                     thing.getUID(), info.towers(), info.modulesPerTower(), info.batteryType(), obsolete.size(),
@@ -647,6 +847,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             missing.forEach(builder::withChannel);
             updateThing(builder.build());
         }
+        return complete;
     }
 
     private static boolean exists(ChannelUID uid, SystemInfo info) {
@@ -730,7 +931,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     private void update(String group, String channel, State state) {
-        ChannelUID channelUID = new ChannelUID(thing.getUID(), group, channel);
+        update(new ChannelUID(thing.getUID(), group, channel), state);
+    }
+
+    private void update(ChannelUID channelUID, State state) {
         lastStates.put(channelUID, state);
         updateState(channelUID, state);
     }

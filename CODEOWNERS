@@ -37,13 +37,14 @@
 /bundles/org.openhab.binding.atagone/ @Ltty
 /bundles/org.openhab.binding.atlona/ @mlobstein
 /bundles/org.openhab.binding.atmofrance/ @clinique
+/bundles/org.openhab.binding.atv/ @digitaldan
 /bundles/org.openhab.binding.autelis/ @digitaldan
 /bundles/org.openhab.binding.automower/ @maxpg
 /bundles/org.openhab.binding.avmfritz/ @cweitkamp
 /bundles/org.openhab.binding.awattar/ @Wolfgang1966
 /bundles/org.openhab.binding.bambulab/ @magx2
 /bundles/org.openhab.binding.benqprojector/ @mlobstein
-/bundles/org.openhab.binding.bigassfan/ @mhilbush
+/bundles/org.openhab.binding.bigassfan/ @mhilbush @ulijoergens
 /bundles/org.openhab.binding.bluelink/ @marcusb
 /bundles/org.openhab.binding.bluetooth/ @cdjackson @cpmeister
 /bundles/org.openhab.binding.bluetooth.airthings/ @paulianttila
@@ -250,7 +251,7 @@
 /bundles/org.openhab.binding.meater/ @jannegpriv
 /bundles/org.openhab.binding.mecmeter/ @kaikreuzer
 /bundles/org.openhab.binding.melcloud/ @lucacalcaterra @paulianttila @thewiep
-/bundles/org.openhab.binding.mercedesme/ @weymann
+/bundles/org.openhab.binding.mercedesme/ @weymann @maihacke
 /bundles/org.openhab.binding.meross/ @Giovanni_Fabiani
 /bundles/org.openhab.binding.meteoblue/ @9037568
 /bundles/org.openhab.binding.meteofrance/ @clinique
@@ -516,6 +517,7 @@
 /bundles/org.openhab.persistence.mongodb/ @openhab/add-ons-maintainers
 /bundles/org.openhab.persistence.rrd4j/ @openhab/add-ons-maintainers
 /bundles/org.openhab.persistence.timescaledb/ @ulbi
+/bundles/org.openhab.persistence.victoriametrics/ @johnuopini @MikeTheTux
 /bundles/org.openhab.transform.basicprofiles/ @cweitkamp @J-N-K
 /bundles/org.openhab.transform.bin2json/ @paulianttila
 /bundles/org.openhab.transform.exec/ @openhab/add-ons-maintainers

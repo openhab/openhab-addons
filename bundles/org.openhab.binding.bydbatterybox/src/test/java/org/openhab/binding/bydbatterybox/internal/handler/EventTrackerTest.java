@@ -18,6 +18,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -43,22 +46,22 @@ class EventTrackerTest {
 
     @Test
     void firstReadReportsNothing() throws BydCommunicationException {
-        assertTrue(tracker.update(1, log()).isEmpty());
+        assertTrue(tracker.update(1, log(), null).fresh().isEmpty());
     }
 
     @Test
     void sameLogAgainReportsNothing() throws BydCommunicationException {
-        tracker.update(1, log());
-        assertTrue(tracker.update(1, log()).isEmpty());
+        tracker.update(1, log(), null);
+        assertTrue(tracker.update(1, log(), null).fresh().isEmpty());
     }
 
     @Test
     void newEntriesAreReportedOldestFirst() throws BydCommunicationException {
         List<EventRecord> all = log();
         // the previous read ended three entries earlier
-        tracker.update(1, all.subList(3, all.size()));
+        tracker.update(1, all.subList(3, all.size()), null);
 
-        List<EventRecord> fresh = tracker.update(1, all);
+        List<EventRecord> fresh = tracker.update(1, all, null).fresh();
 
         assertEquals(List.of(all.get(2), all.get(1), all.get(0)), fresh);
     }
@@ -66,28 +69,73 @@ class EventTrackerTest {
     @Test
     void allEntriesAreNewIfThePreviousOneLeftTheWindow() throws BydCommunicationException {
         List<EventRecord> all = log();
-        tracker.update(1, all.subList(19, 20));
+        tracker.update(1, all.subList(19, 20), null);
 
-        assertEquals(19, tracker.update(1, all.subList(0, 19)).size());
+        assertEquals(19, tracker.update(1, all.subList(0, 19), null).fresh().size());
     }
 
     @Test
     void unitsAreTrackedSeparately() throws BydCommunicationException {
         List<EventRecord> all = log();
-        tracker.update(1, all.subList(1, all.size()));
+        tracker.update(1, all.subList(1, all.size()), null);
 
-        assertTrue(tracker.update(2, all).isEmpty());
-        assertEquals(1, tracker.update(1, all).size());
+        assertTrue(tracker.update(2, all, null).fresh().isEmpty());
+        assertEquals(1, tracker.update(1, all, null).fresh().size());
     }
 
     @Test
     void emptyLogKeepsThePreviousState() throws BydCommunicationException {
         List<EventRecord> all = log();
-        tracker.update(1, all.subList(1, all.size()));
+        tracker.update(1, all.subList(1, all.size()), null);
 
-        assertTrue(tracker.update(1, List.of()).isEmpty());
-        assertEquals(1, tracker.update(1, all).size());
+        assertTrue(tracker.update(1, List.of(), null).fresh().isEmpty());
+        assertEquals(1, tracker.update(1, all, null).fresh().size());
     }
+
+    @Test
+    void restoredPositionLimitsTheReadAndReportsNothing() throws BydCommunicationException {
+        List<EventRecord> all = log();
+        tracker.restore(Map.of(1, all.get(3)), Map.of(1, LINKED));
+
+        // the first read after the restart closes the gap to the stored position
+        EventTracker.Update first = tracker.update(1, all.subList(1, all.size()), null);
+
+        assertEquals(List.of(all.get(2), all.get(1)), first.history());
+        assertTrue(first.fresh().isEmpty());
+
+        // the next read of the same unit reports normally again
+        EventTracker.Update next = tracker.update(1, all, null);
+
+        assertEquals(List.of(all.getFirst()), next.history());
+        assertEquals(List.of(all.getFirst()), next.fresh());
+    }
+
+    @Test
+    void aStoredPositionWithoutAPublishedHistoryStillReadsIt() throws BydCommunicationException {
+        tracker.restore(Map.of(EventRecord.UNIT_BMU, log().getFirst()), Map.of());
+
+        assertEquals(EventRecord.UNIT_BMU, tracker.nextHistoryUnit(2, ANY));
+    }
+
+    @Test
+    void restoredUnitsReadNoHistory() throws BydCommunicationException {
+        tracker.restore(Map.of(EventRecord.UNIT_BMU, log().getFirst()), Map.of(EventRecord.UNIT_BMU, LINKED));
+
+        assertEquals(1, tracker.nextHistoryUnit(2, ANY));
+    }
+
+    @Test
+    void newestSeenIsTheNewestEntryOfEveryUnit() throws BydCommunicationException {
+        List<EventRecord> all = log();
+        tracker.update(1, all, null);
+        tracker.update(2, all.subList(1, all.size()), null);
+
+        assertEquals(Map.of(1, all.getFirst(), 2, all.get(1)), tracker.newestSeen());
+    }
+
+    /** One linked channel, enough to make a unit want its history. */
+    private static final Set<String> LINKED = Set.of("events#last-event");
+    private static final IntFunction<Set<String>> ANY = unit -> LINKED;
 
     private static final LocalDateTime START = LocalDateTime.of(2026, 11, 1, 0, 0);
 
@@ -116,8 +164,8 @@ class EventTrackerTest {
         @Override
         public List<EventRecord> nextPage() {
             requests++;
-            List<EventRecord> page = pages.poll();
-            return page != null ? page : List.of();
+            // past the given pages the source answers with an empty page, as the battery does past its log
+            return pages.isEmpty() ? List.of() : pages.pop();
         }
     }
 
@@ -125,16 +173,110 @@ class EventTrackerTest {
     void firstCollectReadsOnePage() throws Exception {
         Pages pages = new Pages(page(0), page(1));
 
-        assertEquals(page(0), tracker.collect(1, pages));
+        assertEquals(page(0), tracker.collect(1, false, pages));
         assertEquals(1, pages.requests);
     }
 
     @Test
+    void firstCollectReadsTheWholeLogWhenTheHistoryIsWanted() throws Exception {
+        Pages pages = new Pages(page(0), page(1), page(2), page(3), page(4), page(5));
+
+        List<EventRecord> entries = tracker.collect(1, true, pages);
+
+        assertEquals(EventTracker.MAX_PAGES, pages.requests);
+        assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, entries.size());
+        // still no entry is reported, so that a restart triggers nothing
+        assertTrue(tracker.update(1, entries, null).fresh().isEmpty());
+    }
+
+    @Test
+    void historyReadStopsAtTheEndOfTheLog() throws Exception {
+        Pages pages = new Pages(page(0), page(1).subList(0, 5), page(2));
+
+        assertEquals(EventTracker.PAGE_SIZE + 5, tracker.collect(1, true, pages).size());
+        assertEquals(2, pages.requests);
+    }
+
+    @Test
+    void historyIsReadOncePerUnitAndOneUnitPerCycle() {
+        assertEquals(EventRecord.UNIT_BMU, tracker.nextHistoryUnit(2, ANY));
+
+        tracker.update(EventRecord.UNIT_BMU, List.of(entry(1)), LINKED);
+        assertEquals(1, tracker.nextHistoryUnit(2, ANY));
+
+        tracker.update(1, List.of(entry(1)), LINKED);
+        assertEquals(2, tracker.nextHistoryUnit(2, ANY));
+
+        tracker.update(2, List.of(entry(1)), LINKED);
+        assertEquals(-1, tracker.nextHistoryUnit(2, ANY));
+    }
+
+    @Test
+    void aHistoryIsReadToTheEndOfTheLogAlthoughThePositionIsKnown() throws Exception {
+        // the unit was read once before, as every tower is while another unit recovers its history
+        tracker.update(1, page(0), null);
+        Pages pages = new Pages(page(0), page(1), page(2), page(3), page(4), page(5));
+
+        List<EventRecord> entries = tracker.collect(1, true, pages);
+        EventTracker.Update update = tracker.update(1, entries, LINKED);
+
+        // the previous entry does not stop the reading, and the whole log becomes the history
+        assertEquals(EventTracker.MAX_PAGES, pages.requests);
+        assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, update.history().size());
+        // nothing of it is reported again
+        assertTrue(update.fresh().isEmpty());
+        // the unit is done, its log is not read again
+        assertEquals(-1, tracker.nextHistoryUnit(1, unit -> unit == 1 ? LINKED : Set.of()));
+    }
+
+    /**
+     * {@code events#last-event} carries the entries of every unit, so a history that reached it says nothing about
+     * the own code channel of a unit. Linking that channel afterwards has to read the log once more, or the item
+     * never sees the codes the battery logged before it existed.
+     */
+    @Test
+    void aChannelLinkedAfterTheHistoryIsFilledToo() {
+        Set<String> shared = Set.of("events#last-event");
+        Set<String> both = Set.of("events#last-event", "tower-1#event");
+        tracker.update(1, List.of(entry(1)), shared);
+
+        // the channel the history reached is done
+        assertEquals(-1, tracker.nextHistoryUnit(1, unit -> unit == 1 ? shared : Set.of()));
+        // the code channel of the tower was linked afterwards, so the log is read again for it
+        assertEquals(1, tracker.nextHistoryUnit(1, unit -> unit == 1 ? both : Set.of()));
+
+        tracker.update(1, List.of(entry(1)), both);
+
+        assertEquals(-1, tracker.nextHistoryUnit(1, unit -> unit == 1 ? both : Set.of()));
+    }
+
+    @Test
+    void aHistoryThatReturnedNothingIsReadAgain() {
+        tracker.update(1, List.of(), LINKED);
+
+        // an empty reading says nothing about the log of the unit, so it stays pending
+        assertEquals(1, tracker.nextHistoryUnit(1, unit -> unit == 1 ? LINKED : Set.of()));
+    }
+
+    @Test
+    void historyIsOnlyReadForAUnitThatReachesAnItem() {
+        // nothing is linked yet, as while a thing is being set up
+        assertEquals(-1, tracker.nextHistoryUnit(2, unit -> Set.of()));
+
+        // reading the log meanwhile does not consume the history of the unit
+        tracker.update(EventRecord.UNIT_BMU, List.of(entry(1)), null);
+        assertEquals(-1, tracker.nextHistoryUnit(2, unit -> Set.of()));
+
+        // once an item is linked, the history is read after all
+        assertEquals(EventRecord.UNIT_BMU, tracker.nextHistoryUnit(2, ANY));
+    }
+
+    @Test
     void collectReadsOlderPagesUntilThePreviouslyNewestEntry() throws Exception {
-        tracker.update(1, page(2));
+        tracker.update(1, page(2), null);
         Pages pages = new Pages(page(0), page(1), page(2), page(3));
 
-        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, pages));
+        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages), null).fresh();
 
         assertEquals(3, pages.requests);
         // the 40 entries of pages 0 and 1, oldest first
@@ -145,21 +287,21 @@ class EventTrackerTest {
 
     @Test
     void collectIgnoresAPageOlderThanThePreviouslyNewestEntry() throws Exception {
-        tracker.update(1, page(0));
+        tracker.update(1, page(0), null);
         Pages pages = new Pages(page(1), page(2));
 
-        assertTrue(tracker.collect(1, pages).isEmpty());
+        assertTrue(tracker.collect(1, false, pages).isEmpty());
         assertEquals(1, pages.requests);
         // the tracker did not move: the newest page again reports nothing new
-        assertTrue(tracker.update(1, page(0)).isEmpty());
+        assertTrue(tracker.update(1, page(0), null).fresh().isEmpty());
     }
 
     @Test
     void collectStopsAfterTheMaximumNumberOfPages() throws Exception {
-        tracker.update(1, List.of(entry(0)));
+        tracker.update(1, List.of(entry(0)), null);
         Pages pages = new Pages(page(0), page(1), page(2), page(3), page(4), page(5), page(6));
 
-        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, pages));
+        List<EventRecord> fresh = tracker.update(1, tracker.collect(1, false, pages), null).fresh();
 
         assertEquals(EventTracker.MAX_PAGES, pages.requests);
         assertEquals(EventTracker.MAX_PAGES * EventTracker.PAGE_SIZE, fresh.size());
@@ -167,19 +309,19 @@ class EventTrackerTest {
 
     @Test
     void collectStopsAtTheEndOfTheLog() throws Exception {
-        tracker.update(1, List.of(entry(0)));
+        tracker.update(1, List.of(entry(0)), null);
         Pages pages = new Pages(page(0), page(1).subList(0, 5), page(2));
 
-        assertEquals(EventTracker.PAGE_SIZE + 5, tracker.collect(1, pages).size());
+        assertEquals(EventTracker.PAGE_SIZE + 5, tracker.collect(1, false, pages).size());
         assertEquals(2, pages.requests);
     }
 
     @Test
     void collectStopsWhenTheLogStartsOverWithANewerPage() throws Exception {
-        tracker.update(1, List.of(entry(0)));
+        tracker.update(1, List.of(entry(0)), null);
         Pages pages = new Pages(page(1), page(0));
 
-        assertEquals(page(1), tracker.collect(1, pages));
+        assertEquals(page(1), tracker.collect(1, false, pages));
         assertEquals(2, pages.requests);
     }
 }

@@ -48,7 +48,7 @@ Switch power { channel="oven:power" }
 
 ## Google Assistant configuration
 
-See also: <https://www.openhab.org/docs/ecosystem/google-assistant/>
+See also: </docs/ecosystem/google-assistant/>
 
 googleassistantdemo.items
 

@@ -42,7 +42,7 @@ public class AirQualityChannelHelper extends ChannelHelper {
         return switch (channelId) {
             case CHANNEL_CO2 -> toQuantityType(dashboard.getCo2(), MeasureClass.CO2);
             case CHANNEL_HEALTH_INDEX -> new DecimalType(dashboard.getHealthIdx());
-            default -> null;
+            default -> super.internalGetDashboard(channelId, dashboard);
         };
     }
 }

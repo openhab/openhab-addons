@@ -16,6 +16,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.ecovacs.internal.api.impl.ProtocolVersion;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.CleanReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.CleanReportV2;
+import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.WorkStateReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.xml.CleaningInfo;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.AbstractPortalIotCommandResponse;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.PortalIotCommandJsonResponse;
@@ -30,7 +31,14 @@ import com.google.gson.Gson;
  */
 @NonNullByDefault
 public class GetCleanStateCommand extends IotDeviceCommand<CleanMode> {
+    private final boolean useWorkState;
+
     public GetCleanStateCommand() {
+        this(false);
+    }
+
+    public GetCleanStateCommand(boolean useWorkState) {
+        this.useWorkState = useWorkState;
     }
 
     @Override
@@ -41,7 +49,7 @@ public class GetCleanStateCommand extends IotDeviceCommand<CleanMode> {
             case JSON:
                 return "getCleanInfo";
             case JSON_V2:
-                return "getCleanInfo_V2";
+                return useWorkState ? "getWorkState" : "getCleanInfo_V2";
         }
         throw new AssertionError();
     }
@@ -51,7 +59,10 @@ public class GetCleanStateCommand extends IotDeviceCommand<CleanMode> {
             throws DataParsingException {
         if (response instanceof PortalIotCommandJsonResponse jsonResponse) {
             final CleanMode mode;
-            if (version == ProtocolVersion.JSON) {
+            if (version == ProtocolVersion.JSON_V2 && useWorkState) {
+                WorkStateReport resp = jsonResponse.getResponsePayloadAs(gson, WorkStateReport.class);
+                mode = resp.determineCleanMode(gson);
+            } else if (version == ProtocolVersion.JSON) {
                 CleanReport resp = jsonResponse.getResponsePayloadAs(gson, CleanReport.class);
                 mode = resp.determineCleanMode(gson);
             } else {

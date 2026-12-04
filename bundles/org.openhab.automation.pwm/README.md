@@ -15,7 +15,7 @@ This module is **unsuitable** for controlling LED lights as the high PWM frequen
 
 ## Modules
 
-The PWM module can be used in openHAB's [rule engine](https://www.openhab.org/docs/configuration/rules-dsl.html).
+The PWM module can be used in openHAB's [rule engine](/docs/configuration/rules-dsl.html).
 
 This automation provides a trigger module ("PWM triggers") with one input Item: `dutycycleItem` (0-100%).
 The module calculates the ON/OFF state and returns it.

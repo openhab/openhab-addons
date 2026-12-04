@@ -138,6 +138,7 @@ Remember that you need a configured broker Thing first!
 The following optional parameters can be set for the Thing:
 
 - **availabilityTopic**: The MQTT topic that represents the availability of the Thing. This can be the Thing's LWT topic.
+  Until a payload has been received on this topic, e.g. while a retained message is still being delivered after (re)connecting, the Thing is `UNKNOWN`.
 - **payloadAvailable**: Payload of the `Availability Topic`, when the device is available. Default: `ON`.
 - **payloadNotAvailable**: Payload of the `Availability Topic`, when the device is _not_ available. Default: `OFF`.
 - **transformationPattern**: An optional transformation pattern like [JSONPath](https://goessner.net/articles/JsonPath/index.html#e2) that is applied to the incoming availability payload.
@@ -206,7 +207,7 @@ You can connect this channel to a String item.
 - **min**: An optional minimum value.
 - **max**: An optional maximum value.
 - **step**: For decrease, increase commands the step needs to be known
-- **unit**: Unit of measurement (optional). For supported units see [OpenHAB: List of Units](https://www.openhab.org/docs/concepts/units-of-measurement.html#list-of-units). Examples: "°C", "°F"
+- **unit**: Unit of measurement (optional). For supported units see [OpenHAB: List of Units](/docs/concepts/units-of-measurement.html#list-of-units). Examples: "°C", "°F"
 
 A decimal value (like 0.2) is sent to the MQTT topic if the number has a fractional part.
 If you always require an integer, please use the formatter.

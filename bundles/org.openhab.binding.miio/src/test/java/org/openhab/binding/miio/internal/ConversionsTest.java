@@ -379,4 +379,73 @@ public class ConversionsTest {
         JsonElement noJson = new JsonPrimitive("{broken");
         assertEquals(noJson, Conversions.execute("DeviceDataTab", noJson, deviceVariables));
     }
+
+    private static String addBright(String transformation, JsonElement value, Map<String, Object> deviceVariables) {
+        return Conversions.execute(transformation, value, deviceVariables).getAsString();
+    }
+
+    @Test
+    public void addBrightToHsvUsesDefaultPropertiesTest() {
+        Map<String, Object> deviceVariables = Map.of("bright", new JsonPrimitive(50), "power", new JsonPrimitive("off"),
+                "brightness", new JsonPrimitive(20), "on", new JsonPrimitive(true));
+        JsonElement blue = new JsonPrimitive(255);
+
+        assertEquals("240.000,100,50", addBright("addBrightToHSV", blue, deviceVariables));
+        assertEquals("240.000,100,0", addBright("addBrightToHSVPower", blue, deviceVariables));
+        assertEquals("240.000,100,50", addBright("addBrightToHSV", new JsonPrimitive("255"), deviceVariables));
+    }
+
+    @Test
+    public void addBrightToHsvUsesNamedPropertiesTest() {
+        Map<String, Object> deviceVariables = Map.of("bright", new JsonPrimitive(50), "power", new JsonPrimitive("off"),
+                "init-brightness", new JsonPrimitive(20), "on1", new JsonPrimitive(true));
+        JsonElement blue = new JsonPrimitive(255);
+
+        assertEquals("240.000,100,20", addBright("addBrightToHSV-init-brightness", blue, deviceVariables));
+        assertEquals("240.000,100,20", addBright("addBrightToHSVPower-init-brightness,on1", blue, deviceVariables));
+        assertEquals("240.000,100,20", addBright("ADDBRIGHTTOHSVPOWER-init-brightness, on1", blue, deviceVariables));
+        // an omitted name keeps its default
+        assertEquals("240.000,100,0", addBright("addBrightToHSVPower-init-brightness", blue, deviceVariables));
+        assertEquals("240.000,100,50", addBright("addBrightToHSVPower-,on1", blue, deviceVariables));
+    }
+
+    @Test
+    public void addBrightToHsvPowerValuesTest() {
+        JsonElement blue = new JsonPrimitive(255);
+        for (JsonElement off : List.of(new JsonPrimitive(false), new JsonPrimitive("off"), new JsonPrimitive("OFF"),
+                new JsonPrimitive("false"))) {
+            assertEquals("240.000,100,0", addBright("addBrightToHSVPower-brightness,on", blue, Map.of("on", off)),
+                    off.toString());
+        }
+        for (JsonElement on : List.of(new JsonPrimitive(true), new JsonPrimitive("on"))) {
+            assertEquals("240.000,100,100", addBright("addBrightToHSVPower-brightness,on", blue, Map.of("on", on)),
+                    on.toString());
+        }
+    }
+
+    @Test
+    public void addBrightToHsvMissingVariablesTest() {
+        JsonElement blue = new JsonPrimitive(255);
+
+        assertEquals("240.000,100,100", addBright("addBrightToHSV", blue, Map.of()));
+        assertEquals("240.000,100,100", addBright("addBrightToHSVPower-brightness,on", blue, Map.of()));
+    }
+
+    @Test
+    public void addBrightToHsvLimitsBrightnessTest() {
+        JsonElement blue = new JsonPrimitive(255);
+
+        assertEquals("240.000,100,100", addBright("addBrightToHSV", blue, Map.of("bright", new JsonPrimitive(2700))));
+        assertEquals("240.000,100,0", addBright("addBrightToHSV", blue, Map.of("bright", new JsonPrimitive(-1))));
+    }
+
+    @Test
+    public void addBrightToHsvUnsupportedValueTest() {
+        JsonElement blue = new JsonPrimitive(255);
+        JsonElement noColor = new JsonPrimitive("abc");
+
+        assertEquals(noColor, Conversions.execute("addBrightToHSV", noColor, Map.of()));
+        assertEquals(blue, Conversions.execute("addBrightToHSV", blue, Map.of("bright", new JsonPrimitive("abc"))));
+        assertEquals(blue, Conversions.execute("addBrightToHSV", blue, Map.of("bright", new JsonObject())));
+    }
 }

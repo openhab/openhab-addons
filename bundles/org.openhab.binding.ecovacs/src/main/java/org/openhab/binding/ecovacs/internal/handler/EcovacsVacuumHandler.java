@@ -397,7 +397,8 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     private void fetchInitialStateAndCommandValues(EcovacsDevice device)
             throws EcovacsApiException, InterruptedException {
         lastWasCharging = device.sendCommand(new GetChargeStateCommand()) == ChargeMode.CHARGING;
-        CleanMode mode = device.sendCommand(new GetCleanStateCommand());
+        CleanMode mode = device
+                .sendCommand(new GetCleanStateCommand(device.hasCapability(DeviceCapability.USES_WORK_STATE_QUERY)));
         if (mode.isActive()) {
             lastActiveCleanMode = mode;
         }

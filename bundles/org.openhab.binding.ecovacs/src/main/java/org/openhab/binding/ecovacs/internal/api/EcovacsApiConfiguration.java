@@ -130,7 +130,7 @@ public final class EcovacsApiConfiguration {
     }
 
     public String getAppVersion() {
-        return "3.14.0";
+        return "3.16.1";
     }
 
     public String getAppKey() {
@@ -138,7 +138,7 @@ public final class EcovacsApiConfiguration {
     }
 
     public String getAppUserAgent() {
-        return "EcovacsHome/3.14.0 (Linux; U; Android 5.1.1; A5010 Build/LMY48Z)";
+        return "EcovacsHome/3.16.1 (Linux; U; Android 5.1.1; A5010 Build/LMY48Z)";
     }
 
     public String getDeviceType() {

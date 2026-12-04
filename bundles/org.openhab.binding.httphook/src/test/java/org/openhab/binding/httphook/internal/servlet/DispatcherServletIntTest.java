@@ -45,7 +45,7 @@ import org.openhab.core.thing.binding.generic.ChannelTransformation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Martin Grzeslowski - Initial contribution
@@ -173,7 +173,7 @@ class DispatcherServletIntTest {
         assertThat(response.statusCode()).isEqualTo(200);
         var context = ArgumentCaptor.forClass(String.class);
         verify(transformation).apply(context.capture());
-        assertThat(new ObjectMapper().readTree(context.getValue()).get("body").asText()).isEqualTo(body);
+        assertThat(JsonMapper.shared().readTree(context.getValue()).get("body").asString()).isEqualTo(body);
     }
 
     @Test
@@ -185,8 +185,10 @@ class DispatcherServletIntTest {
                 HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body)) };
 
         for (var publisher : publishers) {
+            // Jetty can reject a known length before reading the body. Wait for its response before uploading.
             var request = HttpRequest.newBuilder(server.getURI().resolve("/httphook/status/oversized-body"))
-                    .header("Content-Type", "text/plain; charset=UTF-8").POST(publisher).build();
+                    .expectContinue(publisher.contentLength() >= 0).header("Content-Type", "text/plain; charset=UTF-8")
+                    .POST(publisher).build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
 
             assertThat(response.statusCode()).isEqualTo(413);

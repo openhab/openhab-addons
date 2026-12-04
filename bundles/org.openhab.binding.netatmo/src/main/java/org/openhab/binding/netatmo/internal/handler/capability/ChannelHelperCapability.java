@@ -23,9 +23,9 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.netatmo.internal.api.data.EventSubType;
 import org.openhab.binding.netatmo.internal.api.data.EventType;
+import org.openhab.binding.netatmo.internal.api.dto.Event;
 import org.openhab.binding.netatmo.internal.api.dto.NAError;
 import org.openhab.binding.netatmo.internal.api.dto.NAThing;
-import org.openhab.binding.netatmo.internal.api.dto.WebhookEvent;
 import org.openhab.binding.netatmo.internal.handler.CommonInterface;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.ChannelHelper;
 import org.openhab.core.config.core.Configuration;
@@ -53,8 +53,8 @@ public class ChannelHelperCapability extends Capability {
     protected void beforeNewData() {
         super.beforeNewData();
         if (firstLaunch && !moduleType.isLogical()) {
-            properties.put(PROPERTY_MODEL_ID, moduleType.apiName.isBlank() ? moduleType.name() : moduleType.apiName);
-            properties.put(PROPERTY_VENDOR, VENDOR);
+            setProperty(PROPERTY_MODEL_ID, moduleType.apiName.isBlank() ? moduleType.name() : moduleType.apiName);
+            setProperty(PROPERTY_VENDOR, VENDOR);
         }
     }
 
@@ -77,7 +77,8 @@ public class ChannelHelperCapability extends Capability {
 
         // The channel should get triggered at last (after super and sub methods), because this allows rules to access
         // the new updated data from the other channels.
-        if (newData instanceof WebhookEvent event) {
+        // Event is common ancestor to HomeEvent and WebhookEvent
+        if (newData instanceof Event event) {
             EventType eventType = event.getEventType();
             ZonedDateTime localLast = lastEventTime;
             ZonedDateTime eventTime = event.getTime();
@@ -85,12 +86,13 @@ public class ChannelHelperCapability extends Capability {
             if (eventType.validFor(handler.getModuleType()) && (localLast == null || eventTime.isAfter(localLast))) {
                 String eventTypeName = eventType.name();
                 lastEventTime = eventTime;
-                handler.recurseUpToHomeHandler(handler).ifPresent(homeHandler -> homeHandler
-                        .triggerChannel(GROUP_SECURITY_EVENT, CHANNEL_HOME_EVENT, eventTypeName));
-                handler.triggerChannel(GROUP_SECURITY_EVENT, CHANNEL_HOME_EVENT, Objects
-                        .requireNonNull(event.getSubTypeDescription().map(EventSubType::name).orElse(eventTypeName)));
+                String subTypeName = Objects
+                        .requireNonNull(event.getSubTypeDescription().map(EventSubType::name).orElse(eventTypeName));
+                handler.recurseUpToHomeHandler(handler)
+                        .flatMap(homeHandler -> homeHandler.getCapabilities().get(HomeCapability.class))
+                        .ifPresent(homeCapability -> homeCapability.triggerEvent(eventTime, eventTypeName));
+                handler.triggerChannel(GROUP_SECURITY_EVENT, CHANNEL_HOME_EVENT, subTypeName);
             }
-
         }
 
         super.afterNewData(newData);
@@ -100,7 +102,7 @@ public class ChannelHelperCapability extends Capability {
     protected void internalSetNewData(Object newData) {
         super.internalSetNewData(newData);
         if (newData instanceof NAThing naThing) {
-            naThing.getFirmware().map(fw -> properties.put(PROPERTY_FIRMWARE_VERSION, fw));
+            setProperty(PROPERTY_FIRMWARE_VERSION, naThing.getFirmware());
             if (!naThing.isReachable()) {
                 statusReason = "@text/device-not-connected";
             }

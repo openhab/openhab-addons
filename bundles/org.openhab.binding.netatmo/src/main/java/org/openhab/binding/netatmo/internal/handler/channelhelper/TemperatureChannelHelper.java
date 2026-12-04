@@ -39,30 +39,23 @@ public class TemperatureChannelHelper extends ChannelHelper {
 
     @Override
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
-        switch (channelId) {
-            case CHANNEL_VALUE:
-                return toQuantityType(dashboard.getTemperature(), MeasureClass.OUTSIDE_TEMPERATURE);
-            case CHANNEL_MIN_VALUE:
-                return toQuantityType(dashboard.getMinTemp(), MeasureClass.OUTSIDE_TEMPERATURE);
-            case CHANNEL_MAX_VALUE:
-                return toQuantityType(dashboard.getMaxTemp(), MeasureClass.OUTSIDE_TEMPERATURE);
-            case CHANNEL_MIN_TIME:
-                return toDateTimeType(dashboard.getDateMinTemp());
-            case CHANNEL_MAX_TIME:
-                return toDateTimeType(dashboard.getDateMaxTemp());
-            case CHANNEL_HEAT_INDEX:
-                return toQuantityType(heatIndex(dashboard.getTemperature(), dashboard.getHumidity()),
-                        MeasureClass.HEAT_INDEX);
-            case CHANNEL_DEWPOINT:
-                return toQuantityType(dewPoint(dashboard.getTemperature(), dashboard.getHumidity()),
-                        MeasureClass.OUTSIDE_TEMPERATURE);
-            case CHANNEL_DEWPOINT_DEP:
+        return switch (channelId) {
+            case CHANNEL_VALUE -> toQuantityType(dashboard.getTemperature(), MeasureClass.OUTSIDE_TEMPERATURE);
+            case CHANNEL_MIN_VALUE -> toQuantityType(dashboard.getMinTemp(), MeasureClass.OUTSIDE_TEMPERATURE);
+            case CHANNEL_MAX_VALUE -> toQuantityType(dashboard.getMaxTemp(), MeasureClass.OUTSIDE_TEMPERATURE);
+            case CHANNEL_MIN_TIME -> toDateTimeType(dashboard.getDateMinTemp());
+            case CHANNEL_MAX_TIME -> toDateTimeType(dashboard.getDateMaxTemp());
+            case CHANNEL_HEAT_INDEX ->
+                toQuantityType(heatIndex(dashboard.getTemperature(), dashboard.getHumidity()), MeasureClass.HEAT_INDEX);
+            case CHANNEL_DEWPOINT -> toQuantityType(dewPoint(dashboard.getTemperature(), dashboard.getHumidity()),
+                    MeasureClass.OUTSIDE_TEMPERATURE);
+            case CHANNEL_DEWPOINT_DEP -> {
                 double dewPoint = dewPoint(dashboard.getTemperature(), dashboard.getHumidity());
-                return toQuantityType(dewPointDep(dashboard.getTemperature(), dewPoint),
+                yield toQuantityType(dewPointDep(dashboard.getTemperature(), dewPoint),
                         MeasureClass.OUTSIDE_TEMPERATURE);
-            case CHANNEL_TREND:
-                return toStringType(dashboard.getTempTrend());
-        }
-        return null;
+            }
+            case CHANNEL_TREND -> toStringType(dashboard.getTempTrend());
+            default -> super.internalGetDashboard(channelId, dashboard);
+        };
     }
 }
