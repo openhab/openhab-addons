@@ -120,4 +120,14 @@ class EventLogStoreTest {
 
         assertNull(storage.get(THING.getAsString()));
     }
+
+    /** The polling job is stopped only after the thing was removed, so a cycle in flight must not write again. */
+    @Test
+    void aWriteAfterTheRemovalIsIgnored() {
+        store.remove();
+
+        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Map.of(EventRecord.UNIT_BMU, BMU_CHANNELS));
+
+        assertNull(storage.get(THING.getAsString()));
+    }
 }

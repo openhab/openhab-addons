@@ -61,7 +61,9 @@ class EventLogStore {
     private final Logger logger = LoggerFactory.getLogger(EventLogStore.class);
     private final Storage<String> storage;
     private final String key;
-    private volatile boolean removed;
+    /** Guards {@link #removed} together with the write to the storage, so that no write can follow the removal. */
+    private final Object lock = new Object();
+    private boolean removed;
 
     EventLogStore(Storage<String> storage, ThingUID thingUID) {
         this.storage = storage;
@@ -123,9 +125,6 @@ class EventLogStore {
     }
 
     void save(String serialNumber, Map<Integer, EventRecord> newestSeen, Map<Integer, Set<String>> recovered) {
-        if (removed) {
-            return;
-        }
         JsonObject units = new JsonObject();
         newestSeen.forEach((unit, record) -> {
             JsonObject stored = new JsonObject();
@@ -140,7 +139,13 @@ class EventLogStore {
         JsonObject root = new JsonObject();
         root.addProperty(SERIAL_NUMBER, serialNumber);
         root.add(UNITS, units);
-        storage.put(key, root.toString());
+        synchronized (lock) {
+            // the thing may have been removed while this text was built; writing it now would bring its position
+            // back and a thing that is created again with the same UID would inherit it
+            if (!removed) {
+                storage.put(key, root.toString());
+            }
+        }
     }
 
     /**
@@ -148,8 +153,10 @@ class EventLogStore {
      * cycle that is still running would otherwise write the position of a thing that is gone back into the storage.
      */
     void remove() {
-        removed = true;
-        storage.remove(key);
+        synchronized (lock) {
+            removed = true;
+            storage.remove(key);
+        }
     }
 
     private static String string(JsonObject object, String member) {
