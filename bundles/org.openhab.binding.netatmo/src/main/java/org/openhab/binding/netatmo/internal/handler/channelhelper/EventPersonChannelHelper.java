@@ -13,6 +13,7 @@
 package org.openhab.binding.netatmo.internal.handler.channelhelper;
 
 import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.CHANNEL_PERSON_AT_HOME;
+import static org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils.toSwitchType;
 
 import java.util.Set;
 
@@ -20,7 +21,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.netatmo.internal.api.data.EventType;
 import org.openhab.binding.netatmo.internal.api.dto.Event;
-import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.types.State;
 
 /**
@@ -31,6 +31,7 @@ import org.openhab.core.types.State;
  */
 @NonNullByDefault
 public class EventPersonChannelHelper extends EventChannelHelper {
+    private static final Set<EventType> MONITORED_EVENTS = Set.of(EventType.PERSON, EventType.PERSON_HOME);
 
     public EventPersonChannelHelper(Set<String> providedGroups) {
         super(providedGroups);
@@ -40,7 +41,7 @@ public class EventPersonChannelHelper extends EventChannelHelper {
     protected @Nullable State internalGetEvent(String channelId, Event event) {
         EventType eventType = event.getEventType();
         return eventType.validFor(moduleType) && CHANNEL_PERSON_AT_HOME.equals(channelId)
-                ? OnOffType.from(Set.of(EventType.PERSON, EventType.PERSON_HOME).contains(eventType))
+                ? toSwitchType(MONITORED_EVENTS.contains(eventType))
                 : super.internalGetEvent(channelId, event);
     }
 }

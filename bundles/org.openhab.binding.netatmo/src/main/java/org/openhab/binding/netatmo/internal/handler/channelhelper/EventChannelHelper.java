@@ -83,9 +83,6 @@ public class EventChannelHelper extends ChannelHelper {
     @Override
     protected @Nullable State internalGetHomeEvent(String channelId, @Nullable String groupId, HomeEvent event) {
         String videoId = event.getVideoId();
-        if (videoId == null) {
-            return null;
-        }
         return switch (channelId) {
             case CHANNEL_EVENT_VIDEO_STATUS -> toStringType(event.getVideoStatus());
             case CHANNEL_EVENT_VIDEO_LOCAL_URL -> getStreamURL(true, videoId, event.getVideoStatus());

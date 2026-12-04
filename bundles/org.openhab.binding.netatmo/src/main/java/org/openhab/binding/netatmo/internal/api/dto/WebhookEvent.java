@@ -84,7 +84,8 @@ public class WebhookEvent extends Event {
         result.add(roomId);
         result.add(getCameraId());
         result.addAll(getPersons().keySet());
-        return result.stream().filter(Predicate.not(String::isBlank)).collect(Collectors.toSet());
+        return result.stream().filter(Predicate.not(String::isBlank))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     public TopologyChange getChange() {

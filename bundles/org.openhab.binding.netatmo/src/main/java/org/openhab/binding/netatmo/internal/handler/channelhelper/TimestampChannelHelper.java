@@ -15,7 +15,6 @@ package org.openhab.binding.netatmo.internal.handler.channelhelper;
 import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.*;
 import static org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils.toDateTimeType;
 
-import java.time.ZonedDateTime;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -41,8 +40,7 @@ public class TimestampChannelHelper extends ChannelHelper {
 
     @Override
     protected @Nullable State internalGetProperty(String channelId, NAThing naThing, Configuration config) {
-        ZonedDateTime lastSeen = naThing.getLastSeen();
-        return CHANNEL_LAST_SEEN.equals(channelId) ? toDateTimeType(lastSeen) : null;
+        return CHANNEL_LAST_SEEN.equals(channelId) ? toDateTimeType(naThing.getLastSeen()) : null;
     }
 
     @Override
