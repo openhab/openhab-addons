@@ -248,7 +248,15 @@ public class SceneManagerImpl implements SceneManager {
     }
 
     private void removeExpiredEchoes(long now) {
-        echoBox.removeIf(echo -> now - echo.createdNanos() > ECHO_TIMEOUT_NANOS);
+        echoBox.removeIf(echo -> {
+            long age = now - echo.createdNanos();
+            boolean expired = age > ECHO_TIMEOUT_NANOS;
+            if (expired) {
+                logger.debug("Discarding echo which did not arrive in time: {} (registered {} ms ago)", echo.id(),
+                        TimeUnit.NANOSECONDS.toMillis(age));
+            }
+            return expired;
+        });
     }
 
     // ... we want to ignore own 'command-echos'
