@@ -15,8 +15,10 @@ package org.openhab.binding.hue.internal.handler;
 import static org.openhab.binding.hue.internal.HueBindingConstants.*;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -171,6 +173,8 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     private int applKeyRetriesRemaining;
     private int connectRetriesRemaining;
     private volatile @Nullable Instant ownFirmwareUpdateStarted;
+    // package-private so that tests can let time pass
+    Clock clock = Clock.systemUTC();
 
     /**
      * The generation of the bridge model, as returned by the DEVICE resource, used to determine if certain
@@ -221,7 +225,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * If the connection attempt throws an ApiException then set the thing status to offline. This method is called on a
      * scheduler thread, which reschedules itself repeatedly until the thing is shutdown.
      */
-    private synchronized void checkConnection() {
+    synchronized void checkConnection() {
         logger.debug("checkConnection()");
 
         boolean retryApplicationKey = false;
@@ -386,6 +390,14 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * @return the Clip2Bridge.
      * @throws AssetNotLoadedException if the Clip2Bridge is null.
      */
+    /**
+     * Use the given Clip2Bridge instead of creating one from the configuration. Only for tests.
+     */
+    void setClip2Bridge(Clip2Bridge clip2Bridge) {
+        this.clip2Bridge = clip2Bridge;
+        assetsLoaded = true;
+    }
+
     private Clip2Bridge getClip2Bridge() throws AssetNotLoadedException {
         Clip2Bridge clip2Bridge = this.clip2Bridge;
         if (Objects.nonNull(clip2Bridge)) {
@@ -783,8 +795,13 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             updateProperties();
             getClip2Bridge().open();
         } catch (ApiException e) {
-            logger.trace("updateSelf() {}", e.getMessage(), e);
-            setStatusOfflineWithCommunicationError(e);
+            if (isUpdatingOwnFirmware() && !isOwnFirmwareUpdateOverdue()) {
+                // a bridge that is still starting up after its update may answer before it serves everything
+                logger.debug("updateSelf() {}", e.getMessage());
+            } else {
+                logger.trace("updateSelf() {}", e.getMessage(), e);
+                setStatusOfflineWithCommunicationError(e);
+            }
             onConnectionOffline();
         } catch (AssetNotLoadedException e) {
             logger.trace("updateSelf() {}", e.getMessage(), e);
@@ -935,6 +952,11 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         }
     }
 
+    private static boolean isSoftwareStatusDescription(@Nullable String description) {
+        return description != null
+                && Arrays.stream(UpdateStatusV2.values()).anyMatch(status -> status.i18nKey().equals(description));
+    }
+
     /**
      * Refresh the bridge's UI firmware update status to the maximum of all device software update statuses
      * (including itself). Updates the firmware update state property and the status info description.
@@ -963,12 +985,13 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
                     break;
                 case NO_UPDATE, UPDATE_AVAILABLE, UPDATE_PENDING:
                     /*
-                     * Set the thing status to ThingStatus.ONLINE + ThingStatusDetail.NONE and if the status detail
-                     * had previously been FIRMWARE_UPDATING then clear its respective prior status description now,
-                     * or otherwise keep any status description that may have been set elsewhere.
+                     * Set the thing status to ThingStatus.ONLINE + ThingStatusDetail.NONE and clear a description
+                     * that an earlier update status or a FIRMWARE_UPDATING status detail set, or otherwise keep any
+                     * status description that may have been set elsewhere.
                      */
-                    String description = (statusInfo.getStatusDetail() == ThingStatusDetail.FIRMWARE_UPDATING) ? null
-                            : statusInfo.getDescription();
+                    String description = statusInfo.getStatusDetail() == ThingStatusDetail.FIRMWARE_UPDATING
+                            || isSoftwareStatusDescription(statusInfo.getDescription()) ? null
+                                    : statusInfo.getDescription();
                     updateStatus(ThingStatus.ONLINE, description);
                     break;
                 case READY_TO_INSTALL:
@@ -1253,7 +1276,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     }
 
     private void startOwnFirmwareUpdate() {
-        ownFirmwareUpdateStarted = Instant.now();
+        ownFirmwareUpdateStarted = Instant.now(clock);
         updateStatus(ThingStatusDetail.FIRMWARE_UPDATING, UpdateStatusV2.INSTALLING.i18nKey());
     }
 
@@ -1264,7 +1287,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
 
     private boolean isOwnFirmwareUpdateOverdue() {
         Instant started = ownFirmwareUpdateStarted;
-        boolean overdue = started != null && Instant.now().isAfter(started.plus(UPDATE_MAX_DURATION));
+        boolean overdue = started != null && Instant.now(clock).isAfter(started.plus(UPDATE_MAX_DURATION));
         if (overdue) {
             logger.debug("isOwnFirmwareUpdateOverdue() the bridge is not back {} after its update started",
                     UPDATE_MAX_DURATION);

@@ -17,6 +17,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.hue.internal.HueBindingConstants.THING_TYPE_BRIDGE_API2;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,7 +31,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.hue.internal.api.dto.clip1.BridgeConfig;
 import org.openhab.binding.hue.internal.api.dto.clip2.Resource;
+import org.openhab.binding.hue.internal.api.dto.clip2.ResourceReference;
 import org.openhab.binding.hue.internal.api.dto.clip2.enums.UpdateStatusV2;
+import org.openhab.binding.hue.internal.connection.Clip2Bridge;
+import org.openhab.binding.hue.internal.exceptions.ApiException;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
@@ -64,6 +72,7 @@ class Clip2BridgeHandlerSoftwareUpdateTest {
         when(bridge.getThingTypeUID()).thenReturn(THING_TYPE_BRIDGE_API2);
         when(bridge.getUID()).thenReturn(new ThingUID(THING_TYPE_BRIDGE_API2, "test"));
         when(bridge.getProperties()).thenReturn(Map.of());
+        when(bridge.getConfiguration()).thenReturn(new Configuration());
         when(bridge.getThings()).thenReturn(List.of());
         when(bridge.getStatusInfo()).thenAnswer(invocation -> statusInfo.get());
         when(bridge.getStatus()).thenAnswer(invocation -> statusInfo.get().getStatus());
@@ -138,5 +147,52 @@ class Clip2BridgeHandlerSoftwareUpdateTest {
         assertEquals(ThingStatus.OFFLINE, statusInfo.get().getStatus());
         assertEquals(ThingStatusDetail.FIRMWARE_UPDATING, statusInfo.get().getStatusDetail());
         assertTrue(handler.isUpdatingOwnFirmware());
+    }
+
+    @Test
+    void bridgeIsNoLongerShownInstallingOnceTheDeviceUpdateIsDone() {
+        handler.onResources(List.of(softwareUpdate("light", "installing")));
+
+        handler.onResources(List.of(softwareUpdate("light", "no_update")));
+
+        assertEquals(ThingStatus.ONLINE, statusInfo.get().getStatus());
+        assertEquals(ThingStatusDetail.NONE, statusInfo.get().getStatusDetail());
+        assertNull(statusInfo.get().getDescription());
+    }
+
+    @Test
+    void bridgeThatAnswersBeforeItServesEverythingAfterItsUpdateIsStillUpdating() throws Exception {
+        Clip2Bridge clip2Bridge = mock(Clip2Bridge.class);
+        when(clip2Bridge.getResources(any(ResourceReference.class))).thenThrow(new ApiException("not ready"));
+        handler.setClip2Bridge(clip2Bridge);
+        handler.putSoftwareStatus(BridgeConfig.V1_BRIDGE, UpdateStatusV2.READY_TO_INSTALL);
+        assertTrue(handler.isClosedForOwnFirmwareUpdate());
+
+        handler.checkConnection();
+
+        assertEquals(ThingStatus.OFFLINE, statusInfo.get().getStatus());
+        assertEquals(ThingStatusDetail.FIRMWARE_UPDATING, statusInfo.get().getStatusDetail());
+        assertTrue(handler.isUpdatingOwnFirmware());
+    }
+
+    @Test
+    void bridgeThatIsNotBackInTimeAfterItsUpdateIsACommunicationError() throws Exception {
+        Clip2Bridge clip2Bridge = mock(Clip2Bridge.class);
+        doThrow(new ApiException("Connect Timeout")).when(clip2Bridge).testConnectionState();
+        handler.setClip2Bridge(clip2Bridge);
+        Instant start = Instant.parse("2026-12-04T12:00:00Z");
+        handler.clock = Clock.fixed(start, ZoneOffset.UTC);
+        handler.putSoftwareStatus(BridgeConfig.V1_BRIDGE, UpdateStatusV2.READY_TO_INSTALL);
+        assertTrue(handler.isClosedForOwnFirmwareUpdate());
+
+        handler.checkConnection();
+        assertEquals(ThingStatusDetail.FIRMWARE_UPDATING, statusInfo.get().getStatusDetail());
+
+        handler.clock = Clock.fixed(start.plus(Duration.ofMinutes(16)), ZoneOffset.UTC);
+        handler.checkConnection();
+
+        assertEquals(ThingStatus.OFFLINE, statusInfo.get().getStatus());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, statusInfo.get().getStatusDetail());
+        assertFalse(handler.isUpdatingOwnFirmware());
     }
 }
