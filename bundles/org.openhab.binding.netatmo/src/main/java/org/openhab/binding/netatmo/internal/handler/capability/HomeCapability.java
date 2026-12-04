@@ -90,10 +90,10 @@ public class HomeCapability extends CacheCapability<HomeApi> {
             } else {
                 handler.removeChannels(getThing().getChannelsOfGroup(GROUP_ENERGY));
             }
-            home.getCountry().map(country -> properties.put(PROPERTY_COUNTRY, country));
-            home.getTimezone().map(tz -> properties.put(PROPERTY_TIMEZONE, tz));
-            properties.put(GROUP_LOCATION, home.getLocation().toString());
-            properties.put(PROPERTY_FEATURE,
+            setProperty(PROPERTY_COUNTRY, home.getCountry());
+            setProperty(PROPERTY_TIMEZONE, home.getTimezone());
+            setProperty(GROUP_LOCATION, home.getLocation());
+            setProperty(PROPERTY_FEATURE,
                     featureAreas.stream().map(FeatureArea::name).collect(Collectors.joining(",")));
         }
     }

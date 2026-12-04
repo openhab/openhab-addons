@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.netatmo.internal.handler.channelhelper;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -28,22 +29,18 @@ import org.openhab.core.types.State;
 
 @NonNullByDefault
 public class MeasuresChannelHelper extends ChannelHelper {
-    private @Nullable Map<String, State> measures;
+    private final Map<String, State> measures = new HashMap<>();
 
     public MeasuresChannelHelper(Set<String> providedGroups) {
         super(providedGroups);
     }
 
-    public void setMeasures(Map<String, State> measures) {
-        this.measures = measures;
+    public Map<String, State> getMeasures() {
+        return measures;
     }
 
     @Override
     protected @Nullable State internalGetOther(String channelId) {
-        Map<String, State> localMeasures = measures;
-        if (localMeasures != null) {
-            return localMeasures.get(channelId);
-        }
-        throw new IllegalArgumentException("localMeasures should not be null, please file a bug report.");
+        return measures.get(channelId);
     }
 }

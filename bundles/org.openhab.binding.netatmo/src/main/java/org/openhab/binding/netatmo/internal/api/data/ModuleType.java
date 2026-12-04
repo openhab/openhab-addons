@@ -43,7 +43,6 @@ import org.openhab.binding.netatmo.internal.handler.capability.RefreshCapability
 import org.openhab.binding.netatmo.internal.handler.capability.RoomCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.WeatherCapability;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.AirQualityChannelHelper;
-import org.openhab.binding.netatmo.internal.handler.channelhelper.ApiBridgeChannelHelper;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.CameraChannelHelper;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.DoorTagChannelHelper;
 import org.openhab.binding.netatmo.internal.handler.channelhelper.EnergyChannelHelper;
@@ -70,8 +69,7 @@ import org.openhab.core.thing.ThingTypeUID;
 public enum ModuleType {
     UNKNOWN(FeatureArea.NONE, "", 1, "virtual", null, Set.of()),
 
-    ACCOUNT(FeatureArea.NONE, "", 2, "api_bridge", null, Set.of(),
-            new ChannelGroup(ApiBridgeChannelHelper.class, GROUP_MONITORING)),
+    ACCOUNT(FeatureArea.NONE, "", 2, "api_bridge", null, Set.of()),
 
     HOME(FeatureArea.NONE, "NAHome", 1, "home", ACCOUNT,
             Set.of(HomeCapability.class, ChannelHelperCapability.class, RefreshCapability.class),

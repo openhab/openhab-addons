@@ -16,7 +16,6 @@ import static org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils.*;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -45,15 +44,16 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public class MeasureCapability extends CacheCapability<WeatherApi> {
     private final Logger logger = LoggerFactory.getLogger(MeasureCapability.class);
-    private final Map<String, State> measures = new HashMap<>();
+    private final Map<String, State> measures;
 
     public MeasureCapability(CommonInterface handler, List<ChannelHelper> helpers) {
         super(handler, Duration.ofMinutes(30), WeatherApi.class);
-        MeasuresChannelHelper measureChannelHelper = (MeasuresChannelHelper) helpers.stream()
-                .filter(c -> c instanceof MeasuresChannelHelper).findFirst()
+        MeasuresChannelHelper channelHelper = helpers.stream() //
+                .filter(MeasuresChannelHelper.class::isInstance).findFirst() //
+                .map(MeasuresChannelHelper.class::cast) //
                 .orElseThrow(() -> new IllegalArgumentException(
                         "MeasureCapability must find a MeasuresChannelHelper, please file a bug report."));
-        measureChannelHelper.setMeasures(measures);
+        measures = channelHelper.getMeasures();
     }
 
     @Override

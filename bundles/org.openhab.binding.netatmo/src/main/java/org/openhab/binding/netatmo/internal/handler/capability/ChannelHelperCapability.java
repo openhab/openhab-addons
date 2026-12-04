@@ -53,8 +53,8 @@ public class ChannelHelperCapability extends Capability {
     protected void beforeNewData() {
         super.beforeNewData();
         if (firstLaunch && !moduleType.isLogical()) {
-            properties.put(PROPERTY_MODEL_ID, moduleType.apiName.isBlank() ? moduleType.name() : moduleType.apiName);
-            properties.put(PROPERTY_VENDOR, VENDOR);
+            setProperty(PROPERTY_MODEL_ID, moduleType.apiName.isBlank() ? moduleType.name() : moduleType.apiName);
+            setProperty(PROPERTY_VENDOR, VENDOR);
         }
     }
 
@@ -102,7 +102,7 @@ public class ChannelHelperCapability extends Capability {
     protected void internalSetNewData(Object newData) {
         super.internalSetNewData(newData);
         if (newData instanceof NAThing naThing) {
-            naThing.getFirmware().map(fw -> properties.put(PROPERTY_FIRMWARE_VERSION, fw));
+            setProperty(PROPERTY_FIRMWARE_VERSION, naThing.getFirmware());
             if (!naThing.isReachable()) {
                 statusReason = "@text/device-not-connected";
             }

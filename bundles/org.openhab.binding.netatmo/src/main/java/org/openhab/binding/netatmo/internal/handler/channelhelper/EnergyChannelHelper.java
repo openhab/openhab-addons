@@ -59,37 +59,28 @@ public class EnergyChannelHelper extends ChannelHelper {
                 case CHANNEL_PLANNING:
                     return (currentProgram != null ? toStringType(currentProgram.getName()) : null);
                 case CHANNEL_SETPOINT_END_TIME:
-                    switch (thermMode) {
-                        case PROGRAM:
-                        case HOME:
-                        case SCHEDULE:
-                            return currentProgram != null ? toDateTimeType(nextProgramTime(currentProgram))
-                                    : UnDefType.UNDEF;
-                        default:
-                            return UnDefType.UNDEF;
-                    }
+                    return switch (thermMode) {
+                        case PROGRAM, HOME, SCHEDULE ->
+                            currentProgram != null ? toDateTimeType(nextProgramTime(currentProgram)) : UnDefType.UNDEF;
+                        default -> UnDefType.UNDEF;
+                    };
                 case CHANNEL_SETPOINT_MODE:
-                    switch (thermMode) {
-                        case OFF:
-                        case MAX:
-                        case UNKNOWN:
-                            return UnDefType.UNDEF;
-                        case PROGRAM:
-                        case HOME:
-                        case SCHEDULE:
+                    return switch (thermMode) {
+                        case OFF, MAX, UNKNOWN -> UnDefType.UNDEF;
+                        case PROGRAM, HOME, SCHEDULE -> {
                             if (currentProgram != null) {
                                 TimeTableItem currentProgramMode = currentProgramMode(currentProgram);
                                 if (currentProgramMode != null) {
                                     Zone zone = currentProgram.getZone(String.valueOf(currentProgramMode.getZoneId()));
                                     if (zone != null) {
-                                        return new StringType(zone.getName());
+                                        yield new StringType(zone.getName());
                                     }
                                 }
                             }
-                            return UnDefType.NULL;
-                        default:
-                            return toStringType(thermMode);
-                    }
+                            yield UnDefType.NULL;
+                        }
+                        default -> toStringType(thermMode);
+                    };
             }
         }
         return null;
