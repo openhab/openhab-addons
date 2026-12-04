@@ -146,8 +146,9 @@ class EventTracker {
         }
         List<EventRecord> entries = new ArrayList<>(page);
         // a history is read to the end of the log; an ordinary read only closes the gap to the previous entry
-        for (int pages = 1; pages < maxPages && page.size() == PAGE_SIZE
-                && (history || (previous != null && !reaches(page, previous))); pages++) {
+        int pages = 1;
+        while (pages < maxPages && page.size() == PAGE_SIZE
+                && (history || (previous != null && !reaches(page, previous)))) {
             List<EventRecord> next = source.nextPage();
             // what the battery answers once its log is exhausted is not documented, so every answer that does not
             // continue the log ends the reading; the reasons are logged apart because only an observed one tells
@@ -167,11 +168,17 @@ class EventTracker {
             }
             entries.addAll(next);
             page = next;
-            if ((pages + 1) % PROGRESS_PAGES == 0) {
+            pages++;
+            if (pages % PROGRESS_PAGES == 0) {
                 // a long reading that fails leaves no other trace of how far it got and how fast it was going
-                logger.debug("Event log of unit {}: {} page(s) in {} ms, oldest entry {}", unit, pages + 1,
+                logger.debug("Event log of unit {}: {} page(s) in {} ms, oldest entry {}", unit, pages,
                         TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos), next.getLast().getTimestamp());
             }
+        }
+        // the page that ends a log is the one the battery cannot fill, which is how an HVS 7.7 ends a tower log
+        if (!page.isEmpty() && page.size() < PAGE_SIZE) {
+            logger.debug("Event log of unit {} ends after {} page(s): the last page held {} entry(s)", unit, pages,
+                    page.size());
         }
         return entries;
     }
