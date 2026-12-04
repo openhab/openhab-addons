@@ -99,6 +99,18 @@ class TwoFactorRoutingTest {
         assertTrue(sent("PUT", "/verify/phone"));
     }
 
+    @Test
+    void whenFlowIsClosedWhileThePushStartsThenThePushConnectionIsClosed() throws Exception {
+        SignInFlow flow = start(Fixtures.options().bridge(true).devices(true).phone(1, "sms", false),
+                TwoFactorMethod.AUTO);
+        fixture.connector.duringOpen(flow::close);
+
+        flow.authenticate();
+
+        assertTrue(fixture.connector.last().closed.get(), "the push connection is closed");
+        assertNull(flow.openChallenge());
+    }
+
     private SignInFlow startScripted409(Fixtures.Options options) {
         transport.on("GET", "/appleauth/auth$", FakeResponse.of(200, options.html()));
         return startScripted(TwoFactorMethod.AUTO);

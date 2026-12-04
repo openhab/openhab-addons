@@ -86,6 +86,8 @@ public class SignInFlow {
     private volatile @Nullable TwoFactorChallenge challenge;
     private volatile @Nullable Map<String, Object> accountData;
     private @Nullable MfaOptions options;
+    /** Set by {@link #close()}; a challenge that finishes starting afterwards is closed at once. */
+    private volatile boolean closed;
 
     /**
      * @param session the session that sends all requests
@@ -136,6 +138,7 @@ public class SignInFlow {
      * Ends the flow. Does not block.
      */
     public void close() {
+        closed = true;
         closeChallenge();
     }
 
@@ -546,6 +549,10 @@ public class SignInFlow {
             throw last == null ? new SignInException(SignInFailure.NO_DELIVERY, null) : startFailure(last);
         }
         challenge = started;
+        if (closed) {
+            // close() ran while the challenge was starting and did not see it
+            closeChallenge();
+        }
         PendingInfo pending = started.pendingInfo();
         return new AuthResult.CodeRequired(
                 pushSkipped ? new PendingInfo(pending.delivery(), pending.maskedNumber(), true) : pending);

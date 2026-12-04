@@ -24,6 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.icloud.internal.auth.bridge.ApnsConnection;
 import org.openhab.binding.icloud.internal.auth.bridge.ApnsConnector;
 import org.openhab.binding.icloud.internal.auth.bridge.MiniProtobuf;
@@ -88,6 +89,7 @@ public class FakeApnsConnector implements ApnsConnector {
     private final List<Connection> connections = new CopyOnWriteArrayList<>();
     private boolean failOpen;
     private final Deque<Integer> closeAfterResponse = new ArrayDeque<>();
+    private @Nullable Runnable duringOpen;
 
     /** Answers the next connect messages with these statuses; {@code 0} is OK, {@code 2} is INVALID_NONCE. */
     public FakeApnsConnector statuses(Integer... statuses) {
@@ -98,6 +100,12 @@ public class FakeApnsConnector implements ApnsConnector {
     /** The next connection reports a close with this code right after the connect response, back to back. */
     public FakeApnsConnector closeRightAfterResponse(int code) {
         closeAfterResponse.add(code);
+        return this;
+    }
+
+    /** Runs the action while the next connection is opened, before {@link #open} returns it. */
+    public FakeApnsConnector duringOpen(Runnable action) {
+        duringOpen = action;
         return this;
     }
 
@@ -132,6 +140,11 @@ public class FakeApnsConnector implements ApnsConnector {
         Integer closeCode = closeAfterResponse.poll();
         if (closeCode != null) {
             listener.onClosed(closeCode);
+        }
+        Runnable action = duringOpen;
+        duringOpen = null;
+        if (action != null) {
+            action.run();
         }
         return connection;
     }
