@@ -82,7 +82,12 @@ public class BydClient {
      */
     private static final long READY_FIRST_CHECK_MILLIS = 1000;
     private static final long READY_POLL_MILLIS = 500;
-    private static final long READY_TIMEOUT_MILLIS = 10_000;
+    /**
+     * An HVS 7.7 prepares a page of its event log in 1.5 s, but about one page in a thousand was not ready within
+     * 10 s while the battery kept answering on the same connection. The limit is generous so that such a page can
+     * still arrive, because losing it fails a whole reading of the log.
+     */
+    private static final long READY_TIMEOUT_MILLIS = 30_000;
     /** The wait a battery normally needs, measured as the first check plus one poll on an HVS 7.7. */
     private static final long READY_EXPECTED_MILLIS = READY_FIRST_CHECK_MILLIS + READY_POLL_MILLIS;
 
