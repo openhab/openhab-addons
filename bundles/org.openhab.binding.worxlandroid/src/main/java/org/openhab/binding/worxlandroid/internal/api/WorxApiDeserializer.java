@@ -59,7 +59,7 @@ public class WorxApiDeserializer {
                     return odt.toInstant();
                 }).registerTypeAdapter(Boolean.class, (JsonDeserializer<Boolean>) (json, type, context) -> {
                     String value = json.getAsJsonPrimitive().getAsString().toUpperCase(Locale.ROOT);
-                    return "1".equals(value);
+                    return "1".equals(value) || "TRUE".equals(value);
                 }).create();
     }
 

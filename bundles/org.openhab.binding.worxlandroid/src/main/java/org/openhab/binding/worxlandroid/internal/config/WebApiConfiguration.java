@@ -22,11 +22,14 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
  */
 @NonNullByDefault
 public class WebApiConfiguration {
+    public String cloud = "worx";
     public String username = "";
     public String password = "";
+    public int refreshInterval = 600;
 
     @Override
     public String toString() {
-        return "WebApiConfiguration [username='%s', password='*****']".formatted(username);
+        return "WebApiConfiguration [cloud='%s', username='%s', password='*****', refreshInterval=%d]".formatted(cloud,
+                username, refreshInterval);
     }
 }
