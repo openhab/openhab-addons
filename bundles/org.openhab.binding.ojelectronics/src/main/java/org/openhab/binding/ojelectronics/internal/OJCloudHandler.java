@@ -159,6 +159,9 @@ public class OJCloudHandler extends BaseBridgeHandler {
     private void initializationDone(@Nullable GroupContentResponseModel groupContentResponse,
             @Nullable String errorMessage) {
         logger.trace("OJElectronicsCloudHandler.initializationDone({})", groupContentResponse);
+        if (disposed) {
+            return;
+        }
         if (groupContentResponse != null && groupContentResponse.errorCode == 0) {
             internalInitializationDone(groupContentResponse);
         } else {
@@ -173,6 +176,9 @@ public class OJCloudHandler extends BaseBridgeHandler {
 
     private void refreshDone(@Nullable SignalRResultModel resultModel, @Nullable String errorMessage) {
         logger.trace("OJElectronicsCloudHandler.refreshDone({})", resultModel);
+        if (disposed) {
+            return;
+        }
         if (resultModel != null) {
             new RefreshThermostatsService(resultModel.getThermostats(), resultModel.getThermostatRealTimes(),
                     getThing().getThings()).handle();
@@ -206,7 +212,9 @@ public class OJCloudHandler extends BaseBridgeHandler {
         final RefreshService localRefreshService = this.refreshService;
         if (localRefreshService != null) {
             startRefreshService(localRefreshService, sessionId);
-
+            if (disposed) {
+                return;
+            }
             updateStatus(ThingStatus.ONLINE);
         }
         this.updateService = new UpdateService(configuration, httpClient, this::handleConnectionLost,
@@ -216,6 +224,11 @@ public class OJCloudHandler extends BaseBridgeHandler {
     private void startRefreshService(RefreshService refreshService, String sessionId) {
         refreshService.start(sessionId, this::initializationDone, this::refreshDone, this::handleConnectionLost,
                 this::handleConnectionInterrupted, this::handleUnauthorized);
+        // dispose() may have stopped the service while it was being started here; disposed is set before that stop,
+        // so whichever of the two runs last stops the service
+        if (disposed) {
+            refreshService.stop();
+        }
     }
 
     /**

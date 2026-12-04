@@ -61,11 +61,23 @@ public final class RefreshService implements AutoCloseable {
     private @Nullable BiConsumer<@Nullable GroupContentResponseModel, @Nullable String> initializationDone;
     private @Nullable BiConsumer<@Nullable SignalRResultModel, @Nullable String> refreshDone;
     private @Nullable Runnable unauthorized;
-    private @Nullable String sessionId;
-    private volatile @Nullable Connection signalRConnection;
-    // incremented by every start() and stop(), so callbacks of an earlier run are ignored
-    private volatile int run = 0;
-    private volatile boolean isInitializing = false;
+    // replaced by every start() and cleared by stop(), so callbacks and responses of an earlier run are ignored
+    private volatile @Nullable Run currentRun;
+
+    /**
+     * The state of one start() of the service. Callbacks and responses only act on the run they belong to.
+     */
+    private final class Run {
+        private final String sessionId;
+        private final Connection connection;
+        // guarded by RefreshService.this
+        private boolean initializing;
+
+        private Run(String sessionId) {
+            this.sessionId = sessionId;
+            this.connection = createSignalRConnection(this);
+        }
+    }
 
     /**
      * Creates a new instance of {@link RefreshService}
@@ -100,23 +112,22 @@ public final class RefreshService implements AutoCloseable {
             BiConsumer<@Nullable SignalRResultModel, @Nullable String> refreshDone,
             Consumer<@Nullable String> connectionLost, Runnable connectionInterrupted, Runnable unauthorized) {
         logger.trace("RefreshService.startService()");
-        final int run;
-        final Connection previousSignalRConnection;
+        final Run run;
+        final Run previousRun;
         synchronized (this) {
             this.connectionLost = connectionLost;
             this.connectionInterrupted = connectionInterrupted;
             this.initializationDone = initializationDone;
             this.refreshDone = refreshDone;
             this.unauthorized = unauthorized;
-            this.sessionId = sessionId;
 
-            run = ++this.run;
-            previousSignalRConnection = signalRConnection;
-            signalRConnection = createSignalRConnection(run);
-            isInitializing = false;
+            run = new Run(sessionId);
+            previousRun = currentRun;
+            currentRun = run;
         }
-        if (previousSignalRConnection != null) {
-            previousSignalRConnection.stop();
+        // outside the lock: the library calls back into this service while holding its own locks
+        if (previousRun != null) {
+            previousRun.connection.stop();
         }
         initializeGroups(run, true);
     }
@@ -125,23 +136,21 @@ public final class RefreshService implements AutoCloseable {
      * Stops refreshing.
      */
     public void stop() {
-        final Connection localSignalRConnection;
+        final Run run;
         synchronized (this) {
-            run++;
-            localSignalRConnection = signalRConnection;
-            signalRConnection = null;
+            run = currentRun;
+            currentRun = null;
         }
-        // outside the lock: the library calls back into this service while holding its own locks
-        if (localSignalRConnection != null) {
-            localSignalRConnection.stop();
+        if (run != null) {
+            run.connection.stop();
         }
     }
 
-    private boolean isCurrent(int run) {
-        return run == this.run;
+    private boolean isCurrent(Run run) {
+        return run.equals(currentRun);
     }
 
-    private Connection createSignalRConnection(int run) {
+    private Connection createSignalRConnection(Run run) {
         Connection signalRConnection = connectionFactory.apply(config.getSignalRUrl());
         // the library's own reconnect loops without backoff, see OJCloudHandler for how a lost connection is restarted
         signalRConnection.setReconnectOnError(false);
@@ -176,33 +185,27 @@ public final class RefreshService implements AutoCloseable {
         });
         signalRConnection.connected(() -> {
             if (isCurrent(run)) {
-                signalRConnection.send(sessionId);
+                signalRConnection.send(run.sessionId);
             }
         });
         signalRConnection.error(error -> logger.debug("SignalR error {}", error.getLocalizedMessage()));
         return signalRConnection;
     }
 
-    private void initializeGroups(int run, boolean shouldStartSignalRService) {
-        if (!isCurrent(run) || isInitializing) {
-            return;
+    private void initializeGroups(Run run, boolean shouldStartSignalRService) {
+        synchronized (this) {
+            if (!isCurrent(run) || run.initializing) {
+                return;
+            }
+            run.initializing = true;
         }
-        final String sessionId = this.sessionId;
-        if (sessionId == null) {
-            handleConnectionLost("No session id");
-            return;
-        }
-        isInitializing = true;
         logger.trace("initializeGroups started");
         final Runnable unauthorized = this.unauthorized;
-        createRequest().send(new BufferingResponseListener() {
+        createRequest(run.sessionId).send(new BufferingResponseListener() {
             @Override
             public void onComplete(@Nullable Result result) {
-                if (!isCurrent(run)) {
-                    return;
-                }
                 try {
-                    if (result == null) {
+                    if (result == null || !isCurrent(run)) {
                         return;
                     }
                     if (result.isFailed()) {
@@ -225,9 +228,8 @@ public final class RefreshService implements AutoCloseable {
                             handleUnauthorized(unauthorized);
                         } else if (status == HttpStatus.OK_200) {
                             initializationDone(Objects.requireNonNull(getContentAsString()));
-                            final Connection localSignalRConnection = signalRConnection;
-                            if (shouldStartSignalRService && localSignalRConnection != null) {
-                                localSignalRConnection.start();
+                            if (shouldStartSignalRService) {
+                                startConnection(run);
                             }
                         } else {
                             logger.warn("unsupported HTTP-Status {}", status);
@@ -236,10 +238,24 @@ public final class RefreshService implements AutoCloseable {
                     }
                 } finally {
                     logger.trace("initializeGroups completed");
-                    isInitializing = false;
+                    synchronized (RefreshService.this) {
+                        run.initializing = false;
+                    }
                 }
             }
         });
+    }
+
+    private void startConnection(Run run) {
+        if (!isCurrent(run)) {
+            return;
+        }
+        run.connection.start();
+        // a concurrent start() or stop() replaces the run first and then stops its connection; if that stop came
+        // before this start, the connection is stopped here
+        if (!isCurrent(run)) {
+            run.connection.stop();
+        }
     }
 
     private static boolean isUnauthorized(int status) {
@@ -254,7 +270,7 @@ public final class RefreshService implements AutoCloseable {
         }
     }
 
-    private Request createRequest() {
+    private Request createRequest(String sessionId) {
         return httpClient.newRequest(config.getRestApiUrl() + "/Group/GroupContents").param("sessionid", sessionId)
                 .param("apiKey", config.apiKey).method(HttpMethod.GET);
     }
