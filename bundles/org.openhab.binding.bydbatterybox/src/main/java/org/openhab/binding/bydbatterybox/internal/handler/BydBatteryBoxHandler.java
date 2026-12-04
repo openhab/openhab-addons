@@ -168,9 +168,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         long skipCycles;
         boolean unsupportedTypeLogged;
 
-        PollContext(int generation, BydBatteryBoxConfiguration config) {
+        PollContext(int generation, BydBatteryBoxConfiguration config, Instant startedAt) {
             this.generation = generation;
             this.config = config;
+            // the previous context may have read the log moments ago, and the battery only starts at its newest page
+            // again after a pause: without this the first reading returns a page that is too old to be used
+            this.lastEventLogRequest = startedAt;
         }
     }
 
@@ -213,7 +216,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         updateStatus(ThingStatus.UNKNOWN);
         lastStates.clear();
-        PollContext context = new PollContext(generation.incrementAndGet(), config);
+        PollContext context = new PollContext(generation.incrementAndGet(), config, Instant.now());
         pollJob = executor.scheduleWithFixedDelay(() -> poll(context), INITIAL_DELAY_SECONDS, config.refreshInterval,
                 TimeUnit.SECONDS);
     }
@@ -350,7 +353,8 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     /**
      * The event log is read at most every {@link #MIN_EVENT_LOG_SPACING} after the previous request, even a failed one:
      * the battery only starts at its newest page again after a pause of about two minutes, and returns the next older
-     * page otherwise.
+     * page otherwise. A restart counts as such a request, because the battery does not know that openHAB is a new
+     * instance and the one before it may have read the log moments ago.
      */
     static boolean isEventLogDue(@Nullable Instant lastRead, @Nullable Instant lastRequest, int intervalSeconds,
             int refreshSeconds, Instant now) {

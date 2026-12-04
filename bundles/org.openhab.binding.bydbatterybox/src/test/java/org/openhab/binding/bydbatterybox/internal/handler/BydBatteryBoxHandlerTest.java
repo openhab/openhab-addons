@@ -264,6 +264,9 @@ class BydBatteryBoxHandlerTest {
         assertFalse(BydBatteryBoxHandler.isEventLogDue(now.minusSeconds(700), now.minusSeconds(20), 600, 60, now));
         assertTrue(BydBatteryBoxHandler.isEventLogDue(now.minusSeconds(700), minSpacingAgo, 600, 60, now));
         assertFalse(BydBatteryBoxHandler.isEventLogDue(null, null, 0, 60, now));
+        // a restart starts the spacing over: the battery does not know that openHAB is a new instance
+        assertFalse(BydBatteryBoxHandler.isEventLogDue(null, now, 600, 60, now));
+        assertTrue(BydBatteryBoxHandler.isEventLogDue(null, minSpacingAgo, 600, 60, now));
     }
 
     @Test
