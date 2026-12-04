@@ -283,11 +283,23 @@ public class SnapcastServerHandler extends BaseBridgeHandler {
         JsonObject snapserver = SnapcastJson.object(info, "snapserver");
         updateState(CHANNEL_SERVER_VERSION, new StringType(SnapcastJson.string(snapserver, "version", "")));
         updateState(CHANNEL_SERVER_HOST_NAME, new StringType(SnapcastJson.string(host, "name", "")));
+        updateState(CHANNEL_SERVER_NAME, new StringType(SnapcastJson.string(snapserver, "name", "")));
+        updateState(CHANNEL_SERVER_PROTOCOL_VERSION,
+                new StringType(SnapcastJson.string(snapserver, "protocolVersion", "")));
+        updateState(CHANNEL_SERVER_CONTROL_PROTOCOL_VERSION,
+                new StringType(SnapcastJson.string(snapserver, "controlProtocolVersion", "")));
+        updateState(CHANNEL_SERVER_OS, new StringType(SnapcastJson.string(host, "os", "")));
+        updateState(CHANNEL_SERVER_ARCH, new StringType(SnapcastJson.string(host, "arch", "")));
+        updateState(CHANNEL_SERVER_IP, new StringType(SnapcastJson.string(host, "ip", "")));
+        updateState(CHANNEL_SERVER_MAC, new StringType(SnapcastJson.string(host, "mac", "")));
 
         List<String> streamIds = new ArrayList<>();
+        Map<String, JsonObject> streams = new HashMap<>();
         for (JsonElement stream : SnapcastJson.array(server, "streams")) {
             if (stream.isJsonObject()) {
-                streamIds.add(SnapcastJson.string(stream.getAsJsonObject(), "id", ""));
+                String streamId = SnapcastJson.string(stream.getAsJsonObject(), "id", "");
+                streamIds.add(streamId);
+                streams.put(streamId, stream.getAsJsonObject());
             }
         }
         updateState(CHANNEL_SERVER_STREAMS, new StringType(String.join(", ", streamIds)));
@@ -314,7 +326,9 @@ public class SnapcastServerHandler extends BaseBridgeHandler {
         for (Thing child : getThing().getThings()) {
             ThingHandler handler = child.getHandler();
             if (handler instanceof SnapcastGroupHandler groupHandler) {
-                groupHandler.update(groups.get(groupHandler.getId()));
+                JsonObject group = groups.get(groupHandler.getId());
+                JsonObject stream = group == null ? null : streams.get(SnapcastJson.string(group, "stream_id", ""));
+                groupHandler.update(group, stream);
             } else if (handler instanceof SnapcastClientHandler clientHandler) {
                 clientHandler.update(clients.get(clientHandler.getId()), clientGroups.get(clientHandler.getId()));
             }

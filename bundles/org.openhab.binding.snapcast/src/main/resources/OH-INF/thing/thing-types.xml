@@ -12,6 +12,13 @@
 			<channel id="version" typeId="server-version"/>
 			<channel id="host-name" typeId="server-host-name"/>
 			<channel id="streams" typeId="server-streams"/>
+			<channel id="name" typeId="server-name"/>
+			<channel id="protocol-version" typeId="server-protocol-version"/>
+			<channel id="control-protocol-version" typeId="server-control-protocol-version"/>
+			<channel id="os" typeId="server-os"/>
+			<channel id="arch" typeId="server-arch"/>
+			<channel id="ip" typeId="server-ip"/>
+			<channel id="mac" typeId="server-mac"/>
 		</channels>
 
 		<config-description>
@@ -46,6 +53,18 @@
 			<channel id="name" typeId="group-name"/>
 			<channel id="stream" typeId="group-stream"/>
 			<channel id="mute" typeId="group-mute"/>
+			<channel id="clients" typeId="group-clients"/>
+			<channel id="clients-connected" typeId="group-clients-connected"/>
+			<channel id="stream-status" typeId="group-stream-status"/>
+			<channel id="playback-status" typeId="group-playback-status"/>
+			<channel id="title" typeId="group-title"/>
+			<channel id="artist" typeId="group-artist"/>
+			<channel id="album" typeId="group-album"/>
+			<channel id="album-artist" typeId="group-album-artist"/>
+			<channel id="genre" typeId="group-genre"/>
+			<channel id="art-url" typeId="group-art-url"/>
+			<channel id="duration" typeId="group-duration"/>
+			<channel id="position" typeId="group-position"/>
 		</channels>
 
 		<config-description>
@@ -73,6 +92,13 @@
 			<channel id="ip" typeId="client-ip"/>
 			<channel id="version" typeId="client-version"/>
 			<channel id="last-seen" typeId="client-last-seen"/>
+			<channel id="host-name" typeId="client-host-name"/>
+			<channel id="mac" typeId="client-mac"/>
+			<channel id="os" typeId="client-os"/>
+			<channel id="arch" typeId="client-arch"/>
+			<channel id="instance" typeId="client-instance"/>
+			<channel id="snapclient-name" typeId="client-snapclient-name"/>
+			<channel id="protocol-version" typeId="client-protocol-version"/>
 		</channels>
 
 		<properties>
@@ -188,6 +214,163 @@
 		<label>Last Seen</label>
 		<description>Time the client was last seen by the server.</description>
 		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-name" advanced="true">
+		<item-type>String</item-type>
+		<label>Server Name</label>
+		<description>Name of the Snapcast server.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="server-protocol-version" advanced="true">
+		<item-type>String</item-type>
+		<label>Stream Protocol Version</label>
+		<description>Version of the Snapcast stream protocol.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="server-control-protocol-version" advanced="true">
+		<item-type>String</item-type>
+		<label>Control Protocol Version</label>
+		<description>Version of the Snapcast JSON-RPC control protocol.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="server-os" advanced="true">
+		<item-type>String</item-type>
+		<label>Server Operating System</label>
+		<description>Operating system of the server host.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="server-arch" advanced="true">
+		<item-type>String</item-type>
+		<label>Server Architecture</label>
+		<description>CPU architecture of the server host.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="server-ip" advanced="true">
+		<item-type>String</item-type>
+		<label>Server IP Address</label>
+		<description>IP address of the server host as seen by the server.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="server-mac" advanced="true">
+		<item-type>String</item-type>
+		<label>Server MAC Address</label>
+		<description>MAC address of the server host.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="group-clients" advanced="true">
+		<item-type>Number</item-type>
+		<label>Clients</label>
+		<description>Number of clients in the group.</description>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+	<channel-type id="group-clients-connected" advanced="true">
+		<item-type>Number</item-type>
+		<label>Connected Clients</label>
+		<description>Number of connected clients in the group.</description>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+	<channel-type id="group-stream-status">
+		<item-type>String</item-type>
+		<label>Stream Status</label>
+		<description>Status of the stream played by the group (playing, idle, unknown).</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="group-playback-status">
+		<item-type>String</item-type>
+		<label>Playback Status</label>
+		<description>Playback status reported by the stream source (playing, paused, stopped).</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="group-title">
+		<item-type>String</item-type>
+		<label>Title</label>
+		<description>Title of the current track.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="group-artist">
+		<item-type>String</item-type>
+		<label>Artist</label>
+		<description>Artist(s) of the current track.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="group-album">
+		<item-type>String</item-type>
+		<label>Album</label>
+		<description>Album of the current track.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="group-album-artist" advanced="true">
+		<item-type>String</item-type>
+		<label>Album Artist</label>
+		<description>Album artist(s) of the current track.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="group-genre" advanced="true">
+		<item-type>String</item-type>
+		<label>Genre</label>
+		<description>Genre(s) of the current track.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="group-art-url">
+		<item-type>String</item-type>
+		<label>Cover Art URL</label>
+		<description>URL of the cover art of the current track.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="group-duration" advanced="true">
+		<item-type>Number:Time</item-type>
+		<label>Duration</label>
+		<description>Duration of the current track.</description>
+		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
+	<channel-type id="group-position" advanced="true">
+		<item-type>Number:Time</item-type>
+		<label>Position</label>
+		<description>Playback position in the current track, as of the last update.</description>
+		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
+	<channel-type id="client-host-name" advanced="true">
+		<item-type>String</item-type>
+		<label>Host Name</label>
+		<description>Host name of the client.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="client-mac" advanced="true">
+		<item-type>String</item-type>
+		<label>MAC Address</label>
+		<description>MAC address of the client.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="client-os" advanced="true">
+		<item-type>String</item-type>
+		<label>Operating System</label>
+		<description>Operating system of the client.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="client-arch" advanced="true">
+		<item-type>String</item-type>
+		<label>Architecture</label>
+		<description>CPU architecture of the client.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="client-instance" advanced="true">
+		<item-type>Number</item-type>
+		<label>Instance</label>
+		<description>Instance number of the snapclient on its host.</description>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+	<channel-type id="client-snapclient-name" advanced="true">
+		<item-type>String</item-type>
+		<label>Snapclient Name</label>
+		<description>Name of the snapclient program.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="client-protocol-version" advanced="true">
+		<item-type>Number</item-type>
+		<label>Protocol Version</label>
+		<description>Snapcast protocol version of the client.</description>
+		<state readOnly="true" pattern="%d"/>
 	</channel-type>
 
 </thing:thing-descriptions>

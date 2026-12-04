@@ -12,6 +12,9 @@
  */
 package org.openhab.binding.snapcast.internal;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
@@ -43,6 +46,41 @@ public final class SnapcastJson {
     public static String string(@Nullable JsonObject parent, String key, String defaultValue) {
         JsonElement element = parent == null ? null : parent.get(key);
         return element != null && element.isJsonPrimitive() ? element.getAsString() : defaultValue;
+    }
+
+    /**
+     * Returns a text value; JSON arrays (e.g. the artist list of a track) are joined with ", ".
+     */
+    public static String text(@Nullable JsonObject parent, String key) {
+        JsonElement element = parent == null ? null : parent.get(key);
+        if (element == null) {
+            return "";
+        }
+        if (element.isJsonPrimitive()) {
+            return element.getAsString();
+        }
+        if (element.isJsonArray()) {
+            List<String> values = new ArrayList<>();
+            for (JsonElement item : element.getAsJsonArray()) {
+                if (item.isJsonPrimitive()) {
+                    values.add(item.getAsString());
+                }
+            }
+            return String.join(", ", values);
+        }
+        return "";
+    }
+
+    public static @Nullable Double decimal(@Nullable JsonObject parent, String key) {
+        JsonElement element = parent == null ? null : parent.get(key);
+        if (element != null && element.isJsonPrimitive()) {
+            try {
+                return element.getAsDouble();
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     public static boolean bool(@Nullable JsonObject parent, String key, boolean defaultValue) {

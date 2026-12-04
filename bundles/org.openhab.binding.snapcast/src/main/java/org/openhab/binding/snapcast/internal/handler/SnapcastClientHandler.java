@@ -173,6 +173,15 @@ public class SnapcastClientHandler extends BaseThingHandler {
                     new DateTimeType(Instant.ofEpochSecond(SnapcastJson.integer(lastSeen, "sec", 0))));
         }
 
+        updateState(CHANNEL_CLIENT_HOST_NAME, new StringType(SnapcastJson.string(host, "name", "")));
+        updateState(CHANNEL_CLIENT_MAC, new StringType(SnapcastJson.string(host, "mac", "")));
+        updateState(CHANNEL_CLIENT_OS, new StringType(SnapcastJson.string(host, "os", "")));
+        updateState(CHANNEL_CLIENT_ARCH, new StringType(SnapcastJson.string(host, "arch", "")));
+        updateState(CHANNEL_CLIENT_INSTANCE, new DecimalType(SnapcastJson.integer(config, "instance", 1)));
+        updateState(CHANNEL_CLIENT_SNAPCLIENT_NAME, new StringType(SnapcastJson.string(snapclient, "name", "")));
+        updateState(CHANNEL_CLIENT_PROTOCOL_VERSION,
+                new DecimalType(SnapcastJson.integer(snapclient, "protocolVersion", 0)));
+
         Map<String, String> properties = new HashMap<>();
         properties.put(PROPERTY_HOST_NAME, SnapcastJson.string(host, "name", ""));
         properties.put(PROPERTY_MAC, SnapcastJson.string(host, "mac", ""));

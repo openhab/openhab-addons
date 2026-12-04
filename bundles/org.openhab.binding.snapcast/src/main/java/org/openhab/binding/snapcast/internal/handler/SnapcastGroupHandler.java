@@ -14,12 +14,17 @@ package org.openhab.binding.snapcast.internal.handler;
 
 import static org.openhab.binding.snapcast.internal.SnapcastBindingConstants.*;
 
+import javax.measure.quantity.Time;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.snapcast.internal.SnapcastIdConfiguration;
 import org.openhab.binding.snapcast.internal.SnapcastJson;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -29,9 +34,12 @@ import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
@@ -106,8 +114,9 @@ public class SnapcastGroupHandler extends BaseThingHandler {
 
     /**
      * Called by the bridge handler with the current group status, or null if the group is not known to the server.
+     * The stream is the stream the group is playing (including its metadata), if known.
      */
-    void update(@Nullable JsonObject group) {
+    void update(@Nullable JsonObject group, @Nullable JsonObject stream) {
         if (group == null) {
             updateStatus(ThingStatusDetail.GONE, "@text/offline.group-not-found");
             return;
@@ -116,6 +125,38 @@ public class SnapcastGroupHandler extends BaseThingHandler {
         updateState(CHANNEL_GROUP_NAME, new StringType(SnapcastJson.string(group, "name", "")));
         updateState(CHANNEL_GROUP_STREAM, new StringType(SnapcastJson.string(group, "stream_id", "")));
         updateState(CHANNEL_GROUP_MUTE, OnOffType.from(SnapcastJson.bool(group, "muted", false)));
+
+        int clients = 0;
+        int connected = 0;
+        for (JsonElement client : SnapcastJson.array(group, "clients")) {
+            clients++;
+            if (client.isJsonObject() && SnapcastJson.bool(client.getAsJsonObject(), "connected", false)) {
+                connected++;
+            }
+        }
+        updateState(CHANNEL_GROUP_CLIENTS, new DecimalType(clients));
+        updateState(CHANNEL_GROUP_CLIENTS_CONNECTED, new DecimalType(connected));
+
+        JsonObject properties = SnapcastJson.object(stream, "properties");
+        JsonObject metadata = SnapcastJson.object(properties, "metadata");
+        updateState(CHANNEL_GROUP_STREAM_STATUS, text(SnapcastJson.string(stream, "status", "")));
+        updateState(CHANNEL_GROUP_PLAYBACK_STATUS, text(SnapcastJson.string(properties, "playbackStatus", "")));
+        updateState(CHANNEL_GROUP_TITLE, text(SnapcastJson.text(metadata, "title")));
+        updateState(CHANNEL_GROUP_ARTIST, text(SnapcastJson.text(metadata, "artist")));
+        updateState(CHANNEL_GROUP_ALBUM, text(SnapcastJson.text(metadata, "album")));
+        updateState(CHANNEL_GROUP_ALBUM_ARTIST, text(SnapcastJson.text(metadata, "albumArtist")));
+        updateState(CHANNEL_GROUP_GENRE, text(SnapcastJson.text(metadata, "genre")));
+        updateState(CHANNEL_GROUP_ART_URL, text(SnapcastJson.string(metadata, "artUrl", "")));
+        updateState(CHANNEL_GROUP_DURATION, seconds(SnapcastJson.decimal(metadata, "duration")));
+        updateState(CHANNEL_GROUP_POSITION, seconds(SnapcastJson.decimal(properties, "position")));
+    }
+
+    private static State text(String value) {
+        return value.isEmpty() ? UnDefType.UNDEF : new StringType(value);
+    }
+
+    private static State seconds(@Nullable Double value) {
+        return value == null ? UnDefType.UNDEF : new QuantityType<Time>(value, Units.SECOND);
     }
 
     @Override

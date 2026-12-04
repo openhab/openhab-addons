@@ -56,6 +56,13 @@ echo '{"id":1,"jsonrpc":"2.0","method":"Server.GetStatus"}' | nc <server> 1705
 | version   | String | R          | Snapserver version                           |
 | host-name | String | R          | Host name of the server                      |
 | streams   | String | R          | Comma separated list of the known stream IDs |
+| name                     | String | R | Name of the server (advanced)                       |
+| protocol-version         | String | R | Stream protocol version (advanced)                  |
+| control-protocol-version | String | R | JSON-RPC control protocol version (advanced)        |
+| os                       | String | R | Operating system of the server host (advanced)      |
+| arch                     | String | R | CPU architecture of the server host (advanced)      |
+| ip                       | String | R | IP address of the server host (advanced)            |
+| mac                      | String | R | MAC address of the server host (advanced)           |
 
 ### `group`
 
@@ -64,6 +71,21 @@ echo '{"id":1,"jsonrpc":"2.0","method":"Server.GetStatus"}' | nc <server> 1705
 | name    | String | RW         | Name of the group                            |
 | stream  | String | RW         | ID of the stream played by the group         |
 | mute    | Switch | RW         | Mutes the whole group (`ON` = muted)         |
+| clients           | Number      | R | Number of clients in the group (advanced)                        |
+| clients-connected | Number      | R | Number of connected clients in the group (advanced)              |
+| stream-status     | String      | R | Status of the group's stream: `playing`, `idle` or `unknown`     |
+| playback-status   | String      | R | Playback status reported by the stream source, if available      |
+| title             | String      | R | Title of the current track                                       |
+| artist            | String      | R | Artist(s) of the current track                                   |
+| album             | String      | R | Album of the current track                                       |
+| album-artist      | String      | R | Album artist(s) of the current track (advanced)                  |
+| genre             | String      | R | Genre(s) of the current track (advanced)                         |
+| art-url           | String      | R | URL of the cover art of the current track                        |
+| duration          | Number:Time | R | Duration of the current track (advanced)                         |
+| position          | Number:Time | R | Playback position, as of the last server update (advanced)       |
+
+The track channels (`title` to `position`) show the metadata the Snapserver gets from the stream source.
+They are `UNDEF` if the source does not provide metadata (e.g. a plain pipe stream without a control script).
 
 ### `client`
 
@@ -78,6 +100,13 @@ echo '{"id":1,"jsonrpc":"2.0","method":"Server.GetStatus"}' | nc <server> 1705
 | ip        | String   | R          | IP address of the client                                           |
 | version   | String   | R          | Snapclient version                                                 |
 | last-seen | DateTime | R          | Time the client was last seen by the server                        |
+| host-name        | String | R | Host name of the client (advanced)                |
+| mac              | String | R | MAC address of the client (advanced)              |
+| os               | String | R | Operating system of the client (advanced)         |
+| arch             | String | R | CPU architecture of the client (advanced)         |
+| instance         | Number | R | Snapclient instance number on its host (advanced) |
+| snapclient-name  | String | R | Name of the snapclient program (advanced)         |
+| protocol-version | Number | R | Snapcast protocol version of the client (advanced)|
 
 The client things also provide the properties `hostName`, `mac`, `os` and `arch`.
 

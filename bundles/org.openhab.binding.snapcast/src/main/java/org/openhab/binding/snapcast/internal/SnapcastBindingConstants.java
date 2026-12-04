@@ -35,11 +35,30 @@ public class SnapcastBindingConstants {
     public static final String CHANNEL_SERVER_VERSION = "version";
     public static final String CHANNEL_SERVER_HOST_NAME = "host-name";
     public static final String CHANNEL_SERVER_STREAMS = "streams";
+    public static final String CHANNEL_SERVER_NAME = "name";
+    public static final String CHANNEL_SERVER_PROTOCOL_VERSION = "protocol-version";
+    public static final String CHANNEL_SERVER_CONTROL_PROTOCOL_VERSION = "control-protocol-version";
+    public static final String CHANNEL_SERVER_OS = "os";
+    public static final String CHANNEL_SERVER_ARCH = "arch";
+    public static final String CHANNEL_SERVER_IP = "ip";
+    public static final String CHANNEL_SERVER_MAC = "mac";
 
     // Group channels
     public static final String CHANNEL_GROUP_NAME = "name";
     public static final String CHANNEL_GROUP_STREAM = "stream";
     public static final String CHANNEL_GROUP_MUTE = "mute";
+    public static final String CHANNEL_GROUP_CLIENTS = "clients";
+    public static final String CHANNEL_GROUP_CLIENTS_CONNECTED = "clients-connected";
+    public static final String CHANNEL_GROUP_STREAM_STATUS = "stream-status";
+    public static final String CHANNEL_GROUP_PLAYBACK_STATUS = "playback-status";
+    public static final String CHANNEL_GROUP_TITLE = "title";
+    public static final String CHANNEL_GROUP_ARTIST = "artist";
+    public static final String CHANNEL_GROUP_ALBUM = "album";
+    public static final String CHANNEL_GROUP_ALBUM_ARTIST = "album-artist";
+    public static final String CHANNEL_GROUP_GENRE = "genre";
+    public static final String CHANNEL_GROUP_ART_URL = "art-url";
+    public static final String CHANNEL_GROUP_DURATION = "duration";
+    public static final String CHANNEL_GROUP_POSITION = "position";
 
     // Client channels
     public static final String CHANNEL_CLIENT_NAME = "name";
@@ -51,6 +70,13 @@ public class SnapcastBindingConstants {
     public static final String CHANNEL_CLIENT_IP = "ip";
     public static final String CHANNEL_CLIENT_VERSION = "version";
     public static final String CHANNEL_CLIENT_LAST_SEEN = "last-seen";
+    public static final String CHANNEL_CLIENT_HOST_NAME = "host-name";
+    public static final String CHANNEL_CLIENT_MAC = "mac";
+    public static final String CHANNEL_CLIENT_OS = "os";
+    public static final String CHANNEL_CLIENT_ARCH = "arch";
+    public static final String CHANNEL_CLIENT_INSTANCE = "instance";
+    public static final String CHANNEL_CLIENT_SNAPCLIENT_NAME = "snapclient-name";
+    public static final String CHANNEL_CLIENT_PROTOCOL_VERSION = "protocol-version";
 
     // Client properties
     public static final String PROPERTY_HOST_NAME = "hostName";
