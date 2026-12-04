@@ -22,6 +22,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.BufferingResponseListener;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.client.Result;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
@@ -206,17 +207,22 @@ public final class RefreshService implements AutoCloseable {
                     }
                     if (result.isFailed()) {
                         final Throwable failure = result.getFailure();
-                        logger.debug("Error initializing groups", failure);
-                        handleConnectionLost(failure.getLocalizedMessage());
+                        // the cloud answers an expired session with 401 without a WWW-Authenticate header, which
+                        // Jetty reports as a failed request that still carries the response
+                        final Response response = result.getResponse();
+                        if (response != null && isUnauthorized(response.getStatus())) {
+                            logger.debug("Session rejected while initializing groups (HTTP-Status {})",
+                                    response.getStatus());
+                            handleUnauthorized(unauthorized);
+                        } else {
+                            logger.debug("Error initializing groups", failure);
+                            handleConnectionLost(failure.getLocalizedMessage());
+                        }
                     } else {
                         int status = result.getResponse().getStatus();
                         logger.trace("HTTP-Status {}", status);
-                        if (status == HttpStatus.FORBIDDEN_403) {
-                            if (unauthorized != null) {
-                                unauthorized.run();
-                            } else {
-                                handleConnectionLost(null);
-                            }
+                        if (isUnauthorized(status)) {
+                            handleUnauthorized(unauthorized);
                         } else if (status == HttpStatus.OK_200) {
                             initializationDone(Objects.requireNonNull(getContentAsString()));
                             final Connection localSignalRConnection = signalRConnection;
@@ -234,6 +240,18 @@ public final class RefreshService implements AutoCloseable {
                 }
             }
         });
+    }
+
+    private static boolean isUnauthorized(int status) {
+        return status == HttpStatus.UNAUTHORIZED_401 || status == HttpStatus.FORBIDDEN_403;
+    }
+
+    private void handleUnauthorized(@Nullable Runnable unauthorized) {
+        if (unauthorized != null) {
+            unauthorized.run();
+        } else {
+            handleConnectionLost(null);
+        }
     }
 
     private Request createRequest() {

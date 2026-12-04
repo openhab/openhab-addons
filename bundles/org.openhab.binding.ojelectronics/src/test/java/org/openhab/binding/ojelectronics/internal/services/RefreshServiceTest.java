@@ -162,6 +162,38 @@ public class RefreshServiceTest {
     }
 
     @Test
+    public void failedGroupContentsRequestWithUnauthorizedResponseSignsInAgain() {
+        start();
+        // Jetty fails a 401 without a WWW-Authenticate header, but the result still carries the response
+        Response response = mock(Response.class);
+        when(response.getStatus()).thenReturn(401);
+        Result result = failedResult(
+                "HTTP protocol violation: Authentication challenge without WWW-Authenticate header");
+        when(result.getResponse()).thenReturn(response);
+
+        groupContentRequests.get(0).onComplete(result);
+
+        verify(unauthorized).run();
+        verifyNoInteractions(connectionLost);
+        verify(connections.get(0), never()).start();
+    }
+
+    @Test
+    public void unauthorizedGroupContentsResponseSignsInAgain() {
+        start();
+        Response response = mock(Response.class);
+        when(response.getStatus()).thenReturn(401);
+        Result result = mock(Result.class);
+        when(result.isFailed()).thenReturn(false);
+        when(result.getResponse()).thenReturn(response);
+
+        groupContentRequests.get(0).onComplete(result);
+
+        verify(unauthorized).run();
+        verifyNoInteractions(connectionLost);
+    }
+
+    @Test
     public void groupContentsResponseOfAnEarlierStartIsIgnored() {
         start();
         start();
