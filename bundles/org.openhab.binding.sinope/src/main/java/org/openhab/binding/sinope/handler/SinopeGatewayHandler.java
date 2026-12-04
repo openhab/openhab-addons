@@ -29,10 +29,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -84,6 +85,9 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
         INACTIVE
     }
 
+    record PollContext(long generation, long scanGen) {
+    }
+
     private record ClientConnection(long generation, long scanGen, Socket socket) {
     }
 
@@ -94,14 +98,17 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
     private static final int DEFAULT_REFRESH_INTERVAL = 60; // In seconds
     private static final int PAIRING_RETRY_DELAY_SECONDS = 2;
     private static final int PAIRING_ERROR_RETRY_DELAY_SECONDS = 10;
+    private static final int EXPECTED_GATEWAY_ID_LENGTH = 8;
     private static final int EXPECTED_API_KEY_LENGTH = 8;
+    private static final long IO_EXECUTOR_KEEP_ALIVE_SECONDS = 60;
 
     private final Logger logger = LoggerFactory.getLogger(SinopeGatewayHandler.class);
     private final Object configLock = new Object();
-    private final Object schedulerLock = new Object();
-    private final Object socketOwnershipLock = new Object();
     private final Object connectLock = new Object();
     private final Object ioLock = new Object();
+    private final Object statusLock = new Object();
+    private final Object socketOwnershipLock = new Object();
+    private final Object schedulerLock = new Object();
     private final AtomicLong lifecycleGeneration = new AtomicLong();
     private final AtomicLong searchGeneration = new AtomicLong();
     private final AtomicReference<@Nullable Socket> clientSocketRef = new AtomicReference<>();
@@ -111,12 +118,13 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
     private final List<SinopeThermostatHandler> thermostatHandlers = new CopyOnWriteArrayList<>();
 
     private @Nullable ScheduledFuture<?> pollFuture;
-    private @Nullable ScheduledFuture<?> connectFuture;
+    private @Nullable Future<?> connectFuture;
     private @Nullable ScheduledFuture<?> pairingFuture;
     private @Nullable Future<?> pairingTaskFuture;
     private @Nullable ScheduledFuture<?> pollSearch;
     private @Nullable Future<?> searchTaskFuture;
     private @Nullable ExecutorService ioExecutor;
+    private long connectionEpoch;
     private long refreshInterval = DEFAULT_REFRESH_INTERVAL; // In seconds
     private int seq = 1;
     private volatile boolean searching;
@@ -137,12 +145,25 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
         return port != null && port >= MIN_PORT && port <= MAX_PORT;
     }
 
+    private static byte @Nullable [] parseGatewayId(@Nullable String gatewayId) {
+        if (gatewayId == null) {
+            return null;
+        }
+        byte @Nullable [] bytes = SinopeConfig.convert(gatewayId);
+        return bytes != null && bytes.length == EXPECTED_GATEWAY_ID_LENGTH ? bytes : null;
+    }
+
     private boolean isActiveGeneration(long generation) {
         return !disposed && lifecycleGeneration.get() == generation;
     }
 
     private boolean isCurrentSearch(long lifecycleGen, long scanGen) {
         return isActiveGeneration(lifecycleGen) && searchGeneration.get() == scanGen;
+    }
+
+    boolean isValidPollContext(PollContext context) {
+        return isActiveGeneration(context.generation()) && !searching && !pairing
+                && searchGeneration.get() == context.scanGen();
     }
 
     boolean isBusy() {
@@ -152,11 +173,47 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
     private boolean hasValidConfiguration(SinopeConfig config) {
         String hostname = config.hostname;
         Integer port = config.port;
-        String gatewayId = config.gatewayId;
         String effectiveApiKey = getEffectiveApiKey(config);
-        return hostname != null && !hostname.isBlank() && port != null && isValidPort(port) && gatewayId != null
-                && SinopeConfig.convert(gatewayId) != null && effectiveApiKey != null && !effectiveApiKey.isBlank()
+        return hostname != null && !hostname.isBlank() && port != null && isValidPort(port)
+                && parseGatewayId(config.gatewayId) != null && effectiveApiKey != null && !effectiveApiKey.isBlank()
                 && SinopeConfig.convert(effectiveApiKey) != null;
+    }
+
+    private void publishLifecycleStatus(long generation, ThingStatus status, ThingStatusDetail detail,
+            @Nullable String description) {
+        synchronized (statusLock) {
+            synchronized (socketOwnershipLock) {
+                if (!isActiveGeneration(generation)) {
+                    return;
+                }
+            }
+            applyStatusUpdate(status, detail, description);
+        }
+    }
+
+    private void publishConnectionStatus(long generation, long scanGen, long expectedEpoch, ThingStatus status,
+            ThingStatusDetail detail, @Nullable String description) {
+        synchronized (statusLock) {
+            synchronized (socketOwnershipLock) {
+                if (!isActiveGeneration(generation) || searching || pairing || searchGeneration.get() != scanGen
+                        || connectionEpoch != expectedEpoch) {
+                    return;
+                }
+            }
+            applyStatusUpdate(status, detail, description);
+        }
+    }
+
+    private void applyStatusUpdate(ThingStatus status, ThingStatusDetail detail, @Nullable String description) {
+        if (status == ThingStatus.ONLINE && detail == ThingStatusDetail.NONE) {
+            updateStatus(ThingStatus.ONLINE);
+        } else if (status == ThingStatus.UNKNOWN && detail == ThingStatusDetail.NONE) {
+            updateStatus(ThingStatus.UNKNOWN);
+        } else if (description != null) {
+            updateStatus(detail, description);
+        } else {
+            updateStatus(detail);
+        }
     }
 
     @Override
@@ -177,6 +234,7 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             synchronized (socketOwnershipLock) {
                 generation = lifecycleGeneration.incrementAndGet();
                 searchGeneration.incrementAndGet();
+                connectionEpoch++;
                 disposed = false;
                 pairing = false;
                 searching = false;
@@ -190,72 +248,95 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
 
         String hostname = config.hostname;
         Integer port = config.port;
-        String gatewayId = config.gatewayId;
         String apiKey = config.apiKey;
 
         if (hostname == null || hostname.isBlank()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Gateway hostname must be set");
+            publishLifecycleStatus(generation, ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "Gateway hostname must be set");
             return;
         }
         if (port == null || !isValidPort(port)) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Gateway port must be between 1 and 65535");
+            publishLifecycleStatus(generation, ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "Gateway port must be between 1 and 65535");
             return;
         }
-        byte[] gatewayIdBytes = gatewayId != null ? SinopeConfig.convert(gatewayId) : null;
+        byte @Nullable [] gatewayIdBytes = parseGatewayId(config.gatewayId);
         if (gatewayIdBytes == null) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Gateway ID must be set");
+            publishLifecycleStatus(generation, ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "Gateway ID must be a valid 8-byte hex value");
             return;
         }
 
         if (apiKey == null || apiKey.isBlank()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_PENDING,
+            publishLifecycleStatus(generation, ThingStatus.ONLINE, ThingStatusDetail.CONFIGURATION_PENDING,
                     "Press the WEB button on the Sinopé Gateway to obtain the API key.");
             startPairing(generation, currentThing, hostname, port, gatewayIdBytes);
             return;
         }
 
         if (SinopeConfig.convert(apiKey) == null) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "API Key is invalid");
+            publishLifecycleStatus(generation, ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "API Key is invalid");
             return;
         }
 
-        updateStatus(ThingStatus.UNKNOWN);
+        publishLifecycleStatus(generation, ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null);
         scheduleConnect(generation);
     }
 
     private void scheduleConnect(long generation) {
         synchronized (schedulerLock) {
-            if (isActiveGeneration(generation)) {
-                cancelFuture(connectFuture, false);
-                connectFuture = scheduler.schedule(() -> connectAndStartPolling(generation), 0, TimeUnit.SECONDS);
+            if (!isActiveGeneration(generation)) {
+                return;
+            }
+            cancelFuture(connectFuture, false);
+            ExecutorService executor = ensureIoExecutorLocked();
+            try {
+                connectFuture = executor.submit(() -> connectAndStartPolling(generation));
+            } catch (RejectedExecutionException e) {
+                logger.debug("Connect task rejected because I/O executor was shut down");
             }
         }
     }
 
     private void connectAndStartPolling(long generation) {
         long scanGen;
+        long initialEpoch;
         synchronized (socketOwnershipLock) {
             if (!isActiveGeneration(generation) || pairing || searching) {
                 return;
             }
             scanGen = searchGeneration.get();
+            initialEpoch = connectionEpoch;
         }
         try {
             ConnectionResult result = connectToBridge(generation, scanGen);
             if (result == ConnectionResult.CONNECTED) {
-                if (isActiveGeneration(generation) && !pairing && !searching && searchGeneration.get() == scanGen) {
-                    schedulePoll(generation);
-                    updateStatus(ThingStatus.ONLINE);
+                long epoch;
+                synchronized (socketOwnershipLock) {
+                    if (!isActiveGeneration(generation) || pairing || searching || searchGeneration.get() != scanGen) {
+                        return;
+                    }
+                    epoch = connectionEpoch;
                 }
-            } else if (result == ConnectionResult.AUTH_FAILED && isActiveGeneration(generation) && !pairing
-                    && !searching && searchGeneration.get() == scanGen) {
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
-                        "Gateway rejected login. Check Gateway ID and API Key.");
+                schedulePoll(generation);
+                publishConnectionStatus(generation, scanGen, epoch, ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
+            } else if (result == ConnectionResult.AUTH_FAILED) {
+                publishConnectionStatus(generation, scanGen, initialEpoch, ThingStatus.OFFLINE,
+                        ThingStatusDetail.CONFIGURATION_ERROR, "Gateway rejected login. Check Gateway ID and API Key.");
             }
         } catch (IOException e) {
-            if (isActiveGeneration(generation) && !pairing && !searching && searchGeneration.get() == scanGen) {
+            long errorEpoch;
+            boolean shouldReport;
+            synchronized (socketOwnershipLock) {
+                shouldReport = isActiveGeneration(generation) && !pairing && !searching
+                        && searchGeneration.get() == scanGen && clientSocketRef.get() == null;
+                errorEpoch = connectionEpoch;
+            }
+            if (shouldReport) {
                 logger.debug("Unable to connect to Sinopé Gateway: {}", e.getMessage());
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                publishConnectionStatus(generation, scanGen, errorEpoch, ThingStatus.OFFLINE,
+                        ThingStatusDetail.COMMUNICATION_ERROR,
                         "Can't connect to gateway. Please make sure that another instance is not connected.");
                 schedulePoll(generation);
             }
@@ -273,6 +354,7 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
                 disposed = true;
                 lifecycleGeneration.incrementAndGet();
                 searchGeneration.incrementAndGet();
+                connectionEpoch++;
                 pairing = false;
                 searching = false;
                 oldPairing = pairingSocket.getAndSet(null);
@@ -307,12 +389,15 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
         ExecutorService executor = ioExecutor;
         if (executor == null || executor.isShutdown()) {
             String threadName = "OH-binding-" + getThing().getUID() + "-io";
-            executor = Executors.newSingleThreadExecutor(runnable -> {
-                Thread thread = new Thread(runnable, threadName);
-                thread.setDaemon(true);
-                return thread;
-            });
-            ioExecutor = executor;
+            ThreadPoolExecutor threadPool = new ThreadPoolExecutor(1, 1, IO_EXECUTOR_KEEP_ALIVE_SECONDS,
+                    TimeUnit.SECONDS, new LinkedBlockingQueue<>(), runnable -> {
+                        Thread thread = new Thread(runnable, threadName);
+                        thread.setDaemon(true);
+                        return thread;
+                    });
+            threadPool.allowCoreThreadTimeOut(true);
+            ioExecutor = threadPool;
+            return threadPool;
         }
         return executor;
     }
@@ -336,15 +421,6 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             } else {
                 executor.shutdown();
             }
-        }
-    }
-
-    private void shutdownIoExecutorIfIdle(long generation) {
-        synchronized (schedulerLock) {
-            if (!isActiveGeneration(generation) || pairing || searching) {
-                return;
-            }
-            shutdownIoExecutorLocked(false);
         }
     }
 
@@ -375,7 +451,7 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
     }
 
     private void startPairing(long generation, Bridge expectedThing, String hostname, int port, byte[] gatewayId) {
-        stopPoll();
+        ScheduledFuture<?> oldPoll;
         Socket oldConnecting;
         Socket oldClient;
         synchronized (socketOwnershipLock) {
@@ -383,9 +459,15 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
                 return;
             }
             pairing = true;
+            connectionEpoch++;
             oldConnecting = connectingSocket.getAndSet(null);
             oldClient = clientSocketRef.getAndSet(null);
+            synchronized (schedulerLock) {
+                oldPoll = pollFuture;
+                pollFuture = null;
+            }
         }
+        cancelFuture(oldPoll, true);
         closeQuietly(oldConnecting);
         closeQuietly(oldClient);
         schedulePairingAttempt(generation, expectedThing, hostname, port, gatewayId, 0);
@@ -468,7 +550,6 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
                 updateBridgeApiKey(generation, expectedThing, hostname, port, gatewayId, formattedApiKey);
                 if (isActiveGeneration(generation)) {
                     logger.info("Successfully paired with Sinopé Gateway and obtained API key.");
-                    shutdownIoExecutorIfIdle(generation);
                     scheduleConnect(generation);
                 }
                 return;
@@ -477,21 +558,21 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             logger.debug("Sinopé Gateway pairing not completed yet (status=0x{}, keyLen={}), retrying",
                     String.format("%02X", answer.getStatus()), apiKeyBytes.length);
             if (pairing && isActiveGeneration(generation)) {
-                updateStatus(ThingStatusDetail.CONFIGURATION_PENDING,
+                publishLifecycleStatus(generation, ThingStatus.ONLINE, ThingStatusDetail.CONFIGURATION_PENDING,
                         "Press the WEB button on the Sinopé Gateway to obtain the API key.");
                 retryDelaySeconds = PAIRING_RETRY_DELAY_SECONDS;
             }
         } catch (SocketTimeoutException e) {
             if (pairing && isActiveGeneration(generation)) {
                 logger.debug("Timed out waiting for WEB button press on Sinopé Gateway; retrying");
-                updateStatus(ThingStatusDetail.CONFIGURATION_PENDING,
+                publishLifecycleStatus(generation, ThingStatus.ONLINE, ThingStatusDetail.CONFIGURATION_PENDING,
                         "Press the WEB button on the Sinopé Gateway to obtain the API key.");
                 retryDelaySeconds = PAIRING_RETRY_DELAY_SECONDS;
             }
         } catch (IOException e) {
             if (pairing && isActiveGeneration(generation)) {
                 logger.debug("Communication error during Sinopé Gateway pairing: {}", e.getMessage());
-                updateStatus(ThingStatusDetail.CONFIGURATION_PENDING,
+                publishLifecycleStatus(generation, ThingStatus.ONLINE, ThingStatusDetail.CONFIGURATION_PENDING,
                         "Cannot reach Sinopé Gateway to pair. Press the WEB button once reachable.");
                 retryDelaySeconds = PAIRING_ERROR_RETRY_DELAY_SECONDS;
             }
@@ -515,8 +596,7 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
                 return;
             }
             SinopeConfig currentConfig = getConfigAs(SinopeConfig.class);
-            byte[] currentGatewayId = currentConfig.gatewayId != null ? SinopeConfig.convert(currentConfig.gatewayId)
-                    : null;
+            byte @Nullable [] currentGatewayId = parseGatewayId(currentConfig.gatewayId);
             if (!Objects.equals(hostname, currentConfig.hostname) || !Objects.equals(port, currentConfig.port)
                     || currentGatewayId == null || !Arrays.equals(gatewayId, currentGatewayId)) {
                 logger.debug("Skipping API key persistence because gateway configuration changed");
@@ -584,11 +664,13 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
 
     private void poll(long generation) {
         long scanGen;
+        long initialEpoch;
         synchronized (socketOwnershipLock) {
             if (searching || pairing || !isActiveGeneration(generation)) {
                 return;
             }
             scanGen = searchGeneration.get();
+            initialEpoch = connectionEpoch;
         }
         if (!hasValidConfiguration(getConfigAs(SinopeConfig.class))) {
             return;
@@ -607,24 +689,23 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             }
             if (result == ConnectionResult.CONNECTED) {
                 logger.debug("Connected to bridge");
+                PollContext pollContext = new PollContext(generation, scanGen);
                 for (SinopeThermostatHandler sinopeThermostatHandler : thermostatHandlers) {
-                    if (!isActiveGeneration(generation) || searching || pairing || searchGeneration.get() != scanGen) {
+                    if (!isValidPollContext(pollContext)) {
                         return;
                     }
                     try {
-                        sinopeThermostatHandler.update();
+                        sinopeThermostatHandler.update(pollContext);
                     } catch (IOException e) {
-                        if (isActiveGeneration(generation) && !searching && !pairing
-                                && searchGeneration.get() == scanGen) {
+                        if (isValidPollContext(pollContext)) {
                             logger.debug("Polling issue", e);
                         }
                         return;
                     }
                 }
-            } else if (result == ConnectionResult.AUTH_FAILED && isActiveGeneration(generation) && !searching
-                    && !pairing && searchGeneration.get() == scanGen) {
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
-                        "Gateway rejected login. Check Gateway ID and API Key.");
+            } else if (result == ConnectionResult.AUTH_FAILED) {
+                publishConnectionStatus(generation, scanGen, initialEpoch, ThingStatus.OFFLINE,
+                        ThingStatusDetail.CONFIGURATION_ERROR, "Gateway rejected login. Check Gateway ID and API Key.");
             }
         } else {
             logger.debug("nothing to poll");
@@ -681,9 +762,9 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             SinopeConfig config = getConfigAs(SinopeConfig.class);
             String hostname = config.hostname;
             Integer port = config.port;
-            byte[] gatewayId = config.gatewayId != null ? SinopeConfig.convert(config.gatewayId) : null;
+            byte @Nullable [] gatewayId = parseGatewayId(config.gatewayId);
             String effectiveApiKey = getEffectiveApiKey(config);
-            byte[] apiKey = effectiveApiKey != null ? SinopeConfig.convert(effectiveApiKey) : null;
+            byte @Nullable [] apiKey = effectiveApiKey != null ? SinopeConfig.convert(effectiveApiKey) : null;
             if (hostname == null || hostname.isBlank() || port == null || !isValidPort(port) || gatewayId == null
                     || apiKey == null) {
                 return ConnectionResult.INACTIVE;
@@ -721,6 +802,7 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
                 }
 
                 Socket replaced;
+                long connectedEpoch;
                 synchronized (socketOwnershipLock) {
                     if (!isActiveGeneration(generation)) {
                         return ConnectionResult.INACTIVE;
@@ -730,12 +812,12 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
                     }
                     connectingSocket.compareAndSet(newSocket, null);
                     replaced = clientSocketRef.getAndSet(newSocket);
+                    connectedEpoch = ++connectionEpoch;
                     newSocket = null;
                 }
                 closeQuietly(replaced);
-                if (isActiveGeneration(generation) && !searching && !pairing && searchGeneration.get() == scanGen) {
-                    updateStatus(ThingStatus.ONLINE);
-                }
+                publishConnectionStatus(generation, scanGen, connectedEpoch, ThingStatus.ONLINE, ThingStatusDetail.NONE,
+                        null);
                 return ConnectionResult.CONNECTED;
             } catch (IOException e) {
                 if (!isActiveGeneration(generation)) {
@@ -770,17 +852,29 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
         }
     }
 
-    private ClientConnection acquireClientConnection() throws UnknownHostException, IOException {
+    private ClientConnection acquireClientConnection(@Nullable PollContext pollContext)
+            throws UnknownHostException, IOException {
         long generation;
         long scanGen;
         synchronized (socketOwnershipLock) {
-            generation = lifecycleGeneration.get();
-            scanGen = searchGeneration.get();
-            if (!isActiveGeneration(generation)) {
-                throw new IOException("Sinopé Gateway is not active");
-            }
-            if (searching || pairing) {
-                throw new IOException("Sinopé Gateway is currently busy (discovery or pairing in progress)");
+            if (pollContext != null) {
+                generation = pollContext.generation();
+                scanGen = pollContext.scanGen();
+                if (!isActiveGeneration(generation)) {
+                    throw new IOException("Sinopé Gateway lifecycle changed");
+                }
+                if (searching || pairing || searchGeneration.get() != scanGen) {
+                    throw new IOException("Sinopé Gateway is no longer in the original poll state");
+                }
+            } else {
+                generation = lifecycleGeneration.get();
+                scanGen = searchGeneration.get();
+                if (!isActiveGeneration(generation)) {
+                    throw new IOException("Sinopé Gateway is not active");
+                }
+                if (searching || pairing) {
+                    throw new IOException("Sinopé Gateway is currently busy (discovery or pairing in progress)");
+                }
             }
         }
         ConnectionResult result;
@@ -805,7 +899,7 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
     }
 
     SinopeAnswer execute(SinopeRequest command) throws UnknownHostException, IOException {
-        ClientConnection conn = acquireClientConnection();
+        ClientConnection conn = acquireClientConnection(null);
         try {
             synchronized (ioLock) {
                 if (!isActiveGeneration(conn.generation()) || searching || pairing
@@ -821,7 +915,12 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
     }
 
     SinopeAnswer execute(SinopeDataRequest command) throws UnknownHostException, IOException {
-        ClientConnection conn = acquireClientConnection();
+        return execute(command, null);
+    }
+
+    SinopeAnswer execute(SinopeDataRequest command, @Nullable PollContext pollContext)
+            throws UnknownHostException, IOException {
+        ClientConnection conn = acquireClientConnection(pollContext);
         try {
             synchronized (ioLock) {
                 if (!isActiveGeneration(conn.generation()) || searching || pairing
@@ -883,7 +982,7 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
                     .withArguments(SinopeBindingConstants.CONFIG_PROPERTY_PORT).build());
         }
 
-        if (config.gatewayId == null || SinopeConfig.convert(config.gatewayId) == null) {
+        if (parseGatewayId(config.gatewayId) == null) {
             configStatusMessages
                     .add(ConfigStatusMessage.Builder.error(SinopeBindingConstants.CONFIG_PROPERTY_GATEWAY_ID)
                             .withMessageKeySuffix(SinopeConfigStatusMessage.GATEWAY_ID_INVALID.getMessageKey())
@@ -901,10 +1000,7 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
 
     public void startSearch(final Consumer<byte[]> deviceDiscoveredCallback) throws UnknownHostException, IOException {
         SinopeConfig config = getConfigAs(SinopeConfig.class);
-        String effectiveApiKey = getEffectiveApiKey(config);
-        if (config.hostname == null || config.hostname.isBlank() || !isValidPort(config.port)
-                || config.gatewayId == null || effectiveApiKey == null || SinopeConfig.convert(config.gatewayId) == null
-                || SinopeConfig.convert(effectiveApiKey) == null) {
+        if (!hasValidConfiguration(config)) {
             logger.debug("Cannot start device discovery: gateway configuration is incomplete");
             return;
         }
@@ -971,9 +1067,9 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
         SinopeConfig config = getConfigAs(SinopeConfig.class);
         String hostname = config.hostname;
         Integer port = config.port;
-        byte[] gatewayId = config.gatewayId != null ? SinopeConfig.convert(config.gatewayId) : null;
+        byte @Nullable [] gatewayId = parseGatewayId(config.gatewayId);
         String effectiveApiKey = getEffectiveApiKey(config);
-        byte[] apiKey = effectiveApiKey != null ? SinopeConfig.convert(effectiveApiKey) : null;
+        byte @Nullable [] apiKey = effectiveApiKey != null ? SinopeConfig.convert(effectiveApiKey) : null;
 
         if (hostname == null || hostname.isBlank() || port == null || !isValidPort(port) || gatewayId == null
                 || apiKey == null) {
@@ -1028,23 +1124,14 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
 
     private void finishSearch(long lifecycleGen, long scanGen) {
         boolean shouldResumePoll = false;
-        ExecutorService executorToShutdown = null;
         synchronized (socketOwnershipLock) {
             if (searchGeneration.get() == scanGen && isActiveGeneration(lifecycleGen)) {
                 searching = false;
                 shouldResumePoll = true;
-                synchronized (schedulerLock) {
-                    if (!pairing && !searching) {
-                        executorToShutdown = ioExecutor;
-                        ioExecutor = null;
-                    }
-                }
             }
         }
-        if (executorToShutdown != null) {
-            executorToShutdown.shutdown();
-        }
         if (shouldResumePoll) {
+            schedulePendingCommandsFlush(lifecycleGen);
             schedulePoll(lifecycleGen);
         }
     }
@@ -1053,7 +1140,6 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
         Socket oldSearch;
         ScheduledFuture<?> oldPollSearch;
         Future<?> oldSearchTask;
-        ExecutorService executorToShutdown = null;
         long generation;
         boolean shouldResumePoll;
         synchronized (socketOwnershipLock) {
@@ -1067,31 +1153,52 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
                 this.pollSearch = null;
                 oldSearchTask = this.searchTaskFuture;
                 this.searchTaskFuture = null;
-                if (!pairing && !searching) {
-                    executorToShutdown = this.ioExecutor;
-                    this.ioExecutor = null;
-                }
             }
         }
         cancelFuture(oldPollSearch, true);
         cancelFuture(oldSearchTask, true);
-        if (executorToShutdown != null) {
-            executorToShutdown.shutdown();
-        }
         closeQuietly(oldSearch);
 
         if (shouldResumePoll) {
+            schedulePendingCommandsFlush(generation);
             schedulePoll(generation);
         }
     }
 
+    private void schedulePendingCommandsFlush(long generation) {
+        if (thermostatHandlers.isEmpty() || !hasValidConfiguration(getConfigAs(SinopeConfig.class))) {
+            return;
+        }
+        synchronized (schedulerLock) {
+            if (!isActiveGeneration(generation) || searching || pairing) {
+                return;
+            }
+            ExecutorService executor = ensureIoExecutorLocked();
+            try {
+                executor.submit(() -> flushPendingThermostatCommands(generation));
+            } catch (RejectedExecutionException e) {
+                logger.debug("Deferred command flush rejected because I/O executor was shut down");
+            }
+        }
+    }
+
+    private void flushPendingThermostatCommands(long generation) {
+        for (SinopeThermostatHandler thermostatHandler : thermostatHandlers) {
+            if (!isActiveGeneration(generation) || searching || pairing) {
+                return;
+            }
+            thermostatHandler.flushPendingCommands();
+        }
+    }
+
     public Socket getClientSocket() throws UnknownHostException, IOException {
-        return acquireClientConnection().socket();
+        return acquireClientConnection(null).socket();
     }
 
     private void handleCommunicationError(long generation, long scanGen, @Nullable Socket failedSocket) {
         Socket socketToClose = null;
         boolean shouldReportError = false;
+        long errorEpoch;
         synchronized (socketOwnershipLock) {
             if (!isActiveGeneration(generation) || searching || pairing || searchGeneration.get() != scanGen) {
                 return;
@@ -1099,16 +1206,18 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             if (failedSocket != null) {
                 if (clientSocketRef.compareAndSet(failedSocket, null)) {
                     socketToClose = failedSocket;
+                    connectionEpoch++;
                     shouldReportError = true;
                 }
             } else if (clientSocketRef.get() == null) {
                 shouldReportError = true;
             }
+            errorEpoch = connectionEpoch;
         }
         closeQuietly(socketToClose);
-        if (shouldReportError && isActiveGeneration(generation) && !searching && !pairing
-                && searchGeneration.get() == scanGen) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
+        if (shouldReportError) {
+            publishConnectionStatus(generation, scanGen, errorEpoch, ThingStatus.OFFLINE,
+                    ThingStatusDetail.COMMUNICATION_ERROR, null);
         }
     }
 
@@ -1118,6 +1227,7 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
         }
         long generation;
         long scanGen;
+        long epoch;
         Socket currentSocket = null;
         synchronized (socketOwnershipLock) {
             generation = lifecycleGeneration.get();
@@ -1127,15 +1237,16 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             }
             if (hasError) {
                 currentSocket = clientSocketRef.getAndSet(null);
+                connectionEpoch++;
             }
+            epoch = connectionEpoch;
         }
         if (hasError) {
             closeQuietly(currentSocket);
-            if (isActiveGeneration(generation) && !searching && !pairing && searchGeneration.get() == scanGen) {
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
-            }
+            publishConnectionStatus(generation, scanGen, epoch, ThingStatus.OFFLINE,
+                    ThingStatusDetail.COMMUNICATION_ERROR, null);
         } else {
-            updateStatus(ThingStatus.ONLINE);
+            publishConnectionStatus(generation, scanGen, epoch, ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
             schedulePoll(generation);
         }
     }

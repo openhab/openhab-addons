@@ -554,6 +554,17 @@ public class SinopeDiscoveryAndPairingTest {
         byte[] emptyLoginFrame = buildFrame((byte) 0x01, (byte) 0x11, new byte[0]);
         assertThrows(IOException.class, () -> new SinopeApiLoginAnswer(new ByteArrayInputStream(emptyLoginFrame)));
 
+        // Truncated 1-byte successful login frame (status=0 without backoff/swRev/deviceId) must fail with IOException
+        byte[] truncatedSuccessLogin = buildFrame((byte) 0x01, (byte) 0x11, new byte[] { 0x00 });
+        assertThrows(IOException.class,
+                () -> new SinopeApiLoginAnswer(new ByteArrayInputStream(truncatedSuccessLogin)));
+
+        // Short 1-byte error login frame (status=0xFF) is still parsed as failed login
+        byte[] shortErrorLogin = buildFrame((byte) 0x01, (byte) 0x11, new byte[] { (byte) 0xFF });
+        SinopeApiLoginAnswer errorLogin = assertDoesNotThrow(
+                () -> new SinopeApiLoginAnswer(new ByteArrayInputStream(shortErrorLogin)));
+        assertEquals((byte) 0xFF, errorLogin.getStatus());
+
         // Truncated data answer (only 4 data bytes, less than minimum 12) must fail with IOException
         byte[] shortDataFrame = buildFrame((byte) 0x02, (byte) 0x01, new byte[] { 0x01, 0x00, 0x00, 0x00 });
         assertThrows(IOException.class,
@@ -1289,6 +1300,218 @@ public class SinopeDiscoveryAndPairingTest {
             } finally {
                 handler.stopSearch();
                 handler.dispose();
+            }
+        }
+    }
+
+    @Test
+    public void testShortGatewayIdRejectedByConfigStatusAndInitialize() {
+        Bridge bridge = BridgeBuilder.create(SinopeBindingConstants.THING_TYPE_GATEWAY, "shortgw").withConfiguration(
+                new Configuration(Map.of("hostname", "127.0.0.1", "port", 4550, "gatewayId", "12", "refresh", 60)))
+                .build();
+
+        SinopeGatewayHandler handler = new SinopeGatewayHandler(bridge);
+        assertEquals(1, handler.getConfigStatus().size(), "1-byte gatewayId must fail config status");
+        assertEquals(SinopeBindingConstants.CONFIG_PROPERTY_GATEWAY_ID,
+                handler.getConfigStatus().iterator().next().parameterName);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        AtomicReference<@Nullable ThingStatusInfo> lastStatus = new AtomicReference<>();
+        doAnswer(inv -> {
+            lastStatus.set(inv.getArgument(1));
+            return null;
+        }).when(callback).statusUpdated(any(), any());
+        handler.setCallback(callback);
+
+        handler.initialize();
+        ThingStatusInfo status = lastStatus.get();
+        assertNotNull(status);
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail(),
+                "1-byte gatewayId must set CONFIGURATION_ERROR instead of starting pairing");
+        handler.dispose();
+    }
+
+    @Test
+    @Timeout(15)
+    public void testDeferredCommandsDuringDiscoveryFlushAfterStopSearch() throws Exception {
+        CountDownLatch searchLoggedIn = new CountDownLatch(1);
+        CountDownLatch deferredTempReceived = new CountDownLatch(1);
+        CountDownLatch deferredModeReceived = new CountDownLatch(1);
+        AtomicReference<@Nullable Short> receivedTemp = new AtomicReference<>();
+        AtomicReference<@Nullable Byte> receivedMode = new AtomicReference<>();
+
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread mockGateway = new Thread(() -> {
+                try {
+                    // Connection 1: discovery scan
+                    try (Socket s1 = server.accept()) {
+                        InputStream in = s1.getInputStream();
+                        OutputStream out = s1.getOutputStream();
+                        readFrame(in); // ping
+                        out.write(buildFrame((byte) 0x00, (byte) 0x13, new byte[0]));
+                        out.flush();
+                        readFrame(in); // login
+                        out.write(buildFrame((byte) 0x01, (byte) 0x11, new byte[10]));
+                        out.flush();
+                        searchLoggedIn.countDown();
+                        in.read();
+                    }
+
+                    // Connection 2: flushed deferred commands after stopSearch()
+                    try (Socket s2 = server.accept()) {
+                        InputStream in = s2.getInputStream();
+                        OutputStream out = s2.getOutputStream();
+                        readFrame(in); // login
+                        out.write(buildFrame((byte) 0x01, (byte) 0x11, new byte[10]));
+                        out.flush();
+
+                        for (int i = 0; i < 2; i++) {
+                            byte[] writeReq = readFrame(in);
+                            byte[] replyData = new byte[] { 0x01, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x01, 0x02, 0x03,
+                                    0x04, 0x04, 0x08, 0x02, 0x00, 0x00 };
+                            // DataID LSB is at index 22 (after 4 hdr + 2 cmd + 4 seq + 1 type + 6 res + 4 dev + 1 len)
+                            if (writeReq[22] == 0x08) {
+                                short encodedTemp = ByteBuffer.wrap(writeReq, writeReq.length - 3, 2)
+                                        .order(ByteOrder.LITTLE_ENDIAN).getShort();
+                                receivedTemp.set(encodedTemp);
+                                deferredTempReceived.countDown();
+                            } else if (writeReq[22] == 0x11) {
+                                receivedMode.set(writeReq[writeReq.length - 2]);
+                                deferredModeReceived.countDown();
+                            }
+                            out.write(buildFrame((byte) 0x02, (byte) 0x45, replyData));
+                            out.flush();
+                        }
+                        in.read();
+                    }
+                } catch (IOException ignored) {
+                }
+            });
+            mockGateway.setDaemon(true);
+            mockGateway.start();
+
+            Bridge bridge = BridgeBuilder.create(SinopeBindingConstants.THING_TYPE_GATEWAY, "defergw")
+                    .withConfiguration(new Configuration(Map.of("hostname", "127.0.0.1", "port", server.getLocalPort(),
+                            "gatewayId", "002f-c2c2-dd88-aaaa", "apiKey", "0x12 0x57 0x55 0xD5 0xCD 0x4A 0xD5 0x33",
+                            "refresh", 60)))
+                    .build();
+            SinopeGatewayHandler gatewayHandler = new SinopeGatewayHandler(bridge);
+            gatewayHandler.setCallback(mock(ThingHandlerCallback.class));
+            bridge.setHandler(gatewayHandler);
+
+            Thing thermoThing = ThingBuilder.create(SinopeBindingConstants.THING_TYPE_THERMO, "tdefer")
+                    .withBridge(bridge.getUID())
+                    .withConfiguration(new Configuration(Map.of("deviceId", "0x00 0x00 0x35 0x86"))).build();
+            SinopeThermostatHandler thermoHandler = new SinopeThermostatHandler(thermoThing) {
+                @Override
+                protected @Nullable Bridge getBridge() {
+                    return bridge;
+                }
+            };
+            thermoHandler.setCallback(mock(ThingHandlerCallback.class));
+
+            try {
+                thermoHandler.initialize();
+                gatewayHandler.startSearch(id -> {
+                });
+                assertTrue(searchLoggedIn.await(5, TimeUnit.SECONDS), "Gateway should enter discovery mode");
+
+                // Send two setpoint temps (latest 22.5 must win) and one setpoint mode (2)
+                thermoHandler.handleCommand(
+                        new ChannelUID(thermoThing.getUID(), SinopeBindingConstants.CHANNEL_SETTEMP),
+                        new DecimalType("20.0"));
+                thermoHandler.handleCommand(
+                        new ChannelUID(thermoThing.getUID(), SinopeBindingConstants.CHANNEL_SETTEMP),
+                        new DecimalType("22.5"));
+                thermoHandler.handleCommand(
+                        new ChannelUID(thermoThing.getUID(), SinopeBindingConstants.CHANNEL_SETMODE),
+                        new DecimalType(2));
+
+                gatewayHandler.stopSearch();
+
+                assertTrue(deferredTempReceived.await(5, TimeUnit.SECONDS),
+                        "Deferred setpoint temp should flush after discovery stops");
+                assertTrue(deferredModeReceived.await(5, TimeUnit.SECONDS),
+                        "Deferred setpoint mode should flush after discovery stops");
+                assertEquals(Short.valueOf((short) 2250), receivedTemp.get());
+                assertEquals(Byte.valueOf((byte) 2), receivedMode.get());
+            } finally {
+                gatewayHandler.stopSearch();
+                thermoHandler.dispose();
+                gatewayHandler.dispose();
+            }
+        }
+    }
+
+    @Test
+    @Timeout(10)
+    public void testFailedWriteAndNoOpPollDoNotRestoreOfflineThermostat() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread mockGateway = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    InputStream in = s.getInputStream();
+                    OutputStream out = s.getOutputStream();
+                    readFrame(in); // login
+                    out.write(buildFrame((byte) 0x01, (byte) 0x11, new byte[10]));
+                    out.flush();
+
+                    // Write request -> reply with failure status 0xFC (No answer received)
+                    readFrame(in);
+                    byte[] failedWrite = new byte[] { 0x01, 0x00, 0x00, 0x00, (byte) 0xFC, 0x00, 0x00, 0x01, 0x02, 0x03,
+                            0x04, 0x00 };
+                    out.write(buildFrame((byte) 0x02, (byte) 0x45, failedWrite));
+                    out.flush();
+                    in.read();
+                } catch (IOException ignored) {
+                }
+            });
+            mockGateway.setDaemon(true);
+            mockGateway.start();
+
+            Bridge bridge = BridgeBuilder.create(SinopeBindingConstants.THING_TYPE_GATEWAY, "failstatusgw")
+                    .withConfiguration(new Configuration(Map.of("hostname", "127.0.0.1", "port", server.getLocalPort(),
+                            "gatewayId", "002f-c2c2-dd88-aaaa", "apiKey", "0x12 0x57 0x55 0xD5 0xCD 0x4A 0xD5 0x33",
+                            "refresh", 60)))
+                    .build();
+            SinopeGatewayHandler gatewayHandler = new SinopeGatewayHandler(bridge);
+            gatewayHandler.setCallback(mock(ThingHandlerCallback.class));
+            bridge.setHandler(gatewayHandler);
+
+            Thing thermoThing = ThingBuilder.create(SinopeBindingConstants.THING_TYPE_THERMO, "tfail")
+                    .withBridge(bridge.getUID())
+                    .withConfiguration(new Configuration(Map.of("deviceId", "0x00 0x00 0x35 0x86"))).build();
+            SinopeThermostatHandler thermoHandler = new SinopeThermostatHandler(thermoThing) {
+                @Override
+                protected @Nullable Bridge getBridge() {
+                    return bridge;
+                }
+            };
+            ThingHandlerCallback thermoCallback = mock(ThingHandlerCallback.class);
+            doAnswer(inv -> {
+                thermoThing.setStatusInfo(inv.getArgument(1));
+                return null;
+            }).when(thermoCallback).statusUpdated(any(), any());
+            thermoHandler.setCallback(thermoCallback);
+
+            try {
+                thermoHandler.initialize();
+                thermoThing.setStatusInfo(
+                        new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, "offline"));
+
+                // Failed write must NOT restore ONLINE
+                thermoHandler.handleCommand(
+                        new ChannelUID(thermoThing.getUID(), SinopeBindingConstants.CHANNEL_SETTEMP),
+                        new DecimalType("21.0"));
+                assertEquals(ThingStatus.OFFLINE, thermoThing.getStatus(),
+                        "Failed write reply must not restore OFFLINE thermostat to ONLINE");
+
+                // Poll with no linked channels must NOT restore ONLINE
+                thermoHandler.update();
+                assertEquals(ThingStatus.OFFLINE, thermoThing.getStatus(),
+                        "No-op poll with no linked channels must not restore OFFLINE thermostat to ONLINE");
+            } finally {
+                thermoHandler.dispose();
+                gatewayHandler.dispose();
             }
         }
     }

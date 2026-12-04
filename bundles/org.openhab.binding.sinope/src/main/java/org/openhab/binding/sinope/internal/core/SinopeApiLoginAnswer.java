@@ -44,6 +44,9 @@ public class SinopeApiLoginAnswer extends SinopeAnswer {
     /** The Constant DEVICE_ID_SIZE. */
     protected static final int DEVICE_ID_SIZE = 4;
 
+    private static final int SUCCESS_FRAME_DATA_SIZE = STATUS_SIZE + BACKOFF_SIZE + SW_REV_MAJ_SIZE + SW_REV_MIN_SIZE
+            + SW_REV_BUG_SIZE + DEVICE_ID_SIZE;
+
     /**
      * Instantiates a new sinope api login answer.
      *
@@ -52,8 +55,13 @@ public class SinopeApiLoginAnswer extends SinopeAnswer {
      */
     public SinopeApiLoginAnswer(InputStream r) throws IOException {
         super(r);
-        if (this.getFrameData().length < STATUS_SIZE) {
+        byte[] frameData = this.getFrameData();
+        if (frameData.length < STATUS_SIZE) {
             throw new IOException("Truncated Sinope login answer");
+        }
+        if (frameData[0] == 0 && frameData.length < SUCCESS_FRAME_DATA_SIZE) {
+            throw new IOException("Truncated Sinope successful login answer: expected at least "
+                    + SUCCESS_FRAME_DATA_SIZE + " bytes, got " + frameData.length);
         }
     }
 
