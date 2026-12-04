@@ -348,10 +348,6 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     /**
-     * Interval steps are aligned to the polling cycle: a step is due if at least the interval minus half a cycle has
-     * passed, so that an interval of n cycles really runs every n cycles.
-     */
-    /**
      * The event log is read at most every {@link #MIN_EVENT_LOG_SPACING} after the previous request, even a failed one:
      * the battery only starts at its newest page again after a pause of about two minutes, and returns the next older
      * page otherwise.
@@ -362,6 +358,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
                 && (lastRequest == null || Duration.between(lastRequest, now).compareTo(MIN_EVENT_LOG_SPACING) >= 0);
     }
 
+    /**
+     * Interval steps are aligned to the polling cycle: a step is due if at least the interval minus half a cycle has
+     * passed, so that an interval of n cycles really runs every n cycles.
+     */
     private static boolean isDue(@Nullable Instant last, int intervalSeconds, int refreshSeconds, Instant now) {
         if (intervalSeconds <= 0) {
             return false;
@@ -703,16 +703,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     /**
-     * A {@link TimeSeries} keeps one entry per time, and the first one added wins. Entries are added oldest first, so
-     * that the older of two entries of the same second survives on the channels several units share.
-     *
-     * @param current also remembers the state as the newest one of the channel, unless {@code null}
-     */
-    /**
      * Adds one entry to the series of a channel. The battery logs whole seconds, so several entries of a unit can
      * carry the same time, and a {@link TimeSeries} keeps one entry per timestamp. An entry that would land on the
      * time of the previous one is therefore moved a millisecond further, which keeps every entry and the order the
      * battery logged them in. Requires the entries to be passed oldest first.
+     *
+     * @param current also remembers the state as the newest one of the channel, unless {@code null}
      */
     private static void add(Map<ChannelUID, TimeSeries> series, Map<ChannelUID, Instant> published,
             @Nullable Map<ChannelUID, State> current, ChannelUID channel, Instant time, State state) {
@@ -730,8 +726,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
     }
 
-    /** The battery clock has no time zone and is not synchronized; its offset is read in the same session. */
     /**
+     * Converts the time of an entry, which the battery reports without a time zone, with the offset of its clock
+     * against openHAB that was read in the same session.
+     * <p>
      * The battery logs whole seconds, but the offset of its clock is measured against {@link Instant#now()} and
      * carries a fraction of a second that differs on every reading. The offset is therefore rounded to seconds: an
      * entry that is read again keeps the time it was published with, so that a persistence service stores it over
