@@ -82,6 +82,8 @@
     <jackson2.version>2.23.0</jackson2.version>
     <!-- snakeyaml required by jackson-dataformat-yaml ${jackson2.version}, update together -->
     <jackson2.snakeyaml.version>2.5</jackson2.snakeyaml.version>
+    <!-- keep in sync with the Jersey version shipped by openHAB core (jersey.version in openhab-core) -->
+    <jersey.version>3.1.12</jersey.version>
     <jetty.version>12.1.14</jetty.version>
     <jinjava.version>2.8.5</jinjava.version>
     <jna.version>5.19.1</jna.version>
