@@ -103,4 +103,17 @@ class MqttEnvelopeCodecTest {
         assertEquals(Set.of("uuid-42"), p1.identifiers());
         assertEquals(Set.of(2048), p1.messageIds());
     }
+
+    @Test
+    void preservesGeneratedMessageIdWhenRawPayloadContainsId() {
+        Clock fixed = Clock.fixed(Instant.parse("2026-06-01T10:15:30Z"), ZoneOffset.UTC);
+        MqttEnvelopeCodec codec = new MqttEnvelopeCodec(fixed);
+
+        EncodedCommand cmd = codec.encode(0, "SN12345", "uuid-1", ZoneOffset.UTC, "{\"id\":99999,\"cmd\":1}");
+        assertEquals(1024, cmd.messageId());
+
+        JsonObject json = JsonParser.parseString(cmd.payload()).getAsJsonObject();
+        assertEquals(1024, json.get("id").getAsInt());
+        assertEquals(1, json.get("cmd").getAsInt());
+    }
 }

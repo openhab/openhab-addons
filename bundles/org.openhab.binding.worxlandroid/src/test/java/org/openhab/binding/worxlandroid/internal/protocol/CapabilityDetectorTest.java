@@ -64,15 +64,16 @@ class CapabilityDetectorTest {
     }
 
     @Test
-    void detectsProtocol1BorderCutAndRtkGps() {
-        JsonObject cfg = JsonParser.parseString("{\"sc\":{\"enabled\":1,\"once\":{}},\"rtk\":{\"zs\":[{\"id\":1}]}}")
+    void detectsProtocol1BorderCutAndRtkGpsWithoutLegacyMultiZone() {
+        JsonObject cfg = JsonParser
+                .parseString("{\"sc\":{\"enabled\":1,\"once\":{}},\"mz\":{\"s\":[]},\"rtk\":{\"zs\":[{\"id\":1}]}}")
                 .getAsJsonObject();
         JsonObject dat = JsonParser.parseString("{\"rtk\":{\"pos\":[60.2,24.8]}}").getAsJsonObject();
 
-        Set<DeviceCapability> caps = CapabilityDetector.detect(List.of("border_cut"), cfg, dat, 1, false);
+        Set<DeviceCapability> caps = CapabilityDetector.detect(List.of("border_cut", "multi_zone"), cfg, dat, 1, false);
 
         assertTrue(caps.contains(DeviceCapability.BORDER_CUT_SETTINGS));
-        assertTrue(caps.contains(DeviceCapability.MULTI_ZONE));
+        assertFalse(caps.contains(DeviceCapability.MULTI_ZONE));
         assertTrue(caps.contains(DeviceCapability.GPS));
     }
 }

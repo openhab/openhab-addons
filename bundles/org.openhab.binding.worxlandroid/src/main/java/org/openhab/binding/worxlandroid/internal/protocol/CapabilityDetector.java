@@ -44,7 +44,11 @@ public final class CapabilityDetector {
                     case "lock" -> caps.add(DeviceCapability.LOCK);
                     case "rain_delay" -> caps.add(DeviceCapability.RAIN_DELAY);
                     case "rain_delay_start" -> caps.add(DeviceCapability.RAIN_SENSOR);
-                    case "multi_zone" -> caps.add(DeviceCapability.MULTI_ZONE);
+                    case "multi_zone" -> {
+                        if (protocol == 0) {
+                            caps.add(DeviceCapability.MULTI_ZONE);
+                        }
+                    }
                     case "scheduler_two_slots" -> caps.add(DeviceCapability.TWO_SLOT_SCHEDULE);
                     case "one_time_scheduler" -> {
                         caps.add(DeviceCapability.ONE_TIME_SCHEDULE);
@@ -72,7 +76,7 @@ public final class CapabilityDetector {
             if (cfg.has("tq")) {
                 caps.add(DeviceCapability.TORQUE);
             }
-            if (cfg.has("mz") || (hasObject(cfg, "rtk") && getObject(cfg, "rtk").has("zs"))) {
+            if (protocol == 0 && cfg.has("mz")) {
                 caps.add(DeviceCapability.MULTI_ZONE);
             }
             JsonObject sc = getObjectOrNull(cfg, "sc");
