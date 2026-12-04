@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.OptionalInt;
 import java.util.Set;
 
@@ -123,8 +124,13 @@ class BydTexts {
      */
     private static final Set<Integer> BMS_STATE_OF_HEALTH = Set.of(2, 3, 4, 5, 6, 7, 13, 14, 21);
 
-    /** Always with seconds and with the offset, so that the time of an entry is a valid ISO-8601 timestamp. */
-    private static final DateTimeFormatter EVENT_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
+    /**
+     * Always with seconds and with the offset, so that the time of an entry is a valid ISO-8601 timestamp. Bound to
+     * {@link Locale#ROOT}, because the pattern would otherwise take the digits of the default format locale and a
+     * locale with its own numerals would make the timestamp unreadable for a rule.
+     */
+    private static final DateTimeFormatter EVENT_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX",
+            Locale.ROOT);
 
     private final TextSource source;
 
