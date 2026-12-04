@@ -538,6 +538,9 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         if (!context.positionsLoaded) {
             EventLogStore.Stored stored = eventLogStore.load(info.serialNumber());
             context.eventTracker.restore(stored.positions(), stored.recovered());
+            // what was loaded counts as saved, so that an unchanged position is not written back on every start
+            context.savedPositions = stored.positions();
+            context.savedRecovered = stored.recovered();
             context.positionsLoaded = true;
         }
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
