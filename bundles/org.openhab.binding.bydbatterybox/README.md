@@ -285,13 +285,14 @@ Use `event-details` where a rule needs the time of the entry, the values it carr
 | `from`, `to`                               | number  | BMU system status changed                               | System status before and after the change                                                                |
 | `warningBits`, `warning3Bits`, `faultBits` | number  | BMS events record                                       | Bitmaps of the warnings and faults, see below; also reported when they are zero                          |
 | `soc`                                      | number  | BMS entries that record values, and the `Timing record` | State of charge in %                                                                                     |
-| `soh`                                      | number  | BMS entries that record values, except a calibration    | State of health in %                                                                                     |
+| `soh`                                      | number  | BMS entries whose byte holds it, see below              | State of health in %                                                                                     |
 | `voltage`                                  | number  | BMS entries that record values                          | Battery voltage in V                                                                                     |
 | `current`                                  | number  | BMS entries that record values                          | Current in A, negative while charging                                                                    |
 | `text`                                     | string  | all                                                     | The event, its reason and the recorded values as one translated line, without the time                   |
 
 Members an entry does not have are left out, so a rule has to check for them.
-The entries of a state of charge calibration hold the state of charge before and after the calibration where the other entries have the state of health, so they report no `soh`.
+`soh` is reported for the BMS entries that record values and for the `Timing record`, except for the entries of a state of charge calibration and for `Address registered`:
+the calibration entries hold the state of charge before and after the calibration where the other entries have the state of health, and `Address registered` has not been seen in the log of a real battery yet, so its byte could not be confirmed against the state of health the battery reports.
 `event`, `reason` and `text` follow the language of openHAB; the other members do not depend on it.
 
 The bits of the three bitmaps of a BMS events record have the meaning of the tower `warnings` and `errors` channels:
@@ -340,7 +341,7 @@ The codes and states are numbers, so that persistence and charts do not depend o
 Three conditions have to be met for the history to be stored:
 
 - The persistence service has to be able to store historic values, which in openHAB means a `ModifiablePersistenceService`, for example InfluxDB or JDBC. rrd4j and MapDB cannot.
-- The items have to be persisted with the strategy `everyUpdate` or `forecast`. Do not add `everyChange` or `everyMinute` for them, because that records a second value at the time of the reading.
+- The items have to be persisted with the strategy `forecast`, which is the strategy openHAB stores a time series with. `everyUpdate` works as well, but it also records a second value at the time of the reading, as `everyChange` and `everyMinute` do.
 - The thing has to have read the log at least once, which happens every `eventLogInterval`.
 
 The history is written with the policy `ADD`, which adds the entries without removing anything.
@@ -348,7 +349,7 @@ Reading a log again therefore offers the same entries at the same times, which a
 
 The binding remembers the newest entry of every unit across restarts, so after a restart it reads a log only back to the entry it reported last and closes exactly the gap openHAB missed.
 The position is kept per thing together with the serial number of the battery and is dropped when the battery is replaced or the thing is removed.
-A unit the binding has no position for, for example after the thing was created, is read as far back as the battery offers, which is five pages of 20 entries.
+A unit whose history the binding has not published yet, for example after the thing was created, is read as far back as the battery offers, which is at most five pages of 20 entries; an older entry cannot be reached.
 That reading only happens once an item is linked to one of the channels it fills, because a time series without a linked item is dropped and the unit would never offer its history again.
 Link the items first, then the history arrives with the next reading of the log; the order in which you create them does not matter.
 
