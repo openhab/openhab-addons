@@ -69,6 +69,8 @@ For details on the configuration UI see [Discovery](#discovery) and [Account Con
 The account serves as a bridge for the things representing your appliances.
 On success the configuration assistant will directly configure the account without requiring further actions.
 As an alternative, it provides a things-file template.
+If renewing the access token fails temporarily, the binding keeps retrying and the bridge returns to `ONLINE` on its own.
+Authorizing the account again is only needed if the Miele cloud rejects the stored authorization.
 
 The account has the following parameters:
 

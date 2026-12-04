@@ -29,6 +29,7 @@ import org.openhab.binding.mielecloud.internal.MieleCloudBindingConstants.I18NKe
 import org.openhab.binding.mielecloud.internal.auth.OAuthException;
 import org.openhab.binding.mielecloud.internal.auth.OAuthTokenRefreshListener;
 import org.openhab.binding.mielecloud.internal.auth.OAuthTokenRefresher;
+import org.openhab.binding.mielecloud.internal.auth.TransientOAuthException;
 import org.openhab.binding.mielecloud.internal.discovery.ThingDiscoveryService;
 import org.openhab.binding.mielecloud.internal.util.LocaleValidator;
 import org.openhab.binding.mielecloud.internal.webservice.ConnectionError;
@@ -58,6 +59,7 @@ import org.slf4j.LoggerFactory;
  * @author Roland Edelhoff - Initial contribution
  * @author Björn Lange - Introduced CombiningLanguageProvider field and interactions, added LanguageProvider super
  *         interface, switched from polling to SSE, added support for multiple bridges, removed e-mail validation
+ * @author Simon Spielmann - Keep SSE connection and retry after a temporary token refresh failure
  */
 @NonNullByDefault
 public class MieleBridgeHandler extends BaseBridgeHandler
@@ -269,9 +271,14 @@ public class MieleBridgeHandler extends BaseBridgeHandler
 
     @Override
     public void onConnectionError(ConnectionError connectionError, int failedReconnectionAttempts) {
+        ConnectionError effectiveError = connectionError;
         if (connectionError == ConnectionError.AUTHORIZATION_FAILED) {
-            tryToRefreshAccessToken();
-            return;
+            if (tryToRefreshAccessToken()) {
+                return;
+            }
+            // The refresh failed temporarily. The SSE connection stays active and retries with its backoff. The status
+            // is handled like any other transient connection error.
+            effectiveError = ConnectionError.OTHER_HTTP_ERROR;
         }
 
         if (failedReconnectionAttempts <= NUMBER_OF_SSE_RECONNECTION_ATTEMPTS_BEFORE_STATUS_IS_UPDATED
@@ -279,12 +286,12 @@ public class MieleBridgeHandler extends BaseBridgeHandler
             return;
         }
 
-        if (getThing().getStatus() == ThingStatus.UNKNOWN && connectionError == ConnectionError.REQUEST_INTERRUPTED
+        if (getThing().getStatus() == ThingStatus.UNKNOWN && effectiveError == ConnectionError.REQUEST_INTERRUPTED
                 && failedReconnectionAttempts <= NUMBER_OF_SSE_RECONNECTION_ATTEMPTS_BEFORE_STATUS_IS_UPDATED) {
             return;
         }
 
-        switch (connectionError) {
+        switch (effectiveError) {
             case AUTHORIZATION_FAILED:
                 // Handled above.
                 break;
@@ -307,16 +314,26 @@ public class MieleBridgeHandler extends BaseBridgeHandler
         }
     }
 
-    private void tryToRefreshAccessToken() {
+    /**
+     * Refreshes the access token and reconnects the SSE connection.
+     *
+     * @return {@code false} if the refresh failed temporarily and the status needs to be handled like a transient
+     *         connection error, {@code true} otherwise.
+     */
+    private boolean tryToRefreshAccessToken() {
         try {
             tokenRefresher.refreshToken(getOAuthServiceHandle());
             getWebservice().connectSse();
+        } catch (TransientOAuthException e) {
+            logger.debug("Failed to refresh OAuth token temporarily, the SSE connection retries later.", e);
+            return false;
         } catch (OAuthException e) {
             logger.debug("Failed to refresh OAuth token!", e);
             getWebservice().disconnectSse();
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
                     I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED);
         }
+        return true;
     }
 
     @Override

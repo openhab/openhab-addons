@@ -100,17 +100,25 @@ public final class OpenHabOAuthTokenRefresher implements OAuthTokenRefresher {
         return clientService;
     }
 
+    /**
+     * Refreshes the access token and classifies failures.
+     *
+     * @param clientService The OAuth client service to refresh the token with.
+     * @throws TransientOAuthException if the failure may be temporary (network error, unexpected HTTP status, no
+     *             access token returned, or an unusable local token store)
+     * @throws OAuthException if the Miele cloud rejected the refresh or returned an illegal response
+     */
     private void refreshAccessToken(OAuthClientService clientService) {
         try {
             final AccessTokenResponse accessTokenResponse = clientService.refreshToken();
             final String accessToken = accessTokenResponse.getAccessToken();
             if (accessToken == null) {
-                throw new OAuthException("Access token is not available.");
+                throw new TransientOAuthException("Access token is not available.");
             }
         } catch (org.openhab.core.auth.client.oauth2.OAuthException e) {
-            throw new OAuthException("An error occurred during token refresh: " + e.getMessage(), e);
+            throw new TransientOAuthException("An error occurred during token refresh: " + e.getMessage(), e);
         } catch (IOException e) {
-            throw new OAuthException("A network error occurred during token refresh: " + e.getMessage(), e);
+            throw new TransientOAuthException("A network error occurred during token refresh: " + e.getMessage(), e);
         } catch (OAuthResponseException e) {
             throw new OAuthException("Miele cloud service returned an illegal response: " + e.getMessage(), e);
         }

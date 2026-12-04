@@ -17,10 +17,12 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.mielecloud.internal.util.ReflectionUtil.*;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -31,6 +33,10 @@ import org.eclipse.jetty.client.Response.HeadersListener;
 import org.eclipse.jetty.client.Result;
 import org.eclipse.jetty.http.HttpFields;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.openhab.binding.mielecloud.internal.webservice.ConnectionError;
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceDisconnectSseException;
@@ -164,6 +170,114 @@ public class SseConnectionTest {
         return Objects.requireNonNull(completeListener);
     }
 
+    private static RuntimeException jetty401Exception() {
+        return new RuntimeException(AuthorizationFailedRetryStrategy.JETTY_401_HEADER_BODY_MISMATCH_EXCEPTION_MESSAGE);
+    }
+
+    private long currentAttemptId() throws Exception {
+        return getPrivate(getSseConnection(), "attemptId");
+    }
+
+    /** Reports the stream-closed callback for the current attempt. */
+    private void closeStream(Throwable exception) throws Exception {
+        closeStream(exception, currentAttemptId());
+    }
+
+    private void closeStream(Throwable exception, long attemptId) throws Exception {
+        invokePrivate(getSseConnection(), "onSseStreamClosed", new Class[] { Throwable.class, long.class }, exception,
+                attemptId);
+    }
+
+    private Result resultWithStatus(int status) {
+        Response response = mock(Response.class);
+        when(response.getStatus()).thenReturn(status);
+        Result result = mock(Result.class);
+        when(result.getResponse()).thenReturn(response);
+        return result;
+    }
+
+    /** Number of reconnect tasks scheduled so far, i.e. all scheduled tasks except the stream parser task. */
+    private int scheduledReconnects() {
+        ArgumentCaptor<Long> delays = ArgumentCaptor.forClass(Long.class);
+        verify(getMockedScheduler(), atLeast(0)).schedule(ArgumentMatchers.<Runnable> any(), delays.capture(), any());
+        return (int) delays.getAllValues().stream().filter(delay -> delay != 0L).count();
+    }
+
+    private Runnable lastScheduledReconnect() {
+        ArgumentCaptor<Runnable> tasks = ArgumentCaptor.forClass(Runnable.class);
+        ArgumentCaptor<Long> delays = ArgumentCaptor.forClass(Long.class);
+        verify(getMockedScheduler(), atLeast(1)).schedule(tasks.capture(), delays.capture(), any());
+        for (int i = delays.getAllValues().size() - 1; i >= 0; i--) {
+            if (delays.getAllValues().get(i) != 0L) {
+                return tasks.getAllValues().get(i);
+            }
+        }
+        throw new AssertionError("No reconnect was scheduled");
+    }
+
+    /** Like {@link #setUpRunningConnection()}, but with the production backoff strategy instead of a mock. */
+    private void setUpRunningConnectionWithDefaultBackoff() {
+        request = mockRequest();
+        sseRequestFactory = mockSseRequestFactory(request);
+        scheduler = mockScheduler();
+        sseConnection = new SseConnection(URL, getMockedSseRequestFactory(), getMockedScheduler());
+
+        sseListener = mock(SseListener.class);
+        getSseConnection().addSseListener(getMockedSseListener());
+        getSseConnection().connect();
+
+        getRegisteredHeadersListener().onHeaders(mock(Response.class));
+    }
+
+    /** Delays in seconds of all reconnect tasks scheduled so far, without the stream parser task. */
+    private List<Long> scheduledReconnectDelays() {
+        ArgumentCaptor<Long> delays = ArgumentCaptor.forClass(Long.class);
+        verify(getMockedScheduler(), atLeast(0)).schedule(ArgumentMatchers.<Runnable> any(), delays.capture(), any());
+        return delays.getAllValues().stream().filter(delay -> delay != 0L).toList();
+    }
+
+    private enum Report {
+        AUTH_FROM_COMPLETE,
+        AUTH_FROM_STREAM,
+        ENDED_FROM_COMPLETE,
+        ENDED_FROM_STREAM
+    }
+
+    private void report(Report report, @Nullable CompleteListener completeListener, long attemptId) throws Exception {
+        switch (report) {
+            case AUTH_FROM_COMPLETE:
+                assertNotNull(completeListener);
+                Objects.requireNonNull(completeListener).onComplete(resultWithStatus(401));
+                break;
+            case ENDED_FROM_COMPLETE:
+                assertNotNull(completeListener);
+                Objects.requireNonNull(completeListener).onComplete(resultWithStatus(200));
+                break;
+            case AUTH_FROM_STREAM:
+                closeStream(jetty401Exception(), attemptId);
+                break;
+            case ENDED_FROM_STREAM:
+                closeStream(new IllegalStateException(), attemptId);
+                break;
+        }
+    }
+
+    private void report(Report report) throws Exception {
+        report(report, getRegisteredCompleteListener(), currentAttemptId());
+    }
+
+    private static Stream<Arguments> reportsOfOneAttempt() {
+        // first report, second report, expected number of reports forwarded to the listener
+        return Stream.of(Arguments.of(Report.AUTH_FROM_COMPLETE, Report.AUTH_FROM_STREAM, 1),
+                Arguments.of(Report.AUTH_FROM_STREAM, Report.AUTH_FROM_COMPLETE, 1),
+                Arguments.of(Report.AUTH_FROM_COMPLETE, Report.ENDED_FROM_STREAM, 2),
+                Arguments.of(Report.ENDED_FROM_STREAM, Report.AUTH_FROM_COMPLETE, 2),
+                Arguments.of(Report.AUTH_FROM_STREAM, Report.ENDED_FROM_COMPLETE, 2),
+                Arguments.of(Report.ENDED_FROM_COMPLETE, Report.AUTH_FROM_STREAM, 2),
+                Arguments.of(Report.ENDED_FROM_COMPLETE, Report.ENDED_FROM_STREAM, 2),
+                Arguments.of(Report.ENDED_FROM_STREAM, Report.ENDED_FROM_COMPLETE, 2));
+    }
+
     @Test
     public void whenSseConnectionIsConnectedThenTheConnectionRequestIsMade() throws Exception {
         // given:
@@ -221,7 +335,7 @@ public class SseConnectionTest {
         setUpRunningConnection();
 
         // when:
-        invokePrivate(getSseConnection(), "onSseStreamClosed", new Class[] { Throwable.class }, new TimeoutException());
+        closeStream(new TimeoutException());
 
         // then:
         verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
@@ -230,18 +344,17 @@ public class SseConnectionTest {
     }
 
     @Test
-    public void whenTheSseStreamIsClosedDueToAJetty401ErrorThenNoReconnectIsScheduledAndATokenRefreshIsRequested()
+    public void whenTheSseStreamIsClosedDueToAJetty401ErrorThenAReconnectIsScheduledAndATokenRefreshIsRequested()
             throws Exception {
         // given:
         setUpRunningConnection();
 
         // when:
-        invokePrivate(getSseConnection(), "onSseStreamClosed", new Class[] { Throwable.class }, new RuntimeException(
-                AuthorizationFailedRetryStrategy.JETTY_401_HEADER_BODY_MISMATCH_EXCEPTION_MESSAGE));
+        closeStream(jetty401Exception());
 
         // then:
-        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
-        verifyNoMoreInteractions(getMockedScheduler());
+        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), eq(10L), eq(TimeUnit.SECONDS));
         verify(getMockedSseListener()).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
     }
 
@@ -252,8 +365,7 @@ public class SseConnectionTest {
         setUpRunningConnection();
 
         // when:
-        invokePrivate(getSseConnection(), "onSseStreamClosed", new Class[] { Throwable.class },
-                new IllegalStateException());
+        closeStream(new IllegalStateException());
 
         // then:
         verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
@@ -316,7 +428,7 @@ public class SseConnectionTest {
     }
 
     @Test
-    public void whenTheSseRequestCompletesWithAnAuthorizationFailedResponseThenTheListenersAreNotified()
+    public void whenTheSseRequestCompletesWithAnAuthorizationFailedResponseThenAReconnectIsScheduledAndTheListenersAreNotified()
             throws Exception {
         // given:
         setUpRunningConnection();
@@ -331,7 +443,8 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(result);
 
         // then:
-        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), eq(10L), eq(TimeUnit.SECONDS));
         verify(getMockedSseListener()).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
     }
 
@@ -542,8 +655,7 @@ public class SseConnectionTest {
 
         // when:
         getSseConnection().disconnect();
-        invokePrivate(getSseConnection(), "onSseStreamClosed", new Class[] { Throwable.class },
-                new MieleWebserviceDisconnectSseException());
+        closeStream(new MieleWebserviceDisconnectSseException());
 
         // then:
         verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
@@ -600,5 +712,185 @@ public class SseConnectionTest {
 
         // then:
         verify(request, times(1)).abort(any());
+    }
+
+    @Test
+    public void whenAnAuthorizationFailureIsReportedByTheCompletePathThenExactlyOneReconnectIsScheduledWithinTheBackoffBounds()
+            throws Exception {
+        // given:
+        setUpRunningConnection();
+
+        // when:
+        report(Report.AUTH_FROM_COMPLETE);
+
+        // then:
+        assertEquals(1, scheduledReconnects());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), eq(10L), eq(TimeUnit.SECONDS));
+        verify(getMockedSseListener()).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+    }
+
+    @Test
+    public void whenAnAuthorizationFailureIsReportedByTheStreamPathThenExactlyOneReconnectIsScheduledWithinTheBackoffBounds()
+            throws Exception {
+        // given:
+        setUpRunningConnection();
+        when(getMockedBackoffStrategy().getSecondsUntilRetry(anyInt())).thenReturn(1L);
+
+        // when:
+        report(Report.AUTH_FROM_STREAM);
+
+        // then:
+        assertEquals(1, scheduledReconnects());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), eq(5L), eq(TimeUnit.SECONDS));
+        verify(getMockedSseListener()).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+    }
+
+    @ParameterizedTest
+    @MethodSource("reportsOfOneAttempt")
+    public void whenBothCallbacksOfOneAttemptReportAFailureThenExactlyOneReconnectIsScheduledAndOnlyOneAuthorizationFailureIsForwarded(
+            Report first, Report second, int expectedForwardedReports) throws Exception {
+        // given:
+        setUpRunningConnection();
+
+        // when:
+        report(first);
+        report(second);
+
+        // then:
+        assertEquals(1, scheduledReconnects());
+
+        ArgumentCaptor<ConnectionError> errors = ArgumentCaptor.forClass(ConnectionError.class);
+        ArgumentCaptor<Integer> counters = ArgumentCaptor.forClass(Integer.class);
+        verify(getMockedSseListener(), times(expectedForwardedReports)).onConnectionError(errors.capture(),
+                counters.capture());
+        assertTrue(errors.getAllValues().stream().filter(e -> e == ConnectionError.AUTHORIZATION_FAILED).count() <= 1);
+        // The counter grows with every forwarded report, a dropped duplicate does not change it.
+        assertEquals(List.of(0, 1).subList(0, expectedForwardedReports), counters.getAllValues());
+        assertEquals(expectedForwardedReports, (int) getPrivate(getSseConnection(), "failedConnectionAttempts"));
+    }
+
+    @Test
+    public void whenANewAttemptStartsAfterAFailureThenItsFailureSchedulesAndForwardsAgain() throws Exception {
+        // given:
+        setUpRunningConnection();
+        report(Report.AUTH_FROM_COMPLETE);
+        lastScheduledReconnect().run();
+
+        // when:
+        report(Report.AUTH_FROM_COMPLETE);
+
+        // then:
+        assertEquals(2, scheduledReconnects());
+        verify(getMockedSseListener()).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+        verify(getMockedSseListener()).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 1);
+    }
+
+    @Test
+    public void whenAReportOfAnOldAttemptArrivesAfterANewAttemptStartedThenNoReconnectIsScheduledForIt()
+            throws Exception {
+        // given:
+        setUpRunningConnection();
+        CompleteListener oldCompleteListener = getRegisteredCompleteListener();
+        long oldAttemptId = currentAttemptId();
+        report(Report.AUTH_FROM_COMPLETE);
+        lastScheduledReconnect().run();
+        assertEquals(oldAttemptId + 1, currentAttemptId());
+        report(Report.AUTH_FROM_COMPLETE);
+        assertEquals(2, scheduledReconnects());
+
+        // when: late duplicates of the first attempt
+        report(Report.AUTH_FROM_STREAM, oldCompleteListener, oldAttemptId);
+        report(Report.ENDED_FROM_STREAM, oldCompleteListener, oldAttemptId);
+
+        // then: the late reports do not schedule again and the duplicate authorization failure is not forwarded
+        assertEquals(2, scheduledReconnects());
+        verify(getMockedSseListener(), times(2)).onConnectionError(eq(ConnectionError.AUTHORIZATION_FAILED), anyInt());
+    }
+
+    @Test
+    public void whenFailuresAreReportedThenTheCounterGrowsPerForwardedReportAndIsResetByAnEvent() throws Exception {
+        // given:
+        setUpRunningConnection();
+        report(Report.AUTH_FROM_COMPLETE);
+        report(Report.ENDED_FROM_STREAM);
+        assertEquals(2, (int) getPrivate(getSseConnection(), "failedConnectionAttempts"));
+        lastScheduledReconnect().run();
+
+        // when:
+        invokePrivate(getSseConnection(), "onServerSentEvent", new ServerSentEvent("ping", "ping"));
+        report(Report.AUTH_FROM_COMPLETE);
+
+        // then: the first retry of a new round starts again with the first-failure delay
+        assertEquals(1, (int) getPrivate(getSseConnection(), "failedConnectionAttempts"));
+        verify(getMockedBackoffStrategy(), times(2)).getSecondsUntilRetry(0);
+        verify(getMockedSseListener(), times(2)).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+    }
+
+    @Test
+    public void whenTheConnectionIsDisconnectedAfterAnAuthorizationFailureThenThePendingReconnectDoesNotConnect()
+            throws Exception {
+        // given:
+        setUpRunningConnection();
+        report(Report.AUTH_FROM_COMPLETE);
+        Runnable reconnect = lastScheduledReconnect();
+        getSseConnection().disconnect();
+
+        // when:
+        reconnect.run();
+
+        // then:
+        verify(getMockedSseRequestFactory(), times(1)).createSseRequest(URL);
+        verify(getMockedRequest(), times(1)).send(any());
+    }
+
+    @Test
+    public void whenTheConnectionIsConnectedWhileARequestIsRunningThenNoSecondRequestIsStartedAndThePendingReconnectDoesNothing()
+            throws Exception {
+        // given:
+        setUpRunningConnection();
+        closeStream(jetty401Exception());
+        Runnable reconnect = lastScheduledReconnect();
+
+        // when:
+        getSseConnection().connect();
+        reconnect.run();
+
+        // then:
+        verify(getMockedSseRequestFactory(), times(1)).createSseRequest(URL);
+        verify(getMockedRequest(), times(1)).send(any());
+    }
+
+    @Test
+    public void whenAnAuthorizationFailureIsReportedWithTheDefaultBackoffThenTheFirstReconnectIsScheduledWithinTheFirstRetryBounds()
+            throws Exception {
+        // given:
+        setUpRunningConnectionWithDefaultBackoff();
+
+        // when:
+        getRegisteredCompleteListener().onComplete(resultWithStatus(401));
+
+        // then: minimum 5 s plus a jitter of at most one retry interval of 5 s
+        List<Long> delays = scheduledReconnectDelays();
+        assertEquals(1, delays.size());
+        long delay = delays.get(0);
+        assertTrue(delay >= 5 && delay <= 10, "first reconnect delay was " + delay);
+    }
+
+    @Test
+    public void whenAuthorizationFailuresRepeatWithTheDefaultBackoffThenEveryReconnectDelayStaysWithinTheBackoffBounds()
+            throws Exception {
+        // given:
+        setUpRunningConnectionWithDefaultBackoff();
+
+        // when: enough consecutive failures for the exponential part to exceed the maximum
+        for (int i = 0; i < 15; i++) {
+            getRegisteredCompleteListener().onComplete(resultWithStatus(401));
+            lastScheduledReconnect().run();
+        }
+
+        // then:
+        List<Long> delays = scheduledReconnectDelays();
+        assertEquals(15, delays.size());
+        assertTrue(delays.stream().allMatch(delay -> delay >= 5 && delay <= 3600), "reconnect delays were " + delays);
     }
 }

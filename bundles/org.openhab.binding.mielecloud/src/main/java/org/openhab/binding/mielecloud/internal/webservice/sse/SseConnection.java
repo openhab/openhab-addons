@@ -58,6 +58,13 @@ public final class SseConnection {
 
     private int failedConnectionAttempts = 0;
 
+    // Per-attempt state, only accessed while holding the monitor of this connection. A failed attempt can be reported
+    // by two independent callbacks (stream parser and request completion). This must not cause two reconnects or two
+    // token refreshes. Attempt IDs only increase, so reports are compared with "<=" and ">" instead of equality.
+    private long attemptId = 0;
+    private long reconnectScheduledForAttempt = -1;
+    private long authReportedForAttempt = -1;
+
     @Nullable
     private Request sseRequest;
 
@@ -114,14 +121,15 @@ public final class SseConnection {
             return;
         }
 
+        final long currentAttemptId = ++attemptId;
         final InputStreamResponseListener stream = new InputStreamResponseListener();
         SseStreamParser eventStreamParser = new SseStreamParser(stream.getInputStream(), this::onServerSentEvent,
-                this::onSseStreamClosed);
+                exception -> onSseStreamClosed(exception, currentAttemptId));
 
         sseRequest = sseRequest
                 .onResponseHeaders(
                         response -> scheduler.schedule(eventStreamParser::parseAndDispatchEvents, 0, TimeUnit.SECONDS))
-                .onComplete(result -> onConnectionComplete(result));
+                .onComplete(result -> onConnectionComplete(result, currentAttemptId));
         sseRequest.send(stream);
         this.sseRequest = sseRequest;
     }
@@ -136,67 +144,90 @@ public final class SseConnection {
         return sseRequest.timeout(0, TimeUnit.SECONDS).idleTimeout(CONNECTION_TIMEOUT, CONNECTION_TIMEOUT_UNIT);
     }
 
-    private synchronized void onSseStreamClosed(@Nullable Throwable exception) {
+    private synchronized void onSseStreamClosed(@Nullable Throwable exception, long reportedAttempt) {
         if (exception != null && AuthorizationFailedRetryStrategy.JETTY_401_HEADER_BODY_MISMATCH_EXCEPTION_MESSAGE
                 .equals(exception.getMessage())) {
-            onConnectionError(ConnectionError.AUTHORIZATION_FAILED);
+            onConnectionError(ConnectionError.AUTHORIZATION_FAILED, reportedAttempt);
         } else if (exception instanceof TimeoutException) {
-            onConnectionError(ConnectionError.TIMEOUT);
+            onConnectionError(ConnectionError.TIMEOUT, reportedAttempt);
         } else {
-            onConnectionError(ConnectionError.SSE_STREAM_ENDED);
+            onConnectionError(ConnectionError.SSE_STREAM_ENDED, reportedAttempt);
         }
     }
 
-    private synchronized void onConnectionComplete(@Nullable Result result) {
+    private synchronized void onConnectionComplete(@Nullable Result result, long reportedAttempt) {
         sseRequest = null;
 
         if (result == null) {
             logger.warn("SSE stream was closed but there was no result delivered.");
-            onConnectionError(ConnectionError.SSE_STREAM_ENDED);
+            onConnectionError(ConnectionError.SSE_STREAM_ENDED, reportedAttempt);
             return;
         }
 
         Response response = result.getResponse();
         if (response == null) {
             logger.warn("SSE stream was closed without response.");
-            onConnectionError(ConnectionError.SSE_STREAM_ENDED);
+            onConnectionError(ConnectionError.SSE_STREAM_ENDED, reportedAttempt);
             return;
         }
 
-        onConnectionClosed(response);
+        onConnectionClosed(response, reportedAttempt);
     }
 
-    private void onConnectionClosed(Response response) {
+    private void onConnectionClosed(Response response, long reportedAttempt) {
         try {
             HttpUtil.checkHttpSuccess(response);
-            onConnectionError(ConnectionError.SSE_STREAM_ENDED);
+            onConnectionError(ConnectionError.SSE_STREAM_ENDED, reportedAttempt);
         } catch (AuthorizationFailedException e) {
-            onConnectionError(ConnectionError.AUTHORIZATION_FAILED);
+            onConnectionError(ConnectionError.AUTHORIZATION_FAILED, reportedAttempt);
         } catch (TooManyRequestsException e) {
             long secondsUntilRetry = e.getSecondsUntilRetry();
             if (secondsUntilRetry < 0) {
-                onConnectionError(ConnectionError.TOO_MANY_RERQUESTS);
+                onConnectionError(ConnectionError.TOO_MANY_RERQUESTS, reportedAttempt);
             } else {
-                onConnectionError(ConnectionError.TOO_MANY_RERQUESTS, secondsUntilRetry);
+                onConnectionError(ConnectionError.TOO_MANY_RERQUESTS, secondsUntilRetry, reportedAttempt);
             }
         } catch (MieleWebserviceTransientException e) {
-            onConnectionError(e.getConnectionError(), 0);
+            onConnectionError(e.getConnectionError(), 0, reportedAttempt);
         } catch (MieleWebserviceException e) {
-            onConnectionError(e.getConnectionError());
+            onConnectionError(e.getConnectionError(), reportedAttempt);
         }
     }
 
-    private void onConnectionError(ConnectionError connectionError) {
-        onConnectionError(connectionError, backoffStrategy.getSecondsUntilRetry(failedConnectionAttempts));
+    private void onConnectionError(ConnectionError connectionError, long reportedAttempt) {
+        onConnectionError(connectionError, backoffStrategy.getSecondsUntilRetry(failedConnectionAttempts),
+                reportedAttempt);
     }
 
-    private synchronized void onConnectionError(ConnectionError connectionError, long secondsUntilRetry) {
+    /**
+     * Handles an error report of a connection attempt: schedules at most one reconnect per attempt, forwards an
+     * authorization failure at most once per attempt and notifies the listeners.
+     *
+     * @param connectionError The reported error.
+     * @param secondsUntilRetry The requested wait time before the reconnect, limited by the backoff strategy.
+     * @param reportedAttempt The ID of the connection attempt the report belongs to.
+     */
+    private synchronized void onConnectionError(ConnectionError connectionError, long secondsUntilRetry,
+            long reportedAttempt) {
         if (!active) {
             return;
         }
 
-        if (connectionError != ConnectionError.AUTHORIZATION_FAILED) {
+        if (connectionError == ConnectionError.AUTHORIZATION_FAILED) {
+            // Also drops a late report of an older attempt, so it cannot trigger a second token refresh.
+            if (reportedAttempt <= authReportedForAttempt) {
+                logger.debug("Ignoring duplicate authorization failure of connection attempt {}.", reportedAttempt);
+                return;
+            }
+            authReportedForAttempt = reportedAttempt;
+        }
+
+        // A failed attempt may be reported more than once. Only the first report of an attempt schedules the
+        // reconnect. A late report of an older attempt does not schedule one either, but is still forwarded and
+        // counted.
+        if (reportedAttempt > reconnectScheduledForAttempt) {
             scheduleReconnect(secondsUntilRetry);
+            reconnectScheduledForAttempt = reportedAttempt;
         }
 
         fireConnectionError(connectionError);

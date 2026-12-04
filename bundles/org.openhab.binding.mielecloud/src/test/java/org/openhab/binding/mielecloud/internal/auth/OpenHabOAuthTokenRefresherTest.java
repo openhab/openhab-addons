@@ -155,10 +155,10 @@ public class OpenHabOAuthTokenRefresherTest {
         refresher.setRefreshListener(listener, MieleCloudBindingTestConstants.SERVICE_HANDLE);
 
         // when:
-        assertThrows(OAuthException.class, () -> {
+        assertThrows(TransientOAuthException.class, () -> {
             try {
                 refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
-            } catch (OAuthException e) {
+            } catch (TransientOAuthException e) {
                 verifyNoInteractions(listener);
                 throw e;
             }
@@ -182,10 +182,10 @@ public class OpenHabOAuthTokenRefresherTest {
         refresher.setRefreshListener(listener, MieleCloudBindingTestConstants.SERVICE_HANDLE);
 
         // when:
-        assertThrows(OAuthException.class, () -> {
+        assertThrows(TransientOAuthException.class, () -> {
             try {
                 refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
-            } catch (OAuthException e) {
+            } catch (TransientOAuthException e) {
                 verifyNoInteractions(listener);
                 throw e;
             }
@@ -209,10 +209,10 @@ public class OpenHabOAuthTokenRefresherTest {
         refresher.setRefreshListener(listener, MieleCloudBindingTestConstants.SERVICE_HANDLE);
 
         // when:
-        assertThrows(OAuthException.class, () -> {
+        assertThrows(TransientOAuthException.class, () -> {
             try {
                 refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
-            } catch (OAuthException e) {
+            } catch (TransientOAuthException e) {
                 verifyNoInteractions(listener);
                 throw e;
             }
@@ -236,14 +236,13 @@ public class OpenHabOAuthTokenRefresherTest {
         refresher.setRefreshListener(listener, MieleCloudBindingTestConstants.SERVICE_HANDLE);
 
         // when:
-        assertThrows(OAuthException.class, () -> {
-            try {
-                refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
-            } catch (OAuthException e) {
-                verifyNoInteractions(listener);
-                throw e;
-            }
+        OAuthException exception = assertThrows(OAuthException.class, () -> {
+            refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
         });
+
+        // then:
+        assertFalse(exception instanceof TransientOAuthException);
+        verifyNoInteractions(listener);
     }
 
     @Test
@@ -330,5 +329,54 @@ public class OpenHabOAuthTokenRefresherTest {
 
         // then:
         verify(oauthFactory).deleteServiceAndAccessToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
+    }
+
+    @Test
+    public void whenTokenRefreshFailsTransientlyThenTheExceptionCanBeCaughtAsOAuthException()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.refreshToken()).thenThrow(new IOException());
+
+        OAuthFactory oauthFactory = mock(OAuthFactory.class);
+        when(oauthFactory.getOAuthClientService(MieleCloudBindingTestConstants.SERVICE_HANDLE))
+                .thenReturn(oauthClientService);
+
+        OpenHabOAuthTokenRefresher refresher = new OpenHabOAuthTokenRefresher(oauthFactory);
+        refresher.setRefreshListener(mock(OAuthTokenRefreshListener.class),
+                MieleCloudBindingTestConstants.SERVICE_HANDLE);
+
+        // when:
+        boolean caught = false;
+        try {
+            refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
+        } catch (OAuthException e) {
+            caught = true;
+        }
+
+        // then:
+        assertTrue(caught);
+    }
+
+    @Test
+    public void whenTokenRefreshIsRequestedAndTheClientServiceIsNoLongerAvailableThenThePlainExceptionIsThrown()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+
+        OAuthFactory oauthFactory = mock(OAuthFactory.class);
+        when(oauthFactory.getOAuthClientService(MieleCloudBindingTestConstants.SERVICE_HANDLE))
+                .thenReturn(oauthClientService).thenReturn(null);
+
+        OpenHabOAuthTokenRefresher refresher = new OpenHabOAuthTokenRefresher(oauthFactory);
+        refresher.setRefreshListener(mock(OAuthTokenRefreshListener.class),
+                MieleCloudBindingTestConstants.SERVICE_HANDLE);
+
+        // when:
+        OAuthException exception = assertThrows(OAuthException.class,
+                () -> refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE));
+
+        // then:
+        assertFalse(exception instanceof TransientOAuthException);
     }
 }
