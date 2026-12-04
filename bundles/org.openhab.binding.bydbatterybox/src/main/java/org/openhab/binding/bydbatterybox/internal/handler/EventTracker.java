@@ -19,9 +19,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.IntPredicate;
+import java.util.function.IntFunction;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.bydbatterybox.internal.dto.EventRecord;
 import org.openhab.binding.bydbatterybox.internal.protocol.BydCommunicationException;
 
@@ -60,19 +61,20 @@ class EventTracker {
 
     private final Map<Integer, EventRecord> newestSeen = new HashMap<>();
     private final Set<Integer> reported = new HashSet<>();
-    private final Set<Integer> recovered = new HashSet<>();
+    /** Per unit the history channels its log was published to, so that a channel linked later is filled too. */
+    private final Map<Integer, Set<String>> recovered = new HashMap<>();
 
     /**
      * Takes over the positions of a previous run, so that the logs of those units are only read back to the entry
      * that was reported last. Their entries are still published as a time series, but they trigger nothing: a
      * restart after a long downtime would otherwise report every entry of the gap.
      *
-     * @param published the units whose history a previous run published, which are not read again
+     * @param published per unit the channels a previous run published its history to, which are not read again
      */
-    void restore(Map<Integer, EventRecord> positions, Set<Integer> published) {
+    void restore(Map<Integer, EventRecord> positions, Map<Integer, Set<String>> published) {
         newestSeen.putAll(positions);
         // only a unit whose history reached its channels is done; a position alone says nothing about that
-        recovered.addAll(published);
+        published.forEach((unit, channels) -> recovered.put(unit, new HashSet<>(channels)));
     }
 
     /** @return the newest entry of every unit that was read, to be taken over by the next run */
@@ -80,20 +82,24 @@ class EventTracker {
         return Map.copyOf(newestSeen);
     }
 
-    /** @return the units whose history was published, to be taken over by the next run */
-    Set<Integer> recoveredUnits() {
-        return Set.copyOf(recovered);
+    /** @return per unit the channels its history was published to, to be taken over by the next run */
+    Map<Integer, Set<String>> recoveredChannels() {
+        Map<Integer, Set<String>> copy = new HashMap<>();
+        recovered.forEach((unit, channels) -> copy.put(unit, Set.copyOf(channels)));
+        return Map.copyOf(copy);
     }
 
     /**
      * @param units the highest unit number in use, i.e. the number of towers
-     * @param wanted whether the history of a unit reaches an item at all; a history nobody is linked to would be
+     * @param linked the history channels of a unit that an item is linked to; a history nobody is linked to would be
      *            dropped and the unit would never offer it again
      * @return the unit whose log should be read as far back as possible in this cycle, or {@code -1} if there is none
      */
-    int nextHistoryUnit(int units, IntPredicate wanted) {
+    int nextHistoryUnit(int units, IntFunction<Set<String>> linked) {
         for (int unit = EventRecord.UNIT_BMU; unit <= units; unit++) {
-            if (!recovered.contains(unit) && wanted.test(unit)) {
+            Set<String> channels = linked.apply(unit);
+            // a channel linked after the history was published has not seen it, so the unit is read again for it
+            if (!channels.isEmpty() && !recovered.getOrDefault(unit, Set.of()).containsAll(channels)) {
                 return unit;
             }
         }
@@ -140,17 +146,20 @@ class EventTracker {
      * are out of reach and waiting for them would stall the unit forever.
      *
      * @param newestFirst entries as returned by {@link #collect}
-     * @param history the entries were read to recover the log, so all of them belong into the history and not only
-     *            the ones written since the previous reading
+     * @param historyChannels the channels the log was read for, so that all of its entries belong into the history
+     *            and not only the ones written since the previous reading; {@code null} for an ordinary reading
      */
-    Update update(int unit, List<EventRecord> newestFirst, boolean history) {
+    Update update(int unit, List<EventRecord> newestFirst, @Nullable Set<String> historyChannels) {
         if (newestFirst.isEmpty()) {
             return Update.NOTHING;
         }
         EventRecord previous = newestSeen.put(unit, newestFirst.getFirst());
         // a reading that returned nothing returned above, so the history of this unit is really the one it has
-        if (history) {
-            recovered.add(unit);
+        if (historyChannels != null) {
+            recovered.merge(unit, new HashSet<>(historyChannels), (seen, added) -> {
+                seen.addAll(added);
+                return seen;
+            });
         }
         boolean first = reported.add(unit);
         List<EventRecord> entries = new ArrayList<>();
@@ -161,7 +170,7 @@ class EventTracker {
             entries.add(record);
         }
         Collections.reverse(entries);
-        if (!history) {
+        if (historyChannels == null) {
             return new Update(first ? List.of() : entries, entries);
         }
         List<EventRecord> all = new ArrayList<>(newestFirst);

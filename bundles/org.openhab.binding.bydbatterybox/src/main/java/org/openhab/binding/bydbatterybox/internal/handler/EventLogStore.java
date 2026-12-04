@@ -28,6 +28,7 @@ import org.openhab.core.thing.ThingUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -69,10 +70,10 @@ class EventLogStore {
 
     /**
      * @param positions the newest entry of every unit when it was last read
-     * @param recovered the units whose history was published
+     * @param recovered per unit the channels its history was published to
      */
-    record Stored(Map<Integer, EventRecord> positions, Set<Integer> recovered) {
-        static final Stored NOTHING = new Stored(Map.of(), Set.of());
+    record Stored(Map<Integer, EventRecord> positions, Map<Integer, Set<String>> recovered) {
+        static final Stored NOTHING = new Stored(Map.of(), Map.of());
     }
 
     /**
@@ -92,16 +93,24 @@ class EventLogStore {
                 return Stored.NOTHING;
             }
             Map<Integer, EventRecord> positions = new HashMap<>();
-            Set<Integer> recovered = new HashSet<>();
+            Map<Integer, Set<String>> recovered = new HashMap<>();
             for (Map.Entry<String, JsonElement> entry : object(root.get(UNITS), UNITS).entrySet()) {
                 int unit = Integer.parseInt(entry.getKey());
                 JsonObject record = object(entry.getValue(), entry.getKey());
                 positions.put(unit, new EventRecord(unit, primitive(record, CODE).getAsInt(),
                         LocalDateTime.parse(string(record, TIME)), HexFormat.of().parseHex(string(record, DATA))));
-                // a position without the member was written before the history was tracked, so it counts as missing
+                // a member that is absent or a flag written before the channels were tracked counts as missing, so
+                // that the log is read once more and the channels it reached are recorded
                 JsonElement history = record.get(HISTORY);
-                if (history != null && history.isJsonPrimitive() && history.getAsBoolean()) {
-                    recovered.add(unit);
+                if (history != null && history.isJsonArray()) {
+                    Set<String> channels = new HashSet<>();
+                    // an element that is not a value names no channel; leaving it out only reads the log again
+                    history.getAsJsonArray().forEach(channel -> {
+                        if (channel.isJsonPrimitive()) {
+                            channels.add(channel.getAsString());
+                        }
+                    });
+                    recovered.put(unit, channels);
                 }
             }
             return new Stored(positions, recovered);
@@ -113,7 +122,7 @@ class EventLogStore {
         }
     }
 
-    void save(String serialNumber, Map<Integer, EventRecord> newestSeen, Set<Integer> recovered) {
+    void save(String serialNumber, Map<Integer, EventRecord> newestSeen, Map<Integer, Set<String>> recovered) {
         if (removed) {
             return;
         }
@@ -123,7 +132,9 @@ class EventLogStore {
             stored.addProperty(CODE, record.getCode());
             stored.addProperty(TIME, record.getTimestamp().toString());
             stored.addProperty(DATA, record.dataHex());
-            stored.addProperty(HISTORY, recovered.contains(unit));
+            JsonArray channels = new JsonArray();
+            recovered.getOrDefault(unit, Set.of()).stream().sorted().forEach(channels::add);
+            stored.add(HISTORY, channels);
             units.add(String.valueOf(unit), stored);
         });
         JsonObject root = new JsonObject();

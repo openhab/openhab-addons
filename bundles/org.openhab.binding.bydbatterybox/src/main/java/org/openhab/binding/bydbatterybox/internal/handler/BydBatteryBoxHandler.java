@@ -27,6 +27,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -161,7 +162,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         String topology;
         boolean positionsLoaded;
         Map<Integer, EventRecord> savedPositions = Map.of();
-        Set<Integer> savedRecovered = Set.of();
+        Map<Integer, Set<String>> savedRecovered = Map.of();
         Duration clockOffset = Duration.ZERO;
         int failures;
         long skipCycles;
@@ -545,10 +546,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
         // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
-        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::historyReachesAnItem);
+        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels);
+        // the links are captured once, so that the channels the history is recorded for are the ones it was read for
+        Set<String> historyChannels = historyUnit < 0 ? Set.of() : linkedHistoryChannels(historyUnit);
         if (historyUnit >= 0) {
-            logger.debug("Reading the whole event log of unit {} of {} to recover its history", historyUnit,
-                    getThing().getUID());
+            logger.debug("Reading the whole event log of unit {} of {} to recover the history of {}", historyUnit,
+                    getThing().getUID(), historyChannels);
         }
         try {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
@@ -581,7 +584,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         for (Map.Entry<Integer, List<EventRecord>> log : logs.entrySet()) {
             List<EventRecord> records = log.getValue();
             EventTracker.Update update = context.eventTracker.update(log.getKey(), records,
-                    log.getKey() == historyUnit);
+                    log.getKey() == historyUnit ? historyChannels : null);
             fresh.addAll(update.fresh());
             history.addAll(update.history());
             if (!records.isEmpty()
@@ -594,7 +597,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         publishEvents(fresh, history, newest, context.clockOffset);
         // only a read that published its entries advances the position a later run continues from
         Map<Integer, EventRecord> positions = context.eventTracker.newestSeen();
-        Set<Integer> recovered = context.eventTracker.recoveredUnits();
+        Map<Integer, Set<String>> recovered = context.eventTracker.recoveredChannels();
         if (!positions.equals(context.savedPositions) || !recovered.equals(context.savedRecovered)) {
             eventLogStore.save(info.serialNumber(), positions, recovered);
             context.savedPositions = positions;
@@ -626,22 +629,31 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     /**
-     * The history of a unit is read once and only reaches a persistence service through a linked item. Reading it
-     * while no item is linked would drop it and the unit would never offer it again, which is what happens while a
-     * thing is being set up: the first reading of the log follows the first status reading within seconds, long
-     * before the items of the thing exist.
+     * The history of a unit only reaches a persistence service through a linked item. Publishing it while no item is
+     * linked would drop it, which is what happens while a thing is being set up: the first reading of the log
+     * follows the first status reading within seconds, long before the items of the thing exist. The channels a
+     * history was published to are therefore remembered, so that a channel linked later is filled from a new
+     * reading. {@code events#last-event} carries the entries of every unit, so linking it says nothing about the own
+     * code channel of a unit.
      *
-     * @return whether an item is linked to a channel the history of the unit fills
+     * @return the channels the history of the unit would reach, i.e. those an item is linked to
      */
-    private boolean historyReachesAnItem(int unit) {
-        if (isLinked(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT))) {
-            return true;
-        }
+    private Set<String> linkedHistoryChannels(int unit) {
+        Set<String> linked = new LinkedHashSet<>();
+        addIfLinked(linked, new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT));
         if (unit == EventRecord.UNIT_BMU) {
-            return isLinked(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_BMU_EVENT))
-                    || isLinked(new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_SYSTEM_STATE));
+            addIfLinked(linked, new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_BMU_EVENT));
+            addIfLinked(linked, new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_SYSTEM_STATE));
+        } else {
+            addIfLinked(linked, new ChannelUID(thing.getUID(), ChannelLayout.towerGroup(unit), CHANNEL_TOWER_EVENT));
         }
-        return isLinked(new ChannelUID(thing.getUID(), ChannelLayout.towerGroup(unit), CHANNEL_TOWER_EVENT));
+        return linked;
+    }
+
+    private void addIfLinked(Set<String> linked, ChannelUID channelUID) {
+        if (isLinked(channelUID)) {
+            linked.add(channelUID.getId());
+        }
     }
 
     /**
@@ -701,7 +713,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         Instant previous = published.get(channel);
         Instant at = previous == null || time.isAfter(previous) ? time : previous.plusMillis(1);
         published.put(channel, at);
-        series.computeIfAbsent(channel, uid -> new TimeSeries(TimeSeries.Policy.ADD)).add(at, state);
+        TimeSeries channelSeries = series.get(channel);
+        if (channelSeries == null) {
+            channelSeries = new TimeSeries(TimeSeries.Policy.ADD);
+            series.put(channel, channelSeries);
+        }
+        channelSeries.add(at, state);
         if (current != null) {
             current.put(channel, state);
         }

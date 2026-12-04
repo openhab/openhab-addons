@@ -42,6 +42,7 @@ class EventLogStoreTest {
             LocalDateTime.of(2026, 11, 29, 18, 27, 56), HexFormat.of().parseHex("0307" + "ff".repeat(21)));
     private static final EventRecord TOWER = new EventRecord(1, 5, LocalDateTime.of(2026, 11, 29, 13, 55, 45),
             HexFormat.of().parseHex("000000000000000018085e170c1d0cffff9b0c7d0c1b17"));
+    private static final Set<String> BMU_CHANNELS = Set.of("events#bmu-event", "events#last-event");
 
     private @NonNullByDefault({}) Storage<String> storage;
     private @NonNullByDefault({}) EventLogStore store;
@@ -59,13 +60,28 @@ class EventLogStoreTest {
 
     @Test
     void savedPositionsComeBackUnchanged() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), Set.of(EventRecord.UNIT_BMU));
+        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), Map.of(EventRecord.UNIT_BMU, BMU_CHANNELS));
 
         EventLogStore.Stored stored = store.load(SERIAL);
 
         assertEquals(Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), stored.positions());
         // the tower was read, but its history did not reach a channel yet
-        assertEquals(Set.of(EventRecord.UNIT_BMU), stored.recovered());
+        assertEquals(Map.of(EventRecord.UNIT_BMU, BMU_CHANNELS, 1, Set.of()), stored.recovered());
+    }
+
+    /**
+     * The channels are what decides whether a unit still owes its history, so a flag that only said "published"
+     * cannot be taken over: the unit is read once more and the channels it reached are recorded.
+     */
+    @Test
+    void positionWrittenWithTheOldFlagCountsAsMissing() {
+        storage.put(THING.getAsString(), "{\"serialNumber\":\"" + SERIAL + "\",\"units\":{\"0\":{\"code\":32,"
+                + "\"time\":\"2026-11-29T18:27:56\",\"data\":\"" + BMU.dataHex() + "\",\"history\":true}}}");
+
+        EventLogStore.Stored stored = store.load(SERIAL);
+
+        assertEquals(Map.of(EventRecord.UNIT_BMU, BMU), stored.positions());
+        assertEquals(Map.of(), stored.recovered());
     }
 
     @Test
@@ -76,12 +92,12 @@ class EventLogStoreTest {
         EventLogStore.Stored stored = store.load(SERIAL);
 
         assertEquals(Map.of(EventRecord.UNIT_BMU, BMU), stored.positions());
-        assertEquals(Set.of(), stored.recovered());
+        assertEquals(Map.of(), stored.recovered());
     }
 
     @Test
     void positionOfAnotherBatteryIsDiscarded() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Set.of());
+        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Map.of());
 
         assertEquals(EventLogStore.Stored.NOTHING, store.load("P030T020Z0000000000"));
         // the position of the battery that is gone is not kept around
@@ -98,7 +114,7 @@ class EventLogStoreTest {
 
     @Test
     void removedThingLeavesNothingBehind() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Set.of());
+        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Map.of());
 
         store.remove();
 
