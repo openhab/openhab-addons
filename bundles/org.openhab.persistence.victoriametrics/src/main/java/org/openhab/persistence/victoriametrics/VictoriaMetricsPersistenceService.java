@@ -304,14 +304,19 @@ public class VictoriaMetricsPersistenceService implements QueryablePersistenceSe
         if (serviceActivated && checkConnection()) {
             logger.trace("Query-Filter: {}", filter);
 
-            Unit<?> itemUnit = getItemUnit(itemName);
+            // looked up once per query, not once per sample
+            Item item = itemRegistry.get(itemName);
+            if (item == null) {
+                logger.info("Could not find item '{}' in registry", itemName);
+            }
+            Unit<?> itemUnit = getItemUnit(item);
             FilterCriteria itemUnitFilter = toItemUnit(filter, itemUnit);
             if (itemUnitFilter == null) {
                 return List.of();
             }
             List<VictoriaMetricsRepository.VictoriaMetricsRow> results = repository.query(itemUnitFilter, alias,
                     itemUnit);
-            return results.stream().map(r -> mapRowToHistoricItem(r, itemName)).collect(Collectors.toList());
+            return results.stream().map(r -> mapRowToHistoricItem(r, item)).collect(Collectors.toList());
         } else {
             logger.debug("Query for persisted data ignored, VictoriaMetrics is not connected");
             return List.of();
@@ -321,11 +326,10 @@ public class VictoriaMetricsPersistenceService implements QueryablePersistenceSe
     /**
      * Get the unit of a number item, or of the base item of a group item
      *
-     * @param itemName the name of the queried item
+     * @param item the queried item, or <code>null</code> if it is not in the registry
      * @return the unit, or <code>null</code> if the item has no unit
      */
-    private @Nullable Unit<?> getItemUnit(String itemName) {
-        Item item = itemRegistry.get(itemName);
+    private @Nullable Unit<?> getItemUnit(@Nullable Item item) {
         if (item instanceof GroupItem groupItem) {
             item = groupItem.getBaseItem();
         }
@@ -357,8 +361,9 @@ public class VictoriaMetricsPersistenceService implements QueryablePersistenceSe
         return new FilterCriteria(filter).setState(converted);
     }
 
-    private HistoricItem mapRowToHistoricItem(VictoriaMetricsRepository.VictoriaMetricsRow row, String itemName) {
-        State state = VictoriaMetricsStateConvertUtils.objectToState(row.value(), itemName, itemRegistry);
+    private HistoricItem mapRowToHistoricItem(VictoriaMetricsRepository.VictoriaMetricsRow row, @Nullable Item item) {
+        State state = item != null ? VictoriaMetricsStateConvertUtils.objectToState(row.value(), item)
+                : new StringType(String.valueOf(row.value()));
         return new VictoriaMetricsHistoricItem(row.itemName(), state, row.time());
     }
 

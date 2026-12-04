@@ -49,7 +49,9 @@ Please check these VictoriaMetrics settings, as their defaults do not fit typica
 
 - `-retentionPeriod`: the default retention is 1 month, older data is deleted.
   Set it to the period you want to keep, e.g. `-retentionPeriod=10y`.
-- `-dedup.minScrapeInterval`: if set, only one sample per interval is kept, so do not enable deduplication or keep the interval smaller than the time between state changes you need to keep.
+- `-dedup.minScrapeInterval`: set it to `1ms`, so VictoriaMetrics keeps only one sample per series and timestamp.
+  Otherwise states that are written twice are also stored and returned twice, e.g. states sent again after a timeout although VictoriaMetrics had already stored them (see [Unavailable Database](#unavailable-database)), or data imported twice.
+  Do not use larger intervals, as only one sample per interval is kept and the other state changes within it are dropped.
 
 ## Configuration
 
@@ -268,6 +270,11 @@ Notes:
   Rename them during the import, e.g. with a [relabeling rule](https://docs.victoriametrics.com/victoriametrics/relabeling/) (`-relabelConfig`).
 - String values written by the InfluxDB persistence service (e.g. of String items) are not used by this service, which stores [string states](#string-states) as labels.
 - vmctl does not support importing from InfluxDB 2.x and 3.x directly.
+- Import each time range only once, or set `-dedup.minScrapeInterval=1ms` (see [Prerequisites](#prerequisites)).
+  Otherwise the samples of overlapping imports are stored several times, which slows down queries and distorts e.g. counts and averages.
+- Imported months can remain split into many small parts, which makes queries of long time ranges slow.
+  After the import, start a [forced merge](https://docs.victoriametrics.com/victoriametrics/#forced-merge) for each imported month, e.g. `curl 'http://127.0.0.1:8428/internal/force_merge?partition_prefix=2024_01'` for January 2024.
+  The merge runs in the background, also removes duplicate samples if deduplication is enabled, and requires additional CPU, disk I/O and disk space while it runs.
 
 ## Grafana
 
@@ -280,8 +287,9 @@ Dashboards using InfluxQL or Flux queries have to be rewritten in PromQL or Metr
 | `SELECT mean("value") FROM "tempLivingRoom" WHERE $timeFilter GROUP BY time(1h)`        | `avg_over_time(tempLivingRoom[1h])`                        |
 | `SELECT mean("value") FROM "temperature" WHERE "floor"='groundfloor' GROUP BY time(1h)` | `avg(avg_over_time(temperature{floor="groundfloor"}[1h]))` |
 
-PromQL evaluates a series only up to 5 minutes (`-search.maxStalenessInterval`) after its last sample.
-If items are persisted only on change, use `last_over_time(MyItem[1d])` to draw a value that did not change for a longer time, or add an `everyMinute` strategy to the persistence configuration.
+In graphs, VictoriaMetrics continues a series after a sample only for about the typical interval between its samples, which it estimates from the samples themselves.
+The intervals of items persisted on change, also combined with `everyMinute`, are irregular, so graphs can show gaps where the state did not change.
+To connect samples up to a given interval, set e.g. `-search.minStalenessInterval=2m` (for items also persisted every minute), or use e.g. `last_over_time(MyItem[1d])` in the query to draw a state that did not change for a longer time.
 
 ## Limitations
 
