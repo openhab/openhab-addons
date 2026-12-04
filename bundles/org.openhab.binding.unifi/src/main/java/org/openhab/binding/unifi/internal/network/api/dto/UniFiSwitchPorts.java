@@ -46,13 +46,15 @@ public class UniFiSwitchPorts {
     private final Set<JsonObject> otherOverrides = new HashSet<>();
 
     /**
-     * @return a copy with copies of the port data, which refer to the same device, table and override objects
+     * @param device the device of the copy, which replaces the device of this port data
+     * @return a copy with copies of the port data, which refer to the given device and to the same table and override
+     *         objects
      */
-    public UniFiSwitchPorts copy() {
+    public UniFiSwitchPorts copyFor(final UniFiDevice device) {
         final UniFiSwitchPorts copy = new UniFiSwitchPorts();
         ports.forEach((portIdx, tuple) -> {
             final UniFiPortTuple tupleCopy = new UniFiPortTuple();
-            tupleCopy.setDevice(tuple.getDevice());
+            tupleCopy.setDevice(device);
             tupleCopy.setTable(tuple.getTable());
             tupleCopy.setJsonElement(tuple.getJsonElement());
             copy.ports.put(portIdx, tupleCopy);

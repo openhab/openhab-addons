@@ -125,13 +125,13 @@ public class UniFiController {
         synchronized (this) {
             // Readers keep using the last complete cache until all requests succeeded. Entities refer to the cache
             // they were created for, so the new cache gets its own parser.
+            final UniFiControllerCache previous = cache;
             final UniFiControllerCache target = new UniFiControllerCache();
-            target.putPortTablesOf(cache);
             final Gson parser = createGson(target);
             final Collection<UniFiSite> sites = refreshSites(target, parser);
             refreshNetworks(sites, target, parser);
             refreshWlans(sites, target, parser);
-            refreshDevices(sites, target, parser);
+            refreshDevices(sites, target, previous, parser);
             refreshClients(sites, target, parser);
             refreshInsights(sites, target, parser);
             refreshVouchers(sites, target, parser);
@@ -345,10 +345,10 @@ public class UniFiController {
         return executeRequest(req);
     }
 
-    private void refreshDevices(final Collection<UniFiSite> sites, final UniFiControllerCache target, final Gson parser)
-            throws UniFiException {
+    private void refreshDevices(final Collection<UniFiSite> sites, final UniFiControllerCache target,
+            final UniFiControllerCache previous, final Gson parser) throws UniFiException {
         for (final UniFiSite site : sites) {
-            target.putDevices(getDevices(site, parser));
+            target.putDevices(getDevices(site, parser), previous);
         }
     }
 

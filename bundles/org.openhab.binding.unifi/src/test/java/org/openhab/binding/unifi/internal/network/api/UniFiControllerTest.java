@@ -32,6 +32,7 @@ import org.openhab.binding.unifi.internal.network.api.cache.UniFiControllerCache
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiClient;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiDevice;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiPortTable;
+import org.openhab.binding.unifi.internal.network.api.dto.UniFiPortTuple;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiSite;
 
 /**
@@ -173,7 +174,10 @@ public class UniFiControllerTest {
             controller.refresh();
 
             assertNotSame(first, controller.getCache());
-            assertSame(port, controller.getCache().getSwitchPorts("aa:bb:cc:dd:ee:01").getPort(1).getTable());
+            UniFiPortTuple kept = controller.getCache().getSwitchPorts("aa:bb:cc:dd:ee:01").getPort(1);
+            assertSame(port, kept.getTable());
+            // the kept data refers to the device of this refresh, which refers to this cache, not to the previous one
+            assertSame(withoutPorts, kept.getDevice());
         }
     }
 
