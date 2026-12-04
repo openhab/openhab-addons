@@ -94,6 +94,11 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
     // stop() removed the subscriptions. Not taken by message callbacks: subscribing may deliver retained messages on
     // the calling thread while the broker connection holds its own lock, and those callbacks synchronize on this.
     private final Object startLock = new Object();
+    // The startGeneration whose start subscribed, so that a start abandoned because of a stop knows whether another
+    // start has taken over. Guarded by this.
+    private int subscribedGeneration = -1;
+    // Set by dispose(), so that an abandoned start does not start the thing again. Guarded by startLock.
+    private boolean disposed;
     // Whether the availability was pending when the status was last calculated. Guarded by this.
     private boolean availabilityPending;
     private AvailabilityMode availabilityMode = AvailabilityMode.ALL;
@@ -153,16 +158,6 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
         messageReceived.set(false);
     }
 
-    /**
-     * Calls {@link #stop()} so that a start that is subscribing concurrently either completes before, and its
-     * subscriptions are removed, or does not subscribe at all.
-     */
-    private void stopExclusively() {
-        synchronized (startLock) {
-            stop();
-        }
-    }
-
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (connection == null) {
@@ -204,19 +199,34 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
         });
     }
 
+    /**
+     * Starts or stops the thing according to the bridge's current status.
+     * <p>
+     * The framework delivers bridge status changes on a thread pool, so calls may overlap and arrive out of order. A
+     * call whose status is no longer the bridge's current one is therefore ignored: the call for the current status
+     * follows or already ran. Starting and stopping hold {@link #startLock}, so that the thing ends up matching the
+     * bridge.
+     */
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
-        // stop() first, so that a start that completes in the meantime cannot overwrite the status set here
-        if (bridgeStatusInfo.getStatus() == ThingStatus.OFFLINE) {
-            stopExclusively();
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            connection = null;
-            return;
-        }
-        if (bridgeStatusInfo.getStatus() != ThingStatus.ONLINE) {
-            stopExclusively();
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
-            return;
+        synchronized (startLock) {
+            ThingStatus bridgeStatus = getBridgeStatus().getStatus();
+            if (bridgeStatusInfo.getStatus() != bridgeStatus) {
+                logger.debug("Ignoring the outdated bridge status {} of {}, it is {} now", bridgeStatusInfo.getStatus(),
+                        thing.getUID(), bridgeStatus);
+                return;
+            }
+            if (bridgeStatus != ThingStatus.ONLINE) {
+                // stop() first, so that a start that completes in the meantime cannot overwrite the status set here
+                stop();
+                if (bridgeStatus == ThingStatus.OFFLINE) {
+                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+                    connection = null;
+                } else {
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
+                }
+                return;
+            }
         }
 
         // the bridge may go offline while this call waits for the connection, which stops the thing again
@@ -244,17 +254,37 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
         // Start up (subscribe to MQTT topics). Limit with a timeout and catch exceptions.
         // We do not set the thing to ONLINE here in the AbstractBase, that is the responsibility of a derived
         // class.
-        final CompletableFuture<@Nullable Void> started;
+        final @Nullable CompletableFuture<@Nullable Void> started;
         synchronized (startLock) {
-            synchronized (this) {
-                if (generation != startGeneration) {
-                    logger.debug("Not starting {}, as it was stopped while waiting for the broker connection",
-                            thing.getUID());
-                    return;
-                }
-                this.connection = connection;
+            if (disposed || getBridgeStatus().getStatus() != ThingStatus.ONLINE) {
+                // the call for the bridge's current status stops the thing
+                return;
             }
-            started = start(connection, generation);
+            final boolean restart;
+            synchronized (this) {
+                restart = generation != startGeneration;
+                if (restart) {
+                    // The thing was stopped while this call waited for the connection, which may be outdated now.
+                    // The bridge is online again: start once more, unless the call for that did already.
+                    if (subscribedGeneration == startGeneration) {
+                        return;
+                    }
+                } else {
+                    this.connection = connection;
+                    subscribedGeneration = generation;
+                }
+            }
+            if (restart) {
+                logger.debug("Restarting {}, as it was stopped while waiting for the broker connection",
+                        thing.getUID());
+                started = null;
+            } else {
+                started = start(connection, generation);
+            }
+        }
+        if (started == null) {
+            bridgeStatusChanged(getBridgeStatus());
+            return;
         }
         try {
             started.get(subscribeTimeout, TimeUnit.MILLISECONDS);
@@ -293,18 +323,26 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
 
     @Override
     public void initialize() {
+        synchronized (startLock) {
+            disposed = false;
+        }
         bridgeStatusChanged(getBridgeStatus());
     }
 
     @Override
     public void handleRemoval() {
-        stopExclusively();
+        synchronized (startLock) {
+            stop();
+        }
         super.handleRemoval();
     }
 
     @Override
     public void dispose() {
-        stopExclusively();
+        synchronized (startLock) {
+            disposed = true;
+            stop();
+        }
         try {
             unsubscribeAll().get(500, TimeUnit.MILLISECONDS);
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
@@ -369,6 +407,10 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
     @Override
     public void addAvailabilityTopic(String availability_topic, String payload_available, String payload_not_available,
             @Nullable ChannelTransformation transformation) {
+        // Subscribe only after the topic was added: if another thing already subscribed to it, the broker connection
+        // delivers the retained availability on this thread, and the status must take it into account then.
+        @Nullable
+        ChannelState[] added = new @Nullable ChannelState[1];
         availabilityStates.computeIfAbsent(availability_topic, topic -> {
             Value value = new OnOffValue(payload_available, payload_not_available);
             ChannelGroupUID groupUID = new ChannelGroupUID(getThing().getUID(), "availability");
@@ -389,13 +431,18 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
                         public void postChannelCommand(ChannelUID channelUID, Command value) {
                         }
                     }, transformation, null);
-            MqttBrokerConnection connection = getConnection();
-            if (connection != null) {
-                state.start(connection, scheduler, 0);
-            }
-
+            added[0] = state;
             return state;
         });
+        ChannelState state = added[0];
+        MqttBrokerConnection connection = getConnection();
+        if (state != null && connection != null) {
+            state.start(connection, scheduler, 0);
+            // the topic may have been removed meanwhile, which stopped a subscription that had not been started yet
+            if (!state.equals(availabilityStates.get(availability_topic))) {
+                state.stop();
+            }
+        }
     }
 
     @Override

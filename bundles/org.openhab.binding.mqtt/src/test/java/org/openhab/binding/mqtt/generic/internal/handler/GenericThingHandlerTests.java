@@ -85,6 +85,7 @@ public class GenericThingHandlerTests {
     private @Mock @NonNullByDefault({}) MqttChannelStateDescriptionProvider stateDescProvider;
 
     private @NonNullByDefault({}) GenericMQTTThingHandler thingHandler;
+    private volatile @NonNullByDefault({}) ThingStatusInfo bridgeStatus;
 
     @BeforeEach
     public void setUp() {
@@ -115,7 +116,8 @@ public class GenericThingHandlerTests {
         doReturn(bridgeHandlerMock).when(thingHandler).getBridgeHandler();
 
         // The broker connection bridge is by default online
-        doReturn(thingStatus).when(thingHandler).getBridgeStatus();
+        bridgeStatus = thingStatus;
+        doAnswer(invocation -> bridgeStatus).when(thingHandler).getBridgeStatus();
     }
 
     @Test
@@ -165,7 +167,7 @@ public class GenericThingHandlerTests {
         int updates = statuses().size();
 
         // the framework reports the bridge status again after the thing was initialized
-        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+        bridgeGoes(ThingStatus.ONLINE);
 
         verify(connectionMock, never()).unsubscribe(eq(AVAILABILITY_TOPIC), any());
         verify(connectionMock, times(1)).subscribe(eq(AVAILABILITY_TOPIC), any());
@@ -177,8 +179,8 @@ public class GenericThingHandlerTests {
     public void availabilityIsSubscribedAgainAfterBridgeWasOffline() {
         configureAvailabilityTopic();
         thingHandler.initialize();
-        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
-        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+        bridgeGoes(ThingStatus.OFFLINE);
+        bridgeGoes(ThingStatus.ONLINE);
 
         verify(connectionMock, times(2)).subscribe(eq(AVAILABILITY_TOPIC), any());
         assertThat(lastStatus().getStatus(), is(ThingStatus.UNKNOWN));
@@ -192,7 +194,7 @@ public class GenericThingHandlerTests {
         ChannelState channelState = Objects.requireNonNull(thingHandler.channelStateByChannelUID.get(TEXT_CHANNEL_UID));
         channelState.processMessage("test/state", "hello".getBytes(StandardCharsets.UTF_8));
 
-        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        bridgeGoes(ThingStatus.OFFLINE);
 
         assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
         assertThat(lastStatus().getStatusDetail(), is(ThingStatusDetail.BRIDGE_OFFLINE));
@@ -206,7 +208,7 @@ public class GenericThingHandlerTests {
         // the subscription is still outstanding when the subscribe timeout ends
         thingHandler.initialize();
 
-        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        bridgeGoes(ThingStatus.OFFLINE);
         availabilitySubscribed.complete(true);
 
         assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
@@ -224,7 +226,7 @@ public class GenericThingHandlerTests {
             Future<?> initialized = executor.submit(thingHandler::initialize);
             verify(connectionMock, timeout(5000)).subscribe(eq(AVAILABILITY_TOPIC), any());
 
-            thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+            bridgeGoes(ThingStatus.OFFLINE);
             availabilitySubscribed.completeExceptionally(new IllegalStateException("subscription failed"));
             initialized.get(10, TimeUnit.SECONDS);
 
@@ -245,7 +247,7 @@ public class GenericThingHandlerTests {
             Future<?> initialized = executor.submit(thingHandler::initialize);
             verify(bridgeHandlerMock, timeout(5000)).getConnectionAsync();
 
-            thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+            bridgeGoes(ThingStatus.OFFLINE);
             connectionFuture.complete(connectionMock);
             initialized.get(10, TimeUnit.SECONDS);
 
@@ -264,8 +266,7 @@ public class GenericThingHandlerTests {
         Thread[] offline = new Thread[1];
         doAnswer(invocation -> {
             // the start was validated; the bridge goes offline before the start subscribes
-            offline[0] = new Thread(() -> thingHandler
-                    .bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null)));
+            offline[0] = new Thread(() -> bridgeGoes(ThingStatus.OFFLINE));
             offline[0].start();
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (offline[0].isAlive() && offline[0].getState() != Thread.State.BLOCKED
@@ -287,6 +288,79 @@ public class GenericThingHandlerTests {
     }
 
     @Test
+    public void lateBridgeOfflineCallDoesNotStopTheThingOfANewerStart() {
+        thingHandler.initialize();
+        int updates = statuses().size();
+
+        // the call for the bridge going offline runs after the bridge, and the thing, are online again
+        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+
+        verify(thingHandler, never()).stop();
+        assertThat(thingHandler.getConnection(), is(connectionMock));
+        assertThat(statuses().size(), is(updates));
+    }
+
+    @Test
+    public void lateBridgeOnlineCallDoesNotStartTheThing() {
+        thingHandler.initialize();
+        bridgeStatus = new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null);
+        thingHandler.bridgeStatusChanged(bridgeStatus);
+
+        // the call for the bridge going online runs after the bridge went offline again
+        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+
+        verify(thingHandler, times(1)).start(any(), anyInt());
+        assertThat(thingHandler.getConnection(), is(nullValue()));
+        assertThat(lastStatus().getStatusDetail(), is(ThingStatusDetail.BRIDGE_OFFLINE));
+    }
+
+    @Test
+    public void startStoppedWhileWaitingForTheConnectionRestartsWhenTheBridgeIsOnlineAgain() throws Exception {
+        CompletableFuture<MqttBrokerConnection> connectionFuture = new CompletableFuture<>();
+        when(bridgeHandlerMock.getConnectionAsync()).thenReturn(connectionFuture,
+                CompletableFuture.completedFuture(connectionMock));
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            // the bridge ONLINE call waits for the broker connection
+            Future<?> initialized = executor.submit(thingHandler::initialize);
+            verify(bridgeHandlerMock, timeout(5000)).getConnectionAsync();
+
+            // the bridge goes offline and online again; the call for going online ran before the offline one
+            bridgeGoes(ThingStatus.OFFLINE);
+            bridgeStatus = new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
+            connectionFuture.complete(connectionMock);
+            initialized.get(10, TimeUnit.SECONDS);
+
+            verify(thingHandler, times(1)).start(any(), anyInt());
+            assertThat(thingHandler.getConnection(), is(connectionMock));
+            assertThat(lastStatus().getStatus(), is(ThingStatus.ONLINE));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void retainedUnavailabilityDeliveredWhileSubscribingOnReconnectIsNotReportedOnline() {
+        configureAvailabilityTopic();
+        thingHandler.initialize();
+        bridgeGoes(ThingStatus.OFFLINE);
+        // another thing subscribed to the topic, so the connection delivers the retained message while subscribing
+        doAnswer(invocation -> {
+            MqttMessageSubscriber subscriber = invocation.getArgument(1);
+            subscriber.processMessage(AVAILABILITY_TOPIC, "offline".getBytes(StandardCharsets.UTF_8));
+            return CompletableFuture.completedFuture(true);
+        }).when(connectionMock).subscribe(eq(AVAILABILITY_TOPIC), any());
+        int updates = statuses().size();
+
+        bridgeGoes(ThingStatus.ONLINE);
+
+        List<ThingStatusInfo> afterReconnect = statuses().subList(updates, statuses().size());
+        assertThat(afterReconnect.isEmpty(), is(false));
+        assertThat(afterReconnect.stream().anyMatch(s -> s.getStatus() == ThingStatus.ONLINE), is(false));
+        assertThat(lastStatus().getStatus(), is(ThingStatus.OFFLINE));
+    }
+
+    @Test
     public void disposeDoesNotUpdateStatusAfterMessageWasReceived() {
         thingHandler.initialize();
         ChannelState channelState = Objects.requireNonNull(thingHandler.channelStateByChannelUID.get(TEXT_CHANNEL_UID));
@@ -299,6 +373,14 @@ public class GenericThingHandlerTests {
     }
 
     private static final String AVAILABILITY_TOPIC = "test/availability";
+
+    /**
+     * The bridge changes its status, and the framework reports that.
+     */
+    private void bridgeGoes(ThingStatus status) {
+        bridgeStatus = new ThingStatusInfo(status, ThingStatusDetail.NONE, null);
+        thingHandler.bridgeStatusChanged(bridgeStatus);
+    }
 
     private void configureAvailabilityTopic() {
         when(thingMock.getConfiguration()).thenReturn(new Configuration(Map.of("availabilityTopic", AVAILABILITY_TOPIC,
@@ -580,9 +662,8 @@ public class GenericThingHandlerTests {
         config.put("availabilityTopic", "test/LWT");
         when(thingMock.getConfiguration()).thenReturn(config);
         thingHandler.initialize();
-        thingHandler
-                .bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE, null));
-        thingHandler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+        bridgeGoes(ThingStatus.OFFLINE);
+        bridgeGoes(ThingStatus.ONLINE);
         verify(connectionMock, times(2)).subscribe(eq("test/LWT"), any());
     }
 

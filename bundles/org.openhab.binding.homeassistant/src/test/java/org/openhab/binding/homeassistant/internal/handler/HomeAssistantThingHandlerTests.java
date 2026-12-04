@@ -780,8 +780,11 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
                 .collect(Collectors.toSet());
 
         for (int reconnect = 0; reconnect < 2; reconnect++) {
+            // the framework reports the status after the bridge changed it
+            bridgeThing.setStatusInfo(offline);
             nonSpyThingHandler.bridgeStatusChanged(offline);
             assertThat(nonSpyThingHandler.getComponents().size(), is(0));
+            bridgeThing.setStatusInfo(online);
             nonSpyThingHandler.bridgeStatusChanged(online);
             discoverConfig("device/dev1", payload.formatted(survivor));
             assertThat(nonSpyThingHandler.getThing().getChannels().stream().map(Channel::getUID)
