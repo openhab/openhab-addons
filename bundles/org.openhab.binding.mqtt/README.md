@@ -138,6 +138,7 @@ Remember that you need a configured broker Thing first!
 The following optional parameters can be set for the Thing:
 
 - **availabilityTopic**: The MQTT topic that represents the availability of the Thing. This can be the Thing's LWT topic.
+  Until a payload has been received on this topic, e.g. while a retained message is still being delivered after (re)connecting, the Thing is `UNKNOWN`.
 - **payloadAvailable**: Payload of the `Availability Topic`, when the device is available. Default: `ON`.
 - **payloadNotAvailable**: Payload of the `Availability Topic`, when the device is _not_ available. Default: `OFF`.
 - **transformationPattern**: An optional transformation pattern like [JSONPath](https://goessner.net/articles/JsonPath/index.html#e2) that is applied to the incoming availability payload.
