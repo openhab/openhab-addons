@@ -347,6 +347,9 @@ Three conditions have to be met for the history to be stored:
 The history is written with the policy `ADD`, which adds the entries without removing anything.
 Reading a log again therefore offers the same entries at the same times, which a persistence service keeps as one value per time instead of a duplicate.
 
+The battery logs whole seconds, and the offset of its clock is measured against the current time, so the correction is rounded to seconds as well: an entry keeps the time it was published with even though the measured offset differs on every reading.
+Several entries of a unit can share one second; because a time series holds one entry per timestamp, such entries are moved a millisecond apart, which keeps all of them and the order the battery logged them in.
+
 The binding remembers the newest entry of every unit across restarts, so after a restart it reads a log only back to the entry it reported last and closes exactly the gap openHAB missed.
 The position is kept per thing together with the serial number of the battery and is dropped when the battery is replaced or the thing is removed.
 A unit whose history the binding has not published yet, for example after the thing was created, is read as far back as the battery offers, which is at most five pages of 20 entries; an older entry cannot be reached.

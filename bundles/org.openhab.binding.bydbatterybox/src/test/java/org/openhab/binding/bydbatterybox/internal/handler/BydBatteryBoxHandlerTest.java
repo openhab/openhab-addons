@@ -528,6 +528,50 @@ class BydBatteryBoxHandlerTest {
         verify(callback).stateUpdated(new ChannelUID(thingUID, "tower-2", CHANNEL_TOWER_EVENT), new DecimalType(5));
     }
 
+    /**
+     * The offset of the battery clock is measured against the current time, so it carries a different fraction of a
+     * second on every reading. An entry that is read again has to keep its time, or a persistence service stores it
+     * next to the value it already holds instead of over it.
+     */
+    @Test
+    void anEntryKeepsItsTimeWhenTheOffsetJitters() {
+        BydBatteryBoxHandler localHandler = createHandler(1);
+        ThingUID thingUID = localHandler.getThing().getUID();
+        EventRecord entry = new EventRecord(1, 4, LocalDateTime.of(2026, 12, 3, 22, 7, 39), new byte[23]);
+        ChannelUID event = new ChannelUID(thingUID, "tower-1", CHANNEL_TOWER_EVENT);
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneOffset.UTC);
+
+        // the same entry read in three cycles, each with its own measurement of the same offset of about 12 s
+        for (Duration offset : List.of(Duration.ofMillis(11_588), Duration.ofMillis(12_140),
+                Duration.ofMillis(12_448))) {
+            localHandler.publishEvents(List.of(), List.of(entry), entry, offset);
+        }
+
+        assertEquals(List.of("2026-12-03T22:07:27Z", "2026-12-03T22:07:27Z", "2026-12-03T22:07:27Z"),
+                timeSeriesCaptor(event).stream().map(s -> s.getBegin().toString()).toList());
+    }
+
+    /**
+     * The battery logs whole seconds, so several entries can carry the same time. A time series keeps one entry per
+     * timestamp, so they have to be kept apart to survive, and in the order the battery logged them in.
+     */
+    @Test
+    void entriesOfTheSameSecondAreAllPublishedInOrder() {
+        BydBatteryBoxHandler localHandler = createHandler(1);
+        ThingUID thingUID = localHandler.getThing().getUID();
+        LocalDateTime second = LocalDateTime.of(2026, 12, 3, 22, 7, 39);
+        EventRecord stop = new EventRecord(1, 5, second, new byte[23]);
+        EventRecord start = new EventRecord(1, 4, second, new byte[23]);
+        EventRecord later = new EventRecord(1, 7, second.plusSeconds(1), new byte[23]);
+        ChannelUID event = new ChannelUID(thingUID, "tower-1", CHANNEL_TOWER_EVENT);
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneOffset.UTC);
+
+        localHandler.publishEvents(List.of(), List.of(stop, start, later), later, Duration.ZERO);
+
+        assertEquals(List.of("2026-12-03T22:07:39Z=5", "2026-12-03T22:07:39.001Z=4", "2026-12-03T22:07:40Z=7"),
+                timeSeries(event).stream().map(e -> e.timestamp() + "=" + e.state()).toList());
+    }
+
     @Test
     void noHistoryIsPublishedWithoutEntries() {
         BydBatteryBoxHandler localHandler = createHandler(1);
@@ -547,9 +591,14 @@ class BydBatteryBoxHandlerTest {
     }
 
     private List<TimeSeries.Entry> timeSeries(ChannelUID channelUID) {
+        return timeSeriesCaptor(channelUID).getLast().getStates().toList();
+    }
+
+    /** @return every series published for the channel, in the order they were published */
+    private List<TimeSeries> timeSeriesCaptor(ChannelUID channelUID) {
         ArgumentCaptor<TimeSeries> captor = ArgumentCaptor.forClass(TimeSeries.class);
         verify(callback, atLeastOnce()).sendTimeSeries(eq(channelUID), captor.capture());
-        return captor.getValue().getStates().toList();
+        return captor.getAllValues();
     }
 
     @Test

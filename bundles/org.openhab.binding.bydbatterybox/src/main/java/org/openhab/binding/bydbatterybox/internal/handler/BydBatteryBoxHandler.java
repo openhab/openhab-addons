@@ -660,17 +660,18 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         Map<ChannelUID, TimeSeries> series = new LinkedHashMap<>();
         Map<ChannelUID, State> current = new LinkedHashMap<>();
+        Map<ChannelUID, Instant> published = new HashMap<>();
         ChannelUID lastEvent = new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT);
         ChannelUID systemState = new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_SYSTEM_STATE);
         for (EventRecord record : history) {
             Instant time = eventTime(record, clockOffset);
             ChannelUID code = record.isBmu() ? new ChannelUID(thing.getUID(), GROUP_EVENTS, CHANNEL_BMU_EVENT)
                     : new ChannelUID(thing.getUID(), ChannelLayout.towerGroup(record.getUnit()), CHANNEL_TOWER_EVENT);
-            add(series, current, code, time, new DecimalType(record.getCode()));
+            add(series, published, current, code, time, new DecimalType(record.getCode()));
             // the last event channels are updated from the newest entry of all units, so only the series is built here
-            add(series, null, lastEvent, time, new StringType(texts.event(record)));
+            add(series, published, null, lastEvent, time, new StringType(texts.event(record)));
             texts.recordedSystemState(record)
-                    .ifPresent(state -> add(series, current, systemState, time, new DecimalType(state)));
+                    .ifPresent(state -> add(series, published, current, systemState, time, new DecimalType(state)));
         }
         // the entries are ordered by time, so the last value of a channel is its current one
         current.forEach(this::update);
@@ -689,17 +690,33 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
      *
      * @param current also remembers the state as the newest one of the channel, unless {@code null}
      */
-    private static void add(Map<ChannelUID, TimeSeries> series, @Nullable Map<ChannelUID, State> current,
-            ChannelUID channel, Instant time, State state) {
-        series.computeIfAbsent(channel, uid -> new TimeSeries(TimeSeries.Policy.ADD)).add(time, state);
+    /**
+     * Adds one entry to the series of a channel. The battery logs whole seconds, so several entries of a unit can
+     * carry the same time, and a {@link TimeSeries} keeps one entry per timestamp. An entry that would land on the
+     * time of the previous one is therefore moved a millisecond further, which keeps every entry and the order the
+     * battery logged them in. Requires the entries to be passed oldest first.
+     */
+    private static void add(Map<ChannelUID, TimeSeries> series, Map<ChannelUID, Instant> published,
+            @Nullable Map<ChannelUID, State> current, ChannelUID channel, Instant time, State state) {
+        Instant previous = published.get(channel);
+        Instant at = previous == null || time.isAfter(previous) ? time : previous.plusMillis(1);
+        published.put(channel, at);
+        series.computeIfAbsent(channel, uid -> new TimeSeries(TimeSeries.Policy.ADD)).add(at, state);
         if (current != null) {
             current.put(channel, state);
         }
     }
 
     /** The battery clock has no time zone and is not synchronized; its offset is read in the same session. */
+    /**
+     * The battery logs whole seconds, but the offset of its clock is measured against {@link Instant#now()} and
+     * carries a fraction of a second that differs on every reading. The offset is therefore rounded to seconds: an
+     * entry that is read again keeps the time it was published with, so that a persistence service stores it over
+     * the value it already holds instead of next to it, and the time of an entry claims no precision the battery
+     * does not report.
+     */
     private static Instant eventTime(EventRecord record, Duration clockOffset) {
-        return record.getTimestamp().toInstant(ZoneOffset.UTC).minus(clockOffset);
+        return record.getTimestamp().toInstant(ZoneOffset.UTC).minusSeconds(Math.round(clockOffset.toMillis() / 1000d));
     }
 
     private void applyIdentity(PollContext context, SystemInfo info) {
