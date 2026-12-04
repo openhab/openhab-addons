@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
@@ -33,6 +34,9 @@ import org.openhab.binding.icloud.internal.ICloudApiAuthenticationException;
 import org.openhab.binding.icloud.internal.ICloudApiResponseException;
 import org.openhab.binding.icloud.internal.ICloudDeviceInformationListener;
 import org.openhab.binding.icloud.internal.ICloudService;
+import org.openhab.binding.icloud.internal.auth.AuthResult;
+import org.openhab.binding.icloud.internal.auth.SignInException;
+import org.openhab.binding.icloud.internal.auth.SignInFailure;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.storage.Storage;
 import org.openhab.core.thing.Bridge;
@@ -50,6 +54,7 @@ import org.openhab.core.thing.binding.builder.BridgeBuilder;
  * @author Simon Spielmann - Initial contribution
  */
 @NonNullByDefault
+@SuppressWarnings("null")
 class ICloudAccountBridgeHandlerRefreshTest {
 
     private static final ThingTypeUID BRIDGE_TYPE = new ThingTypeUID("icloud", "account");
@@ -84,9 +89,7 @@ class ICloudAccountBridgeHandlerRefreshTest {
             }
             return DEVICE_DATA;
         });
-        when(service.authenticate(false)).thenReturn(true);
-        when(service.requires2fa()).thenReturn(false);
-        when(service.isTrustedSession()).thenReturn(true);
+        when(service.authenticate()).thenReturn(new AuthResult.Authenticated());
         handler.setCallback(callback);
         handler.registerListener(listener);
     }
@@ -138,8 +141,17 @@ class ICloudAccountBridgeHandlerRefreshTest {
     }
 
     @Test
+    void networkErrorWithoutMessageIsReportedWithItsTypeInsteadOfNull() throws Exception {
+        when(service.authenticate()).thenThrow(new ConnectException()).thenReturn(new AuthResult.Authenticated());
+        initAndWait();
+
+        assertEquals(offline(ThingStatusDetail.COMMUNICATION_ERROR, "ConnectException"), lastStatus());
+    }
+
+    @Test
     void networkErrorDuringLoginIsCommunicationErrorAndRetried() throws Exception {
-        when(service.authenticate(false)).thenThrow(new IOException("Network is unreachable")).thenReturn(true);
+        when(service.authenticate()).thenThrow(new IOException("Network is unreachable"))
+                .thenReturn(new AuthResult.Authenticated());
         initAndWait();
 
         assertEquals(offline(ThingStatusDetail.COMMUNICATION_ERROR, "Network is unreachable"), lastStatus());
@@ -148,13 +160,13 @@ class ICloudAccountBridgeHandlerRefreshTest {
         handler.refreshData();
 
         assertEquals(ONLINE, lastStatus());
-        verify(service, times(2)).authenticate(false);
+        verify(service, times(2)).authenticate();
         verify(listener).deviceInformationUpdate(anyList());
     }
 
     @Test
     void serverErrorDuringLoginIsCommunicationError() throws Exception {
-        when(service.authenticate(false)).thenThrow(new ICloudApiResponseException("https://example.com", 503, ""));
+        when(service.authenticate()).thenThrow(new ICloudApiResponseException("https://example.com", 503, ""));
         initAndWait();
 
         assertEquals(offline(ThingStatusDetail.COMMUNICATION_ERROR, "iCloud login failed with HTTP status 503"),
@@ -164,25 +176,25 @@ class ICloudAccountBridgeHandlerRefreshTest {
 
     @Test
     void invalidCredentialsAreNotRetriedByRefresh() throws Exception {
-        when(service.authenticate(false)).thenReturn(false);
+        when(service.authenticate()).thenThrow(new SignInException(SignInFailure.INVALID_CREDENTIALS, null));
         initAndWait();
 
         handler.refreshData();
 
         assertEquals(offline(ThingStatusDetail.CONFIGURATION_ERROR, "Invalid credentials."), lastStatus());
-        verify(service, times(1)).authenticate(false);
+        verify(service, times(1)).authenticate();
     }
 
     @Test
     void rejectedLoginIsNotRetriedByRefresh() throws Exception {
-        when(service.authenticate(false)).thenThrow(new ICloudApiResponseException("https://example.com", 401, ""));
+        when(service.authenticate()).thenThrow(new ICloudApiResponseException("https://example.com", 401, ""));
         initAndWait();
 
         handler.refreshData();
 
         assertEquals(offline(ThingStatusDetail.CONFIGURATION_ERROR, "iCloud login rejected with HTTP status 401"),
                 lastStatus());
-        verify(service, times(1)).authenticate(false);
+        verify(service, times(1)).authenticate();
     }
 
     @Test
@@ -192,7 +204,7 @@ class ICloudAccountBridgeHandlerRefreshTest {
 
         // The refresh job started after the login logs in again and then gets the device data.
         verify(callback, timeout(10_000)).statusUpdated(eq(bridge), eq(ONLINE));
-        verify(service, times(2)).authenticate(false);
+        verify(service, times(2)).authenticate();
         assertTrue(statuses().stream().noneMatch(s -> s.getStatus() == ThingStatus.OFFLINE), statuses()::toString);
     }
 
@@ -208,6 +220,6 @@ class ICloudAccountBridgeHandlerRefreshTest {
         verify(callback, timeout(10_000)).statusUpdated(eq(bridge), eq(failed));
         assertEquals(List.of(new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null), failed),
                 statuses());
-        verify(service, times(2)).authenticate(false);
+        verify(service, times(2)).authenticate();
     }
 }

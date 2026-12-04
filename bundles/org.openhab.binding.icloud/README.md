@@ -7,8 +7,7 @@ The Binding also offers access to the "Find My iPhone" function.
 An Apple account is required.
 Two factor authentication is supported.
 
-Please note: Application specific passwords are not supported.
-You will need to provide the account password to the Binding.
+Please provide the regular password of your Apple ID to the Binding.
 
 ## Discovery
 
@@ -30,11 +29,72 @@ The account Thing, more precisely the account Bridge, represents one Apple iClou
 The account can be connected to multiple Apple devices which are represented as Things below the Bridge, see the example below.
 You may create multiple account Things for multiple accounts.
 
-If your Apple account has 2-factor-authentication enabled configuration requires two steps.
-First start by adding the Apple ID and password to your account Thing configuration.
-You will receive a notification with a code on one of your Apple devices then.
-Add this code to the code parameter of the Thing then and wait.
-The binding should be reinitialized and perform the authentication.
+| Parameter              | Required | Default | Description                                                              |
+|------------------------|----------|---------|--------------------------------------------------------------------------|
+| `appleId`              | yes      |         | Apple ID (e-mail address) of the account.                                |
+| `password`             | yes      |         | Regular password of the Apple ID.                                        |
+| `code`                 | no       |         | 2-FA code, entered while the Thing waits for it.                         |
+| `twoFactorMethod`      | no       | `auto`  | How the 2-FA code is delivered: `auto` or `sms`. Advanced parameter.     |
+| `refreshTimeInMinutes` | no       | 5       | Refresh time in minutes (5 to 65535).                                    |
+
+#### Two-Factor Authentication
+
+If your Apple account uses two-factor authentication (2-FA), the binding needs a code once.
+The binding remembers its session, so restarting openHAB needs no new code.
+A new code is only needed if Apple ends the session, or if you use a different Apple ID.
+
+1. Add the Apple ID and the password to the account Thing.
+1. The Thing goes `OFFLINE` with status detail `CONFIGURATION_ERROR` and a status message that tells where the code was sent.
+   This is the normal waiting state.
+1. Apple shows the code on your trusted Apple devices, or sends it by SMS.
+1. Enter the code in the `code` parameter of the Thing.
+   The Thing is not restarted.
+   The binding clears the parameter, and the Thing becomes `ONLINE` with the next refresh.
+
+With `twoFactorMethod` set to `auto`, the binding asks Apple to show the code on your Apple devices.
+If this is not possible, the binding requests an SMS to a trusted phone number or a code on a trusted device, depending on what your account offers.
+With `sms`, the binding requests an SMS to a trusted phone number.
+SMS charges may apply.
+There is no separate confirmation before an SMS is requested.
+
+A code is valid for one request only.
+If Apple rejects a code or the request has ended, the binding requests one new code automatically and says so in the status message.
+If this code is not accepted either, or if no code is entered within ten minutes, the binding stops requesting codes.
+Disable and re-enable the Thing to request a new code.
+
+Status messages of the account Thing and what to do:
+
+| Status message                                                    | What to do                                                                                                  |
+|-------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
+| Enter the 2-FA code shown on your Apple devices / sent by SMS ... | Enter the code in the `code` parameter.                                                                     |
+| ... (limited Java crypto policy, see README)                      | Enter the code; to get the code on your Apple devices again, see [Java Crypto Policy](#java-crypto-policy). |
+| The 2-FA code was invalid or has expired. A new code was sent ... | Enter the new code.                                                                                         |
+| Invalid 2-FA code. Disable and re-enable this Thing ...           | Disable and re-enable the Thing, then enter the new code.                                                   |
+| The 2-FA code request ended without a valid code.                 | Disable and re-enable the Thing, then enter the new code.                                                   |
+| Apple did not trust this session after the code was accepted ...  | Disable and re-enable the Thing to try again.                                                               |
+| Invalid credentials.                                              | Check Apple ID and password.                                                                                |
+| Too many 2-FA codes were sent / entered, or code entry is locked  | Wait some time, then disable and re-enable the Thing.                                                       |
+| No 2-FA code could be delivered                                   | Make sure a trusted device or phone number is available, then disable and re-enable the Thing.              |
+| The 2-FA code could not be requested ...                          | Try again later by disabling and re-enabling the Thing.                                                     |
+| The 2-FA options could not be read ...                            | Try again later by disabling and re-enabling the Thing.                                                     |
+| Apple reports that the account is locked                          | Unlock the account at iforgot.apple.com, then disable and re-enable the Thing.                              |
+| Apple requires an account repair or acceptance of updated terms   | Sign in at icloud.com, complete the pending steps, then disable and re-enable the Thing.                    |
+| Apple requested a sign-in flow / challenge that is not supported  | Not supported, see below.                                                                                   |
+
+Other temporary errors of Apple or the network set the status `OFFLINE` with detail `COMMUNICATION_ERROR`.
+The binding retries with the next refresh.
+
+Security keys as second factor, federated accounts and accounts that require a different sign-in flow are not supported.
+
+#### Java Crypto Policy
+
+Showing the code on your Apple devices needs AES-256, which Java only allows with the unlimited cryptographic strength policy.
+If the Java runtime of openHAB uses the limited policy, the binding requests an SMS or a code on a trusted device instead, and the status message ends with "limited Java crypto policy, see README".
+The official openHAB Docker image uses the limited policy unless configured otherwise.
+
+In case you are allowed to use strong cryptography in your country, set `crypto.policy=unlimited` in `<JAVA_HOME>/conf/security/java.security`.
+With the official openHAB Docker image, set the environment variable `CRYPTO_POLICY=unlimited` instead (see the [openHAB Docker documentation](https://github.com/openhab/openhab-docker#java-cryptographic-strength-policy)).
+Then restart openHAB.
 
 ### Device Thing
 
@@ -55,21 +115,21 @@ The account Thing does not provide any channels.
 
 The following channels are available (if supported by the device):
 
-| Channel ID         | Type     | Description                                                                                                                                 |
-|--------------------|----------|---------------------------------------------------------------------------------------------------------------------------------------------|
-| batteryStatus      | String   | Current battery status (Charging, NotCharging, Charged, Unknown)                                                                            |
-| batteryLevel       | Number   | Battery charge in percent                                                                                                                         |
-| findMyPhone        | Switch   | Triggers the ["Find My Phone"](https://support.apple.com/explore/find-my-iphone-ipad-mac-watch) functionality of the device (if available). |
-| location           | Location | GPS coordinates of the devices current/last known location                                                                                  |
-| locationAccuracy   | Number   | Accuracy of the last position report (Advanced Option on UI)                                                                                                        |
-| locationLastUpdate | DateTime | Timestamp of the last location update  (Advanced Option on UI)                                                                                                       |
+| Channel ID             | Type     | Description                                                                                                                                 |
+|------------------------|----------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| `batteryStatus`        | String   | Current battery status (Charging, NotCharging, Charged, Unknown).                                                                           |
+| `batteryLevel`         | Number   | Battery charge in percent.                                                                                                                  |
+| `findMyPhone`          | Switch   | Triggers the ["Find My Phone"](https://support.apple.com/explore/find-my-iphone-ipad-mac-watch) functionality of the device (if available). |
+| `location`             | Location | GPS coordinates of the device's current or last known location.                                                                             |
+| `locationAccuracy`     | Number   | Accuracy of the last position report (advanced channel).                                                                                    |
+| `locationLastUpdate`   | DateTime | Timestamp of the last location update (advanced channel).                                                                                   |
 
 ## Full Example
 
 ### icloud.things
 
 ```java
-Bridge icloud:account:myaccount [appleId="mail@example.com", password="secure", code="123456", refreshTimeInMinutes=5]
+Bridge icloud:account:myaccount [appleId="mail@example.com", password="secure", refreshTimeInMinutes=5]
 {
     Thing device myiPhone8 "iPhone 8" @ "World" [deviceId="VIRG9FsrvXfE90ewVBA1H5swtwEQePdXVjHq3Si6pdJY2Cjro8QlreHYVGSUzuWV"]
 }
@@ -77,6 +137,9 @@ Bridge icloud:account:myaccount [appleId="mail@example.com", password="secure", 
 
 The device ID can be found in the Inbox after it has been discovered.
 The information _@ "World"_ is optional.
+
+When the account Thing asks for a 2-FA code, add `code="123456"` to the parameters of the Bridge and save the file.
+The binding does not change the file, so remove the code again afterwards.
 
 ### icloud.items
 
