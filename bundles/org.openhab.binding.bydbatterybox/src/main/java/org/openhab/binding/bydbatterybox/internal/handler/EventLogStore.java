@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.bydbatterybox.internal.dto.EventRecord;
 import org.openhab.core.storage.Storage;
 import org.openhab.core.thing.ThingUID;
@@ -31,6 +32,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Remembers the newest event log entry of every unit across restarts, so that the binding reads a log only as far
@@ -82,7 +84,7 @@ class EventLogStore {
             return Stored.NOTHING;
         }
         try {
-            JsonObject root = JsonParser.parseString(stored).getAsJsonObject();
+            JsonObject root = object(JsonParser.parseString(stored), "root");
             if (!serialNumber.equals(string(root, SERIAL_NUMBER))) {
                 logger.debug("Discarding the event log position of {}: it belongs to another battery", key);
                 storage.remove(key);
@@ -90,19 +92,19 @@ class EventLogStore {
             }
             Map<Integer, EventRecord> positions = new HashMap<>();
             Set<Integer> recovered = new HashSet<>();
-            for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject(UNITS).entrySet()) {
+            for (Map.Entry<String, JsonElement> entry : object(root.get(UNITS), UNITS).entrySet()) {
                 int unit = Integer.parseInt(entry.getKey());
-                JsonObject record = entry.getValue().getAsJsonObject();
-                positions.put(unit, new EventRecord(unit, record.get(CODE).getAsInt(),
+                JsonObject record = object(entry.getValue(), entry.getKey());
+                positions.put(unit, new EventRecord(unit, primitive(record, CODE).getAsInt(),
                         LocalDateTime.parse(string(record, TIME)), HexFormat.of().parseHex(string(record, DATA))));
                 // a position without the member was written before the history was tracked, so it counts as missing
                 JsonElement history = record.get(HISTORY);
-                if (history != null && history.getAsBoolean()) {
+                if (history != null && history.isJsonPrimitive() && history.getAsBoolean()) {
                     recovered.add(unit);
                 }
             }
             return new Stored(positions, recovered);
-        } catch (JsonParseException | IllegalStateException | IllegalArgumentException | DateTimeException e) {
+        } catch (JsonParseException | IllegalArgumentException | DateTimeException e) {
             // the text was written by another version of the binding, or the storage is damaged
             logger.warn("Discarding the unreadable event log position of {}: {}", key, e.getMessage());
             storage.remove(key);
@@ -131,10 +133,27 @@ class EventLogStore {
     }
 
     private static String string(JsonObject object, String member) {
+        return primitive(object, member).getAsString();
+    }
+
+    /**
+     * The accessors of Gson report a member of an unexpected kind as an unchecked exception of a type that depends on
+     * the kind, up to {@link NullPointerException} for a member that is not there at all. Every member is therefore
+     * checked here, so that {@link #load} can discard the text of an earlier version or of a damaged database instead
+     * of letting it break the reading of the event log for good.
+     */
+    private static JsonPrimitive primitive(JsonObject object, String member) {
         JsonElement value = object.get(member);
-        if (value == null) {
-            throw new JsonParseException("missing member " + member);
+        if (value == null || !value.isJsonPrimitive()) {
+            throw new JsonParseException("member " + member + " is missing or not a value");
         }
-        return value.getAsString();
+        return value.getAsJsonPrimitive();
+    }
+
+    private static JsonObject object(@Nullable JsonElement value, String member) {
+        if (value == null || !value.isJsonObject()) {
+            throw new JsonParseException("member " + member + " is missing or not an object");
+        }
+        return value.getAsJsonObject();
     }
 }
