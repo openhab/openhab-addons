@@ -83,6 +83,8 @@ public class BydClient {
     private static final long READY_FIRST_CHECK_MILLIS = 1000;
     private static final long READY_POLL_MILLIS = 500;
     private static final long READY_TIMEOUT_MILLIS = 10_000;
+    /** The wait a battery normally needs, measured as the first check plus one poll on an HVS 7.7. */
+    private static final long READY_EXPECTED_MILLIS = READY_FIRST_CHECK_MILLIS + READY_POLL_MILLIS;
 
     private final Logger logger = LoggerFactory.getLogger(BydClient.class);
     private final BydConnection connection;
@@ -159,9 +161,10 @@ public class BydClient {
                 first = state;
             }
             if ((state & STATE_READY_MASK) == STATE_READY) {
-                if (waited > READY_FIRST_CHECK_MILLIS) {
-                    // a battery that needs more time from one request to the next is running out of breath, which
-                    // tells a gradual limit apart from one that stops it dead
+                if (waited > READY_EXPECTED_MILLIS) {
+                    // an HVS 7.7 answers after exactly one poll for every page of a log, so only a longer wait says
+                    // anything: a battery that needs more time from one request to the next is running out of
+                    // breath, which tells a gradual limit apart from one that stops it dead
                     logger.debug("Register 0x{} ready after {} ms, first state 0x{}",
                             Integer.toHexString(stateRegister), waited, Integer.toHexString(first));
                 }
