@@ -41,10 +41,10 @@
 			transitive deps (activation, istack, txw2) aren't reachable from static bytecode
 			analysis (JAXB loads them via SPI), so they don't show up in the generated
 			Import-Package, but are still needed at runtime - kept here defensively. -->
-		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-databind/${jackson.version}</bundle>
+		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-databind/${jackson2.version}</bundle>
 		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-annotations/${jackson.annotations.version}</bundle>
-		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-core/${jackson.version}</bundle>
-		<bundle dependency="true">mvn:com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/${jackson.version}</bundle>
+		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-core/${jackson2.version}</bundle>
+		<bundle dependency="true">mvn:com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/${jackson2.version}</bundle>
 		<bundle dependency="true">mvn:jakarta.xml.bind/jakarta.xml.bind-api/4.0.5</bundle>
 		<bundle dependency="true">mvn:jakarta.activation/jakarta.activation-api/2.1.0</bundle>
 		<bundle dependency="true">mvn:org.jvnet.jaxb/jaxb-plugins-runtime/4.0.16</bundle>
