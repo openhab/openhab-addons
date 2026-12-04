@@ -101,9 +101,7 @@ Thing keypad frontdoor-keypad "Front Door Keypad" [
 ]
 ```
 
-The resulting Thing UID is `tedee:keypad:<bridge-id>:frontdoor-keypad`. The
-keypad is paired with a lock in Tedee; it does not need to be configured below
-the Lock Thing.
+The keypad is paired with a lock in Tedee app or webportal; it can not be configured further in Openhab.
 
 ### PIN Creation
 
@@ -216,11 +214,6 @@ The Lock Thing exposes these properties:
 
 ## Text `.things` Configuration
 
-The Things can be defined in a `.things` file.
-
-For a Thing nested inside a Bridge, use the Thing type and Thing ID as
-separate fields (`Thing lock lockname`). The resulting Thing UID includes the
-binding and bridge IDs, for example `tedee:lock:home:lockname`.
 
 ### Local Tedee Bridge
 
