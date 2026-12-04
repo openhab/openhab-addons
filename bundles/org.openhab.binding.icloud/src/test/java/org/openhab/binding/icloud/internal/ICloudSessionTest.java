@@ -281,6 +281,19 @@ class ICloudSessionTest {
     }
 
     @Test
+    void whenDataIsDeletedThenALaterResponseDoesNotStoreItAgain() throws Exception {
+        transport.on("POST", "/validate", FakeResponse.of(200).header("scnt", "late"));
+        ICloudSession session = newSession();
+        session.exchange("POST", SETUP, null, null);
+        assertNotNull(storage.get(ICloudSession.SESSION_DATA_KEY));
+
+        session.deleteData();
+        session.exchange("POST", SETUP, null, null);
+
+        assertNull(storage.get(ICloudSession.SESSION_DATA_KEY));
+    }
+
+    @Test
     void whenTransportFailsThenIoExceptionPropagatesAndStateStays() throws Exception {
         transport.on("POST", "/validate", FakeResponse.failure(new IOException("down")));
         ICloudSession session = newSession();

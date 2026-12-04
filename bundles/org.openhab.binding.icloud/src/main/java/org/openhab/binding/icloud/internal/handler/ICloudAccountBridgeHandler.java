@@ -530,6 +530,11 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     @Override
     public void handleRemoval() {
         // The storage holds cookies and tokens: it is deleted with the Thing, not when it is only disposed.
+        ICloudService service = iCloudService;
+        if (service != null) {
+            // a request that is still running must not store the session again
+            service.deleteSessionData();
+        }
         storage.remove(ICloudSession.SESSION_DATA_KEY);
         storage.remove(AUTH_CODE_KEY);
         super.handleRemoval();

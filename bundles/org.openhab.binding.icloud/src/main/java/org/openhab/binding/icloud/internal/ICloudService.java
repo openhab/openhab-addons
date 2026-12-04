@@ -139,6 +139,13 @@ public class ICloudService {
     }
 
     /**
+     * Deletes the stored session data and stops further writes, also of a request that is still running.
+     */
+    public void deleteSessionData() {
+        session.deleteData();
+    }
+
+    /**
      * Get access to find my iPhone service.
      *
      * @return Instance of {@link FindMyIPhoneServiceManager} for this login.

@@ -293,4 +293,17 @@ class ICloudAccountBridgeHandlerTest extends HandlerTestSupport {
         assertNull(storage.get(ICloudSession.SESSION_DATA_KEY));
         assertNull(storage.get("AUTH_CODE"));
     }
+
+    @Test
+    void whenRemovedBeforeDisposeThenTheServiceStopsStoringTheSession() throws Exception {
+        createHandler("secret", null);
+        storage.put(ICloudSession.SESSION_DATA_KEY, "{}");
+        when(service.authenticate()).thenReturn(new AuthResult.Authenticated());
+        initAndWait();
+
+        handler.handleRemoval();
+
+        verify(service).deleteSessionData();
+        assertNull(storage.get(ICloudSession.SESSION_DATA_KEY));
+    }
 }

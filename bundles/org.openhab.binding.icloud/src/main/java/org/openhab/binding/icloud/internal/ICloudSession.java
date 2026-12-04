@@ -513,6 +513,17 @@ public class ICloudSession {
     }
 
     /**
+     * Deletes the stored session data. Holds the same lock as the writes, so a write that is running finishes
+     * before and no write follows.
+     */
+    public void deleteData() {
+        synchronized (persistLock) {
+            closed = true;
+            stateStorage.remove(SESSION_DATA_KEY);
+        }
+    }
+
+    /**
      * @return sessionToken
      */
     public @Nullable String getSessionToken() {
