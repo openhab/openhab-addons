@@ -77,7 +77,8 @@ class CurrentMap {
     }
 
     /**
-     * Adds a part of the trace. A part from another cleaning run replaces the known trace.
+     * Adds a part of the trace. Points it overlaps are replaced, points after it are kept. A part from another cleaning
+     * run replaces the known trace.
      *
      * @return whether the part was added
      */
@@ -89,8 +90,9 @@ class CurrentMap {
         if (part.start() > trace.size() || part.points().isEmpty()) {
             return false;
         }
-        trace.subList(part.start(), trace.size()).clear();
-        trace.addAll(part.points());
+        int overlap = Math.min(trace.size() - part.start(), part.points().size());
+        trace.subList(part.start(), part.start() + overlap).clear();
+        trace.addAll(part.start(), part.points());
         return true;
     }
 

@@ -37,9 +37,13 @@ class CurrentMapTest {
         // overlapping part replaces the overlapped points
         assertTrue(map.addTrace(trace("a", 1, 4, 5)));
         assertEquals(3, map.traceLength());
+        assertTrue(map.addTrace(trace("a", 3, 6, 7)));
+        // a shorter part in the middle keeps the points after it
+        assertTrue(map.addTrace(trace("a", 1, 8)));
+        assertEquals(5, map.traceLength());
         // a part after a gap is ignored
-        assertFalse(map.addTrace(trace("a", 5, 6)));
-        assertEquals(3, map.traceLength());
+        assertFalse(map.addTrace(trace("a", 6, 9)));
+        assertEquals(5, map.traceLength());
         // a part of another cleaning run replaces the trace
         assertTrue(map.addTrace(trace("b", 0, 7)));
         assertEquals(1, map.traceLength());
