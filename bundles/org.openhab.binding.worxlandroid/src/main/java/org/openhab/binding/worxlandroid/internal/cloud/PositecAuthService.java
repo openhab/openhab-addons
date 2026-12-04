@@ -63,6 +63,7 @@ public class PositecAuthService {
     private final Object lock = new Object();
 
     private volatile @Nullable Consumer<String> tokenRefreshListener;
+    private volatile @Nullable Consumer<PositecApiException> authFailureListener;
 
     private String username = "";
     private String password = "";
@@ -70,8 +71,8 @@ public class PositecAuthService {
     private String refreshToken = "";
     private Instant tokenExpiresAt = Instant.EPOCH;
     private long retryDelaySeconds = INITIAL_RETRY_DELAY_SECONDS;
-    private boolean disposed;
-    private @Nullable ScheduledFuture<?> refreshTask;
+    private volatile boolean disposed;
+    private volatile @Nullable ScheduledFuture<?> refreshTask;
 
     public PositecAuthService(HttpClient httpClient, CloudType cloudType, ScheduledExecutorService scheduler) {
         this(httpClient, cloudType, scheduler, Clock.systemUTC());
@@ -91,6 +92,10 @@ public class PositecAuthService {
 
     public void setTokenRefreshListener(@Nullable Consumer<String> listener) {
         this.tokenRefreshListener = listener;
+    }
+
+    public void setAuthFailureListener(@Nullable Consumer<PositecApiException> listener) {
+        this.authFailureListener = listener;
     }
 
     /**
@@ -160,13 +165,14 @@ public class PositecAuthService {
     }
 
     public void dispose() {
-        synchronized (lock) {
-            disposed = true;
-            cancelRefreshTaskLocked();
-            accessToken = "";
-            refreshToken = "";
-            tokenExpiresAt = Instant.EPOCH;
+        disposed = true;
+        ScheduledFuture<?> task = refreshTask;
+        refreshTask = null;
+        if (task != null) {
+            task.cancel(true);
         }
+        tokenRefreshListener = null;
+        authFailureListener = null;
     }
 
     private boolean isRefreshNeededLocked() {
@@ -203,8 +209,7 @@ public class PositecAuthService {
 
     private void requestToken(Map<String, String> body) throws PositecApiException {
         String jsonBody = gson.toJson(body);
-        String override = System.getProperty("worxlandroid.authUrl");
-        String tokenUrl = override != null && !override.isBlank() ? override : cloudType.getTokenUrl();
+        String tokenUrl = CloudType.resolveLoopbackOverride("worxlandroid.authUrl", cloudType.getTokenUrl());
         Request request = httpClient.newRequest(tokenUrl).method(HttpMethod.POST).timeout(REQUEST_TIMEOUT_SECONDS,
                 TimeUnit.SECONDS);
         request.headers(h -> {
@@ -262,6 +267,7 @@ public class PositecAuthService {
 
     private void runScheduledRefresh() {
         String newToken = null;
+        PositecApiException authError = null;
         synchronized (lock) {
             refreshTask = null;
             if (disposed) {
@@ -274,15 +280,25 @@ public class PositecAuthService {
                 if (e.isAuthError()) {
                     logger.warn("Proactive token refresh failed with auth error (HTTP {}): {}", e.getHttpStatus(),
                             e.getMessage());
-                    return;
+                    authError = e;
+                } else {
+                    long delay = retryDelaySeconds;
+                    retryDelaySeconds = Math.min(MAX_RETRY_DELAY_SECONDS, retryDelaySeconds * 2);
+                    logger.warn("Proactive token refresh failed ({}), retrying in {}s", e.getMessage(), delay);
+                    refreshTask = scheduler.schedule(this::runScheduledRefresh, delay, TimeUnit.SECONDS);
                 }
-                long delay = retryDelaySeconds;
-                retryDelaySeconds = Math.min(MAX_RETRY_DELAY_SECONDS, retryDelaySeconds * 2);
-                logger.warn("Proactive token refresh failed ({}), retrying in {}s", e.getMessage(), delay);
-                refreshTask = scheduler.schedule(this::runScheduledRefresh, delay, TimeUnit.SECONDS);
             }
         }
-        if (newToken != null) {
+        if (authError != null) {
+            Consumer<PositecApiException> listener = authFailureListener;
+            if (listener != null) {
+                try {
+                    listener.accept(authError);
+                } catch (RuntimeException e) {
+                    logger.warn("Error notifying auth failure listener: {}", e.getMessage());
+                }
+            }
+        } else if (newToken != null) {
             notifyTokenRefreshed(newToken);
         }
     }

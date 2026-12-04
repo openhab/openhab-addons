@@ -90,6 +90,7 @@ class Protocol0CodecTest {
         product.mqttEndpoint = "iot.example.com";
         product.protocol = 0;
         product.online = true;
+        product.firmwareAutoUpgrade = true;
         product.timeZone = ZoneId.of("Europe/Helsinki");
         product.capabilities = List.of("lock", "rain_delay", "rain_delay_start", "multi_zone");
         product.batteryChargeCyclesReset = 42;
@@ -101,6 +102,9 @@ class Protocol0CodecTest {
         assertEquals(WorxLandroidStatusCodes.MOWING, worx.statusCode());
         assertEquals(WorxLandroidErrorCodes.NO_ERR, worx.errorCode());
         assertTrue(worx.locked());
+        assertTrue(worx.firmware().autoUpgrade());
+        // 12:30:00 in Europe/Helsinki (UTC+3 in June) == 09:30:00Z
+        assertEquals(Instant.parse("2026-06-01T09:30:00Z"), worx.lastUpdated());
         assertEquals(87, worx.battery().level());
         assertEquals(Boolean.TRUE, worx.battery().charging());
         assertEquals(100, worx.battery().getCurrentCycles());

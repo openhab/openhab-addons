@@ -56,10 +56,6 @@ public class MowerDiscoveryService extends AbstractThingHandlerDiscoveryService<
     public void initialize() {
         thingHandler.setDiscoveryListener(this::discoverMowers);
         super.initialize();
-        List<ProductItemStatus> cached = thingHandler.getCachedDevices();
-        if (!cached.isEmpty()) {
-            discoverMowers(cached);
-        }
     }
 
     @Override
@@ -110,7 +106,7 @@ public class MowerDiscoveryService extends AbstractThingHandlerDiscoveryService<
         if (!cached.isEmpty()) {
             discoverMowers(cached);
         } else if (thingHandler.getThing().getStatus() == ThingStatus.ONLINE) {
-            startScan();
+            scheduler.execute(this::startScan);
         }
     }
 }

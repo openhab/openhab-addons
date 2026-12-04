@@ -35,7 +35,7 @@ The following options can be set for the `mower`:
 |-----------------------|----------------------------------------------------------------------------------------------|---------|----------|
 | serialNumber          | Serial number of the mower                                                                   |      -  |   No     |
 | refreshStatusInterval | Interval for refreshing mower status (ONLINE/OFFLINE) and channel 'common#online' in seconds |   3600  |  Yes     |
-| pollingInterval       | Interval for polling in seconds (min="30" max="7200").                                       |   1200  |  Yes     |
+| pollingInterval       | Interval for polling in seconds (min="10" max="7200").                                       |   1200  |  Yes     |
 
 Default values for `refreshStatusInterval` and `pollingInterval` are the recommended settings in order to prevent a 24h ban from Worx.
 Lower polling and refresh values will likely result in a 24h ban for your account.
@@ -63,13 +63,13 @@ Currently following **Channels** are supported on the **Landroid Mower**:
 | enable           | Switch   | common#enable           |                   |
 | lock             | Switch   | common#lock             |                   |
 
-*1: Values for **error** Channel:
+*1: Values for **status** Channel:
 
-UNKNOWN, NO_ERR, TRAPPED, LIFTED, WIRE_MISSING, OUTSIDE_WIRE, RAINING, CLOSE_DOOR_TO_MOW, CLOSE_DOOR_TO_GO_HOME, BLADE_MOTOR_BLOCKED, WHEEL_MOTOR_BLOCKED, TRAPPED_TIMEOUT, UPSIDE_DOWN, BATTERY_LOW, REVERSE_WIRE, CHARGE_ERROR, TIMEOUT_FINDING_HOME, MOWER_LOCKED, BATTERY_OVER_TEMPERATURE, MOWER_OUTSIDE_WIRE
+UNKNOWN, IDLE, HOME, START_SEQUENCE, LEAVING_HOME, FOLLOW_WIRE, SEARCHING_HOME, SEARCHING_WIRE, MOWING, LIFTED, TRAPPED, BLADE_BLOCKED, DEBUG, REMOTE_CONTROL, ESCAPE_FROM_OLM, GOING_HOME, ZONE_TRAINING, BORDER_CUT, SEARCHING_ZONE, PAUSE, MANUAL_STOP, VISION_SEARCHING_ZONE, VISION_SEARCHING_HOME, BORDER_CROSSING, EXPLORING_LAWN
 
-*2: Values for **status** Channel:
+*2: Values for **error** Channel:
 
-UNKNOWN, IDLE, HOME, START_SEQUENCE, LEAVING_HOME, FOLLOW_WIRE, SEARCHING_HOME, SEARCHING_WIRE, MOWING, LIFTED, TRAPPED, BLADE_BLOCKED, DEBUG, REMOTE_CONTROL,  GOING_HOME, ZONE_TRAINING, BORDER_CUT, SEARCHING_ZONE, PAUSE, MANUAL_STOP
+UNKNOWN, NO_ERR, TRAPPED, LIFTED, WIRE_MISSING, OUTSIDE_WIRE, RAINING, CLOSE_DOOR_TO_MOW, CLOSE_DOOR_TO_GO_HOME, BLADE_MOTOR_BLOCKED, WHEEL_MOTOR_BLOCKED, TRAPPED_TIMEOUT, UPSIDE_DOWN, BATTERY_LOW, REVERSE_WIRE, CHARGE_ERROR, TIMEOUT_FINDING_HOME, MOWER_LOCKED, BATTERY_OVER_TEMPERATURE, DUMMY_MODEL, BATTERY_TRUNK_OPEN_TIMEOUT, MOWER_OUTSIDE_WIRE, MSG_NUM, CHARGING_STATION_DOCKING_ERROR, HBI_ERROR, OTA_ERROR, MAP_ERROR, EXCESSIVE_SLOPE, UNREACHABLE_ZONE, UNREACHABLE_CHARGING_STATION, INSUFFICIENT_SENSOR_DATA, TRAINING_START_DISALLOWED, CAMERA_ERROR, MAPPING_EXPLORATION_REQUIRED, MAPPING_EXPLORATION_FAILED, RFID_READER_ERROR, HEADLIGHT_ERROR, MISSING_CHARGING_STATION, BLADE_HEIGHT_ADJUSTMENT_BLOCKED
 
 ### Config
 
@@ -107,12 +107,12 @@ As second step you are able to set time in percent and split in parts of 10 betw
 
 ### Schedule
 
-| Channel        | Type     | ChannelName             |                      |
-|----------------|----------|-------------------------|----------------------|
-| mode           | String   | schedule#mode           | *1 ONLY IF SUPPORTED |
-| time-extension | Number   | schedule#time-extension |                      |
-| next-start     | DateTime | schedule#next-start     |                      |
-| next-stop      | DateTime | schedule#next-stop      |                      |
+| Channel        | Type                 | ChannelName             |                      |
+|----------------|----------------------|-------------------------|----------------------|
+| mode           | String               | schedule#mode           | *1 ONLY IF SUPPORTED |
+| time-extension | Number:Dimensionless | schedule#time-extension |                      |
+| next-start     | DateTime             | schedule#next-start     |                      |
+| next-stop      | DateTime             | schedule#next-stop      |                      |
 
 *1: Commands for **mode** Channel: Normal, Party.
 

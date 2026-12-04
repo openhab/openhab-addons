@@ -14,6 +14,7 @@ package org.openhab.binding.worxlandroid.internal.protocol;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +48,7 @@ public class Protocol1Codec extends AbstractProtocolCodec {
     }
 
     @Override
-    protected @Nullable Instant parseTimestamp(@Nullable JsonObject cfg, @Nullable JsonObject dat) {
+    protected @Nullable Instant parseTimestamp(@Nullable JsonObject cfg, @Nullable JsonObject dat, ZoneId mowerZone) {
         String tm = getString(dat, "tm", "");
         if (tm.isBlank()) {
             return null;

@@ -32,7 +32,7 @@ public class WebApiException extends Exception {
     }
 
     public WebApiException(String errorMsg, Throwable cause) {
-        super(errorMsg);
+        super(errorMsg, cause);
         this.errorCode = UNKNOWN;
     }
 

@@ -61,7 +61,8 @@ public abstract class AbstractProtocolCodec implements ProtocolCodec {
         this.clock = clock;
     }
 
-    protected abstract @Nullable Instant parseTimestamp(@Nullable JsonObject cfg, @Nullable JsonObject dat);
+    protected abstract @Nullable Instant parseTimestamp(@Nullable JsonObject cfg, @Nullable JsonObject dat,
+            ZoneId mowerZone);
 
     protected abstract ZoneState decodeZones(@Nullable JsonObject cfg, @Nullable JsonObject dat);
 
@@ -100,8 +101,8 @@ public abstract class AbstractProtocolCodec implements ProtocolCodec {
                 .firmwareVersion(nonNull(product.firmwareVersion)).lawn(lawn).autoSchedule(autoSchedule)
                 .firmware(firmwareState).warranty(warranty).capabilities(capabilities);
 
-        return applyPayload(builder, cfg, dat, previous, cloudType, product.batteryChargeCyclesReset,
-                (int) product.bladeWorkTimeReset, nonNull(product.firmwareVersion));
+        return applyPayload(builder, cfg, dat, previous, zone, cloudType, product.batteryChargeCyclesReset,
+                (int) product.bladeWorkTimeReset, firmwareState);
     }
 
     @Override
@@ -121,20 +122,20 @@ public abstract class AbstractProtocolCodec implements ProtocolCodec {
         MowerSnapshot.Builder builder = previous.toBuilder().language(getString(mergedCfg, "lg", previous.language()))
                 .capabilities(mergedCaps);
 
-        return applyPayload(builder, mergedCfg, mergedDat, previous, cloudType, previous.battery().cyclesReset(),
-                previous.metrics().bladeTimeReset(), previous.firmwareVersion());
+        return applyPayload(builder, mergedCfg, mergedDat, previous, previous.timeZone(), cloudType,
+                previous.battery().cyclesReset(), previous.metrics().bladeTimeReset(), previous.firmware());
     }
 
     private MowerSnapshot applyPayload(MowerSnapshot.Builder builder, @Nullable JsonObject cfg,
-            @Nullable JsonObject dat, @Nullable MowerSnapshot previous, CloudType cloudType, int chargeCyclesReset,
-            int bladeTimeReset, String fallbackFirmware) {
-        Instant parsedTimestamp = parseTimestamp(cfg, dat);
+            @Nullable JsonObject dat, @Nullable MowerSnapshot previous, ZoneId mowerZone, CloudType cloudType,
+            int chargeCyclesReset, int bladeTimeReset, FirmwareState baseFirmware) {
+        Instant parsedTimestamp = parseTimestamp(cfg, dat, mowerZone);
         Instant updated = applyMonotonicGuard(parsedTimestamp, previous != null ? previous.lastUpdated() : null);
 
         int lastCommand = getInt(cfg, "cmd", previous != null ? previous.lastCommand() : 0);
         Integer rainDelay = getNullableInt(cfg, "rd");
 
-        String firmware = getString(dat, "fw", fallbackFirmware);
+        String firmware = getString(dat, "fw", baseFirmware.version());
         WorxLandroidStatusCodes statusCode = WorxLandroidStatusCodes.fromCode(getInt(dat, "ls", -1));
         WorxLandroidErrorCodes errorCode = WorxLandroidErrorCodes.fromCode(getInt(dat, "le", -1));
         boolean locked = getInt(dat, "lk", 0) == 1;
@@ -148,9 +149,8 @@ public abstract class AbstractProtocolCodec implements ProtocolCodec {
         ScheduleModel schedule = decodeSchedule(cfg);
         ModuleState modules = decodeModules(cfg, dat);
         LocationState location = decodeLocation(dat);
-        FirmwareState prevFw = previous != null ? previous.firmware() : FirmwareState.EMPTY;
-        FirmwareState updatedFw = new FirmwareState(firmware, prevFw.autoUpgrade(), prevFw.latestVersion(),
-                prevFw.updateAvailable());
+        FirmwareState updatedFw = new FirmwareState(firmware, baseFirmware.autoUpgrade(), baseFirmware.latestVersion(),
+                baseFirmware.updateAvailable());
 
         return builder.firmwareVersion(firmware).firmware(updatedFw).lastUpdated(updated).lastCommand(lastCommand)
                 .statusCode(statusCode).errorCode(errorCode).locked(locked).rssi(rssi).battery(battery)
@@ -195,6 +195,20 @@ public abstract class AbstractProtocolCodec implements ProtocolCodec {
         Boolean cutOverBorder = null;
         Integer borderDistance = null;
         JsonObject cutObj = getObjectOrNull(cfg, "cut");
+        if (cutObj == null) {
+            JsonObject mzObj = getObjectOrNull(cfg, "mz");
+            if (mzObj != null && mzObj.has("s") && mzObj.get("s").isJsonArray()) {
+                for (JsonElement zoneEl : mzObj.getAsJsonArray("s")) {
+                    if (zoneEl.isJsonObject()) {
+                        JsonObject zoneCut = getObjectOrNull(getObjectOrNull(zoneEl.getAsJsonObject(), "cfg"), "cut");
+                        if (zoneCut != null) {
+                            cutObj = zoneCut;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         if (cutObj != null) {
             Integer ob = getNullableInt(cutObj, "ob");
             if (ob != null) {
