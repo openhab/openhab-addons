@@ -29,6 +29,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +73,11 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.thing.type.ChannelDefinitionBuilder;
+import org.openhab.core.thing.type.ChannelGroupTypeBuilder;
+import org.openhab.core.thing.type.ChannelGroupTypeRegistry;
+import org.openhab.core.thing.type.ChannelGroupTypeUID;
+import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.TimeSeries;
@@ -94,6 +100,7 @@ class BydBatteryBoxHandlerTest {
     private @Mock @NonNullByDefault({}) TranslationProvider i18nProvider;
     private @Mock @NonNullByDefault({}) LocaleProvider localeProvider;
     private @Mock @NonNullByDefault({}) TimeZoneProvider timeZoneProvider;
+    private @Mock @NonNullByDefault({}) ChannelGroupTypeRegistry channelGroupTypeRegistry;
     private @Mock @NonNullByDefault({}) Bundle bundle;
 
     private @Nullable BydBatteryBoxHandler handler;
@@ -135,7 +142,8 @@ class BydBatteryBoxHandlerTest {
         Thing thing = ThingBuilder.create(THING_TYPE_HV_PREMIUM, "test")
                 .withConfiguration(new Configuration(properties)).withChannels(channels).build();
         BydBatteryBoxHandler localHandler = new BydBatteryBoxHandler(thing, i18nProvider, localeProvider,
-                timeZoneProvider, bundle, new VolatileStorageService().getStorage(BINDING_ID), sleeper);
+                timeZoneProvider, channelGroupTypeRegistry, bundle, new VolatileStorageService().getStorage(BINDING_ID),
+                sleeper);
         localHandler.setCallback(callback);
         handler = localHandler;
         return localHandler;
@@ -361,33 +369,82 @@ class BydBatteryBoxHandlerTest {
         FakeBattery localBattery = FakeBattery.start(64, Fixtures.frame("identity"), Fixtures.frame("status"));
         battery = localBattery;
         ThingUID thingUID = new ThingUID(THING_TYPE_HV_PREMIUM, "test");
+        // the channels of a tower and of a module the battery does not report, a channel an earlier version named
+        // differently, and a status channel that is missing although the group type describes it
         List<Channel> channels = Stream
                 .of("status#voltage", "tower-1#voltage", "tower-2#voltage", "tower-1-module-3#cell-voltage-32",
                         "tower-1-module-4#cell-voltage-01", "events#event-text")
                 .map(id -> ChannelBuilder.create(new ChannelUID(thingUID, id)).build()).toList();
-        // the framework would create all channels of a group; one channel per group is enough to show what is
-        // added: a missing channel of module 1, a missing status channel (e.g. lost by an earlier version) and a
-        // channel that a later version added to the events group. The events group also shows that a channel an
-        // earlier version named differently is removed, while the groups the mock describes with no channel keep
-        // theirs.
-        when(callback.createChannelBuilders(any(), any())).thenAnswer(invocation -> {
-            ChannelGroupUID group = invocation.getArgument(0);
-            return switch (group.getId()) {
-                case "tower-1-module-1" -> List.of(ChannelBuilder.create(new ChannelUID(group, "cell-voltage-01")));
-                case "status" -> List.of(ChannelBuilder.create(new ChannelUID(group, "state-of-charge")),
-                        ChannelBuilder.create(new ChannelUID(group, "voltage")));
-                case "events" -> List.of(ChannelBuilder.create(new ChannelUID(group, "event-details")));
-                default -> List.of();
-            };
-        });
+        // a reduced set of channels per group type is enough to show which ones are added and removed
+        describeGroups(
+                Map.of(GROUP_TYPE_STATUS, List.of("voltage", "state-of-charge"), GROUP_TYPE_EVENTS,
+                        List.of("event-details"), GROUP_TYPE_DIAGNOSTICS, List.of(), GROUP_TYPE_TOWER,
+                        List.of("voltage"), GROUP_TYPE_MODULE, List.of("cell-voltage-01", "cell-voltage-32")),
+                Set.of());
         BydBatteryBoxHandler localHandler = createHandler(localBattery.port(), channels);
 
         localHandler.initialize();
 
-        Set<String> expected = Set.of("status#voltage", "status#state-of-charge", "tower-1#voltage",
-                "tower-1-module-3#cell-voltage-32", "tower-1-module-1#cell-voltage-01", "events#event-details");
+        Set<String> expected = new HashSet<>(
+                Set.of("status#voltage", "status#state-of-charge", "events#event-details", "tower-1#voltage"));
+        for (int module = 1; module <= 3; module++) {
+            expected.add("tower-1-module-" + module + "#cell-voltage-01");
+            expected.add("tower-1-module-" + module + "#cell-voltage-32");
+        }
         verify(callback, timeout(FIRST_CYCLE_TIMEOUT_MILLIS).atLeastOnce()).thingUpdated(argThat(thing -> expected
                 .equals(thing.getChannels().stream().map(c -> c.getUID().getId()).collect(Collectors.toSet()))));
+    }
+
+    /**
+     * openHAB reports that the channel types of a binding that was just installed can take over two minutes to
+     * appear, and leaves a channel whose type it does not hold out of the builders without saying so. Such a channel
+     * must not count as one an earlier version left behind, because removing it would take its item links with it.
+     */
+    @Test
+    void channelWhoseTypeIsNotRegisteredYetIsKept() throws Exception {
+        FakeBattery localBattery = FakeBattery.start(64, Fixtures.frame("identity"), Fixtures.frame("status"));
+        battery = localBattery;
+        ThingUID thingUID = new ThingUID(THING_TYPE_HV_PREMIUM, "test");
+        List<Channel> channels = Stream.of("events#last-event", "events#event-text")
+                .map(id -> ChannelBuilder.create(new ChannelUID(thingUID, id)).build()).toList();
+        describeGroups(
+                Map.of(GROUP_TYPE_STATUS, List.of(), GROUP_TYPE_EVENTS, List.of("last-event", "event-details"),
+                        GROUP_TYPE_DIAGNOSTICS, List.of(), GROUP_TYPE_TOWER, List.of(), GROUP_TYPE_MODULE, List.of()),
+                Set.of("last-event", "event-details"));
+        BydBatteryBoxHandler localHandler = createHandler(localBattery.port(), channels);
+
+        localHandler.initialize();
+
+        // only the channel the group type does not describe is removed; the two whose type is missing are untouched
+        verify(callback, timeout(FIRST_CYCLE_TIMEOUT_MILLIS).atLeastOnce())
+                .thingUpdated(argThat(thing -> Set.of("events#last-event").equals(
+                        thing.getChannels().stream().map(c -> c.getUID().getId()).collect(Collectors.toSet()))));
+    }
+
+    /**
+     * Stubs the channel group type registry and the builders the framework derives from it.
+     *
+     * @param described the channels every group type describes
+     * @param withoutChannelType channels whose channel type the registry does not hold, which openHAB silently
+     *            leaves out of the builders
+     */
+    private void describeGroups(Map<ChannelGroupTypeUID, List<String>> described, Set<String> withoutChannelType) {
+        when(channelGroupTypeRegistry.getChannelGroupType(any())).thenAnswer(invocation -> {
+            ChannelGroupTypeUID uid = invocation.getArgument(0);
+            List<String> ids = described.get(uid);
+            return ids == null ? null
+                    : ChannelGroupTypeBuilder.instance(uid, uid.getId())
+                            .withChannelDefinitions(ids.stream().map(
+                                    id -> new ChannelDefinitionBuilder(id, new ChannelTypeUID(BINDING_ID, id)).build())
+                                    .toList())
+                            .build();
+        });
+        when(callback.createChannelBuilders(any(), any())).thenAnswer(invocation -> {
+            ChannelGroupUID group = invocation.getArgument(0);
+            List<String> ids = described.getOrDefault(invocation.getArgument(1), List.of());
+            return ids.stream().filter(id -> !withoutChannelType.contains(id))
+                    .map(id -> ChannelBuilder.create(new ChannelUID(group, id))).toList();
+        });
     }
 
     @Test

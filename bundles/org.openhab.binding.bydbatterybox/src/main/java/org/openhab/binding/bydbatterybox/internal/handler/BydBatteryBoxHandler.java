@@ -75,6 +75,9 @@ import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.thing.type.ChannelDefinition;
+import org.openhab.core.thing.type.ChannelGroupType;
+import org.openhab.core.thing.type.ChannelGroupTypeRegistry;
 import org.openhab.core.thing.type.ChannelGroupTypeUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
@@ -129,6 +132,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     private final TranslationProvider i18nProvider;
     private final LocaleProvider localeProvider;
     private final TimeZoneProvider timeZoneProvider;
+    private final ChannelGroupTypeRegistry channelGroupTypeRegistry;
     private final Bundle bundle;
     private final EventLogStore eventLogStore;
     private final BydClient.Sleeper sleeper;
@@ -170,16 +174,20 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     public BydBatteryBoxHandler(Thing thing, TranslationProvider i18nProvider, LocaleProvider localeProvider,
-            TimeZoneProvider timeZoneProvider, Bundle bundle, Storage<String> storage) {
-        this(thing, i18nProvider, localeProvider, timeZoneProvider, bundle, storage, Thread::sleep);
+            TimeZoneProvider timeZoneProvider, ChannelGroupTypeRegistry channelGroupTypeRegistry, Bundle bundle,
+            Storage<String> storage) {
+        this(thing, i18nProvider, localeProvider, timeZoneProvider, channelGroupTypeRegistry, bundle, storage,
+                Thread::sleep);
     }
 
     BydBatteryBoxHandler(Thing thing, TranslationProvider i18nProvider, LocaleProvider localeProvider,
-            TimeZoneProvider timeZoneProvider, Bundle bundle, Storage<String> storage, BydClient.Sleeper sleeper) {
+            TimeZoneProvider timeZoneProvider, ChannelGroupTypeRegistry channelGroupTypeRegistry, Bundle bundle,
+            Storage<String> storage, BydClient.Sleeper sleeper) {
         super(thing);
         this.i18nProvider = i18nProvider;
         this.localeProvider = localeProvider;
         this.timeZoneProvider = timeZoneProvider;
+        this.channelGroupTypeRegistry = channelGroupTypeRegistry;
         this.bundle = bundle;
         this.eventLogStore = new EventLogStore(storage, thing.getUID());
         this.sleeper = sleeper;
@@ -726,9 +734,9 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
                     info.batteryTypeCode(), getThing().getUID());
         }
         String topology = info.batteryType() + "/" + info.towers() + "/" + info.modulesPerTower();
-        if (!topology.equals(context.topology)) {
+        // an incomplete reconciliation is repeated with the next reading instead of being remembered as done
+        if (!topology.equals(context.topology) && reconcileChannels(info)) {
             context.topology = topology;
-            reconcileChannels(info);
         }
 
         LocalDateTime clock = info.clock();
@@ -745,17 +753,21 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
      * Removes the channels of towers, modules, cells and sensors that do not exist, and adds back missing channels of
      * the static groups and of the reported topology (e.g. after a module was added). Idempotent: the Thing is only
      * updated if channels need to be removed or added.
+     *
+     * @return whether every type the groups need was available, so that the result is complete; openHAB reports that
+     *         the types of a binding that was just installed can take over two minutes to appear
      */
-    private void reconcileChannels(SystemInfo info) {
+    private boolean reconcileChannels(SystemInfo info) {
         ThingHandlerCallback callback = getCallback();
         if (callback == null) {
-            return;
+            return false;
         }
+        boolean complete = true;
         Set<ChannelUID> present = new HashSet<>();
         thing.getChannels().forEach(c -> present.add(c.getUID()));
         List<Channel> missing = new ArrayList<>();
         Set<ChannelUID> defined = new HashSet<>();
-        Set<String> describedGroups = new HashSet<>();
+        Set<String> knownGroups = new HashSet<>();
         Map<String, ChannelGroupTypeUID> groups = new LinkedHashMap<>();
         groups.put(GROUP_STATUS, GROUP_TYPE_STATUS);
         groups.put(GROUP_EVENTS, GROUP_TYPE_EVENTS);
@@ -765,25 +777,30 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         for (Map.Entry<String, ChannelGroupTypeUID> entry : groups.entrySet()) {
             String group = entry.getKey();
-            ChannelGroupTypeUID groupType = entry.getValue();
-            for (ChannelBuilder builder : callback.createChannelBuilders(new ChannelGroupUID(thing.getUID(), group),
-                    groupType)) {
+            ChannelGroupUID groupUID = new ChannelGroupUID(thing.getUID(), group);
+            ChannelGroupType groupType = channelGroupTypeRegistry.getChannelGroupType(entry.getValue());
+            if (groupType == null) {
+                complete = false;
+                continue;
+            }
+            knownGroups.add(group);
+            // the definitions of the group type, not the builders: a channel whose channel type the registry does
+            // not hold yet is silently left out of the builders, and must not count as a channel that was dropped
+            List<ChannelDefinition> definitions = groupType.getChannelDefinitions();
+            definitions.forEach(definition -> defined.add(new ChannelUID(groupUID, definition.getId())));
+            List<ChannelBuilder> builders = callback.createChannelBuilders(groupUID, entry.getValue());
+            complete &= builders.size() == definitions.size();
+            for (ChannelBuilder builder : builders) {
                 Channel channel = builder.build();
-                defined.add(channel.getUID());
-                describedGroups.add(group);
                 if (!present.contains(channel.getUID()) && exists(channel.getUID(), info)) {
                     missing.add(channel);
                 }
             }
         }
-        // a channel of a group the binding fills that its group type no longer describes was renamed or dropped by
-        // an earlier version of the binding; it keeps a channel type that does not exist, which openHAB cannot
-        // resolve. Only groups that described at least one channel are cleaned up, so that a group type the registry
-        // does not hold yet does not take its channels with it.
-        List<Channel> obsolete = thing.getChannels().stream()
-                .filter(c -> !exists(c.getUID(), info)
-                        || (describedGroups.contains(c.getUID().getGroupId()) && !defined.contains(c.getUID())))
-                .toList();
+        // a channel of a group the binding fills that its group type does not describe was renamed or dropped by an
+        // earlier version of the binding; it keeps a channel type that does not exist, which openHAB cannot resolve
+        List<Channel> obsolete = thing.getChannels().stream().filter(c -> !exists(c.getUID(), info)
+                || (knownGroups.contains(c.getUID().getGroupId()) && !defined.contains(c.getUID()))).toList();
         if (!obsolete.isEmpty() || !missing.isEmpty()) {
             logger.debug("Adapting channels of {} to {} tower(s) with {} {} module(s): removing {}, adding {}",
                     thing.getUID(), info.towers(), info.modulesPerTower(), info.batteryType(), obsolete.size(),
@@ -793,6 +810,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             missing.forEach(builder::withChannel);
             updateThing(builder.build());
         }
+        return complete;
     }
 
     private static boolean exists(ChannelUID uid, SystemInfo info) {
