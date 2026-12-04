@@ -207,8 +207,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.invalid-interval");
             return;
         }
-        if (config.eventLogPages < BydBatteryBoxConfiguration.MIN_EVENT_LOG_PAGES
-                || config.eventLogPages > BydBatteryBoxConfiguration.MAX_EVENT_LOG_PAGES) {
+        if (config.eventLogPages < BydBatteryBoxConfiguration.MIN_EVENT_LOG_PAGES) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.invalid-event-log-pages");
             return;
         }

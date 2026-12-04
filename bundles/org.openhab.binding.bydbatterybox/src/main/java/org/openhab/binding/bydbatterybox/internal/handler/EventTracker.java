@@ -123,7 +123,7 @@ class EventTracker {
      * Reads the pages of one unit until they reach the newest entry seen before, so that no entry is lost if more than
      * one page of entries was written since. Does not change the tracker; pass the result to {@link #update}.
      *
-     * @param maxPages the number of pages to read at most
+     * @param maxPages the number of pages to read at most; a value beyond the length of the log reads the whole log
      * @param history read up to {@code maxPages} pages although the unit was not read before, to recover its log
      * @return the entries of the pages read, newest first; empty if the first page is older than the newest entry seen
      *         before, i.e. the battery did not start at its newest page
@@ -140,8 +140,11 @@ class EventTracker {
         for (int pages = 1; pages < maxPages && page.size() == PAGE_SIZE
                 && (history || (previous != null && !reaches(page, previous))); pages++) {
             List<EventRecord> next = source.nextPage();
-            // an empty or newer page means the end of the log was passed
-            if (next.isEmpty() || next.getFirst().getTimestamp().isAfter(page.getLast().getTimestamp())) {
+            // an empty or newer page means the end of the log was passed, and a page the battery hands out again
+            // means it stopped advancing; what it really answers at the end of its log is not documented, so the
+            // reading has to end on its own rather than trust a page to differ from the previous one
+            if (next.isEmpty() || next.getFirst().getTimestamp().isAfter(page.getLast().getTimestamp())
+                    || next.equals(page)) {
                 break;
             }
             entries.addAll(next);

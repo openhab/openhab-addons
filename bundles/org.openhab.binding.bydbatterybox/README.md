@@ -69,16 +69,16 @@ Add the Thing manually with its hostname or IP address.
 
 ### `hv-premium` Thing Configuration
 
-| Name                | Type    | Description                                                                                                          | Default | Required | Advanced |
-|---------------------|---------|----------------------------------------------------------------------------------------------------------------------|---------|----------|----------|
-| `hostname`          | text    | Hostname or IP address of the battery, or of the forwarding host                                                     | N/A     | yes      | no       |
-| `port`              | integer | Port of the battery                                                                                                  | 8080    | no       | yes      |
-| `refreshInterval`   | integer | Seconds between two status readings (minimum 30)                                                                     | 60      | no       | no       |
-| `detailInterval`    | integer | Seconds between two cell measurements, `0` turns them off                                                            | 600     | no       | no       |
-| `eventLogInterval`  | integer | Seconds between two event log readings (at least 150), `0` turns them off                                            | 600     | no       | no       |
-| `eventLogPages`     | integer | Pages of 20 entries to read from a log at most (1 to 100), see [History of the Event Log](#history-of-the-event-log) | 5       | no       | yes      |
-| `readExtendedCells` | boolean | Also read cells 129–160 of towers with 5 modules, see [Towers With 160 Cells](#towers-with-160-cells)                | false   | no       | yes      |
-| `connectionTimeout` | integer | Seconds to wait for the battery to connect and to answer                                                             | 5       | no       | yes      |
+| Name                | Type    | Description                                                                                               | Default | Required | Advanced |
+|---------------------|---------|-----------------------------------------------------------------------------------------------------------|---------|----------|----------|
+| `hostname`          | text    | Hostname or IP address of the battery, or of the forwarding host                                          | N/A     | yes      | no       |
+| `port`              | integer | Port of the battery                                                                                       | 8080    | no       | yes      |
+| `refreshInterval`   | integer | Seconds between two status readings (minimum 30)                                                          | 60      | no       | no       |
+| `detailInterval`    | integer | Seconds between two cell measurements, `0` turns them off                                                 | 600     | no       | no       |
+| `eventLogInterval`  | integer | Seconds between two event log readings (at least 150), `0` turns them off                                 | 600     | no       | no       |
+| `eventLogPages`     | integer | Pages of 20 entries to read from a log at most, see [History of the Event Log](#history-of-the-event-log) | 5       | no       | yes      |
+| `readExtendedCells` | boolean | Also read cells 129–160 of towers with 5 modules, see [Towers With 160 Cells](#towers-with-160-cells)     | false   | no       | yes      |
+| `connectionTimeout` | integer | Seconds to wait for the battery to connect and to answer                                                  | 5       | no       | yes      |
 
 Cell measurements and event logs are read together with a status reading.
 Their intervals are therefore rounded up to a multiple of `refreshInterval`: with `refreshInterval=60`, a `detailInterval` of 90 seconds results in a cell measurement every 120 seconds.
@@ -361,6 +361,8 @@ The binding remembers which channels a history reached, so a channel that is lin
 
 Such a reading takes about three seconds per page, long enough to be interrupted by the outage of a battery without internet access, and an interrupted reading has to start over because the battery rewinds to its newest page after about two minutes.
 A battery without internet access goes silent for about 20 seconds every two minutes, which is why the default stays at 5 pages; a battery that stays reachable can be read deeper.
+`eventLogPages` has no upper bound, because a reading stops at the end of the log: a value beyond the length of the log reads the whole log.
+The pages of a unit are read in one cycle, and the battery reports nothing else while that cycle runs, so a value of 1000 keeps the thing busy for the better part of an hour and its other channels do not update in the meantime.
 Raising `eventLogPages` recovers the history of every unit again, as far back as the new value allows, because the log reaches further back than the entries that were published before.
 Lowering it changes nothing, so a value that was once used is not read again with fewer pages.
 The binding therefore recovers **one unit per cycle**: the BMU in the first reading of the log, tower 1 in the second and so on.

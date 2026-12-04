@@ -132,16 +132,20 @@
 					multiple of the refresh interval.</description>
 				<default>600</default>
 			</parameter>
-			<parameter name="eventLogPages" type="integer" min="1" max="100">
+			<parameter name="eventLogPages" type="integer" min="1">
 				<label>Event Log Pages</label>
-				<description>Pages of 20 entries to read from a log at most, which limits how far back the history of a unit is
-					recovered and how large a gap a reading can close. A page takes about three seconds, so a high value is only
-					useful
-					for a battery that stays reachable; a battery without internet access goes silent for about 20 seconds
-					every two
-					minutes and interrupts a long reading. Raising the value recovers the history of every unit again,
-					as far back as
-					the new value allows.</description>
+				<description>Pages of 20 entries to read from a log at most, which limits how far back the history of a
+					unit is
+					recovered and how large a gap a reading can close. A reading stops at the end of the log, so a
+					value beyond the
+					length of the log reads the whole log. A page takes about three seconds and the pages
+					of a unit are read in one
+					cycle, during which the battery reports nothing else, so a high value is only
+					useful for a battery that stays
+					reachable; a battery without internet access goes silent for about 20
+					seconds every two minutes and interrupts a
+					long reading. Raising the value recovers the history of every
+					unit again, as far back as the new value allows.</description>
 				<default>5</default>
 				<advanced>true</advanced>
 			</parameter>

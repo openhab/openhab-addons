@@ -279,6 +279,18 @@ class EventTrackerTest {
         assertEquals(2, pages.requests);
     }
 
+    /**
+     * The number of pages is not bounded, so a battery that stops advancing and hands out the same page again must
+     * not keep a reading going. What a battery really answers past the end of its log is not documented.
+     */
+    @Test
+    void aPageTheBatteryRepeatsEndsTheReading() throws Exception {
+        Pages pages = new Pages(page(0), page(1), page(1), page(2));
+
+        assertEquals(2 * EventTracker.PAGE_SIZE, tracker.collect(1, Integer.MAX_VALUE, true, pages).size());
+        assertEquals(3, pages.requests);
+    }
+
     @Test
     void aHistoryThatReturnedNothingIsReadAgain() {
         tracker.update(1, List.of(), RECOVERED);
