@@ -144,6 +144,7 @@ public class MieleBridgeHandlerTest extends OpenHabOsgiTest {
     private void setUpOAuthFactory() throws Exception {
         AccessTokenResponse accessTokenResponse = new AccessTokenResponse();
         accessTokenResponse.setAccessToken(ACCESS_TOKEN);
+        accessTokenResponse.setRefreshToken(REFRESH_TOKEN);
 
         oauthClientServiceMock = mock(OAuthClientService.class);
         when(oauthClientServiceMock.getAccessTokenResponse()).thenReturn(accessTokenResponse);

@@ -205,6 +205,25 @@ public class MieleBridgeHandlerTest {
     }
 
     @Test
+    public void whenTheCredentialsAreMissingThenTheSseConnectionIsDisconnectedAndAConfigurationErrorIsReportedWithoutRetry() {
+        // given:
+        initializeAndClearInteractions();
+        failRefresh(new OAuthException("No refresh token is available. Please authorize the account again."));
+
+        // when:
+        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+
+        // then:
+        verify(webservice()).disconnectSse();
+        verify(webservice(), never()).connectSse();
+        verify(tokenRefresher()).refreshToken(any());
+        ThingStatusInfo status = singleReportedStatus();
+        assertEquals(ThingStatus.OFFLINE, status.getStatus());
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
+        assertEquals(I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED, status.getDescription());
+    }
+
+    @Test
     public void whenTheRefreshSucceedsThenTheSseConnectionIsRestarted() {
         // given:
         initializeAndClearInteractions();

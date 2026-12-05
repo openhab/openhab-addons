@@ -102,6 +102,11 @@ public final class OpenHabOAuthTokenRefresher implements OAuthTokenRefresher {
 
     private void refreshAccessToken(OAuthClientService clientService) {
         try {
+            // getAccessTokenResponse() refreshes an expired access token by itself.
+            final AccessTokenResponse storedResponse = clientService.getAccessTokenResponse();
+            if (storedResponse == null || storedResponse.getRefreshToken() == null) {
+                throw new OAuthException("No refresh token is available. Please authorize the account again.");
+            }
             final AccessTokenResponse accessTokenResponse = clientService.refreshToken();
             final String accessToken = accessTokenResponse.getAccessToken();
             if (accessToken == null) {

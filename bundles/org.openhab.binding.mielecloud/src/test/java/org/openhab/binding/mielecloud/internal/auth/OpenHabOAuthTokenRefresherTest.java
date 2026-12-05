@@ -39,6 +39,24 @@ import org.openhab.core.auth.client.oauth2.OAuthResponseException;
 @NonNullByDefault
 public class OpenHabOAuthTokenRefresherTest {
     private static final String ACCESS_TOKEN = "DE_0123456789abcdef0123456789abcdef";
+    private static final String REFRESH_TOKEN = "DE_fedcba9876543210fedcba9876543210";
+
+    private AccessTokenResponse storedResponseWithRefreshToken() {
+        AccessTokenResponse response = new AccessTokenResponse();
+        response.setAccessToken(ACCESS_TOKEN);
+        response.setRefreshToken(REFRESH_TOKEN);
+        return response;
+    }
+
+    private OpenHabOAuthTokenRefresher createRefresher(OAuthClientService oauthClientService) {
+        OAuthFactory oauthFactory = mock(OAuthFactory.class);
+        when(oauthFactory.getOAuthClientService(MieleCloudBindingTestConstants.SERVICE_HANDLE))
+                .thenReturn(oauthClientService);
+        OpenHabOAuthTokenRefresher refresher = new OpenHabOAuthTokenRefresher(oauthFactory);
+        refresher.setRefreshListener(mock(OAuthTokenRefreshListener.class),
+                MieleCloudBindingTestConstants.SERVICE_HANDLE);
+        return refresher;
+    }
 
     private boolean hasAccessTokenRefreshListenerForServiceHandle(OpenHabOAuthTokenRefresher refresher,
             String serviceHandle)
@@ -108,6 +126,7 @@ public class OpenHabOAuthTokenRefresherTest {
                 .thenReturn(oauthClientService);
 
         OpenHabOAuthTokenRefresher refresher = new OpenHabOAuthTokenRefresher(oauthFactory);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponseWithRefreshToken());
         when(oauthClientService.refreshToken()).thenAnswer(new Answer<@Nullable AccessTokenResponse>() {
             @Override
             @Nullable
@@ -141,6 +160,7 @@ public class OpenHabOAuthTokenRefresherTest {
                 .thenReturn(oauthClientService);
 
         OpenHabOAuthTokenRefresher refresher = new OpenHabOAuthTokenRefresher(oauthFactory);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponseWithRefreshToken());
         when(oauthClientService.refreshToken()).thenAnswer(new Answer<@Nullable AccessTokenResponse>() {
             @Override
             @Nullable
@@ -170,6 +190,7 @@ public class OpenHabOAuthTokenRefresherTest {
             throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
         // given:
         OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponseWithRefreshToken());
         when(oauthClientService.refreshToken()).thenThrow(new org.openhab.core.auth.client.oauth2.OAuthException());
 
         OAuthFactory oauthFactory = mock(OAuthFactory.class);
@@ -197,6 +218,7 @@ public class OpenHabOAuthTokenRefresherTest {
             throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
         // given:
         OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponseWithRefreshToken());
         when(oauthClientService.refreshToken()).thenThrow(new IOException());
 
         OAuthFactory oauthFactory = mock(OAuthFactory.class);
@@ -224,6 +246,7 @@ public class OpenHabOAuthTokenRefresherTest {
             throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
         // given:
         OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponseWithRefreshToken());
         when(oauthClientService.refreshToken()).thenThrow(new OAuthResponseException());
 
         OAuthFactory oauthFactory = mock(OAuthFactory.class);
@@ -336,6 +359,7 @@ public class OpenHabOAuthTokenRefresherTest {
             throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
         // given:
         OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponseWithRefreshToken());
         when(oauthClientService.refreshToken()).thenThrow(new IOException());
 
         OAuthFactory oauthFactory = mock(OAuthFactory.class);
@@ -378,5 +402,127 @@ public class OpenHabOAuthTokenRefresherTest {
 
         // then:
         assertFalse(exception instanceof TransientOAuthException);
+    }
+
+    @Test
+    public void whenNoTokenResponseIsStoredThenTheRefreshFailsPermanentlyWithoutRequestingARefresh()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(null);
+        OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
+
+        // when:
+        OAuthException exception = assertThrows(OAuthException.class,
+                () -> refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE));
+
+        // then:
+        assertFalse(exception instanceof TransientOAuthException);
+        verify(oauthClientService, never()).refreshToken();
+    }
+
+    @Test
+    public void whenTheStoredTokenResponseHasNoRefreshTokenThenTheRefreshFailsPermanentlyWithoutRequestingARefresh()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        AccessTokenResponse storedResponse = new AccessTokenResponse();
+        storedResponse.setAccessToken(ACCESS_TOKEN);
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponse);
+        OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
+
+        // when:
+        OAuthException exception = assertThrows(OAuthException.class,
+                () -> refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE));
+
+        // then:
+        assertFalse(exception instanceof TransientOAuthException);
+        verify(oauthClientService, never()).refreshToken();
+    }
+
+    @Test
+    public void whenReadingTheStoredTokenResponseIsRejectedThenTheRefreshFailsPermanently()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenThrow(new OAuthResponseException());
+        OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
+
+        // when:
+        OAuthException exception = assertThrows(OAuthException.class,
+                () -> refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE));
+
+        // then:
+        assertFalse(exception instanceof TransientOAuthException);
+        verify(oauthClientService, never()).refreshToken();
+    }
+
+    @Test
+    public void whenReadingTheStoredTokenResponseFailsWithACoreErrorThenTheRefreshFailsTemporarily()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse())
+                .thenThrow(new org.openhab.core.auth.client.oauth2.OAuthException("Bad http response, http code 500"));
+        OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
+
+        // when:
+        assertThrows(TransientOAuthException.class,
+                () -> refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE));
+
+        // then:
+        verify(oauthClientService, never()).refreshToken();
+    }
+
+    @Test
+    public void whenReadingTheStoredTokenResponseFailsWithANetworkErrorThenTheRefreshFailsTemporarily()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenThrow(new IOException());
+        OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
+
+        // when:
+        assertThrows(TransientOAuthException.class,
+                () -> refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE));
+
+        // then:
+        verify(oauthClientService, never()).refreshToken();
+    }
+
+    @Test
+    public void whenTheForcedRefreshFailsWithAHttp500CoreErrorThenTheRefreshFailsTemporarily()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponseWithRefreshToken());
+        when(oauthClientService.refreshToken())
+                .thenThrow(new org.openhab.core.auth.client.oauth2.OAuthException("Bad http response, http code 500"));
+        OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
+
+        // when:
+        OAuthException exception = assertThrows(OAuthException.class,
+                () -> refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE));
+
+        // then:
+        assertTrue(exception instanceof TransientOAuthException);
+    }
+
+    @Test
+    public void whenAStoredRefreshTokenExistsThenTheRefreshIsRequestedAndSucceeds()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        AccessTokenResponse refreshedResponse = new AccessTokenResponse();
+        refreshedResponse.setAccessToken(ACCESS_TOKEN);
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponseWithRefreshToken());
+        when(oauthClientService.refreshToken()).thenReturn(refreshedResponse);
+        OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
+
+        // when:
+        refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
+
+        // then:
+        verify(oauthClientService).refreshToken();
     }
 }
