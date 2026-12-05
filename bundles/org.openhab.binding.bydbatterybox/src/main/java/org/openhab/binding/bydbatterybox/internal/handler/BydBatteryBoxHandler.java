@@ -589,8 +589,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         int pages = context.config.eventLogPages;
         Instant from = context.eventLogFrom;
         Duration offset = eventOffset(context);
-        // the limit is a real time, the entries carry the time of the battery clock: compare them in that time
-        LocalDateTime floor = from == null ? null : LocalDateTime.ofInstant(from.plus(offset), ZoneOffset.UTC);
+        EventTracker.Limit limit = from == null ? null : new EventTracker.Limit(from, offset);
         int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels, pages, from);
         // the links are captured once, so that the channels the history is recorded for are the ones it was read for
         EventTracker.Recovery recovery = historyUnit < 0 ? null
@@ -603,7 +602,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
                 try {
-                    List<EventRecord> entries = context.eventTracker.collect(unit, pages, unit == historyUnit, floor,
+                    List<EventRecord> entries = context.eventTracker.collect(unit, pages, unit == historyUnit, limit,
                             () -> client.readEventLog(logUnit));
                     logger.debug("Event log of unit {} of {} returned {} entry(s)", unit, getThing().getUID(),
                             entries.size());

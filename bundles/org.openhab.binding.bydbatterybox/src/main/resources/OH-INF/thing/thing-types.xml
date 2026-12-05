@@ -134,29 +134,24 @@
 			</parameter>
 			<parameter name="eventLogPages" type="integer" min="1">
 				<label>Event Log Pages</label>
-				<description>Pages of 20 entries to read from a log at most, which limits how far back the history of a
-					unit is
-					recovered and how large a gap a reading can close. A reading stops at the end of the log, so a
-					value beyond the
-					length of the log reads the whole log. A page takes about three seconds and the pages
-					of a unit are read in one
-					cycle, during which the battery reports nothing else, so a high value is only
-					useful for a battery that stays
-					reachable; a battery without internet access goes silent for about 20
-					seconds every two minutes and interrupts a
-					long reading. Raising the value recovers the history of every
-					unit again, as far back as the new value allows.</description>
+				<description>Pages of 20 entries a recovery may read at most, which caps how long the battery is busy: a page takes
+					about three seconds and the pages of a unit are read in one cycle, during which the battery reports nothing else,
+					so 1000 pages keep the Thing busy for the better part of an hour. A reading stops at the end of the log, so a value
+					beyond the length of the log reads the whole log. Raising the value recovers the history of every unit again, as
+					far back as the new value allows. Use Event Log From to say how much history you want; this is the cap that keeps a
+					recovery from running too long, and a recovery that runs out of pages before it reaches that limit reports so.</description>
 				<default>5</default>
 				<advanced>true</advanced>
 			</parameter>
 			<parameter name="eventLogFrom" type="text">
 				<label>Event Log From</label>
 				<context>datetime</context>
-				<description>The oldest entry the history of a unit may reach, as a date and time of the openHAB time zone, for
-					example 2026-12-05T18:00:00, or one that names its own offset. Empty for no limit. It bounds a recovery in time
-					where Event Log Pages bounds it in pages, and the recovery stops at whichever of the two comes first. Set it to the
-					newest entry that is already stored before you create a Thing anew, so that the entries you have are not published
-					a second time; lowering it later recovers the history of every unit again, as far back as the new value allows.</description>
+				<description>The oldest entry a recovery may reach, as a date and time of the openHAB time zone, for example
+					2026-12-05T18:00:00, or one that names its own offset. Empty for no limit. This is how much history you want; Event
+					Log Pages caps how long the battery may be busy producing it, and a recovery stops at whichever of the two comes
+					first. It bounds a recovery only, never the gap an ordinary reading closes. Set it before you create a Thing anew
+					for a battery whose entries are already stored, so that they are not published a second time; lowering it later
+					recovers the history of every unit again.</description>
 				<advanced>true</advanced>
 			</parameter>
 			<parameter name="readExtendedCells" type="boolean">

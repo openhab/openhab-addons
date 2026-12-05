@@ -12,8 +12,10 @@
  */
 package org.openhab.binding.bydbatterybox.internal.handler;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -97,6 +99,20 @@ class EventTracker {
         }
     }
 
+    /**
+     * The oldest entry a history may reach. The entries carry the time of the battery clock, the limit is configured
+     * as a real time, so the two are compared in the time of the battery; the configured value is kept to name it in
+     * a message the way it was configured.
+     *
+     * @param configured the limit as it was configured
+     * @param correction the offset of the battery clock the event times are corrected by
+     */
+    record Limit(Instant configured, Duration correction) {
+        LocalDateTime at() {
+            return LocalDateTime.ofInstant(configured.plus(correction), ZoneOffset.UTC);
+        }
+    }
+
     private final Map<Integer, EventRecord> newestSeen = new HashMap<>();
     private final Set<Integer> reported = new HashSet<>();
     private final Map<Integer, Recovery> recovered = new HashMap<>();
@@ -154,12 +170,12 @@ class EventTracker {
      *
      * @param maxPages the number of pages to read at most; a value beyond the length of the log reads the whole log
      * @param history read up to {@code maxPages} pages although the unit was not read before, to recover its log
-     * @param floor the oldest entry a history may reach, in the time of the battery clock, or {@code null} for no
-     *            limit; an ordinary reading is bounded by the previous entry instead and ignores it
+     * @param limit the oldest entry a history may reach, or {@code null} for no limit; an ordinary reading is
+     *            bounded by the previous entry instead and ignores it
      * @return the entries of the pages read, newest first; empty if the first page is older than the newest entry seen
      *         before, i.e. the battery did not start at its newest page
      */
-    List<EventRecord> collect(int unit, int maxPages, boolean history, @Nullable LocalDateTime floor, PageSource source)
+    List<EventRecord> collect(int unit, int maxPages, boolean history, @Nullable Limit limit, PageSource source)
             throws BydCommunicationException, InterruptedException {
         long startNanos = System.nanoTime();
         EventRecord previous = newestSeen.get(unit);
@@ -167,7 +183,7 @@ class EventTracker {
         if (previous != null && !page.isEmpty() && page.getFirst().getTimestamp().isBefore(previous.getTimestamp())) {
             return List.of();
         }
-        LocalDateTime oldest = history ? floor : null;
+        LocalDateTime oldest = history && limit != null ? limit.at() : null;
         List<EventRecord> entries = new ArrayList<>(page);
         // a history is read to the end of the log or to its limit; an ordinary read closes the gap to the previous
         // entry
@@ -205,14 +221,21 @@ class EventTracker {
             logger.debug("Event log of unit {} ends after {} page(s): the last page held {} entry(s)", unit, pages,
                     page.size());
         }
-        LocalDateTime limit = oldest;
-        if (limit != null) {
+        LocalDateTime floor = oldest;
+        if (floor != null && limit != null) {
+            // the pages bound how long the battery is busy, the limit how far back a history goes: a reading that
+            // runs out of pages before it reaches the limit would otherwise return less than was asked for in silence
+            if (pages == maxPages && !page.isEmpty() && !reaches(page, floor)) {
+                logger.info(
+                        "Event log of unit {} stopped after the configured {} page(s) without reaching {}; raise eventLogPages to read further back",
+                        unit, maxPages, limit.configured());
+            }
             // the limit falls inside a page, so the entries past it are dropped instead of being published again
             int read = entries.size();
-            entries.removeIf(record -> record.getTimestamp().isBefore(limit));
+            entries.removeIf(record -> record.getTimestamp().isBefore(floor));
             if (entries.size() < read) {
                 logger.debug("Event log of unit {} ends after {} page(s): {} entry(s) are older than {}", unit, pages,
-                        read - entries.size(), limit);
+                        read - entries.size(), limit.configured());
             }
         }
         return entries;

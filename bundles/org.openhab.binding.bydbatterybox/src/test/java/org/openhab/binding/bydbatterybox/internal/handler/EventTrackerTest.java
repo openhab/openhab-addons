@@ -14,8 +14,10 @@ package org.openhab.binding.bydbatterybox.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -150,6 +152,11 @@ class EventTrackerTest {
     /**
      * @return page {@code index} of a log whose newest entry was written at minute 999, newest first
      */
+    /** @return a limit at the entry of that minute, for a battery whose clock agrees with openHAB */
+    private static EventTracker.Limit limit(int minute) {
+        return new EventTracker.Limit(START.plusMinutes(minute).toInstant(ZoneOffset.UTC), Duration.ZERO);
+    }
+
     private static List<EventRecord> page(int index) {
         int newest = 999 - index * EventTracker.PAGE_SIZE;
         return IntStream.range(0, EventTracker.PAGE_SIZE).mapToObj(i -> entry(newest - i)).toList();
@@ -288,11 +295,27 @@ class EventTrackerTest {
     void theConfiguredStartLimitsAHistory() throws Exception {
         Pages pages = new Pages(page(0), page(1), page(2), page(3));
 
-        List<EventRecord> entries = tracker.collect(1, PAGES, true, START.plusMinutes(970), pages);
+        List<EventRecord> entries = tracker.collect(1, PAGES, true, limit(970), pages);
 
         // the newest entry is at minute 999, so the limit keeps 30 of the 40 entries of the two pages read
         assertEquals(30, entries.size());
         assertEquals(entry(970), entries.getLast());
+        assertEquals(2, pages.requests);
+    }
+
+    /**
+     * The pages cap how long the battery is busy and the start says how much history is wanted, so a recovery can
+     * run out of pages before it reaches the start. It returns what it read instead of failing, and says so.
+     */
+    @Test
+    void thePagesCapAHistoryBeforeItReachesTheStart() throws Exception {
+        Pages pages = new Pages(page(0), page(1), page(2), page(3));
+
+        // two pages reach back to minute 960, which is nowhere near the entry of minute 900 the start asks for
+        List<EventRecord> entries = tracker.collect(1, 2, true, limit(900), pages);
+
+        assertEquals(2 * EventTracker.PAGE_SIZE, entries.size());
+        assertEquals(entry(960), entries.getLast());
         assertEquals(2, pages.requests);
     }
 
@@ -302,7 +325,7 @@ class EventTrackerTest {
         Pages pages = new Pages(page(0), page(1), page(2));
 
         // an ordinary reading closes the gap to the previous entry, which the limit of a history must not shorten
-        List<EventRecord> entries = tracker.collect(1, PAGES, false, START.plusMinutes(990), pages);
+        List<EventRecord> entries = tracker.collect(1, PAGES, false, limit(990), pages);
 
         assertEquals(2 * EventTracker.PAGE_SIZE, entries.size());
     }
