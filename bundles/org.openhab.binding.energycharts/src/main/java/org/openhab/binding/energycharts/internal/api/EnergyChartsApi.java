@@ -15,8 +15,11 @@ package org.openhab.binding.energycharts.internal.api;
 import static org.eclipse.jetty.http.HttpMethod.GET;
 import static org.eclipse.jetty.http.HttpStatus.OK_200;
 
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
@@ -124,31 +127,53 @@ public class EnergyChartsApi {
     private SortedSet<MarketPrice> parseData(String content) throws EnergyChartsApiException {
         @Nullable
         EnergyChartsApiData apiData = gson.fromJson(content, EnergyChartsApiData.class);
-        if (apiData == null || apiData.unixSeconds.size() != apiData.prices.size() || apiData.unixSeconds.size() < 2) {
+        List<@Nullable Long> unixSeconds = apiData == null ? null : apiData.unixSeconds;
+        List<@Nullable Double> prices = apiData == null ? null : apiData.prices;
+        if (unixSeconds == null || prices == null || unixSeconds.size() != prices.size() || unixSeconds.size() < 2) {
             throw new EnergyChartsApiException("@text/error.json");
         }
+        List<Instant> starts = toInstants(unixSeconds);
 
         SortedSet<MarketPrice> result = new TreeSet<>();
-        for (int index = 0; index < apiData.unixSeconds.size(); index++) {
-            Double marketPrice = apiData.prices.get(index);
+        for (int index = 0; index < starts.size(); index++) {
+            Double marketPrice = prices.get(index);
             if (marketPrice == null) {
                 continue;
             }
-            Instant start = Instant.ofEpochSecond(apiData.unixSeconds.get(index));
-            Instant end = getIntervalEnd(apiData, index, start);
+            Instant start = starts.get(index);
+            Instant end = getIntervalEnd(starts, index);
             result.add(toPrice(marketPrice, new TimeRange(start, end)));
         }
         return result;
     }
 
-    private Instant getIntervalEnd(EnergyChartsApiData apiData, int index, Instant start)
-            throws EnergyChartsApiException {
+    private List<Instant> toInstants(List<@Nullable Long> unixSeconds) throws EnergyChartsApiException {
+        List<Instant> instants = new ArrayList<>(unixSeconds.size());
+        for (Long seconds : unixSeconds) {
+            if (seconds == null) {
+                throw new EnergyChartsApiException("@text/error.json");
+            }
+            try {
+                instants.add(Instant.ofEpochSecond(seconds));
+            } catch (DateTimeException e) {
+                throw new EnergyChartsApiException("@text/error.json");
+            }
+        }
+        return instants;
+    }
+
+    private Instant getIntervalEnd(List<Instant> starts, int index) throws EnergyChartsApiException {
+        Instant start = starts.get(index);
         Instant end;
-        if (index + 1 < apiData.unixSeconds.size()) {
-            end = Instant.ofEpochSecond(apiData.unixSeconds.get(index + 1));
+        if (index + 1 < starts.size()) {
+            end = starts.get(index + 1);
         } else {
-            Instant previousStart = Instant.ofEpochSecond(apiData.unixSeconds.get(index - 1));
-            end = start.plus(Duration.between(previousStart, start));
+            Instant previousStart = starts.get(index - 1);
+            try {
+                end = start.plus(Duration.between(previousStart, start));
+            } catch (DateTimeException | ArithmeticException e) {
+                throw new EnergyChartsApiException("@text/error.json");
+            }
         }
         if (!end.isAfter(start)) {
             throw new EnergyChartsApiException("@text/error.json");

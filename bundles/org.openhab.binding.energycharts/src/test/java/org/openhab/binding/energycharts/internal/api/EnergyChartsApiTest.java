@@ -33,6 +33,8 @@ import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -108,5 +110,18 @@ class EnergyChartsApiTest extends JavaTest {
         when(response.getContentAsString()).thenReturn("{\"unix_seconds\":[1718400000],\"price\":[]}");
 
         assertThrows(EnergyChartsApiException.class, () -> new EnergyChartsApi(httpClient, config).getData(START, END));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"unix_seconds\":null,\"price\":[100.0,200.0]}",
+            "{\"unix_seconds\":[1718400000,1718400900],\"price\":null}", "{\"price\":[100.0,200.0]}",
+            "{\"unix_seconds\":[1718400000,null],\"price\":[100.0,200.0]}",
+            "{\"unix_seconds\":[1718400000,9223372036854775807],\"price\":[100.0,200.0]}", "null" })
+    void testMalformedDataThrowsApiException(String content) {
+        when(response.getContentAsString()).thenReturn(content);
+
+        EnergyChartsApiException thrown = assertThrows(EnergyChartsApiException.class,
+                () -> new EnergyChartsApi(httpClient, config).getData(START, END));
+        assertThat(thrown.getMessage(), is("@text/error.json"));
     }
 }

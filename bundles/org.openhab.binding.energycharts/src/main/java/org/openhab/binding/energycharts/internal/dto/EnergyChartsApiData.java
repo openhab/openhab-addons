@@ -27,8 +27,8 @@ import com.google.gson.annotations.SerializedName;
 @NonNullByDefault
 public class EnergyChartsApiData {
     @SerializedName("unix_seconds")
-    public List<Long> unixSeconds = List.of();
+    public @Nullable List<@Nullable Long> unixSeconds;
 
     @SerializedName("price")
-    public List<@Nullable Double> prices = List.of();
+    public @Nullable List<@Nullable Double> prices;
 }
