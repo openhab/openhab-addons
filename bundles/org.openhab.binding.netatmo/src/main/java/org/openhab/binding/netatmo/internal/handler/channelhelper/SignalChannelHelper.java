@@ -19,11 +19,13 @@ import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.netatmo.internal.api.dto.Dashboard;
 import org.openhab.binding.netatmo.internal.api.dto.NAThing;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 
 /**
  * The {@link SignalChannelHelper} handles specific behavior of WIFI or RF devices and modules
@@ -50,6 +52,13 @@ public class SignalChannelHelper extends ChannelHelper {
             }
         }
         return null;
+    }
+
+    @Override
+    protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
+        return CHANNEL_AMBIENT.equals(channelId)
+                ? dashboard.getRfAmbientStatus().map(this::todBm).orElse(UnDefType.NULL)
+                : super.internalGetDashboard(channelId, dashboard);
     }
 
     private State todBm(int status) {

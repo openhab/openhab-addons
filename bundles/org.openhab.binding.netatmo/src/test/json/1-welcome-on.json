@@ -1,0 +1,10 @@
+{
+  "user_id": "51c55ddddd0035",
+  "event_type": "on",
+  "device_id": "70:11:22:11:22:22",
+  "home_id": "60be3faaaabbbbccccdea475",
+  "home_name": "Netatmo Home",
+  "camera_id": "70:11:22:11:22:22",
+  "event_id": "5d1a01c68b23458b6a61cb62",
+  "push_type": "NACamera-on"
+}

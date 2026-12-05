@@ -8,6 +8,7 @@
 		<label>Air Quality</label>
 		<channels>
 			<channel id="co2" typeId="co2"/>
+			<channel id="calibrating" typeId="co2-calibrating"/>
 			<channel id="health-index" typeId="health-index"/>
 		</channels>
 	</channel-group-type>

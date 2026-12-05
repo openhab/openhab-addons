@@ -26,6 +26,7 @@ import org.openhab.binding.netatmo.internal.api.NetatmoException;
 import org.openhab.binding.netatmo.internal.api.WebhookApi;
 import org.openhab.binding.netatmo.internal.api.data.EventType;
 import org.openhab.binding.netatmo.internal.api.data.NetatmoConstants.ServiceError;
+import org.openhab.binding.netatmo.internal.api.dto.Dashboard;
 import org.openhab.binding.netatmo.internal.api.dto.Webhook;
 import org.openhab.binding.netatmo.internal.api.dto.WebhookEvent;
 import org.openhab.binding.netatmo.internal.deserialization.NADeserializer;
@@ -54,7 +55,6 @@ public abstract class WebhookServlet extends NetatmoServlet {
     private final WebhookApi api;
     private final NADeserializer deserializer;
     private @Nullable URI currentUri;
-
     private boolean hooked;
 
     protected WebhookServlet(ApiBridgeHandler handler, HttpService httpService, NADeserializer deserializer,
@@ -148,7 +148,7 @@ public abstract class WebhookServlet extends NetatmoServlet {
         processEvent(new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
     }
 
-    private void processEvent(String data) {
+    void processEvent(String data) {
         if (!data.isEmpty()) {
             logger.debug("Event received on webhook: {}", data);
             try {
@@ -181,10 +181,15 @@ public abstract class WebhookServlet extends NetatmoServlet {
 
     private void notifyListeners(WebhookEvent event) {
         event.getNAObjects().forEach(id -> {
+            Dashboard dashboard = event.getDashboard(id);
             if (dataListeners.get(id) instanceof CommonInterface handler
-                    && event.getEventType().validFor(handler.getModuleType())) {
+                    && (dashboard != null || event.getEventType().validFor(handler.getModuleType()))) {
                 logger.trace("Dispatching webhook event to {}", id);
-                handler.setNewData(event.ignoringForThingUpdate());
+                if (dashboard != null) {
+                    handler.setNewData(dashboard);
+                } else {
+                    handler.setNewData(event.ignoringForThingUpdate());
+                }
             }
         });
     }

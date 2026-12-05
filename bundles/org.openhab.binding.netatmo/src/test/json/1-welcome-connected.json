@@ -1,0 +1,10 @@
+{
+  "user_id": "51c55ddddd0035",
+  "event_type": "connection",
+  "camera_id": "70:11:22:11:22:22",
+  "device_id": "70:11:22:11:22:22",
+  "home_id": "60be3faaaabbbbccccdea475",
+  "home_name": "Boulogne Billan.",
+  "message": "Boulogne Billan.: Indoor camera connected",
+  "push_type": "NACamera-connection"
+}

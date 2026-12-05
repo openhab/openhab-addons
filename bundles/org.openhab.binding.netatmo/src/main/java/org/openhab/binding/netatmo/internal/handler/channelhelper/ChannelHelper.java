@@ -74,6 +74,10 @@ public abstract class ChannelHelper {
                     return state;
                 }
             }
+            if (data instanceof Dashboard dashboard
+                    && internalGetDashboard(channelId, dashboard) instanceof State state) {
+                return state;
+            }
             if (data instanceof NAObject naObject && internalGetObject(channelId, naObject) instanceof State state) {
                 return state;
             }
@@ -91,7 +95,7 @@ public abstract class ChannelHelper {
     }
 
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
-        return null;
+        return CHANNEL_USB_STATUS.equals(channelId) ? toSwitchType(dashboard.getUsbStatus()) : null;
     }
 
     protected @Nullable State internalGetProperty(String channelId, NAThing naThing, Configuration config) {
