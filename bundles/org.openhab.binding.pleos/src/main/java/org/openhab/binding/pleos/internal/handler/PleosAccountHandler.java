@@ -155,6 +155,7 @@ public class PleosAccountHandler extends BaseBridgeHandler {
         PleosApiClient client = new PleosApiClient(httpClient, clientId, clientSecret, brand);
         this.apiClient = client;
 
+        updateStatus(ThingStatus.UNKNOWN);
         scheduleAuthentication(0);
     }
 
