@@ -33,6 +33,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -112,6 +114,14 @@ public class DeviceHandler extends ViessmannThingHandler {
      * together with the activation via the #active channel, so polling must not overwrite them until then.
      */
     private final Map<String, String> pendingHolidayDates = new ConcurrentHashMap<>();
+
+    /**
+     * Delay before the features are reloaded after a holiday program was (un)scheduled. Regular polling is often
+     * several minutes apart, so without it the new schedule would only show up much later.
+     */
+    static final long HOLIDAY_REFRESH_DELAY_SECONDS = 10;
+
+    private @Nullable ScheduledFuture<?> holidayRefreshJob;
 
     private final ItemChannelLinkRegistry linkRegistry;
     private final ManagedItemProvider managedItemProvider;
@@ -360,7 +370,36 @@ public class DeviceHandler extends ViessmannThingHandler {
                 feature != null && feature.contains("oneTimeCharge"));
         if (channelId.contains("holiday")) {
             releasePendingHolidayDates(pendingHolidayDates, channelId, isOn, sent);
+            if (sent) {
+                scheduleHolidayRefresh();
+            }
         }
+    }
+
+    private synchronized void scheduleHolidayRefresh() {
+        holidayRefreshJob = scheduleRefreshOnce(holidayRefreshJob, scheduler, this::initChannelState);
+    }
+
+    /**
+     * Schedules a single reload of the features, unless one is already pending. A pending reload also covers
+     * commands sent before it runs, so repeated commands cost at most one extra API call.
+     */
+    static ScheduledFuture<?> scheduleRefreshOnce(@Nullable ScheduledFuture<?> pending,
+            ScheduledExecutorService executor, Runnable refresh) {
+        if (pending != null && !pending.isDone()) {
+            return pending;
+        }
+        return executor.schedule(refresh, HOLIDAY_REFRESH_DELAY_SECONDS, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public synchronized void dispose() {
+        ScheduledFuture<?> job = holidayRefreshJob;
+        if (job != null) {
+            job.cancel(true);
+            holidayRefreshJob = null;
+        }
+        super.dispose();
     }
 
     /**
