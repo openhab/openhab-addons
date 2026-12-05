@@ -276,8 +276,6 @@ public class MieleBridgeHandler extends BaseBridgeHandler
             if (tryToRefreshAccessToken()) {
                 return;
             }
-            // The refresh failed temporarily. The SSE connection stays active and retries with its backoff. The status
-            // is handled like any other transient connection error.
             effectiveError = ConnectionError.OTHER_HTTP_ERROR;
         }
 
@@ -314,12 +312,6 @@ public class MieleBridgeHandler extends BaseBridgeHandler
         }
     }
 
-    /**
-     * Refreshes the access token and reconnects the SSE connection.
-     *
-     * @return {@code false} if the refresh failed temporarily and the status needs to be handled like a transient
-     *         connection error, {@code true} otherwise.
-     */
     private boolean tryToRefreshAccessToken() {
         try {
             tokenRefresher.refreshToken(getOAuthServiceHandle());

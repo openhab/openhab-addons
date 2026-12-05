@@ -47,9 +47,8 @@ public interface OAuthTokenRefresher {
      * registered for the service handle then it is notified after the refresh has completed.
      *
      * This call will succeed if the access token is still valid or a valid refresh token exists, which can be used to
-     * refresh the expired access token. If refreshing fails, an {@link OAuthException} is thrown. A
-     * {@link TransientOAuthException} indicates that the failure may be temporary and says nothing about the validity
-     * of the stored credentials.
+     * refresh the expired access token. If refreshing fails, an {@link OAuthException} is thrown, or a
+     * {@link TransientOAuthException} if the failure may be temporary.
      *
      * @param serviceHandle The service handle identifying the internal OAuth configuration.
      * @throws OAuthException if the token cannot be obtained or refreshed

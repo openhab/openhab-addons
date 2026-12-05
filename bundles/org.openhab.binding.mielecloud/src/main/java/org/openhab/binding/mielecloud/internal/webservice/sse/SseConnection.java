@@ -58,9 +58,8 @@ public final class SseConnection {
 
     private int failedConnectionAttempts = 0;
 
-    // Per-attempt state, only accessed while holding the monitor of this connection. A failed attempt can be reported
-    // by two independent callbacks (stream parser and request completion). This must not cause two reconnects or two
-    // token refreshes. Attempt IDs only increase, so reports are compared with "<=" and ">" instead of equality.
+    // A failed attempt can be reported by both the stream parser and the request completion callback; each attempt
+    // must cause at most one reconnect and one token refresh.
     private long attemptId = 0;
     private long reconnectScheduledForAttempt = -1;
     private long authReportedForAttempt = -1;
@@ -199,14 +198,6 @@ public final class SseConnection {
                 reportedAttempt);
     }
 
-    /**
-     * Handles an error report of a connection attempt: schedules at most one reconnect per attempt, forwards an
-     * authorization failure at most once per attempt and notifies the listeners.
-     *
-     * @param connectionError The reported error.
-     * @param secondsUntilRetry The requested wait time before the reconnect, limited by the backoff strategy.
-     * @param reportedAttempt The ID of the connection attempt the report belongs to.
-     */
     private synchronized void onConnectionError(ConnectionError connectionError, long secondsUntilRetry,
             long reportedAttempt) {
         if (!active) {
@@ -214,7 +205,6 @@ public final class SseConnection {
         }
 
         if (connectionError == ConnectionError.AUTHORIZATION_FAILED) {
-            // Also drops a late report of an older attempt, so it cannot trigger a second token refresh.
             if (reportedAttempt <= authReportedForAttempt) {
                 logger.debug("Ignoring duplicate authorization failure of connection attempt {}.", reportedAttempt);
                 return;
@@ -222,9 +212,7 @@ public final class SseConnection {
             authReportedForAttempt = reportedAttempt;
         }
 
-        // A failed attempt may be reported more than once. Only the first report of an attempt schedules the
-        // reconnect. A late report of an older attempt does not schedule one either, but is still forwarded and
-        // counted.
+        // Late reports of an older attempt are still forwarded and counted, but do not reconnect.
         if (reportedAttempt > reconnectScheduledForAttempt) {
             scheduleReconnect(secondsUntilRetry);
             reconnectScheduledForAttempt = reportedAttempt;
