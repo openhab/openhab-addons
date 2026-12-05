@@ -62,6 +62,7 @@ X10 devices are not auto-discovered.
 
 For bridge things, if the poll interval is too short, it will result in sluggish performance and no response when trying to send messages to devices.
 The default poll interval of 300 seconds has been tested and found to be a good compromise in a configuration of about 110 switches/dimmers.
+See [Device Polling and Response Timeout](#device-polling-and-response-timeout) for details on what polling does and how it relates to the device response timeout.
 
 ### `hub1`
 
@@ -1500,6 +1501,92 @@ Dimmer  x10Dimmer "X10 dimmer" { channel="insteon:x10:home:b4:dimmer" }
 Contact x10Contact "X10 contact" { channel="insteon:x10:home:c6:contact" }
 ```
 
+## Device Polling and Response Timeout
+
+### Why the Binding Polls Devices
+
+The binding polls every non-battery powered device on a regular basis, every 300 seconds (5 minutes) by default, as set by the bridge parameter `devicePollIntervalInSeconds`.
+A poll is a short request sent to the device through the modem, which the device answers with its current status.
+Polling serves two purposes:
+
+- **Keeping channel states up to date.**
+  The binding normally learns about a state change when the device announces it by itself, for example when a switch is flipped by hand.
+  Not every change is announced, or heard: a message can be lost to powerline noise, a change can happen while openHAB is down, and a device that is not linked to the modem as a responder does not report anything.
+  Polling also provides the values that are never announced, such as the readings of a power meter.
+  Polling a device also gives its channels their initial state when the binding starts.
+- **Knowing whether a device is alive.**
+  A device that has nothing else to report is simply pinged.
+  Its answer is the only way for the binding to know that the device is still there and reachable over the powerline or RF network.
+  This is what the response timeout, described below, relies on.
+
+To avoid flooding the modem, which is slow, polls are never sent at the same time.
+They are spread over the poll interval, one device at a time.
+With `n` devices known by the modem, a new device starts its polling about `poll interval / (n + 1)` after the previous one, and then each device is polled once per poll interval.
+
+### Device Response Timeout
+
+Every time a non-battery powered device successfully answers a request, either to a poll or to a command, its response timeout starts over.
+If no answer is received for the full response timeout, 30 minutes by default (bridge parameter `deviceResponseTimeoutInMinutes`), the Thing goes offline with the status detail `Device not responding`.
+While a device is offline, the binding ignores commands sent to it.
+Polling continues, so the Thing goes back online as soon as the device answers again.
+
+The response timeout must be longer than the poll interval, otherwise healthy devices would go offline between two polls.
+With the defaults, a device has to miss about six polls in a row before it is considered offline, so an occasional lost message does not cause a false alarm.
+
+Battery powered devices are not polled on a schedule, since they are asleep most of the time, and are not subject to the response timeout.
+They are only polled while awake, right after they send a message, and are handled by the [heartbeat timeout](#heartbeat-timeout) instead, if they support it.
+
+### Example
+
+The modem database of this installation contains 17 devices, all linked to the modem:
+
+- 14 wired, healthy devices (switches, dimmers, outlets, ...)
+- 1 wired device that died, for example because its breaker was turned off, or it was unplugged
+- 2 battery powered devices (a motion sensor and a leak sensor)
+
+Default parameters are used: a poll interval of 300 seconds and a response timeout of 30 minutes.
+
+**Polling.**
+The binding polls the 15 wired devices, healthy or not, and the modem itself.
+The 2 battery powered devices are not polled.
+Polls are spread over the 5 minutes, about 17 seconds apart (300 / (17 + 1)), so that a given device is polled every 5 minutes.
+
+**Healthy devices.**
+Each of the 14 healthy devices answers its poll every 5 minutes.
+Each answer restarts its 30 minute response timeout, which therefore never expires.
+Their channels are refreshed every 5 minutes, even if a change was missed in between.
+
+**The dead device.**
+The binding keeps polling it every 5 minutes, but gets no answer.
+Its response timeout is not restarted, so it expires 30 minutes after the last answer, or 30 minutes after the binding started if it never answered.
+At that point, its Thing goes offline with `Device not responding` and commands to it are ignored.
+Once it is repaired, its next poll is answered, which brings the Thing back online within at most 5 minutes.
+
+**The battery powered devices.**
+They report by themselves when something happens, and send a heartbeat about every 24 hours.
+If they support heartbeats and their heartbeat group is linked to the modem, their Things go offline when a heartbeat is missed.
+
+### Why Polling Is Needed
+
+To see why polling matters, consider what would happen if the binding did not poll devices:
+
+- **No way to tell a dead device from a quiet one.**
+  A device is only heard from when something happens to it.
+  A switch that nobody touches for hours looks exactly like a dead one.
+  The binding would have to either never mark a device offline, hiding failures such as the dead device of the example, or mark every device that is simply idle as offline, which is wrong most of the time.
+  Polling provides the regular traffic that makes the response timeout meaningful.
+- **Stale or missing states.**
+  Changes that are not announced or are lost on the powerline would never be noticed, and items would keep a wrong state until the device changes again.
+  After a restart, items linked to channels would have no state until the first change.
+- **Failures discovered too late.**
+  Without regular contact, a problem such as a dead device would only be found out when a command is sent and nothing happens.
+- **Values that are only polled.**
+  Channels such as the power meter readings would never be updated.
+
+The poll interval is a trade-off.
+The shorter it is, the faster a failure or a missed change is detected, but the more traffic is sent over the slow powerline and RF network, which can make the binding sluggish and slow to answer commands.
+Use the default unless there is a reason to change it.
+
 ## Battery Powered Devices
 
 Battery powered devices (mostly sensors) work differently than standard wired one.
@@ -1529,6 +1616,7 @@ If a successful response message is not received within a specific interval, the
 While the device is offline, the binding will ignore commands sent to it.
 This status persists until a valid response is received.
 The response timeout can be increased from 30 minutes (default) up to 6 hours by updating the associated bridge parameter `deviceResponseTimeoutInMinutes`.
+See [Device Polling and Response Timeout](#device-polling-and-response-timeout) for more details and an example.
 
 ## Related Devices
 
