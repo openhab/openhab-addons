@@ -78,15 +78,15 @@ class BydClientTest {
 
     @Test
     void towerMeasurementGivesUpIfNeverReady() throws Exception {
-        byte[][] replies = new byte[31][];
+        byte[][] replies = new byte[1 + 59][];
         Arrays.fill(replies, Fixtures.frame("measurement-state-pending"));
         replies[0] = Fixtures.frame("measurement-start-echo");
         try (FakeBattery battery = FakeBattery.start(64, replies); BydConnection connection = open(battery)) {
             BydCommunicationException e = assertThrows(BydCommunicationException.class,
                     () -> new BydClient(connection, NO_SLEEP).readTower(1, identity(), false));
             assertEquals(Reason.NOT_READY, e.getReason());
-            // first check after 1 s, then every 0.5 s up to 10 s
-            assertEquals(1 + 19, battery.requests().size());
+            // first check after 1 s, then every 0.5 s up to 30 s
+            assertEquals(1 + 59, battery.requests().size());
         }
     }
 

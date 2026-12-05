@@ -13,6 +13,8 @@
 package org.openhab.binding.bydbatterybox.internal.handler;
 
 import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,12 +41,18 @@ import com.google.gson.JsonPrimitive;
  * Remembers the newest event log entry of every unit across restarts, so that the binding reads a log only as far
  * back as openHAB missed instead of as far back as the battery offers.
  * <p>
- * It also remembers whether the history of a unit was published, which a position alone does not say: a log read
- * while no item was linked advances the position although the history reached nobody.
+ * It also remembers what the history of a unit was recovered with, which a position alone does not say: a log
+ * read while no item was linked advances the position although the history reached nobody, a channel that is
+ * linked later has to be filled from a new reading, and a log has to be read again when more pages are allowed
+ * than the history was read with.
  * <p>
  * The position belongs to one battery: a replaced battery starts its logs over, and an entry of the old one would
  * never be reached again. The serial number is therefore stored with the position and a position of another battery
  * is discarded.
+ * <p>
+ * The correction of the event times is stored with them, because it has to stay the same for as long as the stored
+ * entries do: it is measured against a clock of one second resolution and would otherwise differ between two
+ * readings of the same entry, which publishes that entry twice.
  *
  * @author Michael Weger - Initial contribution
  */
@@ -52,11 +60,16 @@ import com.google.gson.JsonPrimitive;
 class EventLogStore {
 
     private static final String SERIAL_NUMBER = "serialNumber";
+    private static final String CLOCK_OFFSET = "clockOffset";
     private static final String UNITS = "units";
     private static final String CODE = "code";
     private static final String TIME = "time";
     private static final String DATA = "data";
     private static final String HISTORY = "history";
+    private static final String PAGES = "pages";
+    private static final String FROM = "from";
+    /** Pages a history was read with before the number became configurable, for a record that does not name it. */
+    private static final int LEGACY_PAGES = 5;
 
     private final Logger logger = LoggerFactory.getLogger(EventLogStore.class);
     private final Storage<String> storage;
@@ -72,10 +85,12 @@ class EventLogStore {
 
     /**
      * @param positions the newest entry of every unit when it was last read
-     * @param recovered per unit the channels its history was published to
+     * @param recovered per unit what its history was recovered with
+     * @param clockOffset whole seconds the event times are corrected by, {@code null} if none was pinned yet
      */
-    record Stored(Map<Integer, EventRecord> positions, Map<Integer, Set<String>> recovered) {
-        static final Stored NOTHING = new Stored(Map.of(), Map.of());
+    record Stored(Map<Integer, EventRecord> positions, Map<Integer, EventTracker.Recovery> recovered,
+            @Nullable Duration clockOffset) {
+        static final Stored NOTHING = new Stored(Map.of(), Map.of(), null);
     }
 
     /**
@@ -95,7 +110,7 @@ class EventLogStore {
                 return Stored.NOTHING;
             }
             Map<Integer, EventRecord> positions = new HashMap<>();
-            Map<Integer, Set<String>> recovered = new HashMap<>();
+            Map<Integer, EventTracker.Recovery> recovered = new HashMap<>();
             for (Map.Entry<String, JsonElement> entry : object(root.get(UNITS), UNITS).entrySet()) {
                 int unit = Integer.parseInt(entry.getKey());
                 JsonObject record = object(entry.getValue(), entry.getKey());
@@ -112,10 +127,19 @@ class EventLogStore {
                             channels.add(channel.getAsString());
                         }
                     });
-                    recovered.put(unit, channels);
+                    JsonElement pages = record.get(PAGES);
+                    // a history without a limit names none, which is also what a record of an earlier version says
+                    JsonElement from = record.get(FROM);
+                    recovered.put(unit,
+                            new EventTracker.Recovery(channels,
+                                    pages != null && pages.isJsonPrimitive() ? pages.getAsInt() : LEGACY_PAGES,
+                                    from != null && from.isJsonPrimitive() ? Instant.parse(from.getAsString()) : null));
                 }
             }
-            return new Stored(positions, recovered);
+            // a record written before the correction was pinned names none, and one is pinned on the next reading
+            JsonElement offset = root.get(CLOCK_OFFSET);
+            return new Stored(positions, recovered,
+                    offset != null && offset.isJsonPrimitive() ? Duration.ofSeconds(offset.getAsLong()) : null);
         } catch (JsonParseException | IllegalArgumentException | DateTimeException e) {
             // the text was written by another version of the binding, or the storage is damaged
             logger.warn("Discarding the unreadable event log position of {}: {}", key, e.getMessage());
@@ -124,20 +148,30 @@ class EventLogStore {
         }
     }
 
-    void save(String serialNumber, Map<Integer, EventRecord> newestSeen, Map<Integer, Set<String>> recovered) {
+    void save(String serialNumber, @Nullable Duration clockOffset, Map<Integer, EventRecord> newestSeen,
+            Map<Integer, EventTracker.Recovery> recovered) {
         JsonObject units = new JsonObject();
         newestSeen.forEach((unit, record) -> {
             JsonObject stored = new JsonObject();
             stored.addProperty(CODE, record.getCode());
             stored.addProperty(TIME, record.getTimestamp().toString());
             stored.addProperty(DATA, record.dataHex());
+            EventTracker.Recovery done = recovered.getOrDefault(unit, EventTracker.Recovery.NONE);
             JsonArray channels = new JsonArray();
-            recovered.getOrDefault(unit, Set.of()).stream().sorted().forEach(channels::add);
+            done.channels().stream().sorted().forEach(channels::add);
             stored.add(HISTORY, channels);
+            stored.addProperty(PAGES, done.pages());
+            Instant from = done.from();
+            if (from != null) {
+                stored.addProperty(FROM, from.toString());
+            }
             units.add(String.valueOf(unit), stored);
         });
         JsonObject root = new JsonObject();
         root.addProperty(SERIAL_NUMBER, serialNumber);
+        if (clockOffset != null) {
+            root.addProperty(CLOCK_OFFSET, clockOffset.toSeconds());
+        }
         root.add(UNITS, units);
         synchronized (lock) {
             // the thing may have been removed while this text was built; writing it now would bring its position
