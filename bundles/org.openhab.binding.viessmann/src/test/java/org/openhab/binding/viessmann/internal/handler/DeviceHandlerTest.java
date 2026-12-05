@@ -15,12 +15,17 @@ package org.openhab.binding.viessmann.internal.handler;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -137,6 +142,40 @@ public class DeviceHandlerTest {
 
         assertEquals("2026-12-24", pending.get(HOLIDAY + "#start"));
         assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
+    }
+
+    @Test
+    public void testHolidayRefreshIsScheduledOnceWhilePending() {
+        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
+        try {
+            Runnable refresh = () -> {
+            };
+            ScheduledFuture<?> first = DeviceHandler.scheduleRefreshOnce(null, executor, refresh);
+            ScheduledFuture<?> second = DeviceHandler.scheduleRefreshOnce(first, executor, refresh);
+
+            assertSame(first, second);
+            assertEquals(1, executor.getQueue().size());
+            assertEquals(DeviceHandler.HOLIDAY_REFRESH_DELAY_SECONDS, first.getDelay(TimeUnit.SECONDS), 1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void testHolidayRefreshIsScheduledAgainAfterPreviousOneFinished() {
+        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
+        try {
+            Runnable refresh = () -> {
+            };
+            ScheduledFuture<?> first = DeviceHandler.scheduleRefreshOnce(null, executor, refresh);
+            first.cancel(false);
+            ScheduledFuture<?> second = DeviceHandler.scheduleRefreshOnce(first, executor, refresh);
+
+            assertNotSame(first, second);
+            assertFalse(second.isDone());
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test
