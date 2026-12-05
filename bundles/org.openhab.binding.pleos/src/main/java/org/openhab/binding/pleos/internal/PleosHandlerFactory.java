@@ -16,7 +16,6 @@ import static org.openhab.binding.pleos.internal.PleosBindingConstants.*;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.pleos.internal.handler.PleosAccountHandler;
 import org.openhab.binding.pleos.internal.handler.PleosVehicleHandler;
 import org.openhab.core.i18n.TimeZoneProvider;
@@ -42,12 +41,12 @@ import org.osgi.service.component.annotations.Reference;
 public class PleosHandlerFactory extends BaseThingHandlerFactory {
 
     private final TimeZoneProvider timeZoneProvider;
-    private final HttpClient httpClient;
+    private final HttpClientFactory httpClientFactory;
 
     @Activate
     public PleosHandlerFactory(@Reference HttpClientFactory httpClientFactory,
             @Reference TimeZoneProvider timeZoneProvider) {
-        this.httpClient = httpClientFactory.getCommonHttpClient();
+        this.httpClientFactory = httpClientFactory;
         this.timeZoneProvider = timeZoneProvider;
     }
 
@@ -61,7 +60,7 @@ public class PleosHandlerFactory extends BaseThingHandlerFactory {
         ThingTypeUID thingTypeUID = thing.getThingTypeUID();
 
         if (THING_TYPE_BRIDGE.equals(thingTypeUID)) {
-            return new PleosAccountHandler((Bridge) thing, httpClient, timeZoneProvider);
+            return new PleosAccountHandler((Bridge) thing, httpClientFactory.getCommonHttpClient(), timeZoneProvider);
         } else if (THING_TYPE_VEHICLE.equals(thingTypeUID)) {
             return new PleosVehicleHandler(thing);
         }
