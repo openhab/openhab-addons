@@ -72,7 +72,7 @@ public abstract class AbstractProtocolCodec implements ProtocolCodec {
     public MowerSnapshot decodeFromRest(ProductItemStatus product, CloudType cloudType, ZoneId fallbackZone,
             @Nullable MowerSnapshot previous) {
         ZoneId zone = product.timeZone != null ? product.timeZone : fallbackZone;
-        JsonObject payload = product.lastStatus != null ? product.lastStatus.payload : null;
+        JsonObject payload = product.lastStatus != null ? product.lastStatus.payload() : null;
         JsonObject cfg = payload != null ? getObjectOrNull(payload, "cfg") : null;
         JsonObject dat = payload != null ? getObjectOrNull(payload, "dat") : null;
 

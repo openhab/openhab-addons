@@ -14,6 +14,7 @@ package org.openhab.binding.worxlandroid.internal.api.dto;
 
 import java.time.Instant;
 
+import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 import com.google.gson.JsonObject;
@@ -24,7 +25,6 @@ import com.google.gson.JsonObject;
  * @author Gaël L'hopital - Initial contribution
  * @author Pauli Anttila - Switched payload to JsonObject for Protocol 0 and Protocol 1 compatibility
  */
-public class LastStatus {
-    public @Nullable Instant timestamp;
-    public @Nullable JsonObject payload;
+@NonNullByDefault
+public record LastStatus(@Nullable Instant timestamp, @Nullable JsonObject payload) {
 }
