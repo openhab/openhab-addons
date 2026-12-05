@@ -42,6 +42,7 @@ import com.google.gson.JsonParser;
  * Provides access to the Tedee Bridge local API.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - PIN creation support
  */
 @NonNullByDefault
 public class TedeeApi implements TedeeClient {
@@ -141,6 +142,21 @@ public class TedeeApi implements TedeeClient {
 
     public void unlockOrPull(int id) throws TedeeApiException {
         post("/lock/" + id + "/unlock?mode=4");
+    }
+
+    @Override
+    public void createPin(int id, JsonObject pin) throws TedeeApiException {
+        JsonObject localPin = pin.deepCopy();
+        if (localPin.has("weekDays") && !localPin.has("weekdays")) {
+            localPin.add("weekdays", localPin.remove("weekDays"));
+        }
+        Request request = newRequest("/lock/" + id + "/pin", HttpMethod.POST);
+        request.headers(headers -> headers.put("Content-Type", "application/json"));
+        request.body(new StringRequestContent("application/json", localPin.toString(), StandardCharsets.UTF_8));
+        ContentResponse response = execute(request);
+        if (response.getStatus() < HttpStatus.OK_200 || response.getStatus() >= HttpStatus.MULTIPLE_CHOICES_300) {
+            throw error(response);
+        }
     }
 
     public String getCallbacks() throws TedeeApiException {

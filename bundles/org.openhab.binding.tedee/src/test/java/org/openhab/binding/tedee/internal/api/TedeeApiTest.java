@@ -105,6 +105,21 @@ class TedeeApiTest {
     }
 
     @Test
+    void createPinUsesLocalPinEndpoint()
+            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+
+        JsonObject pin = new JsonObject();
+        pin.addProperty("pin", "827364");
+        pin.addProperty("weekDays", 127);
+        api.createPin(DEVICE_ID, pin);
+
+        verify(client).newRequest("http://192.0.2.10:80/v1.0/lock/12345/pin");
+    }
+
+    @Test
     @SuppressWarnings("null")
     void addCallbackIncludesWebhookSecretHeader()
             throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException, IOException {
