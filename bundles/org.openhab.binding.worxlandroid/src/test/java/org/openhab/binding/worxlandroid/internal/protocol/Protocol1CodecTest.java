@@ -68,8 +68,7 @@ class Protocol1CodecTest {
         product.online = true;
         product.timeZone = ZoneId.of("Europe/Berlin");
         product.capabilities = List.of("border_cut", "lock");
-        product.lastStatus = new LastStatus();
-        product.lastStatus.payload = JsonParser.parseString(json).getAsJsonObject();
+        product.lastStatus = new LastStatus(null, JsonParser.parseString(json).getAsJsonObject());
 
         MowerSnapshot snapshot = codec.decodeFromRest(product, CloudType.WORX, ZoneOffset.UTC, null);
 
@@ -176,8 +175,7 @@ class Protocol1CodecTest {
         ProductItemStatus product = new ProductItemStatus();
         product.serialNumber = "VISION-MZ";
         product.protocol = 1;
-        product.lastStatus = new LastStatus();
-        product.lastStatus.payload = JsonParser.parseString("""
+        product.lastStatus = new LastStatus(null, JsonParser.parseString("""
                 {
                   "cfg": {
                     "id": 1,
@@ -185,7 +183,7 @@ class Protocol1CodecTest {
                   },
                   "dat": { "ls": 1, "le": 0, "tm": "2026-06-01T12:00:00.000Z" }
                 }
-                """).getAsJsonObject();
+                """).getAsJsonObject());
 
         MowerSnapshot snapshot = codec.decodeFromRest(product, CloudType.WORX, ZoneOffset.UTC, null);
         assertEquals(Boolean.TRUE, snapshot.modules().cutOverBorder());

@@ -95,8 +95,7 @@ class Protocol0CodecTest {
         product.capabilities = List.of("lock", "rain_delay", "rain_delay_start", "multi_zone");
         product.batteryChargeCyclesReset = 42;
         product.bladeWorkTimeReset = 400;
-        product.lastStatus = new LastStatus();
-        product.lastStatus.payload = JsonParser.parseString(SAMPLE_P0_MQTT).getAsJsonObject();
+        product.lastStatus = new LastStatus(null, JsonParser.parseString(SAMPLE_P0_MQTT).getAsJsonObject());
 
         MowerSnapshot worx = codec.decodeFromRest(product, CloudType.WORX, ZoneOffset.UTC, null);
         assertEquals(WorxLandroidStatusCodes.MOWING, worx.statusCode());
@@ -127,8 +126,7 @@ class Protocol0CodecTest {
 
         ProductItemStatus product = new ProductItemStatus();
         product.serialNumber = "SN1";
-        product.lastStatus = new LastStatus();
-        product.lastStatus.payload = JsonParser.parseString(SAMPLE_P0_MQTT).getAsJsonObject();
+        product.lastStatus = new LastStatus(null, JsonParser.parseString(SAMPLE_P0_MQTT).getAsJsonObject());
 
         // Payload timestamp is 12:30:00Z (30 min in future) -> clamped to clock (12:00:00Z)
         MowerSnapshot first = codec.decodeFromRest(product, CloudType.WORX, ZoneOffset.UTC, null);
