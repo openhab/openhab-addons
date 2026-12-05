@@ -29,8 +29,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
@@ -119,9 +121,12 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
     private final Logger logger = LoggerFactory.getLogger(WorxLandroidMowerHandler.class);
     private final TimeZoneProvider timeZoneProvider;
     private final AtomicReference<@Nullable MowerSnapshot> snapshotRef = new AtomicReference<>();
+    private final Object lifecycleLock = new Object();
+    private final AtomicLong nextGeneration = new AtomicLong(0);
 
+    private volatile long activeGeneration = 0;
     private volatile ProtocolCodec codec;
-    private volatile boolean disposed;
+    private volatile @Nullable Future<?> initJob;
     private volatile @Nullable ScheduledFuture<?> initRetryJob;
     private volatile @Nullable ScheduledFuture<?> refreshJob;
     private volatile @Nullable ScheduledFuture<?> pollingJob;
@@ -149,36 +154,58 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
 
     @Override
     public void initialize() {
-        disposed = false;
-        stopInitRetryJob();
         MowerConfiguration config = getConfigAs(MowerConfiguration.class);
+        synchronized (lifecycleLock) {
+            activeGeneration = 0;
+            stopInitJobLocked();
+            stopInitRetryJobLocked();
+            stopScheduledJobsLocked();
 
-        if (config.serialNumber.isBlank()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error-no-serial");
-            return;
-        }
+            if (config.serialNumber.isBlank()) {
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error-no-serial");
+                return;
+            }
 
-        Bridge bridge = getBridge();
-        WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(bridge, WorxLandroidBridgeHandler.class);
-        if (bridge != null && bridge.getStatus() == ThingStatus.ONLINE && bridgeHandler != null) {
-            scheduler.execute(() -> initializeData(bridgeHandler, INITIAL_RETRY_DELAY_SECONDS));
-        } else {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "");
+            long generation = nextGeneration.incrementAndGet();
+            activeGeneration = generation;
+            Bridge bridge = getBridge();
+            WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(bridge, WorxLandroidBridgeHandler.class);
+            if (bridge != null && bridge.getStatus() == ThingStatus.ONLINE && bridgeHandler != null) {
+                initJob = scheduler
+                        .submit(() -> initializeData(generation, bridgeHandler, config, INITIAL_RETRY_DELAY_SECONDS));
+            } else {
+                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "");
+            }
         }
     }
 
     @Override
     public void dispose() {
-        disposed = true;
-        stopInitRetryJob();
-        stopScheduledJobs();
+        synchronized (lifecycleLock) {
+            activeGeneration = 0;
+            stopInitJobLocked();
+            stopInitRetryJobLocked();
+            stopScheduledJobsLocked();
+        }
         restorePendingZonesIfNeeded();
         unsubscribeFromBridge();
         snapshotRef.set(null);
         super.dispose();
     }
 
-    private void stopInitRetryJob() {
+    private boolean isActive(long generation) {
+        return generation != 0 && activeGeneration == generation;
+    }
+
+    private void stopInitJobLocked() {
+        Future<?> job = initJob;
+        if (job != null) {
+            job.cancel(true);
+            initJob = null;
+        }
+    }
+
+    private void stopInitRetryJobLocked() {
         ScheduledFuture<?> job = initRetryJob;
         if (job != null) {
             job.cancel(true);
@@ -190,7 +217,7 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         return getConfigAs(MowerConfiguration.class).serialNumber;
     }
 
-    private void stopScheduledJobs() {
+    private void stopScheduledJobsLocked() {
         ScheduledFuture<?> job = refreshJob;
         if (job != null) {
             job.cancel(true);
@@ -236,74 +263,88 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         }
     }
 
-    private void initializeData(WorxLandroidBridgeHandler bridgeHandler, int retryDelaySeconds) {
-        if (disposed) {
+    private void initializeData(long generation, WorxLandroidBridgeHandler bridgeHandler, MowerConfiguration config,
+            int retryDelaySeconds) {
+        if (!isActive(generation)) {
             return;
         }
-        MowerConfiguration config = getConfigAs(MowerConfiguration.class);
         logger.debug("Initializing WorxLandroidMowerHandler for serial number '{}'", config.serialNumber);
         try {
             ProductItemStatus product = bridgeHandler.retrieveDeviceStatus(config.serialNumber);
-            if (disposed || product == null) {
+            if (!isActive(generation) || product == null) {
                 return;
             }
-            stopInitRetryJob();
-            unsubscribeFromBridge();
             ProtocolCodec resolvedCodec = ProtocolCodecFactory.forProtocol(product.protocol);
-            this.codec = resolvedCodec;
             MowerSnapshot snapshot = resolvedCodec.decodeFromRest(product, bridgeHandler.getCloudType(),
                     timeZoneProvider.getTimeZone(), snapshotRef.get());
             snapshot = enrichFirmwareInfo(bridgeHandler, snapshot);
-            if (disposed) {
+            if (!isActive(generation)) {
                 return;
             }
-            snapshotRef.set(snapshot);
-            rememberTimeExtension(snapshot);
-
             setChannelsAndProperties(snapshot, bridgeHandler.getCloudType().getVendorName());
-            updateChannelsFromSnapshot(snapshot);
 
-            if (!snapshot.commandOutTopic().isBlank()) {
-                subscribedTopic = snapshot.commandOutTopic();
-                bridgeHandler.subscribeMower(snapshot.commandOutTopic(), this::onMqttMessage);
+            synchronized (lifecycleLock) {
+                if (!isActive(generation)) {
+                    return;
+                }
+                stopInitRetryJobLocked();
+                unsubscribeFromBridge();
+                this.codec = resolvedCodec;
+                snapshotRef.set(snapshot);
+                rememberTimeExtension(snapshot);
+                updateChannelsFromSnapshot(snapshot);
+
+                if (!snapshot.commandOutTopic().isBlank()) {
+                    subscribedTopic = snapshot.commandOutTopic();
+                    bridgeHandler.subscribeMower(snapshot.commandOutTopic(),
+                            payload -> onMqttMessage(generation, config, payload));
+                }
+                updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, bridgeHandler.isMqttConnected());
+                updateStatus(snapshot.online() ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
+                startScheduledJobsLocked(generation, bridgeHandler, config);
             }
-            updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, bridgeHandler.isMqttConnected());
-            updateStatus(snapshot.online() ? ThingStatus.ONLINE : ThingStatus.OFFLINE);
-            startScheduledJobs(bridgeHandler, config);
         } catch (PositecApiException e) {
-            if (disposed) {
-                return;
-            }
-            logger.warn("Failed to initialize mower {} ({}): {}", config.serialNumber, getThing().getUID(),
-                    e.getMessage());
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-            if (!e.isAuthError() && !e.isNotFound()) {
-                int delay = e.isRateLimited() ? RATE_LIMIT_RETRY_DELAY_SECONDS : retryDelaySeconds;
-                scheduleInitRetry(delay);
+            synchronized (lifecycleLock) {
+                if (!isActive(generation)) {
+                    return;
+                }
+                logger.warn("Failed to initialize mower {} ({}): {}", config.serialNumber, getThing().getUID(),
+                        e.getMessage());
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                if (!e.isAuthError() && !e.isNotFound()) {
+                    int delay = e.isRateLimited() ? RATE_LIMIT_RETRY_DELAY_SECONDS : retryDelaySeconds;
+                    scheduleInitRetryLocked(generation, config, delay);
+                }
             }
         } catch (WebApiException e) {
-            if (disposed) {
-                return;
+            synchronized (lifecycleLock) {
+                if (!isActive(generation)) {
+                    return;
+                }
+                logger.warn("Failed to initialize mower {} ({}): {}", config.serialNumber, getThing().getUID(),
+                        e.getMessage());
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                scheduleInitRetryLocked(generation, config, retryDelaySeconds);
             }
-            logger.warn("Failed to initialize mower {} ({}): {}", config.serialNumber, getThing().getUID(),
-                    e.getMessage());
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-            scheduleInitRetry(retryDelaySeconds);
         }
     }
 
-    private void scheduleInitRetry(int delaySeconds) {
-        if (disposed) {
+    private void scheduleInitRetryLocked(long generation, MowerConfiguration config, int delaySeconds) {
+        if (!isActive(generation)) {
             return;
         }
-        stopInitRetryJob();
+        stopInitRetryJobLocked();
         int nextDelay = Math.min(delaySeconds * 2, MAX_RETRY_DELAY_SECONDS);
         logger.debug("Scheduling mower {} initialization retry in {} seconds", getThing().getUID(), delaySeconds);
         initRetryJob = scheduler.schedule(() -> {
+            if (!isActive(generation)) {
+                return;
+            }
             Bridge bridge = getBridge();
             WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(bridge, WorxLandroidBridgeHandler.class);
-            if (!disposed && bridge != null && bridge.getStatus() == ThingStatus.ONLINE && bridgeHandler != null) {
-                initializeData(bridgeHandler, nextDelay);
+            if (isActive(generation) && bridge != null && bridge.getStatus() == ThingStatus.ONLINE
+                    && bridgeHandler != null) {
+                initializeData(generation, bridgeHandler, config, nextDelay);
             }
         }, delaySeconds, TimeUnit.SECONDS);
     }
@@ -408,16 +449,17 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         updateProperties(properties);
     }
 
-    private void startScheduledJobs(WorxLandroidBridgeHandler bridgeHandler, MowerConfiguration config) {
-        stopScheduledJobs();
+    private void startScheduledJobsLocked(long generation, WorxLandroidBridgeHandler bridgeHandler,
+            MowerConfiguration config) {
+        stopScheduledJobsLocked();
         if (config.refreshStatusInterval > 0) {
             refreshJob = scheduler.scheduleWithFixedDelay(() -> {
-                if (disposed) {
+                if (!isActive(generation)) {
                     return;
                 }
                 try {
                     ProductItemStatus product = bridgeHandler.retrieveDeviceStatus(config.serialNumber);
-                    if (disposed) {
+                    if (!isActive(generation)) {
                         return;
                     }
                     updateChannelDateTime(GROUP_COMMON, CHANNEL_ONLINE_TIMESTAMP, Instant.now());
@@ -435,6 +477,9 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
 
         if (config.pollingInterval > 0) {
             pollingJob = scheduler.scheduleWithFixedDelay(() -> {
+                if (!isActive(generation)) {
+                    return;
+                }
                 MowerSnapshot current = snapshotRef.get();
                 if (current != null) {
                     publishCommand(current, POLL_PAYLOAD, true);
@@ -445,22 +490,36 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
 
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
-        if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
-            stopInitRetryJob();
-            WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
-            if (bridgeHandler != null) {
-                scheduler.execute(() -> initializeData(bridgeHandler, INITIAL_RETRY_DELAY_SECONDS));
+        synchronized (lifecycleLock) {
+            if (activeGeneration == 0) {
+                return;
             }
-        } else {
-            stopInitRetryJob();
-            stopScheduledJobs();
-            updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, false);
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "");
+            long generation = nextGeneration.incrementAndGet();
+            activeGeneration = generation;
+            stopInitJobLocked();
+            stopInitRetryJobLocked();
+            stopScheduledJobsLocked();
+            if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
+                MowerConfiguration config = getConfigAs(MowerConfiguration.class);
+                if (config.serialNumber.isBlank()) {
+                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error-no-serial");
+                    return;
+                }
+                WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(),
+                        WorxLandroidBridgeHandler.class);
+                if (bridgeHandler != null) {
+                    initJob = scheduler.submit(
+                            () -> initializeData(generation, bridgeHandler, config, INITIAL_RETRY_DELAY_SECONDS));
+                }
+            } else {
+                updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, false);
+                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "");
+            }
         }
     }
 
     public void onDeviceRefreshed(ProductItemStatus product) {
-        if (disposed) {
+        if (activeGeneration == 0) {
             return;
         }
         updateChannelDateTime(GROUP_COMMON, CHANNEL_ONLINE_TIMESTAMP, Instant.now());
@@ -472,6 +531,9 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
     }
 
     public void onMqttConnectionChanged(boolean connected) {
+        if (activeGeneration == 0) {
+            return;
+        }
         updateChannelOnOff(GROUP_AWS, CHANNEL_CONNECTED, connected);
     }
 
@@ -647,19 +709,25 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         int targetMeter = currentMeters.get(zoneIndex);
         pendingRestoreZoneMeters = currentMeters;
         publishCommand(snapshot, codec.encodeZones(List.of(targetMeter, targetMeter, targetMeter, targetMeter)), false);
-        ScheduledFuture<?> existing = zoneStartJob;
-        if (existing != null) {
-            existing.cancel(false);
-        }
-        zoneStartJob = scheduler.schedule(() -> {
-            if (disposed) {
+        long generation = activeGeneration;
+        synchronized (lifecycleLock) {
+            if (!isActive(generation)) {
                 return;
             }
-            MowerSnapshot latest = snapshotRef.get();
-            if (latest != null) {
-                publishCommand(latest, codec.encodeAction(WorxLandroidActionCodes.START), false);
+            ScheduledFuture<?> existing = zoneStartJob;
+            if (existing != null) {
+                existing.cancel(false);
             }
-        }, 2, TimeUnit.SECONDS);
+            zoneStartJob = scheduler.schedule(() -> {
+                if (!isActive(generation)) {
+                    return;
+                }
+                MowerSnapshot latest = snapshotRef.get();
+                if (latest != null) {
+                    publishCommand(latest, codec.encodeAction(WorxLandroidActionCodes.START), false);
+                }
+            }, 2, TimeUnit.SECONDS);
+        }
     }
 
     private void handleDayScheduleCommand(MowerSnapshot snapshot, String groupId, String channelId, Command command) {
@@ -732,7 +800,10 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
         return (int) Math.round(Double.parseDouble(command.toString().trim()));
     }
 
-    private void onMqttMessage(String messagePayload) {
+    private void onMqttMessage(long generation, MowerConfiguration config, String messagePayload) {
+        if (!isActive(generation)) {
+            return;
+        }
         logger.debug("onMessage: {}", messagePayload);
         MowerSnapshot previous = snapshotRef.get();
         WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
@@ -756,23 +827,26 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
             updateChannelsFromSnapshot(updated);
             if (wasOffline) {
                 updateStatus(ThingStatus.ONLINE);
-                scheduleOfflineRecoveryRefresh(bridgeHandler);
+                scheduleOfflineRecoveryRefresh(generation, config, bridgeHandler);
             }
         } catch (JsonSyntaxException e) {
             logger.warn("Error parsing incoming MQTT message: {}", e.getMessage());
         }
     }
 
-    private void scheduleOfflineRecoveryRefresh(WorxLandroidBridgeHandler bridgeHandler) {
-        if (disposed || offlineRecoveryJob != null) {
-            return;
-        }
-        offlineRecoveryJob = scheduler.schedule(() -> {
-            offlineRecoveryJob = null;
-            if (!disposed) {
-                initializeData(bridgeHandler, INITIAL_RETRY_DELAY_SECONDS);
+    private void scheduleOfflineRecoveryRefresh(long generation, MowerConfiguration config,
+            WorxLandroidBridgeHandler bridgeHandler) {
+        synchronized (lifecycleLock) {
+            if (!isActive(generation) || offlineRecoveryJob != null) {
+                return;
             }
-        }, 2, TimeUnit.SECONDS);
+            offlineRecoveryJob = scheduler.schedule(() -> {
+                offlineRecoveryJob = null;
+                if (isActive(generation)) {
+                    initializeData(generation, bridgeHandler, config, INITIAL_RETRY_DELAY_SECONDS);
+                }
+            }, 2, TimeUnit.SECONDS);
+        }
     }
 
     private void checkPendingZoneRestore(MowerSnapshot snapshot) {
@@ -1252,8 +1326,9 @@ public class WorxLandroidMowerHandler extends BaseThingHandler implements ThingH
     private void resetStat(String channelId, String serialNumber) {
         WorxLandroidBridgeHandler bridgeHandler = getBridgeHandler(getBridge(), WorxLandroidBridgeHandler.class);
         if (bridgeHandler != null) {
+            long generation = activeGeneration;
             scheduler.execute(() -> {
-                if (disposed) {
+                if (!isActive(generation)) {
                     return;
                 }
                 logger.debug("Resetting {}", channelId);
