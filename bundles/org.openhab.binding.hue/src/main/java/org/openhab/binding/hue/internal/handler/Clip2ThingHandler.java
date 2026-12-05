@@ -2142,12 +2142,14 @@ public class Clip2ThingHandler extends BaseThingHandler {
 
     /**
      * Read the update status of the thing from the given resource and update its property and status accordingly.
+     * The status is only updated once the dependencies are loaded: before that the Zigbee connectivity state may not
+     * be known yet, and updateDependencies() sets the status (including the firmware state) when it is done.
      */
-    private void refreshSoftwareStatusUI(Resource resource) {
+    void refreshSoftwareStatusUI(Resource resource) {
         UpdateStatusV2 status = resource.getUpdateStatus();
         if (status != null) {
             thing.setProperty(PROPERTY_FIRMWARE_UPDATE_STATE, status.toString());
-            if (hasConnectivityIssue) {
+            if (hasConnectivityIssue || !updateDependenciesDone) {
                 return;
             }
             if (status == UpdateStatusV2.INSTALLING) {
