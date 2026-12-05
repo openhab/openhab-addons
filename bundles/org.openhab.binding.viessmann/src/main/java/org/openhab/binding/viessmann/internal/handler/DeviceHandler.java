@@ -355,13 +355,25 @@ public class DeviceHandler extends ViessmannThingHandler {
             logger.warn("Channel {} misconfigured (no URI)", channelUID);
             return;
         }
-        if (channelId.contains("holiday")) {
-            // the cached dates are part of this command now, polling may update them again
-            pendingHolidayDates.remove(channelId + "#start");
-            pendingHolidayDates.remove(channelId + "#end");
-        }
-        sendChannelCommand(up.uri(), up.param(), feature != null && feature.contains("oneTimeCharge") ? 2 : 0,
+        boolean sent = sendChannelCommand(up.uri(), up.param(),
+                feature != null && feature.contains("oneTimeCharge") ? 2 : 0,
                 feature != null && feature.contains("oneTimeCharge"));
+        if (channelId.contains("holiday")) {
+            releasePendingHolidayDates(pendingHolidayDates, channelId, isOn, sent);
+        }
+    }
+
+    /**
+     * Releases the pending start/end dates of a holiday program once the API has accepted the schedule request
+     * that contained them, so polling may update them again. A failed request or an unschedule request (OFF)
+     * keeps them, so a later activation still sends the dates the user entered.
+     */
+    static void releasePendingHolidayDates(Map<String, String> pendingDates, String channelId, boolean isOn,
+            boolean sent) {
+        if (isOn && sent) {
+            pendingDates.remove(channelId + "#start");
+            pendingDates.remove(channelId + "#end");
+        }
     }
 
     private void handleNumeric(ChannelUID channelUID, String channelId, String suffix, Map<String, String> prop,
@@ -534,19 +546,27 @@ public class DeviceHandler extends ViessmannThingHandler {
         return new UriParam(uri, json.toString());
     }
 
-    private void sendChannelCommand(String uri, String param, int delaySeconds, boolean reloadFeatures) {
+    /**
+     * Sends a command to the API.
+     *
+     * @return true if the API accepted the request
+     */
+    private boolean sendChannelCommand(String uri, String param, int delaySeconds, boolean reloadFeatures) {
         BridgeInterface bridge = getBridgeInterface();
         if (bridge == null) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.bridge-type");
-            return;
+            return false;
         }
 
         try {
-            if (!bridge.setData(uri, param) || reloadFeatures) {
+            boolean accepted = bridge.setData(uri, param);
+            if (!accepted || reloadFeatures) {
                 scheduler.schedule(this::initChannelState, delaySeconds, TimeUnit.SECONDS);
             }
+            return accepted;
         } catch (ViessmannCommunicationException e) {
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            return false;
         }
     }
 
