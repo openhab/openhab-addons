@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.bydbatterybox.internal.handler;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -67,15 +69,32 @@ class EventTracker {
     }
 
     /**
-     * What a unit no longer owes: the channels its history was published to and how many pages it was read back. A
-     * unit is read again for a channel that was linked afterwards, and when the configured number of pages exceeds
-     * the one the history was read with, because the log then reaches further back than it did before.
+     * What a unit no longer owes: the channels its history was published to and how far back it was read. A unit is
+     * read again for a channel that was linked afterwards, and whenever the configured limits let the log reach
+     * further back than they did before, because only then does a reading offer entries that were not published.
      *
      * @param channels ids of the channels the history reached
      * @param pages the number of pages the history was read with
+     * @param from the oldest entry the history was allowed to reach, {@code null} if it was read without a limit
      */
-    record Recovery(Set<String> channels, int pages) {
-        static final Recovery NONE = new Recovery(Set.of(), 0);
+    record Recovery(Set<String> channels, int pages, @Nullable Instant from) {
+        /** A unit that owes its whole history; its limits are never consulted, because no channel was reached. */
+        static final Recovery NONE = new Recovery(Set.of(), 0, null);
+
+        /** @return whether a history read back to {@code wanted} would reach past the one this records */
+        boolean reachesFurtherBackThan(@Nullable Instant wanted) {
+            Instant done = from();
+            // a history read without a limit cannot be reached past, and one read with a limit by any earlier one
+            return done != null && (wanted == null || wanted.isBefore(done));
+        }
+
+        /** @return the limit of the reading that reached further back, {@code null} meaning no limit at all */
+        static @Nullable Instant furtherBack(@Nullable Instant one, @Nullable Instant other) {
+            if (one == null || other == null) {
+                return null;
+            }
+            return one.isBefore(other) ? one : other;
+        }
     }
 
     private final Map<Integer, EventRecord> newestSeen = new HashMap<>();
@@ -110,17 +129,19 @@ class EventTracker {
      * @param linked the history channels of a unit that an item is linked to; a history nobody is linked to would be
      *            dropped and the unit would never offer it again
      * @param pages the configured number of pages a history is read with
+     * @param from the configured oldest entry a history may reach, {@code null} for no limit
      * @return the unit whose log should be read as far back as possible in this cycle, or {@code -1} if there is none
      */
-    int nextHistoryUnit(int units, IntFunction<Set<String>> linked, int pages) {
+    int nextHistoryUnit(int units, IntFunction<Set<String>> linked, int pages, @Nullable Instant from) {
         for (int unit = EventRecord.UNIT_BMU; unit <= units; unit++) {
             Set<String> channels = linked.apply(unit);
             if (channels.isEmpty()) {
                 continue;
             }
             Recovery done = recovered.getOrDefault(unit, Recovery.NONE);
-            // a channel linked afterwards has not seen the history, and more pages reach further back than before
-            if (!done.channels().containsAll(channels) || done.pages() < pages) {
+            // a channel linked afterwards has not seen the history, and either limit can let the log reach further
+            // back than it did before, which is the only case in which a reading offers entries nobody published
+            if (!done.channels().containsAll(channels) || done.pages() < pages || done.reachesFurtherBackThan(from)) {
                 return unit;
             }
         }
@@ -133,10 +154,12 @@ class EventTracker {
      *
      * @param maxPages the number of pages to read at most; a value beyond the length of the log reads the whole log
      * @param history read up to {@code maxPages} pages although the unit was not read before, to recover its log
+     * @param floor the oldest entry a history may reach, in the time of the battery clock, or {@code null} for no
+     *            limit; an ordinary reading is bounded by the previous entry instead and ignores it
      * @return the entries of the pages read, newest first; empty if the first page is older than the newest entry seen
      *         before, i.e. the battery did not start at its newest page
      */
-    List<EventRecord> collect(int unit, int maxPages, boolean history, PageSource source)
+    List<EventRecord> collect(int unit, int maxPages, boolean history, @Nullable LocalDateTime floor, PageSource source)
             throws BydCommunicationException, InterruptedException {
         long startNanos = System.nanoTime();
         EventRecord previous = newestSeen.get(unit);
@@ -144,10 +167,12 @@ class EventTracker {
         if (previous != null && !page.isEmpty() && page.getFirst().getTimestamp().isBefore(previous.getTimestamp())) {
             return List.of();
         }
+        LocalDateTime oldest = history ? floor : null;
         List<EventRecord> entries = new ArrayList<>(page);
-        // a history is read to the end of the log; an ordinary read only closes the gap to the previous entry
+        // a history is read to the end of the log or to its limit; an ordinary read closes the gap to the previous
+        // entry
         int pages = 1;
-        while (pages < maxPages && page.size() == PAGE_SIZE
+        while (pages < maxPages && page.size() == PAGE_SIZE && !reaches(page, oldest)
                 && (history || (previous != null && !reaches(page, previous)))) {
             List<EventRecord> next = source.nextPage();
             // what the battery answers once its log is exhausted is not documented, so every answer that does not
@@ -180,11 +205,26 @@ class EventTracker {
             logger.debug("Event log of unit {} ends after {} page(s): the last page held {} entry(s)", unit, pages,
                     page.size());
         }
+        LocalDateTime limit = oldest;
+        if (limit != null) {
+            // the limit falls inside a page, so the entries past it are dropped instead of being published again
+            int read = entries.size();
+            entries.removeIf(record -> record.getTimestamp().isBefore(limit));
+            if (entries.size() < read) {
+                logger.debug("Event log of unit {} ends after {} page(s): {} entry(s) are older than {}", unit, pages,
+                        read - entries.size(), limit);
+            }
+        }
         return entries;
     }
 
     private static boolean reaches(List<EventRecord> page, EventRecord previous) {
         return page.contains(previous) || page.getLast().getTimestamp().isBefore(previous.getTimestamp());
+    }
+
+    /** @return whether the oldest entry of the page is at or past the limit, so that no older page is needed */
+    private static boolean reaches(List<EventRecord> page, @Nullable LocalDateTime limit) {
+        return limit != null && !page.getLast().getTimestamp().isAfter(limit);
     }
 
     /**
@@ -207,7 +247,8 @@ class EventTracker {
             recovered.merge(unit, history, (done, read) -> {
                 Set<String> channels = new HashSet<>(done.channels());
                 channels.addAll(read.channels());
-                return new Recovery(channels, Math.max(done.pages(), read.pages()));
+                return new Recovery(channels, Math.max(done.pages(), read.pages()),
+                        Recovery.furtherBack(done.from(), read.from()));
             });
         }
         boolean first = reported.add(unit);

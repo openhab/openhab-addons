@@ -35,6 +35,13 @@ public class BydBatteryBoxConfiguration {
      * a reading stops at the end of the log anyway; a value beyond the length of the log reads the whole log.
      */
     public int eventLogPages = 5;
+    /**
+     * The oldest entry a history may reach, as a local date and time or one with an offset; empty for no limit. It
+     * bounds a recovery in time where {@link #eventLogPages} bounds it in pages, and the recovery stops at whichever
+     * of the two comes first. An entry already published is not published again when a Thing is created anew with
+     * this set to the newest entry that is stored.
+     */
+    public String eventLogFrom = "";
     /** Read the cells beyond 128 in a second measurement pass, which needs the "DEBUG" write. */
     public boolean readExtendedCells = false;
     public int connectionTimeout = 5;

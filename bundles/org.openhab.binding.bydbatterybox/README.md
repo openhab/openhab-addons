@@ -69,16 +69,17 @@ Add the Thing manually with its hostname or IP address.
 
 ### `hv-premium` Thing Configuration
 
-| Name                | Type    | Description                                                                                               | Default | Required | Advanced |
-|---------------------|---------|-----------------------------------------------------------------------------------------------------------|---------|----------|----------|
-| `hostname`          | text    | Hostname or IP address of the battery, or of the forwarding host                                          | N/A     | yes      | no       |
-| `port`              | integer | Port of the battery                                                                                       | 8080    | no       | yes      |
-| `refreshInterval`   | integer | Seconds between two status readings (minimum 30)                                                          | 60      | no       | no       |
-| `detailInterval`    | integer | Seconds between two cell measurements, `0` turns them off                                                 | 600     | no       | no       |
-| `eventLogInterval`  | integer | Seconds between two event log readings (at least 150), `0` turns them off                                 | 600     | no       | no       |
-| `eventLogPages`     | integer | Pages of 20 entries to read from a log at most, see [History of the Event Log](#history-of-the-event-log) | 5       | no       | yes      |
-| `readExtendedCells` | boolean | Also read cells 129–160 of towers with 5 modules, see [Towers With 160 Cells](#towers-with-160-cells)     | false   | no       | yes      |
-| `connectionTimeout` | integer | Seconds to wait for the battery to connect and to answer                                                  | 5       | no       | yes      |
+| Name                | Type    | Description                                                                                                     | Default | Required | Advanced |
+|---------------------|---------|-----------------------------------------------------------------------------------------------------------------|---------|----------|----------|
+| `hostname`          | text    | Hostname or IP address of the battery, or of the forwarding host                                                | N/A     | yes      | no       |
+| `port`              | integer | Port of the battery                                                                                             | 8080    | no       | yes      |
+| `refreshInterval`   | integer | Seconds between two status readings (minimum 30)                                                                | 60      | no       | no       |
+| `detailInterval`    | integer | Seconds between two cell measurements, `0` turns them off                                                       | 600     | no       | no       |
+| `eventLogInterval`  | integer | Seconds between two event log readings (at least 150), `0` turns them off                                       | 600     | no       | no       |
+| `eventLogPages`     | integer | Pages of 20 entries to read from a log at most, see [History of the Event Log](#history-of-the-event-log)       | 5       | no       | yes      |
+| `eventLogFrom`      | text    | Oldest entry a history may reach, empty for no limit, see [History of the Event Log](#history-of-the-event-log) | N/A     | no       | yes      |
+| `readExtendedCells` | boolean | Also read cells 129–160 of towers with 5 modules, see [Towers With 160 Cells](#towers-with-160-cells)           | false   | no       | yes      |
+| `connectionTimeout` | integer | Seconds to wait for the battery to connect and to answer                                                        | 5       | no       | yes      |
 
 Cell measurements and event logs are read together with a status reading.
 Their intervals are therefore rounded up to a multiple of `refreshInterval`: with `refreshInterval=60`, a `detailInterval` of 90 seconds results in a cell measurement every 120 seconds.
@@ -354,11 +355,15 @@ The deviation is measured once and then kept for as long as the position is kept
 The battery clock has a resolution of one second and the deviation is measured against the current time, so a second measurement yields another value even for a clock that never moved; every entry of a history that is recovered again would then be stored next to the value already held instead of over it.
 The correction is stored together with the position and is dropped with it when the battery is replaced or the thing is removed.
 
-**Synchronise the battery clock before you create the thing.**
-The correction is pinned from the deviation measured then and is not revised afterwards, so a clock that is a minute off files every entry a minute off for as long as the thing exists, and the entries already stored cannot be corrected later.
-`diagnostics#bmu-clock-offset` reports the current deviation, positive if the battery clock is ahead.
+**Synchronise the battery clock before you create the first thing for a battery.**
+The correction is pinned from the deviation measured then and is not revised afterwards, so a clock that is a minute off files every entry a minute off for as long as the thing exists.
+`diagnostics#bmu-clock-offset` reports the deviation measured in the last reading, positive if the battery clock is ahead.
 The binding logs a warning when the deviation it pins is larger than a minute, and once more if the clock later moves that far away from the pinned correction.
-To pin a new correction, synchronise the battery clock and create the thing again; that reads the history again as well, so remove the entries stored with the old correction unless you want to keep both.
+
+**Do not synchronise the battery clock and then read a history again.**
+The log keeps the time its clock had when an entry was written, and synchronising does not rewrite those entries, so a log that spans a correction of the clock holds two kinds of time and no single correction fits both.
+A history read after such a correction would file the older entries wrong and publish them a second time next to the ones already stored.
+If the clock has to be corrected, either keep the thing as it is, which keeps the pinned correction and the times of the entries already stored, or create the thing again with `eventLogFrom` set to the moment of the correction, so that the new thing pins the new deviation and only recovers the entries that were written under it.
 
 Several entries of a unit can share one second; because a time series holds one entry per timestamp, such entries are moved a millisecond apart, which keeps all of them and the order the battery logged them in.
 
@@ -378,6 +383,15 @@ A service that rejects values older than its retention window logs an error for 
 The pages of a unit are read in one cycle, and the battery reports nothing else while that cycle runs, so a value of 1000 keeps the thing busy for the better part of an hour and its other channels do not update in the meantime.
 Raising `eventLogPages` recovers the history of every unit again, as far back as the new value allows, because the log reaches further back than the entries that were published before.
 Lowering it changes nothing, so a value that was once used is not read again with fewer pages.
+
+`eventLogFrom` bounds a recovery in time where `eventLogPages` bounds it in pages, and a recovery stops at whichever of the two comes first.
+It takes a date and time of the openHAB time zone, for example `2026-12-05T18:00:00`, or one that names its own offset; empty means no limit.
+It only bounds a recovery: an ordinary reading closes the gap to the entry the unit reported last, however far back that is.
+Lowering it recovers the history of every unit again, by the same rule that applies to `eventLogPages`; raising it changes nothing.
+
+Use it when you create a thing again for a battery whose entries are already stored, which happens for example after the battery clock was corrected.
+A thing that is created anew has no position and no recovered channels, so it reads every log as far back as it may and publishes every entry it finds; with `eventLogFrom` set to the newest entry that is already stored, it only publishes what is missing.
+The limit is compared against the corrected time, the one the entries carry in persistence, so it is as accurate as the deviation of the battery clock.
 The binding therefore recovers **one unit per cycle**: the BMU in the first reading of the log, tower 1 in the second and so on.
 A battery with three towers has its whole history after four readings.
 

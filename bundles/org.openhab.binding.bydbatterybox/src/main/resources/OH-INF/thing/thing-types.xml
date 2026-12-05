@@ -149,6 +149,16 @@
 				<default>5</default>
 				<advanced>true</advanced>
 			</parameter>
+			<parameter name="eventLogFrom" type="text">
+				<label>Event Log From</label>
+				<context>datetime</context>
+				<description>The oldest entry the history of a unit may reach, as a date and time of the openHAB time zone, for
+					example 2026-12-05T18:00:00, or one that names its own offset. Empty for no limit. It bounds a recovery in time
+					where Event Log Pages bounds it in pages, and the recovery stops at whichever of the two comes first. Set it to the
+					newest entry that is already stored before you create a Thing anew, so that the entries you have are not published
+					a second time; lowering it later recovers the history of every unit again, as far back as the new value allows.</description>
+				<advanced>true</advanced>
+			</parameter>
 			<parameter name="readExtendedCells" type="boolean">
 				<label>Read Cells 129-160</label>
 				<description>Also reads cells 129-160 of towers with 5 modules, using a second measurement of about 3 seconds per

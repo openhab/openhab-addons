@@ -14,6 +14,7 @@ package org.openhab.binding.bydbatterybox.internal.handler;
 
 import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -66,6 +67,7 @@ class EventLogStore {
     private static final String DATA = "data";
     private static final String HISTORY = "history";
     private static final String PAGES = "pages";
+    private static final String FROM = "from";
     /** Pages a history was read with before the number became configurable, for a record that does not name it. */
     private static final int LEGACY_PAGES = 5;
 
@@ -126,8 +128,12 @@ class EventLogStore {
                         }
                     });
                     JsonElement pages = record.get(PAGES);
-                    recovered.put(unit, new EventTracker.Recovery(channels,
-                            pages != null && pages.isJsonPrimitive() ? pages.getAsInt() : LEGACY_PAGES));
+                    // a history without a limit names none, which is also what a record of an earlier version says
+                    JsonElement from = record.get(FROM);
+                    recovered.put(unit,
+                            new EventTracker.Recovery(channels,
+                                    pages != null && pages.isJsonPrimitive() ? pages.getAsInt() : LEGACY_PAGES,
+                                    from != null && from.isJsonPrimitive() ? Instant.parse(from.getAsString()) : null));
                 }
             }
             // a record written before the correction was pinned names none, and one is pinned on the next reading
@@ -155,6 +161,10 @@ class EventLogStore {
             done.channels().stream().sorted().forEach(channels::add);
             stored.add(HISTORY, channels);
             stored.addProperty(PAGES, done.pages());
+            Instant from = done.from();
+            if (from != null) {
+                stored.addProperty(FROM, from.toString());
+            }
             units.add(String.valueOf(unit), stored);
         });
         JsonObject root = new JsonObject();

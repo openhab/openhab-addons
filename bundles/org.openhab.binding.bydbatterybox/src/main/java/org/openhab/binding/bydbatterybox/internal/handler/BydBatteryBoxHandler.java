@@ -21,6 +21,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -178,6 +182,9 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         /** The offset the event times are corrected by, pinned once and kept; see {@link #eventOffset(PollContext)}. */
         @Nullable
         Duration pinnedOffset;
+        /** The configured oldest entry a history may reach, parsed once; {@code null} for no limit. */
+        @Nullable
+        Instant eventLogFrom;
         boolean offsetDeviationLogged;
         int failures;
         long skipCycles;
@@ -229,9 +236,17 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.invalid-event-log-pages");
             return;
         }
+        Instant eventLogFrom;
+        try {
+            eventLogFrom = eventLogFrom(config);
+        } catch (DateTimeParseException e) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.invalid-event-log-from");
+            return;
+        }
         updateStatus(ThingStatus.UNKNOWN);
         lastStates.clear();
         PollContext context = new PollContext(generation.incrementAndGet(), config, Instant.now());
+        context.eventLogFrom = eventLogFrom;
         pollJob = executor.scheduleWithFixedDelay(() -> poll(context), INITIAL_DELAY_SECONDS, config.refreshInterval,
                 TimeUnit.SECONDS);
     }
@@ -572,19 +587,23 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
         // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
         int pages = context.config.eventLogPages;
-        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels, pages);
+        Instant from = context.eventLogFrom;
+        Duration offset = eventOffset(context);
+        // the limit is a real time, the entries carry the time of the battery clock: compare them in that time
+        LocalDateTime floor = from == null ? null : LocalDateTime.ofInstant(from.plus(offset), ZoneOffset.UTC);
+        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels, pages, from);
         // the links are captured once, so that the channels the history is recorded for are the ones it was read for
         EventTracker.Recovery recovery = historyUnit < 0 ? null
-                : new EventTracker.Recovery(linkedHistoryChannels(historyUnit), pages);
+                : new EventTracker.Recovery(linkedHistoryChannels(historyUnit), pages, from);
         if (recovery != null) {
-            logger.debug("Reading up to {} page(s) of the event log of unit {} of {} to recover the history of {}",
-                    pages, historyUnit, getThing().getUID(), recovery.channels());
+            logger.debug("Reading up to {} page(s) of the event log of unit {} of {} back to {} to recover {}", pages,
+                    historyUnit, getThing().getUID(), from == null ? "its end" : from, recovery.channels());
         }
         try {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
                 try {
-                    List<EventRecord> entries = context.eventTracker.collect(unit, pages, unit == historyUnit,
+                    List<EventRecord> entries = context.eventTracker.collect(unit, pages, unit == historyUnit, floor,
                             () -> client.readEventLog(logUnit));
                     logger.debug("Event log of unit {} of {} returned {} entry(s)", unit, getThing().getUID(),
                             entries.size());
@@ -621,18 +640,18 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         fresh.sort(BY_TIME);
         history.sort(BY_TIME);
-        publishEvents(fresh, history, newest, eventOffset(context));
+        publishEvents(fresh, history, newest, offset);
         // only a read that published its entries advances the position a later run continues from
         Map<Integer, EventRecord> positions = context.eventTracker.newestSeen();
         Map<Integer, EventTracker.Recovery> recovered = context.eventTracker.recoveredUnits();
-        Duration offset = context.pinnedOffset;
+        Duration pinned = context.pinnedOffset;
         // the correction has to reach the storage even if nothing else changed, or the next run pins another one
         if (!positions.equals(context.savedPositions) || !recovered.equals(context.savedRecovered)
-                || !Objects.equals(offset, context.savedClockOffset)) {
-            eventLogStore.save(info.serialNumber(), offset, positions, recovered);
+                || !Objects.equals(pinned, context.savedClockOffset)) {
+            eventLogStore.save(info.serialNumber(), pinned, positions, recovered);
             context.savedPositions = positions;
             context.savedRecovered = recovered;
-            context.savedClockOffset = offset;
+            context.savedClockOffset = pinned;
         }
         return true;
     }
@@ -775,6 +794,24 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
      * before the binding reads the battery for the first time, which the README asks for; the deviation is reported
      * once if it is larger than {@link #MAX_CLOCK_DEVIATION}.
      */
+    /**
+     * Reads the configured oldest entry a history may reach, which is a date and time of the openHAB time zone or
+     * one that names its own offset.
+     *
+     * @return the limit, or {@code null} if none is configured
+     * @throws DateTimeParseException if the configured text is not a date and time
+     */
+    private @Nullable Instant eventLogFrom(BydBatteryBoxConfiguration config) {
+        String text = config.eventLogFrom.trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        TemporalAccessor parsed = DateTimeFormatter.ISO_DATE_TIME.parseBest(text, ZonedDateTime::from,
+                LocalDateTime::from);
+        return parsed instanceof ZonedDateTime zoned ? zoned.toInstant()
+                : ((LocalDateTime) parsed).atZone(timeZoneProvider.getTimeZone()).toInstant();
+    }
+
     Duration eventOffset(PollContext context) {
         Duration measured = context.measuredOffset;
         Duration pinned = context.pinnedOffset;
