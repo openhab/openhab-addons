@@ -1,0 +1,765 @@
+{
+  "repository": "https://github.com/openhab/openhab-addons",
+  "revision": "821bb618754b6a0973ae4a11a28ac93133be278c",
+  "provenance": "Pinned upstream Java classes compiled in isolation; no working production classes used.",
+  "source_sha256": {
+    "src/main/java/org/openhab/binding/solarman/internal/DefinitionParser.java": "3b9a47df2194e52725124936b1e8f0ff5da1c0e9085179bc630e7a56006ecd8c",
+    "src/main/java/org/openhab/binding/solarman/internal/SolarmanBindingConstants.java": "922105316afbce1562fbf7f816ad8bffb653d095d569a181dd26dd52af243b3d",
+    "src/main/java/org/openhab/binding/solarman/internal/channel/BaseChannelConfig.java": "724892ba11a73b81c4852b5471b4c20df8c62e4dcdc99c03d7add02add45d1f4",
+    "src/main/java/org/openhab/binding/solarman/internal/channel/SolarmanChannelManager.java": "c40b9fafd875f716bc1638c05214cf6f9228d5e184c632d3e147a9efa3e5844c",
+    "src/main/java/org/openhab/binding/solarman/internal/defmodel/InverterDefinition.java": "433ad0881ee76d8274a0c7eaa0ab96d9e9023ae0005b05eb8f056fd460427dd1",
+    "src/main/java/org/openhab/binding/solarman/internal/defmodel/Lookup.java": "45ea516c4b530df3932da6a181ffdf1fd30beda395665a57780ea6a2c18211eb",
+    "src/main/java/org/openhab/binding/solarman/internal/defmodel/Parameter.java": "867c4f20cac614d01c39fc72dde645f3d5cddb6bd8d2c24e4000b4f5c6d3613e",
+    "src/main/java/org/openhab/binding/solarman/internal/defmodel/ParameterItem.java": "59f9ebf7a824ae2eb1b7251a81890e7c176eb450367b344949ce6285bb665e61",
+    "src/main/java/org/openhab/binding/solarman/internal/defmodel/Request.java": "185c31b4e1ed6ccc0ad8dbf818755033ebd08022b73b67d56657b95f2ae029c8",
+    "src/main/java/org/openhab/binding/solarman/internal/defmodel/Validation.java": "142275fbb9c95c6c8064e30e6859690b999f9e13047b089ce98a99422e0dc0a2",
+    "src/main/java/org/openhab/binding/solarman/internal/typeprovider/ChannelUtils.java": "6c8e4946f97dad58616032570cfe79779f6163cbbfa56c5200b9eff12fd13195",
+    "src/main/resources/definitions/deye_2mppt.yaml": "9d319391af92a1045ed7611e6ffe01452b294288f56e24c5bce8408f2723e26a",
+    "src/main/resources/definitions/deye_4mppt.yaml": "f94f75d3765d5bc360fa8a64eb1e70d5f938c702fdc0910e0a8cf37ae6e1c899",
+    "src/main/resources/definitions/deye_hybrid.yaml": "9e2e836025b04ea01ac6005969a1d009a94d9c562197e02017592e2fc9b4d817",
+    "src/main/resources/definitions/deye_sg01hp3.yaml": "03c7b11746034fd5395e9c8e31315b82dfdf65c51f1519060e2b44bc471d3dfa",
+    "src/main/resources/definitions/deye_sg04lp3.yaml": "eecb7781651bccc881178bc9d41d51d1fa36f2a0a252a1f9c05967cedd7c2670",
+    "src/main/resources/definitions/deye_string.yaml": "79e95cfeff2d0354da121849565f92ee116205215e3fc6b7cb969d22efde900d",
+    "src/main/resources/definitions/hyd-zss-hp-3k-6k.yaml": "3fd1fbf41cb12a5098889fae0be08cf2cd346fda455aa892e1a3aab402e1c844",
+    "src/main/resources/definitions/kstar_hybrid.yaml": "77e1047d833eb94561ea105ef4e42df820a1337d4fb0aac2cb5417611e7484ea",
+    "src/main/resources/definitions/sofar_g3hyd.yaml": "5b4bf20c5ecd0efaf8263dc2771b3a6ac77f9969209a93d30ddb1c6cfdfe17f0",
+    "src/main/resources/definitions/sofar_hyd3k-6k-es.yaml": "e7b0a2003660876656822d41405f10e4095b51e20d8cc4e9e09c9a4b3d33f22e",
+    "src/main/resources/definitions/sofar_lsw3.yaml": "58a7f7b542455c6c8eeff66b814afb09d564ee65fb8e3c18cbc5189c9fe9a382",
+    "src/main/resources/definitions/sofar_wifikit.yaml": "6bbabd1e0f64f9267fc3e0595c88caeb56eb58d49adeb7e1a2274209739b8e5b",
+    "src/main/resources/definitions/solis_1p8k-5g.yaml": "b3c88924c24f125ccaf7374f154872ba4be3f19b7392917197309c69a7f5d75b",
+    "src/main/resources/definitions/solis_3p-4g.yaml": "8c9b7b8a7f26bb8cd37dbf4df4bde2cbb64fe22d1414f905c05be3006f5a3bdc",
+    "src/main/resources/definitions/solis_hybrid.yaml": "375652f3ae1151f74fd13d7f52445f2d7c131e8abc359de966bf37fcf4e60a4f",
+    "src/main/resources/definitions/solis_s6-gr1p.yaml": "2a0912f51514516b0c9638fdd8c284d78825930d912dbf14545491b6d79f2363",
+    "src/main/resources/definitions/sunwoda_hybrid.yaml": "f1ca5ca1f034533b516fb7ab6b08e4a53b38d0d7904a73be9fb4c5af23839dea",
+    "src/main/resources/definitions/zcs_azzurro-ktl-v3.yaml": "e1fc14fa23530b81d3c6f163f8979a2c96251f07fedeff989ca601c5300c25dd"
+  },
+  "channel_defaults": {
+    "kind": "STATE",
+    "configuration": {
+      "offset": 0,
+      "readOnly": true,
+      "rule": 1,
+      "scale": 1
+    }
+  },
+  "profiles": {
+    "deye_2mppt": {
+      "$ref": "upstream-baseline.json#/profiles/deye_2mppt"
+    },
+    "deye_4mppt": {
+      "$ref": "upstream-baseline.json#/profiles/deye_4mppt"
+    },
+    "deye_hybrid": {
+      "$ref": "upstream-baseline.json#/profiles/deye_hybrid",
+      "exclude_channels": ["inverter-gen-connected-status", "inverter-gen-power"]
+    },
+    "deye_sg01hp3": {
+      "$ref": "upstream-baseline.json#/profiles/deye_sg01hp3"
+    },
+    "deye_sg04lp3": {
+      "$ref": "upstream-baseline.json#/profiles/deye_sg04lp3"
+    },
+    "deye_string": {
+      "$ref": "upstream-baseline.json#/profiles/deye_string"
+    },
+    "hyd-zss-hp-3k-6k": {
+      "$ref": "upstream-baseline.json#/profiles/hyd-zss-hp-3k-6k"
+    },
+    "kstar_hybrid": {
+      "$ref": "upstream-baseline.json#/profiles/kstar_hybrid"
+    },
+    "sofar_g3hyd": {
+      "$ref": "upstream-baseline.json#/profiles/sofar_g3hyd"
+    },
+    "sofar_hyd3k-6k-es": {
+      "$ref": "upstream-baseline.json#/profiles/sofar_hyd3k-6k-es"
+    },
+    "sofar_lsw3": {
+      "$ref": "upstream-baseline.json#/profiles/sofar_lsw3"
+    },
+    "sofar_wifikit": {
+      "$ref": "upstream-baseline.json#/profiles/sofar_wifikit"
+    },
+    "solis_1p8k-5g": {
+      "$ref": "upstream-baseline.json#/profiles/solis_1p8k-5g"
+    },
+    "solis_3p-4g": {
+      "$ref": "upstream-baseline.json#/profiles/solis_3p-4g"
+    },
+    "solis_hybrid": {
+      "$ref": "upstream-baseline.json#/profiles/solis_hybrid"
+    },
+    "solis_s6-gr1p": {
+      "$ref": "upstream-baseline.json#/profiles/solis_s6-gr1p"
+    },
+    "sunwoda_hybrid": {
+      "channel_type_prefix": "solarman:sunwoda-hybrid-",
+      "channels": [
+        {
+          "id": "alert-dc-event-code",
+          "itemType": "Number",
+          "label": "DC Event Code",
+          "configuration": {
+            "registers": "[0x0167]",
+            "uom": ""
+          }
+        },
+        {
+          "id": "alert-ems-event-code",
+          "itemType": "Number",
+          "label": "EMS Event Code",
+          "configuration": {
+            "registers": "[0x005D]",
+            "uom": ""
+          }
+        },
+        {
+          "id": "alert-inv-event-code",
+          "itemType": "Number",
+          "label": "INV Event Code",
+          "configuration": {
+            "registers": "[0x0166]",
+            "uom": ""
+          }
+        },
+        {
+          "id": "battery-bms-soc",
+          "itemType": "Number:Dimensionless",
+          "label": "BMS SOC",
+          "configuration": {
+            "registers": "[0x0263]",
+            "uom": "%"
+          }
+        },
+        {
+          "id": "battery-bms-soh",
+          "itemType": "Number:Dimensionless",
+          "label": "BMS SOH",
+          "configuration": {
+            "registers": "[0x0264]",
+            "uom": "%"
+          }
+        },
+        {
+          "id": "battery-bms-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "BMS Voltage",
+          "configuration": {
+            "registers": "[0x0262]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "battery-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "Current",
+          "configuration": {
+            "registers": "[0x01AE]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "battery-daily-charge",
+          "itemType": "Number:Energy",
+          "label": "Daily Charge",
+          "configuration": {
+            "registers": "[0x0032,0x0031]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "battery-daily-discharge",
+          "itemType": "Number:Energy",
+          "label": "Daily Discharge",
+          "configuration": {
+            "registers": "[0x0036,0x0035]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "battery-power",
+          "itemType": "Number:Power",
+          "label": "Power",
+          "configuration": {
+            "registers": "[0x01A4]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "battery-soc",
+          "itemType": "Number:Dimensionless",
+          "label": "SOC",
+          "configuration": {
+            "registers": "[0x01A6]",
+            "uom": "%"
+          }
+        },
+        {
+          "id": "battery-total-charge",
+          "itemType": "Number:Energy",
+          "label": "Total Charge",
+          "configuration": {
+            "registers": "[0x0034,0x0033]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "battery-total-discharge",
+          "itemType": "Number:Energy",
+          "label": "Total Discharge",
+          "configuration": {
+            "registers": "[0x0038,0x0037]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "battery-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "Voltage",
+          "configuration": {
+            "registers": "[0x01AC]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "grid-daily-energy-exported",
+          "itemType": "Number:Energy",
+          "label": "Daily Energy Exported",
+          "configuration": {
+            "registers": "[0x0022,0x0021]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "grid-daily-energy-imported",
+          "itemType": "Number:Energy",
+          "label": "Daily Energy Imported",
+          "configuration": {
+            "registers": "[0x0026,0x0025]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "grid-frequency",
+          "itemType": "Number:Frequency",
+          "label": "Frequency",
+          "configuration": {
+            "registers": "[0x013B]",
+            "scale": 0.01,
+            "uom": "Hz"
+          }
+        },
+        {
+          "id": "grid-l1-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "L1 Current",
+          "configuration": {
+            "registers": "[0x0153]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "grid-l1-power",
+          "itemType": "Number:Power",
+          "label": "L1 Power",
+          "configuration": {
+            "registers": "[0x0156]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "grid-l1-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "L1 Voltage",
+          "configuration": {
+            "registers": "[0x0162]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "grid-l2-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "L2 Current",
+          "configuration": {
+            "registers": "[0x0154]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "grid-l2-power",
+          "itemType": "Number:Power",
+          "label": "L2 Power",
+          "configuration": {
+            "registers": "[0x0157]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "grid-l2-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "L2 Voltage",
+          "configuration": {
+            "registers": "[0x0163]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "grid-l3-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "L3 Current",
+          "configuration": {
+            "registers": "[0x0155]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "grid-l3-power",
+          "itemType": "Number:Power",
+          "label": "L3 Power",
+          "configuration": {
+            "registers": "[0x0158]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "grid-l3-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "L3 Voltage",
+          "configuration": {
+            "registers": "[0x0164]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "grid-total-apparent-power",
+          "itemType": "Number:Power",
+          "label": "Total Apparent Power",
+          "configuration": {
+            "registers": "[0x0161]",
+            "rule": 2,
+            "uom": "VA"
+          }
+        },
+        {
+          "id": "grid-total-energy-exported",
+          "itemType": "Number:Energy",
+          "label": "Total Energy Exported",
+          "configuration": {
+            "registers": "[0x0024,0x0023]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "grid-total-energy-imported",
+          "itemType": "Number:Energy",
+          "label": "Total Energy Imported",
+          "configuration": {
+            "registers": "[0x0028,0x0027]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "grid-total-reactive-power",
+          "itemType": "Number:Power",
+          "label": "Total Reactive Power",
+          "configuration": {
+            "registers": "[0x0160]",
+            "rule": 2,
+            "uom": "var"
+          }
+        },
+        {
+          "id": "inverter-active-power",
+          "itemType": "Number:Power",
+          "label": "Active Power",
+          "configuration": {
+            "registers": "[0x014A]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "inverter-apparent-power",
+          "itemType": "Number:Power",
+          "label": "Apparent Power",
+          "configuration": {
+            "registers": "[0x014C]",
+            "rule": 2,
+            "uom": "VA"
+          }
+        },
+        {
+          "id": "inverter-dc-bus-negative-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "DC Bus Negative Voltage",
+          "configuration": {
+            "registers": "[0x0152]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "inverter-dc-bus-positive-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "DC Bus Positive Voltage",
+          "configuration": {
+            "registers": "[0x0151]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "inverter-l1-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "L1 Current",
+          "configuration": {
+            "registers": "[0x013E]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "inverter-l1-power",
+          "itemType": "Number:Power",
+          "label": "L1 Power",
+          "configuration": {
+            "registers": "[0x0141]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "inverter-l1-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "L1 Voltage",
+          "configuration": {
+            "registers": "[0x0138]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "inverter-l2-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "L2 Current",
+          "configuration": {
+            "registers": "[0x013F]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "inverter-l2-power",
+          "itemType": "Number:Power",
+          "label": "L2 Power",
+          "configuration": {
+            "registers": "[0x0142]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "inverter-l2-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "L2 Voltage",
+          "configuration": {
+            "registers": "[0x0139]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "inverter-l3-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "L3 Current",
+          "configuration": {
+            "registers": "[0x0140]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "inverter-l3-power",
+          "itemType": "Number:Power",
+          "label": "L3 Power",
+          "configuration": {
+            "registers": "[0x0143]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "inverter-l3-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "L3 Voltage",
+          "configuration": {
+            "registers": "[0x013A]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "inverter-rated-power",
+          "itemType": "Number:Power",
+          "label": "Rated Power",
+          "configuration": {
+            "registers": "[0x0053]",
+            "uom": "W"
+          }
+        },
+        {
+          "id": "inverter-reactive-power",
+          "itemType": "Number:Power",
+          "label": "Reactive Power",
+          "configuration": {
+            "registers": "[0x014B]",
+            "rule": 2,
+            "uom": "var"
+          }
+        },
+        {
+          "id": "inverter-temperature",
+          "itemType": "Number:Temperature",
+          "label": "Temperature",
+          "configuration": {
+            "registers": "[0x0197]",
+            "rule": 2,
+            "scale": 0.1,
+            "uom": "°C"
+          }
+        },
+        {
+          "id": "load-daily-consumption",
+          "itemType": "Number:Energy",
+          "label": "Daily Consumption",
+          "configuration": {
+            "registers": "[0x002A,0x0029]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "load-l1-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "L1 Current",
+          "configuration": {
+            "registers": "[0x0168]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "load-l1-power",
+          "itemType": "Number:Power",
+          "label": "L1 Power",
+          "configuration": {
+            "registers": "[0x016B]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "load-l2-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "L2 Current",
+          "configuration": {
+            "registers": "[0x0169]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "load-l2-power",
+          "itemType": "Number:Power",
+          "label": "L2 Power",
+          "configuration": {
+            "registers": "[0x016C]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "load-l3-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "L3 Current",
+          "configuration": {
+            "registers": "[0x016A]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "load-l3-power",
+          "itemType": "Number:Power",
+          "label": "L3 Power",
+          "configuration": {
+            "registers": "[0x016D]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "load-total-consumption",
+          "itemType": "Number:Energy",
+          "label": "Total Consumption",
+          "configuration": {
+            "registers": "[0x002C,0x002B]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "load-total-power",
+          "itemType": "Number:Power",
+          "label": "Total Power",
+          "configuration": {
+            "registers": "[0x0198]",
+            "rule": 2,
+            "uom": "W"
+          }
+        },
+        {
+          "id": "solar-daily-production",
+          "itemType": "Number:Energy",
+          "label": "Daily Production",
+          "configuration": {
+            "registers": "[0x000E,0x000D]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        },
+        {
+          "id": "solar-pv1-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "PV1 Current",
+          "configuration": {
+            "registers": "[0x0182]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "solar-pv1-power",
+          "itemType": "Number:Power",
+          "label": "PV1 Power",
+          "configuration": {
+            "registers": "[0x0183]",
+            "uom": "W"
+          }
+        },
+        {
+          "id": "solar-pv1-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "PV1 Voltage",
+          "configuration": {
+            "registers": "[0x0181]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "solar-pv2-current",
+          "itemType": "Number:ElectricCurrent",
+          "label": "PV2 Current",
+          "configuration": {
+            "registers": "[0x0185]",
+            "scale": 0.1,
+            "uom": "A"
+          }
+        },
+        {
+          "id": "solar-pv2-power",
+          "itemType": "Number:Power",
+          "label": "PV2 Power",
+          "configuration": {
+            "registers": "[0x0186]",
+            "uom": "W"
+          }
+        },
+        {
+          "id": "solar-pv2-voltage",
+          "itemType": "Number:ElectricPotential",
+          "label": "PV2 Voltage",
+          "configuration": {
+            "registers": "[0x0184]",
+            "scale": 0.1,
+            "uom": "V"
+          }
+        },
+        {
+          "id": "solar-total-production",
+          "itemType": "Number:Energy",
+          "label": "Total Production",
+          "configuration": {
+            "registers": "[0x0010,0x000F]",
+            "rule": 3,
+            "scale": 0.1,
+            "uom": "kWh"
+          }
+        }
+      ],
+      "requests": [
+        {
+          "function": 4,
+          "start": 13,
+          "end": 56
+        },
+        {
+          "function": 4,
+          "start": 83,
+          "end": 93
+        },
+        {
+          "function": 4,
+          "start": 312,
+          "end": 408
+        },
+        {
+          "function": 4,
+          "start": 420,
+          "end": 430
+        },
+        {
+          "function": 4,
+          "start": 610,
+          "end": 612
+        }
+      ]
+    },
+    "zcs_azzurro-ktl-v3": {
+      "$ref": "upstream-baseline.json#/profiles/zcs_azzurro-ktl-v3"
+    }
+  }
+}
