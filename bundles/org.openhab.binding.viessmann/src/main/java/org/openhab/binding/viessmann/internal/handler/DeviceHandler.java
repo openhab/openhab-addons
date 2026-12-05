@@ -32,6 +32,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -105,6 +108,20 @@ public class DeviceHandler extends ViessmannThingHandler {
     private ThingsConfig config = new ThingsConfig();
 
     private final StoredChannelValues storedChannelValues = new StoredChannelValues();
+
+    /**
+     * Holiday start/end dates entered by the user that have not been sent to the API yet. They are only sent
+     * together with the activation via the #active channel, so polling must not overwrite them until then.
+     */
+    private final Map<String, String> pendingHolidayDates = new ConcurrentHashMap<>();
+
+    /**
+     * Delay before the features are reloaded after a holiday program was (un)scheduled. Regular polling is often
+     * several minutes apart, so without it the new schedule would only show up much later.
+     */
+    static final long HOLIDAY_REFRESH_DELAY_SECONDS = 10;
+
+    private @Nullable ScheduledFuture<?> holidayRefreshJob;
 
     private final ItemChannelLinkRegistry linkRegistry;
     private final ManagedItemProvider managedItemProvider;
@@ -348,8 +365,89 @@ public class DeviceHandler extends ViessmannThingHandler {
             logger.warn("Channel {} misconfigured (no URI)", channelUID);
             return;
         }
-        sendChannelCommand(up.uri(), up.param(), feature != null && feature.contains("oneTimeCharge") ? 2 : 0,
+        boolean sent = sendChannelCommand(up.uri(), up.param(),
+                feature != null && feature.contains("oneTimeCharge") ? 2 : 0,
                 feature != null && feature.contains("oneTimeCharge"));
+        if (channelId.contains("holiday")) {
+            releasePendingHolidayDates(pendingHolidayDates, channelId, isOn, sent);
+            if (sent) {
+                scheduleHolidayRefresh();
+            }
+        }
+    }
+
+    /**
+     * An end date entered for a program that is active on the heat pump can be applied directly with the
+     * feature's changeEndDate command, without unscheduling the program. This is only done when the start date is
+     * not being changed at the same time.
+     *
+     * @param reportedActive the program's "active" value as last reported by the API (or the last OnOff command)
+     */
+    static boolean useChangeEndDate(String suffix, @Nullable String changeEndDateUri, @Nullable String reportedActive,
+            boolean startPending) {
+        return "end".equals(suffix) && changeEndDateUri != null && !changeEndDateUri.isBlank()
+                && ("true".equalsIgnoreCase(reportedActive) || "ON".equals(reportedActive)) && !startPending;
+    }
+
+    /**
+     * After a changeEndDate request the new end date is no longer pending if the API accepted it. Otherwise it stays
+     * pending, so polling does not replace it and a later activation still sends it.
+     */
+    static void updatePendingEndDate(Map<String, String> pendingDates, String endChannelId, String value,
+            boolean sent) {
+        if (sent) {
+            pendingDates.remove(endChannelId);
+        } else {
+            pendingDates.put(endChannelId, value);
+        }
+    }
+
+    /**
+     * The unschedule command of a holiday program. It is derived from the schedule command, because the command
+     * resolved for a date channel may also be changeEndDate.
+     */
+    static String unscheduleUri(@Nullable String scheduleUri, String resolvedUri) {
+        String base = scheduleUri != null && !scheduleUri.isBlank() ? scheduleUri : resolvedUri;
+        return base.replace("/commands/schedule", "/commands/unschedule");
+    }
+
+    private synchronized void scheduleHolidayRefresh() {
+        holidayRefreshJob = scheduleRefreshOnce(holidayRefreshJob, scheduler, this::initChannelState);
+    }
+
+    /**
+     * Schedules a single reload of the features, unless one is already pending. A pending reload also covers
+     * commands sent before it runs, so repeated commands cost at most one extra API call.
+     */
+    static ScheduledFuture<?> scheduleRefreshOnce(@Nullable ScheduledFuture<?> pending,
+            ScheduledExecutorService executor, Runnable refresh) {
+        if (pending != null && !pending.isDone()) {
+            return pending;
+        }
+        return executor.schedule(refresh, HOLIDAY_REFRESH_DELAY_SECONDS, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public synchronized void dispose() {
+        ScheduledFuture<?> job = holidayRefreshJob;
+        if (job != null) {
+            job.cancel(true);
+            holidayRefreshJob = null;
+        }
+        super.dispose();
+    }
+
+    /**
+     * Releases the pending start/end dates of a holiday program once the API has accepted the schedule request
+     * that contained them, so polling may update them again. A failed request or an unschedule request (OFF)
+     * keeps them, so a later activation still sends the dates the user entered.
+     */
+    static void releasePendingHolidayDates(Map<String, String> pendingDates, String channelId, boolean isOn,
+            boolean sent) {
+        if (isOn && sent) {
+            pendingDates.remove(channelId + "#start");
+            pendingDates.remove(channelId + "#end");
+        }
     }
 
     private void handleNumeric(ChannelUID channelUID, String channelId, String suffix, Map<String, String> prop,
@@ -378,6 +476,14 @@ public class DeviceHandler extends ViessmannThingHandler {
             return;
         }
 
+        String regEx = prop.get(suffix + "RegEx");
+        // channels without a regEx constraint store an empty string, which must not reject the value
+        if (regEx != null && !regEx.isEmpty() && !value.toString().matches(regEx)) {
+            logger.warn("Value '{}' for Channel {} does not match the expected format {}, command ignored", value,
+                    channelUID, regEx);
+            return;
+        }
+
         storedChannelValues.putProperty(channelUID.getId(), value.toString());
 
         UriParam up = resolveCommand(prop, channelId, suffix, params, com, value);
@@ -388,10 +494,24 @@ public class DeviceHandler extends ViessmannThingHandler {
         }
 
         if (channelUID.getId().contains("holiday")) {
+            String changeEndDateUri = prop.get("changeEndDateUri");
+            if (changeEndDateUri != null && useChangeEndDate(suffix, changeEndDateUri,
+                    storedChannelValues.getProperty(channelId + "#active"),
+                    pendingHolidayDates.containsKey(channelId + "#start"))) {
+                logger.debug("Changing end date of the active program {} to {}", channelId, value);
+                JsonObject json = new JsonObject();
+                json.addProperty("end", value.toString());
+                boolean sent = sendChannelCommand(changeEndDateUri, json.toString(), 0, false);
+                updatePendingEndDate(pendingHolidayDates, channelUID.getId(), value.toString(), sent);
+                if (sent) {
+                    scheduleHolidayRefresh();
+                }
+                return;
+            }
+
             logger.debug("Command cached for activation via active channel");
-            String url = up.uri().replace("schedule", "unschedule");
-            String param = "{}";
-            sendChannelCommand(url, param, 0, false);
+            pendingHolidayDates.put(channelUID.getId(), value.toString());
+            sendChannelCommand(unscheduleUri(prop.get("scheduleUri"), up.uri()), "{}", 0, false);
             updateState(channelId + "#active", OnOffType.OFF);
             return;
         }
@@ -513,19 +633,27 @@ public class DeviceHandler extends ViessmannThingHandler {
         return new UriParam(uri, json.toString());
     }
 
-    private void sendChannelCommand(String uri, String param, int delaySeconds, boolean reloadFeatures) {
+    /**
+     * Sends a command to the API.
+     *
+     * @return true if the API accepted the request
+     */
+    private boolean sendChannelCommand(String uri, String param, int delaySeconds, boolean reloadFeatures) {
         BridgeInterface bridge = getBridgeInterface();
         if (bridge == null) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.bridge-type");
-            return;
+            return false;
         }
 
         try {
-            if (!bridge.setData(uri, param) || reloadFeatures) {
+            boolean accepted = bridge.setData(uri, param);
+            if (!accepted || reloadFeatures) {
                 scheduler.schedule(this::initChannelState, delaySeconds, TimeUnit.SECONDS);
             }
+            return accepted;
         } catch (ViessmannCommunicationException e) {
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            return false;
         }
     }
 
@@ -1084,13 +1212,24 @@ public class DeviceHandler extends ViessmannThingHandler {
                             final String channelId = msg.getChannelId();
                             final String stored = storedChannelValues.getProperty(channelId);
 
+                            // keep dates the user entered but has not activated yet
+                            final String pending = pendingHolidayDates.get(channelId);
+                            if (pending != null && ("start".equals(entry) || "end".equals(entry))) {
+                                valueEntry = pending;
+                                msg.setValue(pending);
+                            }
+
                             String startDate = "start".equals(entry) ? valueEntry
                                     : storedChannelValues.getProperty(channelId.replace("#end", "#start"));
                             String endDate = "end".equals(entry) ? valueEntry
                                     : storedChannelValues.getProperty(channelId.replace("#start", "#end"));
 
-                            boolean isActive = isTodayWithinRange(startDate, endDate);
-                            if (!isActive) {
+                            // while dates are pending the program is unscheduled, see handleString
+                            final boolean hasPending = pendingHolidayDates
+                                    .containsKey(channelId.replace("#end", "#start"))
+                                    || pendingHolidayDates.containsKey(channelId.replace("#start", "#end"));
+                            boolean isActive = !hasPending && isTodayWithinRange(startDate, endDate);
+                            if (!isActive && !hasPending) {
                                 LocalDate today = LocalDate.now(ViessmannUtil.getOpenHABZoneId());
                                 String ld = today.format(API_DATE_FORMATTER);
                                 isActive = isTodayWithinRange(ld, endDate);
@@ -1399,7 +1538,8 @@ public class DeviceHandler extends ViessmannThingHandler {
         }
 
         LocalDate today = LocalDate.now(ViessmannUtil.getOpenHABZoneId());
-        return !today.isBefore(startDate) && !today.isAfter(endDate.minusDays(1));
+        // the end date is the last day of the program (inclusive), as shown in the ViCare app
+        return !today.isBefore(startDate) && !today.isAfter(endDate);
     }
 
     private @Nullable LocalDate parseApiDate(@Nullable String dateAsString) {

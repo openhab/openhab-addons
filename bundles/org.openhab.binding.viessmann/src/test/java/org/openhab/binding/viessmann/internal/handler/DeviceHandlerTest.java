@@ -13,11 +13,19 @@
 package org.openhab.binding.viessmann.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -102,5 +110,131 @@ public class DeviceHandlerTest {
     @Test
     public void testNoStatusMessagesGiveEmptyCodeList() {
         assertEquals("", DeviceHandler.joinErrorCodes(null));
+    }
+
+    private static final String HOLIDAY = "heating-operating-programs-holiday";
+
+    private static Map<String, String> pendingHolidayDates() {
+        Map<String, String> pending = new HashMap<>();
+        pending.put(HOLIDAY + "#start", "2026-12-24");
+        pending.put(HOLIDAY + "#end", "2026-12-31");
+        pending.put("heating-operating-programs-holidayAtHome#start", "2027-01-05");
+        return pending;
+    }
+
+    @Test
+    public void testPendingHolidayDatesAreReleasedAfterSuccessfulActivation() {
+        Map<String, String> pending = pendingHolidayDates();
+
+        DeviceHandler.releasePendingHolidayDates(pending, HOLIDAY, true, true);
+
+        assertFalse(pending.containsKey(HOLIDAY + "#start"));
+        assertFalse(pending.containsKey(HOLIDAY + "#end"));
+        // other programs are not affected
+        assertEquals("2027-01-05", pending.get("heating-operating-programs-holidayAtHome#start"));
+    }
+
+    @Test
+    public void testPendingHolidayDatesAreKeptWhenActivationFails() {
+        Map<String, String> pending = pendingHolidayDates();
+
+        DeviceHandler.releasePendingHolidayDates(pending, HOLIDAY, true, false);
+
+        assertEquals("2026-12-24", pending.get(HOLIDAY + "#start"));
+        assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
+    }
+
+    private static final String COMMANDS = "https://api.example/features/heating.operating.programs.holiday/commands/";
+
+    @Test
+    public void testEndDateOfActiveProgramUsesChangeEndDate() {
+        assertTrue(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "true", false));
+        // the last OnOff command is stored as ON
+        assertTrue(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "ON", false));
+    }
+
+    @Test
+    public void testInactiveProgramDoesNotUseChangeEndDate() {
+        assertFalse(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "false", false));
+        assertFalse(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "OFF", false));
+        assertFalse(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", null, false));
+    }
+
+    @Test
+    public void testStartDateChangeDoesNotUseChangeEndDate() {
+        assertFalse(DeviceHandler.useChangeEndDate("start", COMMANDS + "changeEndDate", "true", false));
+        // end date together with a pending start date: both go through the schedule command
+        assertFalse(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "true", true));
+    }
+
+    @Test
+    public void testFeatureWithoutChangeEndDateUsesSchedule() {
+        // holidayAtHome offers only schedule and unschedule
+        assertFalse(DeviceHandler.useChangeEndDate("end", null, "true", false));
+        assertFalse(DeviceHandler.useChangeEndDate("end", "", "true", false));
+    }
+
+    @Test
+    public void testFailedChangeEndDateKeepsPendingValue() {
+        Map<String, String> pending = new HashMap<>();
+
+        DeviceHandler.updatePendingEndDate(pending, HOLIDAY + "#end", "2026-12-31", false);
+        assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
+
+        DeviceHandler.updatePendingEndDate(pending, HOLIDAY + "#end", "2026-12-31", true);
+        assertFalse(pending.containsKey(HOLIDAY + "#end"));
+    }
+
+    @Test
+    public void testUnscheduleUriIsDerivedFromScheduleCommand() {
+        // the command resolved for the end channel can be changeEndDate, which must not be sent as unschedule
+        assertEquals(COMMANDS + "unschedule",
+                DeviceHandler.unscheduleUri(COMMANDS + "schedule", COMMANDS + "changeEndDate"));
+        assertEquals(COMMANDS + "unschedule", DeviceHandler.unscheduleUri(null, COMMANDS + "schedule"));
+    }
+
+    @Test
+    public void testHolidayRefreshIsScheduledOnceWhilePending() {
+        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
+        try {
+            Runnable refresh = () -> {
+            };
+            ScheduledFuture<?> first = DeviceHandler.scheduleRefreshOnce(null, executor, refresh);
+            ScheduledFuture<?> second = DeviceHandler.scheduleRefreshOnce(first, executor, refresh);
+
+            assertSame(first, second);
+            assertEquals(1, executor.getQueue().size());
+            assertEquals(DeviceHandler.HOLIDAY_REFRESH_DELAY_SECONDS, first.getDelay(TimeUnit.SECONDS), 1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void testHolidayRefreshIsScheduledAgainAfterPreviousOneFinished() {
+        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
+        try {
+            Runnable refresh = () -> {
+            };
+            ScheduledFuture<?> first = DeviceHandler.scheduleRefreshOnce(null, executor, refresh);
+            first.cancel(false);
+            ScheduledFuture<?> second = DeviceHandler.scheduleRefreshOnce(first, executor, refresh);
+
+            assertNotSame(first, second);
+            assertFalse(second.isDone());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void testPendingHolidayDatesAreKeptOnUnschedule() {
+        Map<String, String> pending = pendingHolidayDates();
+
+        DeviceHandler.releasePendingHolidayDates(pending, HOLIDAY, false, true);
+        DeviceHandler.releasePendingHolidayDates(pending, HOLIDAY, false, false);
+
+        assertEquals("2026-12-24", pending.get(HOLIDAY + "#start"));
+        assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
     }
 }
