@@ -112,6 +112,25 @@
 		<state pattern="%.0f" readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="rain-gain" advanced="true">
+		<item-type>Number</item-type>
+		<label>Rain Gain</label>
+		<description>The calibration factor applied to the rain gauge readings</description>
+		<category>Rain</category>
+		<state pattern="%.2f" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="liquid-depth">
+		<item-type unitHint="mm,in">Number:Length</item-type>
+		<label>Liquid Depth</label>
+		<category>Water</category>
+		<tags>
+			<point>Measurement</point>
+			<property>Level</property>
+		</tags>
+		<state pattern="%.0f %unit%" readOnly="true"/>
+	</channel-type>
+
 	<channel-type id="rain-rate">
 		<item-type unitHint="mm/h,in/h">Number:Speed</item-type>
 		<label>Rain Rate</label>
