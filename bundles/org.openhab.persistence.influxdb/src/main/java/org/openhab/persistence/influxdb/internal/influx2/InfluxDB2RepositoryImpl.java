@@ -76,8 +76,9 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
 
     @Override
     public boolean isConnected() {
-        InfluxDBClient client = this.client;
-        return client != null && client.ping();
+        // No active ping here: it ran before every commit. A lost connection is detected by the failing write, which
+        // disconnects and triggers a reconnect, like the v1 and v3 repositories.
+        return client != null;
     }
 
     @Override
