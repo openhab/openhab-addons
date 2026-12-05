@@ -24,9 +24,7 @@ from typing import Any
 LOGGER = logging.getLogger("positec.fleet")
 
 VISION_FIXTURE = (
-    Path(__file__).resolve().parent.parent.parent
-    / "src"
-    / "test"
+    Path(__file__).resolve().parent.parent
     / "resources"
     / "fixtures"
     / "mqtt_response_vision.json"
