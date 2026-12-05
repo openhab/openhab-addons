@@ -82,7 +82,7 @@ public class SignInService {
 
                 if (result.isFailed()) {
                     final Throwable failure = result.getFailure();
-                    logger.error("Signing in failed", failure);
+                    logger.debug("Signing in failed", failure);
                     connectionLosed.accept(failure.getLocalizedMessage());
                     return;
                 }
