@@ -181,6 +181,55 @@ public class DeviceHandlerTest {
         assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
     }
 
+    private static final String COMMANDS = "https://api.example/features/heating.operating.programs.holiday/commands/";
+
+    @Test
+    public void testEndDateOfActiveProgramUsesChangeEndDate() {
+        assertTrue(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "true", false));
+        // the last OnOff command is stored as ON
+        assertTrue(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "ON", false));
+    }
+
+    @Test
+    public void testInactiveProgramDoesNotUseChangeEndDate() {
+        assertFalse(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "false", false));
+        assertFalse(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "OFF", false));
+        assertFalse(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", null, false));
+    }
+
+    @Test
+    public void testStartDateChangeDoesNotUseChangeEndDate() {
+        assertFalse(DeviceHandler.useChangeEndDate("start", COMMANDS + "changeEndDate", "true", false));
+        // end date together with a pending start date: both go through the schedule command
+        assertFalse(DeviceHandler.useChangeEndDate("end", COMMANDS + "changeEndDate", "true", true));
+    }
+
+    @Test
+    public void testFeatureWithoutChangeEndDateUsesSchedule() {
+        // holidayAtHome offers only schedule and unschedule
+        assertFalse(DeviceHandler.useChangeEndDate("end", null, "true", false));
+        assertFalse(DeviceHandler.useChangeEndDate("end", "", "true", false));
+    }
+
+    @Test
+    public void testFailedChangeEndDateKeepsPendingValue() {
+        Map<String, String> pending = new HashMap<>();
+
+        DeviceHandler.updatePendingEndDate(pending, HOLIDAY + "#end", "2026-12-31", false);
+        assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
+
+        DeviceHandler.updatePendingEndDate(pending, HOLIDAY + "#end", "2026-12-31", true);
+        assertFalse(pending.containsKey(HOLIDAY + "#end"));
+    }
+
+    @Test
+    public void testUnscheduleUriIsDerivedFromScheduleCommand() {
+        // the command resolved for the end channel can be changeEndDate, which must not be sent as unschedule
+        assertEquals(COMMANDS + "unschedule",
+                DeviceHandler.unscheduleUri(COMMANDS + "schedule", COMMANDS + "changeEndDate"));
+        assertEquals(COMMANDS + "unschedule", DeviceHandler.unscheduleUri(null, COMMANDS + "schedule"));
+    }
+
     @Test
     public void testHolidayRefreshIsScheduledOnceWhilePending() {
         ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
