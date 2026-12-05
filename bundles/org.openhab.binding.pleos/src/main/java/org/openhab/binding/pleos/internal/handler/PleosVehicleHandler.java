@@ -138,7 +138,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
         PleosAccountHandler accountHandler = getAccountHandler();
         if (accountHandler == null) {
-            updateStatus(ThingStatusDetail.BRIDGE_UNINITIALIZED);
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             return;
         }
 
