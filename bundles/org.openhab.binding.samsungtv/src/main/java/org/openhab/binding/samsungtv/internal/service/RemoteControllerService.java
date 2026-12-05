@@ -73,6 +73,8 @@ public class RemoteControllerService implements SamsungTvService {
     private static final List<String> art2022 = Arrays.asList(ART_MODE, SET_ART_MODE);
     private static final int ART_STATUS_ATTEMPTS = 3;
     private static final long ART_STATUS_RETRY_MS = 2000;
+    private static final int POWER_ON_CHECKS = 10;
+    private static final long POWER_ON_CHECK_INTERVAL_MS = 3000;
 
     private String host;
     private boolean upnp;
@@ -87,6 +89,10 @@ public class RemoteControllerService implements SamsungTvService {
     // incremented by each art mode status refresh and by stop(), so a retry from an earlier refresh is dropped
     private int artStatusGeneration;
     private @Nullable ScheduledFuture<?> artStatusRetry;
+    private final Object powerOnCheckLock = new Object();
+    // incremented by each power ON that sends KEY_POWER, so the checks of an earlier one stop
+    private final AtomicInteger powerOnRequest = new AtomicInteger();
+    private @Nullable ScheduledFuture<?> powerOnCheck;
 
     public boolean artMode = false;
     public boolean justStarted = true;
@@ -206,6 +212,7 @@ public class RemoteControllerService implements SamsungTvService {
     public void stop() {
         powerGeneration.incrementAndGet();
         cancelArtStatusRetry();
+        cancelPowerOnCheck();
         try {
             remoteController.close();
         } catch (RemoteControllerException ignore) {
@@ -329,6 +336,8 @@ public class RemoteControllerService implements SamsungTvService {
                             if (OnOffType.ON.equals(command) && !artMode && getArtModeSupported()) {
                                 // waking from standby, see requestModeIfWaking()
                                 handler.setModeOnWake(false);
+                            } else if (OnOffType.ON.equals(command) && !hasArtMode()) {
+                                startPowerOnCheck();
                             }
                             if (getArtMode2022()) {
                                 if (!getPowerState() & !artMode) {
@@ -698,6 +707,55 @@ public class RemoteControllerService implements SamsungTvService {
         powerUpdated(on, artMode, powerGeneration.get(), false);
     }
 
+    private boolean hasArtMode() {
+        return artMode || getArtModeSupported() || getArtMode2022();
+    }
+
+    /** A TV woken by KEY_POWER over a standby websocket reports no power change, so it is read until on */
+    private void startPowerOnCheck() {
+        int request = powerOnRequest.incrementAndGet();
+        cancelPowerOnCheck();
+        schedulePowerOnCheck(powerGeneration.get(), request, POWER_ON_CHECKS);
+    }
+
+    private void schedulePowerOnCheck(int generation, int request, int checksLeft) {
+        ScheduledExecutorService scheduler = getScheduler();
+        if (scheduler == null || checksLeft == 0) {
+            return;
+        }
+        synchronized (powerOnCheckLock) {
+            if (!awaitsPowerOn(generation, request)) {
+                return;
+            }
+            powerOnCheck = scheduler.schedule(() -> {
+                if (!awaitsPowerOn(generation, request)) {
+                    return;
+                }
+                if (!"on".equals(fetchPowerState())) {
+                    schedulePowerOnCheck(generation, request, checksLeft - 1);
+                } else if (awaitsPowerOn(generation, request)) {
+                    handler.pairIpControl();
+                    handler.valueReceived(POWER, OnOffType.ON);
+                }
+            }, POWER_ON_CHECK_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private void cancelPowerOnCheck() {
+        synchronized (powerOnCheckLock) {
+            ScheduledFuture<?> check = powerOnCheck;
+            if (check != null) {
+                check.cancel(false);
+                powerOnCheck = null;
+            }
+        }
+    }
+
+    private boolean awaitsPowerOn(int generation, int request) {
+        return generation == powerGeneration.get() && request == powerOnRequest.get() && !getPowerState()
+                && !hasArtMode();
+    }
+
     private void powerUpdated(boolean on, boolean artMode, int generation, boolean artReport) {
         if (generation != powerGeneration.get()) {
             logger.debug("{}: Service stopped, dropping power update", host);
@@ -782,6 +840,14 @@ public class RemoteControllerService implements SamsungTvService {
 
     public String fetchPowerState() {
         return handler.fetchPowerState();
+    }
+
+    public boolean isAppInstalled(String appId) {
+        return handler.isAppInstalled(appId);
+    }
+
+    public boolean launchApp(String appId) {
+        return handler.launchApp(appId);
     }
 
     public void setStandby() {

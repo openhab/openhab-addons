@@ -565,7 +565,9 @@ If you install an app on the TV, which is not in the built-in list, you have to 
 The entry for `Internet` is important, as this is the TV web browser App.
 On older TV's it's `org.tizen.browser`, but this is not correct on later TV's (>2019).
 This is the app used for the `url` channel, so it needs to be set correctly if you use this channel.
-`org.tizen.browser` is the internal default, and does launch the browser on all TV's, but on later TV's this is just an alias for the actual app, so the `sourceApp` channel will not be updated correctly unless the correct appID is entered here.
+`org.tizen.browser` is the internal default.
+On later TV's it is just an alias for the actual app, so the `sourceApp` channel will not be updated correctly unless the correct appID is entered here, and some 2020 TV's do not have it at all.
+Without an `Internet` entry, and where the TV does not report `org.tizen.browser` as installed, the `url` channel launches the browser the TV does report (`3202010022079` or `3201907018784`), without the url, as these TV's cannot take it.
 The built-in list has the correct current appID for the browser, but if it changes or is incorrect for your TV, you can update it here.
 
 You can use any name you want in this list, as long as the appID is valid. The binding will then allow you to launch the app using your name, the official name, or the appID.
