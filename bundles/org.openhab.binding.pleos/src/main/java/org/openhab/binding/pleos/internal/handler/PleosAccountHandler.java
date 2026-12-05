@@ -244,6 +244,13 @@ public class PleosAccountHandler extends BaseBridgeHandler {
      * Called by the Vehicle Handler if a permanent authentication error occurs.
      */
     public void handleFatalAuthError(String reason) {
+        if (this.apiClient == null) {
+            return;
+        }
+        cancelJob(this.initJob);
+        this.initJob = null;
+        cancelJob(this.refreshJob);
+        this.refreshJob = null;
         updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, reason);
     }
 
