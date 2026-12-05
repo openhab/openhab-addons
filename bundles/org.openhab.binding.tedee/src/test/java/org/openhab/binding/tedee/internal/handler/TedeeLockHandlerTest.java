@@ -14,6 +14,7 @@
 package org.openhab.binding.tedee.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyInt;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -192,6 +193,47 @@ class TedeeLockHandlerTest {
         verify(newProvider, never()).unlock(123);
         verify(newProvider, never()).unlock(456);
         testHandler.dispose();
+    }
+
+    @Test
+    void shouldNotExecuteQueuedPinCreationAfterDispose() throws Exception {
+        TedeeBridgeHandler commandProvider = mock(TedeeBridgeHandler.class);
+        Bridge bridge = mock(Bridge.class);
+        ChannelUID channel = mock(ChannelUID.class);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        ThingUID bridgeUid = mock(ThingUID.class);
+        TedeeLockConfiguration configuration = configuration(123);
+        TestableTedeeLockHandler testHandler = new TestableTedeeLockHandler(thing, configuration);
+        CountDownLatch readinessStarted = new CountDownLatch(1);
+        CountDownLatch releaseReadiness = new CountDownLatch(1);
+        CountDownLatch readinessReturned = new CountDownLatch(1);
+
+        when(thing.getBridgeUID()).thenReturn(bridgeUid);
+        when(callback.getBridge(bridgeUid)).thenReturn(bridge);
+        when(bridge.getHandler()).thenReturn(commandProvider);
+        when(channel.getId()).thenReturn(TedeeBindingConstants.C_PIN_COMMAND);
+        testHandler.setCallback(callback);
+        when(commandProvider.ready()).thenReturn(false);
+        testHandler.initialize();
+
+        reset(commandProvider);
+        when(commandProvider.ready()).thenAnswer(invocation -> {
+            readinessStarted.countDown();
+            try {
+                releaseReadiness.await(5, TimeUnit.SECONDS);
+            } finally {
+                readinessReturned.countDown();
+            }
+            return true;
+        });
+        testHandler.handleCommand(channel, new StringType("{\"pin\":\"12345\"}"));
+
+        assertTrue(readinessStarted.await(5, TimeUnit.SECONDS));
+        testHandler.dispose();
+        releaseReadiness.countDown();
+        assertTrue(readinessReturned.await(5, TimeUnit.SECONDS));
+
+        verify(commandProvider, never()).createPin(anyInt(), any());
     }
 
     @Test

@@ -198,14 +198,40 @@ public class TedeeLockHandler extends BaseThingHandler {
             return;
         }
 
-        scheduler.execute(() -> {
-            try {
-                provider.createPin(deviceId, request);
-                updateState(TedeeBindingConstants.C_PIN_RESULT, new StringType("CREATED"));
-            } catch (TedeeApiException e) {
-                updateState(TedeeBindingConstants.C_PIN_RESULT, new StringType("ERROR: " + e.getMessage()));
+        synchronized (pendingCommands) {
+            if (!disposed) {
+                long generation = commandGeneration;
+                schedulePending(() -> runQueuedPinCreate(provider, deviceId, request, generation), 0);
             }
-        });
+        }
+    }
+
+    private void runQueuedPinCreate(TedeeTransportProvider provider, int deviceId, JsonObject request,
+            long generation) {
+        if (!isCurrentGeneration(generation) || !provider.ready() || !isCurrentGeneration(generation)) {
+            return;
+        }
+
+        try {
+            provider.createPin(deviceId, request);
+            updatePinResult(generation, new StringType("CREATED"));
+        } catch (TedeeApiException e) {
+            updatePinResult(generation, new StringType("ERROR: " + e.getMessage()));
+        }
+    }
+
+    private boolean isCurrentGeneration(long generation) {
+        synchronized (pendingCommands) {
+            return !disposed && generation == commandGeneration;
+        }
+    }
+
+    private void updatePinResult(long generation, StringType result) {
+        synchronized (pendingCommands) {
+            if (!disposed && generation == commandGeneration) {
+                updateState(TedeeBindingConstants.C_PIN_RESULT, result);
+            }
+        }
     }
 
     private JsonObject createPinRequest() {

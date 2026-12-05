@@ -37,6 +37,7 @@ import org.openhab.core.types.RefreshType;
 @NonNullByDefault
 public class TedeeKeypadHandler extends BaseThingHandler {
     private int keypadId;
+    private volatile boolean disposed;
 
     public TedeeKeypadHandler(Thing thing) {
         super(thing);
@@ -44,14 +45,15 @@ public class TedeeKeypadHandler extends BaseThingHandler {
 
     @Override
     public void initialize() {
+        disposed = false;
         keypadId = getConfigAs(TedeeKeypadConfiguration.class).keypadId;
         if (keypadId <= 0) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, "Keypad ID is required");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Keypad ID is required");
             return;
         }
         TedeeCloudBridgeHandler bridgeHandler = getBridgeHandler();
         if (bridgeHandler == null) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             return;
         }
         bridgeHandler.registerKeypadHandler(keypadId, this);
@@ -61,9 +63,10 @@ public class TedeeKeypadHandler extends BaseThingHandler {
 
     @Override
     public void dispose() {
+        disposed = true;
         TedeeCloudBridgeHandler bridgeHandler = getBridgeHandler();
         if (bridgeHandler != null) {
-            bridgeHandler.unregisterKeypadHandler(keypadId);
+            bridgeHandler.unregisterKeypadHandler(keypadId, this);
         }
         super.dispose();
     }
@@ -79,6 +82,9 @@ public class TedeeKeypadHandler extends BaseThingHandler {
     }
 
     void updateKeypadData(TedeeKeypad keypad, @Nullable String connectedLockName) {
+        if (disposed) {
+            return;
+        }
         updateState(TedeeBindingConstants.C_KEYPAD_CONNECTED, OnOffType.from(keypad.isConnected));
         Integer batteryLevel = keypad.batteryLevel;
         if (batteryLevel != null) {
@@ -87,8 +93,11 @@ public class TedeeKeypadHandler extends BaseThingHandler {
         if (connectedLockName != null) {
             updateState(TedeeBindingConstants.C_KEYPAD_CONNECTED_LOCK, new StringType(connectedLockName));
         }
-        updateStatus(keypad.isConnected ? ThingStatus.ONLINE : ThingStatus.OFFLINE,
-                keypad.isConnected ? ThingStatusDetail.NONE : ThingStatusDetail.COMMUNICATION_ERROR);
+        if (keypad.isConnected) {
+            updateStatus(ThingStatus.ONLINE);
+        } else {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
+        }
     }
 
     int getKeypadId() {
