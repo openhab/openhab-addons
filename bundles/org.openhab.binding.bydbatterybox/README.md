@@ -347,8 +347,19 @@ Three conditions have to be met for the history to be stored:
 
 The history is written with the policy `ADD`, which adds the entries without removing anything.
 Reading a log again therefore offers the same entries at the same times, which a persistence service keeps as one value per time instead of a duplicate.
+That holds as long as the times do not move, which is what the correction described next is pinned for.
 
-The battery logs whole seconds, and the offset of its clock is measured against the current time, so the correction is rounded to seconds as well: an entry keeps the time it was published with even though the measured offset differs on every reading.
+The battery reports its entries in the time of its own clock, which the binding corrects by the deviation of that clock from openHAB.
+The deviation is measured once and then kept for as long as the position is kept, because an entry that is read again has to carry the time it was published with.
+The battery clock has a resolution of one second and the deviation is measured against the current time, so a second measurement yields another value even for a clock that never moved; every entry of a history that is recovered again would then be stored next to the value already held instead of over it.
+The correction is stored together with the position and is dropped with it when the battery is replaced or the thing is removed.
+
+**Synchronise the battery clock before you create the thing.**
+The correction is pinned from the deviation measured then and is not revised afterwards, so a clock that is a minute off files every entry a minute off for as long as the thing exists, and the entries already stored cannot be corrected later.
+`diagnostics#bmu-clock-offset` reports the current deviation, positive if the battery clock is ahead.
+The binding logs a warning when the deviation it pins is larger than a minute, and once more if the clock later moves that far away from the pinned correction.
+To pin a new correction, synchronise the battery clock and create the thing again; that reads the history again as well, so remove the entries stored with the old correction unless you want to keep both.
+
 Several entries of a unit can share one second; because a time series holds one entry per timestamp, such entries are moved a millisecond apart, which keeps all of them and the order the battery logged them in.
 
 The binding remembers the newest entry of every unit across restarts, so after a restart it reads a log only back to the entry it reported last and closes exactly the gap openHAB missed.

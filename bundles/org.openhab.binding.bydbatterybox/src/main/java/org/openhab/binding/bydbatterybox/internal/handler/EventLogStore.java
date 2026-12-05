@@ -13,6 +13,7 @@
 package org.openhab.binding.bydbatterybox.internal.handler;
 
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -47,6 +48,10 @@ import com.google.gson.JsonPrimitive;
  * The position belongs to one battery: a replaced battery starts its logs over, and an entry of the old one would
  * never be reached again. The serial number is therefore stored with the position and a position of another battery
  * is discarded.
+ * <p>
+ * The correction of the event times is stored with them, because it has to stay the same for as long as the stored
+ * entries do: it is measured against a clock of one second resolution and would otherwise differ between two
+ * readings of the same entry, which publishes that entry twice.
  *
  * @author Michael Weger - Initial contribution
  */
@@ -54,6 +59,7 @@ import com.google.gson.JsonPrimitive;
 class EventLogStore {
 
     private static final String SERIAL_NUMBER = "serialNumber";
+    private static final String CLOCK_OFFSET = "clockOffset";
     private static final String UNITS = "units";
     private static final String CODE = "code";
     private static final String TIME = "time";
@@ -78,9 +84,11 @@ class EventLogStore {
     /**
      * @param positions the newest entry of every unit when it was last read
      * @param recovered per unit what its history was recovered with
+     * @param clockOffset whole seconds the event times are corrected by, {@code null} if none was pinned yet
      */
-    record Stored(Map<Integer, EventRecord> positions, Map<Integer, EventTracker.Recovery> recovered) {
-        static final Stored NOTHING = new Stored(Map.of(), Map.of());
+    record Stored(Map<Integer, EventRecord> positions, Map<Integer, EventTracker.Recovery> recovered,
+            @Nullable Duration clockOffset) {
+        static final Stored NOTHING = new Stored(Map.of(), Map.of(), null);
     }
 
     /**
@@ -122,7 +130,10 @@ class EventLogStore {
                             pages != null && pages.isJsonPrimitive() ? pages.getAsInt() : LEGACY_PAGES));
                 }
             }
-            return new Stored(positions, recovered);
+            // a record written before the correction was pinned names none, and one is pinned on the next reading
+            JsonElement offset = root.get(CLOCK_OFFSET);
+            return new Stored(positions, recovered,
+                    offset != null && offset.isJsonPrimitive() ? Duration.ofSeconds(offset.getAsLong()) : null);
         } catch (JsonParseException | IllegalArgumentException | DateTimeException e) {
             // the text was written by another version of the binding, or the storage is damaged
             logger.warn("Discarding the unreadable event log position of {}: {}", key, e.getMessage());
@@ -131,7 +142,7 @@ class EventLogStore {
         }
     }
 
-    void save(String serialNumber, Map<Integer, EventRecord> newestSeen,
+    void save(String serialNumber, @Nullable Duration clockOffset, Map<Integer, EventRecord> newestSeen,
             Map<Integer, EventTracker.Recovery> recovered) {
         JsonObject units = new JsonObject();
         newestSeen.forEach((unit, record) -> {
@@ -148,6 +159,9 @@ class EventLogStore {
         });
         JsonObject root = new JsonObject();
         root.addProperty(SERIAL_NUMBER, serialNumber);
+        if (clockOffset != null) {
+            root.addProperty(CLOCK_OFFSET, clockOffset.toSeconds());
+        }
         root.add(UNITS, units);
         synchronized (lock) {
             // the thing may have been removed while this text was built; writing it now would bring its position

@@ -51,6 +51,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.openhab.binding.bydbatterybox.internal.BydBatteryBoxConfiguration;
 import org.openhab.binding.bydbatterybox.internal.FakeBattery;
 import org.openhab.binding.bydbatterybox.internal.Fixtures;
 import org.openhab.binding.bydbatterybox.internal.dto.EventRecord;
@@ -545,13 +546,49 @@ class BydBatteryBoxHandlerTest {
         when(timeZoneProvider.getTimeZone()).thenReturn(ZoneOffset.UTC);
 
         // the same entry read in three cycles, each with its own measurement of the same offset of about 12 s
-        for (Duration offset : List.of(Duration.ofMillis(11_588), Duration.ofMillis(12_140),
+        BydBatteryBoxHandler.PollContext context = pollContext();
+        for (Duration measured : List.of(Duration.ofMillis(11_588), Duration.ofMillis(12_140),
                 Duration.ofMillis(12_448))) {
-            localHandler.publishEvents(List.of(), List.of(entry), entry, offset);
+            context.measuredOffset = measured;
+            localHandler.publishEvents(List.of(), List.of(entry), entry, localHandler.eventOffset(context));
         }
 
         assertEquals(List.of("2026-12-03T22:07:27Z", "2026-12-03T22:07:27Z", "2026-12-03T22:07:27Z"),
                 timeSeriesCaptor(event).stream().map(s -> s.getBegin().toString()).toList());
+    }
+
+    /**
+     * The correction is pinned on the first measurement and kept, so that a battery whose clock is set or drifts
+     * does not move the entries that were already published: a reading that recovers a history publishes every
+     * entry of the log again, and an entry at another time is stored next to the one already held, not over it.
+     */
+    @Test
+    void theClockOffsetIsPinnedOnceAndKept() {
+        BydBatteryBoxHandler localHandler = createHandler(1);
+        BydBatteryBoxHandler.PollContext context = pollContext();
+
+        context.measuredOffset = Duration.ofMillis(11_588);
+        assertEquals(Duration.ofSeconds(12), localHandler.eventOffset(context));
+
+        // the next measurement of the same clock rounds the other way, and a clock that was set moves it for good
+        context.measuredOffset = Duration.ofMillis(12_448);
+        assertEquals(Duration.ofSeconds(12), localHandler.eventOffset(context));
+        context.measuredOffset = Duration.ofMinutes(15);
+        assertEquals(Duration.ofSeconds(12), localHandler.eventOffset(context));
+    }
+
+    /** A battery that reports no clock leaves the times of its entries as they are, instead of pinning a guess. */
+    @Test
+    void noClockMeansNoCorrectionAndNothingPinned() {
+        BydBatteryBoxHandler localHandler = createHandler(1);
+        BydBatteryBoxHandler.PollContext context = pollContext();
+
+        assertEquals(Duration.ZERO, localHandler.eventOffset(context));
+        assertNull(context.pinnedOffset);
+    }
+
+    private static BydBatteryBoxHandler.PollContext pollContext() {
+        return new BydBatteryBoxHandler.PollContext(0, new BydBatteryBoxConfiguration(), Instant.now());
     }
 
     /**
