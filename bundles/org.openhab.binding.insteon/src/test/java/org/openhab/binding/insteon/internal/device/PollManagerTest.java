@@ -16,6 +16,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -25,7 +29,6 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 /**
  * Tests for {@link PollManager}
@@ -33,71 +36,146 @@ import org.mockito.ArgumentCaptor;
  * @author Eloy Paris - Initial contribution
  */
 @NonNullByDefault
-@SuppressWarnings({ "unchecked", "rawtypes" })
 public class PollManagerTest {
-    private static final long POLL_INTERVAL = 300_000L;
+    private static final long MAX_IDLE_WAIT = 30_000L;
 
+    private final List<Task> tasks = new ArrayList<>();
+    private final Map<Device, List<Long>> pollTimes = new HashMap<>();
     private ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-    private ScheduledFuture job = mock(ScheduledFuture.class);
+    private long now = 1_000_000L;
+
+    private static class Task {
+        private final Runnable runnable;
+        private final long due;
+        private final long delay;
+        private boolean done;
+
+        private Task(Runnable runnable, long due, long delay) {
+            this.runnable = runnable;
+            this.due = due;
+            this.delay = delay;
+        }
+    }
 
     @BeforeEach
     public void setUp() {
+        tasks.clear();
+        pollTimes.clear();
         scheduler = mock(ScheduledExecutorService.class);
-        job = mock(ScheduledFuture.class);
-        when(scheduler.scheduleWithFixedDelay(any(), anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(job);
+        when(scheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenAnswer(invocation -> {
+            long delay = invocation.getArgument(1);
+            Task task = new Task(invocation.getArgument(0), now + delay, delay);
+            tasks.add(task);
+            ScheduledFuture<?> future = mock(ScheduledFuture.class);
+            when(future.cancel(anyBoolean())).thenAnswer(i -> task.done = true);
+            when(future.isDone()).thenAnswer(i -> task.done);
+            return future;
+        });
+    }
+
+    private PollManager createManager(long pollInterval) {
+        return new PollManager(pollInterval, scheduler, () -> now, MAX_IDLE_WAIT);
     }
 
     private Device mockDevice() {
-        return mock(Device.class);
+        Device device = mock(Device.class);
+        doAnswer(invocation -> {
+            List<Long> times = pollTimes.get(device);
+            if (times == null) {
+                times = new ArrayList<>();
+                pollTimes.put(device, times);
+            }
+            return times.add(now);
+        }).when(device).poll(anyLong());
+        return device;
+    }
+
+    private List<Task> pendingTasks() {
+        return tasks.stream().filter(task -> !task.done).toList();
+    }
+
+    private void advanceTo(long time) {
+        while (true) {
+            Task next = pendingTasks().stream().filter(task -> task.due <= time)
+                    .min((a, b) -> Long.compare(a.due, b.due)).orElse(null);
+            if (next == null) {
+                break;
+            }
+            now = next.due;
+            next.done = true;
+            next.runnable.run();
+        }
+        now = time;
     }
 
     @Test
-    public void usesSingleShortIntervalJob() {
-        PollManager manager = new PollManager(POLL_INTERVAL, scheduler);
-        manager.setDeviceCount(10);
-        for (int i = 0; i < 5; i++) {
-            assertTrue(manager.startPolling(mockDevice()));
+    public void pollsAdmittedDevicesEveryIntervalAtCapacity() {
+        long pollInterval = 6_000L;
+        PollManager manager = createManager(pollInterval);
+        manager.setDeviceCount(3);
+        long start = now;
+        List<Device> devices = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            Device device = mockDevice();
+            assertTrue(manager.startPolling(device));
+            devices.add(device);
         }
-        assertEquals(5, manager.getPollCount());
+        assertFalse(manager.startPolling(mockDevice()));
 
-        ArgumentCaptor<Long> period = ArgumentCaptor.forClass(Long.class);
-        verify(scheduler, times(1)).scheduleWithFixedDelay(any(), anyLong(), period.capture(),
-                eq(TimeUnit.MILLISECONDS));
-        assertTrue(period.getValue() < 65_000L);
+        advanceTo(start + 10 * pollInterval);
+
+        for (int i = 0; i < devices.size(); i++) {
+            List<Long> times = pollTimes.get(devices.get(i));
+            assertNotNull(times);
+            assertEquals(start + i * 2_000L, times.get(0));
+            for (int j = 1; j < times.size(); j++) {
+                assertEquals(pollInterval, times.get(j) - times.get(j - 1));
+            }
+            assertTrue(times.size() >= 10);
+        }
+    }
+
+    @Test
+    public void boundsIdleWaitBetweenPolls() {
+        long pollInterval = 3_600_000L;
+        PollManager manager = createManager(pollInterval);
+        Device device = mockDevice();
+        long start = now;
+        manager.startPolling(device);
+
+        advanceTo(start + 2 * pollInterval);
+
+        assertEquals(List.of(start, start + pollInterval, start + 2 * pollInterval), pollTimes.get(device));
+        assertTrue(tasks.stream().allMatch(task -> task.delay <= MAX_IDLE_WAIT));
+        assertEquals(1, pendingTasks().size());
     }
 
     @Test
     public void pollsOnlyDueDevices() {
-        PollManager manager = new PollManager(POLL_INTERVAL, scheduler);
+        PollManager manager = createManager(300_000L);
         manager.setDeviceCount(10);
         Device first = mockDevice();
         Device second = mockDevice();
         manager.startPolling(first);
         manager.startPolling(second);
 
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).scheduleWithFixedDelay(task.capture(), anyLong(), anyLong(), any(TimeUnit.class));
-
-        task.getValue().run();
-        task.getValue().run();
+        advanceTo(now + 1_000L);
         verify(first, times(1)).poll(0L);
         verify(second, never()).poll(anyLong());
     }
 
     @Test
     public void doesNotSkipDuePollWhenPaused() {
-        PollManager manager = new PollManager(POLL_INTERVAL, scheduler);
+        PollManager manager = createManager(300_000L);
         Device device = mockDevice();
-        manager.startPolling(device);
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).scheduleWithFixedDelay(task.capture(), anyLong(), anyLong(), any(TimeUnit.class));
-
         manager.pause();
-        task.getValue().run();
+        manager.startPolling(device);
+
+        advanceTo(now + 60_000L);
         verify(device, never()).poll(anyLong());
 
         manager.resume();
-        task.getValue().run();
+        advanceTo(now);
         verify(device, times(1)).poll(0L);
     }
 
@@ -119,8 +197,9 @@ public class PollManagerTest {
         executor.execute(blocker);
         executor.execute(blocker);
 
-        PollManager manager = new PollManager(10_000L, executor);
-        Device device = mockDevice();
+        PollManager manager = new PollManager(10_000L, executor, () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()),
+                2_000L);
+        Device device = mock(Device.class);
         try {
             manager.startPolling(device);
             // second poll is due over the thread keep alive time after the first one
@@ -134,22 +213,23 @@ public class PollManagerTest {
 
     @Test
     public void cancelsJobWhenNoDeviceLeft() {
-        PollManager manager = new PollManager(POLL_INTERVAL, scheduler);
+        PollManager manager = createManager(300_000L);
         Device device = mockDevice();
         manager.startPolling(device);
+        assertEquals(1, pendingTasks().size());
         manager.stopPolling(device);
         assertEquals(0, manager.getPollCount());
-        verify(job).cancel(false);
+        assertEquals(0, pendingTasks().size());
 
         manager.startPolling(device);
-        verify(scheduler, times(2)).scheduleWithFixedDelay(any(), anyLong(), anyLong(), any(TimeUnit.class));
+        assertEquals(1, pendingTasks().size());
         manager.stop();
-        verify(job, times(2)).cancel(false);
+        assertEquals(0, pendingTasks().size());
     }
 
     @Test
     public void rejectsDeviceWhenPollIntervalTooShort() {
-        PollManager manager = new PollManager(10_000L, scheduler);
+        PollManager manager = createManager(10_000L);
         manager.setDeviceCount(3);
         int accepted = 0;
         for (int i = 0; i < 20; i++) {
