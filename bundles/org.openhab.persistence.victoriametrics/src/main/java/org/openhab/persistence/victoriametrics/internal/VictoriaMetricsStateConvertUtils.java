@@ -23,8 +23,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
-import org.openhab.core.items.ItemNotFoundException;
-import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.library.items.ColorItem;
 import org.openhab.core.library.items.ContactItem;
 import org.openhab.core.library.items.DateTimeItem;
@@ -48,8 +46,6 @@ import org.openhab.core.library.types.RewindFastforwardType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Conversion logic between openHAB {@link State} types and VictoriaMetrics sample values.
@@ -80,7 +76,6 @@ public class VictoriaMetricsStateConvertUtils {
     public static final String COMPONENT_LATITUDE = "latitude";
     public static final String COMPONENT_LONGITUDE = "longitude";
     public static final String COMPONENT_ALTITUDE = "altitude";
-    private static final Logger LOGGER = LoggerFactory.getLogger(VictoriaMetricsStateConvertUtils.class);
 
     /**
      * Converts {@link State} to a number fitting into a VictoriaMetrics sample.
@@ -138,26 +133,6 @@ public class VictoriaMetricsStateConvertUtils {
     }
 
     /**
-     * Converts a value to a {@link State} which is suitable for the given {@link Item}. This is
-     * needed for querying a {@link VictoriaMetricsHistoricItem}.
-     *
-     * @param value to be converted to a {@link State}
-     * @param itemName name of the {@link Item} to get the {@link State} for
-     * @return the state of the item represented by the itemName parameter, else the string value of
-     *         the Object parameter
-     */
-    public static State objectToState(Object value, String itemName, ItemRegistry itemRegistry) {
-        try {
-            Item item = itemRegistry.getItem(itemName);
-            return objectToState(value, item);
-        } catch (ItemNotFoundException e) {
-            LOGGER.info("Could not find item '{}' in registry", itemName);
-        }
-
-        return new StringType(String.valueOf(value));
-    }
-
-    /**
      * Converts an exported value of a string state series to the string state
      *
      * @param value the exported value
@@ -174,6 +149,13 @@ public class VictoriaMetricsStateConvertUtils {
         return null;
     }
 
+    /**
+     * Converts an exported value to a {@link State} which is suitable for the given {@link Item}
+     *
+     * @param value the exported value: a number, the components of a state, or the label value of a string state
+     * @param itemToSetState the item to get the {@link State} for
+     * @return the state, or {@link UnDefType#UNDEF} if the value does not fit the item
+     */
     public static State objectToState(@Nullable Object value, Item itemToSetState) {
         String valueStr = String.valueOf(value);
 
@@ -187,12 +169,9 @@ public class VictoriaMetricsStateConvertUtils {
         } else if (item instanceof LocationItem) {
             return value instanceof Map<?, ?> components ? toPointType(components) : UnDefType.UNDEF;
         } else if (item instanceof NumberItem numberItem) {
+            BigDecimal number = value instanceof BigDecimal decimal ? decimal : new BigDecimal(valueStr);
             Unit<?> unit = numberItem.getUnit();
-            if (unit == null) {
-                return new DecimalType(valueStr);
-            } else {
-                return new QuantityType<>(new BigDecimal(valueStr), unit);
-            }
+            return unit == null ? new DecimalType(number) : new QuantityType<>(number, unit);
         } else if (item instanceof DimmerItem) {
             return new PercentType(valueStr);
         } else if (item instanceof SwitchItem) {
