@@ -25,6 +25,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.Language;
 import org.openhab.automation.pythonscripting.internal.fs.PythonDependencyTracker;
+import org.openhab.automation.pythonscripting.internal.provider.OSGiScriptExtensionProvider;
 import org.openhab.automation.pythonscripting.internal.scriptengine.graal.GraalPythonScriptEngine;
 import org.openhab.automation.pythonscripting.internal.scriptengine.graal.GraalPythonScriptEngine.ScriptEngineProvider;
 import org.openhab.core.automation.module.script.ScriptDependencyTracker;
@@ -70,7 +71,10 @@ public class PythonScriptEngineFactory implements ScriptEngineFactory, ScriptEng
 
     @Activate
     public PythonScriptEngineFactory(final @Reference PythonDependencyTracker pythonDependencyTracker,
-            final @Reference TimeZoneProvider timeZoneProvider, Map<String, Object> config) {
+            final @Reference TimeZoneProvider timeZoneProvider,
+            final @Reference OSGiScriptExtensionProvider osgiScriptExtensionProvider, // ensure scope.osgi is active
+                                                                                      // before scripts can use it
+            Map<String, Object> config) {
         logger.debug("Loading PythonScriptEngineFactory");
 
         String defaultTimezone = ZoneId.systemDefault().getId();
