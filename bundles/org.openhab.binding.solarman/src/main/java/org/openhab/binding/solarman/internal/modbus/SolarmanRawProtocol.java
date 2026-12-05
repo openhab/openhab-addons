@@ -28,13 +28,12 @@ import org.openhab.binding.solarman.internal.modbus.exception.SolarmanProtocolEx
 /**
  * @author Catalin Sanda - Initial contribution
  * @author Peter Kretz - Added RAW Modbus for LAN Stick
+ * @author Ricardo Costa - Advanced profiles and shared compatibility corrections
  */
 @NonNullByDefault
 public class SolarmanRawProtocol implements SolarmanProtocol {
-    private final SolarmanLoggerConfiguration solarmanLoggerConfiguration;
 
     public SolarmanRawProtocol(SolarmanLoggerConfiguration solarmanLoggerConfiguration) {
-        this.solarmanLoggerConfiguration = solarmanLoggerConfiguration;
     }
 
     @Override
@@ -54,15 +53,12 @@ public class SolarmanRawProtocol implements SolarmanProtocol {
     @Override
     public boolean writeRegisters(SolarmanLoggerConnection solarmanLoggerConnection, int firstReg, byte[] data)
             throws SolarmanException {
-        if (data.length % 2 != 0) {
-            throw new SolarmanException("Data to be written should be packed as two bytes per register!");
-        }
-
+        SolarmanResponseValidator.validateWriteRequest(firstReg, data);
         byte[] solarmanRawFrame = buildSolarmanRawWriteFrame(firstReg, data);
         byte[] respFrame = solarmanLoggerConnection.sendRequest(solarmanRawFrame);
         if (respFrame.length > 0) {
             byte[] modbusRespFrame = extractModbusRawResponseFrame(respFrame, solarmanRawFrame);
-            parseRawModbusWriteHoldingRegistersResponse(modbusRespFrame, data);
+            SolarmanResponseValidator.validateWrite(modbusRespFrame, firstReg, data.length / 2, false);
             return true;
         } else {
             throw new SolarmanConnectionException("Response frame was empty");
@@ -78,7 +74,7 @@ public class SolarmanRawProtocol implements SolarmanProtocol {
      * @param data - the data to be written
      * @return byte array containing the Solarman Raw frame
      */
-    private byte[] buildSolarmanRawWriteFrame(int firstReg, byte[] data) throws SolarmanException {
+    private byte[] buildSolarmanRawWriteFrame(int firstReg, byte[] data) {
         byte[] requestPayload = buildSolarmanRawWriteFrameRequestPayload(DEFAULT_SLAVE_ID, firstReg, data);
         byte[] header = buildSolarmanRawFrameHeader(requestPayload.length);
 
@@ -95,12 +91,7 @@ public class SolarmanRawProtocol implements SolarmanProtocol {
      * @param data - the data to be written
      * @return byte array containing the Modbus RTU Raw frame payload
      */
-    private byte[] buildSolarmanRawWriteFrameRequestPayload(byte slaveId, int firstReg, byte[] data)
-            throws SolarmanException {
-        if (data.length % 2 != 0) {
-            throw new SolarmanException("Data to be written should be packed as two bytes per register!");
-        }
-
+    private byte[] buildSolarmanRawWriteFrameRequestPayload(byte slaveId, int firstReg, byte[] data) {
         // slaveId (1 byte)
         // mbFunction (1 byte)
         // firstRegister (2 bytes)
@@ -148,36 +139,6 @@ public class SolarmanRawProtocol implements SolarmanProtocol {
         }
 
         return registers;
-    }
-
-    private void parseRawModbusWriteHoldingRegistersResponse(byte[] frame, byte[] data)
-            throws SolarmanProtocolException {
-        int expectedRegistersCount = data.length / 2;
-
-        // slaveId (1 byte)
-        // modbusFunction (1 byte)
-        // firstRegister (2 bytes)
-        // registerCount (2 bytes)
-        int expectedFrameDataLen = 1 + 1 + 2 + 2;
-        if (frame == null || frame.length < expectedFrameDataLen + 2) {
-            throw new SolarmanProtocolException("Modbus frame is too short or empty");
-        }
-
-        int actualCrc = ByteBuffer.wrap(frame, expectedFrameDataLen, 2).order(ByteOrder.LITTLE_ENDIAN).getShort()
-                & 0xFFFF;
-        int expectedCrc = CRC16Modbus.calculate(Arrays.copyOfRange(frame, 0, expectedFrameDataLen));
-
-        if (actualCrc != expectedCrc) {
-            throw new SolarmanProtocolException(
-                    String.format("Modbus frame crc is not valid. Expected %04x, got %04x", expectedCrc, actualCrc));
-        }
-
-        short registersWrittenCount = ByteBuffer.wrap(frame, 4, 2).getShort();
-        if (registersWrittenCount != expectedRegistersCount) {
-            throw new SolarmanProtocolException(
-                    String.format("Modbus written registers count is not valid. Expected %04x, got %04x",
-                            expectedRegistersCount, registersWrittenCount));
-        }
     }
 
     /**
@@ -251,7 +212,7 @@ public class SolarmanRawProtocol implements SolarmanProtocol {
      * @return byte array containing the Solarman Raw frame payload
      */
     protected byte[] buildSolarmanRawReadFrameRequestPayload(byte mbFunctionCode, int firstReg, int regCount) {
-        byte[] req = ByteBuffer.allocate(6).put((byte) 0x01).put(mbFunctionCode).putShort((short) firstReg)
+        byte[] req = ByteBuffer.allocate(6).put(DEFAULT_SLAVE_ID).put(mbFunctionCode).putShort((short) firstReg)
                 .putShort((short) regCount).array();
         byte[] crc = ByteBuffer.allocate(Short.BYTES).order(ByteOrder.LITTLE_ENDIAN)
                 .putShort((short) CRC16Modbus.calculate(req)).array();
