@@ -254,8 +254,12 @@ public class PrinterHandler extends BaseBridgeHandler
     @Override
     public void connectComplete(boolean reconnect) {
         logger.debug("connectComplete({})", reconnect);
-        // send request to update all channels
-        scheduler.schedule(this::refreshChannels, 1, SECONDS);
+        if (getConfigAs(PrinterConfiguration.class).pushAllOnConnect) {
+            // send request to update all channels
+            scheduler.schedule(this::refreshChannels, 1, SECONDS);
+        } else {
+            logger.debug("pushAllOnConnect is off, not requesting the full report");
+        }
         reconnectTimes.set(0);
         updateStatus(ONLINE);
     }
