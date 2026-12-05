@@ -60,7 +60,7 @@ import org.openhab.core.types.UnDefType;
  * @author Joan Pujol Espinar - Initial contribution
  * @author Franz - Initial VictoriaMetrics adaptation
  * @author Michael Weger - Restrict to numeric states, store player, color and location states as numbers,
- *         restore string states
+ *         restore string states, convert states stored with a timestamp
  */
 @NonNullByDefault
 public class VictoriaMetricsStateConvertUtils {
@@ -147,6 +147,40 @@ public class VictoriaMetricsStateConvertUtils {
             return "";
         }
         return null;
+    }
+
+    /**
+     * Converts a state to the state type of the item (of the base item for a group item), as the item converts its
+     * own state, so that it is stored like the item's states, e.g. {@code ON} for a Dimmer item as 100. openHAB passes
+     * states stored with a timestamp unconverted. Numbers stored for a Dimmer or Rollershutter item are kept, as they
+     * are already stored as numbers and {@link DecimalType#as(Class)} would read them as fractions.
+     *
+     * @param state the state to convert
+     * @param item the item the state is stored for
+     * @return the converted state, or the state itself if it cannot be converted
+     */
+    public static State toItemStateType(State state, Item item) {
+        Item baseItem = item instanceof GroupItem groupItem ? groupItem.getBaseItem() : item;
+        Class<? extends State> stateType;
+        if (baseItem instanceof ColorItem) { // before DimmerItem, which ColorItem extends
+            stateType = HSBType.class;
+        } else if (baseItem instanceof DimmerItem || baseItem instanceof RollershutterItem) {
+            if (state instanceof QuantityType || (state instanceof DecimalType && !(state instanceof HSBType))) {
+                return state;
+            }
+            stateType = PercentType.class;
+        } else if (baseItem instanceof SwitchItem) {
+            stateType = OnOffType.class;
+        } else {
+            return state;
+        }
+        try {
+            State converted = state.as(stateType);
+            return converted != null ? converted : state;
+        } catch (IllegalArgumentException e) {
+            // e.g. a number that is out of range as a percentage, stored unchanged like states that cannot be converted
+            return state;
+        }
     }
 
     /**
