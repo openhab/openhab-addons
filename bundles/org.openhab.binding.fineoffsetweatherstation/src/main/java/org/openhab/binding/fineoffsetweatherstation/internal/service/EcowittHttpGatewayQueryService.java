@@ -46,6 +46,12 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
 
     private final EcowittDataParser parser = new EcowittDataParser();
 
+    /**
+     * The highest page that a gateway without an advertised page count has answered with a sensor page. Only used by
+     * the refresh job.
+     */
+    private int highestUnadvertisedPageRead = 1;
+
     public EcowittHttpGatewayQueryService(FineOffsetGatewayConfiguration config,
             @Nullable ThingStatusListener thingStatusListener) {
         super(config, thingStatusListener);
@@ -72,10 +78,17 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
         List<String> pages = new ArrayList<>();
         for (int page = 1; page <= pageCount; page++) {
             String response = get("get_sensors_info?page=" + page);
-            if (!advertised && page > 1 && (response == null || !parser.isSensorPage(response))) {
-                // the page count is only assumed: a gateway that fails this page or answers it with something other
-                // than a page has no more pages
-                break;
+            if (!advertised && page > 1) {
+                if (response == null || !parser.isSensorPage(response)) {
+                    if (page > highestUnadvertisedPageRead) {
+                        // the page count is only assumed: a gateway that fails a page it never answered, or answers
+                        // it with something other than a page, has no more pages
+                        break;
+                    }
+                    // this page was answered before, so the failure is transient and its sensors are still paired
+                    return null;
+                }
+                highestUnadvertisedPageRead = Math.max(highestUnadvertisedPageRead, page);
             }
             if (response == null) {
                 // a missing page would make its sensors look unpaired
