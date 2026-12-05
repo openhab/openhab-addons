@@ -22,7 +22,7 @@
 			<point>Setpoint</point>
 			<property>Temperature</property>
 		</tags>
-		<state readOnly="false" pattern="%d %unit%"/>
+		<state readOnly="false" pattern="%f %unit%"/>
 	</channel-type>
 	<channel-type id="operational-mode">
 		<item-type>String</item-type>
