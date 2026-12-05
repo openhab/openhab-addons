@@ -13,7 +13,7 @@ Three virtual mowers are pre-configured:
 ## Start the Mock Server
 
 ```shell
-python3 contrib/positec-cloud-mock/mock_server.py
+python3 src/test/positec-cloud-mock/mock_server.py
 ```
 
 Optional flags:
