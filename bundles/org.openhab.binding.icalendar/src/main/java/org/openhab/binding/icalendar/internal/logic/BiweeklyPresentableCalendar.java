@@ -62,10 +62,13 @@ import biweekly.util.com.google.ical.compat.javautil.DateIterator;
  * @author Michael Wodniok - Extended logic for defined behavior with parallel current events
  *         (issue 10808)
  * @author Christian Heinemann - Extension for the time-based filtering strategy
+ * @author Michael Weger - Serialized queries, as biweekly's ICalTimeZone is not thread safe (issue 22598)
  */
 @NonNullByDefault
 class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
     private static final Duration ONE_DAY = Duration.ofDays(1).minusNanos(1);
+    // The bridge and its EventFilter things query one instance from different threads. All queries are synchronized,
+    // because evaluating recurrences uses biweekly's ICalTimeZone, which is not thread safe.
     private final ICalendar usedCalendar;
 
     BiweeklyPresentableCalendar(InputStream streamed) throws IOException, CalendarException {
@@ -79,7 +82,7 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
     }
 
     @Override
-    public @Nullable Event getCurrentEvent(Instant instant) {
+    public synchronized @Nullable Event getCurrentEvent(Instant instant) {
         final VEventWPeriod currentComponentWPeriod = this.getCurrentComponentWPeriod(instant);
         if (currentComponentWPeriod == null) {
             return null;
@@ -89,19 +92,19 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
     }
 
     @Override
-    public List<Event> getJustBegunEvents(Instant frameBegin, Instant frameEnd) {
+    public synchronized List<Event> getJustBegunEvents(Instant frameBegin, Instant frameEnd) {
         return this.getVEventWPeriodsBetween(frameBegin, frameEnd, 0, EventTimeFilter.searchByStart()).stream()
                 .map(VEventWPeriod::toEvent).collect(Collectors.toList());
     }
 
     @Override
-    public List<Event> getJustEndedEvents(Instant frameBegin, Instant frameEnd) {
+    public synchronized List<Event> getJustEndedEvents(Instant frameBegin, Instant frameEnd) {
         return this.getVEventWPeriodsBetween(frameBegin, frameEnd, 0, EventTimeFilter.searchByJustEnded()).stream()
                 .map(VEventWPeriod::toEvent).collect(Collectors.toList());
     }
 
     @Override
-    public @Nullable Event getNextEvent(Instant instant) {
+    public synchronized @Nullable Event getNextEvent(Instant instant) {
         final Collection<VEventWPeriod> candidates = new ArrayList<>();
         final Collection<VEvent> negativeEvents = new ArrayList<>();
         final Collection<VEvent> positiveEvents = new ArrayList<>();
@@ -138,13 +141,13 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
     }
 
     @Override
-    public boolean isEventPresent(Instant instant) {
+    public synchronized boolean isEventPresent(Instant instant) {
         return (this.getCurrentComponentWPeriod(instant) != null);
     }
 
     @Override
-    public List<Event> getFilteredEventsBetween(Instant begin, Instant end, EventTimeFilter eventTimeFilter,
-            @Nullable EventTextFilter eventTextFilter, int maximumCount) {
+    public synchronized List<Event> getFilteredEventsBetween(Instant begin, Instant end,
+            EventTimeFilter eventTimeFilter, @Nullable EventTextFilter eventTextFilter, int maximumCount) {
         List<VEventWPeriod> candidates = this.getVEventWPeriodsBetween(begin, end, maximumCount, eventTimeFilter);
         final List<Event> results = new ArrayList<>(candidates.size());
 
