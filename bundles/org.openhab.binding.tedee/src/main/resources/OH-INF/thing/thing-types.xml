@@ -101,6 +101,7 @@
 			<property name="serialNumber"/>
 			<property name="deviceType"/>
 			<property name="firmwareVersion"/>
+			<property name="thingTypeVersion">1</property>
 		</properties>
 
 		<config-description>
@@ -248,6 +249,9 @@
 		<item-type>String</item-type>
 		<label>PIN Command</label>
 		<description>Send CREATE or a JSON PIN creation request.</description>
+		<tags>
+			<point>Control</point>
+		</tags>
 		<command>
 			<options>
 				<option value="CREATE">Create PIN from the PIN input channels</option>
@@ -259,6 +263,9 @@
 		<item-type>String</item-type>
 		<label>PIN Input</label>
 		<description>Transient input used by the PIN command.</description>
+		<tags>
+			<point>Control</point>
+		</tags>
 		<state readOnly="false"/>
 	</channel-type>
 
@@ -266,6 +273,9 @@
 		<item-type>Number</item-type>
 		<label>PIN Weekdays</label>
 		<description>Weekday bitmask for a new PIN, where Monday is bit 0.</description>
+		<tags>
+			<point>Control</point>
+		</tags>
 		<state readOnly="false"/>
 	</channel-type>
 
@@ -273,6 +283,9 @@
 		<item-type>String</item-type>
 		<label>PIN Result</label>
 		<description>Result of the last PIN command.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 
@@ -280,6 +293,9 @@
 		<item-type>Switch</item-type>
 		<label>Keypad Connected</label>
 		<description>Whether the keypad is connected to the Tedee Cloud.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 
@@ -287,6 +303,9 @@
 		<item-type>String</item-type>
 		<label>Connected Lock</label>
 		<description>Name of the lock connected to the keypad.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 
