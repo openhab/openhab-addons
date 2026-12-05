@@ -37,6 +37,7 @@ This will help to add them to the binding and make them available with the next 
 ### Server instance
 
 Your server instance will be discovered via mDNS.
+Both the instance name `evcc` (evcc before 0.318.0) and the per-installation instance name `evcc-xxxxxxxx` (evcc 0.318.0 and newer) are supported.
 
 ### Things
 
@@ -248,6 +249,9 @@ String       Evcc_Pv_Title "Title [%s]"    { channel="evcc:battery:demo-server:d
 ```
 
 #### Site
+
+The `Battery Mode` channels report the battery mode as sent by evcc: `unknown`, `normal`, `charge`, `holdcharge`, `discharge`, and `holddischarge` (evcc 0.320.0 and newer) or `hold` (older evcc versions).
+evcc 0.320.0 renamed `hold` to `holddischarge`, so rules that compare the battery mode with `hold` must also check for `holddischarge` after upgrading evcc.
 
 ```java
 String                   Evcc_Site_Available_Version                 "Available Version [%s]"                     { channel="evcc:battery:demo-server:demo-site:site-available-version" }
