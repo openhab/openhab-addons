@@ -114,7 +114,7 @@ public class SolarmanLoggerConnection implements AutoCloseable {
         int payloadLength = Short.toUnsignedInt(ByteBuffer.wrap(header, v5 ? 1 : 4, 2)
                 .order(v5 ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN).getShort());
         int totalLength = (v5 ? 13 : 6) + payloadLength;
-        if (totalLength < header.length || totalLength > 4096) {
+        if (totalLength > 4096) {
             close();
             throw new SolarmanConnectionException("Invalid response frame length");
         }
