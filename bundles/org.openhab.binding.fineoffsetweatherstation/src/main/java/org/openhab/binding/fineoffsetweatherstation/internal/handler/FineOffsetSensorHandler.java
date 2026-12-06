@@ -54,7 +54,7 @@ import org.slf4j.LoggerFactory;
  * All updates are made by the gateway's refresh job, so the Thing is never edited concurrently.
  *
  * @author Andreas Berger - Initial contribution
- * @author Christopher Smith - Status from the gateway's reports
+ * @author Christopher Smith - Status from the gateway's reports, missing battery data
  */
 @NonNullByDefault
 public class FineOffsetSensorHandler extends BaseThingHandler {
@@ -168,6 +168,14 @@ public class FineOffsetSensorHandler extends BaseThingHandler {
         updateState(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_SIGNAL,
                 new DecimalType(sensorDevice.getSignal()));
         BatteryStatus batteryStatus = sensorDevice.getBatteryStatus();
+        if (!batteryStatus.isKnown()) {
+            // the sensor reported no battery data (e.g. it is out of reach); this says nothing about which battery
+            // channels it supports
+            updateState(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_LOW_BATTERY, UnDefType.UNDEF);
+            updateState(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_BATTERY_LEVEL, UnDefType.UNDEF);
+            updateState(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_BATTERY_VOLTAGE, UnDefType.UNDEF);
+            return;
+        }
 
         updateState(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_LOW_BATTERY,
                 OnOffType.from(batteryStatus.isLow()));
