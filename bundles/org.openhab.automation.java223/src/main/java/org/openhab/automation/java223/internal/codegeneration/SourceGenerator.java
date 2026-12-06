@@ -44,7 +44,6 @@ import org.openhab.core.automation.annotation.RuleAction;
 import org.openhab.core.automation.type.ActionType;
 import org.openhab.core.automation.type.ModuleTypeRegistry;
 import org.openhab.core.automation.type.Output;
-import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.thing.Thing;
@@ -109,9 +108,9 @@ public class SourceGenerator {
     private final InternalGenerator thingGeneration = new InternalGenerator(this::internalGenerateThings, "Things");
     private final Map<InternalGenerator, ScheduledFuture<?>> futureGeneration = new HashMap<>();
 
-    private final ScheduledExecutorService scheduledPool = ThreadPoolManager
-            .getScheduledPool(ThreadPoolManager.THREAD_POOL_NAME_COMMON);
-    private boolean deactivated = false;
+    private final ScheduledExecutorService scheduledPool;
+
+    private volatile boolean enabled = true;
 
     /**
      * @param sourceWriter The real writer, to avoid writing something already existing
@@ -120,11 +119,14 @@ public class SourceGenerator {
      * @param injectedCodeGenerator A code generator for import statement and default injected field declaration
      * @param itemRegistry Lookup inside the itemRegistry to generate a list of item
      * @param thingRegistry Lookup inside the thingRegistry to generate a list of thing
+     * @param moduleTypeRegistry Lookup inside the moduleTypeRegistry to generate a list of actions
      * @param bundleContext We will search for class action inside
+     * @param scheduledPool The executor used to schedule the generation tasks
      */
-    public SourceGenerator(SourceWriter sourceWriter, DependencyGenerator dependencyGenerator,
+    SourceGenerator(SourceWriter sourceWriter, DependencyGenerator dependencyGenerator,
             InjectedCodeGenerator injectedCodeGenerator, ItemRegistry itemRegistry, ThingRegistry thingRegistry,
-            ModuleTypeRegistry moduleTypeRegistry, BundleContext bundleContext) {
+            ModuleTypeRegistry moduleTypeRegistry, BundleContext bundleContext,
+            ScheduledExecutorService scheduledPool) {
         this.sourceWriter = sourceWriter;
         this.itemRegistry = itemRegistry;
         this.thingRegistry = thingRegistry;
@@ -132,6 +134,7 @@ public class SourceGenerator {
         this.bundleContext = bundleContext;
         this.dependencyGenerator = dependencyGenerator;
         this.injectedCodeGenerator = injectedCodeGenerator;
+        this.scheduledPool = scheduledPool;
 
         cfg.setClassForTemplateLoading(SourceGenerator.class, "/");
         cfg.setDefaultEncoding("UTF-8");
@@ -158,6 +161,35 @@ public class SourceGenerator {
     }
 
     /**
+     * Enables or disables the generation of the helper classes.
+     * <p>
+     * When the generation is disabled, the pending generation tasks are cancelled and the tasks which are already
+     * running are prevented from publishing their result: this way, the generated files stay deleted until the
+     * generation is enabled back.
+     *
+     * @param enabled true to generate the helper classes, false to stop generating them
+     */
+    public synchronized void setEnabled(boolean enabled) {
+        // The writers are the last line of defense: a generation which is already running must not publish any file
+        // once the generation has been disabled
+        sourceWriter.setEnabled(enabled);
+        dependencyGenerator.setEnabled(enabled);
+        this.enabled = enabled;
+        if (!enabled) {
+            cancelPendingGeneration();
+        }
+    }
+
+    /**
+     * Tells if the generation of the helper classes is enabled.
+     *
+     * @return true if the helper classes are generated, false otherwise
+     */
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /**
      * Delaying generation is especially useful during startup, when item and thing are not all properly initialized.
      * To avoid overwriting a file with an incomplete list of things/items/actions, we must avoid writing to the file if
      * the registries are not completely ready.
@@ -167,6 +199,9 @@ public class SourceGenerator {
      * @param writeGuardTime Delay before writing the file. Each call may delay it further.
      */
     private synchronized void delayWhenStable(InternalGenerator generator, int writeGuardTime) {
+        if (!enabled) {
+            return;
+        }
         ScheduledFuture<?> scheduledFuture = futureGeneration.get(generator);
         if (scheduledFuture != null && !scheduledFuture.isDone()) {
             if (scheduledFuture.getDelay(TimeUnit.MILLISECONDS) < writeGuardTime) {
@@ -175,10 +210,12 @@ public class SourceGenerator {
                 return;
             }
         }
-        if (deactivated) {
-            return;
-        }
         Runnable command = () -> {
+            if (!enabled) {
+                logger.debug("Skipping {} generation: the generation of the helper library is disabled",
+                        generator.generatedFileName());
+                return;
+            }
             try {
                 generator.generate();
             } catch (IOException | TemplateException e) {
@@ -208,6 +245,10 @@ public class SourceGenerator {
     }
 
     public void generateJava223Script() {
+        if (!enabled) {
+            return;
+        }
+
         String packageName = getGeneratedPackageName();
 
         try {
@@ -232,9 +273,10 @@ public class SourceGenerator {
      * as annotation value).
      */
     public void generateEnumStrings() {
-        if (deactivated) {
+        if (!enabled) {
             return;
         }
+
         String packageName = getGeneratedPackageName();
         try {
             Template template = cfg.getTemplate(TPL_LOCATION + "EnumStrings.ftl");
@@ -254,7 +296,7 @@ public class SourceGenerator {
 
     @Nullable
     private Void internalGenerateActions() throws IOException, TemplateException {
-        if (deactivated) {
+        if (!enabled) {
             return null;
         }
         logger.debug("Generating actions");
@@ -447,16 +489,24 @@ public class SourceGenerator {
     /**
      * Safely delete all generated files (file starting with the AUTOGENERATED warning)
      * Will delete empty dir as well.
-     * 
+     * <p>
+     * The content of the deleted files is forgotten, so that they are written again when the generation is enabled
+     * back, even if their content did not change in the meantime.
+     *
      * @param directory The directory to clean
      * @throws IOException If we cannot read or delete files
      */
     public void cleanGeneratedFiles(Path directory) throws IOException {
+        sourceWriter.forgetGeneratedSources();
+        cleanGeneratedFilesRecursively(directory);
+    }
+
+    private void cleanGeneratedFilesRecursively(Path directory) throws IOException {
         if (Files.exists(directory)) {
             try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory)) {
                 for (Path path : stream) {
                     if (Files.isDirectory(path)) {
-                        cleanGeneratedFiles(path);
+                        cleanGeneratedFilesRecursively(path);
                         deleteDirIfEmpty(path);
                     } else {
                         if (isAJavaGeneratedFile(path) && Files.isWritable(path)) {
@@ -531,7 +581,7 @@ public class SourceGenerator {
 
     @Nullable
     private Void internalGenerateItems() throws IOException, TemplateException {
-        if (deactivated) {
+        if (!enabled) {
             return null;
         }
         logger.debug("Generating items");
@@ -564,7 +614,7 @@ public class SourceGenerator {
 
     @Nullable
     private Void internalGenerateThings() throws IOException, TemplateException {
-        if (deactivated) {
+        if (!enabled) {
             return null;
         }
         logger.debug("Generating things");
@@ -701,7 +751,7 @@ public class SourceGenerator {
 
     /**
      * Extracts the textual value of a template argument, which can either be a plain string or an object (like a
-     * {@link ThingUID}).
+     * {@link org.openhab.core.thing.ThingUID}).
      *
      * @param argument The template argument
      * @return The textual value of the argument
@@ -737,7 +787,20 @@ public class SourceGenerator {
     }
 
     public synchronized void deactivate() {
-        this.deactivated = true;
+        this.enabled = false;
+        sourceWriter.setEnabled(false);
+        dependencyGenerator.setEnabled(false);
+        cancelPendingGeneration();
+    }
+
+    /**
+     * Cancel the pending generation tasks.
+     * <p>
+     * The tasks which are already running are not interrupted, but they are prevented from publishing their result.
+     * <p>
+     * This must be called while holding the lock of this object.
+     */
+    private void cancelPendingGeneration() {
         futureGeneration.values().forEach(scheduledFuture -> scheduledFuture.cancel(false));
         futureGeneration.clear();
     }

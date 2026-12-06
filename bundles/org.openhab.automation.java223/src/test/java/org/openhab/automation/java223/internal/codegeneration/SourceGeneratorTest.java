@@ -25,9 +25,12 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -80,12 +83,20 @@ public class SourceGeneratorTest {
     @NonNullByDefault({})
     private SourceGenerator sourceGenerator;
 
+    @NonNullByDefault({})
+    private static final ScheduledExecutorService scheduledPool = new ScheduledThreadPoolExecutor(2);;
+
+    @AfterAll
+    public static void tearDown() {
+        scheduledPool.close();
+    }
+
     @BeforeEach
     public void setUp() {
         SourceWriter sourceWriter = new SourceWriter(tempDir);
         DependencyGenerator dependencyGenerator = new DependencyGenerator(tempDir, bundleContext);
         sourceGenerator = new SourceGenerator(sourceWriter, dependencyGenerator, mock(InjectedCodeGenerator.class),
-                itemRegistry, thingRegistry, moduleTypeRegistry, bundleContext);
+                itemRegistry, thingRegistry, moduleTypeRegistry, bundleContext, scheduledPool);
     }
 
     /**

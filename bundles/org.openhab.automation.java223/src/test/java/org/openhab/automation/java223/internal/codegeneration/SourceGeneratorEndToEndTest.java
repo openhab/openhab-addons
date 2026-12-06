@@ -21,12 +21,14 @@ import static org.mockito.Mockito.when;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.openhab.core.automation.type.ModuleTypeRegistry;
@@ -52,6 +54,14 @@ public class SourceGeneratorEndToEndTest {
     @TempDir
     @NonNullByDefault({})
     private Path tempDir;
+
+    @NonNullByDefault({})
+    private static final ScheduledExecutorService scheduledPool = new ScheduledThreadPoolExecutor(2);;
+
+    @AfterAll
+    public static void tearDown() {
+        scheduledPool.close();
+    }
 
     @Test
     public void itemsClassIsGeneratedWithSanitizedIdentifiers() throws Exception {
@@ -159,7 +169,7 @@ public class SourceGeneratorEndToEndTest {
     private SourceGenerator newGenerator(ItemRegistry itemRegistry, ThingRegistry thingRegistry) {
         return new SourceGenerator(new SourceWriter(tempDir), mock(DependencyGenerator.class),
                 mock(InjectedCodeGenerator.class), itemRegistry, thingRegistry, mock(ModuleTypeRegistry.class),
-                mock(BundleContext.class));
+                mock(BundleContext.class), scheduledPool);
     }
 
     /**
@@ -178,6 +188,6 @@ public class SourceGeneratorEndToEndTest {
         String packageName = SourceWriter.getPackageName(SourceGenerator.GENERATED);
         Path path = tempDir.resolve(packageName.replace('.', File.separatorChar)).resolve(className + ".java");
         assertTrue(Files.exists(path), "The generated file " + path + " does not exist");
-        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+        return Files.readString(path);
     }
 }

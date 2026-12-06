@@ -84,6 +84,8 @@ public class DependencyGenerator {
     // resulting classes to export
     private final Set<String> additionalClassesToExport = new HashSet<>();
 
+    private volatile boolean enabled = true;
+
     /**
      *
      * @param libDir The target library directory
@@ -92,6 +94,10 @@ public class DependencyGenerator {
     public DependencyGenerator(Path libDir, BundleContext bundleContext) {
         this.libDir = libDir;
         this.bundleContext = bundleContext;
+    }
+
+    public synchronized void setEnabled(boolean enabled) {
+        this.enabled = enabled;
     }
 
     public void setAdditionalConfig(String additionalBundlesConfig, String additionalClassesConfig) {
@@ -104,6 +110,12 @@ public class DependencyGenerator {
      * This JAR is not needed; it's just a convenience for writing scripts smoothly
      */
     public synchronized void createCoreDependencies() {
+        if (!enabled) {
+            LOGGER.debug("Not creating the dependencies jar in '{}': the generation of the helper library is disabled",
+                    libDir);
+            return;
+        }
+
         try (FileOutputStream outFile = new FileOutputStream(libDir.resolve(CONVENIENCE_DEPENDENCIES_JAR).toFile())) {
             Manifest manifest = new Manifest();
             manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");

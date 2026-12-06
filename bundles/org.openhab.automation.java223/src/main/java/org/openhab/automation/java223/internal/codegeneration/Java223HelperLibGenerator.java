@@ -29,6 +29,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.automation.java223.common.Java223Constants;
 import org.openhab.automation.java223.common.Java223Exception;
 import org.openhab.core.automation.type.ModuleTypeRegistry;
+import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.events.Event;
 import org.openhab.core.events.EventSubscriber;
 import org.openhab.core.items.ItemRegistry;
@@ -67,7 +68,6 @@ public class Java223HelperLibGenerator implements EventSubscriber, WatchService.
 
     private int startupGuardTime;
     private int writeWaitTime;
-    private boolean enabled = true;
 
     public static final String HELPER_LIB_JAR = "java223-helper-lib.jar";
 
@@ -88,7 +88,8 @@ public class Java223HelperLibGenerator implements EventSubscriber, WatchService.
         this.dependencyGenerator = new DependencyGenerator(LIB_DIR, bundleContext);
         this.sourceWriter = new SourceWriter(LIB_DIR);
         this.sourceGenerator = new SourceGenerator(sourceWriter, dependencyGenerator, injectedCodeGenerator,
-                itemRegistry, thingRegistry, moduleTypeRegistry, bundleContext);
+                itemRegistry, thingRegistry, moduleTypeRegistry, bundleContext,
+                ThreadPoolManager.getScheduledPool(ThreadPoolManager.THREAD_POOL_NAME_COMMON));
         watchService.registerListener(this, LIB_DIR);
     }
 
@@ -102,14 +103,13 @@ public class Java223HelperLibGenerator implements EventSubscriber, WatchService.
     }
 
     public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
+        sourceGenerator.setEnabled(enabled);
     }
 
     @Deactivate
     public void deactivate() {
         watchService.unregisterListener(this);
         sourceGenerator.deactivate();
-        this.enabled = false;
     }
 
     @Override
@@ -133,14 +133,14 @@ public class Java223HelperLibGenerator implements EventSubscriber, WatchService.
 
     @Override
     public void receive(Event event) {
-        if (!enabled) {
+        SourceGenerator sourceGeneratorLocal = sourceGenerator;
+        if (!sourceGeneratorLocal.isEnabled()) {
             LOGGER.debug("Event received but helper lib is disabled");
             return;
         }
 
         String eventType = event.getType();
 
-        SourceGenerator sourceGeneratorLocal = sourceGenerator;
         if (ACTION_EVENTS.contains(eventType)) {
             ThingStatusInfoChangedEvent eventStatusInfoChange = (ThingStatusInfoChangedEvent) event;
             if ((ThingStatus.INITIALIZING.equals(eventStatusInfoChange.getOldStatusInfo().getStatus())
@@ -160,7 +160,7 @@ public class Java223HelperLibGenerator implements EventSubscriber, WatchService.
     }
 
     public void generateOrDeleteHelpers() throws IOException {
-        if (enabled) {
+        if (sourceGenerator.isEnabled()) {
             Files.createDirectories(LIB_DIR);
             sourceWriter.createHelperDirectory();
             copyHelperLibJar();

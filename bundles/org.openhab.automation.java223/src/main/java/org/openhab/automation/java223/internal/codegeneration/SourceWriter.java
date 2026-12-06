@@ -48,8 +48,41 @@ public class SourceWriter {
 
     protected final Path folder;
 
+    /**
+     * Tells if the generated sources can be written on the file system.
+     * <p>
+     * This is toggled when the helper library is enabled or disabled, hence it is not final.
+     */
+    private volatile boolean enabled = true;
+
     public SourceWriter(Path folder) {
         this.folder = folder;
+    }
+
+    /**
+     * Enables or disables the writing of the generated sources.
+     * <p>
+     * When the writing is disabled, no file is written anymore: this prevents a generation which is already running
+     * from re-creating a file which has been deleted while the helper library was disabled.
+     * <p>
+     * This method is synchronized with {@link #replaceHelperFileIfNotEqual(String, String, String)}: this way, a
+     * generation which is already running either writes its file before the writing is disabled, or does not write it
+     * at all.
+     *
+     * @param enabled true to write the generated sources, false to ignore them
+     */
+    public synchronized void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    /**
+     * Forget the sources written so far.
+     * <p>
+     * This must be called when the generated files are deleted: this way, they are written again when the generation is
+     * enabled back, even if their content did not change in the meantime.
+     */
+    public synchronized void forgetGeneratedSources() {
+        generatedClassesSources.clear();
     }
 
     public void createHelperDirectory() throws IOException {
@@ -60,12 +93,18 @@ public class SourceWriter {
         return getPath(HELPER_PACKAGE, null);
     }
 
-    public void removeSourceFile(Path fullPath) {
+    public synchronized void removeSourceFile(Path fullPath) {
         generatedClassesSources.remove(fullPath.toString());
     }
 
     protected synchronized void replaceHelperFileIfNotEqual(String packageName, String className, String generatedClass)
             throws IOException {
+        if (!enabled) {
+            logger.debug("Not writing {}: the generation of the helper library is disabled",
+                    packageName + "." + className);
+            return;
+        }
+
         String key = packageName + "." + className;
 
         if (sourceHasChangeOrIsNew(packageName, className, generatedClass)) {
