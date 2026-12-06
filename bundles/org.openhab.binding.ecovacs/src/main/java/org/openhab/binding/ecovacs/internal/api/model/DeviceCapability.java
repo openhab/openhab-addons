@@ -59,6 +59,8 @@ public enum DeviceCapability {
     AIR_DRYING,
     @SerializedName("custom_water_amount")
     CUSTOM_WATER_AMOUNT,
+    @SerializedName("uses_map_info_v2")
+    USES_MAP_INFO_V2,
     // implicit capabilities added in code
     EDGE_CLEANING,
     SPOT_CLEANING,
