@@ -43,11 +43,15 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.automation.Condition;
 import org.openhab.core.automation.Trigger;
+import org.openhab.core.automation.internal.module.handler.GenericEventConditionHandler;
 import org.openhab.core.automation.module.script.rulesupport.internal.ScriptedCustomModuleHandlerFactory;
 import org.openhab.core.automation.module.script.rulesupport.internal.ScriptedCustomModuleTypeProvider;
 import org.openhab.core.automation.module.script.rulesupport.internal.ScriptedPrivateModuleHandlerFactory;
 import org.openhab.core.automation.module.script.rulesupport.shared.RuleSupportRuleRegistryDelegate;
 import org.openhab.core.automation.module.script.rulesupport.shared.ScriptedAutomationManager;
+import org.openhab.core.events.Event;
+import org.openhab.core.items.events.ItemEventFactory;
+import org.openhab.core.library.types.OnOffType;
 
 import helper.rules.annotations.ChannelEventTrigger;
 import helper.rules.annotations.CronTrigger;
@@ -114,6 +118,16 @@ public class RuleAnnotationParserTest {
      * All the condition annotations of the helper library, discovered dynamically.
      */
     private static List<Class<? extends Annotation>> conditionAnnotations = List.of();
+
+    /**
+     * The topic of the events used by the tests of the generic event condition.
+     */
+    private static final String EVENT_TOPIC = "openhab/items/Light/**";
+
+    /**
+     * The source of the events used by the tests of the generic event condition.
+     */
+    private static final String EVENT_SOURCE = "test";
 
     @BeforeAll
     public static void discoverAnnotations() {
@@ -526,6 +540,48 @@ public class RuleAnnotationParserTest {
     }
 
     /**
+     * The event type requested by the {@link GenericEventCondition} must be stored in the configuration parameter read
+     * by the core handler, otherwise the restriction is silently ignored.
+     *
+     * <p>
+     * Every configuration parameter of the module type is set in the annotation, because the core handler reads them
+     * without checking their presence. In a running system, the parameters left out are filled with the default values
+     * of the module type when the rule is added to the rule registry.
+     */
+    @Test
+    public void genericEventConditionRestrictsTheEventType() {
+        List<org.openhab.core.automation.Rule> rules = parse(new ScriptWithGenericEventCondition());
+
+        Condition condition = findCondition(rules, "core.GenericEventCondition");
+        assertNotNull(condition, "The GenericEventCondition was not created");
+        assertEquals("ItemCommandEvent", condition.getConfiguration().get("types"),
+                "The event type must be stored in the configuration parameter read by the core handler");
+
+        GenericEventConditionHandler handler = new GenericEventConditionHandler(condition);
+        assertFalse(handler.isSatisfied(Map.of("event", createStateEvent())),
+                "The condition must not be satisfied by an event of another type");
+        assertTrue(handler.isSatisfied(Map.of("event", createCommandEvent())),
+                "The condition must be satisfied by an event of the requested type");
+    }
+
+    /**
+     * Without any requested event type, the condition must accept the events of any type.
+     */
+    @Test
+    public void genericEventConditionWithoutEventTypeAcceptsAnyEventType() {
+        List<org.openhab.core.automation.Rule> rules = parse(new ScriptWithGenericEventConditionWithoutEventType());
+
+        Condition condition = findCondition(rules, "core.GenericEventCondition");
+        assertNotNull(condition, "The GenericEventCondition was not created");
+        assertFalse(condition.getConfiguration().containsKey("types"),
+                "The event type must not be part of the configuration when it is not requested");
+
+        GenericEventConditionHandler handler = new GenericEventConditionHandler(condition);
+        assertTrue(handler.isSatisfied(Map.of("event", createStateEvent())),
+                "The condition must be satisfied by an event of any type");
+    }
+
+    /**
      * The generic automation trigger must use the type UID carried by the annotation.
      */
     @Test
@@ -561,6 +617,20 @@ public class RuleAnnotationParserTest {
         assertNotNull(condition, "The DayOfWeekCondition was not created");
         assertEquals(List.of("MONDAY", "TUESDAY"), condition.getConfiguration().get("days"),
                 "The days must be converted to a list");
+    }
+
+    /**
+     * Creates an event of the type {@code ItemStateEvent}.
+     */
+    private static Event createStateEvent() {
+        return ItemEventFactory.createStateEvent("Light", OnOffType.ON, EVENT_SOURCE);
+    }
+
+    /**
+     * Creates an event of the type {@code ItemCommandEvent}.
+     */
+    private static Event createCommandEvent() {
+        return ItemEventFactory.createCommandEvent("Light", OnOffType.ON, EVENT_SOURCE);
     }
 
     /**
@@ -803,6 +873,28 @@ public class RuleAnnotationParserTest {
         @Rule
         @GenericCompareCondition(input = "light", operator = "==", right = "ON")
         public Runnable genericCompare = () -> {
+        };
+    }
+
+    /**
+     * A script using a generic event condition restricting the type of the events.
+     */
+    @NonNullByDefault({})
+    public static class ScriptWithGenericEventCondition {
+        @Rule
+        @GenericEventCondition(topic = EVENT_TOPIC, types = "ItemCommandEvent", source = EVENT_SOURCE, payload = "ON")
+        public Runnable genericEventCondition = () -> {
+        };
+    }
+
+    /**
+     * A script using a generic event condition without any restriction on the type of the events.
+     */
+    @NonNullByDefault({})
+    public static class ScriptWithGenericEventConditionWithoutEventType {
+        @Rule
+        @GenericEventCondition(topic = EVENT_TOPIC, source = EVENT_SOURCE, payload = "ON")
+        public Runnable genericEventCondition = () -> {
         };
     }
 
