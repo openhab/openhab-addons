@@ -16,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -71,12 +70,6 @@ public class PleosApiClient {
     private static final long DEFAULT_TOKEN_LIFETIME_SECONDS = 3300;
     // Refresh token 5 minutes before actual expiry
     private static final long EXPIRY_SAFETY_BUFFER_SECONDS = 300;
-
-    // Error codes for which a new token resolves the issue
-    private static final Set<String> RETRYABLE_TOKEN_CODES = Set.of("40003", "40004", "4011", "50001", "50201");
-
-    // Error codes indicating incorrect access credentials or missing permissions
-    private static final Set<String> FATAL_AUTH_CODES = Set.of("401", "403", "40404", "5006");
 
     private final HttpClient httpClient;
     private final Gson gson;
@@ -187,7 +180,7 @@ public class PleosApiClient {
             PleosApiException apiEx = buildExceptionFromErrorResponse(status, body, false);
             String errorCode = apiEx.getErrorCode();
 
-            if (!isRetry && errorCode != null && RETRYABLE_TOKEN_CODES.contains(errorCode)) {
+            if (!isRetry && errorCode != null && PleosApiException.RETRYABLE_TOKEN_CODES.contains(errorCode)) {
                 logger.debug("Token is invalid/expired according to the API (code {}). Renewing token...", errorCode);
                 authenticate();
                 return sendGetRequestInternal(urlPath, responseType, true);
@@ -203,12 +196,15 @@ public class PleosApiClient {
     }
 
     PleosApiException buildExceptionFromErrorResponse(int httpStatus, String body, boolean isLoginCall) {
+        boolean isTemporaryHttpStatus = httpStatus >= HttpStatus.INTERNAL_SERVER_ERROR_500
+                || httpStatus == HttpStatus.TOO_MANY_REQUESTS_429;
         try {
             PleosErrorResponse errResp = gson.fromJson(body, PleosErrorResponse.class);
             ErrorBody err = errResp != null ? errResp.error() : null;
             if (err != null) {
                 String code = err.code() != null ? err.code() : String.valueOf(httpStatus);
                 String msg = err.message() != null ? err.message() : "Unknown API error";
+                String reqId = err.requestId() != null ? " (requestId: " + err.requestId() + ")" : "";
 
                 String detailText = "";
                 List<ErrorDetail> details = err.details();
@@ -221,15 +217,18 @@ public class PleosApiClient {
                             + "]";
                 }
 
-                boolean isAuthFatal = isLoginCall ? !RETRYABLE_TOKEN_CODES.contains(code)
-                        : FATAL_AUTH_CODES.contains(code);
+                boolean isTemporary = PleosApiException.TEMPORARY_ERROR_CODES.contains(code) || isTemporaryHttpStatus;
+                // During login, any non-temporary error is considered a fatal authentication/configuration error (e.g.,
+                // 40001: invalid format, 40404: user not found).
+                boolean isAuthFatal = isLoginCall ? !isTemporary : PleosApiException.FATAL_AUTH_CODES.contains(code);
 
-                return new PleosApiException("Pleos Error " + code + " (" + msg + ")" + detailText, code, isAuthFatal);
+                return new PleosApiException("Pleos Error " + code + " (" + msg + ")" + detailText + reqId, code,
+                        isAuthFatal);
             }
         } catch (JsonSyntaxException ignored) {
             // Fallback in case no JSON was provided
         }
-        boolean isAuthFatal = isLoginCall && !RETRYABLE_TOKEN_CODES.contains(String.valueOf(httpStatus));
+        boolean isAuthFatal = isLoginCall && !isTemporaryHttpStatus;
         return new PleosApiException("HTTP Error " + httpStatus + ": " + body, String.valueOf(httpStatus), isAuthFatal);
     }
 

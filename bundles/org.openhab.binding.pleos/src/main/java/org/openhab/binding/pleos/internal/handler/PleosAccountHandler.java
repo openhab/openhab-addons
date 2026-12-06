@@ -186,7 +186,12 @@ public class PleosAccountHandler extends BaseBridgeHandler {
                     return;
                 }
                 logger.debug("Authentication failed: {}", e.getMessage());
-                if (e.isAuthError()) {
+                if (e.isPermissionDenied()) {
+                    String reason = "5006".equals(e.getErrorCode())
+                            ? "@text/account-handler.status.missing-account-consent"
+                            : "@text/account-handler.status.api-permission-denied";
+                    updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING, reason);
+                } else if (e.isAuthError()) {
                     updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
                 } else {
                     updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
@@ -243,7 +248,7 @@ public class PleosAccountHandler extends BaseBridgeHandler {
     /**
      * Called by the Vehicle Handler if a permanent authentication error occurs.
      */
-    public void handleFatalAuthError(String reason) {
+    public void handleFatalAuthError(String reason, boolean permissionDenied) {
         if (this.apiClient == null) {
             return;
         }
@@ -251,7 +256,9 @@ public class PleosAccountHandler extends BaseBridgeHandler {
         this.initJob = null;
         cancelJob(this.refreshJob);
         this.refreshJob = null;
-        updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, reason);
+        ThingStatusDetail detail = permissionDenied ? ThingStatusDetail.AUTHORIZATION_PENDING
+                : ThingStatusDetail.CONFIGURATION_ERROR;
+        updateStatus(detail, reason);
     }
 
     private void startAutomaticRefresh(int intervalMinutes) {

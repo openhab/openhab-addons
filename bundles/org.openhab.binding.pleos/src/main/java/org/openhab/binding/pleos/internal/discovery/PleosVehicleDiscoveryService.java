@@ -99,6 +99,18 @@ public class PleosVehicleDiscoveryService extends AbstractThingHandlerDiscoveryS
                 thingDiscovered(resultBuilder.build());
             }
         } catch (PleosApiException e) {
+            if (e.isAuthError() || e.isPermissionDenied()) {
+                String reason;
+                if ("5006".equals(e.getErrorCode())) {
+                    reason = "@text/account-handler.status.missing-account-consent";
+                } else if (e.isPermissionDenied()) {
+                    reason = "@text/account-handler.status.api-permission-denied";
+                } else {
+                    String msg = e.getMessage();
+                    reason = msg != null ? msg : "Authentication failed";
+                }
+                thingHandler.handleFatalAuthError(reason, e.isPermissionDenied());
+            }
             logger.warn("Error during Pleos vehicle scan: {}", e.getMessage());
         }
     }
