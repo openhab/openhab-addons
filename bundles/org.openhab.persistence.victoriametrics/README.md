@@ -106,6 +106,8 @@ items.getItem("Battery_Event").persistence.persist(time.toZDT("2026-11-29T19:21:
 ```
 
 These states are stored like the other states, e.g. string states only for items with the [opt-in](#string-states).
+They are stored as the item would hold them: e.g. `ON` for a Dimmer item is stored as 100 and 68 °F for an item with unit °C as 20.
+States the item does not accept (e.g. a number for a Dimmer item or 5 m for an item with unit °C) are not stored and logged as a warning.
 As VictoriaMetrics cannot replace or remove stored samples, this is not a complete modifiable persistence service:
 
 - Only states up to 5 seconds after the current time are stored, states further in the future (e.g. forecasts) are ignored.
@@ -250,6 +252,7 @@ Besides the metadata tags, there are additional configuration parameters to acti
 The unit tag makes it easier to label values in Grafana.
 openHAB also uses it when reading: values stored in another unit than the current unit of the item are converted to the item's unit, so the history stays correct when the unit of an item is changed (e.g. from W to kW).
 Values stored without the unit tag, or in a unit that cannot be converted to the item's unit, are read in the item's unit.
+So when changing the unit of an item without the unit tag, convert or re-import its stored values, or enable the unit tag beforehand.
 VictoriaMetrics stores the labels once per series, not per sample, so additional tags do not increase the size of the stored samples.
 A new series is created whenever a tag value changes, e.g. when the unit or label of an item is changed.
 openHAB still finds all samples of the item, because it only filters by metric name and `item` label.
