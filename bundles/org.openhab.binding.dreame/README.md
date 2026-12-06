@@ -187,8 +187,9 @@ A manual inbox scan can be used to repeat discovery.
 
 European country codes such as `de`, `fr` or `nl` are routed to the selected service's European cloud.
 The minimum refresh interval is 15 seconds. MQTT continues to deliver immediate updates independently of this interval.
-The account bridge refreshes cloud device metadata every 15 minutes. The binding stores the current model and firmware
-version as Thing properties and uses them when selecting firmware-dependent vacuum state mappings.
+The account bridge refreshes cloud device metadata one minute after it goes online and every 15 minutes thereafter.
+A manual Inbox scan also requests a fresh device list.
+The binding stores the current model and firmware version as Thing properties and uses them when selecting firmware-dependent vacuum state mappings.
 
 ## Channels
 

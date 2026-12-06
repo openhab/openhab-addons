@@ -85,6 +85,39 @@ class DreameApiClientTest {
         }));
     }
 
+    @Test
+    void distinguishesRejectedCredentialsFromOtherLoginFailures() throws Exception {
+        HttpClient httpClient = Objects.requireNonNull(mock(HttpClient.class));
+        Request request = Objects.requireNonNull(mock(Request.class, RETURNS_SELF));
+        ContentResponse rejected = response("""
+                {"error":"limit_attempts_unauthorized","error_description":"user password not match","remains":"1"}
+                """);
+        when(rejected.getStatus()).thenReturn(401);
+        ContentResponse invalidUser = response("""
+                {"error":"invalid_user","error_description":"username or password error"}
+                """);
+        when(invalidUser.getStatus()).thenReturn(400);
+        ContentResponse genericBadRequest = response("""
+                {"error":"invalid_request"}
+                """);
+        when(genericBadRequest.getStatus()).thenReturn(400);
+        ContentResponse genericUnauthorized = response("Unauthorized");
+        when(genericUnauthorized.getStatus()).thenReturn(401);
+        when(httpClient.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(rejected, invalidUser, genericBadRequest, genericUnauthorized);
+        DreameApiClient client = new DreameApiClient(httpClient, Clock.systemUTC());
+
+        assertThrows(DreameCloudException.CredentialsRejected.class,
+                () -> client.login("user@example.com", "wrong", "de"));
+        assertThrows(DreameCloudException.CredentialsRejected.class,
+                () -> client.login("user@example.com", "wrong", "de"));
+        for (int status : List.of(400, 401)) {
+            var failure = assertThrows(DreameCloudException.class,
+                    () -> client.login("user@example.com", "wrong", "de"));
+            assertEquals("Dreamehome returned HTTP " + status, failure.getMessage());
+        }
+    }
+
     private static ContentResponse response(String json) {
         ContentResponse response = Objects.requireNonNull(mock(ContentResponse.class));
         when(response.getStatus()).thenReturn(200);

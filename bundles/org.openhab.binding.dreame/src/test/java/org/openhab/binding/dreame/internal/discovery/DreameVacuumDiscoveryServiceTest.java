@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -26,8 +28,13 @@ import java.util.Objects;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.dreame.internal.DreameBindingConstants;
+import org.openhab.binding.dreame.internal.api.DreameMowerApi;
+import org.openhab.binding.dreame.internal.handler.DreameAccountHandler;
+import org.openhab.binding.dreame.internal.model.DreameDevice;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
 
 /**
@@ -37,6 +44,26 @@ import org.openhab.core.thing.ThingUID;
  */
 @NonNullByDefault
 class DreameVacuumDiscoveryServiceTest {
+    @Test
+    void refreshesDiscoveryAfterAccountHandlerIsDisposedForReconfiguration() throws Exception {
+        Bridge bridge = mock(Bridge.class);
+        DreameMowerApi api = mock(DreameMowerApi.class);
+        DreameVacuumDiscoveryService discovery = mock(DreameVacuumDiscoveryService.class);
+        DreameDevice device = new DreameDevice("123", "Vacuum", "dreame.vacuum.r9445d", "", "", "", "");
+        when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(api.getDevices()).thenReturn(List.of(device));
+        DreameAccountHandler handler = new DreameAccountHandler(bridge, api);
+        handler.setVacuumDiscoveryService(discovery);
+        handler.dispose();
+
+        assertTrue(handler.getVacuumDevices().isEmpty());
+        handler.refreshDevicesForDiscovery();
+
+        verify(discovery, timeout(2000)).discoverDevices();
+        assertEquals(List.of(device), handler.getVacuumDevices());
+        handler.dispose();
+    }
+
     @Test
     void identitiesAreStableAndDoNotCollapsePunctuation() {
         String id = DreameVacuumDiscoveryService.thingId("device:123");

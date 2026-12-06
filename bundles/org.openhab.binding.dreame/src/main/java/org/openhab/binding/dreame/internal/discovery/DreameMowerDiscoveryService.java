@@ -62,6 +62,7 @@ public class DreameMowerDiscoveryService extends AbstractThingHandlerDiscoverySe
     @Override
     protected void startScan() {
         discoverDevices();
+        thingHandler.refreshDevicesForDiscovery();
     }
 
     public void discoverDevices() {

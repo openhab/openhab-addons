@@ -63,6 +63,7 @@ public class DreameVacuumDiscoveryService extends AbstractThingHandlerDiscoveryS
     @Override
     protected void startScan() {
         discoverDevices();
+        thingHandler.refreshDevicesForDiscovery();
     }
 
     public void discoverDevices() {
