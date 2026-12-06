@@ -350,7 +350,8 @@ class DreameVacuumCommandTest {
         List<String> bodies = new ArrayList<>();
         doAnswer(invocation -> {
             Request.Content content = invocation.getArgument(0);
-            bodies.add(Content.Source.asString(content, StandardCharsets.UTF_8));
+            String body = Content.Source.asString(content, StandardCharsets.UTF_8);
+            bodies.add(body);
             return f.request;
         }).when(f.request).body(any(Request.Content.class));
         doReturn(response("""
@@ -363,17 +364,28 @@ class DreameVacuumCommandTest {
                 {"siid":4,"piid":7,"code":0,"value":1},
                 {"siid":9,"piid":2,"code":0,"value":87},
                 {"siid":12,"piid":3,"code":0,"value":42}]}}
-                """)).when(f.request).send();
-        assertEquals(new DreameVacuumProperties(Map.of("3/1", 99, "2/2", 0, "4/7", 1, "9/2", 87, "12/3", 42), Map.of()),
-                f.client.getVacuumProperties(device("dreame.vacuum.r9445d"), () -> true));
-        var data = JsonParser.parseString(bodies.getFirst()).getAsJsonObject().getAsJsonObject("data");
-        assertEquals("get_properties", data.get("method").getAsString());
-        var parameters = data.getAsJsonArray("params");
+                """), response("""
+                {"code":0,"data":{"result":[{"siid":4,"piid":20,"code":0,"value":1}]}}
+                """), response("{\"code\":0,\"data\":{\"result\":[]}}")).when(f.request).send();
+        assertEquals(new DreameVacuumProperties(Map.of("3/1", 99, "2/2", 0, "4/7", 1, "9/2", 87, "12/3", 42, "4/20", 1),
+                Map.of()), f.client.getVacuumProperties(device("dreame.vacuum.r9445d"), () -> true));
+        assertEquals(List.of(30, 12, 12, 12, 6), bodies.stream().map(body -> JsonParser.parseString(body)
+                .getAsJsonObject().getAsJsonObject("data").getAsJsonArray("params").size()).toList());
         int[][] expected = { { 0, 2, 1 }, { 1, 2, 2 }, { 2, 3, 1 }, { 3, 3, 2 }, { 4, 4, 1 }, { 5, 4, 2 }, { 6, 4, 3 },
                 { 7, 4, 4 }, { 8, 4, 5 }, { 9, 4, 7 }, { 10, 4, 23 }, { 11, 4, 25 }, { 12, 4, 40 }, { 13, 4, 50 },
                 { 14, 9, 1 }, { 15, 9, 2 }, { 16, 10, 1 }, { 17, 10, 2 }, { 18, 11, 1 }, { 19, 11, 2 }, { 20, 12, 2 },
                 { 21, 12, 3 }, { 22, 12, 4 }, { 23, 16, 1 }, { 24, 16, 2 }, { 25, 18, 1 }, { 26, 18, 2 }, { 27, 20, 1 },
-                { 28, 20, 2 }, { 29, 15, 3 } };
+                { 28, 20, 2 }, { 29, 15, 3 }, { 30, 4, 20 }, { 31, 4, 41 }, { 32, 4, 58 }, { 33, 4, 60 }, { 34, 4, 63 },
+                { 35, 4, 64 }, { 36, 17, 1 }, { 37, 17, 2 }, { 38, 19, 1 }, { 39, 19, 2 }, { 40, 24, 1 }, { 41, 24, 2 },
+                { 42, 25, 1 }, { 43, 25, 2 }, { 44, 26, 1 }, { 45, 26, 2 }, { 46, 27, 1 }, { 47, 27, 2 }, { 48, 27, 3 },
+                { 49, 27, 4 }, { 50, 27, 5 }, { 51, 27, 9 }, { 52, 27, 15 }, { 53, 27, 18 }, { 54, 27, 26 },
+                { 55, 27, 27 }, { 56, 29, 1 }, { 57, 29, 2 }, { 58, 30, 1 }, { 59, 30, 2 }, { 60, 31, 1 },
+                { 61, 31, 2 }, { 62, 32, 1 }, { 63, 32, 2 }, { 64, 33, 1 }, { 65, 33, 2 }, { 66, 35, 1 }, { 67, 35, 2 },
+                { 68, 37, 1 }, { 69, 37, 2 }, { 70, 38, 1 }, { 71, 38, 2 } };
+        var parameters = bodies.stream()
+                .map(body -> JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("data"))
+                .peek(data -> assertEquals("get_properties", data.get("method").getAsString()))
+                .flatMap(data -> data.getAsJsonArray("params").asList().stream()).toList();
         assertEquals(expected.length, parameters.size());
         for (int i = 0; i < expected.length; i++) {
             var parameter = parameters.get(i).getAsJsonObject();
@@ -381,6 +393,18 @@ class DreameVacuumCommandTest {
             assertEquals(expected[i][1], parameter.get("siid").getAsInt());
             assertEquals(expected[i][2], parameter.get("piid").getAsInt());
         }
+    }
+
+    @Test
+    void keepsBaseStatusWhenAnOptionalPropertyGroupFails() throws Exception {
+        Fixture f = new Fixture();
+        ContentResponse baseResponse = response(
+                "{\"code\":0,\"data\":{\"result\":[{\"siid\":3,\"piid\":1,\"code\":0,\"value\":99}]}}");
+        doReturn(baseResponse).doThrow(new TimeoutException("test timeout")).when(f.request).send();
+
+        assertEquals(new DreameVacuumProperties(Map.of("3/1", 99), Map.of()),
+                f.client.getVacuumProperties(device("dreame.vacuum.r9445d"), () -> true));
+        verify(f.request, times(2)).send();
     }
 
     @Test

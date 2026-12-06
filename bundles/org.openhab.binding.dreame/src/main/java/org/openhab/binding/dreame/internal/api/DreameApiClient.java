@@ -64,6 +64,20 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
     private static final BigDecimal MAX_CUTTING_HEIGHT = new BigDecimal("7.0");
     private static final BigDecimal CUTTING_HEIGHT_STEP = new BigDecimal("0.5");
     private static final int LEGACY_PREFERENCE_LENGTH = 16;
+    // Correlation IDs and addresses follow DreameVacuumProperty in the reference implementation.
+    private static final int[][] VACUUM_BASE_PROPERTIES = { { 0, 2, 1 }, { 1, 2, 2 }, { 2, 3, 1 }, { 3, 3, 2 },
+            { 4, 4, 1 }, { 5, 4, 2 }, { 6, 4, 3 }, { 7, 4, 4 }, { 8, 4, 5 }, { 9, 4, 7 }, { 10, 4, 23 }, { 11, 4, 25 },
+            { 12, 4, 40 }, { 13, 4, 50 }, { 14, 9, 1 }, { 15, 9, 2 }, { 16, 10, 1 }, { 17, 10, 2 }, { 18, 11, 1 },
+            { 19, 11, 2 }, { 20, 12, 2 }, { 21, 12, 3 }, { 22, 12, 4 }, { 23, 16, 1 }, { 24, 16, 2 }, { 25, 18, 1 },
+            { 26, 18, 2 }, { 27, 20, 1 }, { 28, 20, 2 }, { 29, 15, 3 } };
+    private static final int[][][] VACUUM_OPTIONAL_PROPERTY_GROUPS = {
+            { { 30, 4, 20 }, { 31, 4, 41 }, { 32, 4, 58 }, { 33, 4, 60 }, { 34, 4, 63 }, { 35, 4, 64 }, { 36, 17, 1 },
+                    { 37, 17, 2 }, { 38, 19, 1 }, { 39, 19, 2 }, { 40, 24, 1 }, { 41, 24, 2 } },
+            { { 42, 25, 1 }, { 43, 25, 2 }, { 44, 26, 1 }, { 45, 26, 2 }, { 46, 27, 1 }, { 47, 27, 2 }, { 48, 27, 3 },
+                    { 49, 27, 4 }, { 50, 27, 5 }, { 51, 27, 9 }, { 52, 27, 15 }, { 53, 27, 18 } },
+            { { 54, 27, 26 }, { 55, 27, 27 }, { 56, 29, 1 }, { 57, 29, 2 }, { 58, 30, 1 }, { 59, 30, 2 }, { 60, 31, 1 },
+                    { 61, 31, 2 }, { 62, 32, 1 }, { 63, 32, 2 }, { 64, 33, 1 }, { 65, 33, 2 } },
+            { { 66, 35, 1 }, { 67, 35, 2 }, { 68, 37, 1 }, { 69, 37, 2 }, { 70, 38, 1 }, { 71, 38, 2 } } };
     private final Logger logger = LoggerFactory.getLogger(DreameApiClient.class);
     private static final String LOGIN_PATH = "/dreame-auth/oauth/token";
     private static final String DEVICES_PATH = "/dreame-user-iot/iotuserbind/device/listV2";
@@ -229,28 +243,28 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
         if (!DreameVacuumCapabilities.isSupported(device)) {
             throw new DreameCloudException("Vacuum properties are not supported for this model");
         }
-        // Correlation IDs and addresses follow DreameVacuumProperty in the vacuum reference implementation.
-        int[][] properties = { { 0, 2, 1 }, { 1, 2, 2 }, { 2, 3, 1 }, { 3, 3, 2 }, { 4, 4, 1 }, { 5, 4, 2 },
-                { 6, 4, 3 }, { 7, 4, 4 }, { 8, 4, 5 }, { 9, 4, 7 }, { 10, 4, 23 }, { 11, 4, 25 }, { 12, 4, 40 },
-                { 13, 4, 50 }, { 14, 9, 1 }, { 15, 9, 2 }, { 16, 10, 1 }, { 17, 10, 2 }, { 18, 11, 1 }, { 19, 11, 2 },
-                { 20, 12, 2 }, { 21, 12, 3 }, { 22, 12, 4 }, { 23, 16, 1 }, { 24, 16, 2 }, { 25, 18, 1 }, { 26, 18, 2 },
-                { 27, 20, 1 }, { 28, 20, 2 }, { 29, 15, 3 } };
-        JsonArray parameters = new JsonArray();
-        for (int[] property : properties) {
-            JsonObject parameter = new JsonObject();
-            parameter.addProperty("did", Integer.toString(property[0]));
-            parameter.addProperty("siid", property[1]);
-            parameter.addProperty("piid", property[2]);
-            parameters.add(parameter);
-        }
-        JsonElement result = sendCommand(device, "get_properties", parameters, isCurrent);
-        if (!(result instanceof JsonArray values)) {
-            throw new DreameCloudException("Vacuum returned invalid property data");
-        }
-        Map<String, Integer> propertiesByAddress = DreameVacuumDiagnostics.readPropertyResults(values);
-        Map<String, String> textProperties = DreameVacuumDiagnostics.readTextPropertyResults(values);
+        Map<String, Integer> propertiesByAddress = new HashMap<>();
+        Map<String, String> textProperties = new HashMap<>();
+        readVacuumPropertyGroup(device, 0, VACUUM_BASE_PROPERTIES, isCurrent, propertiesByAddress, textProperties);
         if (propertiesByAddress.isEmpty() && textProperties.isEmpty()) {
             throw new DreameCloudException("Vacuum returned no valid status properties");
+        }
+        for (int i = 0; i < VACUUM_OPTIONAL_PROPERTY_GROUPS.length; i++) {
+            if (!isCurrent.getAsBoolean()) {
+                break;
+            }
+            try {
+                readVacuumPropertyGroup(device, i + 1, VACUUM_OPTIONAL_PROPERTY_GROUPS[i], isCurrent,
+                        propertiesByAddress, textProperties);
+            } catch (DreameCloudException e) {
+                logger.trace("Optional vacuum property group {} failed; keeping the available status values: {}", i + 1,
+                        e.getMessage());
+                // A failed request may have already consumed the cloud timeout. Retry enrichment next refresh.
+                break;
+            }
+        }
+        if (!isCurrent.getAsBoolean()) {
+            throw new DreameCloudException("Vacuum status query cancelled");
         }
         Integer cleaningMode = propertiesByAddress.get("4/23");
         if (cleaningMode != null) {
@@ -262,6 +276,39 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
             vacuumSelfWashBases.remove(device.id());
         }
         return new DreameVacuumProperties(propertiesByAddress, textProperties);
+    }
+
+    private void readVacuumPropertyGroup(DreameDevice device, int group, int[][] properties, BooleanSupplier isCurrent,
+            Map<String, Integer> propertiesByAddress, Map<String, String> textProperties) throws DreameCloudException {
+        JsonArray parameters = new JsonArray();
+        for (int[] property : properties) {
+            JsonObject parameter = new JsonObject();
+            parameter.addProperty("did", Integer.toString(property[0]));
+            parameter.addProperty("siid", property[1]);
+            parameter.addProperty("piid", property[2]);
+            parameters.add(parameter);
+        }
+        JsonElement result;
+        try {
+            result = sendCommand(device, "get_properties", parameters, isCurrent);
+        } catch (DreameCloudException e) {
+            logger.trace("Vacuum property group response: group={}, requested={}, failure={}", group, properties.length,
+                    e.getMessage());
+            throw e;
+        }
+        if (!(result instanceof JsonArray values)) {
+            logger.trace("Vacuum property group response: group={}, requested={}, result is not an array", group,
+                    properties.length);
+            throw new DreameCloudException("Vacuum returned invalid property data");
+        }
+        Map<String, Integer> numericResults = DreameVacuumDiagnostics.readPropertyResults(values);
+        Map<String, String> textResults = DreameVacuumDiagnostics.readTextPropertyResults(values);
+        logger.trace(
+                "Vacuum property group response: group={}, requested={}, returned={}, numeric={}, text={}, rejected={}",
+                group, properties.length, values.size(), numericResults.size(), textResults.size(),
+                logger.isTraceEnabled() ? DreameVacuumDiagnostics.rejectedPropertyCodes(values) : Map.of());
+        propertiesByAddress.putAll(numericResults);
+        textProperties.putAll(textResults);
     }
 
     @Override
