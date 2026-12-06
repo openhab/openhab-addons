@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.pleos.internal.api;
 
+import java.util.Set;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
@@ -22,6 +24,11 @@ import org.eclipse.jdt.annotation.Nullable;
  */
 @NonNullByDefault
 public class PleosApiException extends Exception {
+
+    public static final Set<String> RETRYABLE_TOKEN_CODES = Set.of("40003", "40004", "4011");
+    public static final Set<String> TEMPORARY_ERROR_CODES = Set.of("429", "50001", "5001", "50201");
+    public static final Set<String> FATAL_AUTH_CODES = Set.of("401", "403", "4009", "40404");
+    public static final Set<String> INVALID_PARAMETER_CODES = Set.of("40001", "4002");
 
     private static final long serialVersionUID = 1L;
     private final @Nullable String errorCode;
@@ -51,6 +58,25 @@ public class PleosApiException extends Exception {
         return authError;
     }
 
+    public boolean isTokenExpiredOrInvalid() {
+        return errorCode != null && RETRYABLE_TOKEN_CODES.contains(errorCode);
+    }
+
+    public boolean isTemporaryError() {
+        return errorCode != null && TEMPORARY_ERROR_CODES.contains(errorCode);
+    }
+
+    public boolean isPermissionDenied() {
+        return "5006".equals(errorCode) || "403".equals(errorCode);
+    }
+
+    /**
+     * Checks whether the request failed due to an invalid parameter (code 40001, 4002).
+     */
+    public boolean isInvalidParameter() {
+        return errorCode != null && INVALID_PARAMETER_CODES.contains(errorCode);
+    }
+
     /**
      * Checks whether the VIN is not registered for data sharing (code 4101).
      */
@@ -63,12 +89,5 @@ public class PleosApiException extends Exception {
      */
     public boolean isNoDataAvailable() {
         return "4045".equals(errorCode);
-    }
-
-    /**
-     * Checks whether the request failed due to an invalid parameter (code 40001).
-     */
-    public boolean isInvalidParameter() {
-        return "40001".equals(errorCode);
     }
 }
