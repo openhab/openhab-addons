@@ -14,6 +14,7 @@ package org.openhab.automation.java223.common;
 
 import java.lang.reflect.AccessFlag;
 import java.lang.reflect.AnnotatedElement;
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
@@ -50,8 +51,10 @@ public class BindingInjector {
     private static final Logger LOGGER = LoggerFactory.getLogger(BindingInjector.class);
 
     /**
-     * Smart injection of binding values into an object.
+     * Smart injection of binding values into an object. Dedicated final user method, not used internally.
      *
+     * The injected object is not managed by the injection process: a field for which no value is found keeps the
+     * value it already holds.
      *
      * @param sourceScriptClassLoader The Script class loader initiating the execution
      * @param bindings a binding map with values to inject
@@ -61,12 +64,17 @@ public class BindingInjector {
     public static void injectBindingsInto(ClassLoader sourceScriptClassLoader, Map<String, Object> bindings,
             Object objectToInjectInto) {
         injectBindingsInto(sourceScriptClassLoader, bindings, objectToInjectInto, new HashMap<>(), false,
-                Collections.emptyList());
+                Collections.emptyList(), false);
     }
 
     /**
      * Smart injection of binding values into an object.
-     * 
+     *
+     * The injected object is managed by the injection process: a field for which no value is found is reset, so
+     * that it does not keep the value injected during a previous execution (a script instance can be reused
+     * between executions). The fields of excludedFields are left untouched: they hold a state that the injection
+     * process does not manage.
+     *
      * @param sourceScriptClassLoader The Script class loader initiating the execution
      * @param bindings a binding map with values to inject
      * @param objectToInjectInto An object. Its fields will be filled with value from
@@ -77,18 +85,31 @@ public class BindingInjector {
     public static void injectBindingsInto(ClassLoader sourceScriptClassLoader, Map<String, Object> bindings,
             Object objectToInjectInto, Map<Class<?>, Object> libAlreadyInstantiated, boolean forceOptional,
             List<Field> excludedFields) {
+        injectBindingsInto(sourceScriptClassLoader, bindings, objectToInjectInto, libAlreadyInstantiated, forceOptional,
+                excludedFields, true);
+    }
+
+    private static void injectBindingsInto(ClassLoader sourceScriptClassLoader, Map<String, Object> bindings,
+            Object objectToInjectInto, Map<Class<?>, Object> libAlreadyInstantiated, boolean forceOptional,
+            List<Field> excludedFields, boolean resetAbsentValues) {
         Class<?> clazz = objectToInjectInto.getClass();
 
         Set<Field> allFields = getAllFields(clazz);
-        allFields.removeAll(excludedFields);
+        excludedFields.forEach(allFields::remove);
         try {
             for (Field field : allFields) {
                 if (!field.accessFlags().contains(AccessFlag.FINAL)) { // inject value only in non-final fields
-                    Object valueToInject = extractBindingValueForElement(sourceScriptClassLoader, bindings, field,
-                            libAlreadyInstantiated, forceOptional);
+                    ExtractionResult extraction = extractBindingValueForElement(sourceScriptClassLoader, bindings,
+                            field, libAlreadyInstantiated, forceOptional);
+                    Object valueToInject = extraction.value();
                     if (valueToInject != null) {
                         field.setAccessible(true);
                         field.set(objectToInjectInto, valueToInject);
+                    } else if (resetAbsentValues && extraction.managed()) {
+                        // No value is available for this execution: reset the field, so that it does not keep the
+                        // value injected during a previous execution.
+                        field.setAccessible(true);
+                        field.set(objectToInjectInto, getEmptyValue(field.getType()));
                     }
                 }
             }
@@ -96,6 +117,18 @@ public class BindingInjector {
                 | InvocationTargetException e) {
             LOGGER.error("Cannot inject bindings or libs", e);
         }
+    }
+
+    /**
+     * Returns the value representing the absence of value for the given type: null for reference types, and the
+     * default value (0, false, ...) for primitive types, as they cannot hold null.
+     */
+    private static @Nullable Object getEmptyValue(Class<?> type) {
+        if (!type.isPrimitive()) {
+            return null;
+        }
+        // trick to create a primitive default value from a known type :
+        return Array.get(Array.newInstance(type, 1), 0);
     }
 
     /**
@@ -110,14 +143,14 @@ public class BindingInjector {
             Map<String, Object> bindings, AnnotatedElement annotatedElement) {
         try {
             return extractBindingValueForElement(sourceScriptClassLoader, bindings, annotatedElement, new HashMap<>(),
-                    false);
+                    false).value();
         } catch (InstantiationException | IllegalAccessException | IllegalArgumentException
                 | InvocationTargetException e) {
             throw new Java223Exception("Cannot extract binding value for an element", e);
         }
     }
 
-    private static @Nullable Object extractBindingValueForElement(ClassLoader classLoader, Map<String, Object> bindings,
+    private static ExtractionResult extractBindingValueForElement(ClassLoader classLoader, Map<String, Object> bindings,
             AnnotatedElement annotatedElement, Map<Class<?>, Object> libAlreadyInstantiated, boolean forceOptional)
             throws InstantiationException, IllegalAccessException, IllegalArgumentException, InvocationTargetException {
         Class<?> fieldType;
@@ -130,17 +163,17 @@ public class BindingInjector {
             codeName = field.getName();
         } else {
             LOGGER.warn("Cannot check target class for parameter. Only Parameter or Field accepted. Cannot inject.");
-            return null;
+            return new ExtractionResult(null, false);
         }
 
         // step zero: exclusion cases
         if (fieldType.isArray() || fieldType.isAnnotation()) {
-            return null;
+            return new ExtractionResult(null, false);
         }
         Optional<InjectBinding> injectBindingAnnotation = Optional
                 .ofNullable(annotatedElement.getAnnotation(InjectBinding.class));
         if (injectBindingAnnotation.isPresent() && injectBindingAnnotation.get().disable()) {
-            return null;
+            return new ExtractionResult(null, false);
         }
 
         // first, special case, is the field a library?
@@ -148,7 +181,7 @@ public class BindingInjector {
             InjectBinding libraryAnnotation = fieldType.getAnnotation(InjectBinding.class);
             if (libraryAnnotation != null && libraryAnnotation.disable()) { // but it's disabled at class level,
                 // so no injection
-                return null;
+                return new ExtractionResult(null, true);
             }
             boolean recursive = libraryAnnotation == null || libraryAnnotation.recursive();
             // Keep a flag for forcing optional. It will be carried and applied recursively
@@ -158,8 +191,8 @@ public class BindingInjector {
                 }
             }
             // has it already been instantiated and stored in the store?
-            return getOrInstantiateObject(classLoader, bindings, libAlreadyInstantiated, fieldType, recursive,
-                    forceOptional);
+            return new ExtractionResult(getOrInstantiateObject(classLoader, bindings, libAlreadyInstantiated, fieldType,
+                    recursive, forceOptional), true);
         }
 
         // second. It's not a library, so we will search value in the binding map.
@@ -219,7 +252,7 @@ public class BindingInjector {
                 }
             } else {
                 try {
-                    if (namePart != null) { // cannot be null, nut null check thinks so
+                    if (namePart != null) { // cannot be null, but null check thinks so
                         Field targetField = getFieldDeep(value.getClass(), namePart);
                         targetField.setAccessible(true);
                         value = targetField.get(value);
@@ -253,7 +286,7 @@ public class BindingInjector {
             throw new Java223Exception("There is no value found for parameter/field named " + named
                     + ", but it is mandatory. We cannot inject it");
         } else if (value == null) {
-            return null;
+            return new ExtractionResult(null, true);
         }
 
         // six, check class compatibility
@@ -262,7 +295,7 @@ public class BindingInjector {
                     "Parameter/field entry {} is of class {} and not assignable to type {}. Did you use a reserved variable name ?",
                     named, value.getClass().getName(), fieldType.getName());
         }
-        return value;
+        return new ExtractionResult(value, true);
     }
 
     /**
@@ -305,8 +338,10 @@ public class BindingInjector {
                 libAlreadyInstantiated.put(fieldType, valueToInject);
                 if (recursive) {
                     // and then also use injection into it
+                    // The library instance has just been created: the state it holds is not managed by the
+                    // injection process, so it must not be reset.
                     injectBindingsInto(classLoader, bindings, valueToInject, libAlreadyInstantiated, forceOptional,
-                            Collections.emptyList());
+                            Collections.emptyList(), false);
                 }
             }
         }
@@ -359,7 +394,7 @@ public class BindingInjector {
                 : new HashMap<>();
         for (int i = 0; i < parameters.length; i++) {
             parameterValues[i] = extractBindingValueForElement(classLoader, bindings, parameters[i],
-                    libAlreadyInstantiatedLocal, forceOptional);
+                    libAlreadyInstantiatedLocal, forceOptional).value();
         }
         return parameterValues;
     }
@@ -390,5 +425,14 @@ public class BindingInjector {
             fields.addAll(Arrays.asList(c.getDeclaredFields()));
         }
         return fields;
+    }
+
+    /**
+     * Result of the search of a value to inject into a field or a parameter.
+     *
+     * @param value the value to inject, null if no value is available
+     * @param managed true if the element is managed by the injection process, false this value must be left untouched
+     */
+    private record ExtractionResult(@Nullable Object value, boolean managed) {
     }
 }

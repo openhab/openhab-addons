@@ -544,6 +544,8 @@ As you can imagine, instance reuse is handy if you have costly operations to run
 You can also use this to share value or state between successive executions of your script.
 BUT be careful, as stated above, injection on **constructor parameters** will only happen when the instance is first created.
 So **do not choose** instance reuse if you want to use injection of circumstantial value to happen (such as 'input' or 'event') on constructor parameters.
+Injection on **fields** happens on every execution: a field for which no value is available is reset (to `null`), so it never keeps the value injected during a previous execution.
+A field you initialize yourself (in the constructor, for example) keeps its value, as the injection does not manage it.
 If you don't choose instance reuse, you won't have any side effect, but you lose the possibility of sharing data and the performance boost gained (which is only meaningful if your constructor is heavy).
 
 To choose between these two instantiation possibilities, you can set the default behavior with the global option `allowInstanceReuse`.
