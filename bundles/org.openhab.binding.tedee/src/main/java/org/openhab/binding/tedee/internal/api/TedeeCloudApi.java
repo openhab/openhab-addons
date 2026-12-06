@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.tedee.internal.api;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -40,6 +41,7 @@ import com.google.gson.JsonParser;
  * Access for the Tedee Cloud Api.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - Keypad state and PIN creation support
  */
 
 @NonNullByDefault
@@ -122,6 +124,33 @@ public class TedeeCloudApi implements TedeeClient {
         return locks;
     }
 
+    /**
+     * Retrieves keypad state for the keypads available to the account.
+     *
+     * @return the available keypads
+     * @throws TedeeApiException if the request fails or the response is invalid
+     */
+    public List<TedeeKeypad> getKeypads() throws TedeeApiException {
+        ContentResponse response = execute(client.newRequest(BASE + "/my/keypad").method(HttpMethod.GET));
+        if (response.getStatus() != HttpStatus.OK_200) {
+            throw error(response);
+        }
+        JsonObject root = parseObject(response.getContentAsString());
+        JsonElement result = root.get("result");
+        if (result == null || !result.isJsonArray()) {
+            throw new TedeeApiException("Invalid Tedee Cloud keypad list response",
+                    HttpStatus.INTERNAL_SERVER_ERROR_500);
+        }
+
+        List<TedeeKeypad> keypads = new ArrayList<>();
+        for (JsonElement element : result.getAsJsonArray()) {
+            if (element.isJsonObject()) {
+                keypads.add(toTedeeKeypad(element.getAsJsonObject()));
+            }
+        }
+        return keypads;
+    }
+
     @Override
     public void lock(int id) throws TedeeApiException {
         operation(LOCKS_PATH + id + LOCK_OPERATION_PATH + LOCK_OPERATION);
@@ -145,6 +174,17 @@ public class TedeeCloudApi implements TedeeClient {
     @Override
     public void unlockOrPull(int id) throws TedeeApiException {
         operation(LOCKS_PATH + id + LOCK_OPERATION_PATH + UNLOCK_OPERATION + MODE_PARAMETER + UNLOCK_OR_PULL_MODE);
+    }
+
+    @Override
+    public void createPin(int id, JsonObject pin) throws TedeeApiException {
+        Request request = client.newRequest(BASE + "/my/lock/" + id + "/pin").method(HttpMethod.POST);
+        request.body(new org.eclipse.jetty.client.StringRequestContent(JSON_PATCH_CONTENT_TYPE, pin.toString(),
+                StandardCharsets.UTF_8));
+        ContentResponse response = execute(request);
+        if (response.getStatus() < HttpStatus.OK_200 || response.getStatus() >= HttpStatus.MULTIPLE_CHOICES_300) {
+            throw error(response);
+        }
     }
 
     private void operation(String path) throws TedeeApiException {
@@ -225,6 +265,23 @@ public class TedeeCloudApi implements TedeeClient {
         return lock;
     }
 
+    private TedeeKeypad toTedeeKeypad(JsonObject source) {
+        TedeeKeypad keypad = new TedeeKeypad();
+        keypad.id = intValue(source, "id", 0);
+        keypad.name = stringValue(source, "name", "");
+        keypad.serialNumber = stringValue(source, "serialNumber", "");
+        keypad.isConnected = Boolean.TRUE.equals(booleanValue(source, "isConnected"));
+        keypad.connectedToLockId = nullableIntValue(source, "connectedToLockId");
+        if (keypad.connectedToLockId == null) {
+            keypad.connectedToLockId = nullableIntValue(source, "connectedToId");
+        }
+        JsonElement deviceState = source.get("deviceState");
+        if (deviceState != null && deviceState.isJsonObject()) {
+            keypad.batteryLevel = nullableIntValue(deviceState.getAsJsonObject(), "batteryLevel");
+        }
+        return keypad;
+    }
+
     private JsonObject deviceSettings(JsonObject source) {
         JsonElement settingsElement = source.get("deviceSettings");
         JsonObject settings = settingsElement != null && settingsElement.isJsonObject()
@@ -269,6 +326,14 @@ public class TedeeCloudApi implements TedeeClient {
     private static @Nullable Integer nullableIntValue(JsonObject object, String name) {
         JsonElement value = object.get(name);
         return value != null && !value.isJsonNull() ? value.getAsInt() : null;
+    }
+
+    private static @Nullable Boolean booleanValue(JsonObject object, String name) {
+        JsonElement value = object.get(name);
+        if (value == null || value.isJsonNull()) {
+            return null;
+        }
+        return value.getAsJsonPrimitive().isBoolean() ? value.getAsBoolean() : value.getAsInt() != 0;
     }
 
     private static void addNullableProperty(JsonObject target, String name, @Nullable Integer value) {
