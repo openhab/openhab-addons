@@ -439,7 +439,7 @@ public class SolarmanLoggerHandler extends BaseThingHandler {
 
         private SolarmanWorkQueue.Step assign(SolarmanLoggerConnection current) throws SolarmanException {
             // Each retry revalidates dependent limits and rebuilds masks from a fresh snapshot.
-            payload = sensor.encode(command, profile.decode(before, zone), before, zone);
+            payload = profile.encode(sensor, command, before, zone);
             if (cancelled) {
                 return SolarmanWorkQueue.Step.REFRESH;
             }

@@ -94,7 +94,7 @@ Thing solarman:logger:local [ hostname="x.x.x.x", inverterType="deye_sg04lp3", s
 }
 ```
 
-For advanced profiles, `slaveId` defaults to 1 (range 1?247), and `timeZone` accepts an IANA zone such as `Europe/Lisbon`.
+For advanced profiles, `slaveId` defaults to 1 (range 1-247), and `timeZone` accepts an IANA zone such as `Europe/Lisbon`.
 An omitted or blank zone uses the openHAB setting; an invalid zone is a configuration error.
 Legacy profiles continue using the JVM time zone. Use one active Thing per physical logger.
 

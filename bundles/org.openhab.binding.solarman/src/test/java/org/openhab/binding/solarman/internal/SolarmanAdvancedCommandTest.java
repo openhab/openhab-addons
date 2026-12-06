@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.net.SocketTimeoutException;
+import java.nio.ByteBuffer;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -792,6 +793,97 @@ class SolarmanAdvancedCommandTest {
                     assertTrue(reason.contains(
                             "SolarmanConnectionException: Unable to exchange a complete logger frame; caused by SocketTimeoutException: Simulated socket timeout"),
                             reason);
+                }
+            } finally {
+                handler.dispose();
+            }
+            verify(connectorScope.constructed().getFirst()).close();
+        }
+    }
+
+    static Stream<Arguments> writeHistoryCases() {
+        return Stream.of("three_phase_lv", "three_phase_hv")
+                .flatMap(profile -> Stream.of("confirmed", "retry", "rejected", "missing-limit")
+                        .map(scenario -> Arguments.of(profile, scenario)));
+    }
+
+    @ParameterizedTest(name = "{0}, {1}")
+    @MethodSource("writeHistoryCases")
+    void writeValidationDoesNotAdvanceUnrelatedSensorHistory(String profileName, String scenario) throws Exception {
+        SunsynkProfile profile = new SunsynkProfile(profileName);
+        var power = profile.sensors().stream().filter(s -> "inverter_l1_power".equals(s.id())).findFirst()
+                .orElseThrow();
+        var setting = profile.sensors().stream().filter(s -> "prog2_capacity".equals(s.id())).findFirst().orElseThrow();
+        var limit = profile.sensors().stream().filter(s -> "battery_low_capacity".equals(s.id())).findFirst()
+                .orElseThrow();
+        Map<Integer, byte[]> seed = Map.of(power.registers().get(0), new byte[] { (byte) 0x9C, 0x40 },
+                power.registers().get(1), new byte[] { 0, 1 });
+        for (int i = 0; i < 10; i++) {
+            profile.decode(seed, ZoneOffset.UTC);
+        }
+        Map<Integer, byte[]> registers = new HashMap<>();
+        registers.put(power.registers().get(0), new byte[] { 0x6D, 0x60 });
+        registers.put(power.registers().get(1), new byte[] { (byte) 0xFF, (byte) 0xFF });
+        registers.put(setting.registers().getFirst(), new byte[] { 0, 20 });
+        registers.put(limit.registers().getFirst(), new byte[] { 0, 20 });
+        AtomicInteger writes = new AtomicInteger();
+        SolarmanLoggerConnection connection = mock(SolarmanLoggerConnection.class);
+        when(connection.isConnected()).thenReturn(true);
+        try (var connectorScope = mockConstruction(SolarmanLoggerConnector.class,
+                (connector, context) -> when(connector.createConnection()).thenReturn(connection));
+                var protocolScope = mockConstruction(SolarmanV5Protocol.class, (protocol, context) -> {
+                    when(protocol.readRegisters(any(), anyByte(), anyInt(), anyInt())).thenAnswer(invocation -> {
+                        int first = invocation.getArgument(2);
+                        int last = invocation.getArgument(3);
+                        Map<Integer, byte[]> snapshot = new HashMap<>();
+                        for (int address = first; address <= last; address++) {
+                            if (!"missing-limit".equals(scenario) || !limit.registers().contains(address)) {
+                                snapshot.put(address, registers.getOrDefault(address, new byte[] { 0, 0 }).clone());
+                            }
+                        }
+                        return snapshot;
+                    });
+                    when(protocol.writeRegisters(any(), anyInt(), any())).thenAnswer(invocation -> {
+                        int attempt = writes.incrementAndGet();
+                        if (!"retry".equals(scenario) || attempt > 1) {
+                            registers.put(invocation.getArgument(1), ((byte[]) invocation.getArgument(2)).clone());
+                        }
+                        return true;
+                    });
+                })) {
+            var type = SolarmanBindingConstants.THING_TYPE_SOLARMAN_LOGGER;
+            Thing thing = ThingBuilder.create(type, new ThingUID(type, "history"))
+                    .withConfiguration(new Configuration(Map.of("hostname", "127.0.0.1", "serialNumber", "1234567890",
+                            "inverterType", "sunsynk_" + profileName, "timeZone", "UTC")))
+                    .build();
+            WorkerHandler handler = new WorkerHandler(thing) {
+                @Override
+                protected SunsynkProfile loadProfile(String name) {
+                    return profile;
+                }
+            };
+            try {
+                handler.initialize();
+                boolean rejected = "rejected".equals(scenario) || "missing-limit".equals(scenario);
+                handler.handleCommand(new ChannelUID(thing.getUID(), setting.channelId()),
+                        new DecimalType("rejected".equals(scenario) ? 10 : 80));
+                Objects.requireNonNull(handler.tick.get()).run();
+                var observed = org.mockito.ArgumentCaptor.forClass(State.class);
+                verify(handler.callback, times("retry".equals(scenario) ? 2 : 1))
+                        .stateUpdated(eq(new ChannelUID(thing.getUID(), power.channelId())), observed.capture());
+                assertEquals(new QuantityType<>(28000, Units.WATT), observed.getAllValues().getFirst(),
+                        "Only published observations may advance unrelated power history");
+                if ("retry".equals(scenario)) {
+                    assertEquals(new QuantityType<>(-37536, Units.WATT), observed.getAllValues().getLast());
+                }
+                assertEquals(rejected ? 0 : "retry".equals(scenario) ? 2 : 1, writes.get());
+                assertEquals(rejected ? 1 : 0, handler.errors.size());
+                verify(protocolScope.constructed().getFirst(),
+                        times(profile.readPlan().size() * ("retry".equals(scenario) ? 4 : 2)))
+                        .readRegisters(any(), anyByte(), anyInt(), anyInt());
+                if (!rejected) {
+                    assertEquals(80, Short.toUnsignedInt(ByteBuffer
+                            .wrap(Objects.requireNonNull(registers.get(setting.registers().getFirst()))).getShort()));
                 }
             } finally {
                 handler.dispose();
