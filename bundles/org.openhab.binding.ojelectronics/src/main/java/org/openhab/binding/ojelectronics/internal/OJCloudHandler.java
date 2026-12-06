@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.ojelectronics.internal;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
@@ -43,20 +45,33 @@ import org.slf4j.LoggerFactory;
  * Handles all traffic with OJ Electronics cloud
  *
  * @author Christian Kittel - Initial Contribution
+ * @author Arne Seime - Restart an interrupted SignalR connection without going offline
  */
 @NonNullByDefault
 public class OJCloudHandler extends BaseBridgeHandler {
 
+    // the cloud's SignalR keep-alives are regularly late; restarting the connection more often than this means that
+    // the cloud is not reachable, which is reported as such
+    private static final Duration MIN_INTERVAL_BETWEEN_RESTARTS = Duration.ofMinutes(5);
+    private static final long RESTART_DELAY_SECONDS = 1;
+
     private final Logger logger = LoggerFactory.getLogger(OJCloudHandler.class);
     private final HttpClient httpClient;
+    private final Object taskLock = new Object();
 
     private @Nullable RefreshService refreshService;
     private @Nullable UpdateService updateService;
     private @Nullable SignInService signInService;
     private OJElectronicsBridgeConfiguration configuration;
     private @Nullable ScheduledFuture<?> signTask;
+    private @Nullable ScheduledFuture<?> restartTask;
     private @Nullable ScheduledFuture<?> updateTask;
     private @Nullable OJDiscoveryService discoveryService;
+    private volatile @Nullable String sessionId;
+    // whether the cloud has accepted the current session at least once, see handleUnauthorized()
+    private volatile boolean sessionConfirmed;
+    private volatile @Nullable Instant lastRestart;
+    private volatile boolean disposed;
 
     /**
      * Creates a new instance of {@link OJCloudHandler}
@@ -75,6 +90,7 @@ public class OJCloudHandler extends BaseBridgeHandler {
      */
     @Override
     public void initialize() {
+        disposed = false;
         configuration = getConfigAs(OJElectronicsBridgeConfiguration.class);
         ensureSignIn();
     }
@@ -84,75 +100,88 @@ public class OJCloudHandler extends BaseBridgeHandler {
      */
     @Override
     public void dispose() {
+        disposed = true;
+        synchronized (taskLock) {
+            cancel(signTask);
+            signTask = null;
+            cancel(restartTask);
+            restartTask = null;
+            cancel(updateTask);
+            updateTask = null;
+        }
         final RefreshService localRefreshService = this.refreshService;
         if (localRefreshService != null) {
             localRefreshService.stop();
         }
-        final ScheduledFuture<?> signTask = this.signTask;
-        if (signTask != null) {
-            signTask.cancel(true);
-        }
         this.refreshService = null;
         signInService = null;
+        sessionId = null;
         super.dispose();
+    }
+
+    private static void cancel(@Nullable ScheduledFuture<?> task) {
+        if (task != null) {
+            task.cancel(false);
+        }
     }
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
     }
 
-    public synchronized void updateThinksChannelValuesToCloud() {
+    public void updateThinksChannelValuesToCloud() {
         final UpdateService localUpdateService = this.updateService;
         if (localUpdateService != null) {
-            final ScheduledFuture<?> localUpdateTask = this.updateTask;
-            if (localUpdateTask != null) {
-                localUpdateTask.cancel(false);
+            synchronized (taskLock) {
+                if (disposed) {
+                    return;
+                }
+                cancel(updateTask);
+                this.updateTask = scheduler.schedule(() -> {
+                    localUpdateService.updateAllThermostats(getThing().getThings());
+                }, 2, TimeUnit.SECONDS);
             }
-            this.updateTask = scheduler.schedule(() -> {
-                localUpdateService.updateAllThermostats(getThing().getThings());
-                this.updateTask = null;
-            }, 2, TimeUnit.SECONDS);
         }
     }
 
     private void ensureSignIn() {
+        if (disposed) {
+            return;
+        }
         if (signInService == null) {
             signInService = new SignInService(configuration, httpClient);
         }
         final SignInService localSignInService = this.signInService;
         if (localSignInService != null) {
-            localSignInService.signIn(this::handleSignInDone, this::handleConnectionLost,
-                    this::handleUnauthorizedWhileSignIn);
+            localSignInService.signIn(sessionId -> handleSignInDone(localSignInService, sessionId),
+                    this::handleConnectionLost, this::handleUnauthorizedWhileSignIn);
         }
     }
 
     private void initializationDone(@Nullable GroupContentResponseModel groupContentResponse,
             @Nullable String errorMessage) {
         logger.trace("OJElectronicsCloudHandler.initializationDone({})", groupContentResponse);
+        if (disposed) {
+            return;
+        }
         if (groupContentResponse != null && groupContentResponse.errorCode == 0) {
+            sessionConfirmed = true;
             internalInitializationDone(groupContentResponse);
         } else {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                    (errorMessage == null) ? "Wrong or no result model; Refreshing stoppped" : errorMessage);
-            final RefreshService localRefreshService = this.refreshService;
-            if (localRefreshService != null) {
-                localRefreshService.stop();
-            }
+            handleConnectionLost((errorMessage == null) ? "Wrong or no result model" : errorMessage);
         }
     }
 
     private void refreshDone(@Nullable SignalRResultModel resultModel, @Nullable String errorMessage) {
         logger.trace("OJElectronicsCloudHandler.refreshDone({})", resultModel);
+        if (disposed) {
+            return;
+        }
         if (resultModel != null) {
             new RefreshThermostatsService(resultModel.getThermostats(), resultModel.getThermostatRealTimes(),
                     getThing().getThings()).handle();
         } else {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                    (errorMessage == null) ? "Wrong or no result model; Refreshing stoppped" : errorMessage);
-            final RefreshService localRefreshService = this.refreshService;
-            if (localRefreshService != null) {
-                localRefreshService.stop();
-            }
+            handleConnectionLost((errorMessage == null) ? "Wrong or no result model" : errorMessage);
         }
     }
 
@@ -164,24 +193,111 @@ public class OJCloudHandler extends BaseBridgeHandler {
         }
     }
 
-    private void handleSignInDone(String sessionId) {
-        logger.trace("OJElectronicsCloudHandler.handleSignInDone({})", sessionId);
+    private void handleSignInDone(SignInService signInService, String sessionId) {
+        logger.trace("OJElectronicsCloudHandler.handleSignInDone()");
+        // a sign-in started before the handler was disposed and initialized again belongs to the earlier lifecycle
+        if (disposed || !signInService.equals(this.signInService)) {
+            return;
+        }
+        this.sessionId = sessionId;
+        sessionConfirmed = false;
         if (refreshService == null) {
-            refreshService = new RefreshService(configuration, httpClient);
+            refreshService = createRefreshService();
         }
         final RefreshService localRefreshService = this.refreshService;
         if (localRefreshService != null) {
-            localRefreshService.start(sessionId, this::initializationDone, this::refreshDone,
-                    this::handleConnectionLost, this::handleUnauthorized);
-
+            startRefreshService(localRefreshService, sessionId);
+            if (disposed) {
+                return;
+            }
             updateStatus(ThingStatus.ONLINE);
         }
         this.updateService = new UpdateService(configuration, httpClient, this::handleConnectionLost,
                 this::handleUnauthorized);
     }
 
+    private void startRefreshService(RefreshService refreshService, String sessionId) {
+        refreshService.start(sessionId, this::initializationDone, this::refreshDone, this::handleConnectionLost,
+                this::handleConnectionInterrupted, this::handleUnauthorized);
+        // dispose() may have stopped the service while it was being started here. dispose() sets disposed before
+        // that stop and only clears the field after it, so whichever of the two runs last stops the service.
+        if (!isActive(refreshService)) {
+            refreshService.stop();
+        }
+    }
+
+    RefreshService createRefreshService() {
+        return new RefreshService(configuration, httpClient);
+    }
+
+    /**
+     * A refresh service is active until the handler is disposed. dispose() drops it, and a later initialize() never
+     * uses it again, so work that belongs to an earlier lifecycle can tell that it is outdated.
+     */
+    private boolean isActive(RefreshService refreshService) {
+        return !disposed && refreshService.equals(this.refreshService);
+    }
+
+    /**
+     * Called when an established SignalR connection is lost, typically because the cloud's keep-alive messages are
+     * late. The session is still valid, so only the connection is restarted, without signing in again and without
+     * taking the bridge offline. Restarting also reads the group contents again, which updates the values that may
+     * have changed meanwhile. If the restarted connection fails, or connections keep getting lost, the bridge goes
+     * offline and signs in again as for any other connection loss.
+     */
+    private void handleConnectionInterrupted() {
+        logger.trace("OJElectronicsCloudHandler.handleConnectionInterrupted()");
+        if (disposed) {
+            return;
+        }
+        final String sessionId = this.sessionId;
+        final RefreshService refreshService = this.refreshService;
+        final Instant now = Instant.now();
+        final Instant lastRestart = this.lastRestart;
+        if (sessionId == null || refreshService == null
+                || (lastRestart != null && now.isBefore(lastRestart.plus(MIN_INTERVAL_BETWEEN_RESTARTS)))) {
+            handleConnectionLost("Connection broken");
+            return;
+        }
+        this.lastRestart = now;
+        logger.debug("The connection to the OJ Electronics cloud was interrupted, restarting it");
+        synchronized (taskLock) {
+            // dispose() cancels the restart task under the same lock, so it is not scheduled after that
+            if (!isActive(refreshService)) {
+                return;
+            }
+            cancel(restartTask);
+            // not on the calling thread, as the SignalR library holds its locks while it reports the lost connection
+            restartTask = scheduler.schedule(() -> restartRefreshService(refreshService, sessionId),
+                    RESTART_DELAY_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * Restarts the refresh service whose connection was interrupted, with the session it was using. Once the handler
+     * has been disposed, that service and session are outdated, also if the handler was initialized again meanwhile.
+     */
+    private void restartRefreshService(RefreshService refreshService, String sessionId) {
+        if (!isActive(refreshService)) {
+            return;
+        }
+        startRefreshService(refreshService, sessionId);
+    }
+
+    /**
+     * Called when the cloud rejects the session. A session that has worked before has expired, so the binding signs in
+     * again at once. If the cloud rejects a session it has just issued, signing in again at once would repeat without
+     * end, so this is handled as a lost connection, which takes the bridge offline and signs in again later.
+     */
     private void handleUnauthorized() {
         logger.trace("OJElectronicsCloudHandler.handleUnauthorized()");
+        if (disposed) {
+            return;
+        }
+        if (!sessionConfirmed) {
+            handleConnectionLost("Session rejected");
+            return;
+        }
         final RefreshService localRefreshService = this.refreshService;
         if (localRefreshService != null) {
             localRefreshService.stop();
@@ -191,6 +307,9 @@ public class OJCloudHandler extends BaseBridgeHandler {
 
     private void handleUnauthorizedWhileSignIn() {
         logger.trace("OJElectronicsCloudHandler.handleUnauthorizedWhileSignIn()");
+        if (disposed) {
+            return;
+        }
         updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Could not sign in. Check user name and password.");
         final RefreshService localRefreshService = this.refreshService;
         if (localRefreshService != null) {
@@ -209,6 +328,9 @@ public class OJCloudHandler extends BaseBridgeHandler {
 
     private void handleConnectionLost(@Nullable String message) {
         logger.trace("OJElectronicsCloudHandler.handleConnectionLost()");
+        if (disposed) {
+            return;
+        }
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, message);
         final RefreshService localRefreshService = this.refreshService;
         if (localRefreshService != null) {
@@ -218,7 +340,15 @@ public class OJCloudHandler extends BaseBridgeHandler {
     }
 
     private void restartRefreshServiceAsync(long delayInSeconds) {
-        signTask = scheduler.schedule(this::ensureSignIn, delayInSeconds, TimeUnit.SECONDS);
+        synchronized (taskLock) {
+            if (disposed) {
+                return;
+            }
+            cancel(restartTask);
+            restartTask = null;
+            cancel(signTask);
+            signTask = scheduler.schedule(this::ensureSignIn, delayInSeconds, TimeUnit.SECONDS);
+        }
     }
 
     public void setDiscoveryService(OJDiscoveryService ojDiscoveryService) {

@@ -23,9 +23,13 @@ import com.github.signalr4j.client.Logger;
  * Logs SignalR information
  *
  * @author Christian Kittel - Initial Contribution
+ * @author Arne Seime - Do not log the session id, log library information at debug level
  */
 @NonNullByDefault
 public class SignalRLogger implements Logger {
+
+    // the binding only sends the session id, which must not end up in the log
+    private static final String SENDING = "Sending: ";
 
     private final org.slf4j.Logger logger = LoggerFactory.getLogger(SignalRLogger.class);
 
@@ -34,16 +38,18 @@ public class SignalRLogger implements Logger {
         if (message == null || level == null) {
             return;
         }
+        int sending = message.indexOf(SENDING);
+        String loggedMessage = sending < 0 ? message : message.substring(0, sending + SENDING.length()) + "***";
         switch (level) {
             case Critical:
-                logger.warn("Critical SignalR Message: {}", message);
+                logger.warn("Critical SignalR Message: {}", loggedMessage);
                 break;
             case Information:
-                logger.info("SignalR information message: {}", message);
+                logger.debug("SignalR information message: {}", loggedMessage);
                 break;
             case Verbose:
             default:
-                logger.trace("SignalR information message: {}", message);
+                logger.trace("SignalR information message: {}", loggedMessage);
                 break;
         }
     }
