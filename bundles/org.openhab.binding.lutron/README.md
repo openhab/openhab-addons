@@ -167,6 +167,7 @@ It defaults to 5.
 Note that the handler will wait up to 30 seconds for a heartbeat response before attempting to reconnect.
 The optional advanced parameter `reconnect` can be used to set the connection retry interval, in minutes.
 It also defaults to 5.
+After detecting a dropped connection, the binding attempts to reconnect immediately and uses this interval between subsequent attempts.
 The optional advanced parameter `delay` can be used to set a delay (in milliseconds) between transmission of LEAP commands to the bridge device.
 It should not normally need to be changed.
 
