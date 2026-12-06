@@ -151,6 +151,17 @@ class Clip2ThingHandlerConnectivityTest {
         return loadResources(ResourceType.DEVICE_POWER).get(0).setContentType(ContentType.FULL_STATE);
     }
 
+    /**
+     * Build a 'device_software_update' resource with the given state value.
+     */
+    private Resource softwareUpdateResource(String stateValue) {
+        Resource resource = GSON.fromJson(
+                "{\"type\":\"device_software_update\",\"id\":\"test\",\"state\":\"" + stateValue + "\"}",
+                Resource.class);
+        assertNotNull(resource);
+        return resource;
+    }
+
     private ThingStatusInfo captureSingleStatus(ThingHandlerCallback callback) {
         ArgumentCaptor<ThingStatusInfo> captor = ArgumentCaptor.forClass(ThingStatusInfo.class);
         verify(callback).statusUpdated(any(), captor.capture());
@@ -278,6 +289,35 @@ class Clip2ThingHandlerConnectivityTest {
 
         assertEquals(ThingStatus.ONLINE, fixture.statusInfo.get().getStatus());
         assertEquals(UpdateStatusV2.READY_TO_INSTALL.i18nKey(), fixture.statusInfo.get().getDescription());
+    }
+
+    @Test
+    void testSoftwareUpdateDoesNotSetTheStatusBeforeDependenciesAreLoaded() {
+        Fixture fixture = fixture();
+
+        // during initialization the dependencies are not loaded yet, so the connectivity state is not yet known
+        fixture.handler.refreshSoftwareStatusUI(softwareUpdateResource("no_update"));
+        fixture.handler.refreshSoftwareStatusUI(softwareUpdateResource("installing"));
+
+        verify(fixture.callback, never()).statusUpdated(any(), any());
+        verify(fixture.handler.getThing()).setProperty(PROPERTY_FIRMWARE_UPDATE_STATE,
+                UpdateStatusV2.NO_UPDATE.toString());
+        verify(fixture.handler.getThing()).setProperty(PROPERTY_FIRMWARE_UPDATE_STATE,
+                UpdateStatusV2.INSTALLING.toString());
+    }
+
+    @Test
+    void testConnectivityIssueAfterSoftwareUpdateIsNotPrecededByOnline() {
+        Fixture fixture = fixture();
+
+        // the contributors are loaded in hash map order, so the software update may come before the connectivity
+        fixture.handler.refreshSoftwareStatusUI(softwareUpdateResource("no_update"));
+        fixture.handler.updateChannels(zigbeeResource(ZigbeeStatus.CONNECTIVITY_ISSUE));
+
+        ThingStatusInfo statusInfo = captureSingleStatus(fixture.callback);
+        assertEquals(ThingStatus.OFFLINE, statusInfo.getStatus());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, statusInfo.getStatusDetail());
+        assertEquals(TEXT_OFFLINE_ZIGBEE_CONNECTIVITY_ISSUE, statusInfo.getDescription());
     }
 
     @Test
