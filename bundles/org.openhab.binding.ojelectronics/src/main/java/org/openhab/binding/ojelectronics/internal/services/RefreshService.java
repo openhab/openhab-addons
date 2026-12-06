@@ -173,7 +173,9 @@ public final class RefreshService implements AutoCloseable {
         signalRConnection.stateChanged((oldState, newState) -> {
             logger.trace("Connection state changed from {} to {}", oldState, newState);
             if (newState == ConnectionState.Disconnected && isCurrent(run)) {
-                if (oldState == ConnectionState.Connected) {
+                // the library also reconnects when the server asks it to, regardless of setReconnectOnError(false);
+                // a failed reconnect ends in Disconnected from Reconnecting
+                if (oldState == ConnectionState.Connected || oldState == ConnectionState.Reconnecting) {
                     handleConnectionInterrupted();
                 } else {
                     handleConnectionLost("Connection broken");

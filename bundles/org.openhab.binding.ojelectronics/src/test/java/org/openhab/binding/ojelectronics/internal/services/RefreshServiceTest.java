@@ -135,6 +135,17 @@ public class RefreshServiceTest {
     }
 
     @Test
+    public void failedReconnectRequestedByTheServerIsReportedAsInterruption() {
+        start();
+
+        stateChangedCallbackOf(connections.get(0)).stateChanged(ConnectionState.Reconnecting,
+                ConnectionState.Disconnected);
+
+        verify(connectionInterrupted).run();
+        verifyNoInteractions(connectionLost);
+    }
+
+    @Test
     public void connectionFailingToConnectIsReportedAsLost() {
         start();
 

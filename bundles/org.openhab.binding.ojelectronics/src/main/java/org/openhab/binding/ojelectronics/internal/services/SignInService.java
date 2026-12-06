@@ -94,7 +94,7 @@ public class SignInService {
                         unauthorized.run();
                         return;
                     }
-                    logger.trace("Signing in successful {}", getContentAsString());
+                    logger.trace("Signing in successful");
                     signInDone.accept(signInModel.sessionId);
                     return;
                 }
