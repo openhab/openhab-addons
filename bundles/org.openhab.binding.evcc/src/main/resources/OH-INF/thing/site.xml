@@ -92,10 +92,13 @@
 		<category>Battery</category>
 		<state readOnly="true">
 			<options>
-				<option value="unknow">Unknown</option>
+				<option value="unknown">Unknown</option>
 				<option value="normal">Normal</option>
-				<option value="hold">Locked</option>
+				<option value="hold">Discharge Locked</option>
+				<option value="holddischarge">Discharge Locked</option>
 				<option value="charge">Charging</option>
+				<option value="holdcharge">Charge Locked</option>
+				<option value="discharge">Discharging to Grid</option>
 			</options>
 		</state>
 	</channel-type>
@@ -106,10 +109,13 @@
 		<category>Battery</category>
 		<state readOnly="true">
 			<options>
-				<option value="unknow">Unknown</option>
+				<option value="unknown">Unknown</option>
 				<option value="normal">Normal</option>
-				<option value="hold">Locked</option>
+				<option value="hold">Discharge Locked</option>
+				<option value="holddischarge">Discharge Locked</option>
 				<option value="charge">Charging</option>
+				<option value="holdcharge">Charge Locked</option>
+				<option value="discharge">Discharging to Grid</option>
 			</options>
 		</state>
 	</channel-type>
