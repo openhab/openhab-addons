@@ -295,6 +295,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         } };
     }
 
+    // Lets reconnect tests (package-private) inject mock sockets.
     SSLSocket createSocket(SSLSocketFactory factory) throws IOException {
         return (SSLSocket) factory.createSocket();
     }
