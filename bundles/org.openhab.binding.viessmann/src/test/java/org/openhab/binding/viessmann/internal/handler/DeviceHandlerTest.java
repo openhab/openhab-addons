@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -229,6 +230,41 @@ public class DeviceHandlerTest {
         DeviceHandler.updatePendingEndDate(pending, HOLIDAY + "#end", "2026-12-31", true);
 
         assertEquals("2027-01-02", pending.get(HOLIDAY + "#end"));
+    }
+
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 6);
+
+    @Test
+    public void testRejectedEndDateUpdateKeepsActiveProgramActive() {
+        // changeEndDate was rejected while the program is running: the edit stays pending ...
+        Map<String, String> pending = new HashMap<>();
+        DeviceHandler.updatePendingEndDate(pending, HOLIDAY + "#end", "2026-12-31", false);
+        assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
+
+        // ... but nothing was unscheduled, so #active follows the end date the API confirmed
+        assertTrue(DeviceHandler.holidayActiveState(false, LocalDate.of(2026, 12, 7), TODAY));
+    }
+
+    @Test
+    public void testProgramUnscheduledForEditIsInactiveUntilActivated() {
+        assertFalse(DeviceHandler.holidayActiveState(true, LocalDate.of(2026, 12, 7), TODAY));
+    }
+
+    @Test
+    public void testHolidayActiveStateFollowsConfirmedEndDate() {
+        // the end date is the last day of the program
+        assertTrue(DeviceHandler.holidayActiveState(false, TODAY, TODAY));
+        // scheduled for later
+        assertTrue(DeviceHandler.holidayActiveState(false, LocalDate.of(2027, 1, 10), TODAY));
+        assertFalse(DeviceHandler.holidayActiveState(false, LocalDate.of(2026, 12, 5), TODAY));
+        // not scheduled: the API reports no dates
+        assertFalse(DeviceHandler.holidayActiveState(false, null, TODAY));
+    }
+
+    @Test
+    public void testProgramIdOfHolidayChannel() {
+        assertEquals(HOLIDAY, DeviceHandler.programId(HOLIDAY + "#end"));
+        assertEquals(HOLIDAY, DeviceHandler.programId(HOLIDAY));
     }
 
     private static final String COMMANDS = "https://api.example/features/heating.operating.programs.holiday/commands/";
