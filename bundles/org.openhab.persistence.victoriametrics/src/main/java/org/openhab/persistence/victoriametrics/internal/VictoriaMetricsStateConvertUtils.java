@@ -155,12 +155,16 @@ public class VictoriaMetricsStateConvertUtils {
      * for a Number item in the item unit, so that it is read correctly without the unit tag. openHAB passes states
      * stored with a timestamp unconverted. Numbers stored for a Dimmer or Rollershutter item are kept, as they are
      * already stored as numbers and {@link DecimalType#as(Class)} would read them as fractions.
+     * <p>
+     * A quantity that cannot be converted to the item unit is rejected, as the item rejects it: it would be read in
+     * the item unit, with or without the unit tag.
      *
      * @param state the state to convert
      * @param item the item the state is stored for
-     * @return the converted state, or the state itself if it cannot be converted
+     * @return the converted state, the state itself if it cannot be converted to the state type, or <code>null</code>
+     *         for a quantity that cannot be converted to the item unit
      */
-    public static State toItemStateType(State state, Item item) {
+    public static @Nullable State toItemStateType(State state, Item item) {
         Item baseItem = item instanceof GroupItem groupItem ? groupItem.getBaseItem() : item;
         Class<? extends State> stateType;
         if (baseItem instanceof ColorItem) { // before DimmerItem, which ColorItem extends
@@ -174,8 +178,7 @@ public class VictoriaMetricsStateConvertUtils {
             stateType = OnOffType.class;
         } else if (baseItem instanceof NumberItem numberItem && state instanceof QuantityType<?> quantity) {
             Unit<?> unit = numberItem.getUnit();
-            QuantityType<?> converted = unit != null ? quantity.toInvertibleUnit(unit) : null;
-            return converted != null ? converted : state;
+            return unit != null ? quantity.toInvertibleUnit(unit) : state;
         } else {
             return state;
         }

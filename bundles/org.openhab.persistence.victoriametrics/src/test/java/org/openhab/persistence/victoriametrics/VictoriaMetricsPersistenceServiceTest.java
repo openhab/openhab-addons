@@ -571,16 +571,16 @@ public class VictoriaMetricsPersistenceServiceTest {
                 recently, new QuantityType<>(68, ImperialUnits.FAHRENHEIT));
         service.store(new NumberItem("Number:Temperature", "celsius", unitProvider), recently,
                 new QuantityType<>("21.5 °C"));
-        // a quantity that cannot be converted to the item unit is stored unchanged
+        // a quantity that cannot be converted to the item unit is not stored, as it would be read as 5 °C
         service.store(new NumberItem("Number:Temperature", "length", unitProvider), recently,
                 new QuantityType<>(5, SIUnits.METRE));
         CompletableFuture.runAsync(instance::deactivate).get(30, TimeUnit.SECONDS);
 
-        assertThat(written.size(), is(4));
+        assertThat(written.stream().map(VictoriaMetricsPoint::getMetricName).toList(),
+                containsInAnyOrder("fahrenheit", "temperatures", "celsius"));
         assertThat(value(written, "fahrenheit").doubleValue(), is(20.0)); // samples are 64-bit floating point numbers
         assertThat(value(written, "temperatures").doubleValue(), is(20.0));
         assertThat(value(written, "celsius"), comparesEqualTo(new BigDecimal("21.5")));
-        assertThat(value(written, "length"), comparesEqualTo(new BigDecimal(5)));
     }
 
     @Test
