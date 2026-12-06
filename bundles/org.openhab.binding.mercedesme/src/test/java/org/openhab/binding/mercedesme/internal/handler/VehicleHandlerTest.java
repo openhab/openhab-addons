@@ -739,9 +739,13 @@ class VehicleHandlerTest {
         vh.handleCommand(cuid, QuantityType.valueOf("18 °C"));
         assertEquals("frontLeft", ahm.getCommand().get("zone").toString(), "Zone Selection");
         assertEquals(18, ahm.getCommand().getDouble("temperature_in_celsius"), "Temperature Selection");
+        vh.handleCommand(cuid, QuantityType.valueOf("20.5 °C"));
+        assertEquals("frontLeft", ahm.getCommand().get("zone").toString(), "Zone Selection");
+        assertEquals(20.5, ahm.getCommand().getDouble("temperature_in_celsius"), "Half Degree Temperature Selection");
         vh.handleCommand(cuid, QuantityType.valueOf("80 °F"));
         assertEquals("frontLeft", ahm.getCommand().get("zone").toString(), "Zone Selection");
-        assertEquals(26, ahm.getCommand().getDouble("temperature_in_celsius"), "Temperature Selection");
+        // 80 °F = 26.67 °C, rounded to nearest half degree
+        assertEquals(26.5, ahm.getCommand().getDouble("temperature_in_celsius"), "Temperature Selection");
     }
 
     @Test

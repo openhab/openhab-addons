@@ -326,10 +326,12 @@ public class VehicleHandler extends BaseThingHandler {
                                 logger.trace("Cannot handle temperature command {}", quantityTypeCommand);
                                 return;
                             }
+                            // vehicle accepts half degree steps - round to nearest 0.5 °C instead of truncating
+                            double targetTemp = Math.round(targetTempCelsius.doubleValue() * 2) / 2.0;
                             TemperatureConfigure tc = TemperatureConfigure.newBuilder()
                                     .addTemperaturePoints(
                                             TemperaturePoint.newBuilder().setZoneValue(activeTemperaturePoint)
-                                                    .setTemperatureInCelsius(targetTempCelsius.intValue()).build())
+                                                    .setTemperatureInCelsius(targetTemp).build())
                                     .build();
                             CommandRequest cr = crBuilder.setTemperatureConfigure(tc).build();
                             localAccountHandler.sendCommand(createCM(cr));
