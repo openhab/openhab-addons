@@ -167,6 +167,7 @@ public class PleosApiClient {
             ContentResponse response = request.send();
             int status = response.getStatus();
             String body = response.getContentAsString();
+            logger.trace("Response from {} (HTTP {}): {}", urlPath, status, body);
 
             if (status == HttpStatus.OK_200) {
                 @Nullable
