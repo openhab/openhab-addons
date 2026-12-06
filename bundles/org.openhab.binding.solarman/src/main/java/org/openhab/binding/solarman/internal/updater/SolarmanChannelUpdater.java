@@ -43,6 +43,7 @@ import org.openhab.binding.solarman.internal.modbus.SolarmanProtocol;
 import org.openhab.binding.solarman.internal.modbus.exception.SolarmanConnectionException;
 import org.openhab.binding.solarman.internal.modbus.exception.SolarmanException;
 import org.openhab.binding.solarman.internal.typeprovider.ChannelUtils;
+import org.openhab.binding.solarman.internal.util.ModbusRegisterCodec;
 import org.openhab.binding.solarman.internal.util.StreamUtils;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
@@ -55,6 +56,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * @author Catalin Sanda - Initial contribution
+ * @author Ricardo Costa - Advanced profiles and shared compatibility corrections
  */
 @NonNullByDefault
 public class SolarmanChannelUpdater {
@@ -231,18 +233,7 @@ public class SolarmanChannelUpdater {
 
     private BigInteger extractNumericValue(List<Integer> registers, Map<Integer, byte[]> readRegistersMap,
             IntegerValueType valueType) {
-        // Assemble the words as unsigned 16 bit values (the first register holds the least significant word), then
-        // apply the sign to the assembled value
-        BigInteger value = BigInteger.ZERO;
-        for (Integer register : reversed(registers)) {
-            int word = ByteBuffer.wrap(readRegistersMap.get(register)).getShort() & 0xFFFF;
-            value = value.shiftLeft(Short.SIZE).add(BigInteger.valueOf(word));
-        }
-        final int bits = registers.size() * Short.SIZE;
-        if (valueType == IntegerValueType.SIGNED && bits > 0 && value.testBit(bits - 1)) {
-            value = value.subtract(BigInteger.ONE.shiftLeft(bits));
-        }
-        return value;
+        return ModbusRegisterCodec.decode(registers, readRegistersMap, valueType == IntegerValueType.SIGNED);
     }
 
     @FunctionalInterface

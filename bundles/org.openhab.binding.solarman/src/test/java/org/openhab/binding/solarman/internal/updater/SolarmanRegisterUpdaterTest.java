@@ -92,8 +92,29 @@ class SolarmanRegisterUpdaterTest {
     void setUp() throws SolarmanException {
         when(connector.createConnection()).thenReturn(connection);
         when(connection.isConnected()).thenReturn(true);
-        when(protocol.writeRegisters(any(), anyInt(), any())).thenReturn(true);
+        configureProtocol(protocol);
         updater = createUpdater();
+    }
+
+    private void configureProtocol(SolarmanProtocol protocol) throws SolarmanException {
+        Map<Integer, byte[]> device = new HashMap<>();
+        when(protocol.readRegisters(any(), anyByte(), anyInt(), anyInt())).thenAnswer(invocation -> {
+            int first = invocation.getArgument(2);
+            int last = invocation.getArgument(3);
+            Map<Integer, byte[]> snapshot = new HashMap<>();
+            for (int address = first; address <= last; address++) {
+                snapshot.put(address, device.getOrDefault(address, toBytes(0)));
+            }
+            return snapshot;
+        });
+        when(protocol.writeRegisters(any(), anyInt(), any())).thenAnswer(invocation -> {
+            int first = invocation.getArgument(1);
+            byte[] data = invocation.getArgument(2);
+            for (int i = 0; i < data.length; i += 2) {
+                device.put(first + i / 2, new byte[] { data[i], data[i + 1] });
+            }
+            return true;
+        });
     }
 
     @ParameterizedTest
@@ -274,7 +295,7 @@ class SolarmanRegisterUpdaterTest {
      */
     private State roundTrip(ChannelUID channelUID, org.openhab.core.types.Command command) throws SolarmanException {
         final SolarmanProtocol roundTripProtocol = (@NonNull SolarmanProtocol) mock(SolarmanProtocol.class);
-        when(roundTripProtocol.writeRegisters(any(), anyInt(), any())).thenReturn(true);
+        configureProtocol(roundTripProtocol);
         final Map<ParameterItem, ChannelUID> mapping = createMapping();
         new SolarmanRegisterUpdater(mapping, connector, roundTripProtocol).updateLoggerRegisters(channelUID, command);
 
@@ -317,6 +338,7 @@ class SolarmanRegisterUpdaterTest {
     private static Map<ParameterItem, ChannelUID> createMapping() {
         ParameterItem time = createItem("Time 1", 9, TIME_REGISTER, null);
         ParameterItem soc = createItem("SOC 1", 1, SOC_REGISTER, createValidation(0, 100));
+        soc.setUom("%");
         // Static channels are built with an empty Validation, which must not restrict writes
         ParameterItem unbounded = createItem("Power", 1, UNBOUNDED_REGISTER, new Validation());
         // Validation is expressed in channel units (W), the register holds W / 10
