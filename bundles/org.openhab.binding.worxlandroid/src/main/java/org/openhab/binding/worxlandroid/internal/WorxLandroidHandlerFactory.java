@@ -14,28 +14,22 @@ package org.openhab.binding.worxlandroid.internal;
 
 import static org.openhab.binding.worxlandroid.internal.WorxLandroidBindingConstants.*;
 
-import java.util.HashMap;
-import java.util.Hashtable;
-import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.openhab.binding.worxlandroid.internal.api.WorxApiHandler;
-import org.openhab.binding.worxlandroid.internal.discovery.MowerDiscoveryService;
+import org.eclipse.jetty.client.HttpClient;
+import org.openhab.binding.worxlandroid.internal.api.WorxApiDeserializer;
 import org.openhab.binding.worxlandroid.internal.handler.WorxLandroidBridgeHandler;
 import org.openhab.binding.worxlandroid.internal.handler.WorxLandroidMowerHandler;
-import org.openhab.core.auth.client.oauth2.OAuthFactory;
-import org.openhab.core.config.discovery.DiscoveryService;
 import org.openhab.core.i18n.TimeZoneProvider;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
-import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandlerFactory;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerFactory;
-import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -46,22 +40,22 @@ import org.osgi.service.component.annotations.Reference;
  *
  * @author Nils Billing - Initial contribution
  * @author Gaël L'hopital - Added oAuthFactory
+ * @author Pauli Anttila - Migrated to bridge-scoped cloud, Paho MQTT, and ThingHandlerService discovery
  */
 @NonNullByDefault
 @Component(configurationPid = "binding.worxlandroid", service = ThingHandlerFactory.class)
 public class WorxLandroidHandlerFactory extends BaseThingHandlerFactory {
     private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_MOWER, THING_TYPE_BRIDGE);
 
-    private final Map<ThingUID, ServiceRegistration<?>> discoveryServiceRegs = new HashMap<>();
-    private final OAuthFactory oAuthFactory;
-    private final WorxApiHandler worxApiHandler;
+    private final HttpClient httpClient;
+    private final WorxApiDeserializer deserializer;
     private final TimeZoneProvider timeZoneProvider;
 
     @Activate
-    public WorxLandroidHandlerFactory(final @Reference OAuthFactory oAuthFactory,
-            final @Reference WorxApiHandler worxApiHandler, final @Reference TimeZoneProvider timeZoneProvider) {
-        this.oAuthFactory = oAuthFactory;
-        this.worxApiHandler = worxApiHandler;
+    public WorxLandroidHandlerFactory(final @Reference HttpClientFactory httpClientFactory,
+            final @Reference WorxApiDeserializer deserializer, final @Reference TimeZoneProvider timeZoneProvider) {
+        this.httpClient = httpClientFactory.getCommonHttpClient();
+        this.deserializer = deserializer;
         this.timeZoneProvider = timeZoneProvider;
     }
 
@@ -75,27 +69,10 @@ public class WorxLandroidHandlerFactory extends BaseThingHandlerFactory {
         ThingTypeUID thingTypeUID = thing.getThingTypeUID();
 
         if (THING_TYPE_BRIDGE.equals(thingTypeUID)) {
-            WorxLandroidBridgeHandler bridgeHandler = new WorxLandroidBridgeHandler((Bridge) thing, worxApiHandler,
-                    oAuthFactory);
-            MowerDiscoveryService discoveryService = new MowerDiscoveryService(bridgeHandler);
-            discoveryServiceRegs.put(thing.getUID(), bundleContext.registerService(DiscoveryService.class.getName(),
-                    discoveryService, new Hashtable<>()));
-
-            return bridgeHandler;
+            return new WorxLandroidBridgeHandler((Bridge) thing, httpClient, deserializer);
         } else if (THING_TYPE_MOWER.equals(thingTypeUID)) {
-            return new WorxLandroidMowerHandler(thing, worxApiHandler.getDeserializer(), timeZoneProvider);
+            return new WorxLandroidMowerHandler(thing, timeZoneProvider);
         }
         return null;
-    }
-
-    @Override
-    protected void removeHandler(ThingHandler handler) {
-        if (handler instanceof WorxLandroidBridgeHandler) {
-            ServiceRegistration<?> serviceReg = discoveryServiceRegs.remove(handler.getThing().getUID());
-            if (serviceReg != null) {
-                serviceReg.unregister();
-            }
-        }
-        super.removeHandler(handler);
     }
 }
