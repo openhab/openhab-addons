@@ -101,6 +101,7 @@ class SolarmanLegacyBaselineTest {
                 }
             }
         }
+        published.removeAll(SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.keySet());
         assertEquals(new TreeSet<>(profiles().toList()), published);
         assertEquals(18, published.size());
         assertEquals(966, profiles().mapToInt(profile -> baseline(profile).path("channels").size()).sum());
@@ -254,7 +255,7 @@ class SolarmanLegacyBaselineTest {
         Runnable poll = () -> fail("The handler did not prepare its poll");
 
         TestHandler(Thing thing) {
-            super(thing);
+            super(thing, () -> java.time.ZoneOffset.UTC);
             ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
             doAnswer(invocation -> {
                 setThing(invocation.getArgument(0));
