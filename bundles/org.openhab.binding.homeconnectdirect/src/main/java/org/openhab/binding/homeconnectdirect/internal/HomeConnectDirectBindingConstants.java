@@ -117,6 +117,8 @@ public class HomeConnectDirectBindingConstants {
             + "profiles";
     public static final String BINDING_LOGS_PATH = USER_DATA_PATH + File.separator + BINDING_ID + File.separator
             + "logs";
+    public static final String BINDING_NATIVE_LIBS_PATH = USER_DATA_PATH + File.separator + BINDING_ID + File.separator
+            + "native";
     public static final String CONSCRYPT_PROVIDER = "Conscrypt";
     public static final String CONSCRYPT_REQUIRED_GLIBC_MIN_VERSION = "2.35";
     public static final String CONFIGURATION_VALUE_KEY = "valueKey";
