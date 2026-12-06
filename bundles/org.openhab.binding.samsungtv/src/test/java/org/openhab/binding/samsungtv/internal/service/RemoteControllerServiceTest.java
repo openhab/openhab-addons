@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.samsungtv.internal.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -189,6 +190,138 @@ public class RemoteControllerServiceTest {
         service.refreshArtModeStatus();
 
         verify(handler.getScheduler(), never()).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerIsReadFromTheTvAfterKeyPowerWake() throws Exception {
+        RemoteControllerService service = connectedService();
+        service.handleCommand(POWER, OnOffType.ON);
+        runScheduled();
+
+        verify(handler).valueReceived(POWER, OnOffType.ON);
+        verify(handler).pairIpControl();
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerIsReadUntilTheTvReportsOn() throws Exception {
+        when(handler.fetchPowerState()).thenReturn("standby", "standby", "on");
+        RemoteControllerService service = connectedService();
+        service.handleCommand(POWER, OnOffType.ON);
+        runScheduled();
+
+        verify(handler, times(3)).fetchPowerState();
+        verify(handler).valueReceived(POWER, OnOffType.ON);
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerReadGivesUpWhenTheTvStaysInStandby() throws Exception {
+        when(handler.fetchPowerState()).thenReturn("standby");
+        RemoteControllerService service = connectedService();
+        service.handleCommand(POWER, OnOffType.ON);
+        runScheduled();
+
+        verify(handler, times(10)).fetchPowerState();
+        verify(handler, never()).valueReceived(anyString(), any());
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerReadIsDroppedOnceTheServiceStops() throws Exception {
+        RemoteControllerService service = connectedService();
+        service.handleCommand(POWER, OnOffType.ON);
+        service.stop();
+
+        verify(scheduledFuture).cancel(false);
+        runScheduled();
+        verify(handler, never()).fetchPowerState();
+        verify(handler, never()).valueReceived(anyString(), any());
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerReadIsNotRescheduledWhenTheServiceStopsDuringTheRead() throws Exception {
+        RemoteControllerService service = connectedService();
+        when(handler.fetchPowerState()).thenAnswer(invocation -> {
+            service.stop();
+            return "standby";
+        });
+        service.handleCommand(POWER, OnOffType.ON);
+        Runnable powerRead = scheduled.remove(scheduled.size() - 1);
+        int othersScheduled = scheduled.size();
+        powerRead.run();
+
+        verify(handler).fetchPowerState();
+        assertEquals(othersScheduled, scheduled.size());
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerReadOfAnEarlierOnStopsAtTheNextOn() throws Exception {
+        when(handler.fetchPowerState()).thenReturn("standby");
+        RemoteControllerService service = connectedService();
+        service.handleCommand(POWER, OnOffType.ON);
+        service.handleCommand(POWER, OnOffType.ON);
+
+        verify(scheduledFuture).cancel(false);
+        runScheduled();
+        verify(handler, times(10)).fetchPowerState();
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerReadStopsOnceTheTvReportsArtMode() throws Exception {
+        RemoteControllerService service = connectedService();
+        service.handleCommand(POWER, OnOffType.ON);
+        service.artMode = true;
+        runScheduled();
+
+        verify(handler, never()).fetchPowerState();
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerIsNotSetWhenArtModeIsReportedDuringTheRead() throws Exception {
+        RemoteControllerService service = connectedService();
+        when(handler.fetchPowerState()).thenAnswer(invocation -> {
+            service.artMode = true;
+            return "on";
+        });
+        service.handleCommand(POWER, OnOffType.ON);
+        runScheduled();
+
+        verify(handler, never()).valueReceived(POWER, OnOffType.ON);
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerIsNotReadOnAnArtModeTv() throws Exception {
+        when(handler.getArtModeSupported()).thenReturn(true);
+        RemoteControllerService service = connectedService();
+        service.handleCommand(POWER, OnOffType.ON);
+        runScheduled();
+
+        verify(handler, never()).fetchPowerState();
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void powerIsNotReadOnA2022FrameTv() throws Exception {
+        when(handler.getArtMode2022()).thenReturn(true);
+        RemoteControllerService service = connectedService();
+        service.handleCommand(POWER, OnOffType.ON);
+        runScheduled();
+
+        verify(handler, never()).fetchPowerState();
+    }
+
+    @SuppressWarnings("null")
+    private RemoteControllerService connectedService() throws Exception {
+        RemoteControllerService service = spy(new RemoteControllerService("192.168.1.10", 8002, false, handler));
+        doReturn(true).when(service).checkConnection();
+        return service;
     }
 
     private void runScheduled() {

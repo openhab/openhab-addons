@@ -67,6 +67,8 @@ public class RemoteControllerWebSocket extends RemoteController implements Liste
 
     // refresh limit for current app update (in seconds)
     private static final long UPDATE_CURRENT_APP_REFRESH_SECONDS = 10;
+    private static final String TIZEN_BROWSER = "org.tizen.browser";
+    private static final List<String> BROWSER_APP_IDS = List.of("3202010022079", "3201907018784");
     private Instant previousUpdateCurrentApp = Instant.MIN;
 
     // JSON parser class. Also used by WebSocket handlers.
@@ -428,9 +430,11 @@ public class RemoteControllerWebSocket extends RemoteController implements Liste
         Stream<Map.Entry<String, App>> st = (noApps()) ? manApps.entrySet().stream() : apps.entrySet().stream();
         boolean found = st.filter(a -> a.getKey().equals(appName) || a.getValue().name.equals(appName))
                 .map(a -> sendSourceApp(a.getValue().appId, a.getValue().type == 2, url)).findFirst().orElse(false);
-        if (!found) {
+        if (!found && url != null && noApps()) {
+            launchBrowser(url);
+        } else if (!found) {
             // treat appName as appId with optional type number eg "3201907018807, 2"
-            String[] appArray = (url == null) ? appName.trim().split(",") : "org.tizen.browser,4".split(",");
+            String[] appArray = (url == null) ? appName.trim().split(",") : (TIZEN_BROWSER + ",4").split(",");
             sendSourceApp(appArray[0].trim(), (appArray.length > 1) ? "2".equals(appArray[1].trim()) : true, url);
         }
     }
@@ -448,6 +452,37 @@ public class RemoteControllerWebSocket extends RemoteController implements Liste
             }
         }
         return true;
+    }
+
+    /** TV's without org.tizen.browser cannot be given the url, so their browser is started without it */
+    private void launchBrowser(String url) {
+        Runnable launch = () -> {
+            boolean useTizenBrowser = isConnected()
+                    && (callback.isAppInstalled(TIZEN_BROWSER) || !launchInstalledBrowser());
+            if (useTizenBrowser && isConnected()) {
+                sendSourceApp(TIZEN_BROWSER, false, url);
+            }
+        };
+        @Nullable
+        ScheduledExecutorService scheduler = callback.getScheduler();
+        if (scheduler != null) {
+            scheduler.execute(launch);
+        } else {
+            launch.run();
+        }
+    }
+
+    private boolean launchInstalledBrowser() {
+        for (String appId : BROWSER_APP_IDS) {
+            if (callback.isAppInstalled(appId)) {
+                if (!isConnected()) {
+                    return false;
+                }
+                logger.debug("{}: launching browser {} without the url", host, appId);
+                return callback.launchApp(appId);
+            }
+        }
+        return false;
     }
 
     public void sendUrl(String url) {
