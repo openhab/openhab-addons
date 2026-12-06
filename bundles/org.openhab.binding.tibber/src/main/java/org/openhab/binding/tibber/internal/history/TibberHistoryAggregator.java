@@ -40,9 +40,13 @@ import com.google.gson.JsonObject;
  * Aggregation rules:
  * <ul>
  * <li>MONTHLY → ANNUAL: sum all monthly entries whose timestamp falls in the current year</li>
- * <li>WEEKLY → MONTHLY: sum all weekly entries whose timestamp falls in the current month</li>
+ * <li>DAILY → MONTHLY: sum all daily entries whose timestamp falls in the current month</li>
  * <li>DAILY → WEEKLY: sum all daily entries whose timestamp falls in the current ISO week</li>
  * </ul>
+ * WEEKLY data is not used for the current month because weekly entries are dated at the start of a
+ * completed ISO week and therefore do not cover a running month.
+ * Values without a unit (cost in an unknown currency) are summed as plain numbers, the same way
+ * {@link TibberHistoryCurrentPeriods} handles them.
  * Synthetic entries are <strong>not</strong> written back to the persistent store —
  * they are transient and will be superseded by real API data once the period closes.
  *
@@ -94,15 +98,9 @@ public class TibberHistoryAggregator {
         }
 
         // Aggregate: sum consumption, cost, production
-        BigDecimal totalConsumption = BigDecimal.ZERO;
-        BigDecimal totalCost = BigDecimal.ZERO;
-        BigDecimal totalProduction = BigDecimal.ZERO;
-        @Nullable
-        String consumptionUnit = null;
-        @Nullable
-        String costUnit = null;
-        @Nullable
-        String productionUnit = null;
+        PurposeSum consumption = new PurposeSum();
+        PurposeSum cost = new PurposeSum();
+        PurposeSum production = new PurposeSum();
 
         for (Map.Entry<Instant, JsonObject> entry : candidates.entrySet()) {
             // Only include entries that are strictly before now (exclude the current, possibly
@@ -112,44 +110,26 @@ public class TibberHistoryAggregator {
             }
             JsonObject data = entry.getValue();
             if (data.has(TibberHistorySeries.PURPOSE_CONSUMPTION)) {
-                String raw = data.get(TibberHistorySeries.PURPOSE_CONSUMPTION).getAsString();
-                ParsedQuantity pq = parseQuantity(raw);
-                if (pq != null) {
-                    totalConsumption = totalConsumption.add(pq.value);
-                    consumptionUnit = pq.unit;
-                }
+                consumption.add(data.get(TibberHistorySeries.PURPOSE_CONSUMPTION).getAsString());
             }
             if (data.has(TibberHistorySeries.PURPOSE_COST)) {
-                String raw = data.get(TibberHistorySeries.PURPOSE_COST).getAsString();
-                ParsedQuantity pq = parseQuantity(raw);
-                if (pq != null) {
-                    totalCost = totalCost.add(pq.value);
-                    costUnit = pq.unit;
-                }
+                cost.add(data.get(TibberHistorySeries.PURPOSE_COST).getAsString());
             }
             if (data.has(TibberHistorySeries.PURPOSE_PRODUCTION)) {
-                String raw = data.get(TibberHistorySeries.PURPOSE_PRODUCTION).getAsString();
-                ParsedQuantity pq = parseQuantity(raw);
-                if (pq != null) {
-                    totalProduction = totalProduction.add(pq.value);
-                    productionUnit = pq.unit;
-                }
+                production.add(data.get(TibberHistorySeries.PURPOSE_PRODUCTION).getAsString());
             }
         }
 
         // Build synthetic JsonObject (same format as TibberHistorySeries stores)
         JsonObject synthetic = new JsonObject();
-        if (consumptionUnit != null) {
-            synthetic.addProperty(TibberHistorySeries.PURPOSE_CONSUMPTION,
-                    totalConsumption.setScale(4, RoundingMode.HALF_UP) + " " + consumptionUnit);
+        if (consumption.seen) {
+            synthetic.addProperty(TibberHistorySeries.PURPOSE_CONSUMPTION, consumption.formatted());
         }
-        if (costUnit != null) {
-            synthetic.addProperty(TibberHistorySeries.PURPOSE_COST,
-                    totalCost.setScale(4, RoundingMode.HALF_UP) + " " + costUnit);
+        if (cost.seen) {
+            synthetic.addProperty(TibberHistorySeries.PURPOSE_COST, cost.formatted());
         }
-        if (productionUnit != null) {
-            synthetic.addProperty(TibberHistorySeries.PURPOSE_PRODUCTION,
-                    totalProduction.setScale(4, RoundingMode.HALF_UP) + " " + productionUnit);
+        if (production.seen) {
+            synthetic.addProperty(TibberHistorySeries.PURPOSE_PRODUCTION, production.formatted());
         }
 
         if (synthetic.size() == 0) {
@@ -161,10 +141,54 @@ public class TibberHistoryAggregator {
         TibberHistorySeries enriched = new TibberHistorySeries(coarserSeries.toString());
         enriched.put(periodStart, synthetic);
         logger.debug("fillCurrentPeriod: injected synthetic {} entry at {} (consumption={} cost={} production={})",
-                coarser, periodStart, consumptionUnit != null ? totalConsumption + " " + consumptionUnit : "n/a",
-                costUnit != null ? totalCost + " " + costUnit : "n/a",
-                productionUnit != null ? totalProduction + " " + productionUnit : "n/a");
+                coarser, periodStart, consumption.seen ? consumption.formatted() : "n/a",
+                cost.seen ? cost.formatted() : "n/a", production.seen ? production.formatted() : "n/a");
         return enriched;
+    }
+
+    /**
+     * Sums the values of one purpose across the aggregated entries.
+     * <p>
+     * The unit which is seen first is used for the total. A value which is delivered in a different unit (for
+     * example Wh instead of kWh) is converted, so a series with mixed units is still summed correctly. Values
+     * without a unit are summed as plain numbers, the same way {@link TibberHistoryCurrentPeriods} handles them.
+     */
+    @NonNullByDefault
+    private final class PurposeSum {
+        private BigDecimal total = BigDecimal.ZERO;
+        private @Nullable String unit;
+        private boolean seen;
+
+        void add(String raw) {
+            TibberQuantity.@Nullable Parsed parsed = TibberQuantity.parse(raw);
+            if (parsed == null) {
+                logger.warn("Cannot parse numeric part of quantity '{}'", raw);
+                return;
+            }
+            @Nullable
+            String valueUnit = parsed.unit();
+            @Nullable
+            String knownUnit = this.unit;
+            if (valueUnit != null && knownUnit != null && !knownUnit.equals(valueUnit)) {
+                @Nullable
+                BigDecimal converted = TibberQuantity.convert(parsed.value(), valueUnit, knownUnit);
+                if (converted == null) {
+                    logger.debug("Cannot convert quantity '{}' to {} — value skipped", raw, knownUnit);
+                    return;
+                }
+                total = total.add(converted);
+            } else {
+                total = total.add(parsed.value());
+                if (knownUnit == null) {
+                    this.unit = valueUnit;
+                }
+            }
+            seen = true;
+        }
+
+        String formatted() {
+            return format(total, unit);
+        }
     }
 
     /**
@@ -176,7 +200,7 @@ public class TibberHistoryAggregator {
      * <li>DAILY → first instant of the current day (00:00)</li>
      * </ul>
      */
-    private Instant currentPeriodStart(TibberHistory.TimeWindow coarser, ZonedDateTime now) {
+    static Instant currentPeriodStart(TibberHistory.TimeWindow coarser, ZonedDateTime now) {
         return switch (coarser) {
             case ANNUAL -> now.withDayOfYear(1).truncatedTo(ChronoUnit.DAYS).toInstant();
             case MONTHLY -> now.withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS).toInstant();
@@ -188,34 +212,8 @@ public class TibberHistoryAggregator {
         };
     }
 
-    /**
-     * Parses a openHAB QuantityType string such as {@code "12.345 kWh"} or {@code "3.21 EUR"}.
-     * Returns null if the string cannot be parsed.
-     */
-    private @Nullable ParsedQuantity parseQuantity(String raw) {
-        int lastSpace = raw.lastIndexOf(' ');
-        if (lastSpace <= 0 || lastSpace >= raw.length() - 1) {
-            logger.warn("Cannot parse quantity string: '{}'", raw);
-            return null;
-        }
-        try {
-            BigDecimal value = new BigDecimal(raw.substring(0, lastSpace).trim());
-            String unit = raw.substring(lastSpace + 1).trim();
-            return new ParsedQuantity(value, unit);
-        } catch (NumberFormatException e) {
-            logger.warn("Cannot parse numeric part of quantity '{}': {}", raw, e.getMessage());
-            return null;
-        }
-    }
-
-    /** Simple value holder for a parsed quantity. */
-    private static final class ParsedQuantity {
-        final BigDecimal value;
-        final String unit;
-
-        ParsedQuantity(BigDecimal value, String unit) {
-            this.value = value;
-            this.unit = unit;
-        }
+    private static String format(BigDecimal value, @Nullable String unit) {
+        String number = value.setScale(4, RoundingMode.HALF_UP).toPlainString();
+        return unit == null ? number : number + " " + unit;
     }
 }

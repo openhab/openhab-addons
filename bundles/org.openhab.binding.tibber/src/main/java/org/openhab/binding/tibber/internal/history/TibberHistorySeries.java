@@ -124,6 +124,22 @@ public class TibberHistorySeries extends TreeMap<Instant, JsonObject> {
     }
 
     /**
+     * Returns true if at least one entry of this series carries the given purpose.
+     */
+    public boolean hasPurpose(String purpose) {
+        return values().stream().anyMatch(entry -> entry.has(purpose));
+    }
+
+    /**
+     * Returns true if at least one entry at or after {@code start} carries the given purpose.
+     * The freshness of a single purpose must be checked separately because consumption/cost and
+     * production are delivered by different queries and may therefore advance independently.
+     */
+    public boolean hasPurposeSince(Instant start, String purpose) {
+        return new TreeMap<>(tailMap(start)).values().stream().anyMatch(entry -> entry.has(purpose));
+    }
+
+    /**
      * Returns a {@link TimeSeries} for the given purpose, containing only entries at or after {@code start}.
      *
      * @param start earliest timestamp to include (use {@link Instant#MIN} for all entries)
