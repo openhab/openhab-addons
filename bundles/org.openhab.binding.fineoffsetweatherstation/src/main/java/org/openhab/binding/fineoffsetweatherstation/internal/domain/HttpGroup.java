@@ -41,7 +41,8 @@ public enum HttpGroup {
     CH_LEAF("ch_leaf", Keying.CHANNEL),
     CH_PM25("ch_pm25", Keying.CHANNEL),
     CH_LEAK("ch_leak", Keying.CHANNEL),
-    CH_LDS("ch_lds", Keying.CHANNEL);
+    CH_LDS("ch_lds", Keying.CHANNEL),
+    DEBUG("debug", Keying.FIELD);
 
     public enum Keying {
         CODE,
