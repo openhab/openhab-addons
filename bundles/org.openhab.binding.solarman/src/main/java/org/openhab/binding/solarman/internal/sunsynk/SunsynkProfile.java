@@ -30,6 +30,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.solarman.internal.SolarmanBindingConstants;
 import org.openhab.binding.solarman.internal.defmodel.Request;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -188,15 +189,32 @@ public final class SunsynkProfile {
         return plan;
     }
 
+    public byte[] encode(SunsynkSensor sensor, Command command, Map<Integer, byte[]> snapshot, ZoneId zone) {
+        Map<String, State> limits = new HashMap<>();
+        // Decoding unrelated sensors here would advance their telemetry history during validation.
+        for (String bound : List.of("min", "max")) {
+            String id = sensor.definition().path(bound).path("sensor").asString();
+            SunsynkSensor dependency = sensors.get(id);
+            if (dependency != null) {
+                limits.put(id, decode(dependency, snapshot, zone));
+            }
+        }
+        return sensor.encode(command, limits, snapshot, zone);
+    }
+
+    private State decode(SunsynkSensor sensor, Map<Integer, byte[]> snapshot, ZoneId zone) {
+        try {
+            return sensor.decode(snapshot, zone);
+        } catch (IllegalArgumentException | java.time.DateTimeException e) {
+            return UnDefType.UNDEF;
+        }
+    }
+
     public Map<String, State> decode(Map<Integer, byte[]> snapshot, ZoneId zone) {
         Map<String, State> result = new LinkedHashMap<>();
         for (SunsynkSensor sensor : sensors.values()) {
             if (!"PVDynamicTotalSensor".equals(sensor.kind())) {
-                try {
-                    result.put(sensor.id(), sensor.decode(snapshot, zone));
-                } catch (IllegalArgumentException | java.time.DateTimeException e) {
-                    result.put(sensor.id(), UnDefType.UNDEF);
-                }
+                result.put(sensor.id(), decode(sensor, snapshot, zone));
             }
         }
         for (SunsynkSensor sensor : sensors.values()) {
