@@ -296,20 +296,6 @@
 			<point>Control</point>
 			<property>Mode</property>
 		</tags>
-		<state>
-			<options>
-				<option value="1">Source 1</option>
-				<option value="2">Source 2</option>
-				<option value="3">Source 3</option>
-				<option value="4">Source 4</option>
-				<option value="5">Source 5</option>
-				<option value="6">Source 6</option>
-				<option value="7">Source 7</option>
-				<option value="8">Source 8</option>
-				<option value="9">Source 9</option>
-				<option value="10">Source 10</option>
-			</options>
-		</state>
 	</channel-type>
 
 	<channel-type id="volume-db">
