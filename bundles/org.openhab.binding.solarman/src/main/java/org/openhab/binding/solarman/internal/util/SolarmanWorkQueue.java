@@ -13,6 +13,8 @@
 package org.openhab.binding.solarman.internal.util;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
@@ -23,25 +25,50 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * Serializes bounded commands and polling for one logger.
+ * Serializes bounded commands, scheduled confirmation steps and polling for one logger.
  *
  * @author Ricardo Costa - Initial contribution
  */
 @NonNullByDefault
 public final class SolarmanWorkQueue implements AutoCloseable {
-    private final ArrayBlockingQueue<Runnable> commands = new ArrayBlockingQueue<>(32);
-    private final Consumer<Exception> errorHandler;
-    private final ScheduledFuture<?> task;
+    private static final long CONFIRMATION_DELAY_MILLIS = 50;
+
+    public enum Step {
+        CONFIRMED,
+        REFRESH,
+        DELAYED
+    }
+
+    @FunctionalInterface
+    public interface Transaction extends AutoCloseable {
+        Step advance() throws Exception;
+
+        @Override
+        default void close() {
+        }
+    }
+
+    private record QueuedCommand(Transaction transaction, boolean debounce) {
+    }
+
+    private final ArrayBlockingQueue<QueuedCommand> commands = new ArrayBlockingQueue<>(32);
     private final DebouncedTask writeRefresh;
-    private final AtomicLong refreshRequests = new AtomicLong();
-    private final LongSupplier nanoTime;
-    private final long intervalNanos;
+    private final Consumer<Exception> errorHandler;
+    private final ScheduledExecutorService scheduler;
+    private final ScheduledFuture<?> task;
     private volatile boolean closed;
     private boolean busy;
+    private long generation;
+    private @Nullable Transaction active;
+    private @Nullable ScheduledFuture<?> continuation;
     private long nextPoll;
+    private final AtomicLong refreshRequests = new AtomicLong();
     private long completedRefreshRequests;
+    private final LongSupplier nanoTime;
+    private final long intervalNanos;
 
     public SolarmanWorkQueue(ScheduledExecutorService scheduler, Runnable poll, int intervalSeconds,
             Consumer<Exception> errorHandler) {
@@ -50,18 +77,30 @@ public final class SolarmanWorkQueue implements AutoCloseable {
 
     SolarmanWorkQueue(ScheduledExecutorService scheduler, Runnable poll, int intervalSeconds,
             Consumer<Exception> errorHandler, LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
+        this.scheduler = scheduler;
         if (intervalSeconds < 1) {
             throw new IllegalArgumentException("Refresh interval must be positive");
         }
         this.errorHandler = errorHandler;
-        this.nanoTime = nanoTime;
         intervalNanos = TimeUnit.SECONDS.toNanos(intervalSeconds);
         writeRefresh = new DebouncedTask(scheduler, this::requestRefresh, Duration.ofSeconds(2));
         task = scheduler.scheduleWithFixedDelay(() -> runCycle(poll), 250, 250, TimeUnit.MILLISECONDS);
     }
 
-    public synchronized boolean submit(Runnable command) {
-        return !closed && commands.offer(command);
+    public boolean submit(Runnable command) {
+        return submitTransaction(() -> {
+            command.run();
+            return Step.REFRESH;
+        }, true);
+    }
+
+    public boolean submitTransaction(Transaction command) {
+        return submitTransaction(command, false);
+    }
+
+    private synchronized boolean submitTransaction(Transaction command, boolean debounce) {
+        return !closed && commands.offer(new QueuedCommand(command, debounce));
     }
 
     public void requestRefresh() {
@@ -69,35 +108,82 @@ public final class SolarmanWorkQueue implements AutoCloseable {
     }
 
     private void runCycle(Runnable poll) {
-        Optional<Runnable> command;
+        Optional<QueuedCommand> command;
+        long current;
         synchronized (this) {
             if (closed || busy) {
                 return;
             }
             command = Optional.ofNullable(commands.poll());
-            busy = true;
-        }
-        try {
+            active = null;
             if (command.isPresent()) {
-                try {
-                    command.orElseThrow().run();
-                } catch (Exception e) {
-                    if (!closed) {
-                        errorHandler.accept(e);
-                    }
-                } finally {
-                    synchronized (this) {
-                        if (!closed) {
-                            writeRefresh.trigger();
-                        }
+                active = command.orElseThrow().transaction();
+            }
+            busy = true;
+            current = ++generation;
+        }
+        if (command.isPresent()) {
+            runStep(command.orElseThrow().transaction(), current, poll, command.orElseThrow().debounce());
+        } else {
+            try {
+                pollIfDue(poll);
+            } finally {
+                release(current);
+            }
+        }
+    }
+
+    private void runStep(Transaction command, long current, Runnable poll, boolean debounce) {
+        synchronized (this) {
+            if (closed || current != generation) {
+                return;
+            }
+        }
+        Step result = Step.REFRESH;
+        boolean deferred = false;
+        try {
+            result = command.advance();
+            if (result == Step.DELAYED) {
+                synchronized (this) {
+                    if (!closed && current == generation) {
+                        continuation = scheduler.schedule(() -> runStep(command, current, poll, debounce),
+                                CONFIRMATION_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+                        deferred = true;
                     }
                 }
             }
-            pollIfDue(poll);
-        } finally {
-            synchronized (this) {
-                busy = false;
+        } catch (Exception e) {
+            if (!closed) {
+                errorHandler.accept(e);
             }
+        } finally {
+            if (!deferred) {
+                try {
+                    command.close();
+                    synchronized (this) {
+                        if (!closed && current == generation) {
+                            continuation = null;
+                            if (result == Step.CONFIRMED) {
+                                nextPoll = nanoTime.getAsLong() + intervalNanos;
+                            } else if (debounce) {
+                                writeRefresh.trigger();
+                            } else {
+                                requestRefresh();
+                            }
+                        }
+                    }
+                    pollIfDue(poll);
+                } finally {
+                    release(current);
+                }
+            }
+        }
+    }
+
+    private synchronized void release(long current) {
+        if (current == generation) {
+            active = null;
+            busy = false;
         }
     }
 
@@ -122,14 +208,31 @@ public final class SolarmanWorkQueue implements AutoCloseable {
 
     @Override
     public void close() {
+        @Nullable
+        Transaction pending;
+        @Nullable
+        ScheduledFuture<?> delayed;
+        List<QueuedCommand> queued = new ArrayList<>();
         synchronized (this) {
             if (closed) {
                 return;
             }
             closed = true;
-            commands.clear();
+            generation++;
+            pending = active;
+            active = null;
+            delayed = continuation;
+            continuation = null;
+            commands.drainTo(queued);
             writeRefresh.cancel();
         }
         task.cancel(true);
+        if (delayed != null) {
+            delayed.cancel(true);
+        }
+        if (pending != null) {
+            pending.close();
+        }
+        queued.forEach(command -> command.transaction().close());
     }
 }

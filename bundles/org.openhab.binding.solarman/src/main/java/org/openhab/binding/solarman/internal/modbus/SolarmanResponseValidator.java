@@ -15,6 +15,7 @@ package org.openhab.binding.solarman.internal.modbus;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
+import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.solarman.internal.modbus.exception.SolarmanProtocolException;
@@ -29,9 +30,19 @@ public final class SolarmanResponseValidator {
     private SolarmanResponseValidator() {
     }
 
-    public static void validateWrite(byte[] frame, int start, int count, boolean crcRequired)
+    public static void validateRead(byte[] frame, int function, int count, boolean crcRequired, int slaveId)
             throws SolarmanProtocolException {
-        validateFunction(frame, 16, 1);
+        validateFunction(frame, function, slaveId);
+        int dataLength = 3 + count * 2;
+        if (frame.length < dataLength || Byte.toUnsignedInt(frame[2]) != count * 2) {
+            throw new SolarmanProtocolException("Read response byte count does not match the request");
+        }
+        validateCrc(frame, dataLength, crcRequired);
+    }
+
+    public static void validateWrite(byte[] frame, int start, int count, boolean crcRequired, int slaveId)
+            throws SolarmanProtocolException {
+        validateFunction(frame, 16, slaveId);
         if (frame.length < 6 || Short.toUnsignedInt(ByteBuffer.wrap(frame, 2, 2).getShort()) != start
                 || Short.toUnsignedInt(ByteBuffer.wrap(frame, 4, 2).getShort()) != count) {
             throw new SolarmanProtocolException("Write acknowledgement address or count does not match the request");
@@ -68,6 +79,63 @@ public final class SolarmanResponseValidator {
             if (frame[i] != 0) {
                 throw new SolarmanProtocolException("Unexpected data after the Modbus response CRC");
             }
+        }
+    }
+
+    public static void validateEnvelope(byte[] response, byte[] request, boolean v5) throws SolarmanProtocolException {
+        if (v5) {
+            if (response.length < 27) {
+                throw new SolarmanProtocolException(
+                        "V5 response too short: expected at least 27 bytes, received=" + response.length);
+            }
+            if (response[0] != (byte) 0xA5) {
+                throw new SolarmanProtocolException(
+                        String.format(Locale.ROOT, "V5 response start marker mismatch: expected=0xA5, received=0x%02X",
+                                Byte.toUnsignedInt(response[0])));
+            }
+            if (response[response.length - 1] != 0x15) {
+                throw new SolarmanProtocolException(
+                        String.format(Locale.ROOT, "V5 response end marker mismatch: expected=0x15, received=0x%02X",
+                                Byte.toUnsignedInt(response[response.length - 1])));
+            }
+            int control = Short
+                    .toUnsignedInt(ByteBuffer.wrap(response, 3, 2).order(ByteOrder.LITTLE_ENDIAN).getShort());
+            if (control != 0x1510) {
+                throw new SolarmanProtocolException(String.format(Locale.ROOT,
+                        "V5 response control code mismatch: expected=0x1510, received=0x%04X", control));
+            }
+            if (response[5] != request[5]) {
+                throw new SolarmanProtocolException(
+                        String.format(Locale.ROOT, "V5 response sequence mismatch: expected=0x%02X, received=0x%02X",
+                                Byte.toUnsignedInt(request[5]), Byte.toUnsignedInt(response[5])));
+            }
+            long expectedSerial = Integer
+                    .toUnsignedLong(ByteBuffer.wrap(request, 7, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
+            long receivedSerial = Integer
+                    .toUnsignedLong(ByteBuffer.wrap(response, 7, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
+            if (receivedSerial != expectedSerial) {
+                throw new SolarmanProtocolException("V5 response logger serial mismatch: expected=" + expectedSerial
+                        + ", received=" + receivedSerial);
+            }
+            int length = Short.toUnsignedInt(ByteBuffer.wrap(response, 1, 2).order(ByteOrder.LITTLE_ENDIAN).getShort());
+            if (length + 13 != response.length) {
+                throw new SolarmanProtocolException("V5 response length mismatch: declared payload=" + length
+                        + ", expected frame=" + (length + 13) + ", received frame=" + response.length);
+            }
+            int checksum = 0;
+            for (int i = 1; i < response.length - 2; i++) {
+                checksum += Byte.toUnsignedInt(response[i]);
+            }
+            int receivedChecksum = Byte.toUnsignedInt(response[response.length - 2]);
+            if ((checksum & 255) != receivedChecksum) {
+                throw new SolarmanProtocolException(
+                        String.format(Locale.ROOT, "V5 response checksum mismatch: expected=0x%02X, received=0x%02X",
+                                checksum & 255, receivedChecksum));
+            }
+        } else if (response.length < 9 || response[0] != request[0] || response[1] != request[1] || response[2] != 0
+                || response[3] != 0
+                || Short.toUnsignedInt(ByteBuffer.wrap(response, 4, 2).getShort()) != response.length - 6) {
+            throw new SolarmanProtocolException("Invalid raw Modbus TCP response header");
         }
     }
 
