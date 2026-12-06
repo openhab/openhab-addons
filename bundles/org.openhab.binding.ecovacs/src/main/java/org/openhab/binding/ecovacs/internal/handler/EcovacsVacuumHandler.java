@@ -467,7 +467,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 || !device.hasCapability(DeviceCapability.EXTENDED_CLEAN_LOG_RECORD)) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_LAST_CLEAN_MAP);
         }
-        if (!device.hasCapability(DeviceCapability.USES_MAP_INFO_V2)) {
+        if (!device.hasCapability(DeviceCapability.MAP_OUTLINES)) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP);
         }
         if (!device.hasCapability(DeviceCapability.READ_NETWORK_INFO)) {
@@ -662,7 +662,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 }
             }
 
-            if (device.hasCapability(DeviceCapability.USES_MAP_INFO_V2) && isLinked(CHANNEL_ID_CURRENT_MAP)) {
+            if (device.hasCapability(DeviceCapability.MAP_OUTLINES) && isLinked(CHANNEL_ID_CURRENT_MAP)) {
                 try {
                     currentMap.refresh(device);
                     updateCurrentMapChannel();
