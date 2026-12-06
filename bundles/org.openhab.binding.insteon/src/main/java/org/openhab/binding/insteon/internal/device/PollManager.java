@@ -12,15 +12,19 @@
  */
 package org.openhab.binding.insteon.internal.device;
 
+import java.util.Comparator;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,18 +38,37 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public class PollManager {
     private static final long MIN_MSEC_BETWEEN_POLLS = 2000L;
+    private static final long MAX_IDLE_WAIT = 30_000L;
 
     private final Logger logger = LoggerFactory.getLogger(PollManager.class);
 
     private final long pollInterval;
     private final ScheduledExecutorService scheduler;
-    private final Map<Device, ScheduledFuture<?>> polls = new ConcurrentHashMap<>();
+    private final LongSupplier clock;
+    private final long maxIdleWait;
+    private final Map<Device, PollState> polls = new ConcurrentHashMap<>();
     private final AtomicBoolean paused = new AtomicBoolean(false);
     private volatile int deviceCount = 0;
+    private @Nullable ScheduledFuture<?> job;
+    private long jobDue;
+
+    private static class PollState {
+        private long nextPoll;
+
+        private PollState(long nextPoll) {
+            this.nextPoll = nextPoll;
+        }
+    }
 
     public PollManager(long pollInterval, ScheduledExecutorService scheduler) {
+        this(pollInterval, scheduler, () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()), MAX_IDLE_WAIT);
+    }
+
+    PollManager(long pollInterval, ScheduledExecutorService scheduler, LongSupplier clock, long maxIdleWait) {
         this.pollInterval = pollInterval;
         this.scheduler = scheduler;
+        this.clock = clock;
+        this.maxIdleWait = maxIdleWait;
     }
 
     public int getPollCount() {
@@ -71,16 +94,19 @@ public class PollManager {
     public void resume() {
         if (paused.getAndSet(false)) {
             logger.debug("resuming poll manager");
+            synchronized (this) {
+                scheduleJob();
+            }
         }
     }
 
     /**
      * Stops poll manager
      */
-    public void stop() {
+    public synchronized void stop() {
         logger.debug("stopping poll manager");
         paused.set(false);
-        polls.values().forEach(job -> job.cancel(false));
+        cancelJob();
         polls.clear();
     }
 
@@ -90,7 +116,7 @@ public class PollManager {
      * @param device the device to start polling
      * @return true if polling is scheduled, otherwise false
      */
-    public boolean startPolling(Device device) {
+    public synchronized boolean startPolling(Device device) {
         if (polls.containsKey(device)) {
             logger.trace("device {} already being polled", device.getAddress());
             return true;
@@ -105,10 +131,8 @@ public class PollManager {
 
         logger.debug("start polling device {} in {} msec", device.getAddress(), pollDelay);
 
-        ScheduledFuture<?> job = scheduler.scheduleWithFixedDelay(() -> pollDevice(device), pollDelay, pollInterval,
-                TimeUnit.MILLISECONDS);
-
-        polls.put(device, job);
+        polls.put(device, new PollState(now() + pollDelay));
+        scheduleJob();
 
         return true;
     }
@@ -118,12 +142,54 @@ public class PollManager {
      *
      * @param device the device to stop polling
      */
-    public void stopPolling(Device device) {
-        ScheduledFuture<?> job = polls.remove(device);
-        if (job != null) {
-            job.cancel(false);
+    public synchronized void stopPolling(Device device) {
+        if (polls.remove(device) != null) {
             logger.debug("stopped polling device {}", device.getAddress());
         }
+        if (polls.isEmpty()) {
+            cancelJob();
+        }
+    }
+
+    /**
+     * Schedules the poll job at the next poll deadline, unless already scheduled earlier
+     *
+     * A single poll job is used, instead of a job per device for each poll interval, and its delay is bounded by a
+     * maximum idle wait shorter than the scheduler thread keep alive time. This guarantees the scheduler always has a
+     * task due within that time, as otherwise its idle worker threads can all time out and never run any later
+     * scheduled job.
+     */
+    private void scheduleJob() {
+        if (polls.isEmpty()) {
+            cancelJob();
+            return;
+        }
+        long now = now();
+        long due = now + maxIdleWait;
+        if (!paused.get()) {
+            for (PollState state : polls.values()) {
+                due = Math.min(due, Math.max(state.nextPoll, now));
+            }
+        }
+        ScheduledFuture<?> job = this.job;
+        if (job != null && !job.isDone() && jobDue <= due) {
+            return;
+        }
+        cancelJob();
+        this.job = scheduler.schedule(this::pollDueDevices, due - now, TimeUnit.MILLISECONDS);
+        this.jobDue = due;
+    }
+
+    private void cancelJob() {
+        ScheduledFuture<?> job = this.job;
+        if (job != null) {
+            job.cancel(false);
+            this.job = null;
+        }
+    }
+
+    private long now() {
+        return clock.getAsLong();
     }
 
     /**
@@ -132,8 +198,9 @@ public class PollManager {
      * @return the next poll delay
      */
     private long getNextPollDelay() {
+        long now = now();
         long desiredDelay = polls.size() * pollInterval / (deviceCount + 1);
-        Iterator<Long> iterator = polls.values().stream().map(job -> job.getDelay(TimeUnit.MILLISECONDS))
+        Iterator<Long> iterator = polls.values().stream().map(state -> Math.max(state.nextPoll - now, 0L))
                 .filter(delay -> delay >= desiredDelay - MIN_MSEC_BETWEEN_POLLS).sorted().iterator();
 
         long pollDelay = desiredDelay;
@@ -148,17 +215,61 @@ public class PollManager {
     }
 
     /**
+     * Polls all devices due for polling and schedules the next poll job
+     *
+     * Nothing is polled while paused, so that polls due in the meantime are not skipped but done once resumed.
+     */
+    private void pollDueDevices() {
+        try {
+            List<Device> devices;
+            synchronized (this) {
+                long now = now();
+                devices = polls.entrySet().stream().filter(entry -> entry.getValue().nextPoll <= now)
+                        .sorted(Comparator.comparingLong(entry -> entry.getValue().nextPoll)).map(Map.Entry::getKey)
+                        .toList();
+            }
+            for (Device device : devices) {
+                // the poll manager may be paused or the device removed while polling previous devices of the batch,
+                // in which case the remaining deadlines are left due to be polled once resumed
+                synchronized (this) {
+                    if (paused.get()) {
+                        logger.trace("poll manager paused, skipping polls");
+                        break;
+                    }
+                    long now = now();
+                    PollState state = polls.get(device);
+                    if (state == null || state.nextPoll > now) {
+                        continue;
+                    }
+                    state.nextPoll += pollInterval;
+                    if (state.nextPoll <= now) {
+                        state.nextPoll = now + pollInterval;
+                    }
+                }
+                try {
+                    pollDevice(device);
+                } catch (RuntimeException e) {
+                    logger.warn("error while polling device {}", device.getAddress(), e);
+                }
+            }
+        } catch (RuntimeException e) {
+            logger.warn("error while polling devices", e);
+        } finally {
+            synchronized (this) {
+                cancelJob();
+                scheduleJob();
+            }
+        }
+    }
+
+    /**
      * Polls a device
      *
      * @param device the device to poll
      */
     private void pollDevice(Device device) {
-        if (paused.get()) {
-            logger.trace("poll manager paused, skipping poll for {}", device.getAddress());
-        } else {
-            logger.debug("polling device {}", device.getAddress());
-            device.poll(0L);
-            logger.trace("next poll for {} scheduled in {} msec", device.getAddress(), pollInterval);
-        }
+        logger.debug("polling device {}", device.getAddress());
+        device.poll(0L);
+        logger.trace("next poll for {} scheduled in {} msec", device.getAddress(), pollInterval);
     }
 }
