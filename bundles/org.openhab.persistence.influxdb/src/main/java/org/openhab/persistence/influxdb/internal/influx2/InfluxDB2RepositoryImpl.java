@@ -43,7 +43,7 @@ import com.influxdb.client.InfluxDBClient;
 import com.influxdb.client.InfluxDBClientFactory;
 import com.influxdb.client.InfluxDBClientOptions;
 import com.influxdb.client.QueryApi;
-import com.influxdb.client.WriteApi;
+import com.influxdb.client.WriteApiBlocking;
 import com.influxdb.client.domain.Ready;
 import com.influxdb.client.domain.WritePrecision;
 import com.influxdb.client.write.Point;
@@ -64,7 +64,7 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
 
     private @Nullable InfluxDBClient client;
     private @Nullable QueryApi queryAPI;
-    private @Nullable WriteApi writeAPI;
+    private @Nullable WriteApiBlocking writeAPI;
     private @Nullable DeleteApi deleteAPI;
 
     public InfluxDB2RepositoryImpl(InfluxDBConfiguration configuration,
@@ -76,12 +76,16 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
 
     @Override
     public boolean isConnected() {
-        InfluxDBClient client = this.client;
-        return client != null && client.ping();
+        // No active ping here: it ran before every commit. A lost connection is detected by the failing write, which
+        // disconnects and triggers a reconnect, like the v1 and v3 repositories.
+        return client != null;
     }
 
     @Override
     public boolean connect() {
+        // Close a previous client before replacing it, otherwise its write threads and buffer would leak.
+        disconnect();
+
         InfluxDBClientOptions.Builder optionsBuilder = InfluxDBClientOptions.builder().url(configuration.getUrl())
                 .org(configuration.getDatabaseName()).bucket(configuration.getRetentionPolicy());
         char[] token = configuration.getToken().toCharArray();
@@ -96,7 +100,7 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
         this.client = createdClient;
 
         queryAPI = createdClient.getQueryApi();
-        writeAPI = createdClient.makeWriteApi();
+        writeAPI = createdClient.getWriteApiBlocking();
         deleteAPI = createdClient.getDeleteApi();
 
         logger.debug("Successfully connected to InfluxDB. Instance pingable={}", createdClient.ping());
@@ -141,13 +145,13 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
 
     @Override
     public WriteResult write(List<InfluxPoint> influxPoints) {
-        final WriteApi currentWriteAPI = writeAPI;
+        final WriteApiBlocking currentWriteAPI = writeAPI;
         if (currentWriteAPI == null) {
             return WriteResult.retry("database is not connected");
         }
-        // The non-blocking WriteApi only queues the points: the client sends them in the background, retries HTTP
-        // 429/503 and connection errors itself and reports other failures as WriteErrorEvent. Exceptions here are
-        // rare, they are classified anyway so that a rejected batch is not re-queued forever.
+        // The blocking write sends the batch synchronously, so a lost connection throws here instead of silently
+        // buffering the points. The outcome is classified below: a content error (400/422) rejects the batch,
+        // everything else is retried so the points are re-queued, like the v1 and v3 repositories.
         try {
             List<Point> clientPoints = influxPoints.stream().map(this::convertPointToClientFormat)
                     .filter(Optional::isPresent).map(Optional::get).toList();

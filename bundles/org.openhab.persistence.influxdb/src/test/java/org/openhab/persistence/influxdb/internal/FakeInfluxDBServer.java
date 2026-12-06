@@ -49,6 +49,7 @@ public class FakeInfluxDBServer implements AutoCloseable {
             exchange.getResponseHeaders().add("X-Influxdb-Version", "1.8.10");
             respond(exchange, 204, "");
         });
+        server.createContext("/ready", exchange -> respond(exchange, 200, "{\"status\":\"ready\"}"));
         server.createContext(writePath, exchange -> {
             writeQueries.add(String.valueOf(exchange.getRequestURI().getRawQuery()));
             writeBodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
