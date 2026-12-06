@@ -48,10 +48,7 @@ public class NadAvrDiscoveryParticipant implements MDNSDiscoveryParticipant {
 
     private static final String TELNET_SERVICE_TYPE = "_telnet._tcp.local.";
 
-    /**
-     * Service name of a NAD receiver, e.g. "NAD T787 (824F01F2)._telnet._tcp.local.": vendor, model and the last
-     * eight digits of the MAC address, used as serial number.
-     */
+    // E.g. "NAD T787 (824F01F2)._telnet._tcp.local.": vendor, model and the end of the MAC address as serial number
     private static final Pattern NAD_SERVICE_PATTERN = Pattern
             .compile("^(NAD) (T[0-9]+) \\(([^)]*)\\)\\._telnet\\._tcp\\.local\\.$");
 
@@ -114,13 +111,7 @@ public class NadAvrDiscoveryParticipant implements MDNSDiscoveryParticipant {
         return new ThingUID(findThingType(matcher.group(2)), matcher.group(3).toLowerCase(Locale.ROOT));
     }
 
-    /**
-     * Returns the thing type for a discovered model. A NAD model without its own thing type gets the generic
-     * {@code avr} thing type.
-     *
-     * @param deviceModel model from the mDNS service name, e.g. "T787"
-     * @return the thing type of the model
-     */
+    // A NAD model without its own thing type gets the generic avr thing type
     static ThingTypeUID findThingType(String deviceModel) {
         NadModel model = NadModel.find(deviceModel);
         return model != null ? model.getThingTypeUID() : THING_TYPE_AVR;

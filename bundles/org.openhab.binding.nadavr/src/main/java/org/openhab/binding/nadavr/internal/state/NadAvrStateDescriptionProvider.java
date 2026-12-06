@@ -44,8 +44,6 @@ public class NadAvrStateDescriptionProvider extends BaseDynamicStateDescriptionP
 
     /**
      * Removes the options of all channels of a thing, when its handler is disposed.
-     *
-     * @param thingUID the thing
      */
     public void removeOptions(ThingUID thingUID) {
         channelOptionsMap.keySet().removeIf(channelUID -> channelUID.getThingUID().equals(thingUID));

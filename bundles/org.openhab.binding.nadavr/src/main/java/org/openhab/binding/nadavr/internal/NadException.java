@@ -15,7 +15,7 @@ package org.openhab.binding.nadavr.internal;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * The {@link NadException} class is used for any exception thrown by the binding
+ * The {@link NadException} reports a failed connection or a message the binding cannot use.
  *
  * @author Dave J Schoepel - Initial contribution
  */
@@ -24,22 +24,10 @@ public class NadException extends Exception {
 
     private static final long serialVersionUID = 1L;
 
-    /**
-     *
-     * Method to report errors detected by the binding
-     *
-     * @param message - diagnostic information about the error that was detected
-     */
     public NadException(String message) {
         super(message);
     }
 
-    /**
-     * Method to report java errors detected by the binding
-     *
-     * @param message - diagnostic information about the error that was detected
-     * @param cause - java error details captured when error occurred
-     */
     public NadException(String message, Throwable cause) {
         super(message, cause);
     }

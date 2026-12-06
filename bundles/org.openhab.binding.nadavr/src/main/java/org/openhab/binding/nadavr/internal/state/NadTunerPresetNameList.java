@@ -38,8 +38,7 @@ public final class NadTunerPresetNameList {
     }
 
     /**
-     * @param index zero-based preset index
-     * @return the default name of the preset
+     * @return the default name of a preset, by zero-based index
      */
     public static String getTunerPresetName(int index) {
         return PRESET_NAMES.get(index);

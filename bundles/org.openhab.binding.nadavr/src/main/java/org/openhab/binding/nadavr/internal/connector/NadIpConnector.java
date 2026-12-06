@@ -28,8 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The {@link NadIpConnector} is responsible for establishing/managing the IP telnet connection to
- * the NAD Device.
+ * The {@link NadIpConnector} connects to a NAD receiver over TCP, directly or through a serial to Ethernet converter.
  *
  * @author Dave J Schoepel - Initial contribution
  */
@@ -45,46 +44,55 @@ public class NadIpConnector extends NadConnector {
     private String address;
     private int port;
 
+    private final Object socketLock = new Object();
     private @Nullable Socket clientSocket;
 
-    /**
-     * Constructor for the NAD device thing's IP connection used to send and receive messages (commands).
-     *
-     * @param address - the IP address of the device
-     * @param port - the TCP port to be used
-     * @param readerThreadName - the name of thread to be created
-     */
     public NadIpConnector(String address, Integer port, String msgReaderThreadName) {
         super(msgReaderThreadName);
         this.address = address;
         this.port = port;
     }
 
+    // Tests replace the socket to control when the connect finishes
+    protected Socket createSocket() {
+        return new Socket();
+    }
+
     @Override
     public void open() throws NadException {
         logger.debug("Opening IP connection on IP {} port {}", this.address, this.port);
-        Socket clientSocket = new Socket();
+        Socket socket = createSocket();
+        // Known before connecting, so that close() can abort a connect that is still blocking
+        synchronized (socketLock) {
+            clientSocket = socket;
+        }
         try {
-            clientSocket.connect(new InetSocketAddress(this.address, this.port), CONNECT_TIMEOUT_MS);
+            socket.connect(new InetSocketAddress(this.address, this.port), CONNECT_TIMEOUT_MS);
             // Lets a silently dropped connection fail on the next send instead of never
-            clientSocket.setKeepAlive(true);
-            clientSocket.setSoTimeout(READ_TIMEOUT_MS);
-            dataOut = new DataOutputStream(clientSocket.getOutputStream());
-            dataIn = new DataInputStream(clientSocket.getInputStream());
-            this.clientSocket = clientSocket;
-            Thread thread = new NadMsgReaderThread(this, msgReaderThreadName);
-            // A blocking socket read needs its own thread; it must not keep the JVM alive
-            thread.setDaemon(true);
-            setMsgReaderThread(thread);
-            thread.start();
-            setConnected(true);
+            socket.setKeepAlive(true);
+            socket.setSoTimeout(READ_TIMEOUT_MS);
+            synchronized (socketLock) {
+                // A connect can finish despite an interrupt, after close() gave up the socket
+                if (!socket.equals(clientSocket)) {
+                    throw new IOException("Connection closed while connecting");
+                }
+                dataOut = new DataOutputStream(socket.getOutputStream());
+                dataIn = new DataInputStream(socket.getInputStream());
+                Thread thread = new NadMsgReaderThread(this, msgReaderThreadName);
+                // A blocking socket read needs its own thread; it must not keep the JVM alive
+                thread.setDaemon(true);
+                setMsgReaderThread(thread);
+                thread.start();
+                setConnected(true);
+            }
             logger.debug("IP connection opened");
         } catch (IOException | SecurityException | IllegalArgumentException e) {
-            try {
-                clientSocket.close();
-            } catch (IOException closeException) {
-                logger.debug("Closing the failed connection failed: {}", closeException.getMessage());
+            synchronized (socketLock) {
+                if (socket.equals(clientSocket)) {
+                    clientSocket = null;
+                }
             }
+            closeQuietly(socket);
             setConnected(false);
             throw new NadException("Opening IP connection failed", e);
         }
@@ -93,33 +101,28 @@ public class NadIpConnector extends NadConnector {
     @Override
     public void close() {
         logger.debug("Closing IP connection");
-        super.cleanup();
-        Socket clientSocket = this.clientSocket;
-        if (clientSocket != null) {
-            try {
-                clientSocket.close();
-            } catch (IOException e) {
-            }
-            this.clientSocket = null;
+        Socket socket;
+        synchronized (socketLock) {
+            socket = clientSocket;
+            clientSocket = null;
+            setConnected(false);
         }
-        setConnected(false);
+        // Not under the lock: stopping the reader waits for it, and it may be closing the connection itself
+        super.cleanup();
+        if (socket != null) {
+            closeQuietly(socket);
+        }
         logger.debug("IP connection closed");
     }
 
-    /**
-     * Reads some number of bytes from the input stream and stores them into the buffer array b. The number of bytes
-     * actually read is returned as an integer. In case of socket timeout, the returned value is 0.
-     *
-     * @param dataBuffer - the buffer into which the data is read.
-     *
-     * @return the total number of bytes read into the buffer, or -1 if there is no more data because the end of the
-     *         stream has been reached.
-     *
-     * @throws NadException - If the input stream is null, if the first byte cannot be read for any reason
-     *             other than the end of the file, if the input stream has been closed, or if some other I/O error
-     *             occurs.
-     * @throws InterruptedIOException - if the thread was interrupted during the reading of the input stream
-     */
+    private void closeQuietly(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            logger.debug("Closing the socket failed: {}", e.getMessage());
+        }
+    }
+
     @Override
     protected int readInput(byte[] dataBuffer) throws NadException, InterruptedIOException {
         InputStream dataIn = this.dataIn;
@@ -136,12 +139,6 @@ public class NadIpConnector extends NadConnector {
         }
     }
 
-    /**
-     * Method to return NAD Device connection name in the form of its IP address and port mostly used in diagnostic
-     * messages.
-     *
-     * @return - ip:port as connection name
-     */
     @Override
     public String getConnectionName() {
         return address + ":" + port;

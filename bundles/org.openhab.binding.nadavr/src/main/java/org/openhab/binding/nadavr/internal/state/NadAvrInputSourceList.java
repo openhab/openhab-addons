@@ -34,19 +34,16 @@ public class NadAvrInputSourceList {
     }
 
     /**
-     * @param index zero-based input index
-     * @return the name of the input
+     * @return the name of an input, by zero-based index
      */
     public synchronized String getSourceName(int index) {
         return sourceNames[index];
     }
 
     /**
-     * Sets the name of an input. A name for an input this list does not hold is ignored.
+     * Sets the name of an input by zero-based index.
      *
-     * @param index zero-based input index
-     * @param sourceName name reported by the receiver
-     * @return true if the name was set
+     * @return false for an input this list does not hold
      */
     public synchronized boolean updateSourceName(int index, String sourceName) {
         if (index < 0 || index >= sourceNames.length) {

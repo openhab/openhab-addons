@@ -35,7 +35,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The {@link NadAvrState} class represents/sets the state of channels (associated items) of an NAD AVR thing.
+ * The {@link NadAvrState} keeps the state of the channels of a receiver and passes changes to the handler.
  *
  * @author Dave J Schoepel - Initial contribution
  */
@@ -43,10 +43,8 @@ import org.slf4j.LoggerFactory;
 public class NadAvrState {
 
     private final Logger logger = LoggerFactory.getLogger(NadAvrState.class);
-    // Presets from the user's preset file, by two-digit number; empty when preset names are not used
     private volatile Map<String, NadPreset> tunerPresets = Map.of();
 
-    // ----- General ------
     private State tunerBand = StringType.EMPTY;
     private State tunerFMFrequency = UnDefType.UNDEF;
     private State tunerAMFrequency = UnDefType.UNDEF;
@@ -63,7 +61,6 @@ public class NadAvrState {
     private State tunerDABDlsText = StringType.EMPTY;
     private State tunerDABServiceName = StringType.EMPTY;
 
-    // ----- Main ------
     private State mainPower = UnDefType.UNDEF;
     private State mainModel = StringType.EMPTY;
     private State mainSleep = UnDefType.UNDEF;
@@ -73,7 +70,6 @@ public class NadAvrState {
     private State mainVolumeDB = UnDefType.UNDEF;
     private State mainSource = StringType.EMPTY;
 
-    // ----- Zone2 ------
     private State zone2Power = UnDefType.UNDEF;
     private State zone2Volume = DecimalType.ZERO;
     private State zone2VolumeDB = UnDefType.UNDEF;
@@ -83,7 +79,6 @@ public class NadAvrState {
     private State zone2VolumeFixedDB = UnDefType.UNDEF;
     private State zone2VolumeControl = StringType.EMPTY;
 
-    // ----- Zone3 ------
     private State zone3Power = UnDefType.UNDEF;
     private State zone3Volume = DecimalType.ZERO;
     private State zone3VolumeDB = UnDefType.UNDEF;
@@ -93,7 +88,6 @@ public class NadAvrState {
     private State zone3VolumeFixedDB = UnDefType.UNDEF;
     private State zone3VolumeControl = StringType.EMPTY;
 
-    // ----- Zone4 ------
     private State zone4Power = UnDefType.UNDEF;
     private State zone4Volume = DecimalType.ZERO;
     private State zone4VolumeDB = UnDefType.UNDEF;
@@ -105,33 +99,15 @@ public class NadAvrState {
 
     private NadAvrStateChangedListener handler;
 
-    /**
-     * NadAvrState constructor associates the state changes to the handler for a thing
-     *
-     * @param handler - handler for this NAD AVR thing
-     */
     public NadAvrState(NadAvrStateChangedListener handler) {
         this.handler = handler;
     }
 
     /**
-     * @param errorMessage
-     */
-    public void connectionError(String errorMessage) {
-        handler.connectionError(errorMessage);
-    }
-
-    /**
-     * Method to get state for NAD AVR thing channels
-     *
-     * @param channelID - thing channels supported by this binding
-     * @return - current state for the channel
+     * @return the current state of a channel, UNDEF for an unknown channel
      */
     public State getStateForChannelID(String channelID) {
         switch (channelID) {
-            /**
-             * General
-             */
             case CHANNEL_TUNER_BAND:
                 return tunerBand;
             case CHANNEL_TUNER_FM_FREQUENCY:
@@ -154,9 +130,6 @@ public class NadAvrState {
                 return tunerDABDlsText;
             case CHANNEL_TUNER_DAB_SERVICE_NAME:
                 return tunerDABServiceName;
-            /**
-             * Main zone
-             */
             case CHANNEL_MAIN_POWER:
                 return mainPower;
             case CHANNEL_MAIN_MODEL:
@@ -177,9 +150,6 @@ public class NadAvrState {
                 return mainVolumeDB;
             case CHANNEL_MAIN_SOURCE:
                 return mainSource;
-            /**
-             * Zone2
-             */
             case CHANNEL_ZONE2_POWER:
                 return zone2Power;
             case CHANNEL_ZONE2_MUTE:
@@ -196,9 +166,6 @@ public class NadAvrState {
                 return zone2VolumeFixed;
             case CHANNEL_ZONE2_VOLUME_CONTROL:
                 return zone2VolumeControl;
-            /**
-             * Zone3
-             */
             case CHANNEL_ZONE3_POWER:
                 return zone3Power;
             case CHANNEL_ZONE3_MUTE:
@@ -215,9 +182,6 @@ public class NadAvrState {
                 return zone3VolumeFixed;
             case CHANNEL_ZONE3_VOLUME_CONTROL:
                 return zone3VolumeControl;
-            /**
-             * Zone4
-             */
             case CHANNEL_ZONE4_POWER:
                 return zone4Power;
             case CHANNEL_ZONE4_MUTE:
@@ -239,12 +203,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to set power state for NAD AVR zone
-     *
-     * @param prefix - zone to set power state
-     * @param powerSetting - true is ON, false is Off
-     */
     public void setPower(String prefix, boolean powerSetting) {
         OnOffType newVal = powerSetting ? OnOffType.ON : OnOffType.OFF;
         switch (prefix) {
@@ -277,12 +235,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to set model name state for NAD AVR zone
-     *
-     * @param prefix - zone to set model name
-     * @param modelName - AVR ressponse to model name query
-     */
     public void setModelName(String prefix, String modelName) {
         StringType newVal = StringType.valueOf(modelName);
         switch (prefix) {
@@ -297,12 +249,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to set Listening Mode state for the NAD AVR
-     *
-     * @param prefix - zone (Main)
-     * @param listeningMode - Active listening mode to be set
-     */
     public void setListeningMode(String prefix, String listeningMode) {
         StringType newVal = StringType.valueOf(listeningMode);
         switch (prefix) {
@@ -317,12 +263,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to change the tuner broadcast band
-     *
-     * @param prefix - tuner
-     * @param tunerBand - broadcast band to be set (AM, FM, XM, or DAB)
-     */
     public void setTunerBand(String prefix, String tunerBand) {
         StringType newVal = StringType.valueOf(tunerBand);
         switch (prefix) {
@@ -338,10 +278,7 @@ public class NadAvrState {
     }
 
     /**
-     * Sets the minutes left on the sleep timer of the main zone.
-     *
-     * @param prefix zone of the reply; only the main zone has a sleep timer
-     * @param minutes minutes left, 0 when the timer is off
+     * Sets the minutes left on the sleep timer of the main zone, 0 when it is off.
      */
     public void setSleep(String prefix, int minutes) {
         if (ZONE1.equals(prefix)) {
@@ -354,10 +291,7 @@ public class NadAvrState {
     }
 
     /**
-     * Sets the FM blend mode, which trades stereo separation for less noise on weak stations.
-     *
-     * @param prefix source of the reply; only the tuner has blend
-     * @param on true if blend is on
+     * Sets FM blend, which trades stereo separation for less noise on weak stations.
      */
     public void setTunerFMBlend(String prefix, boolean on) {
         if (TUNER.equals(prefix)) {
@@ -369,12 +303,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Sets the RDS name of the FM station the tuner is on.
-     *
-     * @param prefix source of the reply; only the tuner has an RDS name
-     * @param name station name, empty when the station sends none
-     */
     public void setTunerFMRdsName(String prefix, String name) {
         if (TUNER.equals(prefix)) {
             StringType newVal = StringType.valueOf(name);
@@ -385,12 +313,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to update the FM Radio Data Service (RDS) text stream
-     *
-     * @param prefix - tuner
-     * @param tunerFMRdsText - text received from currently active FM station supporting RDSs
-     */
     public void setTunerFMRdsText(String prefix, String tunerFMRdsText) {
         StringType newVal = StringType.valueOf(tunerFMRdsText);
         switch (prefix) {
@@ -408,10 +330,7 @@ public class NadAvrState {
     }
 
     /**
-     * Method to set the tuner FM Mute mode to filter out stations with weak signals
-     *
-     * @param prefix - tuner
-     * @param tunerFMMute - true is On (filter weak signals), false is Off (no weak signal filter)
+     * Sets FM mute, which skips stations with a weak signal.
      */
     public void setTunerFMMute(String prefix, boolean tunerFMMute) {
         OnOffType newVal = tunerFMMute ? OnOffType.ON : OnOffType.OFF;
@@ -427,12 +346,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to set the tuners FM station frequency MHz
-     *
-     * @param prefix - tuner
-     * @param tunerFMFrequency - range is 88.1-108.1 MHz
-     */
     public void setTunerFMFrequency(String prefix, BigDecimal tunerFMFrequency) {
         QuantityType<?> newVal = new QuantityType<>(tunerFMFrequency, MetricPrefix.MEGA(Units.HERTZ));
         switch (prefix) {
@@ -448,10 +361,7 @@ public class NadAvrState {
     }
 
     /**
-     * Method to select pre-programmed tuner preset and optionally retrieve user supplied details
-     *
-     * @param prefix - tuner
-     * @param tunerPreset - number from 1 - 40
+     * Sets the preset, and its band, frequency and name from the preset file.
      */
     public void setTunerPreset(String prefix, String tunerPreset) {
         if (!TUNER.equals(prefix)) {
@@ -470,12 +380,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to set the tuners AM station frequency kHz
-     *
-     * @param prefix - tuner
-     * @param tunerAMFrequency - number from 540-1700 kHz
-     */
     public void setTunerAMFrequency(String prefix, BigDecimal tunerAMFrequency) {
         QuantityType<?> newVal = new QuantityType<>(tunerAMFrequency, MetricPrefix.KILO(Units.HERTZ));
         switch (prefix) {
@@ -491,10 +395,7 @@ public class NadAvrState {
     }
 
     /**
-     * Sets the XM channel the tuner is on.
-     *
-     * @param prefix - tuner
-     * @param tunerXMChannel - channel number from 0 to 255, or null when the tuner reports no channel
+     * Sets the XM channel, or UNDEF for null when the tuner reports no channel.
      */
     public void setTunerXMChannel(String prefix, @Nullable Integer tunerXMChannel) {
         State newVal = tunerXMChannel != null ? new DecimalType(tunerXMChannel) : UnDefType.UNDEF;
@@ -507,12 +408,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * method to update the tuners XM Channel name
-     *
-     * @param prefix - tuner
-     * @param tunerXMChannelName - read only text received from the XM station
-     */
     public void setTunerXMChannelName(String prefix, String tunerXMChannelName) {
         StringType newVal = new StringType(tunerXMChannelName);
         switch (prefix) {
@@ -524,12 +419,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to update the tuners XM channel performing artist name
-     *
-     * @param prefix - tuner
-     * @param tunerXMName - XM performing artist name
-     */
     public void setTunerXMName(String prefix, String tunerXMName) {
         StringType newVal = new StringType(tunerXMName);
         if (tunerXMName.isBlank()) {
@@ -544,12 +433,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to update the tuners XM channel currently playing song title
-     *
-     * @param prefix - tuner
-     * @param tunerXMSongTitle - XM song title
-     */
     public void setTunerXMSongTitle(String prefix, String tunerXMSongTitle) {
         StringType newVal = new StringType(tunerXMSongTitle);
         switch (prefix) {
@@ -562,11 +445,7 @@ public class NadAvrState {
     }
 
     /**
-     * Method to update the DAB broadcast bands Dynamic Label Segment (DLS) text feed for information on music titles,
-     * program or station
-     *
-     * @param prefix - tuner
-     * @param tunerDABDlsText - text feed for information on music titles, program or station
+     * Sets the DAB Dynamic Label Segment text: title, program or station information.
      */
     public void setTunerDABDlsText(String prefix, String tunerDABDlsText) {
         StringType newVal = StringType.valueOf(tunerDABDlsText);
@@ -584,12 +463,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to update the tuners DAB Broadcast station service name or id
-     *
-     * @param prefix - tuner
-     * @param tunerDABServiceName - DAB Broadcast station service name or id
-     */
     public void setTunerDABServiceName(String prefix, String tunerDABServiceName) {
         StringType newVal = new StringType(tunerDABServiceName);
         switch (prefix) {
@@ -602,10 +475,7 @@ public class NadAvrState {
     }
 
     /**
-     * Sets the input of a zone. The state is the input number, the value of the channel's options.
-     *
-     * @param prefix - zone
-     * @param input - input number
+     * Sets the input number of a zone, the value of the source channel's options.
      */
     public void setSource(String prefix, int input) {
         StringType newVal = new StringType(String.valueOf(input));
@@ -639,12 +509,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * Method to mute volume on specific zone
-     *
-     * @param prefix - zone
-     * @param mute - true is On, false is Off
-     */
     public void setMute(String prefix, boolean mute) {
         OnOffType newVal = mute ? OnOffType.ON : OnOffType.OFF;
         switch (prefix) {
@@ -678,11 +542,7 @@ public class NadAvrState {
     }
 
     /**
-     * Method to change the volume on a specific zone of the NAD AVR. Value is in dB and used to also change
-     * volume percentage
-     *
-     * @param prefix - zone
-     * @param volume - range limits are -95 to +16
+     * Sets the volume of a zone in dB, and the volume as a percentage.
      */
     public void setVolume(String prefix, BigDecimal volume) {
         QuantityType<?> newVal = new QuantityType<>(volume, Units.DECIBEL);
@@ -737,11 +597,7 @@ public class NadAvrState {
     }
 
     /**
-     * Method to set fixed volume level in dB for Zones 2-4 of the NAD AVR and used to also change
-     * volume percentage
-     *
-     * @param prefix - zone
-     * @param volume - range limits are -95 to +16
+     * Sets the fixed volume of zones 2 to 4 in dB, and the fixed volume as a percentage.
      */
     public void setVolumeFixed(String prefix, BigDecimal volume) {
         QuantityType<?> newVal = new QuantityType<>(volume, Units.DECIBEL);
@@ -785,10 +641,7 @@ public class NadAvrState {
     }
 
     /**
-     * Method to set the volume control mode for zones 2-4 on the NAD AVR
-     *
-     * @param prefix - zone 2-4
-     * @param volumeControl - volume control mode is either Variable or Fixed
+     * Sets the volume control mode of zones 2 to 4: Variable or Fixed.
      */
     public void setVolumeControl(String prefix, String volumeControl) {
         StringType newVal = StringType.valueOf(volumeControl);
@@ -816,12 +669,6 @@ public class NadAvrState {
         }
     }
 
-    /**
-     * method to convert sound volume in decibels to a percentage for the NAD AVR
-     *
-     * @param volume - dB value to be converted to a percentage
-     * @return percent representation of the dB volume value
-     */
     private BigDecimal calculateVolumePercent(BigDecimal volume) {
         BigDecimal volumePct = volume.subtract(VOLUME_DB_MIN);
         BigDecimal volFactor = ONE_HUNDRED.divide(VOLUME_DB_RANGE, 8, RoundingMode.HALF_UP);
@@ -830,19 +677,14 @@ public class NadAvrState {
     }
 
     /**
-     * Sets the presets read from the user's preset file.
-     *
-     * @param tunerPresets presets by two-digit number, or an empty map when preset names are not used
+     * Sets the presets from the preset file by two-digit number, or none when preset names are not used.
      */
     public void setTunerPresets(Map<String, NadPreset> tunerPresets) {
         this.tunerPresets = Map.copyOf(tunerPresets);
     }
 
     /**
-     * Returns the band, frequency and name of a preset from the user's preset file.
-     *
-     * @param presetNumber preset number
-     * @return "band frequency name", or null if the preset is not in the file or no file is used
+     * @return "band frequency name" of a preset from the preset file, or null if the file does not have it
      */
     public @Nullable String getPresetDetail(String presetNumber) {
         NadPreset preset = tunerPresets.get(NadTunerPresets.presetKey(presetNumber));

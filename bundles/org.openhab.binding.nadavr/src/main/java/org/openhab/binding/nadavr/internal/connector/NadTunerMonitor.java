@@ -68,12 +68,6 @@ public class NadTunerMonitor {
     private boolean stopped;
     private long tick;
 
-    /**
-     * @param connector connection to the receiver
-     * @param config configuration of the receiver thing
-     * @param nadavrState channel states of the receiver thing, used to find the band and the zones on the tuner
-     * @param scheduler the thing handler's scheduler
-     */
     public NadTunerMonitor(NadConnector connector, NadAvrConfiguration config, NadAvrState nadavrState,
             ScheduledExecutorService scheduler) {
         this.connector = connector;
@@ -115,7 +109,6 @@ public class NadTunerMonitor {
         try {
             queryText(activeBand(), true);
         } catch (NadException e) {
-            // A lost connection is reported by the reader thread
             logger.debug("Tuner query failed: {}", e.getMessage());
         }
     }
@@ -157,9 +150,6 @@ public class NadTunerMonitor {
         }
     }
 
-    /**
-     * @return the tuner band if a zone is on, otherwise null
-     */
     private @Nullable State activeBand() {
         return isAnyZoneOn() ? nadavrState.getStateForChannelID(CHANNEL_TUNER_BAND) : null;
     }

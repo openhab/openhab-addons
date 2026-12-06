@@ -35,39 +35,30 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The {@link NadPopulateInputs} class starts a thread to monitor for and update input source names for related
- * channel's options. This captures user modified source names, and any changes that may be made to them
- * via the device's configuration menu outside of this binding.
+ * The {@link NadPopulateInputs} reads the input names from the receiver and sets them as the options of the source
+ * channels, so that names changed on the receiver show up.
  *
  * @author Dave J Schoepel - Initial contribution
  */
 @NonNullByDefault
 public class NadPopulateInputs {
+    private static final List<String> SOURCE_CHANNELS = List.of(CHANNEL_MAIN_SOURCE, CHANNEL_ZONE2_SOURCE,
+            CHANNEL_ZONE3_SOURCE, CHANNEL_ZONE4_SOURCE);
+
     private final Logger logger = LoggerFactory.getLogger(NadPopulateInputs.class);
     private final ScheduledExecutorService scheduler;
     private volatile @Nullable ScheduledFuture<?> piJob;
-    private volatile boolean sendSourceQuery = false;
-    private volatile boolean isRunning = false;
-    private volatile boolean isStopped = false;
-    private int numberOfInputSources = 5;
-    ThingUID thingUID;
-    NadAvrConfiguration config;
-    NadAvrStateDescriptionProvider stateDescriptionProvider;
-    NadConnector connection;
+    // The first run asks each zone for its input, and runs again once the names have arrived
+    private volatile boolean sendSourceQuery;
+    private volatile boolean isRunning;
+    private volatile boolean isStopped;
+    private final int numberOfInputSources;
+    private final ThingUID thingUID;
+    private final NadAvrConfiguration config;
+    private final NadAvrStateDescriptionProvider stateDescriptionProvider;
+    private final NadConnector connection;
     private final NadAvrInputSourceList sourceNames;
 
-    /**
-     * Constructor for populating the NAD Input source names for each of the Devices zones.
-     *
-     * @param thingUID - thing UID of the device whose source input channel options will be updated
-     * @param config - thing configuration settings
-     * @param connection - details for the thing used to request source names
-     * @param stateDescriptionProvider - used to dynamically update the channel options with input source names
-     * @param sourceNames - input names of this receiver
-     * @param sendSourceQuery - flag to indicate if a source query has been sent to prevent sending too many requests
-     * @param numberOfInputSources - number of input sources associated with the things model
-     * @param scheduler - the thing handler's scheduler that runs the queries
-     */
     public NadPopulateInputs(ThingUID thingUID, NadAvrConfiguration config, NadConnector connection,
             NadAvrStateDescriptionProvider stateDescriptionProvider, NadAvrInputSourceList sourceNames,
             boolean sendSourceQuery, int numberOfInputSources, ScheduledExecutorService scheduler) {
@@ -81,76 +72,29 @@ public class NadPopulateInputs {
         this.numberOfInputSources = numberOfInputSources;
     }
 
-    /**
-     * Method to query source input names and dynamically update them on each of the active zones channel for source
-     * input options.
-     *
-     * @throws NadException -
-     */
     private void populateInputs() throws NadException {
         isRunning = true;
         List<StateOption> options = new ArrayList<>();
-        List<StateOption> optionsZ2to4 = new ArrayList<>();
-        logger.debug("Number of input sources = {}", numberOfInputSources);
-        // Build list of source names to be used by Input Source channel (options)
         for (int i = 1; i <= numberOfInputSources; i++) {
-            String name = sourceNames.getSourceName(i - 1);
-            options.add(new StateOption(String.valueOf(i), name));
-            optionsZ2to4.add(new StateOption(String.valueOf(i), name));
+            options.add(new StateOption(String.valueOf(i), sourceNames.getSourceName(i - 1)));
         }
         // Zones 2-4 have one more input, Local, which plays the source of the main zone
+        List<StateOption> optionsZ2to4 = new ArrayList<>(options);
         optionsZ2to4.add(new StateOption(String.valueOf(localInput(numberOfInputSources)), LOCAL));
-        logger.debug("Got Source Name input List from NAD Device {}", options);
-        logger.debug("Got Source Name input List from NAD Device {}", optionsZ2to4);
+        logger.debug("Input names of NAD device @{}: {}", connection.getConnectionName(), optionsZ2to4);
         NadCommand srcQuery = NadCommand.INPUT_SOURCE_QUERY;
-        for (int i = 1; i <= config.zoneCount; i++) {
-            switch (i) {
-                case 1:
-                    stateDescriptionProvider.setStateOptions(new ChannelUID(thingUID, CHANNEL_MAIN_SOURCE), options);
-                    if (sendSourceQuery) {
-                        connection.sendCommand(new NadMessage.MessageBuilder().prefix(Prefix.Main.toString())
-                                .variable(srcQuery.getVariable()).operator(srcQuery.getOperator())
-                                .value(srcQuery.getValue()).build());
-                    }
-                    break;
-                case 2:
-                    stateDescriptionProvider.setStateOptions(new ChannelUID(thingUID, CHANNEL_ZONE2_SOURCE),
-                            optionsZ2to4);
-                    if (sendSourceQuery) {
-                        connection.sendCommand(new NadMessage.MessageBuilder().prefix(Prefix.Zone2.toString())
-                                .variable(srcQuery.getVariable()).operator(srcQuery.getOperator())
-                                .value(srcQuery.getValue()).build());
-                    }
-                    break;
-                case 3:
-                    stateDescriptionProvider.setStateOptions(new ChannelUID(thingUID, CHANNEL_ZONE3_SOURCE),
-                            optionsZ2to4);
-                    if (sendSourceQuery) {
-                        connection.sendCommand(new NadMessage.MessageBuilder().prefix(Prefix.Zone3.toString())
-                                .variable(srcQuery.getVariable()).operator(srcQuery.getOperator())
-                                .value(srcQuery.getValue()).build());
-                    }
-                    break;
-                case 4:
-                    stateDescriptionProvider.setStateOptions(new ChannelUID(thingUID, CHANNEL_ZONE4_SOURCE),
-                            optionsZ2to4);
-                    if (sendSourceQuery) {
-                        connection.sendCommand(new NadMessage.MessageBuilder().prefix(Prefix.Zone4.toString())
-                                .variable(srcQuery.getVariable()).operator(srcQuery.getOperator())
-                                .value(srcQuery.getValue()).build());
-                    }
-                    break;
-                default:
-                    break;
+        for (int zone = 1; zone <= Math.min(config.zoneCount, SOURCE_CHANNELS.size()); zone++) {
+            stateDescriptionProvider.setStateOptions(new ChannelUID(thingUID, SOURCE_CHANNELS.get(zone - 1)),
+                    zone == 1 ? options : optionsZ2to4);
+            if (sendSourceQuery) {
+                String prefix = zone == 1 ? Prefix.Main.toString() : "Zone" + zone;
+                connection.sendCommand(new NadMessage.MessageBuilder().prefix(prefix).variable(srcQuery.getVariable())
+                        .operator(srcQuery.getOperator()).value(srcQuery.getValue()).build());
             }
         }
-        logger.debug("NadAvrPopulateInputs - populateInputs() finished....");
     }
 
-    /**
-     * Scheduled thread to poll for source input names and populate channel options with source names
-     */
-    Runnable populateInputsTask = new Runnable() {
+    private final Runnable populateInputsTask = new Runnable() {
         @Override
         public void run() {
             try {
@@ -160,9 +104,7 @@ public class NadPopulateInputs {
                         e.getMessage());
             }
             if (sendSourceQuery) {
-                // Run once more after the device has answered the source queries, without blocking a shared thread
                 sendSourceQuery = false;
-                logger.debug("populateInputs - running again in 2 seconds...");
                 if (schedule(this, 2)) {
                     return;
                 }
@@ -172,22 +114,16 @@ public class NadPopulateInputs {
     };
 
     /**
-     * Method to start the populateInputs thread
+     * Reads the input names after a short delay.
      */
     public void startPi() {
-        logger.debug("PopulateInputs started...");
         synchronized (this) {
             isStopped = false;
         }
         schedule(populateInputsTask, 3);
     }
 
-    /**
-     * Schedules a run unless the task was stopped. Synchronized with {@link #stopPi()}, so that no run is scheduled
-     * after a stop.
-     *
-     * @return true if the run was scheduled
-     */
+    // Synchronized with stopPi(), so that no run is scheduled after a stop
     private synchronized boolean schedule(Runnable task, long delaySeconds) {
         if (isStopped) {
             return false;
@@ -197,10 +133,9 @@ public class NadPopulateInputs {
     }
 
     /**
-     * Method to stop the populateInputs thread
+     * Cancels a pending read of the input names; nothing is scheduled until the next {@link #startPi()}.
      */
     public synchronized void stopPi() {
-        logger.debug("PopulateInputs stopped...");
         isStopped = true;
         ScheduledFuture<?> job = piJob;
         if (job != null) {
@@ -211,20 +146,15 @@ public class NadPopulateInputs {
     }
 
     /**
-     * Returns the number of the Local input of zones 2 to 4, which plays the source of the main zone. It follows the
-     * last input of the model.
-     *
-     * @param numberOfInputSources number of inputs of the model
-     * @return the input number of Local
+     * @return the number of the Local input of zones 2 to 4, which plays the source of the main zone: the input after
+     *         the last one of the model
      */
     public static int localInput(int numberOfInputSources) {
         return numberOfInputSources + 1;
     }
 
     /**
-     * Method to determine if the populateInputs thread is active
-     *
-     * @return true if this thread is running, false if not
+     * @return true while the input names are being read
      */
     public boolean isRunning() {
         return isRunning;

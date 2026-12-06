@@ -17,8 +17,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nadavr.internal.nadcp.NadMessage;
 
 /**
- * The {@link NadEventListener} listens for incoming messages from the NAD device and catches diagnostic
- * messages related to connection errors..
+ * The {@link NadEventListener} receives the messages from a NAD receiver and connection errors.
  *
  * @author Dave J Schoepel - Initial contribution
  */
@@ -26,16 +25,12 @@ import org.openhab.binding.nadavr.internal.nadcp.NadMessage;
 public interface NadEventListener {
 
     /**
-     * The {@link NadIpConnector} client has received a line from the NAD Device.
-     *
-     * @param msg - Is as state message received from the NAD device in format described in NadProtocol
+     * The receiver sent a message.
      */
     void receivedMessage(NadMessage msg);
 
     /**
-     * The {@link NadIpConnector} client has problems connecting to the NAD Device.
-     *
-     * @param errorMsg - Reason for the communication/connection error
+     * The connection failed and was closed.
      */
     void connectionError(@Nullable String errorMsg);
 }

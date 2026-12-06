@@ -51,7 +51,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The {@link NadConnector} abstract class for communicating with an NAD AV Receiver device.
+ * The {@link NadConnector} sends commands to a NAD receiver and passes the messages it receives to its listeners.
  *
  * @author Dave J Schoepel - Initial contribution
  */
@@ -68,22 +68,12 @@ public abstract class NadConnector {
 
     private static final long READER_STOP_TIMEOUT_MS = 2000;
 
-    /** The output stream */
     protected @Nullable OutputStream dataOut;
-
-    /** The input stream */
     protected @Nullable InputStream dataIn;
 
-    /** True if the connection is established, false if not */
     private volatile boolean connected;
-
-    /**
-     * True once the device answered the model query with the model of the thing. Until then only the model query is
-     * sent, so that no command reaches a different device that answers at the configured address.
-     */
+    // Until the device reports the expected model only the model query is sent: another device may use the address
     private volatile boolean verified;
-
-    /** When the last message arrived from the device, from {@link System#nanoTime()} */
     private volatile long lastMessageNanos = System.nanoTime();
 
     protected String msgReaderThreadName;
@@ -91,55 +81,36 @@ public abstract class NadConnector {
 
     private final List<NadEventListener> listeners = new CopyOnWriteArrayList<>();
 
-    /**
-     * Constructor for NAD device IP connection
-     *
-     * @param msgReaderThreadName - name to be assigned to connection thread
-     */
     public NadConnector(String msgReaderThreadName) {
         this.msgReaderThreadName = msgReaderThreadName;
     }
 
-    /**
-     * Mehtod to get whether the connection is established or not
-     *
-     * @return true if the connection is established
-     */
     public boolean isConnected() {
         return connected;
     }
 
-    /**
-     * Method to set whether the connection is established or not
-     *
-     * @param connected true if the connection is established
-     */
     protected void setConnected(boolean connected) {
         if (connected) {
-            // A new connection starts the wait for the first message
             lastMessageNanos = System.nanoTime();
         }
-        // Every connection must be verified again: the address may now belong to another device
+        // The address may belong to another device after a reconnect
         verified = false;
         this.connected = connected;
     }
 
-    /**
-     * @return true if the device was verified on the current connection
-     */
     public boolean isVerified() {
         return verified;
     }
 
     /**
-     * Marks the device on the current connection as verified, which allows all commands to be sent.
+     * Allows all commands on the current connection, once the device reported the expected model.
      */
     public void setVerified() {
         verified = connected;
     }
 
     /**
-     * @return the "Main.Model?" query, the only message sent before the device is verified
+     * @return "Main.Model?", the only message sent before the device is verified
      */
     public static NadMessage modelQuery() {
         return new NadMessage.MessageBuilder().prefix(Prefix.Main.toString())
@@ -153,36 +124,28 @@ public abstract class NadConnector {
         return TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - lastMessageNanos);
     }
 
-    /**
-     * Method to set the thread that handles the feedback messages
-     *
-     * @param readerThread - the thread
-     */
     protected void setMsgReaderThread(Thread readerThread) {
         this.msgReaderThread = readerThread;
     }
 
     /**
-     * Method to open the connection with the NAD device
+     * Opens the connection and starts reading from it.
      *
-     * @throws NadException - In case of any problem, provide a description for troubleshooting
+     * @throws NadException if the connection cannot be opened
      */
     public abstract void open() throws NadException;
 
     /**
-     * Method to close the connection with the NAD device
+     * Stops reading and closes the connection.
      */
     public abstract void close();
 
     /**
-     * @return a name for the connection in log messages, such as the address and port
+     * @return the address and port, for log messages
      */
     public abstract String getConnectionName();
 
-    /**
-     * Method to ensure the connection is properly closed, stop the thread that handles the feedback messages and close
-     * the opened input and output streams.
-     */
+    // Stops the reader thread and closes the streams
     protected void cleanup() {
         Thread readerThread = this.msgReaderThread;
         if (readerThread != null) {
@@ -216,18 +179,7 @@ public abstract class NadConnector {
     }
 
     /**
-     * Reads some number of bytes from the input stream and stores them into the buffer array b. The number of bytes
-     * actually read is returned as an integer.
-     *
-     * @param dataBuffer - the buffer into which the data is read.
-     *
-     * @return the total number of bytes read into the buffer, or -1 if there is no more data because the end of the
-     *         stream has been reached.
-     *
-     * @throws NadException - If the input stream is null, if the first byte cannot be read for any reason
-     *             other than the end of the file, if the input stream has been closed, or if some other I/O error
-     *             occurs.
-     * @throws InterruptedIOException - if the thread was interrupted during the reading of the input stream
+     * @return the number of bytes read, 0 if none arrived in time, or -1 at the end of the stream
      */
     protected int readInput(byte[] dataBuffer) throws NadException, InterruptedIOException {
         InputStream dataIn = this.dataIn;
@@ -243,31 +195,27 @@ public abstract class NadConnector {
     }
 
     /**
-     * Method to send a command in the NAD command protocol format to the NAD Device.
-     * Synchronized because the handler, the tuner monitor and the text stream jobs all send on this connection
-     * from different scheduler threads, and their messages must not interleave.
+     * Sends a message to the device. Before the device is verified, only the model query is sent. Synchronized: the
+     * handler and the tuner monitor send from different threads, and their messages must not interleave.
      *
-     * @param msg - NAD formated message to be sent
-     * @throws NadException - details of any errors resulting from sending the command message to the NAD device
+     * @throws NadException if the device is not verified or sending fails
      */
     public synchronized void sendCommand(NadMessage msg) throws NadException {
         if (!verified && !isModelQuery(msg)) {
             throw new NadException("Not sending \"" + msg + "\": the device is not verified yet");
         }
-        String data = NadProtocol.createNADCommand(msg);
-        byte[] message = new byte[0];
-        message = data.getBytes(StandardCharsets.US_ASCII);
+        byte[] message = NadProtocol.createNADCommand(msg).getBytes(StandardCharsets.US_ASCII);
         OutputStream dataOut = this.dataOut;
         if (dataOut == null) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed: output stream is null");
+            throw new NadException("Send command \"" + msg + "\" failed: output stream is null");
         }
         try {
             dataOut.write(message);
             dataOut.flush();
         } catch (IOException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
+            throw new NadException("Send command \"" + msg + "\" failed", e);
         }
-        logger.debug("Send command \"{}\" succeeded.", msg.toString());
+        logger.debug("Send command \"{}\" succeeded.", msg);
     }
 
     private static boolean isModelQuery(NadMessage msg) {
@@ -276,56 +224,36 @@ public abstract class NadConnector {
                 && (NAD_QUERY.equals(msg.getOperator()) || NAD_QUERY.equals(msg.getValue()));
     }
 
-    /**
-     * Method to add a listener to the list of listeners to be notified with events
-     *
-     * @param listener - the event listener to be added
-     */
     public void addEventListener(NadEventListener listener) {
         listeners.add(listener);
     }
 
-    /**
-     * Method to remove a listener from the list of listeners to be notified with events
-     *
-     * @param listener - the event listener to be removed
-     */
     public void removeEventListener(NadEventListener listener) {
         listeners.remove(listener);
     }
 
     /**
-     * Method to analyze an incoming message and dispatch corresponding (key, value) to the event listeners
-     *
-     * @param incomingMessage - the message received from the NAD device
+     * Passes a message from the device to the listeners, or {@link #READ_ERROR} as a connection error.
      */
     public void handleIncomingMessage(byte[] incomingMessage) {
         logger.debug("handleIncomingMessage: bytes {}", HexUtils.bytesToHex(incomingMessage));
-        // Check for errors
         if (READ_ERROR == incomingMessage) {
             sendConnectionErrorEvent("Reading from the NAD device failed");
             return;
         }
         lastMessageNanos = System.nanoTime();
         try {
-            // Validate the message received from the NAD device
             NadMessage message = NadProtocol.validateResponse(incomingMessage);
-            // When a message has a prefix, send it to the event listeners so that the thing handler can process it
-            if (!message.getPrefix().equals("")) {
+            if (!message.getPrefix().isEmpty()) {
                 sendMessageEvent(message);
             }
         } catch (NadException e) {
-            return;
+            logger.debug("Ignoring invalid message: {}", e.getMessage());
         }
     }
 
     /**
      * Sends a power command: ON, OFF or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param zone the zone
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendPowerCommand(Command command, Prefix zone) throws NadUnsupportedCommandTypeException, NadException {
         send(zone, NadCommand.POWER_SET, onOffValue(command));
@@ -333,11 +261,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a listening mode command: a mode name or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param zone the zone
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendListeningModeCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -346,11 +269,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a tuner band command: a band name or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendTunerBandCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -359,11 +277,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a source command: an input number or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param zone the zone
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendSourceCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -372,11 +285,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a mute command: ON, OFF or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param zone the zone
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendMuteCommand(Command command, Prefix zone) throws NadUnsupportedCommandTypeException, NadException {
         send(zone, NadCommand.MUTE_SET, onOffValue(command));
@@ -384,11 +292,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a volume command: a percentage, a value in dB, a step up or down, or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param zone the zone
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendVolumeCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -397,11 +300,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a fixed volume command for zones 2 to 4: a percentage, a value in dB, a step up or down, or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param zone the zone
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendVolumeFixedCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -410,11 +308,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a fixed volume command in dB for zones 2 to 4. A percentage is not accepted.
-     *
-     * @param command the command of the channel
-     * @param zone the zone
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendVolumeFixedDBCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -426,11 +319,6 @@ public abstract class NadConnector {
 
     /**
      * Sends an FM frequency command: a frequency (MHz if it has no unit), a step up or down, or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendTunerFmFrequencyCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -441,11 +329,6 @@ public abstract class NadConnector {
 
     /**
      * Sends an AM frequency command: a frequency (kHz if it has no unit), a step up or down, or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendTunerAmFrequencyCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -456,11 +339,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a preset command: a preset number, a step up or down, or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendTunerPresetCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -469,11 +347,6 @@ public abstract class NadConnector {
 
     /**
      * Sends an XM channel command: a channel number, a step up or down, or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendTunerXMChannelCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -482,11 +355,6 @@ public abstract class NadConnector {
 
     /**
      * Sends an FM mute command: ON, OFF or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendTunerFmMuteCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -495,11 +363,6 @@ public abstract class NadConnector {
 
     /**
      * Sends an FM blend command: ON, OFF or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendTunerFmBlendCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -508,11 +371,6 @@ public abstract class NadConnector {
 
     /**
      * Sends an FM RDS text query. The text can only be read.
-     *
-     * @param command REFRESH
-     * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not REFRESH
-     * @throws NadException if sending fails
      */
     public void sendTunerFmRdsTextCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -521,11 +379,6 @@ public abstract class NadConnector {
 
     /**
      * Sends an FM RDS station name query. The name can only be read.
-     *
-     * @param command REFRESH
-     * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not REFRESH
-     * @throws NadException if sending fails
      */
     public void sendTunerFmRdsNameCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -534,11 +387,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a model query. The model can only be read.
-     *
-     * @param command REFRESH
-     * @param zone the zone
-     * @throws NadUnsupportedCommandTypeException if the command is not REFRESH
-     * @throws NadException if sending fails
      */
     public void sendModelQueryCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
@@ -547,11 +395,6 @@ public abstract class NadConnector {
 
     /**
      * Sends a sleep timer command: a duration (minutes if it has no unit) from 0 (off) to 90 minutes, or REFRESH.
-     *
-     * @param command the command of the channel
-     * @param zone the zone of the sleep timer, the main zone
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendSleepCommand(Command command, Prefix zone) throws NadUnsupportedCommandTypeException, NadException {
         BigDecimal minutes = quantityValue(command, Units.MINUTE);
@@ -564,20 +407,13 @@ public abstract class NadConnector {
 
     /**
      * Sends the variable or fixed volume control mode for zones 2 to 4, or a query.
-     *
-     * @param command the command of the channel
-     * @param zone the zone
-     * @throws NadUnsupportedCommandTypeException if the command is not supported
-     * @throws NadException if sending fails
      */
     public void sendVolumeControlCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
         send(zone, NadCommand.VOLUME_CONTROL_SET, textValue(command));
     }
 
-    /**
-     * Sends "Prefix.Variable=value". A value of "?" is sent as a query, and "+" or "-" as a step.
-     */
+    // NadProtocol sends a value of "?" as a query, and "+" or "-" as a step
     private void send(Prefix prefix, NadCommand command, String value) throws NadException {
         sendCommand(new NadMessage.MessageBuilder().prefix(prefix.toString()).variable(command.getVariable())
                 .operator(NAD_EQUALS_OPERATOR).value(value).build());
@@ -613,9 +449,6 @@ public abstract class NadConnector {
         return queryValue(command);
     }
 
-    /**
-     * @return a whole number from a number or a numeric string, otherwise a step or a query
-     */
     private static String numberValue(Command command) throws NadUnsupportedCommandTypeException {
         if (command instanceof DecimalType number) {
             return integerString(number.toBigDecimal());
@@ -637,11 +470,7 @@ public abstract class NadConnector {
         return decibels != null ? integerString(decibels) : stepValue(command);
     }
 
-    /**
-     * @return the value of a number in the given unit, or null if the command is not a number. A number without a
-     *         unit is taken to be in the given unit.
-     * @throws NadUnsupportedCommandTypeException if the number has a unit that does not convert to the given unit
-     */
+    // A number without a unit is taken to be in the given unit; null if the command is not a number
     private static @Nullable BigDecimal quantityValue(Command command, Unit<?> unit)
             throws NadUnsupportedCommandTypeException {
         if (command instanceof QuantityType<?> quantity) {
@@ -667,22 +496,12 @@ public abstract class NadConnector {
         return integerString(pct.multiply(VOLUME_RANGE).divide(ONE_HUNDRED).add(VOLUME_DB_MIN));
     }
 
-    /**
-     * Method to send a received message to the thing Handler
-     *
-     * @param message - received from the NAD device
-     */
     private void sendMessageEvent(NadMessage message) {
         for (NadEventListener listener : listeners) {
             listener.receivedMessage(message);
         }
     }
 
-    /**
-     * Method to send a connection diagnostic messages to event listeners
-     *
-     * @param errorMsg - error details to be sent to listener
-     */
     private void sendConnectionErrorEvent(@Nullable String errorMsg) {
         for (NadEventListener listener : listeners) {
             listener.connectionError(errorMsg);

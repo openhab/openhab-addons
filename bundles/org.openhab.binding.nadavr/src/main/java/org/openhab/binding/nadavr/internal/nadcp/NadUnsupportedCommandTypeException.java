@@ -15,7 +15,7 @@ package org.openhab.binding.nadavr.internal.nadcp;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * The {@link NadUnsupportedCommandTypeException} class handles command exceptions for the NAD AVR thing.
+ * The {@link NadUnsupportedCommandTypeException} is thrown for a command a channel does not accept.
  *
  * @author Dave J Schoepel - Initial contribution
  */
@@ -24,18 +24,10 @@ public class NadUnsupportedCommandTypeException extends Exception {
 
     private static final long serialVersionUID = 1L;
 
-    /**
-     * Method to send error when an unsupported command is encountered
-     */
     public NadUnsupportedCommandTypeException() {
         super();
     }
 
-    /**
-     * Method to send error when an unsupported command is encountered with additional diagnostic information
-     *
-     * @param message - include diagnostic information for troubleshooting errors
-     */
     public NadUnsupportedCommandTypeException(String message) {
         super(message);
     }

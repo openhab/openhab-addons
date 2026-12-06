@@ -26,12 +26,7 @@ import org.openhab.core.thing.ThingTypeUID;
 @NonNullByDefault
 public enum NadModel {
 
-    /**
-     * Please also remember to add supported models to the README.md
-     * T765, T775, T785, T187, T777, T778, T787
-     * Format is model name, max number of zones for that specific model, source inputs, built-in tuner
-     */
-
+    // Model, maximum zones, inputs, built-in tuner. Add new models to the README and thing-types.xml as well.
     C_427("C427", 1, 0, true),
     T_765("T765", 4, 10, true),
     T_775("T775", 4, 10, true),
@@ -46,15 +41,6 @@ public enum NadModel {
     private final int numberOfInputSources;
     private final boolean hasTuner;
 
-    /**
-     * Constructor for the NAD model class used to identify models during discovery and
-     * create the NAD Avr thing.
-     *
-     * @param id - Model number
-     * @param maxZones - maximum number of zones that can be configured for the model
-     * @param numberOfInputSources - number of input sources available for this model
-     * @param hasTuner - true if the model has a built-in tuner
-     */
     private NadModel(String id, int maxZones, int numberOfInputSources, boolean hasTuner) {
         this.id = id;
         this.maxZones = maxZones;
@@ -70,10 +56,8 @@ public enum NadModel {
     }
 
     /**
-     * Returns the model with the given model name or thing type id, ignoring case.
-     *
-     * @param model model name such as "T778", or thing type id such as "t778"
-     * @return the model, or null for a model without its own thing type
+     * @return the model with a model name such as "T778" or a thing type id such as "t778", or null for a model
+     *         without its own thing type
      */
     public static @Nullable NadModel find(String model) {
         for (NadModel nadModel : values()) {
@@ -84,36 +68,18 @@ public enum NadModel {
         return null;
     }
 
-    /**
-     * Method to get the model id from the NadModel enum
-     *
-     * @return id - NAD model
-     */
     public String getId() {
         return id;
     }
 
-    /**
-     * Method to get the maximum zones allowed for the device from the NadModel enum
-     *
-     * @return maxZones - maximum number of zones that can be configured for the model
-     */
     public int getMaxZones() {
         return maxZones;
     }
 
-    /**
-     * Method to get the input sources available for the device from the NadModel enum
-     *
-     * @return numberOfInputSources - number of input sources available for this model
-     */
     public int getNumberOfInputSources() {
         return numberOfInputSources;
     }
 
-    /**
-     * @return true if the model has a built-in tuner
-     */
     public boolean hasTuner() {
         return hasTuner;
     }

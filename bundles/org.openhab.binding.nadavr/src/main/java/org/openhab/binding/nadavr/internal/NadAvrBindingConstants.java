@@ -24,8 +24,7 @@ import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.type.ChannelGroupTypeUID;
 
 /**
- * The {@link NadAvrBindingConstants} class defines common constants, which are
- * used across the whole binding.
+ * The {@link NadAvrBindingConstants} class defines common constants, which are used across the whole binding.
  *
  * @author Dave J. Schoepel - Initial contribution
  */
@@ -44,14 +43,11 @@ public class NadAvrBindingConstants {
     // Channel group type of zones 2 to 4
     public static final ChannelGroupTypeUID ZONE_GROUP_TYPE = new ChannelGroupTypeUID(BINDING_ID, "zone");
 
-    // List of thing Parameter names
     public static final String PARAMETER_HOST = "hostname";
     public static final String PARAMETER_IP_ADDRESS = "ipAddress";
     public static final String PARAMETER_MAX_ZONES = "maximumZones";
     public static final String PARAMETER_ZONE_COUNT = "zoneCount";
     public static final String PARAMETER_ENABLE_TUNER_SUPPORT = "enableTunerSupport";
-
-    // List of all Channel ids
 
     public static final String CHANNEL_TUNER_BAND = "tuner#band";
     public static final String CHANNEL_TUNER_PRESET = "tuner#preset";
@@ -105,12 +101,11 @@ public class NadAvrBindingConstants {
     public static final String CHANNEL_ZONE4_VOLUME_FIXED = "zone4#volume-fixed";
     public static final String CHANNEL_ZONE4_VOLUME_CONTROL = "zone4#volume-control";
 
-    // Used to calculate Volume percentage from dB (range is -99 to 19)
+    // The volume ranges from -99 to +19 dB
     public static final BigDecimal VOLUME_DB_MIN = new BigDecimal("-99");
     public static final BigDecimal VOLUME_DB_RANGE = new BigDecimal("118");
     public static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
 
-    // NAD protocol command elements
     public static final String NAD_PREFIX_SOURCE = "Source";
     public static final String NAD_VARIABLE_NAME = "Name";
     public static final String TUNER = "Tuner";

@@ -28,7 +28,7 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
 /**
- * The {@link NadAvrHandlerFactory} is responsible for creating NAD AVR things and thing handlers.
+ * The {@link NadAvrHandlerFactory} creates the handlers of NAD receiver things.
  *
  * @author Dave J Schoepel - Initial contribution
  */

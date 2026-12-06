@@ -50,10 +50,7 @@ public final class NadTunerPresets {
     }
 
     /**
-     * Resolves the configured file name. A relative name is taken from the openHAB configuration folder.
-     *
-     * @param fileName file name from the thing configuration
-     * @return the path of the preset file
+     * @return the path of the preset file; a relative file name is taken from the openHAB configuration folder
      */
     public static Path resolve(String fileName) {
         Path path = Path.of(fileName);
@@ -63,7 +60,6 @@ public final class NadTunerPresets {
     /**
      * Reads all presets from the file. A preset with an empty band, frequency or name makes the file invalid.
      *
-     * @param file the preset file
      * @return the presets by two-digit preset number, e.g. "01"
      * @throws NadException if the file cannot be read or is not valid, with a message for the user
      */
@@ -120,10 +116,7 @@ public final class NadTunerPresets {
     }
 
     /**
-     * Returns the key for a preset number, so that "1" and "01" both find preset 1.
-     *
-     * @param id preset number
-     * @return the number with at least two digits
+     * @return the preset number with at least two digits, so that "1" and "01" both find preset 1
      */
     public static String presetKey(String id) {
         return id.length() < 2 ? "0" + id : id;

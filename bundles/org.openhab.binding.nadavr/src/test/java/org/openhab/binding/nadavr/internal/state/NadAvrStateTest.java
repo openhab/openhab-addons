@@ -40,16 +40,7 @@ class NadAvrStateTest {
 
     private final Map<String, State> updates = new LinkedHashMap<>();
 
-    private final NadAvrState state = new NadAvrState(new NadAvrStateChangedListener() {
-        @Override
-        public void stateChanged(String channelID, State newState) {
-            updates.put(channelID, newState);
-        }
-
-        @Override
-        public void connectionError(String errorMessage) {
-        }
-    });
+    private final NadAvrState state = new NadAvrState(updates::put);
 
     @Test
     void volumeInDecibelsAlsoSetsThePercentage() {

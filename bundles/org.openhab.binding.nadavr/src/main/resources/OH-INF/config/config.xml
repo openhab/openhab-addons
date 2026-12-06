@@ -43,9 +43,7 @@
 		</parameter>
 		<parameter name="refreshInterval" type="integer" min="0" unit="s" groupName="receiver">
 			<label>Refresh Interval</label>
-			<description>Seconds between full refreshes of all channels, 0 to refresh only after connecting. The receiver
-				reports
-				changes by itself, so a refresh is rarely needed.</description>
+			<description>Seconds between full refreshes of all channels, 0 to refresh only after connecting.</description>
 			<default>0</default>
 			<advanced>true</advanced>
 		</parameter>

@@ -22,22 +22,18 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public class NadAvrConfiguration {
 
-    /** Seconds between full state refreshes, 0 to refresh only on connect */
     public int refreshInterval = 0;
 
     public String ipAddress = "";
 
     public int telnetPort = 23;
 
-    /** Number of zones to show channels for, from 1 to the maximum of the model */
     public int zoneCount = 1;
 
     public boolean enableTunerSupport = false;
 
-    /** Read the tuner preset names from the file at {@link #presetNamesFilePath} */
     public boolean enablePresetNames = false;
 
-    /** Preset names file; a relative path is resolved against the openHAB configuration folder */
     public String presetNamesFilePath = "";
 
     @Override

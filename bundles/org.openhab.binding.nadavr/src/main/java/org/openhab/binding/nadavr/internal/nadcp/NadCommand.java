@@ -20,19 +20,13 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * The {@link NadCommand} represents the binding supported NAD AVR Ethernet/RS232 Protocol Commands.
- * <ul>
- * <li>Format for a command is Prefix, dot(.), Variable, Operator(+,- =, ?), Value.</li>
- * <li>For example 'Power' is prefixed by Main, Zone2-4 and has operator and value "Main.Power=On" .</li>
- * </ul>
+ * The {@link NadCommand} lists the commands of the NAD protocol the binding sends and understands: variable and
+ * operator, sent with a prefix such as Main, Zone2 or Tuner.
  *
  * @author Dave J Schoepel - Initial contribution
  */
 @NonNullByDefault
 public enum NadCommand {
-    /**
-     * Commands supported in this Binding
-     */
     EMPTY_COMMAND("", "", "", ""),
     MODEL_QUERY("", "Model", "?", ""),
     MODEL_NAME("", "Model", "=", "%s"),
@@ -85,11 +79,7 @@ public enum NadCommand {
     MUTE_SET("", "Mute", "=", "");
 
     /**
-     * Supported command prefixes:
-     * <ul>
-     * <li>Zones are Main, Zone1-Zone4</li>
-     * <li>Sources are Source1 - Source10, Ipod, Tuner</li>
-     * </ul>
+     * Prefixes of the protocol: zones, inputs, presets and the tuner.
      */
     public static enum Prefix {
         Ipod,
@@ -117,7 +107,7 @@ public enum NadCommand {
     }
 
     /**
-     * Default Source Names is used to initialize an array to hold input source names for the AVR
+     * Names of the inputs until the receiver reports their names.
      */
     public static enum DefaultSourceNames {
         Source01,
@@ -133,7 +123,7 @@ public enum NadCommand {
     }
 
     /**
-     * Default Preset Names is used to initialize an array to hold preset names for the AVR
+     * Names of the tuner presets without a preset file.
      */
     public static enum DefaultPresetNames {
         P01,
@@ -179,7 +169,7 @@ public enum NadCommand {
     }
 
     /**
-     * Default Tuner Band Names is used to initialize an array to hold tuner band names for the AVR
+     * Tuner bands.
      */
     public static enum DefaultTunerBandNames {
         AM,
@@ -198,15 +188,6 @@ public enum NadCommand {
     private String operator;
     private String value;
 
-    /**
-     *
-     * Constructor for the NAD RS232/IP Command protocol format
-     *
-     * @param prefix - see enum {@link Prefix}
-     * @param variable - see enum {@link NadCommand} variable part of command
-     * @param operator - either of +, -, + or ?
-     * @param value - the value of a channel (item) state or the value to be set for the channel (item)
-     */
     private NadCommand(String prefix, String variable, String operator, String value) {
         this.prefix = prefix;
         this.variable = variable;
@@ -214,41 +195,25 @@ public enum NadCommand {
         this.value = value;
     }
 
-    /**
-     * @return the prefix string (example 'Main.')
-     */
     public String getPrefix() {
         return prefix;
     }
 
-    /**
-     * @return the variable string (example 'Power')
-     */
     public String getVariable() {
         return variable;
     }
 
-    /**
-     * @return the operator string (example '=')
-     */
     public String getOperator() {
         return operator;
     }
 
-    /**
-     * @return the value string (example '?')
-     */
     public String getValue() {
         return value;
     }
 
     /**
-     * Method to determine if the command received from the NAD device is supported
-     *
-     * @param variable - see enum {@link NadCommand} variable part of command
-     * @param operator - either of +, -, + or ?
-     * @return the {@link NadCommand} based on the variable and operator found in the list of supported commands
-     * @throws IllegalArgumentException
+     * @return the command with a variable and operator
+     * @throws IllegalArgumentException if the binding does not know the command
      */
     public static @Nullable NadCommand getCommandByVariableAndOperator(String variable, String operator)
             throws IllegalArgumentException {

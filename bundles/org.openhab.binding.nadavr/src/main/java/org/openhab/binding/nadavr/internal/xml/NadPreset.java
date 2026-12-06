@@ -15,24 +15,19 @@ package org.openhab.binding.nadavr.internal.xml;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * The {@link NadPreset} class contains fields mapping for xml NadPreset Name Details.
+ * The {@link NadPreset} is one preset of the user's preset file.
  *
  * @author Dave J Schoepel - Initial contribution
  */
-
 @NonNullByDefault
 public class NadPreset {
 
-    protected String id = "";
-
-    protected String band = "";
-
-    protected String frequency = "";
-
-    protected String name = "";
+    private String id;
+    private String band;
+    private String frequency;
+    private String name;
 
     public NadPreset(String id, String band, String frequency, String name) {
-        super();
         this.id = id;
         this.band = band;
         this.frequency = frequency;

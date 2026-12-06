@@ -14,6 +14,7 @@ package org.openhab.binding.nadavr.internal.handler;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +29,7 @@ import static org.openhab.binding.nadavr.internal.NadAvrBindingConstants.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
@@ -101,6 +103,10 @@ class NadAvrHandlerTest {
     }
 
     private NadAvrHandler start(Thing thing) {
+        return start(thing, connector);
+    }
+
+    private NadAvrHandler start(Thing thing, NadConnector connector) {
         NadAvrHandler handler = new NadAvrHandler(thing, stateDescriptionProvider) {
             @Override
             protected NadConnector createConnector() {
@@ -231,6 +237,38 @@ class NadAvrHandlerTest {
         verify(callback, never()).statusUpdated(any(), any());
         verify(callback, never()).stateUpdated(any(), any());
         assertThat(connector.sent().size(), is(sentAtDispose));
+    }
+
+    @Test
+    void connectionOpenedDuringDisposeIsClosed() throws InterruptedException {
+        CountDownLatch opening = new CountDownLatch(1);
+        CountDownLatch disposed = new CountDownLatch(1);
+        // Like a socket connect, the open finishes even though dispose() interrupts it
+        FakeNadConnector slowConnector = new FakeNadConnector() {
+            @Override
+            public void open() {
+                opening.countDown();
+                try {
+                    disposed.await(WAIT_MS, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                super.open();
+            }
+        };
+        NadAvrHandler handler = start(thing("c427", 1, false), slowConnector);
+        assertThat(opening.await(WAIT_MS, TimeUnit.MILLISECONDS), is(true));
+
+        handler.dispose();
+        this.handler = null;
+        disposed.countDown();
+        waitFor(() -> slowConnector.opens() == 1);
+        // Longer than a connection check
+        TimeUnit.SECONDS.sleep(6);
+
+        assertThat(slowConnector.isConnected(), is(false));
+        assertThat(slowConnector.sent(), is(empty()));
+        assertThat(slowConnector.opens(), is(1));
     }
 
     @Test

@@ -16,24 +16,14 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.types.State;
 
 /**
- * The {@link NadAvrStateChangedListener} class listens for state changes/errors and passes along to Handler.
+ * The {@link NadAvrStateChangedListener} is told about channel state changes.
  *
  * @author Dave J Schoepel - Initial contribution
  */
 @NonNullByDefault
 public interface NadAvrStateChangedListener {
     /**
-     * Update was received.
-     *
-     * @param channelID the channel for which its state changed
-     * @param state the new state of the channel
+     * A channel has a new state.
      */
     void stateChanged(String channelID, State state);
-
-    /**
-     * A connection error occurred
-     *
-     * @param errorMessage the error message
-     */
-    void connectionError(String errorMessage);
 }
