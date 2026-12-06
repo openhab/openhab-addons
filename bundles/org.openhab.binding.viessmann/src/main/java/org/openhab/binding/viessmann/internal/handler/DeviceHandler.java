@@ -36,6 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -360,7 +361,8 @@ public class DeviceHandler extends ViessmannThingHandler {
         boolean isOn = onOff == OnOffType.ON;
         String feature = prop.get("feature");
 
-        UriParam up = resolveOnOffUri(prop, channelId, params, com, isOn);
+        Map<String, String> includedPending = new HashMap<>();
+        UriParam up = resolveOnOffUri(prop, channelId, params, com, isOn, includedPending);
         if (up == null) {
             logger.warn("Channel {} misconfigured (no URI)", channelUID);
             return;
@@ -369,7 +371,7 @@ public class DeviceHandler extends ViessmannThingHandler {
                 feature != null && feature.contains("oneTimeCharge") ? 2 : 0,
                 feature != null && feature.contains("oneTimeCharge"));
         if (channelId.contains("holiday")) {
-            releasePendingHolidayDates(pendingHolidayDates, channelId, isOn, sent);
+            releasePendingHolidayDates(pendingHolidayDates, includedPending, isOn, sent);
             if (sent) {
                 scheduleHolidayRefresh();
             }
@@ -396,7 +398,8 @@ public class DeviceHandler extends ViessmannThingHandler {
     static void updatePendingEndDate(Map<String, String> pendingDates, String endChannelId, String value,
             boolean sent) {
         if (sent) {
-            pendingDates.remove(endChannelId);
+            // a newer edit of the end date stays pending
+            pendingDates.remove(endChannelId, value);
         } else {
             pendingDates.put(endChannelId, value);
         }
@@ -439,14 +442,14 @@ public class DeviceHandler extends ViessmannThingHandler {
 
     /**
      * Releases the pending start/end dates of a holiday program once the API has accepted the schedule request
-     * that contained them, so polling may update them again. A failed request or an unschedule request (OFF)
-     * keeps them, so a later activation still sends the dates the user entered.
+     * that contained them, so polling may update them again. Only the values included in that request are released;
+     * a date edited again in the meantime stays pending. A failed request or an unschedule request (OFF) keeps
+     * them, so a later activation still sends the dates the user entered.
      */
-    static void releasePendingHolidayDates(Map<String, String> pendingDates, String channelId, boolean isOn,
-            boolean sent) {
+    static void releasePendingHolidayDates(Map<String, String> pendingDates, Map<String, String> includedPending,
+            boolean isOn, boolean sent) {
         if (isOn && sent) {
-            pendingDates.remove(channelId + "#start");
-            pendingDates.remove(channelId + "#end");
+            includedPending.forEach(pendingDates::remove);
         }
     }
 
@@ -657,8 +660,40 @@ public class DeviceHandler extends ViessmannThingHandler {
         }
     }
 
+    /**
+     * Builds the parameters of a multi-parameter command (e.g. the schedule of a holiday program). Dates the user
+     * entered but has not sent yet take precedence over the cached values, because a poll that overlaps a local
+     * edit can cache the previous date again. The pending values that were used are added to includedPending.
+     */
+    static JsonObject buildMultiParamJson(Map<String, String> prop, String channelId, String[] params,
+            Map<String, String> pending, Function<String, @Nullable String> stored,
+            Map<String, String> includedPending) {
+        JsonObject json = new JsonObject();
+        for (String p : params) {
+            String key = channelId + "#" + p;
+            String pendingValue = pending.get(key);
+            String value = pendingValue != null ? pendingValue : stored.apply(key);
+            if (value == null) {
+                continue;
+            }
+            if ("number".equals(prop.get(p + "Type"))) {
+                try {
+                    json.addProperty(p, Double.parseDouble(value));
+                } catch (NumberFormatException e) {
+                    continue;
+                }
+            } else {
+                json.addProperty(p, value);
+            }
+            if (pendingValue != null) {
+                includedPending.put(key, pendingValue);
+            }
+        }
+        return json;
+    }
+
     private @Nullable UriParam resolveOnOffUri(Map<String, String> prop, String channelId, String[] params,
-            String[] com, boolean isOn) {
+            String[] com, boolean isOn, Map<String, String> includedPending) {
         // setActive / setEnabled (highest priority)
         for (String base : List.of("setActive", "setEnabled")) {
             if (prop.containsKey(base + "Uri")) {
@@ -674,22 +709,8 @@ public class DeviceHandler extends ViessmannThingHandler {
 
         // multi-param JSON
         if (isOn && params.length > 1) {
-            JsonObject json = new JsonObject();
-            for (String p : params) {
-                String value = storedChannelValues.getProperty(channelId + "#" + p);
-                if (value != null) {
-                    if ("number".equals(prop.get(p + "Type"))) {
-                        try {
-                            json.addProperty(p, Double.parseDouble(value));
-                        } catch (NumberFormatException e) {
-                            logger.debug("Skip param {}: invalid cached numeric value '{}'", p, value);
-                            continue;
-                        }
-                    } else {
-                        json.addProperty(p, value);
-                    }
-                }
-            }
+            JsonObject json = buildMultiParamJson(prop, channelId, params, pendingHolidayDates,
+                    storedChannelValues::getProperty, includedPending);
 
             String uri = prop.containsKey("scheduleUri") ? prop.get("scheduleUri") : prop.get("activateUri");
             if (uri == null) {

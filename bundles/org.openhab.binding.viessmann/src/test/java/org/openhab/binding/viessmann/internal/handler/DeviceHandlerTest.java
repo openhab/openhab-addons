@@ -45,6 +45,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 
 /**
  * Tests for {@link DeviceHandler}.
@@ -151,6 +152,13 @@ public class DeviceHandlerTest {
 
     private static final String HOLIDAY = "heating-operating-programs-holiday";
 
+    private static Map<String, String> includedHolidayDates() {
+        Map<String, String> included = new HashMap<>();
+        included.put(HOLIDAY + "#start", "2026-12-24");
+        included.put(HOLIDAY + "#end", "2026-12-31");
+        return included;
+    }
+
     private static Map<String, String> pendingHolidayDates() {
         Map<String, String> pending = new HashMap<>();
         pending.put(HOLIDAY + "#start", "2026-12-24");
@@ -163,7 +171,7 @@ public class DeviceHandlerTest {
     public void testPendingHolidayDatesAreReleasedAfterSuccessfulActivation() {
         Map<String, String> pending = pendingHolidayDates();
 
-        DeviceHandler.releasePendingHolidayDates(pending, HOLIDAY, true, true);
+        DeviceHandler.releasePendingHolidayDates(pending, includedHolidayDates(), true, true);
 
         assertFalse(pending.containsKey(HOLIDAY + "#start"));
         assertFalse(pending.containsKey(HOLIDAY + "#end"));
@@ -175,10 +183,52 @@ public class DeviceHandlerTest {
     public void testPendingHolidayDatesAreKeptWhenActivationFails() {
         Map<String, String> pending = pendingHolidayDates();
 
-        DeviceHandler.releasePendingHolidayDates(pending, HOLIDAY, true, false);
+        DeviceHandler.releasePendingHolidayDates(pending, includedHolidayDates(), true, false);
 
         assertEquals("2026-12-24", pending.get(HOLIDAY + "#start"));
         assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
+    }
+
+    private static final Map<String, String> SCHEDULE_PROPS = Map.of("startType", "string", "endType", "string");
+
+    @Test
+    public void testScheduleRequestPrefersPendingDatesOverCachedPoll() {
+        // a poll overlapping the edit cached the old start date again
+        Map<String, String> stored = Map.of(HOLIDAY + "#start", "2026-12-03", HOLIDAY + "#end", "2026-12-06");
+        Map<String, String> pending = new HashMap<>(Map.of(HOLIDAY + "#start", "2026-12-24"));
+        Map<String, String> included = new HashMap<>();
+
+        JsonObject json = DeviceHandler.buildMultiParamJson(SCHEDULE_PROPS, HOLIDAY, new String[] { "start", "end" },
+                pending, stored::get, included);
+
+        assertEquals("2026-12-24", json.get("start").getAsString());
+        assertEquals("2026-12-06", json.get("end").getAsString());
+        // only the pending value that went into the request is reported as included
+        assertEquals(Map.of(HOLIDAY + "#start", "2026-12-24"), included);
+    }
+
+    @Test
+    public void testDateEditedAgainDuringRequestStaysPending() {
+        Map<String, String> pending = new HashMap<>(Map.of(HOLIDAY + "#start", "2026-12-24"));
+        Map<String, String> included = new HashMap<>();
+        DeviceHandler.buildMultiParamJson(SCHEDULE_PROPS, HOLIDAY, new String[] { "start", "end" }, pending,
+                key -> null, included);
+
+        // the user picks another start date while the schedule request is on its way
+        pending.put(HOLIDAY + "#start", "2026-12-26");
+        DeviceHandler.releasePendingHolidayDates(pending, included, true, true);
+
+        assertEquals("2026-12-26", pending.get(HOLIDAY + "#start"));
+    }
+
+    @Test
+    public void testNewerEndDateStaysPendingAfterChangeEndDate() {
+        Map<String, String> pending = new HashMap<>(Map.of(HOLIDAY + "#end", "2027-01-02"));
+
+        // the accepted request contained 2026-12-31, the user has entered 2027-01-02 since
+        DeviceHandler.updatePendingEndDate(pending, HOLIDAY + "#end", "2026-12-31", true);
+
+        assertEquals("2027-01-02", pending.get(HOLIDAY + "#end"));
     }
 
     private static final String COMMANDS = "https://api.example/features/heating.operating.programs.holiday/commands/";
@@ -268,8 +318,8 @@ public class DeviceHandlerTest {
     public void testPendingHolidayDatesAreKeptOnUnschedule() {
         Map<String, String> pending = pendingHolidayDates();
 
-        DeviceHandler.releasePendingHolidayDates(pending, HOLIDAY, false, true);
-        DeviceHandler.releasePendingHolidayDates(pending, HOLIDAY, false, false);
+        DeviceHandler.releasePendingHolidayDates(pending, includedHolidayDates(), false, true);
+        DeviceHandler.releasePendingHolidayDates(pending, includedHolidayDates(), false, false);
 
         assertEquals("2026-12-24", pending.get(HOLIDAY + "#start"));
         assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
