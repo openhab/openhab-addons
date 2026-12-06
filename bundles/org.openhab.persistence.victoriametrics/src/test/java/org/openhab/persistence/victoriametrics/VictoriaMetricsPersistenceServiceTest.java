@@ -59,6 +59,7 @@ import org.openhab.core.items.Metadata;
 import org.openhab.core.items.MetadataKey;
 import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.library.items.ColorItem;
+import org.openhab.core.library.items.ContactItem;
 import org.openhab.core.library.items.DimmerItem;
 import org.openhab.core.library.items.NumberItem;
 import org.openhab.core.library.items.RollershutterItem;
@@ -522,7 +523,7 @@ public class VictoriaMetricsPersistenceServiceTest {
     }
 
     @Test
-    public void storeWithTimestampConvertsStatesToTheStateTypeOfTheItem() throws Exception {
+    public void storeWithTimestampStoresStatesAsTheItemHoldsThem() throws Exception {
         VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
         ModifiablePersistenceService service = getRegisteredModifiableService();
         List<VictoriaMetricsPoint> written = captureWrittenPoints();
@@ -533,27 +534,26 @@ public class VictoriaMetricsPersistenceServiceTest {
         service.store(new ColorItem("color"), recently, PercentType.HUNDRED);
         service.store(new GroupItem("dimmers", new DimmerItem("dimmers")), recently, OnOffType.ON);
         service.store(new RollershutterItem("shutter"), recently, UpDownType.DOWN);
-        service.store(new SwitchItem("switch"), recently, new PercentType(50));
         service.store(new DimmerItem("brightness"), recently, new HSBType("120,100,40"));
-        // states that are already written like the item's states
-        service.store(new DimmerItem("number"), recently, new DecimalType(50));
         service.store(new ColorItem("hsb"), recently, new HSBType("120,100,40"));
-        // a number that cannot be converted, as a percentage it would be out of range
+        // states the items do not accept
+        service.store(new SwitchItem("switch"), recently, new PercentType(50));
+        service.store(new DimmerItem("dimmerNumber"), recently, new DecimalType(50));
+        service.store(new RollershutterItem("shutterNumber"), recently, new DecimalType(50));
         service.store(new ColorItem("colorNumber"), recently, new DecimalType(50));
+        service.store(new ContactItem("contact"), recently, OnOffType.ON);
         CompletableFuture.runAsync(instance::deactivate).get(30, TimeUnit.SECONDS);
 
-        assertThat(written.size(), is(9));
+        assertThat(written.stream().map(VictoriaMetricsPoint::getMetricName).toList(),
+                containsInAnyOrder("dimmer", "color", "dimmers", "shutter", "brightness", "hsb"));
         assertThat(value(written, "dimmer"), comparesEqualTo(new BigDecimal(100)));
         assertThat(point(written, "color").getComponents(), is(Map.of(COMPONENT_HUE, BigDecimal.ZERO,
                 COMPONENT_SATURATION, BigDecimal.ZERO, COMPONENT_BRIGHTNESS, new BigDecimal(100))));
         assertThat(value(written, "dimmers"), comparesEqualTo(new BigDecimal(100)));
         assertThat(value(written, "shutter"), comparesEqualTo(new BigDecimal(100)));
-        assertThat(value(written, "switch"), comparesEqualTo(BigDecimal.ONE));
         assertThat(value(written, "brightness"), comparesEqualTo(new BigDecimal(40)));
-        assertThat(value(written, "number"), comparesEqualTo(new BigDecimal(50)));
         assertThat(point(written, "hsb").getComponents(), is(Map.of(COMPONENT_HUE, new BigDecimal(120),
                 COMPONENT_SATURATION, new BigDecimal(100), COMPONENT_BRIGHTNESS, new BigDecimal(40))));
-        assertThat(value(written, "colorNumber"), comparesEqualTo(new BigDecimal(50)));
     }
 
     @Test

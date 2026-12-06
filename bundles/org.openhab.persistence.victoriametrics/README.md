@@ -106,8 +106,8 @@ items.getItem("Battery_Event").persistence.persist(time.toZDT("2026-11-29T19:21:
 ```
 
 These states are stored like the other states, e.g. string states only for items with the [opt-in](#string-states).
-They are converted to the state type and unit of the item first, as the item does for its own state, e.g. `ON` for a Dimmer item is stored as 100 and 68 °F for an item with unit °C as 20.
-Like the item, the service rejects a quantity that cannot be converted to the item unit (e.g. 5 m for an item with unit °C) with a warning.
+They are stored as the item would hold them: e.g. `ON` for a Dimmer item is stored as 100 and 68 °F for an item with unit °C as 20.
+States the item does not accept (e.g. a number for a Dimmer item or 5 m for an item with unit °C) are not stored and logged as a warning.
 As VictoriaMetrics cannot replace or remove stored samples, this is not a complete modifiable persistence service:
 
 - Only states up to 5 seconds after the current time are stored, states further in the future (e.g. forecasts) are ignored.

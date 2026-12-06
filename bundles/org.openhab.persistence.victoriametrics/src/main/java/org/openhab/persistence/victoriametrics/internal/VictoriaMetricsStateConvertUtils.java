@@ -150,45 +150,39 @@ public class VictoriaMetricsStateConvertUtils {
     }
 
     /**
-     * Converts a state to the state type of the item (of the base item for a group item), as the item converts its
-     * own state, so that it is stored like the item's states, e.g. {@code ON} for a Dimmer item as 100 and a quantity
-     * for a Number item in the item unit, so that it is read correctly without the unit tag. openHAB passes states
-     * stored with a timestamp unconverted. Numbers stored for a Dimmer or Rollershutter item are kept, as they are
-     * already stored as numbers and {@link DecimalType#as(Class)} would read them as fractions.
+     * Converts a state to the state the item would hold, as the core items do in {@code setState}: states of a type
+     * the item does not accept are rejected, the others are converted, e.g. {@code ON} for a Dimmer item to 100 and a
+     * quantity for a Number item to the item unit. A group item with a base item does this through its base item.
      * <p>
-     * A quantity that cannot be converted to the item unit is rejected, as the item rejects it: it would be read in
-     * the item unit, with or without the unit tag.
+     * openHAB passes states stored with a timestamp unconverted, while {@link Item#getState()} is already converted.
+     * Storing a state the item would not hold could not be read back correctly, e.g. a quantity in another unit is read
+     * in the item unit without the unit tag, and a number stored for a Color item cannot be read as a color.
      *
      * @param state the state to convert
      * @param item the item the state is stored for
-     * @return the converted state, the state itself if it cannot be converted to the state type, or <code>null</code>
-     *         for a quantity that cannot be converted to the item unit
+     * @return the state the item would hold, or <code>null</code> if the item would not accept it
      */
-    public static @Nullable State toItemStateType(State state, Item item) {
+    public static @Nullable State toItemState(State state, Item item) {
         Item baseItem = item instanceof GroupItem groupItem ? groupItem.getBaseItem() : item;
-        Class<? extends State> stateType;
-        if (baseItem instanceof ColorItem) { // before DimmerItem, which ColorItem extends
-            stateType = HSBType.class;
-        } else if (baseItem instanceof DimmerItem || baseItem instanceof RollershutterItem) {
-            if (state instanceof QuantityType || (state instanceof DecimalType && !(state instanceof HSBType))) {
-                return state;
-            }
-            stateType = PercentType.class;
-        } else if (baseItem instanceof SwitchItem) {
-            stateType = OnOffType.class;
-        } else if (baseItem instanceof NumberItem numberItem && state instanceof QuantityType<?> quantity) {
+        if (baseItem == null) { // a group item without base item holds any state
+            return state;
+        }
+        if (baseItem.getAcceptedDataTypes().stream().noneMatch(type -> type.isInstance(state))) {
+            return null;
+        }
+        if (baseItem instanceof NumberItem numberItem) {
             Unit<?> unit = numberItem.getUnit();
-            return unit != null ? quantity.toInvertibleUnit(unit) : state;
-        } else {
-            return state;
+            if (state instanceof QuantityType<?> quantity) {
+                return unit != null ? quantity.toInvertibleUnit(unit) : new DecimalType(quantity.toBigDecimal());
+            }
+            return state instanceof DecimalType decimal && unit != null
+                    ? new QuantityType<>(decimal.toBigDecimal(), unit)
+                    : state;
         }
-        try {
-            State converted = state.as(stateType);
-            return converted != null ? converted : state;
-        } catch (IllegalArgumentException e) {
-            // e.g. a number that is out of range as a percentage, stored unchanged like states that cannot be converted
-            return state;
-        }
+        Class<? extends State> stateType = baseItem instanceof ColorItem ? HSBType.class
+                : baseItem instanceof DimmerItem || baseItem instanceof RollershutterItem ? PercentType.class : null;
+        State converted = stateType != null ? state.as(stateType) : null;
+        return converted != null ? converted : state;
     }
 
     /**

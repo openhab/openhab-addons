@@ -99,9 +99,9 @@ final class VictoriaMetricsModifiablePersistenceService implements ModifiablePer
                     + "are stored", item.getName(), date, FUTURE_TOLERANCE.toSeconds());
             return;
         }
-        State itemState = VictoriaMetricsStateConvertUtils.toItemStateType(state, item);
+        State itemState = VictoriaMetricsStateConvertUtils.toItemState(state, item);
         if (itemState == null) {
-            logger.warn("State {} of item '{}' for {} is not stored, it cannot be converted to the item unit", state,
+            logger.warn("State {} of item '{}' for {} is not stored, the item does not accept it", state,
                     item.getName(), date);
             return;
         }
