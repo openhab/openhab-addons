@@ -305,12 +305,13 @@ public class TailwindHandler extends BaseThingHandler {
             }
             String reportedMac = TailwindDeviceId.toMacAddress(status.deviceId);
             String mac = thing.getProperties().get(Thing.PROPERTY_MAC_ADDRESS);
-            if (reportedMac != null && mac != null && !mac.equals(reportedMac)) {
+            if (mac != null && !mac.equals(reportedMac)) {
                 // For example after the router gave the last known address of the controller to another one
                 identityVerified = false;
                 reachable = false;
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                        "@text/offline.comm-error.other-controller [\"" + reportedMac + "\"]");
+                        reportedMac == null ? "@text/offline.comm-error.no-device-id"
+                                : "@text/offline.comm-error.other-controller [\"" + reportedMac + "\"]");
             } else {
                 currentApi.setHost(resolved.host());
                 identityVerified = true;

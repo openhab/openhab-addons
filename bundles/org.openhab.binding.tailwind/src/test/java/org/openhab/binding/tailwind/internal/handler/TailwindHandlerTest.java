@@ -504,6 +504,39 @@ public class TailwindHandlerTest {
     }
 
     @Test
+    public void statusWithoutAValidDeviceIdIsNotTheExpectedController() {
+        handler = newHandler(Map.of("hostname", "127.0.0.1", "token", "123456"),
+                Map.of(Thing.PROPERTY_MAC_ADDRESS, "30aea4801880"));
+        for (String status : List.of(FakeController.STATUS.replace("\"dev_id\":\"_30_ae_a4_80_18_80_\",", ""),
+                FakeController.STATUS.replace("_30_ae_a4_80_18_80_", "not-a-device-id"))) {
+            clearInvocations(callback);
+            controller.answerWith(received -> "dev_st".equals(received.name()) ? new Answer(200, status)
+                    : new Answer(200, FakeController.OK));
+            handler.initialize();
+            verifyStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+            assertEquals("@text/offline.comm-error.no-device-id", handler.getThing().getStatusInfo().getDescription());
+
+            handler.handleCommand(channel("door1", "control"), new StringType("open"));
+
+            verify(callback, after(500).never()).stateUpdated(any(), any());
+            assertTrue(controller.requestsNamed("door_op").isEmpty());
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void thingWithoutAMacAcceptsAStatusWithoutADeviceId() {
+        controller.answerWith(received -> "dev_st".equals(received.name())
+                ? new Answer(200, FakeController.STATUS.replace("\"dev_id\":\"_30_ae_a4_80_18_80_\",", ""))
+                : new Answer(200, FakeController.OK));
+
+        initializeOnline();
+        handler.handleCommand(channel("door1", "control"), new StringType("close"));
+
+        awaitRequests("door_op", 1);
+    }
+
+    @Test
     public void commandsBeforeTheFirstStatusAreNotSent() {
         controller.setUnreachable(true);
         handler.initialize();
