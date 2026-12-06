@@ -12,7 +12,6 @@
  */
 package org.openhab.binding.insteon.internal.device;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
@@ -221,33 +220,44 @@ public class PollManager {
      * Nothing is polled while paused, so that polls due in the meantime are not skipped but done once resumed.
      */
     private void pollDueDevices() {
-        List<Device> devices = new ArrayList<>();
-        synchronized (this) {
-            try {
-                if (paused.get()) {
-                    logger.trace("poll manager paused, skipping polls");
-                } else {
+        try {
+            List<Device> devices;
+            synchronized (this) {
+                long now = now();
+                devices = polls.entrySet().stream().filter(entry -> entry.getValue().nextPoll <= now)
+                        .sorted(Comparator.comparingLong(entry -> entry.getValue().nextPoll)).map(Map.Entry::getKey)
+                        .toList();
+            }
+            for (Device device : devices) {
+                // the poll manager may be paused or the device removed while polling previous devices of the batch,
+                // in which case the remaining deadlines are left due to be polled once resumed
+                synchronized (this) {
+                    if (paused.get()) {
+                        logger.trace("poll manager paused, skipping polls");
+                        break;
+                    }
                     long now = now();
-                    polls.entrySet().stream().filter(entry -> entry.getValue().nextPoll <= now)
-                            .sorted(Comparator.comparingLong(entry -> entry.getValue().nextPoll)).forEach(entry -> {
-                                PollState state = entry.getValue();
-                                state.nextPoll += pollInterval;
-                                if (state.nextPoll <= now) {
-                                    state.nextPoll = now + pollInterval;
-                                }
-                                devices.add(entry.getKey());
-                            });
+                    PollState state = polls.get(device);
+                    if (state == null || state.nextPoll > now) {
+                        continue;
+                    }
+                    state.nextPoll += pollInterval;
+                    if (state.nextPoll <= now) {
+                        state.nextPoll = now + pollInterval;
+                    }
                 }
-            } finally {
+                try {
+                    pollDevice(device);
+                } catch (RuntimeException e) {
+                    logger.warn("error while polling device {}", device.getAddress(), e);
+                }
+            }
+        } catch (RuntimeException e) {
+            logger.warn("error while polling devices", e);
+        } finally {
+            synchronized (this) {
                 cancelJob();
                 scheduleJob();
-            }
-        }
-        for (Device device : devices) {
-            try {
-                pollDevice(device);
-            } catch (RuntimeException e) {
-                logger.warn("error while polling device {}", device.getAddress(), e);
             }
         }
     }

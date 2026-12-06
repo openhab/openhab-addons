@@ -212,6 +212,57 @@ public class PollManagerTest {
     }
 
     @Test
+    public void stopsBatchWhenPausedDuringPolling() {
+        long pollInterval = 300_000L;
+        PollManager manager = createManager(pollInterval);
+        manager.setDeviceCount(1);
+        Device first = mockDevice();
+        Device second = mockDevice();
+        long start = now;
+        manager.pause();
+        manager.startPolling(first);
+        manager.startPolling(second);
+        doAnswer(invocation -> {
+            manager.pause();
+            return null;
+        }).doNothing().when(first).poll(anyLong());
+
+        // both devices are due once resumed, and the first poll pauses the poll manager
+        advanceTo(start + 200_000L);
+        manager.resume();
+        advanceTo(now + 60_000L);
+        verify(first, times(1)).poll(0L);
+        verify(second, never()).poll(anyLong());
+
+        long resumed = now;
+        manager.resume();
+        advanceTo(start + 160_000L + pollInterval);
+        assertEquals(List.of(resumed, start + 150_000L + pollInterval), pollTimes.get(second));
+    }
+
+    @Test
+    public void skipsDeviceRemovedDuringBatch() {
+        PollManager manager = createManager(300_000L);
+        manager.setDeviceCount(1);
+        Device first = mockDevice();
+        Device second = mockDevice();
+        manager.pause();
+        manager.startPolling(first);
+        manager.startPolling(second);
+        doAnswer(invocation -> {
+            manager.stopPolling(second);
+            return null;
+        }).when(first).poll(anyLong());
+
+        advanceTo(now + 200_000L);
+        manager.resume();
+        advanceTo(now + 1_000L);
+        verify(first, times(1)).poll(0L);
+        verify(second, never()).poll(anyLong());
+        assertEquals(1, manager.getPollCount());
+    }
+
+    @Test
     public void cancelsJobWhenNoDeviceLeft() {
         PollManager manager = createManager(300_000L);
         Device device = mockDevice();
