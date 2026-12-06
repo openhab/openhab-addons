@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -76,6 +77,7 @@ class HomekitImplTest {
     private final List<@Nullable Object> serverAddresses = new ArrayList<>();
     private final List<CidrAddress> interfaceAddresses = new ArrayList<>();
     private final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+    private final ExecutorService startupExecutor = mock(ExecutorService.class);
     private final Queue<Runnable> callbacks = new ArrayDeque<>();
     private final List<ScheduledAction> scheduledActions = new ArrayList<>();
     private final ReadyService readyService = mock(ReadyService.class);
@@ -100,6 +102,10 @@ class HomekitImplTest {
             callbacks.add(invocation.getArgument(0));
             return null;
         }).when(scheduler).execute(any(Runnable.class));
+        doAnswer(invocation -> {
+            callbacks.add(invocation.getArgument(0));
+            return null;
+        }).when(startupExecutor).execute(any(Runnable.class));
         when(scheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenAnswer(invocation -> {
             ScheduledFuture<?> future = mock(ScheduledFuture.class);
             if (invocation.getArgument(2) == TimeUnit.SECONDS) {
@@ -109,6 +115,7 @@ class HomekitImplTest {
         });
         MockedStatic<ThreadPoolManager> threadPools = mockStatic(ThreadPoolManager.class);
         threadPools.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(scheduler);
+        threadPools.when(() -> ThreadPoolManager.getPool("homekit")).thenReturn(startupExecutor);
         this.threadPools = threadPools;
 
         Bundle bundle = mock(Bundle.class);
@@ -308,12 +315,72 @@ class HomekitImplTest {
     }
 
     @Test
+    void timeoutDuringInstanceCreationDiscardsTheBridgeAndRetriesAfterCleanup() throws Exception {
+        config.put("networkInterface", ADDRESS);
+        HomekitImpl homekit = activateHomekit();
+        HomekitRoot replacement = mock(HomekitRoot.class);
+        when(replacement.startAsync()).thenReturn(CompletableFuture.completedFuture(null));
+        when(storageService.getStorage(anyString())).thenAnswer(invocation -> {
+            assertFalse(Thread.holdsLock(homekit));
+            scheduledActions.getFirst().task().run();
+            scheduledActions.getLast().task().run();
+            return new VolatileStorage<>();
+        }).thenAnswer(invocation -> new VolatileStorage<>());
+        try (MockedConstruction<HomekitServer> servers = mockServers(bridge, replacement)) {
+            homekit.onReadyMarkerAdded(new ReadyMarker("startlevel", "100"));
+            assertTrue(servers.constructed().isEmpty());
+            runCallbacks();
+
+            assertEquals(0, homekit.getInstanceCount());
+            assertEquals(1, servers.constructed().size());
+            assertEquals(3, scheduledActions.size());
+            verify(bridge, never()).startAsync();
+            verify(bridge).stop();
+            verify(servers.constructed().getFirst()).stop();
+
+            scheduledActions.getLast().task().run();
+            runCallbacks();
+            assertEquals(1, homekit.getInstanceCount());
+            assertEquals(2, servers.constructed().size());
+        }
+    }
+
+    @Test
+    void deactivationDuringStartCallDiscardsTheBridge() throws Exception {
+        config.put("networkInterface", ADDRESS);
+        HomekitImpl homekit = activateHomekit();
+        CompletableFuture<@Nullable Void> startup = pendingStartup();
+        when(bridge.startAsync()).thenAnswer(invocation -> {
+            assertFalse(Thread.holdsLock(homekit));
+            homekit.deactivate();
+            return startup;
+        });
+        try (MockedConstruction<HomekitServer> servers = mockServers()) {
+            homekit.onReadyMarkerAdded(new ReadyMarker("startlevel", "100"));
+            runCallbacks();
+
+            assertEquals(0, homekit.getInstanceCount());
+            verify(bridge).stop();
+            verify(servers.constructed().getFirst()).stop();
+            startup.complete(null);
+            runCallbacks();
+            assertEquals(0, homekit.getInstanceCount());
+            assertEquals(1, scheduledActions.size());
+        }
+    }
+
+    @Test
     void lateCompletionAfterDeactivationCannotPublishOrRetry() throws Exception {
         config.put("networkInterface", ADDRESS);
         CompletableFuture<@Nullable Void> startup = pendingStartup();
         when(bridge.startAsync()).thenReturn(startup);
         try (MockedConstruction<HomekitServer> servers = mockServers()) {
             HomekitImpl homekit = startHomekit();
+            doAnswer(invocation -> {
+                assertFalse(Thread.holdsLock(homekit));
+                homekit.onReadyMarkerRemoved(new ReadyMarker("startlevel", "100"));
+                return null;
+            }).when(readyService).unregisterTracker(homekit);
             homekit.deactivate();
             startup.complete(null);
             runCallbacks();
@@ -490,13 +557,18 @@ class HomekitImplTest {
     }
 
     private HomekitImpl startHomekit() throws IOException {
+        HomekitImpl homekit = activateHomekit();
+        homekit.onReadyMarkerAdded(new ReadyMarker("startlevel", "100"));
+        runCallbacks();
+        return homekit;
+    }
+
+    private HomekitImpl activateHomekit() throws IOException {
         ConfigurationAdmin configAdmin = mock(ConfigurationAdmin.class);
         when(configAdmin.getConfiguration(anyString())).thenReturn(mock(Configuration.class));
         HomekitImpl homekit = new HomekitImpl(storageService, itemRegistry, networkAddressService, metadataRegistry,
                 configAdmin, mock(MDNSClient.class), readyService, config);
         this.homekit = homekit;
-        homekit.onReadyMarkerAdded(new ReadyMarker("startlevel", "100"));
-        runCallbacks();
         return homekit;
     }
 

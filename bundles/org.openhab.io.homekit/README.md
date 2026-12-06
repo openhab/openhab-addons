@@ -1173,7 +1173,7 @@ openhab> log:tail org.openhab.io.homekit.internal
 ### Recovery after network changes
 
 The integration automatically retries an unsuccessful bridge start after 30 seconds, including after a network interruption.
-A start attempt that does not finish within 30 seconds is stopped before retrying.
+If a bridge has not started within 30 seconds, the integration discards the attempt and waits for cleanup before retrying.
 The existing pairing is retained during recovery.
 
 ### openHAB is not listed in the Home app

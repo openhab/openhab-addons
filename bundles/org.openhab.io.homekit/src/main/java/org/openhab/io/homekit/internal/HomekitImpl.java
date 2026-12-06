@@ -24,6 +24,8 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -100,6 +102,7 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
     private boolean started = false;
     private boolean disposed;
     private @Nullable Startup pendingStartup;
+    private boolean creatingInstances;
     private @Nullable ScheduledFuture<?> retryTask;
     private long retryGeneration;
 
@@ -107,6 +110,8 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
 
     private final ScheduledExecutorService scheduler = ThreadPoolManager
             .getScheduledPool(ThreadPoolManager.THREAD_POOL_NAME_COMMON);
+
+    private final ExecutorService startupExecutor = ThreadPoolManager.getPool("homekit");
 
     private record HomekitInstance(HomekitServer server, HomekitRoot bridge, HomekitChangeListener listener,
             HomekitAuthInfoImpl authInfo) {
@@ -246,7 +251,7 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
                     }
                 }
             }
-        } catch (IOException | InvalidAlgorithmParameterException e) {
+        } catch (UnknownHostException e) {
             logger.warn("could not initialize HomeKit bridge: {}", e.getMessage());
         }
     }
@@ -259,20 +264,22 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
         try {
             started = true;
             startHomekitServer();
-        } catch (IOException | InvalidAlgorithmParameterException e) {
+        } catch (UnknownHostException e) {
             logger.warn("could not initialize HomeKit bridge: {}", e.getMessage());
         }
     }
 
     @Override
     public synchronized void onReadyMarkerRemoved(ReadyMarker readyMarker) {
+        if (disposed) {
+            return;
+        }
         started = false;
         stopHomekitServer();
     }
 
     private HomekitRoot createBridge(HomekitServer homekitServer, HomekitAuthInfoImpl authInfo,
-            HomekitChangeListener changeListener, int instance) throws IOException {
-        String name = settings.name;
+            HomekitChangeListener changeListener, String name, int instance) throws IOException {
         if (instance != 1) {
             name += " (" + instance + ")";
         }
@@ -284,7 +291,7 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
         return bridge;
     }
 
-    private HomekitInstance createInstance(int instance, InetAddress localNetworkInterface)
+    private HomekitInstance createInstance(int instance, InetAddress localNetworkInterface, HomekitSettings settings)
             throws IOException, InvalidAlgorithmParameterException {
         logger.trace("starting HomeKit bridge instance {}", instance + 1);
 
@@ -318,7 +325,7 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
         HomekitRoot bridge = null;
         try {
             changeListener = new HomekitChangeListener(itemRegistry, settings, metadataRegistry, storage, instance + 1);
-            bridge = createBridge(homekitServer, authInfo, changeListener, instance + 1);
+            bridge = createBridge(homekitServer, authInfo, changeListener, settings.name, instance + 1);
             return new HomekitInstance(homekitServer, bridge, changeListener, authInfo);
         } catch (IOException | RuntimeException e) {
             if (bridge != null) {
@@ -332,12 +339,11 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
         }
     }
 
-    private void startHomekitServer() throws IOException, InvalidAlgorithmParameterException {
+    private void startHomekitServer() throws UnknownHostException {
         startHomekitServer(List.of());
     }
 
-    private void startHomekitServer(List<CidrAddress> addedAddresses)
-            throws IOException, InvalidAlgorithmParameterException {
+    private void startHomekitServer(List<CidrAddress> addedAddresses) throws UnknownHostException {
         if (!homekitServers.isEmpty() || pendingStartup != null) {
             return;
         }
@@ -350,38 +356,80 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
                 return;
             }
             startHomekitInstances(0, localNetworkInterface);
-        } catch (IOException | InvalidAlgorithmParameterException | RuntimeException e) {
+        } catch (UnknownHostException | RuntimeException e) {
             scheduleRetry();
             throw e;
         }
     }
 
-    private void startHomekitInstances(int firstInstance, InetAddress localNetworkInterface)
-            throws IOException, InvalidAlgorithmParameterException {
-        if (pendingStartup != null || firstInstance >= settings.instances) {
+    private void startHomekitInstances(int firstInstance, InetAddress localNetworkInterface) {
+        HomekitSettings startupSettings = settings;
+        if (pendingStartup != null || firstInstance >= startupSettings.instances) {
+            return;
+        }
+        // Let cancelled setup finish before opening the same port or accessing the same pairing storage.
+        if (creatingInstances) {
+            scheduleRetry();
             return;
         }
         cancelRetry();
-        Startup startup = new Startup(settings.instances - firstInstance);
+        Startup startup = new Startup(startupSettings.instances - firstInstance);
         pendingStartup = startup;
         startup.timeout = scheduler.schedule(
                 () -> startupFailed(startup, new TimeoutException("HomeKit startup timed out")),
                 STARTUP_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        startupExecutor
+                .execute(() -> createAndStartInstances(startup, firstInstance, localNetworkInterface, startupSettings));
+    }
+
+    private void createAndStartInstances(Startup startup, int firstInstance, InetAddress localNetworkInterface,
+            HomekitSettings startupSettings) {
+        synchronized (this) {
+            if (!startup.equals(pendingStartup)) {
+                return;
+            }
+            creatingInstances = true;
+        }
         try {
-            for (int i = firstInstance; i < settings.instances; ++i) {
-                HomekitInstance instance = createInstance(i, localNetworkInterface);
-                startup.instances.add(instance);
-                instance.bridge().startAsync()
-                        .whenCompleteAsync((ignored, error) -> instanceStarted(startup, instance, error), scheduler);
+            for (int i = firstInstance; i < startupSettings.instances && isPending(startup); ++i) {
+                HomekitInstance instance = createInstance(i, localNetworkInterface, startupSettings);
+                if (!isPending(startup)) {
+                    stopPendingInstance(instance);
+                    return;
+                }
+                CompletableFuture<@Nullable Void> completion;
+                try {
+                    completion = instance.bridge().startAsync();
+                } catch (RuntimeException e) {
+                    stopPendingInstance(instance);
+                    throw e;
+                }
+                if (!registerPendingInstance(startup, instance)) {
+                    stopPendingInstance(instance);
+                }
+                completion.whenCompleteAsync((ignored, error) -> instanceStarted(startup, instance, error), scheduler);
             }
         } catch (IOException | InvalidAlgorithmParameterException | RuntimeException e) {
-            cancelPendingStartup();
-            if (homekitServers.isEmpty()) {
-                networkInterface = null;
+            startupFailed(startup, e);
+        } finally {
+            synchronized (this) {
+                creatingInstances = false;
             }
-            scheduleRetry();
-            throw e;
         }
+    }
+
+    private synchronized boolean isPending(Startup startup) {
+        return startup.equals(pendingStartup);
+    }
+
+    private synchronized boolean registerPendingInstance(Startup startup, HomekitInstance instance) {
+        if (!startup.equals(pendingStartup)) {
+            return false;
+        }
+        startup.instances.add(instance);
+        instance.listener().updateSettings(settings);
+        instance.authInfo().setBlockUserDeletion(settings.blockUserDeletion);
+        return true;
     }
 
     private synchronized void instanceStarted(Startup startup, HomekitInstance instance, @Nullable Throwable error) {
@@ -474,7 +522,7 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
                 } else {
                     startHomekitInstances(homekitServers.size(), localNetworkInterface);
                 }
-            } catch (IOException | InvalidAlgorithmParameterException | RuntimeException e) {
+            } catch (UnknownHostException | RuntimeException e) {
                 logger.warn("could not initialize HomeKit bridge: {}", e.getMessage());
                 scheduleRetry();
             }
@@ -549,12 +597,21 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
     }
 
     @Deactivate
-    protected synchronized void deactivate() {
-        disposed = true;
-        started = false;
-        readyService.unregisterTracker(this);
-        networkAddressService.removeNetworkAddressChangeListener(this);
-        stopHomekitServer();
+    protected void deactivate() {
+        try {
+            synchronized (this) {
+                disposed = true;
+                started = false;
+                stopHomekitServer();
+            }
+        } finally {
+            // ReadyService invokes trackers under its own lock, including during unregistration.
+            try {
+                readyService.unregisterTracker(this);
+            } finally {
+                networkAddressService.removeNetworkAddressChangeListener(this);
+            }
+        }
     }
 
     @Override
@@ -649,7 +706,7 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
         if (bridges.isEmpty() && !added.isEmpty()) {
             try {
                 startHomekitServer(added);
-            } catch (IOException | InvalidAlgorithmParameterException e) {
+            } catch (UnknownHostException e) {
                 logger.warn("could not initialize HomeKit bridge: {}", e.getMessage());
             }
         }
