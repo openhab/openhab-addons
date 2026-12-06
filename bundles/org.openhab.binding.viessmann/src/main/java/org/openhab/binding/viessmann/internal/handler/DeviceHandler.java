@@ -831,7 +831,7 @@ public class DeviceHandler extends ViessmannThingHandler {
                 case "switchOnValue":
                     typeEntry = prop.switchOnValue.type;
                     valueEntry = prop.switchOnValue.value;
-                    viUnit = prop.switchOffValue.unit;
+                    viUnit = prop.switchOnValue.unit;
                     break;
                 case "switchOffValue":
                     typeEntry = prop.switchOffValue.type;

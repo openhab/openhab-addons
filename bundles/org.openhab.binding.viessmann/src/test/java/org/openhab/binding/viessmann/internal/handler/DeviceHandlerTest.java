@@ -12,17 +12,29 @@
  */
 package org.openhab.binding.viessmann.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
+import java.util.Locale;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.viessmann.internal.ViessmannDynamicStateDescriptionProvider;
+import org.openhab.binding.viessmann.internal.dto.features.FeatureDataDTO;
 import org.openhab.binding.viessmann.internal.dto.features.FeatureProperties;
 import org.openhab.binding.viessmann.internal.handler.DeviceHandler.AdditionalProperty;
+import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.items.ManagedItemProvider;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 
 import com.google.gson.Gson;
 
@@ -60,6 +72,31 @@ public class DeviceHandlerTest {
               }
             }
             """;
+
+    @Test
+    public void handlesSwitchOnValueWithoutSwitchOffValue() {
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(new ThingUID("viessmann:device:test"));
+        LocaleProvider localeProvider = mock(LocaleProvider.class);
+        when(localeProvider.getLocale()).thenReturn(Locale.ROOT);
+        TranslationProvider translations = mock(TranslationProvider.class);
+        when(translations.getText(isNull(), anyString(), anyString(), eq(Locale.ROOT)))
+                .thenAnswer(call -> call.getArgument(2));
+        DeviceHandler handler = new DeviceHandler(thing, mock(ViessmannDynamicStateDescriptionProvider.class),
+                mock(ItemChannelLinkRegistry.class), mock(ManagedItemProvider.class), translations, localeProvider);
+        FeatureDataDTO feature = Objects.requireNonNull(new Gson().fromJson("""
+                {
+                  "deviceId": "0",
+                  "feature": "heating.example",
+                  "properties": {
+                    "switchOnValue": {"type": "number", "value": 20, "unit": "celsius"}
+                  }
+                }
+                """, FeatureDataDTO.class));
+
+        assertDoesNotThrow(() -> handler.handleUpdate(feature));
+        verify(thing).getChannel("heating-example#switch-on-value");
+    }
 
     @Test
     public void testUnsupportedSerialPropertiesAreSkipped() {
