@@ -324,6 +324,17 @@ The binding offers global settings to secure the web console and manage the inte
 **Q: The program commands (`start`, `pause`, `resume`, `stop`) do not work.**  
 **A:** This depends on the appliance type. Some appliances accept program commands right away, others require remote start to be granted first: either by pressing the **Remote Start** button on the appliance panel, or by allowing remote start in the appliance settings of the official Home Connect app. See the note in [General Channels](#general-channels).
 
+**Q: openHAB is restarted every time packages are installed or upgraded (e.g. by `unattended-upgrades`) and `needrestart` always lists `openhab.service`.**  
+**A:** For TLS-PSK the binding uses [Conscrypt](https://github.com/google/conscrypt), which extracts its native library to openHAB's `tmp` folder, loads it and deletes the file.
+`needrestart` (installed and set to restart services automatically on Ubuntu Server) treats a loaded library that was deleted as replaced by an update, so it flags openHAB after every start.
+Exclude the folder in a file `/etc/needrestart/conf.d/openhab.conf` (adjust the path if your userdata folder differs from the apt/deb installation):
+
+```perl
+push(@{$nrconf{blacklist_mappings}}, qr(^/var/lib/openhab/tmp/));
+```
+
+Real library updates (e.g. Java or glibc) are still detected.
+
 **Q: I have a problem or found a bug.**  
 **A:** Please use the openHAB Community channels. It is helpful to create a log file using the **Logs** feature in the binding's web console, which you can provide for troubleshooting.
 
