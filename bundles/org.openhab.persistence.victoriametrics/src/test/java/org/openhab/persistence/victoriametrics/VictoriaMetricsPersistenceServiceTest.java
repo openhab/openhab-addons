@@ -557,6 +557,33 @@ public class VictoriaMetricsPersistenceServiceTest {
     }
 
     @Test
+    public void storeWithTimestampConvertsQuantitiesToTheItemUnit() throws Exception {
+        VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
+        ModifiablePersistenceService service = getRegisteredModifiableService();
+        List<VictoriaMetricsPoint> written = captureWrittenPoints();
+        UnitProvider unitProvider = mock(UnitProvider.class);
+        when(unitProvider.getUnit(Temperature.class)).thenReturn(SIUnits.CELSIUS);
+        ZonedDateTime recently = ZonedDateTime.now().minusMinutes(5);
+
+        service.store(new NumberItem("Number:Temperature", "fahrenheit", unitProvider), recently,
+                new QuantityType<>(68, ImperialUnits.FAHRENHEIT));
+        service.store(new GroupItem("temperatures", new NumberItem("Number:Temperature", "base", unitProvider)),
+                recently, new QuantityType<>(68, ImperialUnits.FAHRENHEIT));
+        service.store(new NumberItem("Number:Temperature", "celsius", unitProvider), recently,
+                new QuantityType<>("21.5 °C"));
+        // a quantity that cannot be converted to the item unit is stored unchanged
+        service.store(new NumberItem("Number:Temperature", "length", unitProvider), recently,
+                new QuantityType<>(5, SIUnits.METRE));
+        CompletableFuture.runAsync(instance::deactivate).get(30, TimeUnit.SECONDS);
+
+        assertThat(written.size(), is(4));
+        assertThat(value(written, "fahrenheit").doubleValue(), is(20.0)); // samples are 64-bit floating point numbers
+        assertThat(value(written, "temperatures").doubleValue(), is(20.0));
+        assertThat(value(written, "celsius"), comparesEqualTo(new BigDecimal("21.5")));
+        assertThat(value(written, "length"), comparesEqualTo(new BigDecimal(5)));
+    }
+
+    @Test
     public void storeWithTimestampAfterDeactivateIsRejected() {
         VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
         ModifiablePersistenceService service = getRegisteredModifiableService();

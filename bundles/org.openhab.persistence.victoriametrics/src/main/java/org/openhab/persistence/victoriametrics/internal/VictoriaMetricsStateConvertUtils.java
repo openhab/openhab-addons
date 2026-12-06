@@ -151,9 +151,10 @@ public class VictoriaMetricsStateConvertUtils {
 
     /**
      * Converts a state to the state type of the item (of the base item for a group item), as the item converts its
-     * own state, so that it is stored like the item's states, e.g. {@code ON} for a Dimmer item as 100. openHAB passes
-     * states stored with a timestamp unconverted. Numbers stored for a Dimmer or Rollershutter item are kept, as they
-     * are already stored as numbers and {@link DecimalType#as(Class)} would read them as fractions.
+     * own state, so that it is stored like the item's states, e.g. {@code ON} for a Dimmer item as 100 and a quantity
+     * for a Number item in the item unit, so that it is read correctly without the unit tag. openHAB passes states
+     * stored with a timestamp unconverted. Numbers stored for a Dimmer or Rollershutter item are kept, as they are
+     * already stored as numbers and {@link DecimalType#as(Class)} would read them as fractions.
      *
      * @param state the state to convert
      * @param item the item the state is stored for
@@ -171,6 +172,10 @@ public class VictoriaMetricsStateConvertUtils {
             stateType = PercentType.class;
         } else if (baseItem instanceof SwitchItem) {
             stateType = OnOffType.class;
+        } else if (baseItem instanceof NumberItem numberItem && state instanceof QuantityType<?> quantity) {
+            Unit<?> unit = numberItem.getUnit();
+            QuantityType<?> converted = unit != null ? quantity.toInvertibleUnit(unit) : null;
+            return converted != null ? converted : state;
         } else {
             return state;
         }
