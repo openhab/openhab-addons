@@ -10,6 +10,7 @@
 - gln: "5790000705184"
   chargeTypeCodes:
     - "30TR_C_ET"
+    - "30RE_C_ET"
   notes:
     - "Nettarif C"
     - "Nettarif C time"
@@ -57,21 +58,29 @@
 - gln: "5790001088309"
   chargeTypeCodes:
     - "STR-NT-03"
+    - "STR-NT-02"
+  notes:
+    - "Nettarif C"
+    - "Regional nettarif C"
+# Grindsted Elnet
+- gln: "5790000681105"
+  chargeTypeCodes:
+    - "GEV-NT-01"
+    - "GEV-NTR01"
+    - "GEV-NT-11"
   notes:
     - "Nettarif C"
 # Hammel Elforsyning Net
 - gln: "5790001090166"
   chargeTypeCodes:
-    - "50001"
+    - "C-Tarif"
   notes:
-    - "Overliggende net"
-  start: "StartOfDay"
+    - "Nettarif C"
+  start: "StartOfYear"
 # Hurup Elværk Net
 - gln: "5790000610839"
   chargeTypeCodes:
-    - "HEV-NT-01"
-  notes:
-    - "Nettarif"
+    - "HEV-NT-01T"
 # Ikast El Net
 - gln: "5790000682102"
   chargeTypeCodes:
@@ -82,8 +91,8 @@
 # Konstant
 - gln: "5790000704842"
   chargeTypeCodes:
-    - "151-NT01T"
-    - "151-NRA04T"
+    - "C_FBTNTR_B"
+    - "C_FBTNTR_R"
   start: "2023-02-01"
 # L-Net
 - gln: "5790001090111"
@@ -110,13 +119,6 @@
     - "5NCFF"
   notes:
     - "Nettarif C Flex"
-  start: "StartOfDay"
-# NKE-Elnet
-- gln: "5790001088231"
-  chargeTypeCodes:
-    - "94TR_C_ET"
-  notes:
-    - "Nettarif C time"
   start: "StartOfDay"
 # Nord Energi Net
 - gln: "5790000610877"
@@ -164,10 +166,12 @@
 # Tarm Elværk Net
 - gln: "5790000706419"
   chargeTypeCodes:
-    - "TEV-NT-01"
+    - "TEV-NT-01T"
     - "TEV-NT-01R"
   notes:
     - "Nettarif C"
+    - "Nettarif C - tidsdifferentieret"
+    - "Rabat Nettarif C"
 # TREFOR El-net  
 - gln: "5790000392261"
   chargeTypeCodes:
