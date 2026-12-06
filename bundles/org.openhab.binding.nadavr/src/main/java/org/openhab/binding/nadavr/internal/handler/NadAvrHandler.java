@@ -46,7 +46,6 @@ import org.openhab.binding.nadavr.internal.state.NadPopulateInputs;
 import org.openhab.binding.nadavr.internal.state.NadTunerPresetNameList;
 import org.openhab.binding.nadavr.internal.xml.NadTunerPresets;
 import org.openhab.core.library.types.OnOffType;
-import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelGroupUID;
 import org.openhab.core.thing.ChannelUID;
@@ -58,7 +57,6 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
 import org.openhab.core.types.StateOption;
-import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -96,6 +94,8 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
     private NadTunerMonitor tunerMonitor = new NadTunerMonitor(connector, config, nadavrState, scheduler);
     // Connection checks left before the next reconnect attempt; only used by the connection job
     private int checksUntilReconnect;
+    // Set from dispose() until the next initialize(): messages still arriving from the device are ignored
+    private volatile boolean disposed;
 
     // FM RDS stability check: publish text only after two identical reads in a row
     private String lastRdsRead = "";
@@ -127,6 +127,7 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
     @Override
     public void initialize() {
         logger.debug("Start initializing handler for thing {}", getThing().getUID());
+        disposed = false;
 
         // Get configuration settings
         config = getConfigAs(NadAvrConfiguration.class);
@@ -197,9 +198,12 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
     @Override
     public void dispose() {
         logger.debug("Disposing handler for thing {}", getThing().getUID());
+        disposed = true;
         // Stop everything that could reopen the connection or send on it before closing it
         cancelConnectionJob();
         cancelRequestDeviceDetailsJob();
+        // Waits for a message being processed, so that nothing it starts can outlive the jobs stopped below
+        closeConnection();
         ScheduledFuture<?> job = tunerRefreshJob;
         if (job != null) {
             job.cancel(true);
@@ -207,7 +211,6 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
         }
         populateInputs.stopPi();
         tunerMonitor.stop();
-        closeConnection();
         stateDescriptionProvider.removeOptions(thing.getUID());
         super.dispose();
     }
@@ -368,7 +371,7 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
      *
      * @return true if the connection is opened successfully or false if not
      */
-    private synchronized boolean openConnection() {
+    private boolean openConnection() {
         connector.addEventListener(this);
         try {
             connector.open();
@@ -414,11 +417,12 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
     }
 
     /**
-     * Close the connection with the NAD device
+     * Closes the connection with the NAD device. Not synchronized on the handler: closing waits for the reader thread,
+     * which needs the handler's lock to update states and the status.
      */
-    private synchronized void closeConnection() {
-        connector.close();
+    private void closeConnection() {
         connector.removeEventListener(this);
+        connector.close();
         logger.debug("closeConnection(): disconnected");
     }
 
@@ -585,6 +589,9 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
     @Override
     public void receivedMessage(NadMessage msg) {
         logger.debug("Received status update from NAD Device @{}: data={}", connector.getConnectionName(), msg);
+        if (disposed) {
+            return;
+        }
         if (!connector.isVerified()) {
             // Until the device is verified, its messages could come from another device: only the model is read
             if (ZONE1.equals(msg.getPrefix()) && NadCommand.MODEL_NAME.getVariable().equals(msg.getVariable())
@@ -618,25 +625,25 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
             // Process valid command to update the respective channel state.
             if (receivedCommand != null) {
                 switch (receivedCommand) {
-                    case SOURCE_SET:
-                        if (sourceNames.size() > 0) {
-                            String sourceName = "";
-                            int index = (Integer.parseInt(msg.getValue()));
-                            if (index >= 11 && !ZONE1.equals(commandPrefix)) { // Zones2-3 include Local source
-                                sourceName = LOCAL;
-                            } else {
-                                sourceName = sourceNames.getSourceName(index - 1);
+                    case SOURCE_SET: {
+                        int inputs = getNumberOfInputSources();
+                        if (inputs > 0) {
+                            int input = Integer.parseInt(msg.getValue().strip());
+                            // Zones 2-4 report the inputs after the last one as Local
+                            if (input > inputs && !ZONE1.equals(commandPrefix)) {
+                                input = NadPopulateInputs.localInput(inputs);
                             }
-                            nadavrState.setSourceName(msg.getPrefix(), sourceName);
+                            nadavrState.setSource(commandPrefix, input);
                         }
                         break;
+                    }
                     case POWER_SET: {
                         boolean powerOn = NAD_ON.equalsIgnoreCase(msg.getValue());
                         boolean wasOn = OnOffType.ON
                                 .equals(nadavrState.getStateForChannelID(powerChannelFor(msg.getPrefix())));
                         nadavrState.setPower(msg.getPrefix(), powerOn);
                         // Only act on a real change, not on repeated replies from refresh queries
-                        if (config.enableTunerSupport && powerOn != wasOn) {
+                        if (config.enableTunerSupport && powerOn != wasOn && !disposed) {
                             if (powerOn) {
                                 // Give the tuner a moment to start, then read band, frequency, preset and RDS
                                 tunerRefreshJob = scheduler.schedule(() -> {
@@ -710,15 +717,13 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
                         }
                         break;
                     }
-                    case TUNER_XM_CHANNEL_SET:
-                        String xmChannel = "0";
-                        if (msg.getValue().equals("None")) {
-                            xmChannel = "1"; // Set to default Preview channel
-                        } else {
-                            xmChannel = msg.getValue();
-                            nadavrState.setTunerXMChannel(commandPrefix, xmChannel);
-                        }
+                    case TUNER_XM_CHANNEL_SET: {
+                        // "None" when no channel is tuned
+                        String xmChannel = msg.getValue().strip();
+                        nadavrState.setTunerXMChannel(commandPrefix,
+                                "None".equalsIgnoreCase(xmChannel) ? null : Integer.valueOf(xmChannel));
                         break;
+                    }
                     case TUNER_XM_CHANNEL_NAME_SET:
                         nadavrState.setTunerXMChannelName(commandPrefix, msg.getValue());
                         break;
@@ -833,6 +838,9 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
      */
     @Override
     public void connectionError(@Nullable String errorMessage) {
+        if (disposed) {
+            return;
+        }
         logger.debug("Connection to NAD device @{} lost: {}", connector.getConnectionName(), errorMessage);
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.comm-error-connection-lost");
         // The connection job opens it again
@@ -864,19 +872,9 @@ public class NadAvrHandler extends BaseThingHandler implements NadAvrStateChange
         if (config.enablePresetNames) {
             /* Build list of preset names to be used by Tuner Preset channel */
             for (int i = 1; i <= NadTunerPresetNameList.size(); i++) {
-                /* Build key used for preset name to be located in the preset names file */
-                String keyVal = String.valueOf(i);
-                if (i <= 9) {
-                    keyVal = "0" + keyVal;
-                }
-                StringType key = new StringType(String.valueOf(keyVal));
-                /* Retrieve the default name for the preset preset names list array (index starts at zero) */
-                String name = NadTunerPresetNameList.getTunerPresetName(i - 1);
-                /* Get the preset name from the user provided file. If value returned is "Not Set" use default. */
-                StringType presetName = nadavrState.getPresetDetail(key);
-                if (!StringType.valueOf(UnDefType.UNDEF.toString()).equals(presetName)) {
-                    name = presetName.toString();
-                }
+                // The preset from the user's file, or the default name if the file does not have it
+                String detail = nadavrState.getPresetDetail(String.valueOf(i));
+                String name = detail != null ? detail : NadTunerPresetNameList.getTunerPresetName(i - 1);
                 /* Build options for the Tuner Preset channel */
                 options.add(new StateOption(String.valueOf(i), name));
             }

@@ -34,9 +34,11 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The {@link NadTunerMonitor} polls the tuner with one scheduled job. It asks for the band every few seconds and,
- * while a powered-on zone listens to the tuner, for the text that goes with the band: RDS text and station name on FM,
- * channel, artist
- * and song on XM, and DLS text on DAB. Nothing is sent until the receiver is connected and verified.
+ * while a zone is on, for the text that goes with the band: RDS text and station name on FM, channel, artist and song
+ * on XM, and DLS text on DAB. Nothing is sent until the receiver is connected and verified.
+ * <p>
+ * The text is asked for whichever input a zone plays: the protocol cannot tell which input is the tuner, and the input
+ * names can be changed on the receiver.
  *
  * @author Dave J Schoepel - Initial contribution
  */
@@ -156,27 +158,16 @@ public class NadTunerMonitor {
     }
 
     /**
-     * @return the tuner band if a powered-on zone listens to the tuner, otherwise null
+     * @return the tuner band if a zone is on, otherwise null
      */
     private @Nullable State activeBand() {
-        return isTunerInUse() ? nadavrState.getStateForChannelID(CHANNEL_TUNER_BAND) : null;
+        return isAnyZoneOn() ? nadavrState.getStateForChannelID(CHANNEL_TUNER_BAND) : null;
     }
 
-    private boolean isTunerInUse() {
-        // The C427 is a tuner, so its main zone always listens to it
-        boolean mainOnTuner = TUNER.equals(nadavrState.getStateForChannelID(CHANNEL_MAIN_SOURCE).toString())
-                || C427.equals(nadavrState.getStateForChannelID(CHANNEL_MAIN_MODEL).toString());
-        if (mainOnTuner && isOn(CHANNEL_MAIN_POWER)) {
-            return true;
-        }
+    private boolean isAnyZoneOn() {
         int zoneCount = config.zoneCount;
-        return (zoneCount >= 2 && isOnTuner(CHANNEL_ZONE2_SOURCE, CHANNEL_ZONE2_POWER))
-                || (zoneCount >= 3 && isOnTuner(CHANNEL_ZONE3_SOURCE, CHANNEL_ZONE3_POWER))
-                || (zoneCount >= 4 && isOnTuner(CHANNEL_ZONE4_SOURCE, CHANNEL_ZONE4_POWER));
-    }
-
-    private boolean isOnTuner(String sourceChannel, String powerChannel) {
-        return TUNER.equals(nadavrState.getStateForChannelID(sourceChannel).toString()) && isOn(powerChannel);
+        return isOn(CHANNEL_MAIN_POWER) || (zoneCount >= 2 && isOn(CHANNEL_ZONE2_POWER))
+                || (zoneCount >= 3 && isOn(CHANNEL_ZONE3_POWER)) || (zoneCount >= 4 && isOn(CHANNEL_ZONE4_POWER));
     }
 
     private boolean isOn(String powerChannel) {

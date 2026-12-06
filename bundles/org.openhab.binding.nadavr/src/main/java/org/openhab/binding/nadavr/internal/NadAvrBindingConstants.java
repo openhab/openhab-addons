@@ -109,13 +109,11 @@ public class NadAvrBindingConstants {
     public static final BigDecimal VOLUME_DB_MIN = new BigDecimal("-99");
     public static final BigDecimal VOLUME_DB_RANGE = new BigDecimal("118");
     public static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
-    public static final BigDecimal VOLUME_TO_INITIALIZE_STATE = new BigDecimal("-9999");
 
     // NAD protocol command elements
     public static final String NAD_PREFIX_SOURCE = "Source";
     public static final String NAD_VARIABLE_NAME = "Name";
     public static final String TUNER = "Tuner";
-    public static final String C427 = "C427";
     public static final StringType FM = StringType.valueOf("FM");
     public static final StringType XM = StringType.valueOf("XM");
     public static final StringType DAB = StringType.valueOf("DAB");

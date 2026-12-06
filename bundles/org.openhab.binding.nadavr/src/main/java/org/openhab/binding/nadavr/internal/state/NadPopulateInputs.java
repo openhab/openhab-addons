@@ -98,8 +98,8 @@ public class NadPopulateInputs {
             options.add(new StateOption(String.valueOf(i), name));
             optionsZ2to4.add(new StateOption(String.valueOf(i), name));
         }
-        // Zones 2-4 will have one extra input called local that points back to the main source
-        optionsZ2to4.add(new StateOption(String.valueOf(options.size() + 1), LOCAL));
+        // Zones 2-4 have one more input, Local, which plays the source of the main zone
+        optionsZ2to4.add(new StateOption(String.valueOf(localInput(numberOfInputSources)), LOCAL));
         logger.debug("Got Source Name input List from NAD Device {}", options);
         logger.debug("Got Source Name input List from NAD Device {}", optionsZ2to4);
         NadCommand srcQuery = NadCommand.INPUT_SOURCE_QUERY;
@@ -208,6 +208,17 @@ public class NadPopulateInputs {
             piJob = null;
         }
         isRunning = false;
+    }
+
+    /**
+     * Returns the number of the Local input of zones 2 to 4, which plays the source of the main zone. It follows the
+     * last input of the model.
+     *
+     * @param numberOfInputSources number of inputs of the model
+     * @return the input number of Local
+     */
+    public static int localInput(int numberOfInputSources) {
+        return numberOfInputSources + 1;
     }
 
     /**

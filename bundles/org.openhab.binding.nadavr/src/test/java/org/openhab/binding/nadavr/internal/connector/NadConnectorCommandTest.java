@@ -16,6 +16,8 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.math.BigDecimal;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,7 +28,10 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.MetricPrefix;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.RefreshType;
 
 /**
@@ -61,6 +66,34 @@ class NadConnectorCommandTest {
         connector.sendVolumeCommand(IncreaseDecreaseType.DECREASE, Prefix.Main);
 
         assertThat(connector.sent(), contains("Zone2.Volume=-20", "Main.Volume+", "Main.Volume-"));
+    }
+
+    @Test
+    void quantitiesAreConvertedToTheUnitOfTheDevice() throws NadException, NadUnsupportedCommandTypeException {
+        connector.sendVolumeCommand(new QuantityType<>(-20, Units.DECIBEL), Prefix.Main);
+        connector.sendTunerFmFrequencyCommand(new QuantityType<>(105700, MetricPrefix.KILO(Units.HERTZ)), Prefix.Tuner);
+        connector.sendTunerFmFrequencyCommand(new DecimalType(new BigDecimal("98.1")), Prefix.Tuner);
+        connector.sendTunerAmFrequencyCommand(new QuantityType<>(1010, MetricPrefix.KILO(Units.HERTZ)), Prefix.Tuner);
+        connector.sendSleepCommand(new QuantityType<>(1, Units.HOUR), Prefix.Main);
+
+        assertThat(connector.sent(), contains("Main.Volume=-20", "Tuner.FM.Frequency=105.7", "Tuner.FM.Frequency=98.1",
+                "Tuner.AM.Frequency=1010", "Main.Sleep=60"));
+    }
+
+    @Test
+    void quantityInAnotherDimensionIsRejected() {
+        assertThrows(NadUnsupportedCommandTypeException.class,
+                () -> connector.sendSleepCommand(new QuantityType<>(5, Units.DECIBEL), Prefix.Main));
+    }
+
+    @Test
+    void numbersAreAcceptedAsText() throws NadException, NadUnsupportedCommandTypeException {
+        connector.sendTunerXMChannelCommand(new StringType("23"), Prefix.Tuner);
+        connector.sendSourceCommand(new StringType("4"), Prefix.Zone2);
+
+        assertThat(connector.sent(), contains("Tuner.XM.Channel=23", "Zone2.Source=4"));
+        assertThrows(NadUnsupportedCommandTypeException.class,
+                () -> connector.sendTunerXMChannelCommand(new StringType("Jazz"), Prefix.Tuner));
     }
 
     @Test

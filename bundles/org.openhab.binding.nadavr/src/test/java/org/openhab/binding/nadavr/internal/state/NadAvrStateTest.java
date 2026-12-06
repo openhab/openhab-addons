@@ -22,10 +22,12 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
-import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.MetricPrefix;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.State;
 
 /**
@@ -53,7 +55,7 @@ class NadAvrStateTest {
     void volumeInDecibelsAlsoSetsThePercentage() {
         state.setVolume(ZONE1, new BigDecimal("-40"));
 
-        assertThat(updates.get(CHANNEL_MAIN_VOLUME_DB), is(new DecimalType(-40)));
+        assertThat(updates.get(CHANNEL_MAIN_VOLUME_DB), is(new QuantityType<>(-40, Units.DECIBEL)));
         assertThat(updates.get(CHANNEL_MAIN_VOLUME), is(new PercentType(50)));
     }
 
@@ -64,6 +66,24 @@ class NadAvrStateTest {
 
         state.setVolume(ZONE2, new BigDecimal("-99"));
         assertThat(updates.get(CHANNEL_ZONE2_VOLUME), is(PercentType.ZERO));
+    }
+
+    @Test
+    void frequenciesHaveUnits() {
+        state.setTunerFMFrequency(TUNER, new BigDecimal("105.7"));
+        state.setTunerAMFrequency(TUNER, new BigDecimal("1010"));
+
+        assertThat(updates.get(CHANNEL_TUNER_FM_FREQUENCY),
+                is(new QuantityType<>(new BigDecimal("105.7"), MetricPrefix.MEGA(Units.HERTZ))));
+        assertThat(updates.get(CHANNEL_TUNER_AM_FREQUENCY),
+                is(new QuantityType<>(new BigDecimal("1010"), MetricPrefix.KILO(Units.HERTZ))));
+    }
+
+    @Test
+    void sourceIsTheInputNumber() {
+        state.setSource(ZONE2, 10);
+
+        assertThat(updates.get(CHANNEL_ZONE2_SOURCE), is(new StringType("10")));
     }
 
     @Test
@@ -84,7 +104,7 @@ class NadAvrStateTest {
         state.setTunerFMBlend(TUNER, true);
         state.setTunerFMRdsName(TUNER, "ROCKIN'");
 
-        assertThat(updates.get(CHANNEL_MAIN_SLEEP), is(new DecimalType(30)));
+        assertThat(updates.get(CHANNEL_MAIN_SLEEP), is(new QuantityType<>(30, Units.MINUTE)));
         assertThat(updates.get(CHANNEL_TUNER_FM_BLEND), is(OnOffType.ON));
         assertThat(updates.get(CHANNEL_TUNER_FM_RDS_NAME), is(new StringType("ROCKIN'")));
         assertThat(updates.size(), is(3));

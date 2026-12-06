@@ -19,12 +19,16 @@ import java.math.RoundingMode;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nadavr.internal.xml.NadPreset;
 import org.openhab.binding.nadavr.internal.xml.NadTunerPresets;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.MetricPrefix;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
@@ -44,15 +48,15 @@ public class NadAvrState {
 
     // ----- General ------
     private State tunerBand = StringType.EMPTY;
-    private State tunerFMFrequency = DecimalType.ZERO;
-    private State tunerAMFrequency = DecimalType.ZERO;
+    private State tunerFMFrequency = UnDefType.UNDEF;
+    private State tunerAMFrequency = UnDefType.UNDEF;
     private State tunerFMMute = UnDefType.UNDEF;
     private State tunerPreset = StringType.EMPTY;
     private State tunerPresetDetail = UnDefType.UNDEF;
     private State tunerFMRdsText = StringType.EMPTY;
     private State tunerFMRdsName = StringType.EMPTY;
     private State tunerFMBlend = UnDefType.UNDEF;
-    private State tunerXMChannel = StringType.EMPTY;
+    private State tunerXMChannel = UnDefType.UNDEF;
     private State tunerXMChannelName = new StringType(" ");
     private State tunerXMName = new StringType(" ");
     private State tunerXMSongTitle = new StringType(" ");
@@ -66,37 +70,37 @@ public class NadAvrState {
     private State listeningMode = StringType.EMPTY;
     private State mute = UnDefType.UNDEF;
     private State mainVolume = DecimalType.ZERO;
-    private State mainVolumeDB = new DecimalType(VOLUME_TO_INITIALIZE_STATE);
+    private State mainVolumeDB = UnDefType.UNDEF;
     private State mainSource = StringType.EMPTY;
 
     // ----- Zone2 ------
     private State zone2Power = UnDefType.UNDEF;
     private State zone2Volume = DecimalType.ZERO;
-    private State zone2VolumeDB = new DecimalType(VOLUME_TO_INITIALIZE_STATE);
+    private State zone2VolumeDB = UnDefType.UNDEF;
     private State zone2Mute = UnDefType.UNDEF;
     private State zone2Source = StringType.EMPTY;
     private State zone2VolumeFixed = DecimalType.ZERO;
-    private State zone2VolumeFixedDB = new DecimalType(VOLUME_TO_INITIALIZE_STATE);
+    private State zone2VolumeFixedDB = UnDefType.UNDEF;
     private State zone2VolumeControl = StringType.EMPTY;
 
     // ----- Zone3 ------
     private State zone3Power = UnDefType.UNDEF;
     private State zone3Volume = DecimalType.ZERO;
-    private State zone3VolumeDB = new DecimalType(VOLUME_TO_INITIALIZE_STATE);
+    private State zone3VolumeDB = UnDefType.UNDEF;
     private State zone3Mute = UnDefType.UNDEF;
     private State zone3Source = StringType.EMPTY;
     private State zone3VolumeFixed = DecimalType.ZERO;
-    private State zone3VolumeFixedDB = new DecimalType(VOLUME_TO_INITIALIZE_STATE);
+    private State zone3VolumeFixedDB = UnDefType.UNDEF;
     private State zone3VolumeControl = StringType.EMPTY;
 
     // ----- Zone4 ------
     private State zone4Power = UnDefType.UNDEF;
     private State zone4Volume = DecimalType.ZERO;
-    private State zone4VolumeDB = new DecimalType(VOLUME_TO_INITIALIZE_STATE);
+    private State zone4VolumeDB = UnDefType.UNDEF;
     private State zone4Mute = UnDefType.UNDEF;
     private State zone4Source = StringType.EMPTY;
-    private State zone4VolumeFixed = StringType.EMPTY;
-    private State zone4VolumeFixedDB = new DecimalType(VOLUME_TO_INITIALIZE_STATE);
+    private State zone4VolumeFixed = DecimalType.ZERO;
+    private State zone4VolumeFixedDB = UnDefType.UNDEF;
     private State zone4VolumeControl = StringType.EMPTY;
 
     private NadAvrStateChangedListener handler;
@@ -341,7 +345,7 @@ public class NadAvrState {
      */
     public void setSleep(String prefix, int minutes) {
         if (ZONE1.equals(prefix)) {
-            DecimalType newVal = new DecimalType(minutes);
+            QuantityType<?> newVal = new QuantityType<>(minutes, Units.MINUTE);
             if (!newVal.equals(mainSleep)) {
                 mainSleep = newVal;
                 handler.stateChanged(CHANNEL_MAIN_SLEEP, mainSleep);
@@ -430,7 +434,7 @@ public class NadAvrState {
      * @param tunerFMFrequency - range is 88.1-108.1 MHz
      */
     public void setTunerFMFrequency(String prefix, BigDecimal tunerFMFrequency) {
-        DecimalType newVal = new DecimalType(tunerFMFrequency);
+        QuantityType<?> newVal = new QuantityType<>(tunerFMFrequency, MetricPrefix.MEGA(Units.HERTZ));
         switch (prefix) {
             case TUNER:
                 if (!newVal.equals(this.tunerFMFrequency)) {
@@ -450,26 +454,19 @@ public class NadAvrState {
      * @param tunerPreset - number from 1 - 40
      */
     public void setTunerPreset(String prefix, String tunerPreset) {
+        if (!TUNER.equals(prefix)) {
+            return;
+        }
         StringType newVal = new StringType(tunerPreset);
-        StringType newPresetDetailVal = getPresetDetail(newVal);
-        switch (prefix) {
-            case TUNER:
-                if (!newVal.equals(this.tunerPreset)) {
-                    this.tunerPreset = newVal;
-                    handler.stateChanged(CHANNEL_TUNER_PRESET, this.tunerPreset);
-                }
-                if (!tunerPresets.isEmpty()) {
-                    if (!newPresetDetailVal.equals(this.tunerPresetDetail)) {
-                        this.tunerPresetDetail = newPresetDetailVal;
-                        handler.stateChanged(CHANNEL_TUNER_PRESET_DETAIL, newPresetDetailVal);
-                    }
-                } else {
-                    newPresetDetailVal = StringType.valueOf(UnDefType.UNDEF.toString());
-                    handler.stateChanged(CHANNEL_TUNER_PRESET_DETAIL, newPresetDetailVal);
-                }
-                break;
-            default:
-                break;
+        if (!newVal.equals(this.tunerPreset)) {
+            this.tunerPreset = newVal;
+            handler.stateChanged(CHANNEL_TUNER_PRESET, this.tunerPreset);
+        }
+        String detail = getPresetDetail(tunerPreset);
+        State newDetail = detail != null ? new StringType(detail) : UnDefType.UNDEF;
+        if (!newDetail.equals(this.tunerPresetDetail)) {
+            this.tunerPresetDetail = newDetail;
+            handler.stateChanged(CHANNEL_TUNER_PRESET_DETAIL, newDetail);
         }
     }
 
@@ -480,7 +477,7 @@ public class NadAvrState {
      * @param tunerAMFrequency - number from 540-1700 kHz
      */
     public void setTunerAMFrequency(String prefix, BigDecimal tunerAMFrequency) {
-        DecimalType newVal = new DecimalType(tunerAMFrequency);
+        QuantityType<?> newVal = new QuantityType<>(tunerAMFrequency, MetricPrefix.KILO(Units.HERTZ));
         switch (prefix) {
             case TUNER:
                 if (!newVal.equals(this.tunerAMFrequency)) {
@@ -494,13 +491,13 @@ public class NadAvrState {
     }
 
     /**
-     * Method to change the tuners XM station channel
+     * Sets the XM channel the tuner is on.
      *
      * @param prefix - tuner
-     * @param tunerXMChannel - string None, numbers from 0-255
+     * @param tunerXMChannel - channel number from 0 to 255, or null when the tuner reports no channel
      */
-    public void setTunerXMChannel(String prefix, String tunerXMChannel) {
-        StringType newVal = new StringType(tunerXMChannel);
+    public void setTunerXMChannel(String prefix, @Nullable Integer tunerXMChannel) {
+        State newVal = tunerXMChannel != null ? new DecimalType(tunerXMChannel) : UnDefType.UNDEF;
         switch (prefix) {
             case TUNER:
                 if (!newVal.equals(this.tunerXMChannel)) {
@@ -605,13 +602,13 @@ public class NadAvrState {
     }
 
     /**
-     * Method to change the source input for a NAD AVR zone
+     * Sets the input of a zone. The state is the input number, the value of the channel's options.
      *
      * @param prefix - zone
-     * @param source - value of 1-10, or 11 depending on zone
+     * @param input - input number
      */
-    public void setSourceName(String prefix, String source) {
-        StringType newVal = StringType.valueOf(source);
+    public void setSource(String prefix, int input) {
+        StringType newVal = new StringType(String.valueOf(input));
         switch (prefix) {
             case ZONE1:
                 if (!newVal.equals(this.mainSource)) {
@@ -688,7 +685,7 @@ public class NadAvrState {
      * @param volume - range limits are -95 to +16
      */
     public void setVolume(String prefix, BigDecimal volume) {
-        DecimalType newVal = new DecimalType(volume);
+        QuantityType<?> newVal = new QuantityType<>(volume, Units.DECIBEL);
         switch (prefix) {
             case ZONE1:
                 if (!newVal.equals(this.mainVolumeDB)) {
@@ -747,7 +744,7 @@ public class NadAvrState {
      * @param volume - range limits are -95 to +16
      */
     public void setVolumeFixed(String prefix, BigDecimal volume) {
-        DecimalType newVal = new DecimalType(volume);
+        QuantityType<?> newVal = new QuantityType<>(volume, Units.DECIBEL);
         switch (prefix) {
             case ZONE2:
                 if (!newVal.equals(this.zone2VolumeFixedDB)) {
@@ -844,15 +841,15 @@ public class NadAvrState {
     /**
      * Returns the band, frequency and name of a preset from the user's preset file.
      *
-     * @param presetKey preset number
-     * @return "band frequency name", or UNDEF as a string if the preset is not in the file
+     * @param presetNumber preset number
+     * @return "band frequency name", or null if the preset is not in the file or no file is used
      */
-    public StringType getPresetDetail(StringType presetKey) {
-        NadPreset preset = tunerPresets.get(NadTunerPresets.presetKey(presetKey.toString()));
+    public @Nullable String getPresetDetail(String presetNumber) {
+        NadPreset preset = tunerPresets.get(NadTunerPresets.presetKey(presetNumber));
         if (preset == null) {
-            logger.debug("Preset {} is not in the preset file", presetKey);
-            return new StringType(UnDefType.UNDEF.toString());
+            logger.debug("Preset {} is not in the preset file", presetNumber);
+            return null;
         }
-        return StringType.valueOf(preset.getBand() + " " + preset.getFrequency() + " " + preset.getName());
+        return preset.getBand() + " " + preset.getFrequency() + " " + preset.getName();
     }
 }

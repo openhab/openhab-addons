@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.nadavr.internal.connector;
 
+import static org.openhab.binding.nadavr.internal.NadAvrBindingConstants.NAD_EQUALS_OPERATOR;
 import static org.openhab.binding.nadavr.internal.NadAvrBindingConstants.NAD_QUERY;
 
 import java.io.IOException;
@@ -19,10 +20,13 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+
+import javax.measure.Unit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -36,7 +40,10 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.MetricPrefix;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.util.HexUtils;
@@ -313,470 +320,203 @@ public abstract class NadConnector {
     }
 
     /**
-     * Method to send Power (ON/OFF/Status) commands for a specific zone
+     * Sends a power command: ON, OFF or REFRESH.
      *
-     * @param command - POWER_SET
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param zone the zone
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendPowerCommand(Command command, Prefix zone) throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command == OnOffType.ON) {
-            cmdValue = "On";
-        } else if (command == OnOffType.OFF) {
-            cmdValue = "Off";
-        } else if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY; // "?"
-        } else {
-            String message = "Send Power command to \"" + zone + "\", encountered an unsupported command value of \""
-                    + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(zone.toString())
-                .variable(NadCommand.POWER_SET.getVariable()).operator(NadCommand.POWER_SET.getOperator())
-                .value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(zone, NadCommand.POWER_SET, onOffValue(command));
     }
 
     /**
-     * Method to send Listening Mode setting command for a specific zone
+     * Sends a listening mode command: a mode name or REFRESH.
      *
-     * @param command - LISTENING_MODE_SET
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param zone the zone
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendListeningModeCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof StringType) {
-            cmdValue = command.toString();
-        } else if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY; // "?"else {
-        } else {
-            String message = "Send Listening Mode command to \"" + zone
-                    + "\", encountered an unsupported command value of \"" + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(zone.toString())
-                .variable(NadCommand.LISTENING_MODE_SET.getVariable())
-                .operator(NadCommand.LISTENING_MODE_SET.getOperator()).value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(zone, NadCommand.LISTENING_MODE_SET, textValue(command));
     }
 
     /**
-     * Method to send the Tuner Band setting command
+     * Sends a tuner band command: a band name or REFRESH.
      *
-     * @param command - TUNER_BAND_SET
-     * @param tuner - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param tuner the tuner prefix
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendTunerBandCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof StringType) {
-            cmdValue = command.toString();
-        } else if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY; // "?"else {
-        } else {
-            String message = "Send Tuner Band command to \"" + tuner
-                    + "\", encountered an unsupported command value of \"" + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(tuner.toString())
-                .variable(NadCommand.TUNER_BAND_SET.getVariable()).operator(NadCommand.TUNER_BAND_SET.getOperator())
-                .value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(tuner, NadCommand.TUNER_BAND_SET, textValue(command));
     }
 
     /**
-     * Method to send the source setting command for a specific zone
+     * Sends a source command: an input number or REFRESH.
      *
-     * @param command - SOURCE_SET
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param zone the zone
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendSourceCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof StringType) {
-            cmdValue = command.toString();
-        } else if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY; // "?"else {
-        } else {
-            String message = "Send Source command to \"" + zone + "\", encountered an unsupported command value of \""
-                    + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(zone.toString())
-                .variable(NadCommand.SOURCE_SET.getVariable()).operator(NadCommand.SOURCE_SET.getOperator())
-                .value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(zone, NadCommand.SOURCE_SET, numberValue(command));
     }
 
     /**
-     * Method to send the mute setting command for a specific zone
+     * Sends a mute command: ON, OFF or REFRESH.
      *
-     * @param command - MUTE_SET
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param zone the zone
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendMuteCommand(Command command, Prefix zone) throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command == OnOffType.ON) {
-            cmdValue = "On";
-        } else if (command == OnOffType.OFF) {
-            cmdValue = "Off";
-        } else if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY; // "?"
-        } else {
-            String message = "Send Mute command to \"" + zone + "\", encountered an unsupported command value of \""
-                    + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(zone.toString())
-                .variable(NadCommand.MUTE_SET.getVariable()).operator(NadCommand.MUTE_SET.getOperator()).value(cmdValue)
-                .build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(zone, NadCommand.MUTE_SET, onOffValue(command));
     }
 
     /**
-     * Method to send the volume setting command for a specific zone. This value represents a
-     * percentage for the dimmer type control, it needs to be converted to dB before sending
+     * Sends a volume command: a percentage, a value in dB, a step up or down, or REFRESH.
      *
-     * @param command - VOLUME_SET
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param zone the zone
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendVolumeCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY;
-        } else if (command == IncreaseDecreaseType.INCREASE) {
-            cmdValue += "+";
-        } else if (command == IncreaseDecreaseType.DECREASE) {
-            cmdValue += "-";
-        } else if (command instanceof PercentType percent) {
-            cmdValue = percentToNadDbValue(percent.toBigDecimal());
-        } else if (command instanceof DecimalType number) {
-            cmdValue = toNadValue(number);
-        } else {
-            String message = "Send Volume command to \"" + zone + "\", encountered an unsupported command value of \""
-                    + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(zone.toString())
-                .variable(NadCommand.VOLUME_SET.getVariable()).operator(NadCommand.VOLUME_SET.getOperator())
-                .value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(zone, NadCommand.VOLUME_SET, volumeValue(command));
     }
 
     /**
-     * Method to send the fixed volume setting command for a specific zone. Does not apply to the Main (Zone1).
+     * Sends a fixed volume command for zones 2 to 4: a percentage, a value in dB, a step up or down, or REFRESH.
      *
-     * @param command - VOLUME_FIXED_SET
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param zone the zone
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendVolumeFixedCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY;
-        } else if (command == IncreaseDecreaseType.INCREASE) {
-            cmdValue += "+";
-        } else if (command == IncreaseDecreaseType.DECREASE) {
-            cmdValue += "-";
-        } else if (command instanceof PercentType percent) {
-            cmdValue = percentToNadDbValue(percent.toBigDecimal());
-        } else if (command instanceof DecimalType number) {
-            cmdValue = toNadValue(number);
-        } else {
-            String message = "Send Volume Fixed command to \"" + zone
-                    + "\", encountered an unsupported command value of \"" + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(zone.toString())
-                .variable(NadCommand.VOLUME_FIXED_SET.getVariable()).operator(NadCommand.VOLUME_FIXED_SET.getOperator())
-                .value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(zone, NadCommand.VOLUME_FIXED_SET, volumeValue(command));
     }
 
     /**
-     * Method to send the FM frequency setting command to the tuner.
+     * Sends a fixed volume command in dB for zones 2 to 4. A percentage is not accepted.
      *
-     * @param command - TUNER_FM_FREQUENCY_SET
-     * @param tuner - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param zone the zone
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
+     */
+    public void sendVolumeFixedDBCommand(Command command, Prefix zone)
+            throws NadUnsupportedCommandTypeException, NadException {
+        if (command instanceof PercentType) {
+            throw new NadUnsupportedCommandTypeException("Unsupported fixed volume dB command \"" + command + "\"");
+        }
+        sendVolumeFixedCommand(command, zone);
+    }
+
+    /**
+     * Sends an FM frequency command: a frequency (MHz if it has no unit), a step up or down, or REFRESH.
+     *
+     * @param command the command of the channel
+     * @param tuner the tuner prefix
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendTunerFmFrequencyCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY;
-        } else if (command == IncreaseDecreaseType.INCREASE) {
-            cmdValue += "+";
-        } else if (command == IncreaseDecreaseType.DECREASE) {
-            cmdValue += "-";
-        } else if (command instanceof DecimalType number) {
-            cmdValue = toNadFloatValue(number);
-        } else {
-            String message = "Send FM Frequency command to \"" + tuner
-                    + "\", encountered an unsupported command value of \"" + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(tuner.toString())
-                .variable(NadCommand.TUNER_FM_FREQUENCY_SET.getVariable())
-                .operator(NadCommand.TUNER_FM_FREQUENCY_SET.getOperator()).value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        BigDecimal megahertz = quantityValue(command, MetricPrefix.MEGA(Units.HERTZ));
+        send(tuner, NadCommand.TUNER_FM_FREQUENCY_SET,
+                megahertz != null ? megahertz.setScale(1, RoundingMode.HALF_UP).toPlainString() : stepValue(command));
     }
 
     /**
-     * Method to send the AM frequency setting command to the tuner.
+     * Sends an AM frequency command: a frequency (kHz if it has no unit), a step up or down, or REFRESH.
      *
-     * @param command - TUNER_AM_FREQUENCY_SET
-     * @param tuner - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param tuner the tuner prefix
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendTunerAmFrequencyCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY;
-        } else if (command == IncreaseDecreaseType.INCREASE) {
-            cmdValue += "+";
-        } else if (command == IncreaseDecreaseType.DECREASE) {
-            cmdValue += "-";
-        } else if (command instanceof DecimalType number) {
-            cmdValue = toNadValue(number);
-        } else {
-            String message = "Send AM Frequency command to \"" + tuner
-                    + "\", encountered an unsupported command value of \"" + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(tuner.toString())
-                .variable(NadCommand.TUNER_AM_FREQUENCY_SET.getVariable())
-                .operator(NadCommand.TUNER_AM_FREQUENCY_SET.getOperator()).value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        BigDecimal kilohertz = quantityValue(command, MetricPrefix.KILO(Units.HERTZ));
+        send(tuner, NadCommand.TUNER_AM_FREQUENCY_SET,
+                kilohertz != null ? integerString(kilohertz) : stepValue(command));
     }
 
     /**
-     * Method to send the preset selection setting command to the tuner.
+     * Sends a preset command: a preset number, a step up or down, or REFRESH.
      *
-     * @param command - TUNER_PRESET_SET
-     * @param tuner - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param tuner the tuner prefix
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendTunerPresetCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY;
-        } else if (command == IncreaseDecreaseType.INCREASE) {
-            cmdValue += "+";
-        } else if (command == IncreaseDecreaseType.DECREASE) {
-            cmdValue += "-";
-        } else if (command instanceof StringType) {
-            cmdValue = command.toString();
-        } else {
-            String message = "Send Preset command to \"" + tuner + "\", encountered an unsupported command value of \""
-                    + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(tuner.toString())
-                .variable(NadCommand.TUNER_PRESET_SET.getVariable()).operator(NadCommand.TUNER_PRESET_SET.getOperator())
-                .value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(tuner, NadCommand.TUNER_PRESET_SET, numberValue(command));
     }
 
     /**
-     * Method to send the XM Channel number setting command to the tuner.
+     * Sends an XM channel command: a channel number, a step up or down, or REFRESH.
      *
-     * @param command - TUNER_XM_CHANNEL_SET
-     * @param tuner - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param tuner the tuner prefix
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendTunerXMChannelCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY;
-        } else if (command == IncreaseDecreaseType.INCREASE) {
-            cmdValue += "+";
-        } else if (command == IncreaseDecreaseType.DECREASE) {
-            cmdValue += "-";
-        } else if (command instanceof DecimalType number) {
-            cmdValue = toNadValue(number);
-        } else {
-            String message = "Send XM Channel command to \"" + tuner
-                    + "\", encountered an unsupported command value of \"" + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(tuner.toString())
-                .variable(NadCommand.TUNER_XM_CHANNEL_SET.getVariable())
-                .operator(NadCommand.TUNER_XM_CHANNEL_SET.getOperator()).value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(tuner, NadCommand.TUNER_XM_CHANNEL_SET, numberValue(command));
     }
 
     /**
-     * Method to send the FM mute setting command to the tuner.
+     * Sends an FM mute command: ON, OFF or REFRESH.
      *
-     * @param command - TUNER_FM_MUTE_SET
-     * @param tuner - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param tuner the tuner prefix
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendTunerFmMuteCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command == OnOffType.ON) {
-            cmdValue = "On";
-        } else if (command == OnOffType.OFF) {
-            cmdValue = "Off";
-        } else if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY; // "?"
-        } else {
-            String message = "Send FM Mute command to \"" + tuner + "\", encountered an unsupported command value of \""
-                    + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(tuner.toString())
-                .variable(NadCommand.TUNER_FM_MUTE_SET.getVariable())
-                .operator(NadCommand.TUNER_FM_MUTE_SET.getOperator()).value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(tuner, NadCommand.TUNER_FM_MUTE_SET, onOffValue(command));
     }
 
     /**
-     * Method to send the FM RDS Text Query command to the tuner.
+     * Sends an FM blend command: ON, OFF or REFRESH.
      *
-     * @param command - TUNER_FM_RDS_TEXT_SET
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
-     */
-    public void sendTunerFmRdsTextCommand(Command command, Prefix tuner)
-            throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof RefreshType) {
-            cmdValue = "?"; // Only option is to query this setting
-        } else {
-            String message = "Send FM RDS Text command to \"" + tuner
-                    + "\", encountered an unsupported command value of \"" + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(tuner.toString())
-                .variable(NadCommand.TUNER_FM_RDS_TEXT_SET.getVariable())
-                .operator(NadCommand.TUNER_FM_RDS_TEXT_SET.getOperator()).value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
-    }
-
-    /**
-     * Sends a sleep timer command: minutes from 0 (off) to 90, or a query.
-     *
-     * @param command number of minutes, or REFRESH to query
-     * @param zone zone of the sleep timer, the main zone
-     * @throws NadUnsupportedCommandTypeException if the command is not a number or REFRESH
-     * @throws NadException if sending fails
-     */
-    public void sendSleepCommand(Command command, Prefix zone) throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue;
-        if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY;
-        } else if (command instanceof DecimalType minutes) {
-            cmdValue = String.valueOf(Math.max(0, Math.min(90, minutes.intValue())));
-        } else {
-            throw new NadUnsupportedCommandTypeException("Unsupported sleep command \"" + command + "\"");
-        }
-        sendCommand(new NadMessage.MessageBuilder().prefix(zone.toString()).variable(NadCommand.SLEEP_SET.getVariable())
-                .operator(NAD_QUERY.equals(cmdValue) ? NAD_QUERY : "=")
-                .value(NAD_QUERY.equals(cmdValue) ? "" : cmdValue).build());
-    }
-
-    /**
-     * Sends an FM blend command: on, off, or a query.
-     *
-     * @param command ON, OFF or REFRESH
+     * @param command the command of the channel
      * @param tuner the tuner prefix
-     * @throws NadUnsupportedCommandTypeException if the command is not ON, OFF or REFRESH
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
      * @throws NadException if sending fails
      */
     public void sendTunerFmBlendCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
-        NadMessage.MessageBuilder msg = new NadMessage.MessageBuilder().prefix(tuner.toString())
-                .variable(NadCommand.TUNER_FM_BLEND_SET.getVariable());
-        if (command instanceof RefreshType) {
-            msg.operator(NAD_QUERY).value("");
-        } else if (command instanceof OnOffType onOff) {
-            msg.operator("=").value(onOff == OnOffType.ON ? "On" : "Off");
-        } else {
-            throw new NadUnsupportedCommandTypeException("Unsupported FM blend command \"" + command + "\"");
-        }
-        sendCommand(msg.build());
+        send(tuner, NadCommand.TUNER_FM_BLEND_SET, onOffValue(command));
+    }
+
+    /**
+     * Sends an FM RDS text query. The text can only be read.
+     *
+     * @param command REFRESH
+     * @param tuner the tuner prefix
+     * @throws NadUnsupportedCommandTypeException if the command is not REFRESH
+     * @throws NadException if sending fails
+     */
+    public void sendTunerFmRdsTextCommand(Command command, Prefix tuner)
+            throws NadUnsupportedCommandTypeException, NadException {
+        send(tuner, NadCommand.TUNER_FM_RDS_TEXT_SET, queryValue(command));
     }
 
     /**
@@ -789,104 +529,142 @@ public abstract class NadConnector {
      */
     public void sendTunerFmRdsNameCommand(Command command, Prefix tuner)
             throws NadUnsupportedCommandTypeException, NadException {
-        if (!(command instanceof RefreshType)) {
-            throw new NadUnsupportedCommandTypeException("The FM RDS name can only be read");
-        }
-        sendCommand(new NadMessage.MessageBuilder().prefix(tuner.toString())
-                .variable(NadCommand.TUNER_FM_RDS_NAME_QUERY.getVariable()).operator(NAD_QUERY).value("").build());
+        send(tuner, NadCommand.TUNER_FM_RDS_NAME_SET, queryValue(command));
     }
 
     /**
-     * Method to send the Model Query command to the AVR.
+     * Sends a model query. The model can only be read.
      *
-     * @param command - MODEL_QUERY
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command REFRESH
+     * @param zone the zone
+     * @throws NadUnsupportedCommandTypeException if the command is not REFRESH
+     * @throws NadException if sending fails
      */
     public void sendModelQueryCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
-        if (command instanceof RefreshType) {
-            cmdValue = "?"; // Only option is to query this setting
-        } else {
-            String message = "Send Model Query command to \"" + zone
-                    + "\", encountered an unsupported command value of \"" + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
-        }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(zone.toString())
-                .variable(NadCommand.MODEL_QUERY.getVariable()).operator(NadCommand.MODEL_QUERY.getOperator())
-                .value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        send(zone, NadCommand.MODEL_QUERY, queryValue(command));
     }
 
     /**
-     * Method to send the fixed volume dB setting command for a specific zone. Does not apply to the Main (Zone1).
+     * Sends a sleep timer command: a duration (minutes if it has no unit) from 0 (off) to 90 minutes, or REFRESH.
      *
-     * @param command - VOLUME_FIXED_SET
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param zone the zone of the sleep timer, the main zone
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
-    public void sendVolumeFixedDBCommand(Command command, Prefix zone)
-            throws NadUnsupportedCommandTypeException, NadException {
-        Command dbCommand = command;
-        if (dbCommand instanceof PercentType) {
-            String message = "Send Volume Fixed dB command to \"" + zone
-                    + "\", encountered an unsupported command of \"" + command.toString() + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
+    public void sendSleepCommand(Command command, Prefix zone) throws NadUnsupportedCommandTypeException, NadException {
+        BigDecimal minutes = quantityValue(command, Units.MINUTE);
+        if (minutes == null) {
+            send(zone, NadCommand.SLEEP_SET, queryValue(command));
+        } else {
+            send(zone, NadCommand.SLEEP_SET, String.valueOf(Math.max(0, Math.min(90, minutes.intValue()))));
         }
-        sendVolumeFixedCommand(dbCommand, zone);
     }
 
     /**
-     * Method to send the volume control setting command (Variable or Fixed) for a specific zone. Does not apply to the
-     * Main (Zone1).
+     * Sends the variable or fixed volume control mode for zones 2 to 4, or a query.
      *
-     * @param command - VOLUME_CONTROL_SET
-     * @param zone - see Prefix eNum for command prefixes
-     * @throws NadUnsupportedCommandTypeException - invalid value was used on the command
-     * @throws NadException - send failures captured for troubleshooting
+     * @param command the command of the channel
+     * @param zone the zone
+     * @throws NadUnsupportedCommandTypeException if the command is not supported
+     * @throws NadException if sending fails
      */
     public void sendVolumeControlCommand(Command command, Prefix zone)
             throws NadUnsupportedCommandTypeException, NadException {
-        String cmdValue = "";
+        send(zone, NadCommand.VOLUME_CONTROL_SET, textValue(command));
+    }
+
+    /**
+     * Sends "Prefix.Variable=value". A value of "?" is sent as a query, and "+" or "-" as a step.
+     */
+    private void send(Prefix prefix, NadCommand command, String value) throws NadException {
+        sendCommand(new NadMessage.MessageBuilder().prefix(prefix.toString()).variable(command.getVariable())
+                .operator(NAD_EQUALS_OPERATOR).value(value).build());
+    }
+
+    private static String queryValue(Command command) throws NadUnsupportedCommandTypeException {
+        if (command instanceof RefreshType) {
+            return NAD_QUERY;
+        }
+        throw new NadUnsupportedCommandTypeException("Unsupported command \"" + command + "\"");
+    }
+
+    private static String onOffValue(Command command) throws NadUnsupportedCommandTypeException {
+        if (command instanceof OnOffType onOff) {
+            return onOff == OnOffType.ON ? "On" : "Off";
+        }
+        return queryValue(command);
+    }
+
+    private static String textValue(Command command) throws NadUnsupportedCommandTypeException {
         if (command instanceof StringType) {
-            cmdValue = command.toString();
-        } else if (command instanceof RefreshType) {
-            cmdValue = NAD_QUERY; // "?"else {
-        } else {
-            String message = "Send Volume Control command to \"" + zone
-                    + "\", encountered an unsupported command value of \"" + cmdValue + "\"!";
-            throw new NadUnsupportedCommandTypeException(message);
+            return command.toString();
         }
-        NadMessage msg = new NadMessage.MessageBuilder().prefix(zone.toString())
-                .variable(NadCommand.VOLUME_CONTROL_SET.getVariable())
-                .operator(NadCommand.VOLUME_CONTROL_SET.getOperator()).value(cmdValue).build();
-        try {
-            sendCommand(msg);
-        } catch (NadException e) {
-            throw new NadException("Send command \"" + msg.toString() + "\" failed", e);
-        }
+        return queryValue(command);
     }
 
-    protected String toNadFloatValue(DecimalType number) {
-        String dbString = String.valueOf(number.floatValue());
-        return dbString;
+    private static String stepValue(Command command) throws NadUnsupportedCommandTypeException {
+        if (command == IncreaseDecreaseType.INCREASE) {
+            return "+";
+        } else if (command == IncreaseDecreaseType.DECREASE) {
+            return "-";
+        }
+        return queryValue(command);
     }
 
-    protected String toNadValue(DecimalType number) {
-        String dbString = String.valueOf(number.intValue());
-        return dbString;
+    /**
+     * @return a whole number from a number or a numeric string, otherwise a step or a query
+     */
+    private static String numberValue(Command command) throws NadUnsupportedCommandTypeException {
+        if (command instanceof DecimalType number) {
+            return integerString(number.toBigDecimal());
+        } else if (command instanceof StringType text) {
+            try {
+                return integerString(new BigDecimal(text.toString().strip()));
+            } catch (NumberFormatException e) {
+                throw new NadUnsupportedCommandTypeException("\"" + command + "\" is not a number");
+            }
+        }
+        return stepValue(command);
+    }
+
+    private String volumeValue(Command command) throws NadUnsupportedCommandTypeException {
+        if (command instanceof PercentType percent) {
+            return percentToNadDbValue(percent.toBigDecimal());
+        }
+        BigDecimal decibels = quantityValue(command, Units.DECIBEL);
+        return decibels != null ? integerString(decibels) : stepValue(command);
+    }
+
+    /**
+     * @return the value of a number in the given unit, or null if the command is not a number. A number without a
+     *         unit is taken to be in the given unit.
+     * @throws NadUnsupportedCommandTypeException if the number has a unit that does not convert to the given unit
+     */
+    private static @Nullable BigDecimal quantityValue(Command command, Unit<?> unit)
+            throws NadUnsupportedCommandTypeException {
+        if (command instanceof QuantityType<?> quantity) {
+            if (Units.ONE.equals(quantity.getUnit())) {
+                return quantity.toBigDecimal();
+            }
+            QuantityType<?> converted = quantity.toUnit(unit);
+            if (converted == null) {
+                throw new NadUnsupportedCommandTypeException("\"" + command + "\" cannot be converted to " + unit);
+            }
+            return converted.toBigDecimal();
+        } else if (command instanceof DecimalType number) {
+            return number.toBigDecimal();
+        }
+        return null;
+    }
+
+    private static String integerString(BigDecimal value) {
+        return value.setScale(0, RoundingMode.HALF_UP).toPlainString();
     }
 
     protected String percentToNadDbValue(BigDecimal pct) {
-        BigDecimal percent = pct.multiply(VOLUME_RANGE).divide(ONE_HUNDRED).add(VOLUME_DB_MIN);
-        return toNadValue(new DecimalType(percent));
+        return integerString(pct.multiply(VOLUME_RANGE).divide(ONE_HUNDRED).add(VOLUME_DB_MIN));
     }
 
     /**
