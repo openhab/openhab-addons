@@ -152,7 +152,7 @@ VEnv based python runtimes are optional, but needed to provide support for addit
 
 1. Login into [openHAB console](/docs/administration/console.html) and check your current pythonscripting environment by calling `pythonscripting info`<br/><br/>Important values are:
 
-- `GraalVM version: 25.0.1`
+- `GraalVM version: 25.0.3`
 - `VEnv path: /openhab/userdata/cache/org.openhab.automation.pythonscripting/venv`<br/><br/>![Add-on informations](doc/venv_info.png)
 
 These values are needed during the next step
@@ -165,9 +165,9 @@ These values are needed during the next step
 
     ```shell
     # The downloaded graalpy-community tar.gz must match your operating system (linux, windows or macos), your architecture (amd64, aarch64) and your "GraalVM version" of openHAB
-    # Exemplary code for GraalVM version 25.0.1
-    wget -qO- https://github.com/oracle/graalpython/releases/download/graal-25.0.1/graalpy-community-25.0.1-linux-amd64.tar.gz | gunzip | tar xvf -
-    cd graalpy-community-25.0.1-linux-amd64/
+    # Exemplary code for GraalVM version 25.0.3
+    wget -qO- https://github.com/oracle/graalpython/releases/download/graal-25.0.3/graalpy-community-25.0.3-linux-amd64.tar.gz | gunzip | tar xvf -
+    cd graalpy-community-25.0.3-linux-amd64/
 
     # The venv target dir must match your "VEnv path" of openHAB
     ./bin/graalpy -m venv /openhab/userdata/cache/org.openhab.automation.pythonscripting/venv
