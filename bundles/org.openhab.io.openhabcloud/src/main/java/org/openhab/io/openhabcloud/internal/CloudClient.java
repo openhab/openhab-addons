@@ -70,7 +70,6 @@ import org.eclipse.jetty.util.thread.AutoLock;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
-import org.openhab.core.OpenHAB;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.events.AbstractEvent;
 import org.openhab.core.io.rest.Webhook;
@@ -132,6 +131,11 @@ public class CloudClient {
      * This variable holds openHAB's secret for authenticating and connecting to the openHAB Cloud
      */
     private final String secret;
+
+    /*
+     * This variable holds the openHAB version reported to the openHAB Cloud
+     */
+    private final String openhabVersion;
 
     /*
      * This variable holds local openHAB's base URL for connecting to the local openHAB instance
@@ -216,13 +220,15 @@ public class CloudClient {
      *
      * @param uuid openHAB's UUID to connect to the openHAB Cloud
      * @param secret openHAB's Secret to connect to the openHAB Cloud
+     * @param openhabVersion openHAB version reported to the openHAB Cloud
      * @param remoteAccessEnabled Allow the openHAB Cloud to be used as a remote proxy
      * @param exposedItems Items that are made available to apps connected to the openHAB Cloud
      */
-    public CloudClient(HttpClient httpClient, String uuid, String secret, String baseURL, String localBaseUrl,
-            boolean remoteAccessEnabled, Set<String> exposedItems) {
+    public CloudClient(HttpClient httpClient, String uuid, String secret, String openhabVersion, String baseURL,
+            String localBaseUrl, boolean remoteAccessEnabled, Set<String> exposedItems) {
         this.uuid = uuid;
         this.secret = secret;
+        this.openhabVersion = openhabVersion;
         this.baseURL = baseURL;
         this.localBaseUrl = localBaseUrl;
         this.remoteAccessEnabled = remoteAccessEnabled;
@@ -287,7 +293,7 @@ public class CloudClient {
                             Map<String, List<String>> headers = (Map<String, List<String>>) args[0];
                             headers.put("uuid", List.of(uuid));
                             headers.put("secret", List.of(secret));
-                            headers.put("openhabversion", List.of(OpenHAB.getVersion()));
+                            headers.put("openhabversion", List.of(openhabVersion));
                             headers.put("clientversion", List.of(CloudService.clientVersion));
                             headers.put("remoteaccess", List.of(((Boolean) remoteAccessEnabled).toString()));
                         }
