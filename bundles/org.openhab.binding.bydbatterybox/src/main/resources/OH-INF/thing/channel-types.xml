@@ -220,8 +220,10 @@
 	<channel-type id="clock-offset">
 		<item-type unitHint="s">Number:Time</item-type>
 		<label>BMU Clock Offset</label>
-		<description>Deviation of the battery clock, read as UTC, from the openHAB clock. Positive if the battery clock is
-			ahead.</description>
+		<description>Deviation of the battery clock, read as UTC, from the openHAB clock, as measured in the last reading.
+			Positive if the battery clock is ahead. The times of the event log are corrected by the deviation pinned when the
+			Thing read the battery for the first time, which this value only matches as long as the clock does not
+			move.</description>
 		<tags>
 			<tag>Measurement</tag>
 		</tags>
