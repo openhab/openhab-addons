@@ -1,0 +1,77 @@
+{
+  "baseline_revision": "d8749f577995e4919d639d33a5dd80a6ef6fedac",
+  "item_type_changes": {
+    "sofar_hyd3k-6k-es/batteries-periods-of-discharge-time": {
+      "before": "Number",
+      "after": "Number:Time",
+      "reason": "Existing time-unit dimension correction; channel identity and register configuration retained."
+    },
+    "sofar_hyd3k-6k-es/solar-total-generation-time": {
+      "before": "Number",
+      "after": "Number:Time",
+      "reason": "Existing time-unit dimension correction; channel identity and register configuration retained."
+    },
+    "sofar_lsw3/solar-total-generation-time": {
+      "before": "Number",
+      "after": "Number:Time",
+      "reason": "Existing time-unit dimension correction; channel identity and register configuration retained."
+    },
+    "sofar_wifikit/generation-total-generation-time": {
+      "before": "Number",
+      "after": "Number:Time",
+      "reason": "Existing time-unit dimension correction; channel identity and register configuration retained."
+    },
+    "solis_hybrid/timedcharge-timed-charge-end-hour": {
+      "before": "Number",
+      "after": "Number:Time",
+      "reason": "Existing time-unit dimension correction; channel identity and register configuration retained."
+    },
+    "solis_hybrid/timedcharge-timed-charge-start-hour": {
+      "before": "Number",
+      "after": "Number:Time",
+      "reason": "Existing time-unit dimension correction; channel identity and register configuration retained."
+    },
+    "solis_hybrid/timedcharge-timed-discharge-end-hour": {
+      "before": "Number",
+      "after": "Number:Time",
+      "reason": "Existing time-unit dimension correction; channel identity and register configuration retained."
+    },
+    "solis_hybrid/timedcharge-timed-discharge-start-hour": {
+      "before": "Number",
+      "after": "Number:Time",
+      "reason": "Existing time-unit dimension correction; channel identity and register configuration retained."
+    }
+  },
+  "request_changes": {
+    "solis_hybrid": {
+      "reason": "Split the 151-register FC03 request at the 125-register limit, retaining configured order.",
+      "expected": [
+        {
+          "function": 4,
+          "start": 33022,
+          "end": 33095
+        },
+        {
+          "function": 4,
+          "start": 33116,
+          "end": 33179
+        },
+        {
+          "function": 4,
+          "start": 33206,
+          "end": 33282
+        },
+        {
+          "function": 3,
+          "start": 43000,
+          "end": 43124
+        },
+        {
+          "function": 3,
+          "start": 43125,
+          "end": 43150
+        }
+      ]
+    }
+  }
+}

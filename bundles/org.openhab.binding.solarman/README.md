@@ -63,6 +63,9 @@ Possible values:
 The `additionalRequests` allows the user to specify additional address ranges to be polled. The format of the value is `mb_functioncode1:start1-end1, mb_functioncode2:start2-end2,...`
 For example `"0x03:0x27D-0x27E"` will issue an additional read for Holding Registers between `0x27D` and `0x27E`.
 
+Read ranges up to 125 registers keep their configured boundaries.
+Larger ranges are split without dividing channels contained in them; an unsafe split is reported as a configuration error.
+
 This is useful when coupled with user defined channels, for example a Thing definition like the one below will also read the register for the AC frequency on a Deye inverter, besides the ones pre-defined in the `deye_sg04lp3` inverter definition.
 
 ```java
@@ -76,6 +79,9 @@ Thing solarman:logger:local [ hostname="x.x.x.x", inverterType="deye_sg04lp3", s
 If you have one of those inverters and it works, please drop me a message, if it doesn't work, please open an issue and I'll try to fix it.
 
 ## Channels
+
+Eight hour-based channels in `sofar_hyd3k-6k-es`, `sofar_lsw3`, `sofar_wifikit` and `solis_hybrid` now use `Number:Time` instead of `Number`.
+Check the linked Item types when upgrading; the [migration note](https://github.com/openhab/openhab-distro/pull/2016) lists the affected channels.
 
 The list of channels is not static, it is generated dynamically based on the inverter type selected.
 The default channels on a Thing come from the configured `inverterType` definition; custom channels can also be added.
@@ -218,6 +224,11 @@ For example, use `inverter-total-ac-output-power--active-` for AC output power; 
 | inverter-restore-factory-settings                    | String | Restore Factory Settings                        |
 
 ## Writable Channels
+
+Commands and polling run in order.
+Post-write refresh requests are grouped with a two-second delay; periodic polling continues.
+The binding reads the affected registers before and after a write to check the result.
+A numeric write is repeated once only when a complete readback differs from the requested value; transport failures are not retried.
 
 If you want to write to registers of the inverter, you need to define your channels as writable, because by default channels are treated as read-only.
 For example, `deye_sg04lp3` and `deye_sg01hp3` have a full set of writable channels connected to the `Time Of Use` functionality, but if you want to add custom writable channels you need to define them like this:
