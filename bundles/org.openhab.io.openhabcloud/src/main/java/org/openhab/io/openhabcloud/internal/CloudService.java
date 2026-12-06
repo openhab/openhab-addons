@@ -320,8 +320,8 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
         }
 
         String localBaseUrl = "http://localhost:" + localPort;
-        cloudClient = new CloudClient(httpClient, InstanceUUID.get(), getSecret(), cloudBaseUrl, localBaseUrl,
-                remoteAccessEnabled, exposedItems);
+        cloudClient = new CloudClient(httpClient, InstanceUUID.get(), getSecret(), OpenHAB.getVersion(), cloudBaseUrl,
+                localBaseUrl, remoteAccessEnabled, exposedItems);
         cloudClient.connect();
         cloudClient.setListener(this);
         NotificationAction.setCloudService(this);
