@@ -18,18 +18,19 @@ import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWe
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.fineoffsetweatherstation.internal.discovery.FineOffsetGatewayDiscoveryService;
 import org.openhab.binding.fineoffsetweatherstation.internal.handler.FineOffsetGatewayHandler;
 import org.openhab.binding.fineoffsetweatherstation.internal.handler.FineOffsetSensorHandler;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.binding.BaseThingHandlerFactory;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerFactory;
-import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -45,16 +46,16 @@ import org.osgi.service.component.annotations.Reference;
 public class FineOffsetWeatherStationHandlerFactory extends BaseThingHandlerFactory {
 
     private final FineOffsetGatewayDiscoveryService gatewayDiscoveryService;
-    private final ChannelTypeRegistry channelTypeRegistry;
+    private final HttpClient httpClient;
     private final TranslationProvider translationProvider;
     private final LocaleProvider localeProvider;
 
     @Activate
     public FineOffsetWeatherStationHandlerFactory(@Reference FineOffsetGatewayDiscoveryService gatewayDiscoveryService,
-            @Reference ChannelTypeRegistry channelTypeRegistry, @Reference TranslationProvider translationProvider,
+            @Reference HttpClientFactory httpClientFactory, @Reference TranslationProvider translationProvider,
             @Reference LocaleProvider localeProvider) {
         this.gatewayDiscoveryService = gatewayDiscoveryService;
-        this.channelTypeRegistry = channelTypeRegistry;
+        this.httpClient = httpClientFactory.getCommonHttpClient();
         this.translationProvider = translationProvider;
         this.localeProvider = localeProvider;
     }
@@ -69,11 +70,11 @@ public class FineOffsetWeatherStationHandlerFactory extends BaseThingHandlerFact
         ThingTypeUID thingTypeUID = thing.getThingTypeUID();
 
         if (THING_TYPE_GATEWAY.equals(thingTypeUID) && thing instanceof Bridge bridge) {
-            return new FineOffsetGatewayHandler(bridge, gatewayDiscoveryService, channelTypeRegistry,
-                    translationProvider, localeProvider);
+            return new FineOffsetGatewayHandler(bridge, gatewayDiscoveryService, httpClient, translationProvider,
+                    localeProvider);
         }
         if (THING_TYPE_SENSOR.equals(thingTypeUID)) {
-            return new FineOffsetSensorHandler(thing, channelTypeRegistry);
+            return new FineOffsetSensorHandler(thing, translationProvider, localeProvider);
         }
 
         return null;

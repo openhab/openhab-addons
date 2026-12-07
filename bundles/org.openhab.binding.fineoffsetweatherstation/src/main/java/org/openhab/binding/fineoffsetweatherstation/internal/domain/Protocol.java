@@ -14,6 +14,7 @@ package org.openhab.binding.fineoffsetweatherstation.internal.domain;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetGatewayConfiguration;
 import org.openhab.binding.fineoffsetweatherstation.internal.handler.ThingStatusListener;
 import org.openhab.binding.fineoffsetweatherstation.internal.service.ELVGatewayQueryService;
@@ -28,8 +29,8 @@ import org.openhab.binding.fineoffsetweatherstation.internal.service.GatewayQuer
  */
 @NonNullByDefault
 public enum Protocol {
-    DEFAULT(FineOffsetGatewayQueryService::new, null),
-    ELV(ELVGatewayQueryService::new, ParserCustomizationType.ELV),
+    DEFAULT((config, listener, httpClient) -> new FineOffsetGatewayQueryService(config, listener), null),
+    ELV((config, listener, httpClient) -> new ELVGatewayQueryService(config, listener), ParserCustomizationType.ELV),
     HTTP_ECOWITT(EcowittHttpGatewayQueryService::new, null);
 
     private final GatewayQueryServiceFactory queryServiceFactory;
@@ -45,13 +46,16 @@ public enum Protocol {
         return parserCustomizationType;
     }
 
+    /**
+     * @param httpClient the client for the HTTP-based protocol; the TCP-based protocols do not use it
+     */
     public GatewayQueryService getGatewayQueryService(FineOffsetGatewayConfiguration config,
-            @Nullable ThingStatusListener thingStatusListener) {
-        return queryServiceFactory.newInstance(config, thingStatusListener);
+            @Nullable ThingStatusListener thingStatusListener, HttpClient httpClient) {
+        return queryServiceFactory.newInstance(config, thingStatusListener, httpClient);
     }
 
     private interface GatewayQueryServiceFactory {
         GatewayQueryService newInstance(FineOffsetGatewayConfiguration config,
-                @Nullable ThingStatusListener thingStatusListener);
+                @Nullable ThingStatusListener thingStatusListener, HttpClient httpClient);
     }
 }

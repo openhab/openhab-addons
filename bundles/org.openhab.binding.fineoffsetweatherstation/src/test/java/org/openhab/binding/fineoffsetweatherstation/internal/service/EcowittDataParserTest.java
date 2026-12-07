@@ -230,7 +230,7 @@ class EcowittDataParserTest {
                 .containsEntry("sensor-co2-pm25-24-hour-average", "16.4 µg/m³")
                 .containsEntry("sensor-co2-pm10", "13.9 µg/m³").containsEntry("sensor-co2-co2", "880 ppm")
                 .containsEntry("sensor-co2-co2-24-hour-average", "656 ppm")
-                .containsEntry("sensor-co2-wh46-battery-level", "100 %");
+                .containsEntry("sensor-co2-wh46-battery-level", "100");
     }
 
     @Test

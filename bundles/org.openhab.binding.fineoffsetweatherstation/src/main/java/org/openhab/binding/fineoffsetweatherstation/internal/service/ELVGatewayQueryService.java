@@ -61,6 +61,12 @@ public class ELVGatewayQueryService extends TcpGatewayQueryService {
     }
 
     @Override
+    public @Nullable String getMacAddress() {
+        // not supported by ELV device
+        return null;
+    }
+
+    @Override
     public @Nullable SystemInfo fetchSystemInfo() {
         // not supported by ELV device
         return null;

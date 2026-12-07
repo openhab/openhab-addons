@@ -17,7 +17,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -58,6 +60,7 @@ public class EcowittDataParser {
     private static final int DEFAULT_SENSOR_PAGES = 2;
     private static final int NO_BATTERY_DATA = 9;
     private static final List<String> WH46_ONLY_FIELDS = List.of("PM1", "PM1_24H", "PM4", "PM4_24H");
+    private static final Pattern MAC_PATTERN = Pattern.compile("([0-9A-F]{2}:){5}[0-9A-F]{2}");
 
     private final Logger logger = LoggerFactory.getLogger(EcowittDataParser.class);
     private final MeasurandRegistry registry = MeasurandRegistry.standard();
@@ -317,6 +320,18 @@ public class EcowittDataParser {
         } catch (JsonSyntaxException e) {
             return false;
         }
+    }
+
+    /**
+     * @return the MAC address from a {@code get_network_info} response, as {@code AA:BB:CC:DD:EE:FF}, or {@code null}
+     */
+    public @Nullable String parseMacAddress(String json) {
+        JsonObject root = parseObject(json);
+        if (root == null) {
+            return null;
+        }
+        String mac = asString(root, "mac").trim().toUpperCase(Locale.ROOT);
+        return MAC_PATTERN.matcher(mac).matches() ? mac : null;
     }
 
     /**

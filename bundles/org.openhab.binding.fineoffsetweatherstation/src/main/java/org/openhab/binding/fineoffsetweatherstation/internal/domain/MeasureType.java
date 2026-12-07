@@ -185,11 +185,12 @@ public enum MeasureType {
     BATTERY_LEVEL(1, SYSTEM_CHANNEL_TYPE_UID_BATTERY_LEVEL, (data, offset) -> {
         @Nullable
         Integer level = new BatteryStatus(BatteryStatus.Type.LEVEL_OR_DC, data[offset]).getPercentage();
-        return level == null ? null : new QuantityType<>(level, PERCENT);
+        // system.battery-level is a plain Number channel
+        return level == null ? null : new DecimalType(level);
     }, (val, unit) -> {
         @Nullable
         Integer level = new BatteryStatus(BatteryStatus.Type.LEVEL_OR_DC, (byte) parseInt(val)).getPercentage();
-        return level == null ? null : new QuantityType<>(level, PERCENT);
+        return level == null ? null : new DecimalType(level);
     });
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MeasureType.class);

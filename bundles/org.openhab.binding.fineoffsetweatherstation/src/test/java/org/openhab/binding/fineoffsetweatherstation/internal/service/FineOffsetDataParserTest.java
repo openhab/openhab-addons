@@ -219,7 +219,7 @@ class FineOffsetDataParserTest {
                         new Tuple("sensor-co2-pm25", "1.9 µg/m³"),
                         new Tuple("sensor-co2-pm25-24-hour-average", "1.6 µg/m³"),
                         new Tuple("sensor-co2-co2", "723 ppm"), new Tuple("sensor-co2-co2-24-hour-average", "734 ppm"),
-                        new Tuple("sensor-co2-wh46-battery-level", "20 %"), new Tuple("sensor-co2-pm1", "460.8 µg/m³"),
+                        new Tuple("sensor-co2-wh46-battery-level", "20"), new Tuple("sensor-co2-pm1", "460.8 µg/m³"),
                         new Tuple("sensor-co2-pm1-24-hour-average", "358.4 µg/m³"),
                         new Tuple("sensor-co2-pm4", "486.4 µg/m³"),
                         new Tuple("sensor-co2-pm4-24-hour-average", "410.1 µg/m³"),

@@ -19,7 +19,9 @@ import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWe
 import static org.openhab.binding.fineoffsetweatherstation.internal.domain.Measurand.measurand;
 import static org.openhab.binding.fineoffsetweatherstation.internal.domain.Measurand.skip;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -48,10 +50,18 @@ public class MeasurandRegistry {
      * {@link #http}.
      */
     private final Map<HttpGroup, Map<String, HttpBinding>> byHttp;
+    private final List<Measurand> measurands;
 
-    private MeasurandRegistry(Map<Byte, CodeBinding> byCode, Map<HttpGroup, Map<String, HttpBinding>> byHttp) {
+    private MeasurandRegistry(Map<Byte, CodeBinding> byCode, Map<HttpGroup, Map<String, HttpBinding>> byHttp,
+            List<Measurand> measurands) {
         this.byCode = byCode;
         this.byHttp = byHttp;
+        this.measurands = measurands;
+    }
+
+    /** All measurands of this registry, e.g. to check that their channel types and labels are defined. */
+    List<Measurand> measurands() {
+        return measurands;
     }
 
     public static synchronized MeasurandRegistry standard() {
@@ -305,6 +315,7 @@ public class MeasurandRegistry {
     static final class Builder {
         private final Map<Byte, CodeBinding> byCode = new HashMap<>();
         private final Map<HttpGroup, Map<String, HttpBinding>> byHttp = new HashMap<>();
+        private final List<Measurand> measurands = new ArrayList<>();
 
         /**
          * Registers a single-channel measurand: the TCP item {@code code} resolves to {@code measurand} (no channel
@@ -312,6 +323,7 @@ public class MeasurandRegistry {
          * and - if {@code measurand} declares an HTTP source - it is indexed for the Ecowitt API under that code's key.
          */
         Builder add(int code, Measurand measurand) {
+            measurands.add(measurand);
             byCode.put((byte) code, new CodeBinding(measurand, null, measurand.getChannelPrefix()));
             registerHttp(measurand, code);
             return this;
@@ -324,6 +336,7 @@ public class MeasurandRegistry {
          * first code.
          */
         Builder addChannels(int[] codes, Measurand measurand) {
+            measurands.add(measurand);
             for (int i = 0; i < codes.length; i++) {
                 byCode.put((byte) codes[i], new CodeBinding(measurand, i + 1, measurand.getChannelPrefix()));
             }
@@ -338,6 +351,7 @@ public class MeasurandRegistry {
          * {@code measurand} ignore the channel. HTTP for {@code measurand} is registered once under the first code.
          */
         Builder addChannels(int[] codes, Measurand measurand, Parser... trailingSlots) {
+            measurands.add(measurand);
             Parser[] slots = new Parser[trailingSlots.length + 1];
             slots[0] = measurand;
             System.arraycopy(trailingSlots, 0, slots, 1, trailingSlots.length);
@@ -355,6 +369,7 @@ public class MeasurandRegistry {
          * therefore declare an explicit HTTP key or http-code (the TCP-code fallback is never available here).
          */
         Builder addHttpOnly(Measurand measurand) {
+            measurands.add(measurand);
             registerHttp(measurand, null);
             return this;
         }
@@ -369,6 +384,7 @@ public class MeasurandRegistry {
                     new CodeBinding(new MeasurandGroup(slots), null, "group 0x" + Integer.toHexString(code & 0xFF)));
             for (Parser slot : slots) {
                 if (slot instanceof Measurand m) {
+                    measurands.add(m);
                     registerHttp(m, code);
                 }
             }
@@ -382,6 +398,8 @@ public class MeasurandRegistry {
          */
         Builder addVariant(int code, Measurand measurand, ParserCustomizationType customizationType,
                 Measurand variant) {
+            measurands.add(measurand);
+            measurands.add(variant);
             byCode.put((byte) code, new CodeBinding(new CustomizationSwitch(measurand, customizationType, variant),
                     null, measurand.getChannelPrefix()));
             registerHttp(measurand, code);
@@ -438,7 +456,7 @@ public class MeasurandRegistry {
         public MeasurandRegistry build() {
             Map<HttpGroup, Map<String, HttpBinding>> frozenHttp = new HashMap<>();
             byHttp.forEach((group, bindings) -> frozenHttp.put(group, Map.copyOf(bindings)));
-            return new MeasurandRegistry(Map.copyOf(byCode), Map.copyOf(frozenHttp));
+            return new MeasurandRegistry(Map.copyOf(byCode), Map.copyOf(frozenHttp), List.copyOf(measurands));
         }
     }
 }

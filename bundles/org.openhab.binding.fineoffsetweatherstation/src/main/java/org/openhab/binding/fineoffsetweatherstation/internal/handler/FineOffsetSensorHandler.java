@@ -12,11 +12,16 @@
  */
 package org.openhab.binding.fineoffsetweatherstation.internal.handler;
 
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.THING_TYPE_GATEWAY;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -24,6 +29,8 @@ import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherSt
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.BatteryStatus;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.MeasuredValue;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.SensorDevice;
+import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -31,18 +38,21 @@ import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
-import org.openhab.core.thing.type.ChannelKind;
-import org.openhab.core.thing.type.ChannelType;
-import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+import org.osgi.framework.Bundle;
+import org.osgi.framework.FrameworkUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,7 +64,7 @@ import org.slf4j.LoggerFactory;
  * All updates are made by the gateway's refresh job, so the Thing is never edited concurrently.
  *
  * @author Andreas Berger - Initial contribution
- * @author Christopher Smith - Status from the gateway's reports, missing battery data
+ * @author Christopher Smith - Channel labels, REFRESH, missing battery data
  */
 @NonNullByDefault
 public class FineOffsetSensorHandler extends BaseThingHandler {
@@ -67,7 +77,10 @@ public class FineOffsetSensorHandler extends BaseThingHandler {
             FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_BATTERY_VOLTAGE);
 
     private final Logger logger = LoggerFactory.getLogger(FineOffsetSensorHandler.class);
-    private final ChannelTypeRegistry channelTypeRegistry;
+    private final TranslationProvider translationProvider;
+    private final LocaleProvider localeProvider;
+    private final Bundle bundle;
+    private final Map<ChannelUID, State> lastStates = new ConcurrentHashMap<>();
     /**
      * Number of consecutive polls a value may be missing before its channel is removed. A sensor that is briefly out
      * of reach must keep its channels; this spans about one sensor-list read at the default intervals, after which a
@@ -89,23 +102,35 @@ public class FineOffsetSensorHandler extends BaseThingHandler {
 
     private volatile @Nullable DeviceState deviceState;
 
-    public FineOffsetSensorHandler(Thing thing, ChannelTypeRegistry channelTypeRegistry) {
+    public FineOffsetSensorHandler(Thing thing, TranslationProvider translationProvider,
+            LocaleProvider localeProvider) {
         super(thing);
-        this.channelTypeRegistry = channelTypeRegistry;
-    }
-
-    @Override
-    public <T> T getConfigAs(Class<T> configurationClass) {
-        return super.getConfigAs(configurationClass);
+        this.translationProvider = translationProvider;
+        this.localeProvider = localeProvider;
+        this.bundle = FrameworkUtil.getBundle(FineOffsetSensorHandler.class);
     }
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
+        if (command instanceof RefreshType) {
+            State state = lastStates.get(channelUID);
+            if (state != null) {
+                super.updateState(channelUID, state);
+            }
+        }
+    }
+
+    @Override
+    protected void updateState(ChannelUID channelUID, State state) {
+        // remembered to answer REFRESH commands; the values are only ever read by the gateway's refresh job
+        lastStates.put(channelUID, state);
+        super.updateState(channelUID, state);
     }
 
     @Override
     public void initialize() {
         reconciler.reset();
+        lastStates.clear();
         deviceState = null;
         disposed = false;
         applyStatus();
@@ -180,7 +205,12 @@ public class FineOffsetSensorHandler extends BaseThingHandler {
         updateState(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_LOW_BATTERY,
                 OnOffType.from(batteryStatus.isLow()));
         Integer percentage = batteryStatus.getPercentage();
+        // Which battery values a sensor reports depends on its type and on the protocol (e.g. the TCP protocol
+        // reports a voltage, the HTTP API a level for the WH51), so only the channels with a value are kept. A
+        // channel removed earlier is added again when its value becomes available, e.g. after a protocol change.
         if (percentage != null) {
+            addChannelIfMissing(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_BATTERY_LEVEL,
+                    DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_BATTERY_LEVEL);
             updateState(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_BATTERY_LEVEL,
                     new DecimalType(new BigDecimal(percentage)));
         } else {
@@ -188,10 +218,26 @@ public class FineOffsetSensorHandler extends BaseThingHandler {
         }
         Double voltage = batteryStatus.getVoltage();
         if (voltage != null) {
+            addChannelIfMissing(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_BATTERY_VOLTAGE,
+                    FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_BATTERY_VOLTAGE);
             updateState(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_BATTERY_VOLTAGE,
                     new QuantityType<>(voltage, Units.VOLT));
         } else {
             removeChannelIfPresent(FineOffsetWeatherStationBindingConstants.SENSOR_CHANNEL_BATTERY_VOLTAGE);
+        }
+    }
+
+    private void addChannelIfMissing(String channelId, ChannelTypeUID channelTypeUID) {
+        ThingHandlerCallback callback = getCallback();
+        if (thing.getChannel(channelId) != null || callback == null) {
+            return;
+        }
+        try {
+            Channel channel = callback.createChannelBuilder(new ChannelUID(thing.getUID(), channelId), channelTypeUID)
+                    .build();
+            updateThing(editThing().withChannel(channel).build());
+        } catch (IllegalArgumentException e) {
+            logger.debug("cannot add channel {}: {}", channelId, e.getMessage());
         }
     }
 
@@ -217,8 +263,12 @@ public class FineOffsetSensorHandler extends BaseThingHandler {
         boolean countMissing = deviceState != DeviceState.NO_SIGNAL;
         DynamicChannelReconciler.Plan plan = reconciler.reconcile(values, thing.getChannels(),
                 MeasuredValue::getChannelPrefix, this::createChannel, countMissing);
-        if (plan.hasChannelChanges()) {
-            List<Channel> channels = new ArrayList<>(thing.getChannels());
+        Map<String, Channel> relabeled = addMissingLabels(values, thing.getChannels());
+        if (plan.hasChannelChanges() || !relabeled.isEmpty()) {
+            List<Channel> channels = new ArrayList<>();
+            for (Channel channel : thing.getChannels()) {
+                channels.add(relabeled.getOrDefault(channel.getUID().getId(), channel));
+            }
             channels.addAll(plan.channelsToAdd);
             channels.removeAll(plan.channelsToRemove);
             updateThing(editThing().withChannels(channels).build());
@@ -248,15 +298,57 @@ public class FineOffsetSensorHandler extends BaseThingHandler {
             logger.debug("cannot create channel for {}", value.getDebugName());
             return null;
         }
-        // No explicit label: let the (translatable) ChannelType label apply. On a per-sensor Thing the value needs no
-        // channel-number disambiguation, unlike the aggregated gateway channels.
-        ChannelBuilder builder = ChannelBuilder.create(new ChannelUID(thing.getUID(), value.getChannelPrefix()))
-                .withKind(ChannelKind.STATE).withType(channelTypeId);
-        @Nullable
-        ChannelType type = channelTypeRegistry.getChannelType(channelTypeId);
-        if (type != null) {
-            builder.withAcceptedItemType(type.getItemType());
+        ThingHandlerCallback callback = getCallback();
+        if (callback == null) {
+            return null;
+        }
+        // the callback applies the channel type's item type, tags and defaults
+        ChannelBuilder builder;
+        try {
+            builder = callback.createChannelBuilder(new ChannelUID(thing.getUID(), value.getChannelPrefix()),
+                    channelTypeId);
+        } catch (IllegalArgumentException e) {
+            logger.debug("cannot create channel for {}: {}", value.getDebugName(), e.getMessage());
+            return null;
+        }
+        String label = channelLabel(value);
+        if (label != null) {
+            builder.withLabel(label);
         }
         return builder.build();
+    }
+
+    /**
+     * Several values of one sensor share a channel type (e.g. the current and the 24-hour PM2.5 of a WH45), so the
+     * channel type's label alone would be ambiguous; the gateway's per-value labels are reused.
+     */
+    private @Nullable String channelLabel(MeasuredValue value) {
+        return translationProvider.getText(bundle,
+                THING_TYPE_GATEWAY.getId() + ".dynamic-channel." + value.getChannelPrefix() + ".label", null,
+                localeProvider.getLocale(), value.getChannelNumber());
+    }
+
+    /**
+     * Channels created by earlier versions of the binding have no label; rebuilds them with one.
+     *
+     * @return the rebuilt channels by channel ID
+     */
+    private Map<String, Channel> addMissingLabels(Collection<MeasuredValue> values, List<Channel> currentChannels) {
+        Map<String, Channel> currentById = new HashMap<>();
+        for (Channel channel : currentChannels) {
+            currentById.put(channel.getUID().getId(), channel);
+        }
+        Map<String, Channel> relabeled = new HashMap<>();
+        for (MeasuredValue value : values) {
+            Channel existing = currentById.get(value.getChannelPrefix());
+            if (existing == null || existing.getLabel() != null) {
+                continue;
+            }
+            String label = channelLabel(value);
+            if (label != null) {
+                relabeled.put(value.getChannelPrefix(), ChannelBuilder.create(existing).withLabel(label).build());
+            }
+        }
+        return relabeled;
     }
 }

@@ -102,7 +102,7 @@
 	</channel-type>
 
 	<channel-type id="uv-index">
-		<item-type>Number:Dimensionless</item-type>
+		<item-type>Number</item-type>
 		<label>UV-Index</label>
 		<category>Sun</category>
 		<tags>
@@ -213,6 +213,9 @@
 	<channel-type id="lightning-counter">
 		<item-type>Number</item-type>
 		<label>Lightning Counter</label>
+		<tags>
+			<point>Measurement</point>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 
@@ -220,12 +223,19 @@
 		<item-type>DateTime</item-type>
 		<label>Lightning Time</label>
 		<category>Time</category>
+		<tags>
+			<point>Status</point>
+			<property>Timestamp</property>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="lightning-distance">
 		<item-type unitHint="km,mi">Number:Length</item-type>
 		<label>Lightning Distance</label>
+		<tags>
+			<point>Measurement</point>
+		</tags>
 		<state pattern="%.0f %unit%" readOnly="true"/>
 	</channel-type>
 
@@ -237,7 +247,7 @@
 	</channel-type>
 
 	<channel-type id="solar-radiation">
-		<item-type>Number:Intensity</item-type>
+		<item-type unitHint="W/m²">Number:Intensity</item-type>
 		<label>Solar Radiation</label>
 		<category>Sun</category>
 		<tags>
