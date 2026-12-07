@@ -33,11 +33,19 @@ import org.openhab.binding.viessmann.internal.ViessmannDynamicStateDescriptionPr
 import org.openhab.binding.viessmann.internal.dto.features.FeatureDataDTO;
 import org.openhab.binding.viessmann.internal.dto.features.FeatureProperties;
 import org.openhab.binding.viessmann.internal.handler.DeviceHandler.AdditionalProperty;
+import org.openhab.binding.viessmann.internal.handler.DeviceHandler.PendingChargeState;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.items.ManagedItemProvider;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 
 import com.google.gson.Gson;
@@ -78,6 +86,98 @@ public class DeviceHandlerTest {
               }
             }
             """;
+
+    @Test
+    public void keepsOneTimeChargeSwitchUntilTheCloudConfirmsIt() throws Exception {
+        ThingTypeUID type = new ThingTypeUID("viessmann:device");
+        ThingUID bridgeUid = new ThingUID("viessmann:gateway:test");
+        ThingUID deviceUid = new ThingUID("viessmann:device:test");
+        ChannelUID active = new ChannelUID(deviceUid, "heating-dhw-one-time-charge#active");
+        ChannelUID status = new ChannelUID(deviceUid, "heating-dhw-one-time-charge#status");
+        Thing thing = ThingBuilder.create(type, deviceUid).withBridge(bridgeUid).withChannels(
+                ChannelBuilder.create(active, "Switch")
+                        .withProperties(Map.of("feature", "heating.dhw.oneTimeCharge", "command", "activate,deactivate",
+                                "channelType", "boolean", "activateUri", "on", "deactivateUri", "off"))
+                        .build(),
+                ChannelBuilder.create(status, "Switch").build()).build();
+
+        LocaleProvider locale = mock(LocaleProvider.class);
+        when(locale.getLocale()).thenReturn(Locale.ROOT);
+        TranslationProvider translations = mock(TranslationProvider.class);
+        when(translations.getText(isNull(), anyString(), anyString(), eq(Locale.ROOT)))
+                .thenAnswer(call -> call.getArgument(2));
+        DeviceHandler handler = new DeviceHandler(thing, mock(ViessmannDynamicStateDescriptionProvider.class),
+                mock(ItemChannelLinkRegistry.class), mock(ManagedItemProvider.class), translations, locale);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        Bridge bridge = mock(Bridge.class);
+        ViessmannGatewayHandler gateway = mock(ViessmannGatewayHandler.class);
+        when(callback.getBridge(bridgeUid)).thenReturn(bridge);
+        when(bridge.getHandler()).thenReturn(gateway);
+        when(callback.createChannelBuilder(any(), any()))
+                .thenAnswer(call -> ChannelBuilder.create(call.<ChannelUID> getArgument(0), "Switch"));
+        when(gateway.setData(eq("on"), anyString())).thenReturn(true);
+        when(gateway.setData(eq("off"), anyString())).thenReturn(true);
+        handler.setCallback(callback);
+
+        try {
+            handler.handleCommand(active, OnOffType.ON);
+            handler.handleUpdate(chargeFeature(false));
+            verify(callback, never()).stateUpdated(active, OnOffType.OFF);
+            verify(callback).stateUpdated(status, OnOffType.OFF);
+
+            handler.handleUpdate(chargeFeature(true));
+            verify(callback).stateUpdated(active, OnOffType.ON);
+
+            handler.handleCommand(active, OnOffType.ON);
+            handler.handleCommand(active, OnOffType.OFF);
+            handler.handleUpdate(chargeFeature(true));
+            verify(callback, times(1)).stateUpdated(active, OnOffType.ON);
+
+            handler.handleUpdate(chargeFeature(false));
+            verify(callback).stateUpdated(active, OnOffType.OFF);
+
+            when(gateway.setData(eq("on"), anyString())).thenReturn(false);
+            handler.handleCommand(active, OnOffType.ON);
+            handler.handleUpdate(chargeFeature(false));
+            verify(callback, times(2)).stateUpdated(active, OnOffType.OFF);
+            verify(gateway, times(3)).setData(eq("on"), anyString());
+            verify(gateway).setData(eq("off"), anyString());
+
+            clearInvocations(callback);
+            when(gateway.setData(eq("on"), anyString())).thenAnswer(call -> {
+                handler.handleUpdate(chargeFeature(true));
+                verify(callback).stateUpdated(active, OnOffType.ON);
+                return true;
+            });
+            handler.handleCommand(active, OnOffType.ON);
+            handler.handleUpdate(chargeFeature(false));
+            verify(callback).stateUpdated(active, OnOffType.OFF);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void acceptsTheCloudStateOnceTheConfirmationWindowExpires() {
+        PendingChargeState pending = new PendingChargeState(OnOffType.ON, 30);
+        assertTrue(pending.shouldHold(OnOffType.OFF, 29));
+        assertFalse(pending.shouldHold(OnOffType.OFF, 30));
+        assertFalse(pending.shouldHold(OnOffType.ON, 29));
+    }
+
+    private static FeatureDataDTO chargeFeature(boolean active) {
+        return Objects.requireNonNull(new Gson().fromJson("""
+                {
+                    "deviceId": "0",
+                    "feature": "heating.dhw.oneTimeCharge",
+                    "commands": {
+                        "activate": {"name": "activate", "uri": "on", "isExecutable": true},
+                        "deactivate": {"name": "deactivate", "uri": "off", "isExecutable": true}
+                    },
+                    "properties": {"active": {"type": "boolean", "value": %s}}
+                }
+                """.formatted(active), FeatureDataDTO.class));
+    }
 
     @Test
     public void handlesSwitchOnValueWithoutSwitchOffValue() {
