@@ -144,7 +144,7 @@ public class BulbDevice extends SmartHomeDevice {
                 state = lightState.getOnOff();
                 break;
             case CHANNEL_ENERGY_POWER:
-                state = new QuantityType<>(deviceState.getRealtime().getPower(), Units.WATT);
+                state = EnergySwitchDevice.quantity(deviceState.getRealtime().getPower(), Units.WATT);
                 break;
             default:
                 state = UnDefType.UNDEF;

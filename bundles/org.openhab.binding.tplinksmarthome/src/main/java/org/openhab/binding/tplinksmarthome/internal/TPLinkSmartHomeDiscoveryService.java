@@ -257,7 +257,7 @@ public class TPLinkSmartHomeDiscoveryService extends AbstractDiscoveryService im
     private void detectKlapThing(DatagramPacket packet) {
         final Optional<KlapDiscovery.Device> found = KlapDiscovery.parse(packet.getData(), packet.getLength());
         if (found.isEmpty()) {
-            logger.trace("Ignoring a discovery reply from {} that isn't from a Kasa device using KLAP",
+            logger.trace("Ignoring a discovery reply from {} that isn't from a device on secured firmware",
                     packet.getAddress().getHostAddress());
             return;
         }
@@ -268,6 +268,11 @@ public class TPLinkSmartHomeDiscoveryService extends AbstractDiscoveryService im
         final Optional<TPLinkSmartHomeThingType> thingType = getThingTypeUID(device.model());
         if (thingType.isEmpty()) {
             logger.debug("Detected, but ignoring unsupported TP-Link Smart Home device model '{}'", device.model());
+            return;
+        }
+        if (device.smart() && !thingType.get().supportsSmartProtocol()) {
+            logger.debug("Detected, but ignoring device model '{}' on TP-Link's SMART protocol, which this binding "
+                    + "only supports for the EP25, HS200 and HS220", device.model());
             return;
         }
         if (hasThing(device.hashedDeviceId(), ipAddress)) {
@@ -291,7 +296,8 @@ public class TPLinkSmartHomeDiscoveryService extends AbstractDiscoveryService im
         if (accounts.size() == 1) {
             properties.put(CONFIG_ACCOUNT, accounts.getFirst().getUID().getAsString());
         }
-        thingDiscovered(DiscoveryResultBuilder.create(thingUID).withLabel(device.model() + " (secured firmware)")
+        thingDiscovered(DiscoveryResultBuilder.create(thingUID)
+                .withLabel(device.model() + (device.smart() ? " (SMART protocol)" : " (secured firmware)"))
                 .withProperties(properties).build());
     }
 
