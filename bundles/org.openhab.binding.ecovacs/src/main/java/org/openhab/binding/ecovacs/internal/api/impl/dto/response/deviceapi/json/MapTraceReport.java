@@ -44,6 +44,9 @@ public class MapTraceReport {
     public String value;
 
     public MapTrace toTrace() throws DataParsingException {
+        if (start < 0) {
+            throw new DataParsingException("Invalid map trace offset: " + start);
+        }
         List<MapTrace.Point> points = new ArrayList<>();
         if (value != null && !value.isEmpty()) {
             byte[] data = CompressedMapData.decode(value);

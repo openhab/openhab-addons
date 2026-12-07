@@ -51,6 +51,18 @@ class CurrentMapTest {
     }
 
     @Test
+    void keepsTraceOnEmptyReply() {
+        CurrentMap map = new CurrentMap();
+        map.addTrace(trace("a", 0, 1, 2));
+
+        // a request outside of the trace is answered with an empty part without trace ID
+        assertFalse(map.addTrace(new MapTrace("", 5, 0, List.of())));
+
+        assertEquals("a", map.traceId());
+        assertEquals(2, map.traceLength());
+    }
+
+    @Test
     void dropsRequestedPartOfOlderRun() throws Exception {
         CurrentMap map = new CurrentMap();
         map.addTrace(trace("a", 0, 1, 2));

@@ -88,6 +88,16 @@ class MapReportsTest {
     }
 
     @Test
+    void rejectsNegativeTraceStart() {
+        MapTraceReport report = new MapTraceReport();
+        report.traceId = "42";
+        report.start = -1;
+        report.value = "XQAABAAFAAAAAEoAALkRj/vgAA==";
+
+        assertThrows(DataParsingException.class, report::toTrace);
+    }
+
+    @Test
     void parsesPositions() {
         String json = "{\"chargePos\":[{\"a\":2,\"invalid\":0,\"t\":3,\"x\":-302,\"y\":580}],"
                 + "\"deebotPos\":{\"a\":2,\"invalid\":0,\"x\":123,\"y\":595}}";

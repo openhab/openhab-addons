@@ -102,6 +102,9 @@ class CurrentMap {
      * @return whether the part was added
      */
     synchronized boolean addTrace(MapTrace part) {
+        if (part.traceId().isEmpty() && part.points().isEmpty()) {
+            return false;
+        }
         if (!part.traceId().equals(traceId)) {
             traceId = part.traceId();
             trace.clear();
