@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import java.io.EOFException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
@@ -33,6 +34,7 @@ import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetGatewayConfiguration;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.SensorGatewayBinding;
+import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.SensorDevice;
 
 /**
  * Tests the requests of the {@link EcowittHttpGatewayQueryService} against a simulated gateway.
@@ -114,6 +116,18 @@ class EcowittHttpGatewayQueryServiceTest {
         responses.put("get_sensors_info?page=2", new EOFException());
         // a page-1-only list would make the sensor on page 2 look unpaired
         Assertions.assertThat(service.getRegisteredSensors()).isNull();
+    }
+
+    @Test
+    void sensorNamesFromTheLiveDataAreAddedToTheSensorList() throws Exception {
+        // get_sensors_info only has generic names; the names users give are in the live data
+        String liveData = "{\"ch_soil\":[{\"channel\":\"1\",\"name\":\"Planter\",\"humidity\":\"40%\"}]}";
+        EcowittHttpGatewayQueryService service = service(Map.of("get_version", VERSION, "get_device_info", DEVICE_INFO,
+                "get_sensors_info?page=1", PAGE_1, "get_sensors_info?page=2", 404, "get_livedata_info", liveData));
+        Assertions.assertThat(service.getMeasuredValues()).isNotNull();
+        Map<SensorGatewayBinding, SensorDevice> sensors = Objects.requireNonNull(service.getRegisteredSensors());
+        SensorDevice planter = Objects.requireNonNull(sensors.get(SensorGatewayBinding.WH51_CH1));
+        Assertions.assertThat(planter.getName()).isEqualTo("Planter");
     }
 
     @Test

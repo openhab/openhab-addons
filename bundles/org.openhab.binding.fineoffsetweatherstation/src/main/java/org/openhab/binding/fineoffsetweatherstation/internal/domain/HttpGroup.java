@@ -13,6 +13,7 @@
 package org.openhab.binding.fineoffsetweatherstation.internal.domain;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 /**
  * The top-level groups of the {@code get_livedata_info} response of the Ecowitt HTTP API, together with the way
@@ -35,13 +36,15 @@ public enum HttpGroup {
     WH25("wh25", Keying.FIELD),
     LIGHTNING("lightning", Keying.FIELD),
     CO2("co2", Keying.FIELD),
-    CH_AISLE("ch_aisle", Keying.CHANNEL),
-    CH_TEMP("ch_temp", Keying.CHANNEL),
-    CH_SOIL("ch_soil", Keying.CHANNEL),
-    CH_LEAF("ch_leaf", Keying.CHANNEL),
-    CH_PM25("ch_pm25", Keying.CHANNEL),
-    CH_LEAK("ch_leak", Keying.CHANNEL),
-    CH_LDS("ch_lds", Keying.CHANNEL),
+    CH_AISLE("ch_aisle", Keying.CHANNEL, Sensor.WH31),
+    CH_TEMP("ch_temp", Keying.CHANNEL, Sensor.WH34),
+    CH_SOIL("ch_soil", Keying.CHANNEL, Sensor.WH51),
+    CH_LEAF("ch_leaf", Keying.CHANNEL, Sensor.WH35),
+    CH_PM25("ch_pm25", Keying.CHANNEL, Sensor.WH41),
+    CH_LEAK("ch_leak", Keying.CHANNEL, Sensor.WH55),
+    CH_LDS("ch_lds", Keying.CHANNEL, Sensor.WH54),
+    // the WH52 soil sensors (moisture, temperature, EC); get_sensors_info lists them as WH51
+    CH_EC("ch_ec", Keying.CHANNEL, Sensor.WH51),
     DEBUG("debug", Keying.FIELD);
 
     public enum Keying {
@@ -52,10 +55,23 @@ public enum HttpGroup {
 
     private final String jsonKey;
     private final Keying keying;
+    private final @Nullable Sensor sensor;
 
     HttpGroup(String jsonKey, Keying keying) {
+        this(jsonKey, keying, null);
+    }
+
+    HttpGroup(String jsonKey, Keying keying, @Nullable Sensor sensor) {
         this.jsonKey = jsonKey;
         this.keying = keying;
+        this.sensor = sensor;
+    }
+
+    /**
+     * @return the sensor type whose channels the entries of a {@link Keying#CHANNEL} group are, if they are all of one
+     */
+    public @Nullable Sensor getSensor() {
+        return sensor;
     }
 
     public String getJsonKey() {

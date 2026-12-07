@@ -122,4 +122,13 @@ class FineOffsetGatewayDiscoveryServiceTest {
                 List.of(sensor(SensorGatewayBinding.WH51_CH1)), TTL);
         Assertions.assertThat(service.discovered).extracting(DiscoveryResult::getTimeToLive).containsExactly(TTL);
     }
+
+    @Test
+    void userGivenSensorNameIsShownInTheLabel() {
+        RecordingDiscoveryService service = new RecordingDiscoveryService();
+        service.addSensors(new ThingUID(FineOffsetWeatherStationBindingConstants.THING_TYPE_GATEWAY, "gw"),
+                List.of(sensor(SensorGatewayBinding.WH51_CH1).withName("Planter")), TTL);
+        Assertions.assertThat(service.discovered).extracting(DiscoveryResult::getLabel)
+                .allSatisfy(label -> Assertions.assertThat(label).startsWith("Planter ("));
+    }
 }

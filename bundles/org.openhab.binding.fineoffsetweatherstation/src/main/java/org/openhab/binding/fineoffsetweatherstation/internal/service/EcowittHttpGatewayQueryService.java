@@ -14,6 +14,7 @@ package org.openhab.binding.fineoffsetweatherstation.internal.service;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -52,6 +53,8 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
     private final HttpClient httpClient;
     /** Whether the last request timed out, as opposed to being refused or answered; only used by the refresh job. */
     private boolean lastRequestTimedOut;
+    /** The names the user gave the sensors, from the last live data. */
+    private volatile Map<SensorGatewayBinding, String> sensorNames = Map.of();
 
     /**
      * The highest page that a gateway without an advertised page count has answered with a sensor page. Only used by
@@ -111,7 +114,15 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
             }
             pages.add(response);
         }
-        return parser.parseSensors(pages, useWh24);
+        Map<SensorGatewayBinding, SensorDevice> sensors = parser.parseSensors(pages, useWh24);
+        if (sensors == null) {
+            return null;
+        }
+        // the sensor list only has generic names; the ones the user gave are in the live data
+        Map<SensorGatewayBinding, String> names = sensorNames;
+        Map<SensorGatewayBinding, SensorDevice> named = new LinkedHashMap<>();
+        sensors.forEach((binding, device) -> named.put(binding, device.withName(names.get(binding))));
+        return named;
     }
 
     @Override
@@ -126,6 +137,7 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
         if (response == null) {
             return null;
         }
+        sensorNames = parser.parseSensorNames(response);
         return parser.parseLiveData(response);
     }
 

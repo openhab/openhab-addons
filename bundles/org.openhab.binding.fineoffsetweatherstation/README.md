@@ -63,6 +63,7 @@ If you have any issues or feedback, please feel free to [get in touch via the co
   - WH45 - Air quality sensor
   - WH46D - 7-in-1 Indoor Air Quality Monitor
   - WH51 - Soil moisture sensor
+  - WH52 - Soil moisture, temperature and electrical conductivity sensor (listed as a WH51 by the gateway; temperature and EC via the HTTP API only)
   - WH55 - Water leak detection sensor
   - WH57 - Lightning detection sensor
   - WH65 - 7-in-1 weather station for wind speed & direction, solar radiation & light, temperature, humidity and rainfall
@@ -89,7 +90,9 @@ If your gateway does not support reading out live-data, a second gateway can be 
 
 ## Discovery
 
-This binding support discovery of Fine Offset gateway devices by sending a broadcast message.
+This binding supports discovery of Fine Offset gateway devices by sending a broadcast message.
+The sensors paired with a gateway are discovered once the gateway Thing is online.
+With the `HTTP_ECOWITT` protocol, a name given to a sensor in the gateway's app or web interface is shown in its discovery label.
 
 ## Thing Configuration
 
@@ -121,7 +124,7 @@ Gateways that support the HTTP API should therefore use `HTTP_ECOWITT`.
 Switching an existing gateway Thing to it keeps its sensor Things, and values reported by both protocols keep their channels.
 
 Values reported by the HTTP API in the unit configured on the gateway (e.g. °F, inHg, mph) are normalized to the binding's units, so the channels are identical regardless of the transport or the gateway's display settings.
-A few channels are only available via the HTTP API and therefore only appear on gateways using the `HTTP_ECOWITT` protocol: `temperature-feels-like`, `vapor-pressure-deficit`, `irradiation-solar`, `piezo-rain-state`, `rain-24-hours`, `piezo-rain-24-hours` and the WH54 channels `air-distance-lds-channel-<n>` and `liquid-depth-lds-channel-<n>`.
+A few channels are only available via the HTTP API and therefore only appear on gateways using the `HTTP_ECOWITT` protocol: `temperature-feels-like`, `vapor-pressure-deficit`, `irradiation-solar`, `piezo-rain-state`, `rain-24-hours`, `piezo-rain-24-hours`, the WH54 channels `air-distance-lds-channel-<n>` and `liquid-depth-lds-channel-<n>`, the WH52 soil electrical conductivity `ec-soil-channel-<n>`, the air quality index (AQI) channels and `uptime`.
 The HTTP API does not report the 24-hour PM2.5 averages of the WH41 sensors (`air-quality-24-hour-average-channel-<n>`).
 
 The gateways report the rain gauge calibration factor (rain gain) where older firmware reported the rainfall of the current hour, so `rain-gain` replaces `rain-hour` and `piezo-rain-hour`, except for the `ELV` protocol, which still reports `rain-hour`.
@@ -210,149 +213,182 @@ The channels are created dynamically for the values the gateway reports.
 A channel is removed again when its value has been missing from 60 consecutive polls (e.g. because its sensor was unpaired); the same applies to the measurement channels of a `sensor` Thing, except while the gateway receives no signal from the sensor.
 A failed poll does not count towards this.
 
-| Channel                               | Type                 | Read/Write | Description                                    |
-|---------------------------------------|----------------------|------------|------------------------------------------------|
-| temperature-indoor                    | Number:Temperature   | R          | Indoor Temperature                             |
-| temperature-outdoor                   | Number:Temperature   | R          | Outdoor Temperature                            |
-| temperature-dew-point                 | Number:Temperature   | R          | Dew Point                                      |
-| temperature-wind-chill                | Number:Temperature   | R          | Perceived Temperature                          |
-| temperature-heat-index                | Number:Temperature   | R          | Heat Index                                     |
-| temperature-feels-like                | Number:Temperature   | R          | Feels Like Temperature (HTTP API only)         |
-| temperature-black-globe               | Number:Temperature   | R          | Black Globe Temperature                        |
-| temperature-wet-bulb-globe            | Number:Temperature   | R          | Wet Bulb Globe Temperature                     |
-| humidity-indoor                       | Number:Dimensionless | R          | Humidity Inside                                |
-| humidity-outdoor                      | Number:Dimensionless | R          | Humidity Outside                               |
-| vapor-pressure-deficit                | Number:Pressure      | R          | Vapor Pressure Deficit (HTTP API only)         |
-| pressure-absolute                     | Number:Pressure      | R          | Absolute Pressure                              |
-| pressure-relative                     | Number:Pressure      | R          | Relative Pressure                              |
-| direction-wind                        | Number:Angle         | R          | Wind Direction                                 |
-| direction-wind-avg-10min              | Number:Angle         | R          | Wind Direction (10-Minute Average)             |
-| speed-wind                            | Number:Speed         | R          | Wind Speed                                     |
-| speed-gust                            | Number:Speed         | R          | Gust Speed                                     |
-| rain-event                            | Number:Length        | R          | Amount of Rainfall At the last Rain            |
-| rain-rate                             | Number:Speed         | R          | Rainfall Rate                                  |
-| rain-gain                             | Number               | R          | Rain gauge calibration factor (advanced)       |
-| rain-hour                             | Number:Length        | R          | Rainfall Current Hour (`ELV` protocol only)    |
-| rain-24-hours                         | Number:Length        | R          | Rainfall Last 24 Hours                         |
-| rain-day                              | Number:Length        | R          | Rainfall Today                                 |
-| rain-week                             | Number:Length        | R          | Rainfall this Week                             |
-| rain-month                            | Number:Length        | R          | Rainfall this Month                            |
-| rain-year                             | Number:Length        | R          | Rainfall this Year                             |
-| rain-total                            | Number:Length        | R          | Rainfall Total                                 |
-| illumination                          | Number:Illuminance   | R          | Light Intensity                                |
-| irradiation-solar                     | Number:Intensity     | R          | Solar Irradiation (HTTP API only)              |
-| irradiation-uv                        | Number:Intensity     | R          | UV Irradiation                                 |
-| uv-index                              | Number:Dimensionless | R          | UV Index                                       |
-| wind-max-day                          | Number:Speed         | R          | Maximum Wind Speed Today                       |
-| temperature-channel-1                 | Number:Temperature   | R          | Temperature Channel 1                          |
-| temperature-channel-2                 | Number:Temperature   | R          | Temperature Channel 2                          |
-| temperature-channel-3                 | Number:Temperature   | R          | Temperature Channel 3                          |
-| temperature-channel-4                 | Number:Temperature   | R          | Temperature Channel 4                          |
-| temperature-channel-5                 | Number:Temperature   | R          | Temperature Channel 5                          |
-| temperature-channel-6                 | Number:Temperature   | R          | Temperature Channel 6                          |
-| temperature-channel-7                 | Number:Temperature   | R          | Temperature Channel 7                          |
-| temperature-channel-8                 | Number:Temperature   | R          | Temperature Channel 8                          |
-| humidity-channel-1                    | Number:Dimensionless | R          | Humidity Channel 1                             |
-| humidity-channel-2                    | Number:Dimensionless | R          | Humidity Channel 2                             |
-| humidity-channel-3                    | Number:Dimensionless | R          | Humidity Channel 3                             |
-| humidity-channel-4                    | Number:Dimensionless | R          | Humidity Channel 4                             |
-| humidity-channel-5                    | Number:Dimensionless | R          | Humidity Channel 5                             |
-| humidity-channel-6                    | Number:Dimensionless | R          | Humidity Channel 6                             |
-| humidity-channel-7                    | Number:Dimensionless | R          | Humidity Channel 7                             |
-| humidity-channel-8                    | Number:Dimensionless | R          | Humidity Channel 8                             |
-| temperature-soil-channel-1            | Number:Temperature   | R          | Soil Temperature Channel 1                     |
-| temperature-soil-channel-2            | Number:Temperature   | R          | Soil Temperature Channel 2                     |
-| temperature-soil-channel-3            | Number:Temperature   | R          | Soil Temperature Channel 3                     |
-| temperature-soil-channel-4            | Number:Temperature   | R          | Soil Temperature Channel 4                     |
-| temperature-soil-channel-5            | Number:Temperature   | R          | Soil Temperature Channel 5                     |
-| temperature-soil-channel-6            | Number:Temperature   | R          | Soil Temperature Channel 6                     |
-| temperature-soil-channel-7            | Number:Temperature   | R          | Soil Temperature Channel 7                     |
-| temperature-soil-channel-8            | Number:Temperature   | R          | Soil Temperature Channel 8                     |
-| temperature-soil-channel-9            | Number:Temperature   | R          | Soil Temperature Channel 9                     |
-| temperature-soil-channel-10           | Number:Temperature   | R          | Soil Temperature Channel 10                    |
-| temperature-soil-channel-11           | Number:Temperature   | R          | Soil Temperature Channel 11                    |
-| temperature-soil-channel-12           | Number:Temperature   | R          | Soil Temperature Channel 12                    |
-| temperature-soil-channel-13           | Number:Temperature   | R          | Soil Temperature Channel 13                    |
-| temperature-soil-channel-14           | Number:Temperature   | R          | Soil Temperature Channel 14                    |
-| temperature-soil-channel-15           | Number:Temperature   | R          | Soil Temperature Channel 15                    |
-| temperature-soil-channel-16           | Number:Temperature   | R          | Soil Temperature Channel 16                    |
-| moisture-soil-channel-1               | Number:Dimensionless | R          | Soil Moisture Channel 1                        |
-| moisture-soil-channel-2               | Number:Dimensionless | R          | Soil Moisture Channel 2                        |
-| moisture-soil-channel-3               | Number:Dimensionless | R          | Soil Moisture Channel 3                        |
-| moisture-soil-channel-4               | Number:Dimensionless | R          | soil Moisture Channel 4                        |
-| moisture-soil-channel-5               | Number:Dimensionless | R          | Soil Moisture Channel 5                        |
-| moisture-soil-channel-6               | Number:Dimensionless | R          | Soil Moisture Channel 6                        |
-| moisture-soil-channel-7               | Number:Dimensionless | R          | Soil Moisture Channel 7                        |
-| moisture-soil-channel-8               | Number:Dimensionless | R          | Soil Moisture Channel 8                        |
-| moisture-soil-channel-9               | Number:Dimensionless | R          | Soil Moisture Channel 9                        |
-| moisture-soil-channel-10              | Number:Dimensionless | R          | Soil Moisture Channel 10                       |
-| moisture-soil-channel-11              | Number:Dimensionless | R          | Soil Moisture Channel 11                       |
-| moisture-soil-channel-12              | Number:Dimensionless | R          | Soil Moisture Channel 12                       |
-| moisture-soil-channel-13              | Number:Dimensionless | R          | soil Moisture Channel 13                       |
-| moisture-soil-channel-14              | Number:Dimensionless | R          | Soil Moisture Channel 14                       |
-| moisture-soil-channel-15              | Number:Dimensionless | R          | Soil Moisture Channel 15                       |
-| moisture-soil-channel-16              | Number:Dimensionless | R          | Soil Moisture Channel 16                       |
-| air-distance-lds-channel-1            | Number:Length        | R          | Air Distance (WH54) Channel 1                  |
-| air-distance-lds-channel-2            | Number:Length        | R          | Air Distance (WH54) Channel 2                  |
-| air-distance-lds-channel-3            | Number:Length        | R          | Air Distance (WH54) Channel 3                  |
-| air-distance-lds-channel-4            | Number:Length        | R          | Air Distance (WH54) Channel 4                  |
-| liquid-depth-lds-channel-1            | Number:Length        | R          | Liquid Depth (WH54) Channel 1                  |
-| liquid-depth-lds-channel-2            | Number:Length        | R          | Liquid Depth (WH54) Channel 2                  |
-| liquid-depth-lds-channel-3            | Number:Length        | R          | Liquid Depth (WH54) Channel 3                  |
-| liquid-depth-lds-channel-4            | Number:Length        | R          | Liquid Depth (WH54) Channel 4                  |
-| air-quality-24-hour-average-channel-1 | Number:Density       | R          | PM2.5 Air Quality 24 Hour Average Channel 1    |
-| air-quality-24-hour-average-channel-2 | Number:Density       | R          | PM2.5 Air Quality 24 Hour Average Channel 2    |
-| air-quality-24-hour-average-channel-3 | Number:Density       | R          | PM2.5 Air Quality 24 Hour Average Channel 3    |
-| air-quality-24-hour-average-channel-4 | Number:Density       | R          | PM2.5 Air Quality 24 Hour Average Channel 4    |
-| air-quality-channel-1                 | Number:Density       | R          | PM2.5 Air Quality Channel 1                    |
-| air-quality-channel-2                 | Number:Density       | R          | PM2.5 Air Quality Channel 2                    |
-| air-quality-channel-3                 | Number:Density       | R          | PM2.5 Air Quality Channel 3                    |
-| air-quality-channel-4                 | Number:Density       | R          | PM2.5 Air Quality Channel 4                    |
-| water-leak-channel-1                  | Switch               | R          | Water Leak Detection Channel 1                 |
-| water-leak-channel-2                  | Switch               | R          | Water Leak Detection Channel 2                 |
-| water-leak-channel-3                  | Switch               | R          | Water Leak Detection Channel 3                 |
-| water-leak-channel-4                  | Switch               | R          | Water Leak Detection Channel 4                 |
-| lightning-distance                    | Number:Length        | R          | Lightning Distance                             |
-| lightning-time                        | DateTime             | R          | Time of last Lightning Strike                  |
-| lightning-counter                     | Number               | R          | Lightning Strikes Today                        |
-| temperature-external-channel-1        | Number:Temperature   | R          | External Temperature Sensor Channel 1          |
-| temperature-external-channel-2        | Number:Temperature   | R          | External Temperature Sensor Channel 2          |
-| temperature-external-channel-3        | Number:Temperature   | R          | External Temperature Sensor Channel 3          |
-| temperature-external-channel-4        | Number:Temperature   | R          | External Temperature Sensor Channel 4          |
-| temperature-external-channel-5        | Number:Temperature   | R          | External Temperature Sensor Channel 5          |
-| temperature-external-channel-6        | Number:Temperature   | R          | External Temperature Sensor Channel 6          |
-| temperature-external-channel-7        | Number:Temperature   | R          | External Temperature Sensor Channel 7          |
-| temperature-external-channel-8        | Number:Temperature   | R          | External Temperature Sensor Channel 8          |
-| sensor-co2-temperature                | Number:Temperature   | R          | Temperature (CO2-Sensor)                       |
-| sensor-co2-humidity                   | Number:Dimensionless | R          | Humidity (CO2-Sensor)                          |
-| sensor-co2-pm1                        | Number:Density       | R          | PM1 Air Quality (CO2-Sensor)                   |
-| sensor-co2-pm1-24-hour-average        | Number:Density       | R          | PM1 Air Quality 24 Hour Average (CO2-Sensor)   |
-| sensor-co2-pm4                        | Number:Density       | R          | PM4 Air Quality (CO2-Sensor)                   |
-| sensor-co2-pm4-24-hour-average        | Number:Density       | R          | PM4 Air Quality 24 Hour Average (CO2-Sensor)   |
-| sensor-co2-pm10                       | Number:Density       | R          | PM10 Air Quality (CO2-Sensor)                  |
-| sensor-co2-pm10-24-hour-average       | Number:Density       | R          | PM10 Air Quality 24 Hour Average (CO2-Sensor)  |
-| sensor-co2-pm25                       | Number:Density       | R          | PM2.5 Air Quality (CO2-Sensor)                 |
-| sensor-co2-pm25-24-hour-average       | Number:Density       | R          | PM2.5 Air Quality 24 Hour Average (CO2-Sensor) |
-| sensor-co2-co2                        | Number:Dimensionless | R          | CO2                                            |
-| sensor-co2-co2-24-hour-average        | Number:Dimensionless | R          | CO2 24 Hour Average                            |
-| sensor-co2-wh46-battery-level         | Number               | R          | Battery Level WH46                             |
-| leaf-wetness-channel-1                | Number:Dimensionless | R          | Leaf Moisture Channel 1                        |
-| leaf-wetness-channel-2                | Number:Dimensionless | R          | Leaf Moisture Channel 2                        |
-| leaf-wetness-channel-3                | Number:Dimensionless | R          | Leaf Moisture Channel 3                        |
-| leaf-wetness-channel-4                | Number:Dimensionless | R          | Leaf Moisture Channel 4                        |
-| leaf-wetness-channel-5                | Number:Dimensionless | R          | Leaf Moisture Channel 5                        |
-| leaf-wetness-channel-6                | Number:Dimensionless | R          | Leaf Moisture Channel 6                        |
-| leaf-wetness-channel-7                | Number:Dimensionless | R          | Leaf Moisture Channel 7                        |
-| leaf-wetness-channel-8                | Number:Dimensionless | R          | Leaf Moisture Channel 8                        |
-| piezo-rain-rate                       | Number:Speed         | R          | Piezo - Rainfall Rate                          |
-| piezo-rain-state                      | Switch               | R          | Piezo - Raining (HTTP API only)                |
-| piezo-rain-event                      | Number:Length        | R          | Piezo - Amount of Rainfall At the last Rain    |
-| piezo-rain-24-hours                   | Number:Length        | R          | Piezo - Rainfall Last 24 Hours                 |
-| piezo-rain-day                        | Number:Length        | R          | Piezo - Rainfall Today                         |
-| piezo-rain-week                       | Number:Length        | R          | Piezo - Rainfall this Week                     |
-| piezo-rain-month                      | Number:Length        | R          | Piezo - Rainfall this Month                    |
-| piezo-rain-year                       | Number:Length        | R          | Piezo - Rainfall this Year                     |
-| free-heap-size                        | Number:DataAmount    | R          | Free Heap Size                                 |
+| Channel                               | Type                        | Read/Write | Description                                    |
+|---------------------------------------|-----------------------------|------------|------------------------------------------------|
+| temperature-indoor                    | Number:Temperature          | R          | Indoor Temperature                             |
+| temperature-outdoor                   | Number:Temperature          | R          | Outdoor Temperature                            |
+| temperature-dew-point                 | Number:Temperature          | R          | Dew Point                                      |
+| temperature-wind-chill                | Number:Temperature          | R          | Perceived Temperature                          |
+| temperature-heat-index                | Number:Temperature          | R          | Heat Index                                     |
+| temperature-feels-like                | Number:Temperature          | R          | Feels Like Temperature (HTTP API only)         |
+| temperature-black-globe               | Number:Temperature          | R          | Black Globe Temperature                        |
+| temperature-wet-bulb-globe            | Number:Temperature          | R          | Wet Bulb Globe Temperature                     |
+| humidity-indoor                       | Number:Dimensionless        | R          | Humidity Inside                                |
+| humidity-outdoor                      | Number:Dimensionless        | R          | Humidity Outside                               |
+| vapor-pressure-deficit                | Number:Pressure             | R          | Vapor Pressure Deficit (HTTP API only)         |
+| pressure-absolute                     | Number:Pressure             | R          | Absolute Pressure                              |
+| pressure-relative                     | Number:Pressure             | R          | Relative Pressure                              |
+| direction-wind                        | Number:Angle                | R          | Wind Direction                                 |
+| direction-wind-avg-10min              | Number:Angle                | R          | Wind Direction (10-Minute Average)             |
+| speed-wind                            | Number:Speed                | R          | Wind Speed                                     |
+| speed-gust                            | Number:Speed                | R          | Gust Speed                                     |
+| rain-event                            | Number:Length               | R          | Amount of Rainfall At the last Rain            |
+| rain-rate                             | Number:Speed                | R          | Rainfall Rate                                  |
+| rain-gain                             | Number                      | R          | Rain gauge calibration factor (advanced)       |
+| rain-hour                             | Number:Length               | R          | Rainfall Current Hour (`ELV` protocol only)    |
+| rain-24-hours                         | Number:Length               | R          | Rainfall Last 24 Hours                         |
+| rain-day                              | Number:Length               | R          | Rainfall Today                                 |
+| rain-week                             | Number:Length               | R          | Rainfall this Week                             |
+| rain-month                            | Number:Length               | R          | Rainfall this Month                            |
+| rain-year                             | Number:Length               | R          | Rainfall this Year                             |
+| rain-total                            | Number:Length               | R          | Rainfall Total                                 |
+| illumination                          | Number:Illuminance          | R          | Light Intensity                                |
+| irradiation-solar                     | Number:Intensity            | R          | Solar Irradiation (HTTP API only)              |
+| irradiation-uv                        | Number:Intensity            | R          | UV Irradiation                                 |
+| uv-index                              | Number:Dimensionless        | R          | UV Index                                       |
+| wind-max-day                          | Number:Speed                | R          | Maximum Wind Speed Today                       |
+| temperature-channel-1                 | Number:Temperature          | R          | Temperature Channel 1                          |
+| temperature-channel-2                 | Number:Temperature          | R          | Temperature Channel 2                          |
+| temperature-channel-3                 | Number:Temperature          | R          | Temperature Channel 3                          |
+| temperature-channel-4                 | Number:Temperature          | R          | Temperature Channel 4                          |
+| temperature-channel-5                 | Number:Temperature          | R          | Temperature Channel 5                          |
+| temperature-channel-6                 | Number:Temperature          | R          | Temperature Channel 6                          |
+| temperature-channel-7                 | Number:Temperature          | R          | Temperature Channel 7                          |
+| temperature-channel-8                 | Number:Temperature          | R          | Temperature Channel 8                          |
+| humidity-channel-1                    | Number:Dimensionless        | R          | Humidity Channel 1                             |
+| humidity-channel-2                    | Number:Dimensionless        | R          | Humidity Channel 2                             |
+| humidity-channel-3                    | Number:Dimensionless        | R          | Humidity Channel 3                             |
+| humidity-channel-4                    | Number:Dimensionless        | R          | Humidity Channel 4                             |
+| humidity-channel-5                    | Number:Dimensionless        | R          | Humidity Channel 5                             |
+| humidity-channel-6                    | Number:Dimensionless        | R          | Humidity Channel 6                             |
+| humidity-channel-7                    | Number:Dimensionless        | R          | Humidity Channel 7                             |
+| humidity-channel-8                    | Number:Dimensionless        | R          | Humidity Channel 8                             |
+| temperature-soil-channel-1            | Number:Temperature          | R          | Soil Temperature Channel 1                     |
+| temperature-soil-channel-2            | Number:Temperature          | R          | Soil Temperature Channel 2                     |
+| temperature-soil-channel-3            | Number:Temperature          | R          | Soil Temperature Channel 3                     |
+| temperature-soil-channel-4            | Number:Temperature          | R          | Soil Temperature Channel 4                     |
+| temperature-soil-channel-5            | Number:Temperature          | R          | Soil Temperature Channel 5                     |
+| temperature-soil-channel-6            | Number:Temperature          | R          | Soil Temperature Channel 6                     |
+| temperature-soil-channel-7            | Number:Temperature          | R          | Soil Temperature Channel 7                     |
+| temperature-soil-channel-8            | Number:Temperature          | R          | Soil Temperature Channel 8                     |
+| temperature-soil-channel-9            | Number:Temperature          | R          | Soil Temperature Channel 9                     |
+| temperature-soil-channel-10           | Number:Temperature          | R          | Soil Temperature Channel 10                    |
+| temperature-soil-channel-11           | Number:Temperature          | R          | Soil Temperature Channel 11                    |
+| temperature-soil-channel-12           | Number:Temperature          | R          | Soil Temperature Channel 12                    |
+| temperature-soil-channel-13           | Number:Temperature          | R          | Soil Temperature Channel 13                    |
+| temperature-soil-channel-14           | Number:Temperature          | R          | Soil Temperature Channel 14                    |
+| temperature-soil-channel-15           | Number:Temperature          | R          | Soil Temperature Channel 15                    |
+| temperature-soil-channel-16           | Number:Temperature          | R          | Soil Temperature Channel 16                    |
+| moisture-soil-channel-1               | Number:Dimensionless        | R          | Soil Moisture Channel 1                        |
+| moisture-soil-channel-2               | Number:Dimensionless        | R          | Soil Moisture Channel 2                        |
+| moisture-soil-channel-3               | Number:Dimensionless        | R          | Soil Moisture Channel 3                        |
+| moisture-soil-channel-4               | Number:Dimensionless        | R          | soil Moisture Channel 4                        |
+| moisture-soil-channel-5               | Number:Dimensionless        | R          | Soil Moisture Channel 5                        |
+| moisture-soil-channel-6               | Number:Dimensionless        | R          | Soil Moisture Channel 6                        |
+| moisture-soil-channel-7               | Number:Dimensionless        | R          | Soil Moisture Channel 7                        |
+| moisture-soil-channel-8               | Number:Dimensionless        | R          | Soil Moisture Channel 8                        |
+| moisture-soil-channel-9               | Number:Dimensionless        | R          | Soil Moisture Channel 9                        |
+| moisture-soil-channel-10              | Number:Dimensionless        | R          | Soil Moisture Channel 10                       |
+| moisture-soil-channel-11              | Number:Dimensionless        | R          | Soil Moisture Channel 11                       |
+| moisture-soil-channel-12              | Number:Dimensionless        | R          | Soil Moisture Channel 12                       |
+| moisture-soil-channel-13              | Number:Dimensionless        | R          | soil Moisture Channel 13                       |
+| moisture-soil-channel-14              | Number:Dimensionless        | R          | Soil Moisture Channel 14                       |
+| moisture-soil-channel-15              | Number:Dimensionless        | R          | Soil Moisture Channel 15                       |
+| moisture-soil-channel-16              | Number:Dimensionless        | R          | Soil Moisture Channel 16                       |
+| ec-soil-channel-1                     | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 1  |
+| ec-soil-channel-2                     | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 2  |
+| ec-soil-channel-3                     | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 3  |
+| ec-soil-channel-4                     | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 4  |
+| ec-soil-channel-5                     | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 5  |
+| ec-soil-channel-6                     | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 6  |
+| ec-soil-channel-7                     | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 7  |
+| ec-soil-channel-8                     | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 8  |
+| ec-soil-channel-9                     | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 9  |
+| ec-soil-channel-10                    | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 10 |
+| ec-soil-channel-11                    | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 11 |
+| ec-soil-channel-12                    | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 12 |
+| ec-soil-channel-13                    | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 13 |
+| ec-soil-channel-14                    | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 14 |
+| ec-soil-channel-15                    | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 15 |
+| ec-soil-channel-16                    | Number:ElectricConductivity | R          | Soil Electrical Conductivity (WH52) Channel 16 |
+| air-distance-lds-channel-1            | Number:Length               | R          | Air Distance (WH54) Channel 1                  |
+| air-distance-lds-channel-2            | Number:Length               | R          | Air Distance (WH54) Channel 2                  |
+| air-distance-lds-channel-3            | Number:Length               | R          | Air Distance (WH54) Channel 3                  |
+| air-distance-lds-channel-4            | Number:Length               | R          | Air Distance (WH54) Channel 4                  |
+| liquid-depth-lds-channel-1            | Number:Length               | R          | Liquid Depth (WH54) Channel 1                  |
+| liquid-depth-lds-channel-2            | Number:Length               | R          | Liquid Depth (WH54) Channel 2                  |
+| liquid-depth-lds-channel-3            | Number:Length               | R          | Liquid Depth (WH54) Channel 3                  |
+| liquid-depth-lds-channel-4            | Number:Length               | R          | Liquid Depth (WH54) Channel 4                  |
+| air-quality-24-hour-average-channel-1 | Number:Density              | R          | PM2.5 Air Quality 24 Hour Average Channel 1    |
+| air-quality-24-hour-average-channel-2 | Number:Density              | R          | PM2.5 Air Quality 24 Hour Average Channel 2    |
+| air-quality-24-hour-average-channel-3 | Number:Density              | R          | PM2.5 Air Quality 24 Hour Average Channel 3    |
+| air-quality-24-hour-average-channel-4 | Number:Density              | R          | PM2.5 Air Quality 24 Hour Average Channel 4    |
+| air-quality-channel-1                 | Number:Density              | R          | PM2.5 Air Quality Channel 1                    |
+| air-quality-channel-2                 | Number:Density              | R          | PM2.5 Air Quality Channel 2                    |
+| air-quality-channel-3                 | Number:Density              | R          | PM2.5 Air Quality Channel 3                    |
+| air-quality-channel-4                 | Number:Density              | R          | PM2.5 Air Quality Channel 4                    |
+| air-quality-index-channel-1           | Number                      | R          | PM2.5 AQI Channel 1 (HTTP API only)            |
+| air-quality-24-hour-index-channel-1   | Number                      | R          | PM2.5 AQI 24 Hours Channel 1 (HTTP API only)   |
+| air-quality-index-channel-2           | Number                      | R          | PM2.5 AQI Channel 2 (HTTP API only)            |
+| air-quality-24-hour-index-channel-2   | Number                      | R          | PM2.5 AQI 24 Hours Channel 2 (HTTP API only)   |
+| air-quality-index-channel-3           | Number                      | R          | PM2.5 AQI Channel 3 (HTTP API only)            |
+| air-quality-24-hour-index-channel-3   | Number                      | R          | PM2.5 AQI 24 Hours Channel 3 (HTTP API only)   |
+| air-quality-index-channel-4           | Number                      | R          | PM2.5 AQI Channel 4 (HTTP API only)            |
+| air-quality-24-hour-index-channel-4   | Number                      | R          | PM2.5 AQI 24 Hours Channel 4 (HTTP API only)   |
+| water-leak-channel-1                  | Switch                      | R          | Water Leak Detection Channel 1                 |
+| water-leak-channel-2                  | Switch                      | R          | Water Leak Detection Channel 2                 |
+| water-leak-channel-3                  | Switch                      | R          | Water Leak Detection Channel 3                 |
+| water-leak-channel-4                  | Switch                      | R          | Water Leak Detection Channel 4                 |
+| lightning-distance                    | Number:Length               | R          | Lightning Distance                             |
+| lightning-time                        | DateTime                    | R          | Time of last Lightning Strike                  |
+| lightning-counter                     | Number                      | R          | Lightning Strikes Today                        |
+| temperature-external-channel-1        | Number:Temperature          | R          | External Temperature Sensor Channel 1          |
+| temperature-external-channel-2        | Number:Temperature          | R          | External Temperature Sensor Channel 2          |
+| temperature-external-channel-3        | Number:Temperature          | R          | External Temperature Sensor Channel 3          |
+| temperature-external-channel-4        | Number:Temperature          | R          | External Temperature Sensor Channel 4          |
+| temperature-external-channel-5        | Number:Temperature          | R          | External Temperature Sensor Channel 5          |
+| temperature-external-channel-6        | Number:Temperature          | R          | External Temperature Sensor Channel 6          |
+| temperature-external-channel-7        | Number:Temperature          | R          | External Temperature Sensor Channel 7          |
+| temperature-external-channel-8        | Number:Temperature          | R          | External Temperature Sensor Channel 8          |
+| sensor-co2-temperature                | Number:Temperature          | R          | Temperature (CO2-Sensor)                       |
+| sensor-co2-humidity                   | Number:Dimensionless        | R          | Humidity (CO2-Sensor)                          |
+| sensor-co2-pm1                        | Number:Density              | R          | PM1 Air Quality (CO2-Sensor)                   |
+| sensor-co2-pm1-24-hour-average        | Number:Density              | R          | PM1 Air Quality 24 Hour Average (CO2-Sensor)   |
+| sensor-co2-pm4                        | Number:Density              | R          | PM4 Air Quality (CO2-Sensor)                   |
+| sensor-co2-pm4-24-hour-average        | Number:Density              | R          | PM4 Air Quality 24 Hour Average (CO2-Sensor)   |
+| sensor-co2-pm10                       | Number:Density              | R          | PM10 Air Quality (CO2-Sensor)                  |
+| sensor-co2-pm10-24-hour-average       | Number:Density              | R          | PM10 Air Quality 24 Hour Average (CO2-Sensor)  |
+| sensor-co2-pm25                       | Number:Density              | R          | PM2.5 Air Quality (CO2-Sensor)                 |
+| sensor-co2-pm25-24-hour-average       | Number:Density              | R          | PM2.5 Air Quality 24 Hour Average (CO2-Sensor) |
+| sensor-co2-co2                        | Number:Dimensionless        | R          | CO2                                            |
+| sensor-co2-co2-24-hour-average        | Number:Dimensionless        | R          | CO2 24 Hour Average                            |
+| sensor-co2-pm25-aqi                   | Number                      | R          | PM2.5 AQI (CO2-Sensor, HTTP API only)          |
+| sensor-co2-pm25-24-hour-aqi           | Number                      | R          | PM2.5 AQI 24 Hours (CO2-Sensor, HTTP API only) |
+| sensor-co2-pm10-aqi                   | Number                      | R          | PM10 AQI (CO2-Sensor, HTTP API only)           |
+| sensor-co2-pm10-24-hour-aqi           | Number                      | R          | PM10 AQI 24 Hours (CO2-Sensor, HTTP API only)  |
+| sensor-co2-pm1-aqi                    | Number                      | R          | PM1 AQI (CO2-Sensor, HTTP API only)            |
+| sensor-co2-pm1-24-hour-aqi            | Number                      | R          | PM1 AQI 24 Hours (CO2-Sensor, HTTP API only)   |
+| sensor-co2-pm4-aqi                    | Number                      | R          | PM4 AQI (CO2-Sensor, HTTP API only)            |
+| sensor-co2-pm4-24-hour-aqi            | Number                      | R          | PM4 AQI 24 Hours (CO2-Sensor, HTTP API only)   |
+| sensor-co2-wh46-battery-level         | Number                      | R          | Battery Level WH46                             |
+| leaf-wetness-channel-1                | Number:Dimensionless        | R          | Leaf Moisture Channel 1                        |
+| leaf-wetness-channel-2                | Number:Dimensionless        | R          | Leaf Moisture Channel 2                        |
+| leaf-wetness-channel-3                | Number:Dimensionless        | R          | Leaf Moisture Channel 3                        |
+| leaf-wetness-channel-4                | Number:Dimensionless        | R          | Leaf Moisture Channel 4                        |
+| leaf-wetness-channel-5                | Number:Dimensionless        | R          | Leaf Moisture Channel 5                        |
+| leaf-wetness-channel-6                | Number:Dimensionless        | R          | Leaf Moisture Channel 6                        |
+| leaf-wetness-channel-7                | Number:Dimensionless        | R          | Leaf Moisture Channel 7                        |
+| leaf-wetness-channel-8                | Number:Dimensionless        | R          | Leaf Moisture Channel 8                        |
+| piezo-rain-rate                       | Number:Speed                | R          | Piezo - Rainfall Rate                          |
+| piezo-rain-state                      | Switch                      | R          | Piezo - Raining (HTTP API only)                |
+| piezo-rain-event                      | Number:Length               | R          | Piezo - Amount of Rainfall At the last Rain    |
+| piezo-rain-24-hours                   | Number:Length               | R          | Piezo - Rainfall Last 24 Hours                 |
+| piezo-rain-day                        | Number:Length               | R          | Piezo - Rainfall Today                         |
+| piezo-rain-week                       | Number:Length               | R          | Piezo - Rainfall this Week                     |
+| piezo-rain-month                      | Number:Length               | R          | Piezo - Rainfall this Month                    |
+| piezo-rain-year                       | Number:Length               | R          | Piezo - Rainfall this Year                     |
+| free-heap-size                        | Number:DataAmount           | R          | Free Heap Size                                 |
+| uptime                                | Number:Time                 | R          | Gateway Uptime (HTTP API only)                 |
 
 NOTE: Not every gateway provides all available data, even if they are displayed in the WS-View app.
 Especially the channels `temperature-dew-point` or `temperature-wind-chill` are derived from other measured values.

@@ -22,6 +22,7 @@ import static org.openhab.binding.fineoffsetweatherstation.internal.domain.Measu
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -297,10 +298,43 @@ public class MeasurandRegistry {
                 "0x7C"));
         b.addHttpOnly(measurand("piezo-rain-24-hours", "Rainfall last 24 hours", MeasureType.HEIGHT_BIG)
                 .http(HttpGroup.PIEZO_RAIN, "0x7C"));
+        // air quality indexes, reported only by the HTTP API (the TCP item 0x71 is skipped)
+        for (String pollutant : new String[] { "PM25", "PM10", "PM1", "PM4" }) {
+            String prefix = "sensor-co2-" + pollutant.toLowerCase(Locale.ROOT);
+            String name = "PM25".equals(pollutant) ? "PM2.5" : pollutant;
+            b.addHttpOnly(measurand(prefix + "-aqi", name + " AQI (CO₂-Sensor)", MeasureType.AIR_QUALITY_INDEX)
+                    .http(HttpGroup.CO2, pollutant + "_RealAQI"));
+            b.addHttpOnly(measurand(prefix + "-24-hour-aqi", name + " AQI 24 hours (CO₂-Sensor)",
+                    MeasureType.AIR_QUALITY_INDEX).http(HttpGroup.CO2, pollutant + "_24HAQI"));
+        }
+        b.addHttpOnly(measurand("air-quality-index-channel", "PM2.5 AQI", MeasureType.AIR_QUALITY_INDEX)
+                .http(HttpGroup.CH_PM25, "PM25_RealAQI").sensor(Sensor.WH41));
+        b.addHttpOnly(
+                measurand("air-quality-24-hour-index-channel", "PM2.5 AQI 24 hours", MeasureType.AIR_QUALITY_INDEX)
+                        .http(HttpGroup.CH_PM25, "PM25_24HAQI").sensor(Sensor.WH41));
+        // the specification lists the indoor values in "common_list", too, although its example reports them in "wh25"
+        b.addHttpOnly(measurand("temperature-indoor", "Indoor Temperature", MeasureType.TEMPERATURE)
+                .channelType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_INDOOR_TEMPERATURE)
+                .http(HttpGroup.COMMON_LIST, "0x01").sensor(Sensor.WH25));
+        b.addHttpOnly(measurand("humidity-indoor", "Indoor Humidity", MeasureType.PERCENTAGE)
+                .http(HttpGroup.COMMON_LIST, "0x06").sensor(Sensor.WH25));
+        b.addHttpOnly(measurand("pressure-absolute", "Absolutely pressure", MeasureType.PRESSURE)
+                .http(HttpGroup.COMMON_LIST, "0x08").sensor(Sensor.WH25));
+        b.addHttpOnly(measurand("pressure-relative", "Relative pressure", MeasureType.PRESSURE)
+                .channelType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_BAROMETRIC_PRESSURE)
+                .http(HttpGroup.COMMON_LIST, "0x09").sensor(Sensor.WH25));
+        b.addHttpOnly(measurand("uptime", "Gateway uptime", MeasureType.UPTIME).http(HttpGroup.DEBUG, "runtime"));
         b.addHttpOnly(measurand("air-distance-lds-channel", "Air Distance", MeasureType.LIQUID_DEPTH)
                 .http(HttpGroup.CH_LDS, "air").sensor(Sensor.WH54));
         b.addHttpOnly(measurand("liquid-depth-lds-channel", "Liquid Depth", MeasureType.LIQUID_DEPTH)
                 .http(HttpGroup.CH_LDS, "depth").sensor(Sensor.WH54));
+        // WH52 soil sensors share the soil channels of the WH51 they are listed as in get_sensors_info
+        b.addHttpOnly(measurand("moisture-soil-channel", "Soil Moisture", MeasureType.PERCENTAGE)
+                .channelType(CHANNEL_TYPE_MOISTURE).http(HttpGroup.CH_EC, "humidity").sensor(Sensor.WH51));
+        b.addHttpOnly(measurand("temperature-soil-channel", "Soil Temperature", MeasureType.TEMPERATURE)
+                .http(HttpGroup.CH_EC, "temp").sensor(Sensor.WH51));
+        b.addHttpOnly(measurand("ec-soil-channel", "Soil Electrical Conductivity", MeasureType.ELECTRIC_CONDUCTIVITY)
+                .http(HttpGroup.CH_EC, "ec").sensor(Sensor.WH51));
         b.addHttpOnly(measurand("piezo-rain-state", "Raining (piezo)", MeasureType.RAIN_STATE)
                 .http(HttpGroup.PIEZO_RAIN, "srain_piezo"));
         return b;

@@ -207,6 +207,11 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
                 name += " " + translationProvider.getText(bundle, "channel", "channel", localeProvider.getLocale())
                         + " " + channel;
             }
+            String userName = sensorDevice.getName();
+            if (userName != null && !userName.isBlank()) {
+                // the name the user gave the sensor on the gateway, e.g. "Planter (Soil Moisture Sensor channel 1)"
+                name = userName + " (" + name + ")";
+            }
             builder.withLabel(name).withTTL(ttlSeconds);
 
             DiscoveryResult result = builder.build();
