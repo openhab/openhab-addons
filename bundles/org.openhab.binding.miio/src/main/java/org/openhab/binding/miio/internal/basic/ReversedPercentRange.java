@@ -58,11 +58,15 @@ record ReversedPercentRange(int min, int max) {
     }
 
     int toDevice(BigDecimal percent) {
-        return max - clampAndRound(percent, 0, 100) * (max - min) / 100;
+        return (int) (max - clampAndRound(percent, 0, 100) * span() / 100);
     }
 
     int toPercent(BigDecimal deviceValue) {
-        return Math.ceilDiv((max - clampAndRound(deviceValue, min, max)) * 100, max - min);
+        return (int) Math.ceilDiv(((long) max - clampAndRound(deviceValue, min, max)) * 100, span());
+    }
+
+    private long span() {
+        return (long) max - min;
     }
 
     private static int clampAndRound(BigDecimal value, int lower, int upper) {

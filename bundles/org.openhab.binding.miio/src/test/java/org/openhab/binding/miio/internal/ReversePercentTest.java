@@ -136,6 +136,16 @@ public class ReversePercentTest {
     }
 
     @Test
+    public void largeRangeTest() {
+        assertEquals(new JsonPrimitive(0), write(condition("[0, 30000000]"), new PercentType(100)));
+        assertEquals(new JsonPrimitive(100), read("reversePercent-0,30000000", new JsonPrimitive(0)));
+        assertEquals(new JsonPrimitive(Integer.MIN_VALUE),
+                write(condition("[" + Integer.MIN_VALUE + ", " + Integer.MAX_VALUE + "]"), new PercentType(100)));
+        assertEquals(new JsonPrimitive(50),
+                read("reversePercent-" + Integer.MIN_VALUE + "," + Integer.MAX_VALUE, new JsonPrimitive(0)));
+    }
+
+    @Test
     public void invalidRangeTest() {
         JsonElement value = new JsonPrimitive(40);
         assertEquals(value, read("reversePercent-100,1", value));
