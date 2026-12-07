@@ -66,6 +66,9 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
     private long lastLogin = 0L;
     private long tpapBackoffUntil = 0L;
     private boolean queryAfterCommand = false;
+    /* the error that triggered the TPAP backoff, re-reported while the backoff is active */
+    private TapoErrorHandler tpapPausedError = new TapoErrorHandler(ERR_BINDING_LOGIN,
+            "TPAP login paused after authentication failures");
 
     /***********************
      * Init Class
@@ -109,6 +112,16 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
     public boolean login() {
         if (pingDevice()) {
             long now = System.currentTimeMillis();
+            if (protocolHandler instanceof TtapProtocol && now < tpapBackoffUntil) {
+                /*
+                 * Authentication or lockout failures on the active TPAP session are backed off - retrying the full
+                 * SPAKE2+ handshake on every poll would count towards the device's failed-login lockout. Re-report
+                 * the failure that started the backoff, because connect() resets the device error before logging in.
+                 */
+                logger.debug("({}) skipping TPAP login, backoff active until {}", uid, tpapBackoffUntil);
+                handleError(tpapPausedError);
+                return protocolHandler.isLoggedIn();
+            }
             if (now > lastLogin + TAPO_LOGIN_MIN_GAP_MS) {
                 lastLogin = now;
                 try {
@@ -503,6 +516,20 @@ public class TapoDeviceConnector implements TapoConnectorInterface {
      */
     @Override
     public void handleError(TapoErrorHandler tapoError) {
+        long now = System.currentTimeMillis();
+        if (protocolHandler instanceof TtapProtocol && (tapoError.getError() == ERR_BINDING_CREDENTIALS
+                || tapoError.getError() == ERR_BINDING_DEVICE_BLOCKED) && now >= tpapBackoffUntil) {
+            /*
+             * A rejected or blocking login on the active TPAP session must cool down as well: the backoff in
+             * tryTtapFallback() only covers the probe from KLAP or AES. Otherwise every poll retries the full
+             * SPAKE2+ handshake - including session recovery - and counts towards the device's failed-login lockout.
+             */
+            tpapBackoffUntil = now + TAPO_TPAP_AUTH_BACKOFF_MS;
+            tpapPausedError = tapoError;
+            logger.error(
+                    "({}) TPAP authentication failed: '{}'. Not trying again for {} hours, as repeated failures lock the device.",
+                    uid, tapoError.getExtendedInfo(), TAPO_TPAP_AUTH_BACKOFF_MS / 3_600_000);
+        }
         logger.debug("({}) handle error '{}'", uid, tapoError.getMessage());
         device.setError(tapoError);
     }
