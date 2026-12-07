@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.tplinksmarthome.internal;
 
+import static org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeBindingConstants.THING_TYPE_ACCOUNT;
 import static org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeThingType.SUPPORTED_THING_TYPES;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -25,7 +26,11 @@ import org.openhab.binding.tplinksmarthome.internal.device.RangeExtenderDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.SmartHomeDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.SwitchDevice;
 import org.openhab.binding.tplinksmarthome.internal.handler.SmartHomeHandler;
+import org.openhab.binding.tplinksmarthome.internal.handler.TPLinkAccountHandler;
+import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingRegistry;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.binding.BaseThingHandlerFactory;
 import org.openhab.core.thing.binding.ThingHandler;
@@ -39,6 +44,7 @@ import org.osgi.service.component.annotations.Reference;
  *
  * @author Christian Fischer - Initial contribution
  * @author Hilbrand Bouwkamp - Specific handlers for different type of devices.
+ * @author Christopher Smith - HTTP client and account lookup for KLAP connections
  */
 @NonNullByDefault
 @Component(service = ThingHandlerFactory.class, configurationPid = "binding.tplinksmarthome")
@@ -46,21 +52,29 @@ public class TPLinkSmartHomeHandlerFactory extends BaseThingHandlerFactory {
 
     private @NonNullByDefault({}) TPLinkIpAddressService ipAddressService;
     private final TPLinkStateDescriptionProvider stateDescriptionProvider;
+    private final HttpClientFactory httpClientFactory;
+    private final ThingRegistry thingRegistry;
 
     @Activate
-    public TPLinkSmartHomeHandlerFactory(final @Reference TPLinkStateDescriptionProvider stateDescriptionProvider) {
+    public TPLinkSmartHomeHandlerFactory(final @Reference TPLinkStateDescriptionProvider stateDescriptionProvider,
+            final @Reference HttpClientFactory httpClientFactory, final @Reference ThingRegistry thingRegistry) {
         this.stateDescriptionProvider = stateDescriptionProvider;
+        this.httpClientFactory = httpClientFactory;
+        this.thingRegistry = thingRegistry;
     }
 
     @Override
     public boolean supportsThingType(final ThingTypeUID thingTypeUID) {
-        return SUPPORTED_THING_TYPES.contains(thingTypeUID);
+        return THING_TYPE_ACCOUNT.equals(thingTypeUID) || SUPPORTED_THING_TYPES.contains(thingTypeUID);
     }
 
     @Nullable
     @Override
     protected ThingHandler createHandler(final Thing thing) {
         final ThingTypeUID thingTypeUID = thing.getThingTypeUID();
+        if (THING_TYPE_ACCOUNT.equals(thingTypeUID) && thing instanceof Bridge bridge) {
+            return new TPLinkAccountHandler(bridge);
+        }
         final TPLinkSmartHomeThingType type = TPLinkSmartHomeThingType.THING_TYPE_MAP.get(thingTypeUID);
 
         if (type == null) {
@@ -96,7 +110,8 @@ public class TPLinkSmartHomeHandlerFactory extends BaseThingHandlerFactory {
             default:
                 return null;
         }
-        return new SmartHomeHandler(thing, device, type, ipAddressService, stateDescriptionProvider);
+        return new SmartHomeHandler(thing, device, type, ipAddressService, stateDescriptionProvider,
+                httpClientFactory.getCommonHttpClient(), thingRegistry);
     }
 
     @Reference
