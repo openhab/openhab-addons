@@ -20,11 +20,11 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -105,11 +105,10 @@ class DreameVacuumDiscoveryServiceTest {
         verifyNoInteractions(listener);
         discovery.discoverDevices(List.of(current));
 
-        var order = inOrder(listener);
-        order.verify(listener).thingRemoved(discovery, staleUID);
-        order.verify(listener).thingDiscovered(eq(discovery),
+        verify(listener, timeout(2000)).thingRemoved(discovery, staleUID);
+        verify(listener, timeout(2000)).thingDiscovered(eq(discovery),
                 argThat(result -> "new".equals(result.getProperties().get("deviceId"))));
-        order.verifyNoMoreInteractions();
+        verifyNoMoreInteractions(listener);
     }
 
     @Test

@@ -162,15 +162,11 @@ class DreameApiClientTest {
     }
 
     @Test
-    void deviceParserRejectsUnknownAndMalformedCandidatesWithoutLosingMowers() throws DreameCloudException {
+    void deviceParserSkipsUnsupportedModelsAndToleratesMalformedOptionalFields() throws DreameCloudException {
         String json = """
                 {"data":{"page":{"records":[
-                  null, 42,
                   {"did":"1","model":"unknown.vacuum.example"},
                   {"did":"2","model":"dreame.vacuum."},
-                  {"did":"3","model":{}},
-                  {"did":{},"model":"dreame.vacuum.example"},
-                  {"model":"dreame.vacuum.example"},
                   {"did":"4","model":"dreame.vacuum.example","ver":{},"property":[],"name":{}},
                   {"did":"5","model":"mova.mower.g2405c"}
                 ]}}}
@@ -181,6 +177,20 @@ class DreameApiClientTest {
         assertEquals(List.of("5"), devices.stream().filter(DreameDevice::isMower).map(DreameDevice::id).toList());
         assertEquals(List.of("4"), devices.stream().filter(DreameDevice::isVacuum).map(DreameDevice::id).toList());
         assertEquals("", devices.getFirst().version());
+    }
+
+    @Test
+    void deviceParserRejectsMalformedRecordsAndAcceptsAnEmptyList() throws DreameCloudException {
+        DreameApiResponseParser parser = new DreameApiResponseParser();
+        String response = """
+                {"data":{"page":{"records":%s}}}
+                """;
+        for (String records : List.of("[null]", "[42]", "[{}]",
+                "[{\"did\":\"123\",\"model\":\"dreame.vacuum.example\"},null]")) {
+            assertThrows(DreameCloudException.class,
+                    () -> parser.parseDevices(JsonParser.parseString(response.formatted(records)).getAsJsonObject()));
+        }
+        assertTrue(parser.parseDevices(JsonParser.parseString(response.formatted("[]")).getAsJsonObject()).isEmpty());
     }
 
     @Test

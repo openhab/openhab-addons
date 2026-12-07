@@ -37,6 +37,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Converts Dreamehome API responses into binding model objects.
@@ -54,19 +55,25 @@ final class DreameApiResponseParser {
         }
         List<DreameDevice> devices = new ArrayList<>();
         for (JsonElement element : records) {
-            if (element instanceof JsonObject device) {
-                String id = deviceStringValue(device, "did");
-                String model = deviceStringValue(device, "model");
-                if (!id.isBlank() && (isMowerModel(model) || DreameDevice.isVacuumModel(model))) {
-                    String displayName = defaultIfBlank(deviceStringValue(device, "name"),
-                            deviceStringValue(device, "customName"));
-                    if (displayName.isBlank() && device.get("deviceInfo") instanceof JsonObject deviceInfo) {
-                        displayName = deviceStringValue(deviceInfo, "displayName");
-                    }
-                    devices.add(new DreameDevice(id, defaultIfBlank(displayName, model), model,
-                            deviceStringValue(device, "ver"), deviceStringValue(device, "masterUid"),
-                            deviceStringValue(device, "bindDomain"), deviceStringValue(device, "property")));
+            if (!(element instanceof JsonObject device) || !(device.get("did") instanceof JsonPrimitive idValue)
+                    || idValue.isBoolean() || !(device.get("model") instanceof JsonPrimitive modelValue)
+                    || !modelValue.isString()) {
+                throw new DreameCloudException("Cloud device list contains a malformed record");
+            }
+            String id = idValue.getAsString();
+            String model = modelValue.getAsString();
+            if (id.isBlank() || model.isBlank()) {
+                throw new DreameCloudException("Cloud device list contains a record without a device ID or model");
+            }
+            if (isMowerModel(model) || DreameDevice.isVacuumModel(model)) {
+                String displayName = defaultIfBlank(deviceStringValue(device, "name"),
+                        deviceStringValue(device, "customName"));
+                if (displayName.isBlank() && device.get("deviceInfo") instanceof JsonObject deviceInfo) {
+                    displayName = deviceStringValue(deviceInfo, "displayName");
                 }
+                devices.add(new DreameDevice(id, defaultIfBlank(displayName, model), model,
+                        deviceStringValue(device, "ver"), deviceStringValue(device, "masterUid"),
+                        deviceStringValue(device, "bindDomain"), deviceStringValue(device, "property")));
             }
         }
         return List.copyOf(devices);
