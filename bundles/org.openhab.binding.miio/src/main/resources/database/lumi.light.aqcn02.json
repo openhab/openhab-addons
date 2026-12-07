@@ -1,14 +1,7 @@
 {
 	"deviceMapping": {
 		"id": [
-			"lumi.light.aqcn02",
-			"ikea.light.led1545g12",
-			"ikea.light.led1546g12",
-			"ikea.light.led1536g5",
-			"ikea.light.led1537r6",
-			"ikea.light.led1623g12",
-			"ikea.light.led1650r5",
-			"ikea.light.led1649c5"
+			"lumi.light.aqcn02"
 		],
 		"propertyMethod": "get_device_prop_exp",
 		"maxProperties": 3,
@@ -19,7 +12,12 @@
 				"channel": "power",
 				"type": "Switch",
 				"refresh": true,
-				"actions": [],
+				"actions": [
+					{
+						"command": "{\"sid\":$deviceId$,\"method\":\"set_power\"}",
+						"parameterType": "ONOFF"
+					}
+				],
 				"category": "switch",
 				"tags": [
 					"Switch"
@@ -31,7 +29,16 @@
 				"channel": "brightness",
 				"type": "Dimmer",
 				"refresh": true,
-				"actions": [],
+				"actions": [
+					{
+						"command": "{\"sid\":$deviceId$,\"method\":\"set_bright\"}",
+						"parameterType": "NUMBER",
+						"parameters": [
+							"$value$",
+							1500
+						]
+					}
+				],
 				"category": "lightbulb",
 				"tags": [
 					"Setpoint",
@@ -44,7 +51,16 @@
 				"channel": "colour_temperature",
 				"type": "Number",
 				"refresh": true,
-				"actions": [],
+				"actions": [
+					{
+						"command": "{\"sid\":$deviceId$,\"method\":\"set_ct\"}",
+						"parameterType": "NUMBER",
+						"parameters": [
+							"$value$",
+							1500
+						]
+					}
+				],
 				"category": "colorlight",
 				"tags": [
 					"Setpoint",

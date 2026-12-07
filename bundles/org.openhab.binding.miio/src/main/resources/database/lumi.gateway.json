@@ -11,7 +11,7 @@
 			{
 				"property": "",
 				"friendlyName": "Enable Telnet",
-				"channel": "telnetEnable",
+				"channel": "telnet_enable",
 				"type": "Switch",
 				"refresh": false,
 				"actions": [
@@ -20,12 +20,16 @@
 						"parameterType": "EMPTY"
 					}
 				],
-				"readmeComment": "Access the device with telnet to further unlock developer mode. See forum"
+				"readmeComment": "Access the device with telnet to further unlock developer mode. See forum",
+				"category": "switch",
+				"tags": [
+					"Switch"
+				]
 			},
 			{
 				"property": "doorbell_volume",
 				"friendlyName": "Doorbell Volume",
-				"channel": "doorbellVol",
+				"channel": "doorbell_volume",
 				"type": "Number",
 				"refresh": true,
 				"actions": [
@@ -33,12 +37,23 @@
 						"command": "set_doorbell_volume",
 						"parameterType": "NUMBER"
 					}
+				],
+				"stateDescription": {
+					"minimum": 0,
+					"maximum": 100,
+					"step": 1,
+					"pattern": "%.0f"
+				},
+				"category": "soundvolume",
+				"tags": [
+					"Setpoint",
+					"SoundVolume"
 				]
 			},
 			{
 				"property": "gateway_volume",
 				"friendlyName": "Gateway Volume",
-				"channel": "gatewayVol",
+				"channel": "gateway_volume",
 				"type": "Number",
 				"refresh": true,
 				"actions": [
@@ -46,12 +61,23 @@
 						"command": "set_gateway_volume",
 						"parameterType": "NUMBER"
 					}
+				],
+				"stateDescription": {
+					"minimum": 0,
+					"maximum": 100,
+					"step": 1,
+					"pattern": "%.0f"
+				},
+				"category": "soundvolume",
+				"tags": [
+					"Setpoint",
+					"SoundVolume"
 				]
 			},
 			{
 				"property": "alarming_volume",
 				"friendlyName": "Alarming Volume",
-				"channel": "alarmingVol",
+				"channel": "alarming_volume",
 				"type": "Number",
 				"refresh": true,
 				"actions": [
@@ -59,12 +85,23 @@
 						"command": "set_alarming_volume",
 						"parameterType": "NUMBER"
 					}
+				],
+				"stateDescription": {
+					"minimum": 0,
+					"maximum": 100,
+					"step": 1,
+					"pattern": "%.0f"
+				},
+				"category": "soundvolume",
+				"tags": [
+					"Setpoint",
+					"SoundVolume"
 				]
 			},
 			{
 				"property": "doorbell_push",
 				"friendlyName": "Doorbell Push",
-				"channel": "doorbellPush",
+				"channel": "doorbell_push",
 				"type": "String",
 				"refresh": true,
 				"actions": [
@@ -75,12 +112,16 @@
 							"name": "LowerCase"
 						}
 					}
+				],
+				"category": "settings",
+				"tags": [
+					"Control"
 				]
 			},
 			{
 				"property": "",
 				"friendlyName": "FM Radio Power",
-				"channel": "fmPower",
+				"channel": "fm_power",
 				"type": "Switch",
 				"refresh": false,
 				"actions": [
@@ -99,7 +140,7 @@
 			{
 				"property": "current_volume",
 				"friendlyName": "FM Radio Volume",
-				"channel": "fmVolume",
+				"channel": "fm_volume",
 				"type": "Dimmer",
 				"refresh": true,
 				"customRefreshCommand": "get_prop_fm[]",
@@ -120,7 +161,7 @@
 			{
 				"property": "current_status",
 				"friendlyName": "FM Radio Status",
-				"channel": "fmStatus",
+				"channel": "fm_status",
 				"type": "String",
 				"stateDescription": {
 					"readOnly": true,
@@ -149,7 +190,7 @@
 			{
 				"property": "current_program",
 				"friendlyName": "FM Radio Program",
-				"channel": "fmProgram",
+				"channel": "fm_program",
 				"type": "Number",
 				"stateDescription": {
 					"pattern": "%d",
@@ -163,7 +204,8 @@
 					"Status",
 					"Channel"
 				],
-				"readmeComment": "Id of the current radio program. Experimental, please provide feedback on the community forum."
+				"readmeComment": "Id of the current radio program. Experimental, please provide feedback on the community forum.",
+				"category": "player"
 			}
 		],
 		"readmeComment": "Used to control the gateway itself. Use the mihome binding to control devices connected to the Xiaomi gateway if you have the developer key. Otherwise this binding provides experimental support for lumi subdevices",

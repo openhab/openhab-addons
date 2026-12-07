@@ -18,7 +18,8 @@
 				"actions": [],
 				"category": "lock",
 				"tags": [
-					"Lock"
+					"Status",
+					"LockState"
 				]
 			},
 			{
@@ -39,7 +40,7 @@
 				"actions": [],
 				"category": "setting",
 				"tags": [
-					"Point"
+					"Status"
 				],
 				"readmeComment": "This channel uses cloud to get data. See widget market place for suitable widget to display the data"
 			}

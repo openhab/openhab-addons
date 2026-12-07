@@ -44,7 +44,7 @@
 			},
 			{
 				"property": "pressure",
-				"friendlyName": "pressure",
+				"friendlyName": "Pressure",
 				"channel": "pressure",
 				"type": "Number:Pressure",
 				"unit": "hPa",
