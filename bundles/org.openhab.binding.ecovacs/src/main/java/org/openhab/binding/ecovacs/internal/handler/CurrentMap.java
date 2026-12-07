@@ -46,8 +46,13 @@ class CurrentMap {
     private String traceId = "";
     private final List<MapTrace.Point> trace = new ArrayList<>();
 
+    @FunctionalInterface
+    interface TraceSource {
+        MapTrace fetch(int start) throws EcovacsApiException, InterruptedException;
+    }
+
     /**
-     * Fetches the active map from the device. Of the trace, only the first part and the unknown parts are fetched.
+     * Fetches the active map from the device.
      */
     void refresh(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
         String mapId = device.sendCommand(new GetActiveMapIdCommand());
@@ -61,14 +66,28 @@ class CurrentMap {
             this.virtualWalls = virtualWalls;
             this.positions = positions;
         }
-        MapTrace first = device.sendCommand(new GetMapTraceCommand(0));
-        if (!isKnownTrace(first.traceId()) || traceLength() < first.points().size()) {
-            addTrace(first);
+        fetchTrace(start -> device.sendCommand(new GetMapTraceCommand(start)));
+    }
+
+    /**
+     * Fetches the first part of the trace and the parts after the known points. A part is dropped if the device
+     * reported another cleaning run while it was requested.
+     */
+    void fetchTrace(TraceSource source) throws EcovacsApiException, InterruptedException {
+        String requestedId = traceId();
+        MapTrace first = source.fetch(0);
+        if (!first.traceId().equals(requestedId) || traceLength() < first.points().size()) {
+            addRequestedTrace(first, requestedId);
         }
-        while (traceLength() < first.total()) {
-            if (!addTrace(device.sendCommand(new GetMapTraceCommand(traceLength())))) {
+        int length = traceLength();
+        while (length < first.total() && first.traceId().equals(traceId())) {
+            addRequestedTrace(source.fetch(length), first.traceId());
+            int newLength = traceLength();
+            if (newLength <= length) {
+                // the part didn't add new points, stop instead of requesting it again
                 break;
             }
+            length = newLength;
         }
     }
 
@@ -96,6 +115,12 @@ class CurrentMap {
         return true;
     }
 
+    private synchronized void addRequestedTrace(MapTrace part, String requestedId) {
+        if (traceId.equals(requestedId)) {
+            addTrace(part);
+        }
+    }
+
     synchronized byte @Nullable [] render() throws IOException {
         MapRenderer renderer = this.renderer;
         return renderer != null ? renderer.render(rooms, virtualWalls, positions, trace) : null;
@@ -105,7 +130,7 @@ class CurrentMap {
         return trace.size();
     }
 
-    private synchronized boolean isKnownTrace(String id) {
-        return traceId.equals(id);
+    synchronized String traceId() {
+        return traceId;
     }
 }

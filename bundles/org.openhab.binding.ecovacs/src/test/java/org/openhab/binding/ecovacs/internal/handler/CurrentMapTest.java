@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,38 @@ class CurrentMapTest {
         // a part of another cleaning run replaces the trace
         assertTrue(map.addTrace(trace("b", 0, 7)));
         assertEquals(1, map.traceLength());
+    }
+
+    @Test
+    void dropsRequestedPartOfOlderRun() throws Exception {
+        CurrentMap map = new CurrentMap();
+        map.addTrace(trace("a", 0, 1, 2));
+
+        // the device reports run b while the part of run a is requested
+        map.fetchTrace(start -> {
+            if (start == 0) {
+                map.addTrace(trace("b", 0, 3));
+            }
+            return trace("a", start, 1, 2, 4);
+        });
+
+        assertEquals("b", map.traceId());
+        assertEquals(1, map.traceLength());
+    }
+
+    @Test
+    void stopsWhenPartsDontAddPoints() throws Exception {
+        CurrentMap map = new CurrentMap();
+        AtomicInteger requests = new AtomicInteger();
+
+        // the device keeps sending the same part of a longer trace
+        map.fetchTrace(start -> {
+            requests.incrementAndGet();
+            return trace("a", 0, 1, 2);
+        });
+
+        assertEquals(2, map.traceLength());
+        assertEquals(2, requests.get());
     }
 
     private static MapTrace trace(String id, int start, int... xs) {
