@@ -23,6 +23,8 @@ import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.CleanReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.CleanReportV2;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.ErrorReport;
+import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.MapTraceReport;
+import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.PositionReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.StatsReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.WaterInfoReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.WorkStateReport;
@@ -127,6 +129,16 @@ class JsonReportParser implements ReportParser {
             case "waterinfo": {
                 WaterInfoReport report = payloadAs(response, WaterInfoReport.class);
                 listener.onWaterSystemPresentUpdated(device, report.waterPlatePresent != 0);
+                break;
+            }
+            case "pos": {
+                PositionReport report = payloadAs(response, PositionReport.class);
+                listener.onMapPositionsUpdated(device, report.toPositions());
+                break;
+            }
+            case "maptrace": {
+                MapTraceReport report = payloadAs(response, MapTraceReport.class);
+                listener.onMapTraceUpdated(device, report.toTrace());
                 break;
             }
             case "workstate": {

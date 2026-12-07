@@ -1029,7 +1029,8 @@
             "air_drying",
             "uses_clean_results_log_api",
             "custom_water_amount",
-            "uses_work_state_query"
+            "uses_work_state_query",
+            "map_outlines"
         ]
     }
 ]
