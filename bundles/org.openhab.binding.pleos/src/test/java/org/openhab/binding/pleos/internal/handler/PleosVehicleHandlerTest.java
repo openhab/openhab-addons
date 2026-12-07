@@ -13,16 +13,42 @@
 package org.openhab.binding.pleos.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.measure.Unit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.pleos.internal.PleosBindingConstants;
+import org.openhab.binding.pleos.internal.api.PleosApiClient;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.DrivingResponse;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.FreezerResponse;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.LocationResponse;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.PowertrainResponse;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.PowertrainResponse.DistanceInfo;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.PowertrainResponse.EngineInfo;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.PowertrainResponse.PowertrainData;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehicleStatusResponse;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehicleStatusResponse.ValueWithUnit;
+import org.openhab.core.config.core.Configuration;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.ImperialUnits;
 import org.openhab.core.library.unit.MetricPrefix;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingTypeUID;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -103,5 +129,134 @@ public class PleosVehicleHandlerTest {
 
         State fahrenheit = PleosVehicleHandler.toTemperatureOrUndef(new ValueWithUnit(72.0, "F"));
         assertEquals("72 °F", fahrenheit.toString());
+    }
+
+    @Test
+    public void testNoStatePublishedWhenDisposedDuringInFlightRequest() throws Exception {
+        TestHarness harness = createTestHarness();
+
+        CountDownLatch requestStarted = new CountDownLatch(1);
+        CountDownLatch releaseResponse = new CountDownLatch(1);
+        CountDownLatch requestFinished = new CountDownLatch(1);
+
+        PowertrainResponse populatedResponse = new PowertrainResponse(
+                new PowertrainData(new EngineInfo("75"), List.of(new DistanceInfo("ICE", "km", "500"))));
+        when(harness.apiClient().getPowertrainStatus("KMH12345678901234")).thenAnswer(invocation -> {
+            requestStarted.countDown();
+            releaseResponse.await(5, TimeUnit.SECONDS);
+            try {
+                return populatedResponse;
+            } finally {
+                requestFinished.countDown();
+            }
+        });
+
+        try {
+            harness.handler().initialize();
+            // Wait until the scheduled refresh enters the mocked HTTP call
+            assertTrue(requestStarted.await(5, TimeUnit.SECONDS), "Timed out waiting for in-flight HTTP request");
+            clearInvocations(harness.callback());
+
+            // Dispose handler while the HTTP request is still running
+            harness.handler().dispose();
+
+            // Release the delayed response and wait for the worker thread to finish processing it
+            releaseResponse.countDown();
+            assertTrue(requestFinished.await(5, TimeUnit.SECONDS), "Timed out waiting for worker thread to finish");
+
+            // Give the thread a brief moment after returning from fetcher.get() to ensure no updates run
+            verify(harness.callback(), after(200).never()).stateUpdated(any(ChannelUID.class), any(State.class));
+            verify(harness.callback(), never()).statusUpdated(any(), any());
+            verify(harness.apiClient(), never()).getLocationInfo(any());
+        } finally {
+            releaseResponse.countDown();
+            harness.handler().dispose();
+        }
+    }
+
+    @Test
+    public void testStaleResponseDiscardedWhenReinitializedDuringInFlightRequest() throws Exception {
+        TestHarness harness = createTestHarness();
+
+        CountDownLatch firstRequestStarted = new CountDownLatch(1);
+        CountDownLatch releaseFirstResponse = new CountDownLatch(1);
+        CountDownLatch firstRequestFinished = new CountDownLatch(1);
+        CountDownLatch secondRequestStarted = new CountDownLatch(1);
+
+        PowertrainResponse staleResponse = new PowertrainResponse(
+                new PowertrainData(new EngineInfo("10"), List.of(new DistanceInfo("ICE", "km", "100"))));
+        PowertrainResponse freshResponse = new PowertrainResponse(
+                new PowertrainData(new EngineInfo("80"), List.of(new DistanceInfo("ICE", "km", "600"))));
+
+        AtomicInteger callCount = new AtomicInteger();
+        when(harness.apiClient().getPowertrainStatus("KMH12345678901234")).thenAnswer(invocation -> {
+            if (callCount.incrementAndGet() == 1) {
+                firstRequestStarted.countDown();
+                releaseFirstResponse.await(5, TimeUnit.SECONDS);
+                try {
+                    return staleResponse;
+                } finally {
+                    firstRequestFinished.countDown();
+                }
+            }
+            secondRequestStarted.countDown();
+            return freshResponse;
+        });
+        when(harness.apiClient().getLocationInfo("KMH12345678901234")).thenReturn(new LocationResponse(null));
+        when(harness.apiClient().getOperationStatus("KMH12345678901234")).thenReturn(new DrivingResponse(null));
+        when(harness.apiClient().getVehicleStatus("KMH12345678901234")).thenReturn(new VehicleStatusResponse(null));
+        when(harness.apiClient().getFreezerStatus("KMH12345678901234")).thenReturn(new FreezerResponse(null));
+
+        try {
+            harness.handler().initialize();
+            assertTrue(firstRequestStarted.await(5, TimeUnit.SECONDS),
+                    "Timed out waiting for first in-flight HTTP request");
+
+            // Re-initialize while the first request is in-flight, advancing refreshGeneration
+            harness.handler().initialize();
+
+            releaseFirstResponse.countDown();
+            assertTrue(firstRequestFinished.await(5, TimeUnit.SECONDS),
+                    "Timed out waiting for first worker thread to finish");
+            assertTrue(secondRequestStarted.await(5, TimeUnit.SECONDS),
+                    "Timed out waiting for second refresh after re-initialization");
+
+            ChannelUID fuelChannelUID = new ChannelUID(harness.vehicleUID(), PleosBindingConstants.GROUP_FUEL,
+                    PleosBindingConstants.CHANNEL_FUEL_LEVEL);
+            verify(harness.callback(), timeout(2000)).stateUpdated(fuelChannelUID,
+                    new QuantityType<>(80, Units.PERCENT));
+            verify(harness.callback(), never()).stateUpdated(fuelChannelUID, new QuantityType<>(10, Units.PERCENT));
+        } finally {
+            releaseFirstResponse.countDown();
+            harness.handler().dispose();
+        }
+    }
+
+    private record TestHarness(ThingUID vehicleUID, PleosApiClient apiClient, ThingHandlerCallback callback,
+            PleosVehicleHandler handler) {
+    }
+
+    private TestHarness createTestHarness() {
+        ThingUID bridgeUID = new ThingUID(new ThingTypeUID("pleos", "account"), "test-bridge");
+        ThingUID vehicleUID = new ThingUID(new ThingTypeUID("pleos", "vehicle"), bridgeUID, "test-vehicle");
+
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(vehicleUID);
+        when(thing.getBridgeUID()).thenReturn(bridgeUID);
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("vin", "KMH12345678901234")));
+        when(thing.getProperties()).thenReturn(Map.of(PleosBindingConstants.PROPERTY_VEHICLE_TYPE, "GN"));
+
+        Bridge bridge = mock(Bridge.class);
+        PleosAccountHandler accountHandler = mock(PleosAccountHandler.class);
+        PleosApiClient apiClient = mock(PleosApiClient.class);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+
+        when(bridge.getHandler()).thenReturn(accountHandler);
+        when(accountHandler.getApiClient()).thenReturn(apiClient);
+        when(callback.getBridge(bridgeUID)).thenReturn(bridge);
+
+        PleosVehicleHandler handler = new PleosVehicleHandler(thing);
+        handler.setCallback(callback);
+        return new TestHarness(vehicleUID, apiClient, callback, handler);
     }
 }
