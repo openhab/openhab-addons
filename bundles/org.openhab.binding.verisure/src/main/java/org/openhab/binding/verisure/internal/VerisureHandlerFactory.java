@@ -18,9 +18,12 @@ import java.util.Set;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.WWWAuthenticationProtocolHandler;
+import org.eclipse.jetty.http.HttpCookieStore;
 import org.openhab.binding.verisure.internal.handler.VerisureAlarmThingHandler;
 import org.openhab.binding.verisure.internal.handler.VerisureBridgeHandler;
 import org.openhab.binding.verisure.internal.handler.VerisureBroadbandConnectionThingHandler;
+import org.openhab.binding.verisure.internal.handler.VerisureCameraThingHandler;
 import org.openhab.binding.verisure.internal.handler.VerisureClimateDeviceThingHandler;
 import org.openhab.binding.verisure.internal.handler.VerisureDoorWindowThingHandler;
 import org.openhab.binding.verisure.internal.handler.VerisureEventLogThingHandler;
@@ -29,7 +32,9 @@ import org.openhab.binding.verisure.internal.handler.VerisureMiceDetectionThingH
 import org.openhab.binding.verisure.internal.handler.VerisureSmartLockThingHandler;
 import org.openhab.binding.verisure.internal.handler.VerisureSmartPlugThingHandler;
 import org.openhab.binding.verisure.internal.handler.VerisureUserPresenceThingHandler;
+import org.openhab.binding.verisure.internal.web.VerisureAuthService;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.storage.StorageService;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
@@ -49,6 +54,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Jarle Hjortland - Initial contribution
  * @author Jan Gustafsson - Further development
+ * @author Pauli Anttila - StorageService and MFA web service integration
  */
 @NonNullByDefault
 @Component(service = ThingHandlerFactory.class, configurationPid = "binding.verisure")
@@ -67,21 +73,30 @@ public class VerisureHandlerFactory extends BaseThingHandlerFactory {
         SUPPORTED_THING_TYPES.addAll(VerisureMiceDetectionThingHandler.SUPPORTED_THING_TYPES);
         SUPPORTED_THING_TYPES.addAll(VerisureEventLogThingHandler.SUPPORTED_THING_TYPES);
         SUPPORTED_THING_TYPES.addAll(VerisureGatewayThingHandler.SUPPORTED_THING_TYPES);
+        SUPPORTED_THING_TYPES.addAll(VerisureCameraThingHandler.SUPPORTED_THING_TYPES);
     }
 
     private final Logger logger = LoggerFactory.getLogger(VerisureHandlerFactory.class);
     private final HttpClient httpClient;
+    private final StorageService storageService;
+    private final VerisureAuthService authService;
 
     // Verisure's WAF and JWT session cookies exceed Jetty's default 4 kB request buffer
     private static final int REQUEST_BUFFER_SIZE = 16 * 1024;
 
     @Activate
-    public VerisureHandlerFactory(@Reference HttpClientFactory httpClientFactory) {
+    public VerisureHandlerFactory(@Reference HttpClientFactory httpClientFactory,
+            @Reference StorageService storageService, @Reference VerisureAuthService authService) {
+        this.storageService = storageService;
+        this.authService = authService;
         this.httpClient = httpClientFactory.createHttpClient(VerisureBindingConstants.BINDING_ID);
         this.httpClient.setRequestBufferSize(REQUEST_BUFFER_SIZE);
-        this.httpClient.setHttpCookieStore(new VerisureSession.SwitchableCookieStore());
+        this.httpClient.setHttpCookieStore(new HttpCookieStore.Empty());
         try {
             this.httpClient.start();
+            // Verisure API returns HTTP 401 without WWW-Authenticate header, which Jetty's default handler treats as a
+            // protocol violation. Handle 401 responses directly in VerisureApiClient.
+            this.httpClient.getProtocolHandlers().remove(WWWAuthenticationProtocolHandler.NAME);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to start HTTP client", e);
         }
@@ -108,7 +123,7 @@ public class VerisureHandlerFactory extends BaseThingHandlerFactory {
         final ThingHandler thingHandler;
         if (VerisureBridgeHandler.SUPPORTED_THING_TYPES.contains(thing.getThingTypeUID())) {
             logger.debug("Create VerisureBridgeHandler");
-            thingHandler = new VerisureBridgeHandler((Bridge) thing, httpClient);
+            thingHandler = new VerisureBridgeHandler((Bridge) thing, httpClient, storageService, authService);
         } else if (VerisureAlarmThingHandler.SUPPORTED_THING_TYPES.contains(thing.getThingTypeUID())) {
             logger.debug("Create VerisureAlarmThingHandler {}", thing.getThingTypeUID());
             thingHandler = new VerisureAlarmThingHandler(thing);
@@ -139,6 +154,9 @@ public class VerisureHandlerFactory extends BaseThingHandlerFactory {
         } else if (VerisureGatewayThingHandler.SUPPORTED_THING_TYPES.contains(thing.getThingTypeUID())) {
             logger.debug("Create VerisureGatewayThingHandler {}", thing.getThingTypeUID());
             thingHandler = new VerisureGatewayThingHandler(thing);
+        } else if (VerisureCameraThingHandler.SUPPORTED_THING_TYPES.contains(thing.getThingTypeUID())) {
+            logger.debug("Create VerisureCameraThingHandler {}", thing.getThingTypeUID());
+            thingHandler = new VerisureCameraThingHandler(thing);
         } else {
             logger.debug("Not possible to create thing handler for thing {}", thing);
             thingHandler = null;

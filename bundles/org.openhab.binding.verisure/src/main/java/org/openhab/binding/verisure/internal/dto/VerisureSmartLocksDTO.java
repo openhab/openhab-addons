@@ -14,6 +14,8 @@ package org.openhab.binding.verisure.internal.dto;
 
 import static org.openhab.binding.verisure.internal.VerisureBindingConstants.THING_TYPE_SMARTLOCK;
 
+import java.util.Objects;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.verisure.internal.dto.VerisureSmartLockConfigurationDTO.Configuration;
@@ -25,7 +27,7 @@ import com.google.gson.annotations.SerializedName;
  * The smart locks of the Verisure System.
  *
  * @author Jan Gustafsson - Initial contribution
- *
+ * @author Pauli Anttila - Updated for smartLocks schema
  */
 @NonNullByDefault
 public class VerisureSmartLocksDTO extends VerisureBaseThingDTO {
@@ -47,11 +49,7 @@ public class VerisureSmartLocksDTO extends VerisureBaseThingDTO {
 
     @Override
     public int hashCode() {
-        final int prime = 31;
-        int result = super.hashCode();
-        Configuration localConfiguration = configuration;
-        result = prime * result + ((localConfiguration == null) ? 0 : localConfiguration.hashCode());
-        return result;
+        return Objects.hash(super.hashCode(), configuration);
     }
 
     @Override
@@ -62,39 +60,60 @@ public class VerisureSmartLocksDTO extends VerisureBaseThingDTO {
         if (!super.equals(obj)) {
             return false;
         }
-        if (obj == null) {
+        if (!(obj instanceof VerisureSmartLocksDTO other)) {
             return false;
         }
-        if (getClass() != obj.getClass()) {
-            return false;
-        }
-        VerisureSmartLocksDTO other = (VerisureSmartLocksDTO) obj;
-        Configuration localConfiguration = configuration;
-        if (localConfiguration == null) {
-            if (other.configuration != null) {
-                return false;
-            }
-        } else if (!localConfiguration.equals(other.configuration)) {
-            return false;
-        }
-        return true;
+        return Objects.equals(configuration, other.configuration);
     }
 
     @Override
     public String toString() {
-        return "VerisureSmartLocksDTO [configuration=" + configuration + "]";
+        return "VerisureSmartLocksDTO [deviceId=" + deviceId + ", configuration=" + configuration + "]";
+    }
+
+    public static class LockUser {
+        private @Nullable String name;
+
+        public @Nullable String getName() {
+            return name;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(name);
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof LockUser other)) {
+                return false;
+            }
+            return Objects.equals(name, other.name);
+        }
+
+        @Override
+        public String toString() {
+            return "LockUser [name=" + name + "]";
+        }
     }
 
     public static class Doorlock {
 
         @SerializedName("__typename")
         private @Nullable String typename;
+        @SerializedName(value = "lockStatus", alternate = { "currentLockState" })
         private @Nullable String currentLockState;
         private @Nullable String eventTime;
+        @SerializedName(value = "lockMethod", alternate = { "method" })
         private @Nullable String method;
         private @Nullable String userString;
+        private @Nullable LockUser user;
         private Device device = new Device();
-        private boolean motorJam;
+        private @Nullable Boolean motorJam;
+        @SerializedName(value = "secureMode", alternate = { "secureModeActive" })
         private boolean secureModeActive;
 
         public @Nullable String getTypename() {
@@ -117,8 +136,12 @@ public class VerisureSmartLocksDTO extends VerisureBaseThingDTO {
             return method;
         }
 
-        public boolean isMotorJam() {
+        public @Nullable Boolean getMotorJam() {
             return motorJam;
+        }
+
+        public boolean isMotorJam() {
+            return Boolean.TRUE.equals(motorJam);
         }
 
         public boolean getSecureModeActive() {
@@ -126,27 +149,17 @@ public class VerisureSmartLocksDTO extends VerisureBaseThingDTO {
         }
 
         public @Nullable String getUserString() {
+            LockUser localUser = user;
+            if (localUser != null && localUser.getName() != null) {
+                return localUser.getName();
+            }
             return userString;
         }
 
         @Override
         public int hashCode() {
-            final int prime = 31;
-            int result = 1;
-            String localCurrentLockState = currentLockState;
-            result = prime * result + ((localCurrentLockState == null) ? 0 : localCurrentLockState.hashCode());
-            result = prime * result + device.hashCode();
-            String localEventTime = eventTime;
-            result = prime * result + ((localEventTime == null) ? 0 : localEventTime.hashCode());
-            String localMethod = method;
-            result = prime * result + ((localMethod == null) ? 0 : localMethod.hashCode());
-            result = prime * result + (motorJam ? 1231 : 1237);
-            result = prime * result + (secureModeActive ? 1231 : 1237);
-            String localTypeName = typename;
-            result = prime * result + ((localTypeName == null) ? 0 : localTypeName.hashCode());
-            String localUserString = userString;
-            result = prime * result + ((localUserString == null) ? 0 : localUserString.hashCode());
-            return result;
+            return Objects.hash(currentLockState, device, eventTime, method, motorJam, secureModeActive, typename,
+                    userString, user);
         }
 
         @Override
@@ -154,70 +167,21 @@ public class VerisureSmartLocksDTO extends VerisureBaseThingDTO {
             if (this == obj) {
                 return true;
             }
-            if (obj == null) {
+            if (!(obj instanceof Doorlock other)) {
                 return false;
             }
-            if (getClass() != obj.getClass()) {
-                return false;
-            }
-            Doorlock other = (Doorlock) obj;
-            String localCurrentLockState = currentLockState;
-            if (localCurrentLockState == null) {
-                if (other.currentLockState != null) {
-                    return false;
-                }
-            } else if (!localCurrentLockState.equals(other.currentLockState)) {
-                return false;
-            }
-            if (!device.equals(other.device)) {
-                return false;
-            }
-            String localEventTime = eventTime;
-            if (localEventTime == null) {
-                if (other.eventTime != null) {
-                    return false;
-                }
-            } else if (!localEventTime.equals(other.eventTime)) {
-                return false;
-            }
-            String localMethod = method;
-            if (localMethod == null) {
-                if (other.method != null) {
-                    return false;
-                }
-            } else if (!localMethod.equals(other.method)) {
-                return false;
-            }
-            if (motorJam != other.motorJam) {
-                return false;
-            }
-            if (secureModeActive != other.secureModeActive) {
-                return false;
-            }
-            String localTypeName = typename;
-            if (localTypeName == null) {
-                if (other.typename != null) {
-                    return false;
-                }
-            } else if (!localTypeName.equals(other.typename)) {
-                return false;
-            }
-            String localUserString = userString;
-            if (localUserString == null) {
-                if (other.userString != null) {
-                    return false;
-                }
-            } else if (!localUserString.equals(other.userString)) {
-                return false;
-            }
-            return true;
+            return Objects.equals(currentLockState, other.currentLockState) && Objects.equals(device, other.device)
+                    && Objects.equals(eventTime, other.eventTime) && Objects.equals(method, other.method)
+                    && Objects.equals(motorJam, other.motorJam) && secureModeActive == other.secureModeActive
+                    && Objects.equals(typename, other.typename) && Objects.equals(userString, other.userString)
+                    && Objects.equals(user, other.user);
         }
 
         @Override
         public String toString() {
-            return "Doorlock [typename=" + typename + ", currentLockState=" + currentLockState + ", eventTime="
-                    + eventTime + ", method=" + method + ", userString=" + userString + ", device=" + device
-                    + ", motorJam=" + motorJam + ", secureModeActive=" + secureModeActive + "]";
+            return "Doorlock [typename=" + typename + ", lockStatus=" + currentLockState + ", eventTime=" + eventTime
+                    + ", lockMethod=" + method + ", user=" + getUserString() + ", device=" + device + ", motorJam="
+                    + motorJam + ", secureMode=" + secureModeActive + "]";
         }
     }
 }

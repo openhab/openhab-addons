@@ -22,15 +22,34 @@ This binding supports the following Thing types:
 - Mice Detection Status (incl. climate)
 - Event Log
 - Gateway
+- Camera
 
 ## Binding Configuration
 
-You will have to configure the bridge with username and password of a pre-defined user on [Verisure page](https://mypages.verisure.com) that has not activated Multi Factor Authentication (MFA/2FA).
+Configure the Verisure Bridge with your Verisure My Pages email address (`username`) and `password`.
+Accounts with **Multi-Factor Authentication (MFA/2FA)** enabled are fully supported.
 
-Verisure allows you to have more than one user so the suggestion is to use a specific user for automation that has MFA/2FA deactivated.
-**NOTE:** To be able to have full control over all SmartLock/alarm functionality, the user also needs to have Administrator rights.
+> **NOTE:** To have full control over all SmartLock and Alarm functionality, the user account needs Administrator rights.
 
-You must also configure pin-code(s) to be able to lock/unlock the SmartLock(s) and arm/unarm the Alarm(s).
+### Multi-Factor Authentication (MFA / 2FA)
+
+When the Verisure Bridge connects to an account with MFA enabled for the first time, the Bridge goes `OFFLINE (CONFIGURATION_PENDING)` and requests a verification code.
+You can complete MFA using any of the following three methods:
+
+1. **Built-in Web UI (Recommended):** Open `http://<openhab-host>:8080/verisure` in your browser, select your bridge, optionally request a new SMS or email code, and submit the verification code.
+1. **Bridge Configuration:** Enter the one-time verification code in the Bridge's advanced `mfaCode` parameter and save (the binding automatically clears `mfaCode` after use).
+1. **Karaf Console:** Run:
+
+```text
+openhab:verisure status
+openhab:verisure request-mfa verisure:bridge:mybridge phone
+openhab:verisure mfa verisure:bridge:mybridge 123456
+```
+
+Once verified, the binding automatically trusts the openHAB instance (`POST /auth/trust`) and persists the trust/refresh cookies in openHAB's internal storage so restarts do not require re-entering a code.
+To clear stored cookies and re-authenticate from scratch, click **Reset Auth** on `/verisure` or run `openhab:verisure reset-auth <bridgeUID>`.
+
+You can optionally configure `pin` on the Bridge to control Alarm and SmartLock channels directly, or omit it and supply a PIN per call through Thing Actions.
 
 ## Discovery
 
@@ -65,8 +84,33 @@ To enable DEBUG logging for the binding, login to Karaf console and enter:
   - The request is sent together with a regular refresh, so the effective interval is never shorter than `refresh`. The new values are available within a minute and show up in the next refresh.
   - It is not known whether the request affects the battery life of the sensors.
 
-- `pin` - The username's pin code to arm/disarm alarm and lock/unlock door. In the case of more than one installation and different pin-codes, use a comma separated string where pin-code matches order of installations. The installation order can be found using DEBUG log settings.
-  - Two installations where the first listed installation uses a 6 digit pin-code and second listed installation uses a 4 digit pin-code: 123456,1234
+- `pin` - The pin code to arm/disarm alarm and lock/unlock smart locks. Optional if provided per call via Thing Actions.
+
+- `mfaMethod` - Preferred delivery method when Verisure requests a multi-factor verification code (`auto`, `phone`, or `email`; default `auto`, which tries SMS/phone first and falls back to email).
+
+- `mfaCode` - One-time MFA verification code for completing MFA via Thing configuration (automatically cleared after use).
+
+### Thing Actions
+
+The following Thing Actions are available in rules (scope `verisure`):
+
+- **Bridge (`verisure:bridge:...`)**:
+  - `refresh()` - Triggers an immediate status refresh of all Verisure devices.
+  - `refreshClimateSensors()` - Asks all climate sensors to report fresh temperature and humidity values.
+  - `requestMfa(method)` - Requests a new MFA code via `"auto"`, `"phone"`, or `"email"`.
+  - `submitMfaCode(code)` - Submits an MFA code and trusts the openHAB instance.
+  - `resetAuthentication()` - Clears stored trust and refresh cookies.
+- **Alarm (`verisure:alarm:...`)**:
+  - `armAway()` / `armAway(pin)` / `armAway(pin, forceArm)` / `armHome()` / `armHome(pin)` / `armHome(pin, forceArm)` / `disarm()` / `disarm(pin)` - Controls the alarm using the Bridge PIN or an optional per-call PIN (and optional `forceArm` boolean to arm even if sensors are open/violated). Returns `{ success, message }`.
+  - `armCheck()` - Runs an arm-state dry run to check whether any sensors currently prevent arming. Returns `"OK"`, a comma-separated list of violations, `"FAILED"`, `"TIMEOUT"`, or `"THROTTLED"`.
+- **SmartLock (`verisure:smartLock:...`)**:
+  - `lock()` / `lock(pin)` / `unlock()` / `unlock(pin)` - Locks or unlocks the door using the Bridge PIN or an optional per-call PIN. Returns `{ success, message }`.
+- **Camera (`verisure:camera:...`)**:
+  - `captureImage()` - Requests a new snapshot from the camera and updates the `image` channel when ready. Returns `{ success, message }`.
+
+### Thing Properties
+
+All Verisure Things expose read-only metadata as Thing Properties (such as `vendor`, `deviceLabel`, `installationId`, `installationName`, `location`, `modelId`, `firmwareVersion`, `latestFirmwareVersion`, `accountEmail`, `authState`, `apiServer`, `customerType`, `subsidiary`, `locale`, `pinCodeLength`, and `address`).
 
 If you define the bridge in a things-file the bridge type id is defined as `bridge`, e.g.:
 
@@ -180,7 +224,7 @@ The following channels are supported:
 | Channel Type ID             | Item Type            | Description                                                                  |
 |-----------------------------|----------------------|------------------------------------------------------------------------------|
 | temperature                 | Number:Temperature   | This channel reports the current temperature.                                |
-| humidity                    | Number               | This channel reports the current humidity in percentage.                     |
+| humidity                    | Number:Dimensionless | This channel reports the current humidity in percentage.                     |
 | humidityEnabled             | Switch               | This channel reports if the Climate is device capable of reporting humidity. |
 | timestamp                   | DateTime             | This channel reports the last time this sensor was updated.                  |
 | location                    | String               | This channel reports the location of the device.                             |
@@ -335,7 +379,7 @@ The following channels are supported:
 
 | Channel Type ID  | Item Type | Description                                                                     |
 |------------------|-----------|---------------------------------------------------------------------------------|
-| connected        | String    | This channel reports the broadband connection status (true means connected).    |
+| connected        | Switch    | This channel reports the broadband connection status (ON means connected).      |
 | timestamp        | DateTime  | This channel reports the last time the Broadband connection status was checked. |
 | installationName | String    | This channel reports the installation name.                                     |
 | installationId   | Number    | This channel reports the installation ID.                                       |
@@ -417,6 +461,30 @@ The following channels are supported:
 
 The gateway thing has the properties `firmwareVersion` (the firmware the gateway runs) and `latestFirmwareVersion` (the latest firmware available from Verisure).
 
+### Verisure Camera
+
+#### Configuration Options
+
+- `deviceId` - Device Id
+  - Camera Id. Example 4C5D6E7F (Note: Verisure ID, found in the Verisure App or My Pages or on the camera itself)
+
+#### Channels
+
+The following channels are supported:
+
+| Channel Type ID      | Item Type | Description                                                                                 |
+|----------------------|-----------|---------------------------------------------------------------------------------------------|
+| image                | Image     | Latest image captured by the camera (downloaded only when a new image becomes available).   |
+| timestamp            | DateTime  | Capture timestamp of the latest camera image.                                               |
+| captureImage         | Switch    | Send `ON` to request a new snapshot from the camera; resets to `OFF` when capture finishes. |
+| imageCaptureAllowed  | Switch    | Reports whether on-demand image capture is currently allowed for this camera.               |
+| location             | String    | This channel reports the location of the camera.                                            |
+| installationName     | String    | This channel reports the installation name.                                                 |
+| installationId       | Number    | This channel reports the installation ID.                                                   |
+| lowBattery           | Switch    | This channel reports if the battery level is low.                                           |
+| batteryLevel         | Number    | This channel reports the estimated battery level in percent.                                |
+| cameraTriggerChannel | trigger   | Trigger channel that emits `NEW_IMAGE` when a new image is downloaded.                      |
+
 ## Trigger Events
 
 To be able to get trigger events you need an active Event Log thing, you can either get it via auto-detection or create your own in a things-file.
@@ -442,6 +510,7 @@ The following trigger events are defined per Thing type:
 | BATTERY_RESTORED  | All           | Battery level restored.                            |
 | SABOTAGE_ALARM    | All           | Sabotage alarm detected.                           |
 | SABOTAGE_RESTORED | All           | Sabotage alarm restored.                           |
+| NEW_IMAGE         | Camera        | New camera image has been downloaded.              |
 
 ## Example
 

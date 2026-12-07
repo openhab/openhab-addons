@@ -14,7 +14,9 @@ package org.openhab.binding.verisure.internal.handler;
 
 import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -33,10 +35,10 @@ import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
 /**
- * Handler for the Smart Lock Device thing type that Verisure provides.
+ * Handler for the Door/Window Sensor thing type that Verisure provides.
  *
  * @author Jan Gustafsson - Initial contribution
- *
+ * @author Pauli Anttila - Thing properties and area fallback support
  */
 @NonNullByDefault
 public class VerisureDoorWindowThingHandler extends VerisureThingHandler<VerisureDoorWindowsDTO> {
@@ -55,20 +57,35 @@ public class VerisureDoorWindowThingHandler extends VerisureThingHandler<Verisur
     @Override
     public synchronized void update(VerisureDoorWindowsDTO thing) {
         updateDoorWindowState(thing);
+        updateDoorWindowProperties(thing);
         updateStatus(ThingStatus.ONLINE);
+    }
+
+    private void updateDoorWindowProperties(VerisureDoorWindowsDTO dto) {
+        Map<String, String> extra = new HashMap<>();
+        List<DoorWindow> list = dto.getData().getInstallation().getDoorWindows();
+        if (list != null && !list.isEmpty()) {
+            DoorWindow dw = list.get(0);
+            extra.put(PROPERTY_WIRED, Boolean.toString(dw.getWired()));
+            String type = dw.getType();
+            if (type != null && !type.isBlank()) {
+                extra.put(PROPERTY_SENSOR_TYPE, type);
+            }
+        }
+        updateCommonProperties(dto, extra);
     }
 
     private void updateDoorWindowState(VerisureDoorWindowsDTO doorWindowJSON) {
         List<DoorWindow> doorWindowList = doorWindowJSON.getData().getInstallation().getDoorWindows();
-        if (!doorWindowList.isEmpty()) {
+        if (doorWindowList != null && !doorWindowList.isEmpty()) {
             DoorWindow doorWindow = doorWindowList.get(0);
-
             getThing().getChannels().stream().map(Channel::getUID)
-                    .filter(channelUID -> isLinked(channelUID) && !"timestamp".equals(channelUID.getId()))
+                    .filter(channelUID -> isLinked(channelUID) && !CHANNEL_TIMESTAMP.equals(channelUID.getId())
+                            && !CHANNEL_INSTALLATION_ID.equals(channelUID.getId())
+                            && !CHANNEL_INSTALLATION_NAME.equals(channelUID.getId()))
                     .forEach(channelUID -> {
                         State state = getValue(channelUID.getId(), doorWindow, doorWindowJSON);
                         updateState(channelUID, state);
-
                     });
             updateTimeStamp(doorWindow.getReportTime());
             updateInstallationChannels(doorWindowJSON);
@@ -82,7 +99,7 @@ public class VerisureDoorWindowThingHandler extends VerisureThingHandler<Verisur
             case CHANNEL_STATE:
                 return "OPEN".equals(doorWindow.getState()) ? OpenClosedType.OPEN : OpenClosedType.CLOSED;
             case CHANNEL_LOCATION:
-                String location = doorWindow.getDevice().getArea();
+                String location = doorWindow.getArea();
                 return location != null ? new StringType(location) : UnDefType.UNDEF;
             case CHANNEL_BATTERY_STATUS:
                 return OnOffType.from(VerisureBatteryStatusDTO.isLowBattery(doorWindowJSON.getBatteryStatus()));

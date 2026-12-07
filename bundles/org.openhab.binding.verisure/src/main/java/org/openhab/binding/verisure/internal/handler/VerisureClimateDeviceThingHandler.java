@@ -14,17 +14,19 @@ package org.openhab.binding.verisure.internal.handler;
 
 import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.openhab.binding.verisure.internal.VerisureSession;
+import org.openhab.binding.verisure.internal.dto.VerisureBaseThingDTO.Gui;
 import org.openhab.binding.verisure.internal.dto.VerisureBatteryStatusDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureClimatesDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureClimatesDTO.Climate;
 import org.openhab.binding.verisure.internal.dto.VerisureClimatesDTO.Threshold;
+import org.openhab.binding.verisure.internal.session.VerisureSession;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -42,21 +44,17 @@ import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
 /**
- * Handler for all Climate Device thing types that Verisure provides.
+ * Handler for all Climate Device thing types that Verisure provides (smoke detector, water detector,
+ * siren, and night control).
  *
  * @author Jan Gustafsson - Initial contribution
- *
+ * @author Pauli Anttila - Fixed switch fallthrough, trigger routing, and Thing properties
  */
 @NonNullByDefault
 public class VerisureClimateDeviceThingHandler extends VerisureThingHandler<VerisureClimatesDTO> {
 
-    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = new HashSet<>();
-    static {
-        SUPPORTED_THING_TYPES.add(THING_TYPE_SMOKEDETECTOR);
-        SUPPORTED_THING_TYPES.add(THING_TYPE_WATERDETECTOR);
-        SUPPORTED_THING_TYPES.add(THING_TYPE_SIREN);
-        SUPPORTED_THING_TYPES.add(THING_TYPE_NIGHT_CONTROL);
-    }
+    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_SMOKEDETECTOR,
+            THING_TYPE_WATERDETECTOR, THING_TYPE_SIREN, THING_TYPE_NIGHT_CONTROL);
 
     public VerisureClimateDeviceThingHandler(Thing thing) {
         super(thing);
@@ -112,12 +110,28 @@ public class VerisureClimateDeviceThingHandler extends VerisureThingHandler<Veri
     @Override
     public synchronized void update(VerisureClimatesDTO thing) {
         updateClimateDeviceState(thing);
+        updateClimateProperties(thing);
         updateStatus(ThingStatus.ONLINE);
+    }
+
+    private void updateClimateProperties(VerisureClimatesDTO dto) {
+        Map<String, String> extra = new HashMap<>();
+        List<Climate> climateList = dto.getData().getInstallation().getClimates();
+        if (climateList != null && !climateList.isEmpty()) {
+            Gui gui = climateList.get(0).getDevice().getGui();
+            String modelLabel = gui != null ? gui.getLabel() : null;
+            if (modelLabel != null && !modelLabel.isBlank()) {
+                extra.put(Thing.PROPERTY_MODEL_ID, modelLabel);
+            }
+        }
+        updateCommonProperties(dto, extra);
     }
 
     private void updateClimateDeviceState(VerisureClimatesDTO climateJSON) {
         getThing().getChannels().stream().map(Channel::getUID)
-                .filter(channelUID -> isLinked(channelUID) && !"timestamp".equals(channelUID.getId()))
+                .filter(channelUID -> isLinked(channelUID) && !CHANNEL_TIMESTAMP.equals(channelUID.getId())
+                        && !CHANNEL_INSTALLATION_ID.equals(channelUID.getId())
+                        && !CHANNEL_INSTALLATION_NAME.equals(channelUID.getId()))
                 .forEach(channelUID -> {
                     State state = getValue(channelUID.getId(), climateJSON);
                     updateState(channelUID, state);
@@ -129,7 +143,6 @@ public class VerisureClimateDeviceThingHandler extends VerisureThingHandler<Veri
                 updateTimeStamp(timeStamp);
             }
         }
-
         updateInstallationChannels(climateJSON);
     }
 
@@ -138,19 +151,19 @@ public class VerisureClimateDeviceThingHandler extends VerisureThingHandler<Veri
         switch (channelId) {
             case CHANNEL_TEMPERATURE:
                 if (climateList != null && !climateList.isEmpty()) {
-                    double temperature = climateList.get(0).getTemperatureValue();
-                    return new QuantityType<>(temperature, SIUnits.CELSIUS);
+                    return new QuantityType<>(climateList.get(0).getTemperatureValue(), SIUnits.CELSIUS);
                 }
+                return UnDefType.UNDEF;
             case CHANNEL_HUMIDITY:
                 if (climateList != null && !climateList.isEmpty() && climateList.get(0).isHumidityEnabled()) {
-                    double humidity = climateList.get(0).getHumidityValue();
-                    return new QuantityType<>(humidity, Units.PERCENT);
+                    return new QuantityType<>(climateList.get(0).getHumidityValue(), Units.PERCENT);
                 }
+                return UnDefType.UNDEF;
             case CHANNEL_HUMIDITY_ENABLED:
                 if (climateList != null && !climateList.isEmpty()) {
-                    boolean humidityEnabled = climateList.get(0).isHumidityEnabled();
-                    return OnOffType.from(humidityEnabled);
+                    return OnOffType.from(climateList.get(0).isHumidityEnabled());
                 }
+                return UnDefType.UNDEF;
             case CHANNEL_LOCATION:
                 String location = climateJSON.getLocation();
                 return location != null ? new StringType(location) : UnDefType.NULL;
@@ -185,7 +198,22 @@ public class VerisureClimateDeviceThingHandler extends VerisureThingHandler<Veri
 
     @Override
     public void updateTriggerChannel(String event) {
-        logger.debug("ClimateThingHandler trigger event {}", event);
-        triggerChannel(CHANNEL_SMOKE_DETECTION_TRIGGER_CHANNEL, event);
+        ThingTypeUID type = getThing().getThingTypeUID();
+        String triggerChannelId = resolveTriggerChannelId(type);
+        logger.debug("ClimateThingHandler ({}) trigger event {} on channel {}", type, event, triggerChannelId);
+        triggerChannel(triggerChannelId, event);
+    }
+
+    static String resolveTriggerChannelId(ThingTypeUID thingTypeUID) {
+        if (THING_TYPE_WATERDETECTOR.equals(thingTypeUID)) {
+            return CHANNEL_WATER_DETECTION_TRIGGER_CHANNEL;
+        }
+        if (THING_TYPE_SIREN.equals(thingTypeUID)) {
+            return CHANNEL_SIREN_TRIGGER_CHANNEL;
+        }
+        if (THING_TYPE_NIGHT_CONTROL.equals(thingTypeUID)) {
+            return CHANNEL_NIGHT_CONTROL_TRIGGER_CHANNEL;
+        }
+        return CHANNEL_SMOKE_DETECTION_TRIGGER_CHANNEL;
     }
 }

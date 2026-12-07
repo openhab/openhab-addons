@@ -21,6 +21,7 @@ import org.openhab.core.thing.ThingTypeUID;
  *
  * @author l3rum - Initial contribution
  * @author Jan Gustafsson - Furher development
+ * @author Pauli Anttila - API, MFA, and Thing property constants
  */
 @NonNullByDefault
 public class VerisureBindingConstants {
@@ -43,6 +44,7 @@ public class VerisureBindingConstants {
     public static final ThingTypeUID THING_TYPE_MICE_DETECTION = new ThingTypeUID(BINDING_ID, "miceDetection");
     public static final ThingTypeUID THING_TYPE_EVENT_LOG = new ThingTypeUID(BINDING_ID, "eventLog");
     public static final ThingTypeUID THING_TYPE_GATEWAY = new ThingTypeUID(BINDING_ID, "gateway");
+    public static final ThingTypeUID THING_TYPE_CAMERA = new ThingTypeUID(BINDING_ID, "camera");
 
     // List of all Channel ids
     public static final String CHANNEL_NUMERIC_STATUS = "numericStatus";
@@ -97,13 +99,17 @@ public class VerisureBindingConstants {
     public static final String CHANNEL_TEST_TIME_GPRS_OVER_UDP = "testTimeGPRSOverUDP";
     public static final String CHANNEL_TEST_TIME_ETH_OVER_UDP = "testTimeETHOverUDP";
     public static final String CHANNEL_GATEWAY_MODEL = "model";
-    public static final String CHANNEL_SMOKE_DETECTION_TRIGGER_CHANNEL = "smokeDetectionTriggerChannel";
+    public static final String CHANNEL_SMOKE_DETECTION_TRIGGER_CHANNEL = "smokeDetectorTriggerChannel";
     public static final String CHANNEL_MICE_DETECTION_TRIGGER_CHANNEL = "miceDetectionTriggerChannel";
-    public static final String CHANNEL_WATER_DETECTION_TRIGGER_CHANNEL = "waterDetectionTriggerChannel";
+    public static final String CHANNEL_WATER_DETECTION_TRIGGER_CHANNEL = "waterDetectorTriggerChannel";
     public static final String CHANNEL_SIREN_TRIGGER_CHANNEL = "sirenTriggerChannel";
     public static final String CHANNEL_NIGHT_CONTROL_TRIGGER_CHANNEL = "nightControlTriggerChannel";
     public static final String CHANNEL_DOOR_WINDOW_TRIGGER_CHANNEL = "doorWindowTriggerChannel";
     public static final String CHANNEL_GATEWAY_TRIGGER_CHANNEL = "gatewayTriggerChannel";
+    public static final String CHANNEL_CAMERA_TRIGGER_CHANNEL = "cameraTriggerChannel";
+    public static final String CHANNEL_IMAGE = "image";
+    public static final String CHANNEL_CAPTURE_IMAGE = "captureImage";
+    public static final String CHANNEL_IMAGE_CAPTURE_ALLOWED = "imageCaptureAllowed";
     public static final String CHANNEL_BATTERY_STATUS = "lowBattery";
     public static final String CHANNEL_BATTERY_LEVEL = "batteryLevel";
     public static final String CHANNEL_SYSTEM_HEALTH = "systemHealth";
@@ -122,7 +128,24 @@ public class VerisureBindingConstants {
     public static final String CHANNEL_HUMIDITY_ALERT_MAX = "humidityAlertMax";
     public static final String CHANNEL_HUMIDITY_ALERT_MAX_ENABLED = "humidityAlertMaxEnabled";
 
+    // Thing properties
     public static final String PROPERTY_LATEST_FIRMWARE_VERSION = "latestFirmwareVersion";
+    public static final String PROPERTY_DEVICE_LABEL = "deviceLabel";
+    public static final String PROPERTY_INSTALLATION_ID = "installationId";
+    public static final String PROPERTY_INSTALLATION_NAME = "installationName";
+    public static final String PROPERTY_LOCATION = "location";
+    public static final String PROPERTY_ACCOUNT_EMAIL = "accountEmail";
+    public static final String PROPERTY_INSTALLATION_COUNT = "installationCount";
+    public static final String PROPERTY_AUTH_STATE = "authState";
+    public static final String PROPERTY_API_SERVER = "apiServer";
+    public static final String PROPERTY_CUSTOMER_TYPE = "customerType";
+    public static final String PROPERTY_SUBSIDIARY = "subsidiary";
+    public static final String PROPERTY_LOCALE = "locale";
+    public static final String PROPERTY_PIN_CODE_LENGTH = "pinCodeLength";
+    public static final String PROPERTY_ADDRESS = "address";
+    public static final String PROPERTY_WIRED = "wired";
+    public static final String PROPERTY_SENSOR_TYPE = "sensorType";
+    public static final String PROPERTY_IS_CALLING_USER = "isCallingUser";
 
     // Trigger channel events
     public static final String TRIGGER_EVENT_LOCK = "LOCK";
@@ -146,39 +169,27 @@ public class VerisureBindingConstants {
     public static final String TRIGGER_EVENT_LOCATION_HOME = "LOCATION_HOME";
     public static final String TRIGGER_EVENT_LOCATION_AWAY = "LOCATION_AWAY";
 
-    // REST URI constants
-    public static final String USERNAME = "username";
-    public static final String PASSWORD = "password";
-    public static final String BASE_URL = "https://mypages.verisure.com";
-    public static final String LOGON_SUF = BASE_URL + "/j_spring_security_check?locale=sv-SE";
-    public static final String ALARM_COMMAND = BASE_URL + "/remotecontrol/armstatechange.cmd";
-    public static final String SMARTLOCK_LOCK_COMMAND = BASE_URL + "/remotecontrol/lockunlock.cmd";
-    public static final String SMARTLOCK_SET_COMMAND = BASE_URL + "/overview/setdoorlock.cmd";
+    // API & Web servlet constants
+    public static final String VERISURE_SERVLET_ALIAS = "/verisure";
+    public static final String API_SERVER_01 = "https://automation01.verisure.com";
+    public static final String API_SERVER_02 = "https://automation02.verisure.com";
+    public static final String APPLICATION_ID_HEADER = "APPLICATION_ID";
+    public static final String APPLICATION_ID_DEFAULT = "PS_PYTHON";
+    public static final String APPLICATION_ID_MYPAGES = "MyPages_Login";
+    public static final String AUTH_LOGIN_PATH = "/auth/login";
+    public static final String AUTH_TOKEN_PATH = "/auth/token";
+    public static final String AUTH_MFA_PATH = "/auth/mfa";
+    public static final String AUTH_MFA_VALIDATE_PATH = "/auth/mfa/validate";
+    public static final String AUTH_TRUST_PATH = "/auth/trust";
+    public static final String AUTH_LOGOUT_PATH = "/auth/logout";
+    public static final String GRAPHQL_PATH = "/graphql";
+    public static final String GRAPHQL_MYPAGES_PATH = "/graphql/mypages";
 
-    public static final String SMARTPLUG_COMMAND = BASE_URL + "/settings/smartplug/onoffplug.cmd";
-    public static final String START_REDIRECT = "/se/start.html";
-    public static final String START_SUF = BASE_URL + START_REDIRECT;
+    // Bridge configuration parameter names
+    public static final String CONFIG_MFA_CODE = "mfaCode";
+    public static final String CONFIG_MFA_METHOD = "mfaMethod";
 
-    // GraphQL constants
-    public static final String STATUS = BASE_URL + "/se/status";
-    public static final String EXTEND = BASE_URL + "/session/extend";
-    public static final String LOGIN = BASE_URL + "/login.html";
-    public static final String SETTINGS = BASE_URL + "/se/settings.html?giid=";
-    public static final String SET_INSTALLATION = BASE_URL + "/setinstallation?giid=";
-    public static final String BASEURL_API = "https://m-api02.verisure.com";
-    public static final String START_GRAPHQL = "/graphql";
-    public static final String START_GRAPHQL_MYPAGES = "/graphql/mypages";
-    public static final String AUTH_TOKEN = "/auth/token";
-    public static final String AUTH_LOGIN = "/auth/login";
-
-    public static final String ALARMSTATUS_PATH = "/remotecontrol";
-    public static final String DOORWINDOW_PATH = "/settings/doorwindow";
-    public static final String USERTRACKING_PATH = "/overview/usertrackingcontacts";
-    public static final String CLIMATEDEVICE_PATH = "/overview/climatedevice";
-    public static final String SMARTPLUG_PATH = "/settings/smartplug";
-    public static final String ETHERNETSTATUS_PATH = "/overview/ethernetstatus";
-    public static final String VACATIONMODE_PATH = "/overview/vacationmode";
-    public static final String TEMPERATURE_CONTROL_PATH = "/overview/temperaturecontrol";
-    public static final String MOUSEDETECTION_PATH = "/overview/mousedetection";
-    public static final String CAMERA_PATH = "/overview/camera";
+    // Loopback-only system property overrides for local mock server testing
+    public static final String PROP_SERVER01_URL = "verisure.server01Url";
+    public static final String PROP_SERVER02_URL = "verisure.server02Url";
 }

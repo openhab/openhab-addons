@@ -25,10 +25,10 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingTypeUID;
 
 /**
- * Handler for the Broadband COnnection thing type that Verisure provides.
+ * Handler for the Broadband Connection thing type that Verisure provides.
  *
  * @author Jan Gustafsson - Initial contribution
- *
+ * @author Pauli Anttila - Thing properties support
  */
 @NonNullByDefault
 public class VerisureBroadbandConnectionThingHandler extends VerisureThingHandler<VerisureBroadbandConnectionsDTO> {
@@ -47,6 +47,7 @@ public class VerisureBroadbandConnectionThingHandler extends VerisureThingHandle
     @Override
     public synchronized void update(VerisureBroadbandConnectionsDTO thing) {
         updateBroadbandConnection(thing);
+        updateCommonProperties(thing);
         updateStatus(ThingStatus.ONLINE);
     }
 

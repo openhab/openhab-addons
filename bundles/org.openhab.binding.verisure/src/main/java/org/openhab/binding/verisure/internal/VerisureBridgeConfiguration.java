@@ -20,6 +20,7 @@ import org.eclipse.jdt.annotation.Nullable;
  * Verisure MyPage.
  *
  * @author Jarle Hjortland - Initial contribution
+ * @author Pauli Anttila - Added MFA configuration parameters
  */
 @NonNullByDefault
 public class VerisureBridgeConfiguration {
@@ -28,4 +29,14 @@ public class VerisureBridgeConfiguration {
     public int refresh = 600;
     public int climateRefresh = 0;
     public @Nullable String pin;
+    public String mfaMethod = "auto";
+    public @Nullable String mfaCode;
+
+    @Override
+    public String toString() {
+        String localMfaCode = mfaCode;
+        return "VerisureBridgeConfiguration [username=" + username + ", password=***, refresh=" + refresh
+                + ", climateRefresh=" + climateRefresh + ", pin=" + (pin != null ? "***" : "null") + ", mfaMethod="
+                + mfaMethod + ", mfaCode=" + (localMfaCode != null && !localMfaCode.isBlank() ? "***" : "null") + "]";
+    }
 }

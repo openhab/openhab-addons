@@ -27,6 +27,7 @@ import org.openhab.core.thing.ThingTypeUID;
  * The alarms of the Verisure System.
  *
  * @author Jan Gustafsson - Initial contribution
+ * @author Pauli Anttila - Fixed hashCode consistency
  *
  */
 @NonNullByDefault
@@ -64,7 +65,7 @@ public class VerisureAlarmsDTO extends VerisureBaseThingDTO {
 
     @Override
     public int hashCode() {
-        return super.hashCode();
+        return Objects.hash(super.hashCode(), systemHealth, systemHealthAlerts, vacationMode);
     }
 
     @Override

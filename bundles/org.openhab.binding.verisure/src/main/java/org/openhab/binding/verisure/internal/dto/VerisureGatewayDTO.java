@@ -24,6 +24,7 @@ import org.openhab.core.thing.ThingTypeUID;
  * The gateway in the Verisure System.
  *
  * @author Jan Gustafsson - Initial contribution
+ * @author Pauli Anttila - Fixed hashCode consistency
  *
  */
 @NonNullByDefault
@@ -52,7 +53,7 @@ public class VerisureGatewayDTO extends VerisureBaseThingDTO {
 
     @Override
     public int hashCode() {
-        return super.hashCode();
+        return Objects.hash(super.hashCode(), firmwareVersion, latestFirmwareVersion);
     }
 
     @Override

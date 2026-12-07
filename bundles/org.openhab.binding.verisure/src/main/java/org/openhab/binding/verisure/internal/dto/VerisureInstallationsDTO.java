@@ -14,6 +14,7 @@ package org.openhab.binding.verisure.internal.dto;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -22,10 +23,10 @@ import org.openhab.binding.verisure.internal.dto.VerisureBaseThingDTO.Installati
 import com.google.gson.annotations.SerializedName;
 
 /**
- * The installation(s) of the Verisure System.
+ * The installation(s) of the Verisure System returned by {@code fetchAllInstallations}.
  *
  * @author Jan Gustafsson - Initial contribution
- *
+ * @author Pauli Anttila - Updated for fetchAllInstallations schema and address metadata
  */
 @NonNullByDefault
 public class VerisureInstallationsDTO {
@@ -38,29 +39,18 @@ public class VerisureInstallationsDTO {
 
     @Override
     public int hashCode() {
-        final int prime = 31;
-        int result = 1;
-        result = prime * result + data.hashCode();
-        return result;
+        return Objects.hash(data);
     }
 
-    @SuppressWarnings("PMD.SimplifyBooleanReturns")
     @Override
     public boolean equals(@Nullable Object obj) {
         if (this == obj) {
             return true;
         }
-        if (obj == null) {
+        if (!(obj instanceof VerisureInstallationsDTO other)) {
             return false;
         }
-        if (getClass() != obj.getClass()) {
-            return false;
-        }
-        VerisureInstallationsDTO other = (VerisureInstallationsDTO) obj;
-        if (!data.equals(other.data)) {
-            return false;
-        }
-        return true;
+        return Objects.equals(data, other.data);
     }
 
     @Override
@@ -86,33 +76,18 @@ public class VerisureInstallationsDTO {
 
         @Override
         public int hashCode() {
-            final int prime = 31;
-            int result = 1;
-            result = prime * result + account.hashCode();
-            result = prime * result + installation.hashCode();
-            return result;
+            return Objects.hash(account, installation);
         }
 
-        @SuppressWarnings("PMD.SimplifyBooleanReturns")
         @Override
         public boolean equals(@Nullable Object obj) {
             if (this == obj) {
                 return true;
             }
-            if (obj == null) {
+            if (!(obj instanceof Data other)) {
                 return false;
             }
-            if (getClass() != obj.getClass()) {
-                return false;
-            }
-            Data other = (Data) obj;
-            if (!account.equals(other.account)) {
-                return false;
-            }
-            if (!installation.equals(other.installation)) {
-                return false;
-            }
-            return true;
+            return Objects.equals(account, other.account) && Objects.equals(installation, other.installation);
         }
 
         @Override
@@ -125,6 +100,7 @@ public class VerisureInstallationsDTO {
 
         @SerializedName("__typename")
         private @Nullable String typename;
+        @SerializedName(value = "installations", alternate = { "owainstallations" })
         private List<Owainstallation> owainstallations = new ArrayList<>();
 
         public @Nullable String getTypename() {
@@ -135,14 +111,13 @@ public class VerisureInstallationsDTO {
             return owainstallations;
         }
 
+        public List<Owainstallation> getInstallations() {
+            return owainstallations;
+        }
+
         @Override
         public int hashCode() {
-            final int prime = 31;
-            int result = 1;
-            result = prime * result + owainstallations.hashCode();
-            String localTypeName = typename;
-            result = prime * result + ((localTypeName == null) ? 0 : localTypeName.hashCode());
-            return result;
+            return Objects.hash(owainstallations, typename);
         }
 
         @Override
@@ -150,30 +125,77 @@ public class VerisureInstallationsDTO {
             if (this == obj) {
                 return true;
             }
-            if (obj == null) {
+            if (!(obj instanceof Account other)) {
                 return false;
             }
-            if (getClass() != obj.getClass()) {
-                return false;
-            }
-            Account other = (Account) obj;
-            if (!owainstallations.equals(other.owainstallations)) {
-                return false;
-            }
-            String localTypeName = typename;
-            if (localTypeName == null) {
-                if (other.typename != null) {
-                    return false;
-                }
-            } else if (!localTypeName.equals(other.typename)) {
-                return false;
-            }
-            return true;
+            return Objects.equals(owainstallations, other.owainstallations) && Objects.equals(typename, other.typename);
         }
 
         @Override
         public String toString() {
-            return "Account [typename=" + typename + ", owainstallations=" + owainstallations + "]";
+            return "Account [typename=" + typename + ", installations=" + owainstallations + "]";
+        }
+    }
+
+    public static class Address {
+        private @Nullable String street;
+        private @Nullable String city;
+        @SerializedName(value = "postalNumber", alternate = { "postalCode" })
+        private @Nullable String postalCode;
+
+        public @Nullable String getStreet() {
+            return street;
+        }
+
+        public @Nullable String getCity() {
+            return city;
+        }
+
+        public @Nullable String getPostalCode() {
+            return postalCode;
+        }
+
+        public @Nullable String formatAddress() {
+            List<String> parts = new ArrayList<>();
+            if (street != null && !street.isBlank()) {
+                parts.add(street.trim());
+            }
+            StringBuilder cityPart = new StringBuilder();
+            if (postalCode != null && !postalCode.isBlank()) {
+                cityPart.append(postalCode.trim());
+            }
+            if (city != null && !city.isBlank()) {
+                if (!cityPart.isEmpty()) {
+                    cityPart.append(' ');
+                }
+                cityPart.append(city.trim());
+            }
+            if (!cityPart.isEmpty()) {
+                parts.add(cityPart.toString());
+            }
+            return parts.isEmpty() ? null : String.join(", ", parts);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(street, city, postalCode);
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof Address other)) {
+                return false;
+            }
+            return Objects.equals(street, other.street) && Objects.equals(city, other.city)
+                    && Objects.equals(postalCode, other.postalCode);
+        }
+
+        @Override
+        public String toString() {
+            return "Address [street=" + street + ", city=" + city + ", postalCode=" + postalCode + "]";
         }
     }
 
@@ -185,7 +207,11 @@ public class VerisureInstallationsDTO {
         private @Nullable String dealerId;
         private @Nullable String giid;
         private @Nullable String subsidiary;
+        @SerializedName(value = "customerType", alternate = { "type" })
         private @Nullable String type;
+        private @Nullable String locale;
+        private @Nullable Integer pinCodeLength;
+        private @Nullable Address address;
 
         public @Nullable String getTypename() {
             return typename;
@@ -211,23 +237,21 @@ public class VerisureInstallationsDTO {
             return type;
         }
 
+        public @Nullable String getLocale() {
+            return locale;
+        }
+
+        public @Nullable Integer getPinCodeLength() {
+            return pinCodeLength;
+        }
+
+        public @Nullable Address getAddress() {
+            return address;
+        }
+
         @Override
         public int hashCode() {
-            final int prime = 31;
-            int result = 1;
-            String localAlias = alias;
-            result = prime * result + ((localAlias == null) ? 0 : localAlias.hashCode());
-            String localDealerId = dealerId;
-            result = prime * result + ((localDealerId == null) ? 0 : localDealerId.hashCode());
-            String localGiid = giid;
-            result = prime * result + ((localGiid == null) ? 0 : localGiid.hashCode());
-            String localSubsidiary = subsidiary;
-            result = prime * result + ((localSubsidiary == null) ? 0 : localSubsidiary.hashCode());
-            String localType = type;
-            result = prime * result + ((localType == null) ? 0 : localType.hashCode());
-            String localTypeName = typename;
-            result = prime * result + ((localTypeName == null) ? 0 : localTypeName.hashCode());
-            return result;
+            return Objects.hash(alias, dealerId, giid, subsidiary, type, locale, pinCodeLength, address, typename);
         }
 
         @Override
@@ -235,68 +259,20 @@ public class VerisureInstallationsDTO {
             if (this == obj) {
                 return true;
             }
-            if (obj == null) {
+            if (!(obj instanceof Owainstallation other)) {
                 return false;
             }
-            if (getClass() != obj.getClass()) {
-                return false;
-            }
-            Owainstallation other = (Owainstallation) obj;
-            String localAlias = alias;
-            if (localAlias == null) {
-                if (other.alias != null) {
-                    return false;
-                }
-            } else if (!localAlias.equals(other.alias)) {
-                return false;
-            }
-            String localDealerId = dealerId;
-            if (localDealerId == null) {
-                if (other.dealerId != null) {
-                    return false;
-                }
-            } else if (!localDealerId.equals(other.dealerId)) {
-                return false;
-            }
-            String localGiid = giid;
-            if (localGiid == null) {
-                if (other.giid != null) {
-                    return false;
-                }
-            } else if (!localGiid.equals(other.giid)) {
-                return false;
-            }
-            String localSubsidiary = subsidiary;
-            if (localSubsidiary == null) {
-                if (other.subsidiary != null) {
-                    return false;
-                }
-            } else if (!localSubsidiary.equals(other.subsidiary)) {
-                return false;
-            }
-            String localType = type;
-            if (localType == null) {
-                if (other.type != null) {
-                    return false;
-                }
-            } else if (!localType.equals(other.type)) {
-                return false;
-            }
-            String localTypeName = typename;
-            if (localTypeName == null) {
-                if (other.typename != null) {
-                    return false;
-                }
-            } else if (!localTypeName.equals(other.typename)) {
-                return false;
-            }
-            return true;
+            return Objects.equals(alias, other.alias) && Objects.equals(dealerId, other.dealerId)
+                    && Objects.equals(giid, other.giid) && Objects.equals(subsidiary, other.subsidiary)
+                    && Objects.equals(type, other.type) && Objects.equals(locale, other.locale)
+                    && Objects.equals(pinCodeLength, other.pinCodeLength) && Objects.equals(address, other.address)
+                    && Objects.equals(typename, other.typename);
         }
 
         @Override
         public String toString() {
             return "Owainstallation [typename=" + typename + ", alias=" + alias + ", dealerId=" + dealerId + ", giid="
-                    + giid + ", subsidiary=" + subsidiary + ", type=" + type + "]";
+                    + giid + ", subsidiary=" + subsidiary + ", customerType=" + type + ", locale=" + locale + "]";
         }
     }
 }

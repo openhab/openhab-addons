@@ -26,6 +26,7 @@ import org.openhab.core.thing.ThingTypeUID;
  * The Mice detection status of the Verisure System.
  *
  * @author Jan Gustafsson - Initial contribution
+ * @author Pauli Anttila - Fixed hashCode consistency
  *
  */
 @NonNullByDefault
@@ -74,6 +75,7 @@ public class VerisureMiceDetectionDTO extends VerisureBaseThingDTO {
         long temp;
         temp = Double.doubleToLongBits(temperatureValue);
         result = prime * result + (int) (temp ^ (temp >>> 32));
+        result = prime * result + thresholds.hashCode();
         return result;
     }
 
