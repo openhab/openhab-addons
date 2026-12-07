@@ -225,7 +225,8 @@ public class SignInFlow {
                 }
                 return startTwoFactor(complete.header("Location"));
             default:
-                throw classify(complete.statusCode(), complete.serviceErrorCodes(), complete.toException(""));
+                throw classify(complete.statusCode(), complete.serviceErrorCodes(),
+                        complete.toException(AUTH_ENDPOINT + "/signin/complete"));
         }
     }
 
@@ -281,9 +282,13 @@ public class SignInFlow {
         return startTwoFactor(null);
     }
 
-    /** Maps a failed sign-in answer. 5xx is rethrown, nothing else is retried automatically. */
+    /**
+     * Maps a failed sign-in answer. 5xx is rethrown, nothing else is retried automatically. Logs the step, the status
+     * and the numeric service error codes, never the message texts of the answer.
+     */
     private SignInException classify(int status, List<Integer> codes, ICloudApiResponseException original)
             throws ICloudApiResponseException {
+        logger.debug("{} Service errors: {}.", original.getMessage(), codes);
         if (status >= 500) {
             throw original;
         }

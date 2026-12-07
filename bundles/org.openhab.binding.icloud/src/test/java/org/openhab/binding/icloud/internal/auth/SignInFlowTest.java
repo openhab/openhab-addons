@@ -28,6 +28,7 @@ import org.openhab.binding.icloud.internal.ICloudApiResponseException;
 import org.openhab.binding.icloud.internal.testing.FakeResponse;
 import org.openhab.binding.icloud.internal.testing.Fixtures;
 import org.openhab.binding.icloud.internal.testing.FlowFixture;
+import org.openhab.binding.icloud.internal.testing.LogCapture;
 import org.openhab.binding.icloud.internal.testing.ScriptedTransport;
 import org.openhab.binding.icloud.internal.utilities.JsonUtils;
 
@@ -200,6 +201,41 @@ class SignInFlowTest {
                 () -> fixture.flow(TwoFactorMethod.AUTO).authenticate());
 
         assertEquals(SignInFailure.INVALID_CREDENTIALS, e.getFailure());
+    }
+
+    @Test
+    void whenASignInStepIsRejectedWithAServiceErrorCodeThenStepStatusAndCodeAreLoggedWithoutTheMessage()
+            throws Exception {
+        transport.on("POST", "/signin/init",
+                FakeResponse.of(400, "{\"serviceErrors\":[{\"code\":\"-20101\",\"message\":\"Some message\"}]}"));
+        fixture.defaults(FlowFixture.signedIn());
+
+        try (LogCapture log = new LogCapture("org.openhab.binding.icloud")) {
+            SignInException e = assertThrows(SignInException.class,
+                    () -> fixture.flow(TwoFactorMethod.AUTO).authenticate());
+
+            assertEquals(SignInFailure.REJECTED, e.getFailure());
+            assertEquals("400", e.getDetail());
+            assertTrue(log.debugMessages().stream()
+                    .anyMatch(m -> m.contains("signin/init") && m.contains("400") && m.contains("-20101")), log.text());
+            assertFalse(log.text().contains("Some message"), log.text());
+        }
+    }
+
+    @Test
+    void whenARejectedAnswerHasNoServiceErrorsThenStepAndStatusAreLoggedWithoutTheBody() throws Exception {
+        fixture.defaults(FakeResponse.of(400, "{\"authType\":\"BODYVALUE\"}"));
+
+        try (LogCapture log = new LogCapture("org.openhab.binding.icloud")) {
+            SignInException e = assertThrows(SignInException.class,
+                    () -> fixture.flow(TwoFactorMethod.AUTO).authenticate());
+
+            assertEquals(SignInFailure.REJECTED, e.getFailure());
+            assertTrue(log.debugMessages().stream().anyMatch(m -> m.contains("signin/complete") && m.contains("400")),
+                    log.text());
+            assertFalse(log.text().contains("BODYVALUE"), log.text());
+            assertFalse(log.text().contains("authType"), log.text());
+        }
     }
 
     @Test
