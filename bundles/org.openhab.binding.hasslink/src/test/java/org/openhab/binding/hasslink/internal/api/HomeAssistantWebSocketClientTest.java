@@ -44,6 +44,7 @@ import org.openhab.binding.hasslink.internal.handler.HassLinkBridgeHandler;
 import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
@@ -54,6 +55,29 @@ import com.google.gson.JsonParser;
 class HomeAssistantWebSocketClientTest {
 
     private static final long TEST_TIMEOUT_SECONDS = 5;
+
+    private record ClientFixture(HomeAssistantWebSocketClient client, List<String> sentMessages) {
+    }
+
+    @Test
+    void failedEntitySubscriptionDoesNotFetchFullStateAndCanBeRetried() {
+        ClientFixture fixture = createConnectedClient();
+        fixture.client().onWebSocketText("""
+                {"type":"auth_ok","ha_version":"2026.1"}
+                """);
+
+        assertFalse(hasCommand(fixture.sentMessages(), "get_states"));
+
+        fixture.client().updateEntitySubscriptions(Set.of("sensor.test"));
+        int subscriptionId = findLastCommand(fixture.sentMessages(), "subscribe_entities").get("id").getAsInt();
+        sendResult(fixture.client(), subscriptionId, false);
+
+        assertFalse(hasCommand(fixture.sentMessages(), "get_states"));
+        assertFalse(hasEventSubscription(fixture.sentMessages(), "state_changed"));
+
+        fixture.client().updateEntitySubscriptions(Set.of("sensor.test"));
+        assertEquals(2, countCommands(fixture.sentMessages(), "subscribe_entities"));
+    }
 
     @Test
     void concurrentCommandsAreSentInIncreasingIdOrder() throws Exception {
@@ -210,5 +234,48 @@ class HomeAssistantWebSocketClientTest {
             Thread.yield();
         } while (System.nanoTime() < deadline);
         return state;
+    }
+
+    private boolean hasCommand(List<String> messages, String type) {
+        return messages.stream().map(message -> JsonParser.parseString(message).getAsJsonObject())
+                .anyMatch(command -> type.equals(command.get("type").getAsString()));
+    }
+
+    private boolean hasEventSubscription(List<String> messages, String eventType) {
+        return messages.stream().map(message -> JsonParser.parseString(message).getAsJsonObject())
+                .anyMatch(command -> "subscribe_events".equals(command.get("type").getAsString())
+                        && eventType.equals(command.get("event_type").getAsString()));
+    }
+
+    private long countCommands(List<String> messages, String type) {
+        return messages.stream().map(message -> JsonParser.parseString(message).getAsJsonObject())
+                .filter(command -> type.equals(command.get("type").getAsString())).count();
+    }
+
+    private JsonObject findLastCommand(List<String> messages, String type) {
+        return messages.stream().map(message -> JsonParser.parseString(message).getAsJsonObject())
+                .filter(command -> type.equals(command.get("type").getAsString())).reduce((first, second) -> second)
+                .orElseThrow();
+    }
+
+    private ClientFixture createConnectedClient() {
+        WebSocketClient wsClient = mock(WebSocketClient.class);
+        HomeAssistantWebSocketClient client = new HomeAssistantWebSocketClient(wsClient, "token",
+                mock(HomeAssistantConnectionListener.class), mock(ScheduledExecutorService.class));
+        Session session = mock(Session.class);
+        when(session.isOpen()).thenReturn(true);
+        client.onWebSocketOpen(session);
+        List<String> sentMessages = new CopyOnWriteArrayList<>();
+        doAnswer(invocation -> {
+            sentMessages.add(invocation.getArgument(0));
+            return null;
+        }).when(session).sendText(anyString(), any());
+        return new ClientFixture(client, sentMessages);
+    }
+
+    private void sendResult(HomeAssistantWebSocketClient client, int id, boolean success) {
+        client.onWebSocketText("""
+                {"type":"result","id":%d,"success":%s,"result":null}
+                """.formatted(id, success));
     }
 }

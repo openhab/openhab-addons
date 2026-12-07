@@ -38,17 +38,14 @@ import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.api.StatusCode;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
-import org.openhab.binding.hasslink.internal.api.dto.EntityState;
 import org.openhab.binding.hasslink.internal.api.dto.EntityStateCompressedEvent;
 import org.openhab.binding.hasslink.internal.api.dto.HomeAssistantConfig;
 import org.openhab.binding.hasslink.internal.api.dto.ResultMessage;
 import org.openhab.binding.hasslink.internal.api.dto.ResultMessage.ResultError;
-import org.openhab.binding.hasslink.internal.api.dto.StateChangedEventData;
 import org.openhab.binding.hasslink.internal.api.dto.commands.AuthCommand;
 import org.openhab.binding.hasslink.internal.api.dto.commands.BaseCommand;
 import org.openhab.binding.hasslink.internal.api.dto.commands.CallServiceCommand;
 import org.openhab.binding.hasslink.internal.api.dto.commands.GetConfigCommand;
-import org.openhab.binding.hasslink.internal.api.dto.commands.GetEntitiesCommand;
 import org.openhab.binding.hasslink.internal.api.dto.commands.RegistryListCommand;
 import org.openhab.binding.hasslink.internal.api.dto.commands.SubscribeEntitiesCommand;
 import org.openhab.binding.hasslink.internal.api.dto.commands.SubscribeEventsCommand;
@@ -69,7 +66,7 @@ import com.google.gson.reflect.TypeToken;
 
 /**
  * The {@link HomeAssistantWebSocketClient} manages the persistent WebSocket connection to Home Assistant.
- * It performs authentication, initial entity/registry fetching, live state/compressed updates,
+ * It performs authentication, registry fetching, filtered entity subscriptions, live compressed updates,
  * event subscriptions for registry changes, and automatic reconnection.
  *
  * @author Jimmy Tanagra - Initial contribution
@@ -88,7 +85,6 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
     private static final String TYPE_RESULT = "result";
     private static final String TYPE_EVENT = "event";
 
-    private static final String EVENT_TYPE_STATE_CHANGED = "state_changed";
     private static final String EVENT_DEVICE_REGISTRY_UPDATED = "device_registry_updated";
     private static final String EVENT_ENTITY_REGISTRY_UPDATED = "entity_registry_updated";
     private static final String EVENT_AREA_REGISTRY_UPDATED = "area_registry_updated";
@@ -111,7 +107,6 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
     private volatile boolean shuttingDown = false;
     private volatile int reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS;
     private volatile int pendingGetConfigId = -1;
-    private volatile int pendingGetEntitiesId = -1;
     private volatile int pendingDeviceRegistryId = -1;
     private volatile int pendingEntityRegistryId = -1;
     private volatile int pendingSubscribeId = -1;
@@ -475,19 +470,6 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
             String eventType = eventObj.get("event_type").getAsString();
 
             switch (eventType) {
-                case EVENT_TYPE_STATE_CHANGED -> {
-                    // Fallback check for subscribe_events state_changed payload
-                    // (if subscribe_entities is not supported)
-                    try {
-                        StateChangedEventData data = gson.fromJson(eventObj.get("data"), StateChangedEventData.class);
-                        EntityState newState = data != null ? data.newState : null;
-                        if (newState != null) {
-                            listener.onEntityStateChanged(newState);
-                        }
-                    } catch (RuntimeException e) { // Catch RuntimeException from EntityState constructor
-                        logger.debug("Failed to parse state_changed event data: {}", e.getMessage());
-                    }
-                }
                 case EVENT_DEVICE_REGISTRY_UPDATED, EVENT_ENTITY_REGISTRY_UPDATED, EVENT_AREA_REGISTRY_UPDATED -> {
                     logger.debug("Received registry update event ({}), refreshing registry lists", eventType);
                     sendRegistryListRequest();
@@ -504,6 +486,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
                 : "";
 
         activeSubscriptionId = -1;
+        pendingSubscribeId = -1;
         subscribedEntityIds.clear();
         activeForecastSubscriptions.clear();
         forecastSubscriptionsById.clear();
@@ -511,8 +494,6 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         listener.onAuthenticated(haVersion);
 
         sendCommandWithId(id -> new GetConfigCommand(id), id -> pendingGetConfigId = id);
-
-        sendCommandWithId(id -> new GetEntitiesCommand(id), id -> pendingGetEntitiesId = id);
 
         sendRegistryListRequest();
         subscribeRegistryEvents();
@@ -540,10 +521,6 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
             handleGetConfigResult(result);
             return;
         }
-        if (id == pendingGetEntitiesId) {
-            handleGetEntitiesResult(result);
-            return;
-        }
         if (id == pendingDeviceRegistryId) {
             toJsonObjectList(result).ifPresent(listener::onDeviceRegistrySnapshot);
             return;
@@ -554,11 +531,19 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         }
         ResultError error = result.error;
         if (id == pendingSubscribeId) {
+            synchronized (lifecycleLock) {
+                if (id == pendingSubscribeId) {
+                    pendingSubscribeId = -1;
+                    if (!result.success && activeSubscriptionId == id) {
+                        activeSubscriptionId = -1;
+                        subscribedEntityIds.clear();
+                    }
+                }
+            }
             if (!result.success) {
-                logger.warn("Failed to subscribe to Home Assistant entity updates: {}",
+                logger.warn(
+                        "Failed to subscribe to Home Assistant entity updates (Home Assistant 2022.4 or newer is required): {}",
                         error != null ? error.message : "unknown error");
-                sendCommandWithId(newId -> new SubscribeEventsCommand(newId, EVENT_TYPE_STATE_CHANGED),
-                        newId -> pendingSubscribeId = newId);
             }
             return;
         }
@@ -589,28 +574,6 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         if (config != null) {
             listener.onConfigSnapshot(config, rawConfig);
         }
-    }
-
-    private void handleGetEntitiesResult(ResultMessage result) {
-        JsonElement resultData = result.result;
-        if (!result.success || resultData == null || !resultData.isJsonArray()) {
-            ResultError error = result.error;
-            logger.warn("Failed to retrieve Home Assistant entities: {}",
-                    error != null ? error.message : "unknown error");
-            return;
-        }
-        List<EntityState> entities = new ArrayList<>();
-        for (JsonElement element : resultData.getAsJsonArray()) {
-            try {
-                EntityState entity = gson.fromJson(element, EntityState.class);
-                if (entity != null) {
-                    entities.add(entity);
-                }
-            } catch (RuntimeException e) {
-                logger.debug("Failed to parse entity state: {}", e.getMessage());
-            }
-        }
-        listener.onEntitiesSnapshot(entities);
     }
 
     private Optional<List<JsonObject>> toJsonObjectList(ResultMessage result) {

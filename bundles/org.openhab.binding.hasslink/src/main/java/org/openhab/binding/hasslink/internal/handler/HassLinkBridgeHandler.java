@@ -586,14 +586,6 @@ public class HassLinkBridgeHandler extends BaseBridgeHandler implements HomeAssi
     }
 
     @Override
-    public void onEntitiesSnapshot(List<EntityState> entities) {
-        lastKnownStates.clear();
-        for (EntityState state : entities) {
-            cacheAndDispatchSnapshot(state);
-        }
-    }
-
-    @Override
     public void onDeviceRegistrySnapshot(List<JsonObject> devices) {
         registry.updateDeviceSnapshot(devices);
         HassLinkDiscoveryService localDiscoveryService = discoveryService;
@@ -638,11 +630,6 @@ public class HassLinkBridgeHandler extends BaseBridgeHandler implements HomeAssi
 
     public EntityType getEntityTypeByDomain(String domain) {
         return entityTypeRegistry.getByType(domain);
-    }
-
-    @Override
-    public void onEntityStateChanged(EntityState state) {
-        dispatchState(state);
     }
 
     @Override
