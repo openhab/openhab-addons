@@ -483,6 +483,15 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                     Thread.sleep(sendDelay); // introduce delay to throttle send rate
                 }
                 LeapCommand command = sendQueue.take();
+                synchronized (this) {
+                    // Interrupting the sender can race with a command becoming available in the queue.
+                    if (generation != connectionGeneration) {
+                        if (lifecycle == lifecycleGeneration) {
+                            sendQueue.add(command);
+                        }
+                        return;
+                    }
+                }
                 try {
                     writeCommand(writer, command);
                 } catch (IOException e) {
