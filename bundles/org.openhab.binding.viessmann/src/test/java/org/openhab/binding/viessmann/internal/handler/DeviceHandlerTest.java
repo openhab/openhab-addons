@@ -14,13 +14,17 @@ package org.openhab.binding.viessmann.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -37,6 +41,8 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * Tests for {@link DeviceHandler}.
@@ -139,5 +145,184 @@ public class DeviceHandlerTest {
     @Test
     public void testNoStatusMessagesGiveEmptyCodeList() {
         assertEquals("", DeviceHandler.joinErrorCodes(null));
+    }
+
+    private static final String HOLIDAY = "heating-operating-programs-holiday";
+
+    private static Map<String, String> includedHolidayDates() {
+        Map<String, String> included = new HashMap<>();
+        included.put(HOLIDAY + "#start", "2026-12-24");
+        included.put(HOLIDAY + "#end", "2026-12-31");
+        return included;
+    }
+
+    private static Map<String, String> pendingHolidayDates() {
+        Map<String, String> pending = new HashMap<>();
+        pending.put(HOLIDAY + "#start", "2026-12-24");
+        pending.put(HOLIDAY + "#end", "2026-12-31");
+        pending.put("heating-operating-programs-holidayAtHome#start", "2027-01-05");
+        return pending;
+    }
+
+    @Test
+    public void testPendingHolidayDatesAreReleasedAfterSuccessfulActivation() {
+        Map<String, String> pending = pendingHolidayDates();
+
+        DeviceHandler.releasePendingHolidayDates(pending, includedHolidayDates(), true, true);
+
+        assertFalse(pending.containsKey(HOLIDAY + "#start"));
+        assertFalse(pending.containsKey(HOLIDAY + "#end"));
+        // other programs are not affected
+        assertEquals("2027-01-05", pending.get("heating-operating-programs-holidayAtHome#start"));
+    }
+
+    @Test
+    public void testPendingHolidayDatesAreKeptWhenActivationFails() {
+        Map<String, String> pending = pendingHolidayDates();
+
+        DeviceHandler.releasePendingHolidayDates(pending, includedHolidayDates(), true, false);
+
+        assertEquals("2026-12-24", pending.get(HOLIDAY + "#start"));
+        assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
+    }
+
+    private static final Map<String, String> SCHEDULE_PROPS = Map.of("startType", "string", "endType", "string");
+
+    @Test
+    public void testScheduleRequestPrefersPendingDatesOverCachedPoll() {
+        // a poll overlapping the edit cached the old start date again
+        Map<String, String> stored = Map.of(HOLIDAY + "#start", "2026-12-03", HOLIDAY + "#end", "2026-12-06");
+        Map<String, String> pending = new HashMap<>(Map.of(HOLIDAY + "#start", "2026-12-24"));
+        Map<String, String> included = new HashMap<>();
+
+        JsonObject json = DeviceHandler.buildMultiParamJson(SCHEDULE_PROPS, HOLIDAY, new String[] { "start", "end" },
+                pending, stored::get, included);
+
+        assertEquals("2026-12-24", json.get("start").getAsString());
+        assertEquals("2026-12-06", json.get("end").getAsString());
+        // only the pending value that went into the request is reported as included
+        assertEquals(Map.of(HOLIDAY + "#start", "2026-12-24"), included);
+    }
+
+    @Test
+    public void testDateEditedAgainDuringRequestStaysPending() {
+        Map<String, String> pending = new HashMap<>(Map.of(HOLIDAY + "#start", "2026-12-24"));
+        Map<String, String> included = new HashMap<>();
+        DeviceHandler.buildMultiParamJson(SCHEDULE_PROPS, HOLIDAY, new String[] { "start", "end" }, pending,
+                key -> null, included);
+
+        // the user picks another start date while the schedule request is on its way
+        pending.put(HOLIDAY + "#start", "2026-12-26");
+        DeviceHandler.releasePendingHolidayDates(pending, included, true, true);
+
+        assertEquals("2026-12-26", pending.get(HOLIDAY + "#start"));
+    }
+
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 6);
+
+    @Test
+    public void testPendingDatesWithoutUnscheduleKeepProgramActive() {
+        // a rejected schedule request keeps the dates pending without unscheduling anything:
+        // #active follows the end date the API confirmed
+        assertTrue(DeviceHandler.holidayActiveState(false, LocalDate.of(2026, 12, 7), TODAY));
+    }
+
+    @Test
+    public void testProgramUnscheduledForEditIsInactiveUntilActivated() {
+        assertFalse(DeviceHandler.holidayActiveState(true, LocalDate.of(2026, 12, 7), TODAY));
+    }
+
+    @Test
+    public void testHolidayActiveStateFollowsConfirmedEndDate() {
+        // the end date is the last day of the program
+        assertTrue(DeviceHandler.holidayActiveState(false, TODAY, TODAY));
+        // scheduled for later
+        assertTrue(DeviceHandler.holidayActiveState(false, LocalDate.of(2027, 1, 10), TODAY));
+        assertFalse(DeviceHandler.holidayActiveState(false, LocalDate.of(2026, 12, 5), TODAY));
+        // not scheduled: the API reports no dates
+        assertFalse(DeviceHandler.holidayActiveState(false, null, TODAY));
+    }
+
+    @Test
+    public void testProgramIdOfHolidayChannel() {
+        assertEquals(HOLIDAY, DeviceHandler.programId(HOLIDAY + "#end"));
+        assertEquals(HOLIDAY, DeviceHandler.programId(HOLIDAY));
+    }
+
+    @Test
+    public void testScheduleStartInThePastBecomesToday() {
+        String param = DeviceHandler.validateHolidaySchedule("{\"start\":\"2026-12-01\",\"end\":\"2026-12-10\"}",
+                TODAY);
+
+        JsonObject json = JsonParser.parseString(Objects.requireNonNull(param)).getAsJsonObject();
+        assertEquals("2026-12-06", json.get("start").getAsString());
+        assertEquals("2026-12-10", json.get("end").getAsString());
+    }
+
+    @Test
+    public void testScheduleWithEndBeforeStartIsNotSent() {
+        assertNull(DeviceHandler.validateHolidaySchedule("{\"start\":\"2026-12-10\",\"end\":\"2026-12-08\"}", TODAY));
+        // an end date in the past is before the start date, which became today
+        assertNull(DeviceHandler.validateHolidaySchedule("{\"start\":\"2026-12-01\",\"end\":\"2026-12-05\"}", TODAY));
+    }
+
+    @Test
+    public void testValidScheduleIsSentUnchanged() {
+        JsonObject json = JsonParser
+                .parseString(Objects.requireNonNull(DeviceHandler
+                        .validateHolidaySchedule("{\"start\":\"2026-12-06\",\"end\":\"2026-12-06\"}", TODAY)))
+                .getAsJsonObject();
+        // a single-day program (sameDayAllowed)
+        assertEquals("2026-12-06", json.get("start").getAsString());
+        assertEquals("2026-12-06", json.get("end").getAsString());
+    }
+
+    @Test
+    public void testHolidayRefreshSeriesRunsAtTenThirtyAndSixtySeconds() {
+        assertEquals(10L, DeviceHandler.nextHolidayRefreshDelay(0));
+        assertEquals(20L, DeviceHandler.nextHolidayRefreshDelay(1));
+        assertEquals(30L, DeviceHandler.nextHolidayRefreshDelay(2));
+        assertNull(DeviceHandler.nextHolidayRefreshDelay(3));
+    }
+
+    @Test
+    public void testHolidayRefreshStopsOnceTheApiReportsTheSchedule() {
+        DeviceHandler.HolidayExpectation scheduled = new DeviceHandler.HolidayExpectation(HOLIDAY, true, "2026-12-06",
+                "2026-12-10");
+
+        assertTrue(DeviceHandler.holidayConfirmed(scheduled, "2026-12-06", "2026-12-10", true));
+        // not yet reported, old dates, or not active yet: refresh again
+        assertFalse(DeviceHandler.holidayConfirmed(scheduled, "2026-12-06", "2026-12-10", null));
+        assertFalse(DeviceHandler.holidayConfirmed(scheduled, "2026-12-03", "2026-12-07", true));
+        assertFalse(DeviceHandler.holidayConfirmed(scheduled, "2026-12-06", "2026-12-10", false));
+    }
+
+    @Test
+    public void testHolidayRefreshStopsOnceTheApiReportsTheCancellation() {
+        DeviceHandler.HolidayExpectation cancelled = new DeviceHandler.HolidayExpectation(HOLIDAY, false, null, null);
+
+        assertTrue(DeviceHandler.holidayConfirmed(cancelled, null, null, false));
+        assertFalse(DeviceHandler.holidayConfirmed(cancelled, "2026-12-06", "2026-12-10", true));
+    }
+
+    private static final String COMMANDS = "https://api.example/features/heating.operating.programs.holiday/commands/";
+
+    @Test
+    public void testUnscheduleUriIsDerivedFromScheduleCommand() {
+        // the command resolved for the end channel can be changeEndDate, which must not be sent as unschedule
+        assertEquals(COMMANDS + "unschedule",
+                DeviceHandler.unscheduleUri(COMMANDS + "schedule", COMMANDS + "changeEndDate"));
+        assertEquals(COMMANDS + "unschedule", DeviceHandler.unscheduleUri(null, COMMANDS + "schedule"));
+    }
+
+    @Test
+    public void testPendingHolidayDatesAreKeptOnUnschedule() {
+        Map<String, String> pending = pendingHolidayDates();
+
+        DeviceHandler.releasePendingHolidayDates(pending, includedHolidayDates(), false, true);
+        DeviceHandler.releasePendingHolidayDates(pending, includedHolidayDates(), false, false);
+
+        assertEquals("2026-12-24", pending.get(HOLIDAY + "#start"));
+        assertEquals("2026-12-31", pending.get(HOLIDAY + "#end"));
     }
 }
