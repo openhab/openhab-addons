@@ -1191,6 +1191,9 @@ public class DeviceHandler extends ViessmannThingHandler {
                 unit = unitElement.getAsString();
             }
             JsonElement valueElement = obj.get("value");
+            if (valueElement != null && valueElement.isJsonNull()) {
+                return null;
+            }
             if (valueElement != null) {
                 if (valueElement.isJsonPrimitive()) {
                     if ("boolean".equals(typeEntry) && valueElement.getAsJsonPrimitive().isBoolean()) {

@@ -115,6 +115,24 @@ public class DeviceHandlerTest {
         assertEquals("[1,2]", measurements.value());
     }
 
+    @Test
+    public void testAdditionalPropertyWithNullValueIsSkipped() {
+        FeatureProperties properties = Objects.requireNonNull(new Gson().fromJson("""
+                {
+                  "gaugeScaleLimit": {"type": "any", "value": null},
+                  "errorThreshold": {"type": "number", "value": 3.5, "unit": "bar"}
+                }
+                """, FeatureProperties.class));
+
+        assertNull(DeviceHandler.resolveAdditionalProperty(properties, "gaugeScaleLimit"));
+
+        AdditionalProperty errorThreshold = DeviceHandler.resolveAdditionalProperty(properties, "errorThreshold");
+        assertNotNull(errorThreshold);
+        assertEquals("number", errorThreshold.type());
+        assertEquals("3.5", errorThreshold.value());
+        assertEquals("bar", errorThreshold.unit());
+    }
+
     private static final String STATUS_MESSAGE_PROPERTIES = """
             {
               "errorEntries": {
