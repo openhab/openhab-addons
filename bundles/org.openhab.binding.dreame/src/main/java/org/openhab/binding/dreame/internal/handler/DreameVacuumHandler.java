@@ -222,7 +222,7 @@ public class DreameVacuumHandler extends BaseThingHandler {
             revision = statusRevision;
         }
         try {
-            DreameVacuumProperties properties = account.getVacuumProperties(device,
+            DreameVacuumProperties properties = account.getVacuumProperties(device, this::isLinked,
                     () -> generation.get() == currentGeneration);
             if (logger.isTraceEnabled()) {
                 String statusDiagnostics = DreameVacuumDiagnostics.describeStatusProperties(properties.numeric());

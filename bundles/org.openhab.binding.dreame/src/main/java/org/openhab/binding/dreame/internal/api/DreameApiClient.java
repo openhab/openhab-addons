@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -70,14 +71,32 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
             { 12, 4, 40 }, { 13, 4, 50 }, { 14, 9, 1 }, { 15, 9, 2 }, { 16, 10, 1 }, { 17, 10, 2 }, { 18, 11, 1 },
             { 19, 11, 2 }, { 20, 12, 2 }, { 21, 12, 3 }, { 22, 12, 4 }, { 23, 16, 1 }, { 24, 16, 2 }, { 25, 18, 1 },
             { 26, 18, 2 }, { 27, 20, 1 }, { 28, 20, 2 }, { 29, 15, 3 } };
-    private static final int[][][] VACUUM_OPTIONAL_PROPERTY_GROUPS = {
-            { { 30, 4, 20 }, { 31, 4, 41 }, { 32, 4, 58 }, { 33, 4, 60 }, { 34, 4, 63 }, { 35, 4, 64 }, { 36, 17, 1 },
-                    { 37, 17, 2 }, { 38, 19, 1 }, { 39, 19, 2 }, { 40, 24, 1 }, { 41, 24, 2 } },
-            { { 42, 25, 1 }, { 43, 25, 2 }, { 44, 26, 1 }, { 45, 26, 2 }, { 46, 27, 1 }, { 47, 27, 2 }, { 48, 27, 3 },
-                    { 49, 27, 4 }, { 50, 27, 5 }, { 51, 27, 9 }, { 52, 27, 15 }, { 53, 27, 18 } },
-            { { 54, 27, 26 }, { 55, 27, 27 }, { 56, 29, 1 }, { 57, 29, 2 }, { 58, 30, 1 }, { 59, 30, 2 }, { 60, 31, 1 },
-                    { 61, 31, 2 }, { 62, 32, 1 }, { 63, 32, 2 }, { 64, 33, 1 }, { 65, 33, 2 } },
-            { { 66, 35, 1 }, { 67, 35, 2 }, { 68, 37, 1 }, { 69, 37, 2 }, { 70, 38, 1 }, { 71, 38, 2 } } };
+    private static final List<VacuumPropertyGroup> VACUUM_OPTIONAL_PROPERTY_GROUPS = List.of(new VacuumPropertyGroup(
+            List.of("relocation-status", "low-water-warning", "task-type", "drainage-status", "cleaning-progress",
+                    "drying-progress", "tank-filter-left", "tank-filter-time-left", "silver-ion-time-left",
+                    "silver-ion-left", "squeegee-time-left", "squeegee-left"),
+            new int[][] { { 30, 4, 20 }, { 31, 4, 41 }, { 32, 4, 58 }, { 33, 4, 60 }, { 34, 4, 63 }, { 35, 4, 64 },
+                    { 36, 17, 1 }, { 37, 17, 2 }, { 38, 19, 1 }, { 39, 19, 2 }, { 40, 24, 1 }, { 41, 24, 2 } }),
+            new VacuumPropertyGroup(List.of("dirty-water-channel-time-left", "dirty-water-channel-left",
+                    "onboard-dirty-water-tank-time-left", "onboard-dirty-water-tank-left", "clean-water-tank-status",
+                    "dirty-water-tank-status", "dust-bag-status", "detergent-status", "station-drainage-status",
+                    "water-tank-status", "hot-water-status", "dust-bag-drying-status"),
+                    new int[][] { { 42, 25, 1 }, { 43, 25, 2 }, { 44, 26, 1 }, { 45, 26, 2 }, { 46, 27, 1 },
+                            { 47, 27, 2 }, { 48, 27, 3 }, { 49, 27, 4 }, { 50, 27, 5 }, { 51, 27, 9 }, { 52, 27, 15 },
+                            { 53, 27, 18 } }),
+            new VacuumPropertyGroup(
+                    List.of("roller-cover-status", "washboard-cleaning-status", "deodorizer-time-left",
+                            "deodorizer-left", "wheel-dirty-time-left", "wheel-dirty-left", "scale-inhibitor-time-left",
+                            "scale-inhibitor-left", "fluffing-roller-time-left", "fluffing-roller-left",
+                            "roller-mop-filter-time-left", "roller-mop-filter-left"),
+                    new int[][] { { 54, 27, 26 }, { 55, 27, 27 }, { 56, 29, 1 }, { 57, 29, 2 }, { 58, 30, 1 },
+                            { 59, 30, 2 }, { 60, 31, 1 }, { 61, 31, 2 }, { 62, 32, 1 }, { 63, 32, 2 }, { 64, 33, 1 },
+                            { 65, 33, 2 } }),
+            new VacuumPropertyGroup(
+                    List.of("water-outlet-filter-time-left", "water-outlet-filter-left", "washboard-cleaning-time-left",
+                            "washboard-cleaning-left", "filter-cleaning-time-left", "filter-cleaning-left"),
+                    new int[][] { { 66, 35, 1 }, { 67, 35, 2 }, { 68, 37, 1 }, { 69, 37, 2 }, { 70, 38, 1 },
+                            { 71, 38, 2 } }));
     private final Logger logger = LoggerFactory.getLogger(DreameApiClient.class);
     private static final String LOGIN_PATH = "/dreame-auth/oauth/token";
     private static final String DEVICES_PATH = "/dreame-user-iot/iotuserbind/device/listV2";
@@ -238,24 +257,39 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
     }
 
     @Override
-    public synchronized DreameVacuumProperties getVacuumProperties(DreameDevice device, BooleanSupplier isCurrent)
-            throws DreameCloudException {
+    public DreameVacuumProperties getVacuumProperties(DreameDevice device, Predicate<String> isChannelLinked,
+            BooleanSupplier isCurrent) throws DreameCloudException {
         if (!DreameVacuumCapabilities.isSupported(device)) {
             throw new DreameCloudException("Vacuum properties are not supported for this model");
         }
         Map<String, Integer> propertiesByAddress = new HashMap<>();
         Map<String, String> textProperties = new HashMap<>();
-        readVacuumPropertyGroup(device, 0, VACUUM_BASE_PROPERTIES, isCurrent, propertiesByAddress, textProperties);
-        if (propertiesByAddress.isEmpty() && textProperties.isEmpty()) {
-            throw new DreameCloudException("Vacuum returned no valid status properties");
-        }
-        for (int i = 0; i < VACUUM_OPTIONAL_PROPERTY_GROUPS.length; i++) {
+        synchronized (this) {
+            readVacuumPropertyGroup(device, 0, VACUUM_BASE_PROPERTIES, isCurrent, propertiesByAddress, textProperties);
+            if (propertiesByAddress.isEmpty() && textProperties.isEmpty()) {
+                throw new DreameCloudException("Vacuum returned no valid status properties");
+            }
             if (!isCurrent.getAsBoolean()) {
-                break;
+                throw new DreameCloudException("Vacuum status query cancelled");
+            }
+            Integer cleaningMode = propertiesByAddress.get("4/23");
+            if (cleaningMode != null) {
+                vacuumCleaningModes.put(device.id(), cleaningMode);
+            }
+            if (propertiesByAddress.containsKey("4/25")) {
+                vacuumSelfWashBases.add(device.id());
+            } else {
+                vacuumSelfWashBases.remove(device.id());
+            }
+        }
+        for (int i = 0; i < VACUUM_OPTIONAL_PROPERTY_GROUPS.size() && isCurrent.getAsBoolean(); i++) {
+            VacuumPropertyGroup group = VACUUM_OPTIONAL_PROPERTY_GROUPS.get(i);
+            if (group.channels().stream().noneMatch(isChannelLinked)) {
+                continue;
             }
             try {
-                readVacuumPropertyGroup(device, i + 1, VACUUM_OPTIONAL_PROPERTY_GROUPS[i], isCurrent,
-                        propertiesByAddress, textProperties);
+                readVacuumPropertyGroup(device, i + 1, group.properties(), isCurrent, propertiesByAddress,
+                        textProperties);
             } catch (DreameCloudException e) {
                 logger.trace("Optional vacuum property group {} failed; keeping the available status values: {}", i + 1,
                         e.getMessage());
@@ -265,15 +299,6 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
         }
         if (!isCurrent.getAsBoolean()) {
             throw new DreameCloudException("Vacuum status query cancelled");
-        }
-        Integer cleaningMode = propertiesByAddress.get("4/23");
-        if (cleaningMode != null) {
-            vacuumCleaningModes.put(device.id(), cleaningMode);
-        }
-        if (propertiesByAddress.containsKey("4/25")) {
-            vacuumSelfWashBases.add(device.id());
-        } else {
-            vacuumSelfWashBases.remove(device.id());
         }
         return new DreameVacuumProperties(propertiesByAddress, textProperties);
     }
@@ -758,7 +783,7 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
         return sendCommand(device, method, parameters, () -> true);
     }
 
-    private JsonElement sendCommand(DreameDevice device, String method, JsonElement parameters,
+    private synchronized JsonElement sendCommand(DreameDevice device, String method, JsonElement parameters,
             BooleanSupplier isCurrent) throws DreameCloudException {
         ensureAuthenticated();
         if (!isCurrent.getAsBoolean()) {
@@ -835,5 +860,8 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
 
     private static String defaultIfBlank(String value, String fallback) {
         return value.isBlank() ? fallback : value;
+    }
+
+    private record VacuumPropertyGroup(List<String> channels, int[][] properties) {
     }
 }

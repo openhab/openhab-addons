@@ -19,6 +19,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -218,9 +219,9 @@ public class DreameAccountHandler extends BaseBridgeHandler {
         return apiClient.mqttConfiguration(device);
     }
 
-    public DreameVacuumProperties getVacuumProperties(DreameDevice device, BooleanSupplier isCurrent)
-            throws DreameCloudException {
-        return vacuumApi().getVacuumProperties(device, isCurrent);
+    public DreameVacuumProperties getVacuumProperties(DreameDevice device, Predicate<String> isChannelLinked,
+            BooleanSupplier isCurrent) throws DreameCloudException {
+        return vacuumApi().getVacuumProperties(device, isChannelLinked, isCurrent);
     }
 
     public @Nullable MapListRevision getVacuumMapListRevision(DreameDevice device, BooleanSupplier isCurrent)

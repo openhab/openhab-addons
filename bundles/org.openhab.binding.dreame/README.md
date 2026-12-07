@@ -161,7 +161,9 @@ A query does not overwrite a newer push received for the same channel while the 
 Channels remain `UNDEF` until their first valid update and are cleared when the subscription is replaced or the Thing/bridge is stopped.
 Channels show the last received values and retain them if a property query fails.
 `REFRESH` republishes cached values only and sends no device request.
-Properties unavailable on a particular model remain `UNDEF`; a failed optional property does not prevent other status updates.
+Properties unavailable on a particular model remain `UNDEF`.
+The binding polls optional property groups only when at least one channel in the group is linked to an Item.
+If an optional request fails, previously retrieved status values are retained.
 Maintenance, consumable and lifetime-statistics channels are marked as advanced in the Thing description.
 
 ### Vacuum Commands
