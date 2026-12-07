@@ -71,6 +71,26 @@
 		</tags>
 		<state readOnly="true" pattern="%1$tHh:%1$tMm"/>
 	</channel-type>
+	<channel-type id="humidity">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Humidity</label>
+		<description>Relative humidity inside the AMS.</description>
+		<category>Humidity</category>
+		<tags>
+			<point>Measurement</point>
+			<property>Humidity</property>
+		</tags>
+		<state readOnly="true" min="0" max="100" pattern="%.0f %%"/>
+	</channel-type>
+	<channel-type id="time-hours">
+		<item-type unitHint="h">Number:Time</item-type>
+		<label>Time (h)</label>
+		<tags>
+			<point>Setpoint</point>
+			<property>Duration</property>
+		</tags>
+		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
 	<channel-type id="timestamp">
 		<item-type>DateTime</item-type>
 		<label>Time Stamp</label>

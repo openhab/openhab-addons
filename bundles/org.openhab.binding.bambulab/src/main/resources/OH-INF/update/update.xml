@@ -13,4 +13,42 @@
 		</instruction-set>
 	</thing-type>
 
+	<thing-type uid="bambulab:ams-device">
+		<instruction-set targetVersion="1">
+			<add-channel id="ams-humidity" groupIds="ams-unit">
+				<type>bambulab:humidity</type>
+			</add-channel>
+			<add-channel id="ams-humidity-index" groupIds="ams-unit">
+				<type>bambulab:number</type>
+				<label>Humidity Index</label>
+				<description>The humidity level as the printer shows it (1-5).</description>
+			</add-channel>
+			<add-channel id="ams-temperature" groupIds="ams-unit">
+				<type>bambulab:temperature-measurement</type>
+				<label>Temperature</label>
+				<description>Temperature inside the AMS.</description>
+			</add-channel>
+			<add-channel id="ams-dry-filament" groupIds="ams-unit">
+				<type>bambulab:string</type>
+				<label>Drying Filament</label>
+				<description>The filament the AMS is drying, UNDEF when it is not drying.</description>
+			</add-channel>
+			<add-channel id="ams-dry-temperature" groupIds="ams-unit">
+				<type>bambulab:temperature-setpoint</type>
+				<label>Drying Temperature</label>
+				<description>The drying temperature, UNDEF when the AMS is not drying.</description>
+			</add-channel>
+			<add-channel id="ams-dry-duration" groupIds="ams-unit">
+				<type>bambulab:time-hours</type>
+				<label>Drying Duration</label>
+				<description>How long the drying is set to run, UNDEF when the AMS is not drying.</description>
+			</add-channel>
+			<add-channel id="ams-dry-remaining" groupIds="ams-unit">
+				<type>bambulab:time-min</type>
+				<label>Drying Time Left</label>
+				<description>Drying time left, 0 when the AMS is not drying.</description>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
 </update:update-descriptions>

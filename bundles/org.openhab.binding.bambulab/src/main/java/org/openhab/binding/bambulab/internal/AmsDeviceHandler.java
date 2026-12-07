@@ -38,6 +38,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * @author Martin Grześlowski - Initial contribution
+ * @author Nanna Agesen - AMS unit channels (humidity, temperature, drying)
  */
 @NonNullByDefault
 public class AmsDeviceHandler extends BaseThingHandler {
@@ -84,6 +85,13 @@ public class AmsDeviceHandler extends BaseThingHandler {
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command == RefreshType.REFRESH) {
+            if (AmsUnitState.GROUP_AMS_UNIT.equals(channelUID.getGroupId())) {
+                Optional.ofNullable(printer)//
+                        .flatMap(p -> p.findLatestAms(getAmsNumber()))//
+                        .flatMap(ams -> AmsUnitState.state(channelUID.getIdWithoutGroup(), ams))//
+                        .ifPresent(state -> updateState(channelUID, state));
+                return;
+            }
             var amsChannel = AmsChannel.findAmsChannel(channelUID);
             if (amsChannel.isEmpty()) {
                 logger.warn("Could not find AmsChannel for channel UUID: [{}]!", channelUID);
@@ -104,6 +112,13 @@ public class AmsDeviceHandler extends BaseThingHandler {
             logger.debug("Updating AMS #{}", number);
         }
         stream(AmsChannel.values()).forEach(channel -> updateAms(channel, ams));
+        updateAmsUnit(ams);
+    }
+
+    private void updateAmsUnit(Map<String, Object> ams) {
+        for (var id : AmsUnitState.CHANNELS) {
+            AmsUnitState.state(id, ams).ifPresent(state -> updateState(AmsUnitState.GROUP_AMS_UNIT + "#" + id, state));
+        }
     }
 
     private void updateAms(AmsChannel channel, Map<String, Object> ams) {
