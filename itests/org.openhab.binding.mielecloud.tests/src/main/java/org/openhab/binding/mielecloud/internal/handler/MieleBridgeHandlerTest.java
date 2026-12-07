@@ -296,7 +296,7 @@ public class MieleBridgeHandlerTest extends OpenHabOsgiTest {
     }
 
     @Test
-    public void whenAnAuthorizationFailedErrorIsReportedAndTokenRefreshFailsTemporarilyThenSseConnectionIsKeptAndTheThingStatusStaysOnline()
+    public void whenAnAuthorizationFailedErrorIsReportedAndTokenRefreshFailsTemporarilyThenSseConnectionIsNotTerminatedAndTheStatusSetToOfflineWithDetailCommunicationError()
             throws Exception {
         // given:
         when(getOAuthClientServiceMock().refreshToken()).thenReturn(new AccessTokenResponse());
@@ -309,7 +309,8 @@ public class MieleBridgeHandlerTest extends OpenHabOsgiTest {
         // then:
         verify(getOAuthClientServiceMock()).refreshToken();
         verify(getWebserviceMock(), never()).disconnectSse();
-        assertThingStatusIs(ThingStatus.ONLINE);
+        assertThingStatusIs(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR);
     }
 
     @Test

@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 
@@ -516,6 +517,46 @@ public class OpenHabOAuthTokenRefresherTest {
         refreshedResponse.setAccessToken(ACCESS_TOKEN);
         OAuthClientService oauthClientService = mock(OAuthClientService.class);
         when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponseWithRefreshToken());
+        when(oauthClientService.refreshToken()).thenReturn(refreshedResponse);
+        OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
+
+        // when:
+        refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
+
+        // then:
+        verify(oauthClientService).refreshToken();
+    }
+
+    @Test
+    public void whenTheLookupRenewsAnExpiredTokenThenNoSecondRefreshIsRequested()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenAnswer(invocation -> {
+            AccessTokenResponse renewedResponse = storedResponseWithRefreshToken();
+            renewedResponse.setCreatedOn(Instant.now());
+            return renewedResponse;
+        });
+        OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
+
+        // when:
+        refresher.refreshToken(MieleCloudBindingTestConstants.SERVICE_HANDLE);
+
+        // then:
+        verify(oauthClientService).getAccessTokenResponse();
+        verify(oauthClientService, never()).refreshToken();
+    }
+
+    @Test
+    public void whenTheStoredTokenWasCreatedBeforeTheLookupThenARefreshIsRequested()
+            throws org.openhab.core.auth.client.oauth2.OAuthException, IOException, OAuthResponseException {
+        // given:
+        AccessTokenResponse storedResponse = storedResponseWithRefreshToken();
+        storedResponse.setCreatedOn(Instant.now().minusSeconds(60));
+        AccessTokenResponse refreshedResponse = new AccessTokenResponse();
+        refreshedResponse.setAccessToken(ACCESS_TOKEN);
+        OAuthClientService oauthClientService = mock(OAuthClientService.class);
+        when(oauthClientService.getAccessTokenResponse()).thenReturn(storedResponse);
         when(oauthClientService.refreshToken()).thenReturn(refreshedResponse);
         OpenHabOAuthTokenRefresher refresher = createRefresher(oauthClientService);
 

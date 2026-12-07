@@ -13,6 +13,7 @@
 package org.openhab.binding.mielecloud.internal.auth;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -102,12 +103,16 @@ public final class OpenHabOAuthTokenRefresher implements OAuthTokenRefresher {
 
     private void refreshAccessToken(OAuthClientService clientService) {
         try {
-            // getAccessTokenResponse() refreshes an expired access token by itself.
-            final AccessTokenResponse storedResponse = clientService.getAccessTokenResponse();
-            if (storedResponse == null || storedResponse.getRefreshToken() == null) {
+            final Instant lookupStart = Instant.now();
+            AccessTokenResponse accessTokenResponse = clientService.getAccessTokenResponse();
+            if (accessTokenResponse == null || accessTokenResponse.getRefreshToken() == null) {
                 throw new OAuthException("No refresh token is available. Please authorize the account again.");
             }
-            final AccessTokenResponse accessTokenResponse = clientService.refreshToken();
+            // getAccessTokenResponse() renews an expired access token by itself; do not request a second one then.
+            final Instant createdOn = accessTokenResponse.getCreatedOn();
+            if (createdOn == null || createdOn.isBefore(lookupStart)) {
+                accessTokenResponse = clientService.refreshToken();
+            }
             final String accessToken = accessTokenResponse.getAccessToken();
             if (accessToken == null) {
                 throw new TransientOAuthException("Access token is not available.");

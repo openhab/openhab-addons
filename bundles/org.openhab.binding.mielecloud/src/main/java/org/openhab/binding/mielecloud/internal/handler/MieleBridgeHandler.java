@@ -18,6 +18,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -59,12 +61,13 @@ import org.slf4j.LoggerFactory;
  * @author Roland Edelhoff - Initial contribution
  * @author Björn Lange - Introduced CombiningLanguageProvider field and interactions, added LanguageProvider super
  *         interface, switched from polling to SSE, added support for multiple bridges, removed e-mail validation
- * @author Simon Spielmann - Keep SSE connection and retry after a temporary token refresh failure
+ * @author Simon Spielmann - Retry the token refresh after a temporary failure
  */
 @NonNullByDefault
 public class MieleBridgeHandler extends BaseBridgeHandler
         implements OAuthTokenRefreshListener, LanguageProvider, ConnectionStatusListener, DeviceStateListener {
     private static final int NUMBER_OF_SSE_RECONNECTION_ATTEMPTS_BEFORE_STATUS_IS_UPDATED = 6;
+    private static final long TOKEN_REFRESH_RETRY_DELAY_SECONDS = 120;
 
     private final Supplier<MieleWebservice> webserviceFactory;
 
@@ -76,6 +79,9 @@ public class MieleBridgeHandler extends BaseBridgeHandler
     private @Nullable MieleWebservice webService;
     private @Nullable ThingDiscoveryService discoveryService;
     private @Nullable String oAuthServiceHandle;
+
+    private final Object tokenRefreshRetryLock = new Object();
+    private @Nullable ScheduledFuture<?> tokenRefreshRetry;
 
     /**
      * Creates a new {@link MieleBridgeHandler}.
@@ -196,6 +202,7 @@ public class MieleBridgeHandler extends BaseBridgeHandler
         oAuthServiceHandle = null;
 
         stopWebservice();
+        cancelTokenRefreshRetry();
     }
 
     private void stopWebservice() {
@@ -271,12 +278,13 @@ public class MieleBridgeHandler extends BaseBridgeHandler
 
     @Override
     public void onConnectionError(ConnectionError connectionError, int failedReconnectionAttempts) {
-        ConnectionError effectiveError = connectionError;
         if (connectionError == ConnectionError.AUTHORIZATION_FAILED) {
-            if (tryToRefreshAccessToken()) {
+            if (isTokenRefreshRetryScheduled()) {
+                logger.debug("A token refresh retry is already scheduled, ignoring the authorization failure.");
                 return;
             }
-            effectiveError = ConnectionError.OTHER_HTTP_ERROR;
+            tryToRefreshAccessToken();
+            return;
         }
 
         if (failedReconnectionAttempts <= NUMBER_OF_SSE_RECONNECTION_ATTEMPTS_BEFORE_STATUS_IS_UPDATED
@@ -284,12 +292,12 @@ public class MieleBridgeHandler extends BaseBridgeHandler
             return;
         }
 
-        if (getThing().getStatus() == ThingStatus.UNKNOWN && effectiveError == ConnectionError.REQUEST_INTERRUPTED
+        if (getThing().getStatus() == ThingStatus.UNKNOWN && connectionError == ConnectionError.REQUEST_INTERRUPTED
                 && failedReconnectionAttempts <= NUMBER_OF_SSE_RECONNECTION_ATTEMPTS_BEFORE_STATUS_IS_UPDATED) {
             return;
         }
 
-        switch (effectiveError) {
+        switch (connectionError) {
             case AUTHORIZATION_FAILED:
                 // Handled above.
                 break;
@@ -312,20 +320,55 @@ public class MieleBridgeHandler extends BaseBridgeHandler
         }
     }
 
-    private boolean tryToRefreshAccessToken() {
+    private void tryToRefreshAccessToken() {
         try {
             tokenRefresher.refreshToken(getOAuthServiceHandle());
             getWebservice().connectSse();
         } catch (TransientOAuthException e) {
-            logger.debug("Failed to refresh OAuth token temporarily, the SSE connection retries later.", e);
-            return false;
+            logger.debug("Failed to refresh OAuth token temporarily, retrying in {} seconds.",
+                    TOKEN_REFRESH_RETRY_DELAY_SECONDS, e);
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                    I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR);
+            scheduleTokenRefreshRetry();
         } catch (OAuthException e) {
             logger.debug("Failed to refresh OAuth token!", e);
             getWebservice().disconnectSse();
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
                     I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED);
         }
-        return true;
+    }
+
+    private boolean isTokenRefreshRetryScheduled() {
+        synchronized (tokenRefreshRetryLock) {
+            return tokenRefreshRetry != null;
+        }
+    }
+
+    private void scheduleTokenRefreshRetry() {
+        synchronized (tokenRefreshRetryLock) {
+            if (webService == null || tokenRefreshRetry != null) {
+                return;
+            }
+            tokenRefreshRetry = scheduler.schedule(this::retryTokenRefresh, TOKEN_REFRESH_RETRY_DELAY_SECONDS,
+                    TimeUnit.SECONDS);
+        }
+    }
+
+    private void retryTokenRefresh() {
+        synchronized (tokenRefreshRetryLock) {
+            tokenRefreshRetry = null;
+        }
+        tryToRefreshAccessToken();
+    }
+
+    private void cancelTokenRefreshRetry() {
+        synchronized (tokenRefreshRetryLock) {
+            ScheduledFuture<?> retry = tokenRefreshRetry;
+            if (retry != null) {
+                retry.cancel(false);
+            }
+            tokenRefreshRetry = null;
+        }
     }
 
     @Override

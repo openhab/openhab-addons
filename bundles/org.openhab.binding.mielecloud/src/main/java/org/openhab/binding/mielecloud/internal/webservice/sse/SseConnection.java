@@ -58,12 +58,6 @@ public final class SseConnection {
 
     private int failedConnectionAttempts = 0;
 
-    // A failed attempt can be reported by both the stream parser and the request completion callback; each attempt
-    // must cause at most one reconnect and one token refresh.
-    private long attemptId = 0;
-    private long reconnectScheduledForAttempt = -1;
-    private long authReportedForAttempt = -1;
-
     @Nullable
     private Request sseRequest;
 
@@ -120,15 +114,14 @@ public final class SseConnection {
             return;
         }
 
-        final long currentAttemptId = ++attemptId;
         final InputStreamResponseListener stream = new InputStreamResponseListener();
         SseStreamParser eventStreamParser = new SseStreamParser(stream.getInputStream(), this::onServerSentEvent,
-                exception -> onSseStreamClosed(exception, currentAttemptId));
+                this::onSseStreamClosed);
 
         sseRequest = sseRequest
                 .onResponseHeaders(
                         response -> scheduler.schedule(eventStreamParser::parseAndDispatchEvents, 0, TimeUnit.SECONDS))
-                .onComplete(result -> onConnectionComplete(result, currentAttemptId));
+                .onComplete(result -> onConnectionComplete(result));
         sseRequest.send(stream);
         this.sseRequest = sseRequest;
     }
@@ -143,79 +136,67 @@ public final class SseConnection {
         return sseRequest.timeout(0, TimeUnit.SECONDS).idleTimeout(CONNECTION_TIMEOUT, CONNECTION_TIMEOUT_UNIT);
     }
 
-    private synchronized void onSseStreamClosed(@Nullable Throwable exception, long reportedAttempt) {
+    private synchronized void onSseStreamClosed(@Nullable Throwable exception) {
         if (exception != null && AuthorizationFailedRetryStrategy.JETTY_401_HEADER_BODY_MISMATCH_EXCEPTION_MESSAGE
                 .equals(exception.getMessage())) {
-            onConnectionError(ConnectionError.AUTHORIZATION_FAILED, reportedAttempt);
+            onConnectionError(ConnectionError.AUTHORIZATION_FAILED);
         } else if (exception instanceof TimeoutException) {
-            onConnectionError(ConnectionError.TIMEOUT, reportedAttempt);
+            onConnectionError(ConnectionError.TIMEOUT);
         } else {
-            onConnectionError(ConnectionError.SSE_STREAM_ENDED, reportedAttempt);
+            onConnectionError(ConnectionError.SSE_STREAM_ENDED);
         }
     }
 
-    private synchronized void onConnectionComplete(@Nullable Result result, long reportedAttempt) {
+    private synchronized void onConnectionComplete(@Nullable Result result) {
         sseRequest = null;
 
         if (result == null) {
             logger.warn("SSE stream was closed but there was no result delivered.");
-            onConnectionError(ConnectionError.SSE_STREAM_ENDED, reportedAttempt);
+            onConnectionError(ConnectionError.SSE_STREAM_ENDED);
             return;
         }
 
         Response response = result.getResponse();
         if (response == null) {
             logger.warn("SSE stream was closed without response.");
-            onConnectionError(ConnectionError.SSE_STREAM_ENDED, reportedAttempt);
+            onConnectionError(ConnectionError.SSE_STREAM_ENDED);
             return;
         }
 
-        onConnectionClosed(response, reportedAttempt);
+        onConnectionClosed(response);
     }
 
-    private void onConnectionClosed(Response response, long reportedAttempt) {
+    private void onConnectionClosed(Response response) {
         try {
             HttpUtil.checkHttpSuccess(response);
-            onConnectionError(ConnectionError.SSE_STREAM_ENDED, reportedAttempt);
+            onConnectionError(ConnectionError.SSE_STREAM_ENDED);
         } catch (AuthorizationFailedException e) {
-            onConnectionError(ConnectionError.AUTHORIZATION_FAILED, reportedAttempt);
+            onConnectionError(ConnectionError.AUTHORIZATION_FAILED);
         } catch (TooManyRequestsException e) {
             long secondsUntilRetry = e.getSecondsUntilRetry();
             if (secondsUntilRetry < 0) {
-                onConnectionError(ConnectionError.TOO_MANY_RERQUESTS, reportedAttempt);
+                onConnectionError(ConnectionError.TOO_MANY_RERQUESTS);
             } else {
-                onConnectionError(ConnectionError.TOO_MANY_RERQUESTS, secondsUntilRetry, reportedAttempt);
+                onConnectionError(ConnectionError.TOO_MANY_RERQUESTS, secondsUntilRetry);
             }
         } catch (MieleWebserviceTransientException e) {
-            onConnectionError(e.getConnectionError(), 0, reportedAttempt);
+            onConnectionError(e.getConnectionError(), 0);
         } catch (MieleWebserviceException e) {
-            onConnectionError(e.getConnectionError(), reportedAttempt);
+            onConnectionError(e.getConnectionError());
         }
     }
 
-    private void onConnectionError(ConnectionError connectionError, long reportedAttempt) {
-        onConnectionError(connectionError, backoffStrategy.getSecondsUntilRetry(failedConnectionAttempts),
-                reportedAttempt);
+    private void onConnectionError(ConnectionError connectionError) {
+        onConnectionError(connectionError, backoffStrategy.getSecondsUntilRetry(failedConnectionAttempts));
     }
 
-    private synchronized void onConnectionError(ConnectionError connectionError, long secondsUntilRetry,
-            long reportedAttempt) {
+    private synchronized void onConnectionError(ConnectionError connectionError, long secondsUntilRetry) {
         if (!active) {
             return;
         }
 
-        if (connectionError == ConnectionError.AUTHORIZATION_FAILED) {
-            if (reportedAttempt <= authReportedForAttempt) {
-                logger.debug("Ignoring duplicate authorization failure of connection attempt {}.", reportedAttempt);
-                return;
-            }
-            authReportedForAttempt = reportedAttempt;
-        }
-
-        // Late reports of an older attempt are still forwarded and counted, but do not reconnect.
-        if (reportedAttempt > reconnectScheduledForAttempt) {
+        if (connectionError != ConnectionError.AUTHORIZATION_FAILED) {
             scheduleReconnect(secondsUntilRetry);
-            reconnectScheduledForAttempt = reportedAttempt;
         }
 
         fireConnectionError(connectionError);

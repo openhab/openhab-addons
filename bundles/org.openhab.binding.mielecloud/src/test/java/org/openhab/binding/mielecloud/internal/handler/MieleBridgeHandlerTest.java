@@ -18,10 +18,13 @@ import static org.mockito.Mockito.*;
 
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -31,6 +34,7 @@ import org.openhab.binding.mielecloud.internal.MieleCloudBindingTestConstants;
 import org.openhab.binding.mielecloud.internal.auth.OAuthException;
 import org.openhab.binding.mielecloud.internal.auth.OAuthTokenRefresher;
 import org.openhab.binding.mielecloud.internal.auth.TransientOAuthException;
+import org.openhab.binding.mielecloud.internal.util.ReflectionUtil;
 import org.openhab.binding.mielecloud.internal.webservice.ConnectionError;
 import org.openhab.binding.mielecloud.internal.webservice.MieleWebservice;
 import org.openhab.binding.mielecloud.internal.webservice.language.CombiningLanguageProvider;
@@ -50,10 +54,8 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 @NonNullByDefault
 public class MieleBridgeHandlerTest {
     private static final String SERVICE_HANDLE = MieleCloudBindingTestConstants.SERVICE_HANDLE;
-    private static final int THRESHOLD = 6;
+    private static final long RETRY_DELAY_SECONDS = 120;
 
-    @Nullable
-    private Bridge bridge;
     @Nullable
     private MieleWebservice webservice;
     @Nullable
@@ -71,7 +73,6 @@ public class MieleBridgeHandlerTest {
                 new ThingUID(MieleCloudBindingConstants.THING_TYPE_BRIDGE, MieleCloudBindingTestConstants.BRIDGE_ID));
         when(bridge.getConfiguration()).thenReturn(new Configuration());
         when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
-        this.bridge = bridge;
 
         MieleWebservice webservice = mock(MieleWebservice.class);
         this.webservice = webservice;
@@ -90,6 +91,11 @@ public class MieleBridgeHandlerTest {
         this.handler = handler;
     }
 
+    @AfterEach
+    public void tearDown() {
+        handler().dispose();
+    }
+
     private MieleBridgeHandler handler() {
         return Objects.requireNonNull(handler);
     }
@@ -106,10 +112,6 @@ public class MieleBridgeHandlerTest {
         return Objects.requireNonNull(callback);
     }
 
-    private void setBridgeStatus(ThingStatus status) {
-        when(Objects.requireNonNull(bridge).getStatus()).thenReturn(status);
-    }
-
     private void initializeAndClearInteractions() {
         handler().initialize();
         clearInvocations(webservice(), callback());
@@ -119,6 +121,14 @@ public class MieleBridgeHandlerTest {
         doThrow(exception).when(tokenRefresher()).refreshToken(any());
     }
 
+    private @Nullable ScheduledFuture<?> scheduledRetry() throws Exception {
+        return ReflectionUtil.getPrivate(handler(), "tokenRefreshRetry");
+    }
+
+    private void runScheduledRetry() throws Exception {
+        ReflectionUtil.invokePrivate(handler(), "retryTokenRefresh");
+    }
+
     private ThingStatusInfo singleReportedStatus() {
         ArgumentCaptor<ThingStatusInfo> captor = ArgumentCaptor.forClass(ThingStatusInfo.class);
         verify(callback()).statusUpdated(any(), captor.capture());
@@ -126,7 +136,7 @@ public class MieleBridgeHandlerTest {
     }
 
     @Test
-    public void whenTheRefreshFailsTemporarilyThenTheSseConnectionIsKeptAndNoConfigurationErrorIsReported() {
+    public void whenTheRefreshFailsTemporarilyThenTheBridgeGoesOfflineAndARetryIsScheduled() throws Exception {
         // given:
         initializeAndClearInteractions();
         failRefresh(new TransientOAuthException("Bad http response, http code 500"));
@@ -135,60 +145,105 @@ public class MieleBridgeHandlerTest {
         handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
 
         // then:
+        ThingStatusInfo status = singleReportedStatus();
+        assertEquals(ThingStatus.OFFLINE, status.getStatus());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, status.getStatusDetail());
+        assertEquals(I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR, status.getDescription());
         verify(webservice(), never()).disconnectSse();
         verify(webservice(), never()).connectSse();
-        verify(callback(), never()).statusUpdated(any(), any());
+
+        ScheduledFuture<?> retry = Objects.requireNonNull(scheduledRetry());
+        long delay = retry.getDelay(TimeUnit.SECONDS);
+        assertTrue(delay > RETRY_DELAY_SECONDS - 10 && delay <= RETRY_DELAY_SECONDS, "delay was " + delay);
     }
 
     @Test
-    public void whenTheRefreshFailsTemporarilyAboveTheThresholdThenTheBridgeGoesOfflineWithTheTransientText() {
+    public void whenAnAuthorizationFailureIsReportedWhileARetryIsScheduledThenNoFurtherRefreshIsRequested()
+            throws Exception {
         // given:
         initializeAndClearInteractions();
         failRefresh(new TransientOAuthException("Bad http response, http code 500"));
-
-        // when:
-        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, THRESHOLD + 1);
-
-        // then:
-        ThingStatusInfo status = singleReportedStatus();
-        assertEquals(ThingStatus.OFFLINE, status.getStatus());
-        assertNotEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
-        assertEquals(I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR, status.getDescription());
-        verify(webservice(), never()).disconnectSse();
-    }
-
-    @Test
-    public void whenTheRefreshFailsTemporarilyAtTheThresholdThenTheStatusIsNotUpdated() {
-        // given:
-        initializeAndClearInteractions();
-        failRefresh(new TransientOAuthException("An I/O error"));
-
-        // when:
-        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, THRESHOLD);
-
-        // then:
-        verify(callback(), never()).statusUpdated(any(), any());
-    }
-
-    @Test
-    public void whenTheRefreshFailsTemporarilyWhileTheBridgeIsUnknownThenTheBridgeGoesOfflineWithTheTransientText() {
-        // given:
-        initializeAndClearInteractions();
-        setBridgeStatus(ThingStatus.UNKNOWN);
-        failRefresh(new TransientOAuthException("An I/O error"));
+        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+        ScheduledFuture<?> retry = scheduledRetry();
 
         // when:
         handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
 
         // then:
-        ThingStatusInfo status = singleReportedStatus();
-        assertEquals(ThingStatus.OFFLINE, status.getStatus());
-        assertEquals(I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR, status.getDescription());
-        verify(webservice(), never()).disconnectSse();
+        verify(tokenRefresher(), times(1)).refreshToken(any());
+        assertSame(retry, scheduledRetry());
     }
 
     @Test
-    public void whenTheRefreshIsRejectedThenTheSseConnectionIsDisconnectedAndAConfigurationErrorIsReported() {
+    public void whenTheScheduledRetrySucceedsThenTheSseConnectionIsRestartedAndNoFurtherRetryIsScheduled()
+            throws Exception {
+        // given:
+        initializeAndClearInteractions();
+        failRefresh(new TransientOAuthException("Bad http response, http code 500"));
+        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+        doNothing().when(tokenRefresher()).refreshToken(any());
+
+        // when:
+        runScheduledRetry();
+
+        // then:
+        verify(tokenRefresher(), times(2)).refreshToken(any());
+        verify(webservice()).connectSse();
+        assertNull(scheduledRetry());
+    }
+
+    @Test
+    public void whenTheScheduledRetryFailsTemporarilyAgainThenAnotherRetryIsScheduled() throws Exception {
+        // given:
+        initializeAndClearInteractions();
+        failRefresh(new TransientOAuthException("Bad http response, http code 500"));
+        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+        ScheduledFuture<?> firstRetry = Objects.requireNonNull(scheduledRetry());
+        firstRetry.cancel(false);
+
+        // when:
+        runScheduledRetry();
+
+        // then:
+        verify(tokenRefresher(), times(2)).refreshToken(any());
+        ScheduledFuture<?> secondRetry = scheduledRetry();
+        assertNotNull(secondRetry);
+        assertNotSame(firstRetry, secondRetry);
+    }
+
+    @Test
+    public void whenTheHandlerIsDisposedWhileARetryIsScheduledThenTheRetryIsCancelled() throws Exception {
+        // given:
+        initializeAndClearInteractions();
+        failRefresh(new TransientOAuthException("Bad http response, http code 500"));
+        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+        ScheduledFuture<?> retry = Objects.requireNonNull(scheduledRetry());
+
+        // when:
+        handler().dispose();
+
+        // then:
+        assertTrue(retry.isCancelled());
+        assertNull(scheduledRetry());
+    }
+
+    @Test
+    public void whenTheRefreshFailsTemporarilyAfterDisposeThenNoRetryIsScheduled() throws Exception {
+        // given:
+        initializeAndClearInteractions();
+        handler().dispose();
+        failRefresh(new TransientOAuthException("Bad http response, http code 500"));
+
+        // when:
+        runScheduledRetry();
+
+        // then:
+        assertNull(scheduledRetry());
+    }
+
+    @Test
+    public void whenTheRefreshIsRejectedThenTheSseConnectionIsDisconnectedAndAConfigurationErrorIsReported()
+            throws Exception {
         // given:
         initializeAndClearInteractions();
         failRefresh(new OAuthException("Miele cloud service returned an illegal response"));
@@ -202,10 +257,12 @@ public class MieleBridgeHandlerTest {
         assertEquals(ThingStatus.OFFLINE, status.getStatus());
         assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
         assertEquals(I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED, status.getDescription());
+        assertNull(scheduledRetry());
     }
 
     @Test
-    public void whenTheCredentialsAreMissingThenTheSseConnectionIsDisconnectedAndAConfigurationErrorIsReportedWithoutRetry() {
+    public void whenTheCredentialsAreMissingThenTheSseConnectionIsDisconnectedAndAConfigurationErrorIsReportedWithoutRetry()
+            throws Exception {
         // given:
         initializeAndClearInteractions();
         failRefresh(new OAuthException("No refresh token is available. Please authorize the account again."));
@@ -221,10 +278,11 @@ public class MieleBridgeHandlerTest {
         assertEquals(ThingStatus.OFFLINE, status.getStatus());
         assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
         assertEquals(I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED, status.getDescription());
+        assertNull(scheduledRetry());
     }
 
     @Test
-    public void whenTheRefreshSucceedsThenTheSseConnectionIsRestarted() {
+    public void whenTheRefreshSucceedsThenTheSseConnectionIsRestarted() throws Exception {
         // given:
         initializeAndClearInteractions();
 
@@ -236,6 +294,7 @@ public class MieleBridgeHandlerTest {
         verify(webservice()).connectSse();
         verify(webservice(), never()).disconnectSse();
         verify(callback(), never()).statusUpdated(any(), any());
+        assertNull(scheduledRetry());
     }
 
     @Test
@@ -259,7 +318,7 @@ public class MieleBridgeHandlerTest {
         // when:
         handler().dispose();
 
-        // then: the disconnect deactivates the SseConnection, which then neither reports errors nor reconnects
+        // then:
         verify(webservice()).disconnectSse();
         verify(webservice()).removeConnectionStatusListener(handler());
         verify(tokenRefresher()).unsetRefreshListener(SERVICE_HANDLE);
@@ -272,7 +331,7 @@ public class MieleBridgeHandlerTest {
         initializeAndClearInteractions();
 
         // when:
-        handler().onConnectionError(ConnectionError.SSE_STREAM_ENDED, THRESHOLD + 1);
+        handler().onConnectionError(ConnectionError.SSE_STREAM_ENDED, 7);
 
         // then:
         verify(tokenRefresher(), never()).refreshToken(any());
