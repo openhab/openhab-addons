@@ -74,7 +74,6 @@ class EventLogStoreTest {
         // the tower was read, but its history did not reach a channel yet
         assertEquals(Map.of(EventRecord.UNIT_BMU, BMU_RECOVERY, 1, EventTracker.Recovery.NONE), stored.recovered());
         assertEquals(OFFSET, stored.clockOffset());
-        assertEquals(FROM, stored.recovered().get(EventRecord.UNIT_BMU).from());
     }
 
     /** A record of a version that did not name the pages counts as read with the five pages of that version. */
@@ -120,10 +119,10 @@ class EventLogStoreTest {
     /** A history read without a limit names none, which is also what a record of an earlier version says. */
     @Test
     void positionWithoutAStartHasNone() {
-        store.save(SERIAL, OFFSET, Map.of(EventRecord.UNIT_BMU, BMU),
-                Map.of(EventRecord.UNIT_BMU, new EventTracker.Recovery(Set.of("events#bmu-event"), 5, null)));
+        EventTracker.Recovery unbounded = new EventTracker.Recovery(Set.of("events#bmu-event"), 5, null);
+        store.save(SERIAL, OFFSET, Map.of(EventRecord.UNIT_BMU, BMU), Map.of(EventRecord.UNIT_BMU, unbounded));
 
-        assertNull(store.load(SERIAL).recovered().get(EventRecord.UNIT_BMU).from());
+        assertEquals(Map.of(EventRecord.UNIT_BMU, unbounded), store.load(SERIAL).recovered());
     }
 
     /** A record written before the correction was pinned names none, so the next reading pins one. */
