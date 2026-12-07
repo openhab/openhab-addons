@@ -167,8 +167,13 @@ public class TtapProtocol implements TapoProtocolInterface {
         session = new TtapSession(uid);
     }
 
+    /*
+     * Requests run on virtual threads that share this session, and login/logout reset it. Serialize everything
+     * that touches session state on this instance so a concurrent reset or re-handshake cannot corrupt an
+     * in-flight request.
+     */
     @Override
-    public boolean login(TapoCredentials tapoCredentials) throws TapoErrorHandler {
+    public synchronized boolean login(TapoCredentials tapoCredentials) throws TapoErrorHandler {
         logger.trace("({}) login to device", uid);
         session.reset();
         credentials = tapoCredentials;
@@ -182,7 +187,7 @@ public class TtapProtocol implements TapoProtocolInterface {
     }
 
     @Override
-    public void logout() {
+    public synchronized void logout() {
         session.reset();
         credentials = null;
         parameters = null;
@@ -192,7 +197,7 @@ public class TtapProtocol implements TapoProtocolInterface {
     }
 
     @Override
-    public boolean isLoggedIn() {
+    public synchronized boolean isLoggedIn() {
         return session.isHandshakeComplete();
     }
 
@@ -545,7 +550,7 @@ public class TtapProtocol implements TapoProtocolInterface {
      * send synchron request - response will be handled in [asyncResponseReceived()] function
      */
     @Override
-    public void sendRequest(TapoRequest tapoRequest) throws TapoErrorHandler {
+    public synchronized void sendRequest(TapoRequest tapoRequest) throws TapoErrorHandler {
         String command = tapoRequest.method();
         logger.trace("({}) sending encrypted request: '{}' to '{}'", uid, tapoRequest, getDsUrl());
         try {

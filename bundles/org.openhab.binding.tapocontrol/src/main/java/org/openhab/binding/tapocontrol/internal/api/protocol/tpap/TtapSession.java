@@ -38,6 +38,10 @@ import org.slf4j.LoggerFactory;
  * ciphertext} where the CCM nonce is the first 8 bytes of the base nonce plus
  * the sequence as a 4-byte big-endian integer. When decrypting, the sequence in
  * the response prefix selects the nonce (the device may answer out of order).
+ * <p>
+ * The state methods are synchronized: requests run on virtual threads while logins and session recovery
+ * reset the same state, and encryptRequest must reserve each sequence atomically so that overlapping
+ * calls cannot reuse a nonce.
  *
  * @author Simmon Yau - Initial contribution
  */
@@ -76,7 +80,7 @@ class TtapSession {
      ************************/
 
     /* reset all session data (logout or session loss) */
-    void reset() {
+    synchronized void reset() {
         logger.trace("({}) reset TtapSession", uid);
         sessionId = "";
         sequence = 0L;
@@ -88,7 +92,7 @@ class TtapSession {
      * Store the session id and derive the encryption key and base nonce from
      * the SPAKE2+ shared key.
      */
-    void establish(String sessionId, byte[] sharedKey, long startSeq) throws TapoErrorHandler {
+    synchronized void establish(String sessionId, byte[] sharedKey, long startSeq) throws TapoErrorHandler {
         try {
             this.sessionId = sessionId;
             this.sequence = startSeq;
@@ -109,7 +113,7 @@ class TtapSession {
      * Encrypt a request payload. The sequence used for the nonce is returned so
      * the matching response can be decrypted.
      */
-    EncryptedPayload encryptRequest(String payload) throws TapoErrorHandler {
+    synchronized EncryptedPayload encryptRequest(String payload) throws TapoErrorHandler {
         int seq = (int) (sequence & 0xFFFFFFFFL);
         byte[] encrypted = aesCcm(true, key, nonceFromBase(baseNonce, seq), payload.getBytes(StandardCharsets.UTF_8));
         sequence++;
@@ -121,7 +125,7 @@ class TtapSession {
      * nonce; a mismatch with the request sequence is only logged because the
      * device may answer requests out of order.
      */
-    String decryptResponse(byte[] payload, int requestSequence) throws TapoErrorHandler {
+    synchronized String decryptResponse(byte[] payload, int requestSequence) throws TapoErrorHandler {
         if (payload.length < 4 + TAG_LENGTH_BYTES) {
             throw new TapoErrorHandler(ERR_DATA_DECRYPTING, "TPAP response too short");
         }
@@ -140,11 +144,11 @@ class TtapSession {
      * GET VALUES
      ************************/
 
-    String getSessionId() {
+    synchronized String getSessionId() {
         return sessionId;
     }
 
-    boolean isHandshakeComplete() {
+    synchronized boolean isHandshakeComplete() {
         return !sessionId.isBlank() && key.length == KEY_LENGTH && baseNonce.length == NONCE_LENGTH;
     }
 

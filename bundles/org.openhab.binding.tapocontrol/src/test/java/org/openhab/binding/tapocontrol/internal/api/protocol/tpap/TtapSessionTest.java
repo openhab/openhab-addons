@@ -16,6 +16,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.openhab.binding.tapocontrol.internal.constants.TapoErrorCode.ERR_DATA_DECRYPTING;
 
 import java.util.HexFormat;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.tapocontrol.internal.helpers.TapoErrorHandler;
@@ -93,6 +100,43 @@ class TtapSessionTest {
         session.reset();
         assertFalse(session.isHandshakeComplete());
         assertEquals("", session.getSessionId());
+    }
+
+    @Test
+    void concurrentEncryptionReservesSequencesAtomically() throws Exception {
+        TtapSession session = new TtapSession("test");
+        session.establish("stok-test", Spake2p.hexToByteArray(SHARED_KEY), 0);
+
+        int threadCount = 8;
+        int callsPerThread = 500;
+        Set<Integer> seenSequences = ConcurrentHashMap.newKeySet();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threadCount);
+        ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+        try {
+            for (int t = 0; t < threadCount; t++) {
+                executor.submit(() -> {
+                    try {
+                        start.await();
+                        for (int i = 0; i < callsPerThread; i++) {
+                            seenSequences.add(session.encryptRequest("payload-" + i).sequence());
+                        }
+                    } catch (Throwable e) {
+                        failure.compareAndSet(null, e);
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            start.countDown();
+            assertTrue(done.await(30, TimeUnit.SECONDS), "concurrent encryption did not finish in time");
+            assertNull(failure.get());
+            // every call must have reserved a distinct sequence - concurrent readers must not reuse a nonce
+            assertEquals(threadCount * callsPerThread, seenSequences.size());
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     private static byte[] hex(String value) {
