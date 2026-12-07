@@ -159,7 +159,9 @@ public class HttpRequestBuilder {
 
         if (logger.isTraceEnabled()) {
             logger.trace("> {} to {}, headers = {}, cookies = {}, content = {}", params.method(), uri,
-                    HttpUtil.logToString(request.getHeaders()), request.getCookies(), params.requestContent());
+                    HttpUtil.logToString(request.getHeaders()),
+                    request.getCookies().stream().map(cookie -> cookie.getName()).toList(),
+                    HttpUtil.redact(params.requestContent()));
         }
 
         request.send(responseListener);
@@ -399,7 +401,7 @@ public class HttpRequestBuilder {
 
             if (logger.isTraceEnabled()) {
                 logger.trace("< {} to {}: {}, headers = {}, content = {}", params.method(), requestUri, responseStatus,
-                        HttpUtil.logToString(response.getHeaders()), content);
+                        HttpUtil.logToString(response.getHeaders()), HttpUtil.redact(content));
             } else {
                 logger.debug("< {} to {}: {}", params.method, requestUri, responseStatus);
             }
@@ -413,14 +415,14 @@ public class HttpRequestBuilder {
                 if (location.toLowerCase().startsWith("http://")) {
                     // always use https
                     location = "https://" + location.substring(7);
-                    logger.debug("Redirect corrected to {}", location);
+                    logger.debug("Redirect corrected to {}", HttpUtil.redact(location));
                 }
             }
 
             if (HttpStatus.isSuccess(responseStatus)) {
                 httpResponse.complete(new HttpResponse(responseStatus, headers, content));
             } else if (isRedirection(responseStatus) && location != null) {
-                logger.debug("Redirected to {}", location);
+                logger.debug("Redirected to {}", HttpUtil.redact(location));
                 if (!autoRedirect) {
                     httpResponse.complete(new HttpResponse(responseStatus, headers, content));
                     return;
