@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<update:update-descriptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:update="https://openhab.org/schemas/update-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/update-description/v1.0.0 https://openhab.org/schemas/update-description-1.0.0.xsd">
+
+	<thing-type uid="dreame:vacuum">
+		<instruction-set targetVersion="1">
+			<add-channel id="relocation-status">
+				<type>dreame:vacuum-relocation-status</type>
+			</add-channel>
+			<add-channel id="low-water-warning">
+				<type>dreame:vacuum-low-water-warning</type>
+			</add-channel>
+			<add-channel id="task-type">
+				<type>dreame:vacuum-task-type</type>
+			</add-channel>
+			<add-channel id="drainage-status">
+				<type>dreame:vacuum-drainage-status</type>
+			</add-channel>
+			<add-channel id="cleaning-progress">
+				<type>dreame:vacuum-cleaning-progress</type>
+			</add-channel>
+			<add-channel id="drying-progress">
+				<type>dreame:vacuum-drying-progress</type>
+			</add-channel>
+			<add-channel id="tank-filter-left">
+				<type>dreame:vacuum-tank-filter-left</type>
+			</add-channel>
+			<add-channel id="tank-filter-time-left">
+				<type>dreame:vacuum-tank-filter-time-left</type>
+			</add-channel>
+			<add-channel id="silver-ion-left">
+				<type>dreame:vacuum-silver-ion-left</type>
+			</add-channel>
+			<add-channel id="silver-ion-time-left">
+				<type>dreame:vacuum-silver-ion-time-left</type>
+			</add-channel>
+			<add-channel id="squeegee-left">
+				<type>dreame:vacuum-squeegee-left</type>
+			</add-channel>
+			<add-channel id="squeegee-time-left">
+				<type>dreame:vacuum-squeegee-time-left</type>
+			</add-channel>
+			<add-channel id="dirty-water-channel-left">
+				<type>dreame:vacuum-dirty-water-channel-left</type>
+			</add-channel>
+			<add-channel id="dirty-water-channel-time-left">
+				<type>dreame:vacuum-dirty-water-channel-time-left</type>
+			</add-channel>
+			<add-channel id="onboard-dirty-water-tank-left">
+				<type>dreame:vacuum-onboard-dirty-water-tank-left</type>
+			</add-channel>
+			<add-channel id="onboard-dirty-water-tank-time-left">
+				<type>dreame:vacuum-onboard-dirty-water-tank-time-left</type>
+			</add-channel>
+			<add-channel id="clean-water-tank-status">
+				<type>dreame:vacuum-clean-water-tank-status</type>
+			</add-channel>
+			<add-channel id="dirty-water-tank-status">
+				<type>dreame:vacuum-dirty-water-tank-status</type>
+			</add-channel>
+			<add-channel id="dust-bag-status">
+				<type>dreame:vacuum-dust-bag-status</type>
+			</add-channel>
+			<add-channel id="detergent-status">
+				<type>dreame:vacuum-detergent-status</type>
+			</add-channel>
+			<add-channel id="station-drainage-status">
+				<type>dreame:vacuum-station-drainage-status</type>
+			</add-channel>
+			<add-channel id="water-tank-status">
+				<type>dreame:vacuum-water-tank-status</type>
+			</add-channel>
+			<add-channel id="hot-water-status">
+				<type>dreame:vacuum-hot-water-status</type>
+			</add-channel>
+			<add-channel id="dust-bag-drying-status">
+				<type>dreame:vacuum-dust-bag-drying-status</type>
+			</add-channel>
+			<add-channel id="roller-cover-status">
+				<type>dreame:vacuum-roller-cover-status</type>
+			</add-channel>
+			<add-channel id="washboard-cleaning-status">
+				<type>dreame:vacuum-washboard-cleaning-status</type>
+			</add-channel>
+			<add-channel id="deodorizer-left">
+				<type>dreame:vacuum-deodorizer-left</type>
+			</add-channel>
+			<add-channel id="deodorizer-time-left">
+				<type>dreame:vacuum-deodorizer-time-left</type>
+			</add-channel>
+			<add-channel id="wheel-dirty-left">
+				<type>dreame:vacuum-wheel-dirty-left</type>
+			</add-channel>
+			<add-channel id="wheel-dirty-time-left">
+				<type>dreame:vacuum-wheel-dirty-time-left</type>
+			</add-channel>
+			<add-channel id="scale-inhibitor-left">
+				<type>dreame:vacuum-scale-inhibitor-left</type>
+			</add-channel>
+			<add-channel id="scale-inhibitor-time-left">
+				<type>dreame:vacuum-scale-inhibitor-time-left</type>
+			</add-channel>
+			<add-channel id="fluffing-roller-left">
+				<type>dreame:vacuum-fluffing-roller-left</type>
+			</add-channel>
+			<add-channel id="fluffing-roller-time-left">
+				<type>dreame:vacuum-fluffing-roller-time-left</type>
+			</add-channel>
+			<add-channel id="roller-mop-filter-left">
+				<type>dreame:vacuum-roller-mop-filter-left</type>
+			</add-channel>
+			<add-channel id="roller-mop-filter-time-left">
+				<type>dreame:vacuum-roller-mop-filter-time-left</type>
+			</add-channel>
+			<add-channel id="water-outlet-filter-left">
+				<type>dreame:vacuum-water-outlet-filter-left</type>
+			</add-channel>
+			<add-channel id="water-outlet-filter-time-left">
+				<type>dreame:vacuum-water-outlet-filter-time-left</type>
+			</add-channel>
+			<add-channel id="washboard-cleaning-left">
+				<type>dreame:vacuum-washboard-cleaning-left</type>
+			</add-channel>
+			<add-channel id="washboard-cleaning-time-left">
+				<type>dreame:vacuum-washboard-cleaning-time-left</type>
+			</add-channel>
+			<add-channel id="filter-cleaning-left">
+				<type>dreame:vacuum-filter-cleaning-left</type>
+			</add-channel>
+			<add-channel id="filter-cleaning-time-left">
+				<type>dreame:vacuum-filter-cleaning-time-left</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
+</update:update-descriptions>
