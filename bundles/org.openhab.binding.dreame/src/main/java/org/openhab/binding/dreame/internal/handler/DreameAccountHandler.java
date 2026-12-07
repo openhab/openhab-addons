@@ -17,6 +17,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
@@ -59,11 +60,13 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public class DreameAccountHandler extends BaseBridgeHandler {
 
+    private static final long INITIAL_METADATA_REFRESH_MINUTES = 1;
     private static final long DEVICE_METADATA_REFRESH_MINUTES = 15;
     private static final long INITIAL_RETRY_MINUTES = 1;
 
     private final Logger logger = LoggerFactory.getLogger(DreameAccountHandler.class);
     private final DreameMowerApi apiClient;
+    private final AtomicBoolean metadataRefreshRunning = new AtomicBoolean();
     private final AtomicInteger lifecycleGeneration = new AtomicInteger();
     private final Object lifecycleLock = new Object();
     private volatile List<DreameDevice> devices = List.of();
@@ -116,17 +119,16 @@ public class DreameAccountHandler extends BaseBridgeHandler {
             updateStatus(ThingStatus.ONLINE);
             logger.debug("Connected to {}; account contains {} supported device records", cloudService.label(),
                     devices.size());
-            DreameMowerDiscoveryService discovery = discoveryService;
-            if (discovery != null) {
-                discovery.discoverDevices();
-            }
-            DreameVacuumDiscoveryService vacuumDiscovery = vacuumDiscoveryService;
-            if (vacuumDiscovery != null) {
-                vacuumDiscovery.discoverDevices();
-            }
+            publishDiscoveryResults(discoveredDevices, generation);
             scheduleMetadataRefresh(generation);
         } catch (DreameCloudException e) {
             if (generation != lifecycleGeneration.get()) {
+                return;
+            }
+            if (e instanceof DreameCloudException.CredentialsRejected) {
+                logger.debug("Cloud rejected the configured account credentials");
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                        "@text/offline.configuration-error.account-credentials-rejected");
                 return;
             }
             logger.debug("Cloud connection failed: {}", e.getMessage(), e);
@@ -136,32 +138,45 @@ public class DreameAccountHandler extends BaseBridgeHandler {
         }
     }
 
+    /** Requests a fresh cloud device list without blocking the discovery service. */
+    public void refreshDevicesForDiscovery() {
+        int generation = lifecycleGeneration.get();
+        if (getThing().getStatus() == ThingStatus.ONLINE) {
+            scheduler.execute(() -> refreshDeviceMetadata(generation));
+        }
+    }
+
     private void refreshDeviceMetadata(int generation) {
-        if (generation != lifecycleGeneration.get()) {
+        if (generation != lifecycleGeneration.get() || !metadataRefreshRunning.compareAndSet(false, true)) {
             return;
         }
         try {
             List<DreameDevice> refreshedDevices = List.copyOf(apiClient.getDevices());
-            if (generation != lifecycleGeneration.get()) {
-                return;
-            }
-            List<DreameDevice> previousDevices = devices;
-            devices = refreshedDevices;
-            if (!previousDevices.equals(refreshedDevices)) {
-                logger.debug("Refreshed cloud metadata for {} device records", refreshedDevices.size());
-                DreameMowerDiscoveryService discovery = discoveryService;
-                if (discovery != null) {
-                    discovery.discoverDevices();
+            synchronized (lifecycleLock) {
+                if (generation != lifecycleGeneration.get()) {
+                    return;
                 }
-                DreameVacuumDiscoveryService vacuumDiscovery = vacuumDiscoveryService;
-                if (vacuumDiscovery != null) {
-                    vacuumDiscovery.discoverDevices();
-                }
+                devices = refreshedDevices;
             }
+            logger.debug("Refreshed cloud metadata for {} device records", refreshedDevices.size());
+            publishDiscoveryResults(refreshedDevices, generation);
         } catch (DreameCloudException e) {
             if (generation == lifecycleGeneration.get()) {
                 logger.debug("Cloud device metadata refresh failed; retaining the previous metadata");
             }
+        } finally {
+            metadataRefreshRunning.set(false);
+        }
+    }
+
+    private void publishDiscoveryResults(List<DreameDevice> refreshedDevices, int generation) {
+        DreameMowerDiscoveryService discovery = discoveryService;
+        if (discovery != null && generation == lifecycleGeneration.get()) {
+            discovery.discoverDevices(refreshedDevices.stream().filter(DreameDevice::isMower).toList());
+        }
+        DreameVacuumDiscoveryService vacuumDiscovery = vacuumDiscoveryService;
+        if (vacuumDiscovery != null && generation == lifecycleGeneration.get()) {
+            vacuumDiscovery.discoverDevices(refreshedDevices.stream().filter(DreameDevice::isVacuum).toList());
         }
     }
 
@@ -286,10 +301,9 @@ public class DreameAccountHandler extends BaseBridgeHandler {
         synchronized (lifecycleLock) {
             lifecycleGeneration.incrementAndGet();
             stopScheduledJob();
+            devices = List.of();
         }
-        discoveryService = null;
-        vacuumDiscoveryService = null;
-        devices = List.of();
+        // Discovery services manage their own registration and can survive a configuration update.
         apiClient.logout();
         super.dispose();
     }
@@ -301,7 +315,7 @@ public class DreameAccountHandler extends BaseBridgeHandler {
             }
             stopScheduledJob();
             scheduledJob = scheduler.scheduleWithFixedDelay(() -> refreshDeviceMetadata(generation),
-                    DEVICE_METADATA_REFRESH_MINUTES, DEVICE_METADATA_REFRESH_MINUTES, TimeUnit.MINUTES);
+                    INITIAL_METADATA_REFRESH_MINUTES, DEVICE_METADATA_REFRESH_MINUTES, TimeUnit.MINUTES);
         }
     }
 
