@@ -505,7 +505,8 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
 
     private static boolean keepsValue(MiIoDeviceActionCondition condition) {
         return switch (condition.getName().toUpperCase(Locale.ROOT)) {
-            case "FIRMWARE", "BRIGHTNESSEXISTING", "LOWERCASE" -> true;
+            // ReversePercent changes the command, but the result is the value of the property
+            case "FIRMWARE", "BRIGHTNESSEXISTING", "LOWERCASE", "REVERSEPERCENT" -> true;
             case "MATCHVALUE" -> !containsMember(condition.getParameters(), "returnValue");
             default -> false;
         };
