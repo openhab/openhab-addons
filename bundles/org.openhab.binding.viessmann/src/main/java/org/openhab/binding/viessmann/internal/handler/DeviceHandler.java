@@ -783,31 +783,44 @@ public class DeviceHandler extends ViessmannThingHandler {
             return;
         }
 
-        long command = beginOneTimeChargeCommand();
+        long command = beginOneTimeChargeCommand(expectedChargeState);
         try {
             boolean accepted = bridge.setData(uri, param);
-            scheduleOneTimeChargeReadback(command, accepted ? expectedChargeState : null);
+            completeOneTimeChargeCommand(command, accepted);
         } catch (ViessmannCommunicationException e) {
+            clearPendingChargeState(command);
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         }
     }
 
-    private synchronized long beginOneTimeChargeCommand() {
-        pendingChargeState = null;
+    private synchronized long beginOneTimeChargeCommand(OnOffType expectedState) {
+        pendingChargeState = new PendingChargeState(expectedState,
+                System.nanoTime() + TimeUnit.SECONDS.toNanos(ONE_TIME_CHARGE_SETTLE_SECONDS));
         cancelOneTimeChargeReadback();
         return ++oneTimeChargeCommand;
     }
 
-    private synchronized void scheduleOneTimeChargeReadback(long command, @Nullable OnOffType expectedState) {
+    private synchronized void clearPendingChargeState(long command) {
+        if (oneTimeChargeCommand == command) {
+            pendingChargeState = null;
+        }
+    }
+
+    private synchronized void completeOneTimeChargeCommand(long command, boolean accepted) {
         if (oneTimeChargeCommand != command) {
             return;
         }
 
-        int delay = expectedState == null ? 2 : ONE_TIME_CHARGE_SETTLE_SECONDS;
-        if (expectedState != null) {
-            pendingChargeState = new PendingChargeState(expectedState,
-                    System.nanoTime() + TimeUnit.SECONDS.toNanos(delay));
+        PendingChargeState pending = pendingChargeState;
+        if (accepted && pending == null) {
+            // A poll already confirmed the command while the POST was in progress.
+            return;
         }
+
+        int delay = accepted ? ONE_TIME_CHARGE_SETTLE_SECONDS : 2;
+        pendingChargeState = accepted && pending != null
+                ? new PendingChargeState(pending.expectedState(), System.nanoTime() + TimeUnit.SECONDS.toNanos(delay))
+                : null;
         oneTimeChargeReadback = scheduler.schedule(() -> {
             synchronized (this) {
                 if (oneTimeChargeCommand != command) {

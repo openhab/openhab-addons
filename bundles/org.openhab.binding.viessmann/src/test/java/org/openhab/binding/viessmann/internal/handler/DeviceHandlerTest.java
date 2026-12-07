@@ -142,6 +142,16 @@ public class DeviceHandlerTest {
             verify(callback, times(2)).stateUpdated(active, OnOffType.OFF);
             verify(gateway, times(3)).setData(eq("on"), anyString());
             verify(gateway).setData(eq("off"), anyString());
+
+            clearInvocations(callback);
+            when(gateway.setData(eq("on"), anyString())).thenAnswer(call -> {
+                handler.handleUpdate(chargeFeature(true));
+                verify(callback).stateUpdated(active, OnOffType.ON);
+                return true;
+            });
+            handler.handleCommand(active, OnOffType.ON);
+            handler.handleUpdate(chargeFeature(false));
+            verify(callback).stateUpdated(active, OnOffType.OFF);
         } finally {
             handler.dispose();
         }
