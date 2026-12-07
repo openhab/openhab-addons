@@ -13,11 +13,14 @@
 package org.openhab.binding.miio.internal.basic;
 
 import java.awt.Color;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.core.types.Command;
 import org.slf4j.Logger;
@@ -32,6 +35,7 @@ import com.google.gson.JsonPrimitive;
  * Conditional Execution of rules
  *
  * @author Marcel Verpaalen - Initial contribution
+ * @author Marcel Verpaalen - Add ReversePercent
  */
 @NonNullByDefault
 public class ActionConditions {
@@ -165,6 +169,34 @@ public class ActionConditions {
     }
 
     /**
+     * Convert a number command to a device value on a scale that runs the other way round, see
+     * {@link ReversedPercentRange}. The condition parameters hold the device range, e.g. {@code [1, 100]}; the default
+     * is 0 to 100.
+     *
+     * @param condition
+     * @param command
+     * @return the device value, null for other commands or an invalid range
+     */
+    private static @Nullable JsonElement reversePercent(MiIoDeviceActionCondition condition,
+            @Nullable Command command) {
+        if (!(command instanceof DecimalType percent)) {
+            return null;
+        }
+        List<String> limits = new ArrayList<>();
+        JsonElement parameters = condition.getParameters();
+        if (parameters.isJsonArray()) {
+            parameters.getAsJsonArray()
+                    .forEach(limit -> limits.add(limit.isJsonPrimitive() ? limit.getAsString() : ""));
+        }
+        ReversedPercentRange range = ReversedPercentRange.parse(limits);
+        if (range == null) {
+            LOGGER.debug("Condition {} has no valid range", condition);
+            return null;
+        }
+        return new JsonPrimitive(range.toDevice(percent.toBigDecimal()));
+    }
+
+    /**
      * Convert a text value to lower case, for devices that only accept lower case values.
      *
      * @param value
@@ -194,6 +226,8 @@ public class ActionConditions {
                 return matchValue(condition, command, value);
             case "LOWERCASE":
                 return lowerCase(value);
+            case "REVERSEPERCENT":
+                return reversePercent(condition, command);
             default:
                 LOGGER.debug("Condition {} not found. Returning '{}'", condition,
                         value != null ? value.toString() : "");

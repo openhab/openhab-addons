@@ -6427,7 +6427,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | bl                         | Switch               | Smart Midnight Light                     |            |
@@ -6443,7 +6443,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | bl                         | Switch               | Smart Midnight Light                     |            |
@@ -6551,7 +6551,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | delayoff                   | Number:Time          | Delay Off                                | Turns the light off after the set time, 0 cancels the timer |
@@ -6562,7 +6562,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | delayoff                   | Number:Time          | Delay Off                                | Turns the light off after the set time, 0 cancels the timer |
@@ -6573,7 +6573,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | delayoff                   | Number:Time          | Delay Off                                | Turns the light off after the set time, 0 cancels the timer |
@@ -6825,7 +6825,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | bl                         | Switch               | Smart Midnight Light                     |            |
@@ -6942,7 +6942,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | delayoff                   | Number:Time          | Delay Off                                | Turns the light off after the set time, 0 cancels the timer |
@@ -7092,7 +7092,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | bl                         | Switch               | Smart Midnight Light                     |            |
@@ -7108,7 +7108,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | bl                         | Switch               | Smart Midnight Light                     |            |
@@ -7124,7 +7124,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | bl                         | Switch               | Smart Midnight Light                     |            |
@@ -7140,7 +7140,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | bl                         | Switch               | Smart Midnight Light                     |            |
@@ -7316,7 +7316,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Forest Bathing","2"="Pink Romance","3"="Sunset Glow","4"="Ocean and Sky","5"="Screen Reading"]` |
 | bl                         | Switch               | Smart Midnight Light                     |            |
 | ms                         | Switch               | Auto Power Off when Asleep (Mi Band)     |            |
@@ -7701,7 +7701,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | delayoff                   | Number:Time          | Delay Off                                | Turns the light off after the set time, 0 cancels the timer |
@@ -7808,7 +7808,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | bl                         | Switch               | Smart Midnight Light                     |            |
@@ -7838,7 +7838,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | power                      | Switch               | Power                                    |            |
 | brightness                 | Dimmer               | Brightness                               |            |
-| cct                        | Dimmer               | Correlated Color Temperature             |            |
+| color_temperature          | Dimmer               | Color Temperature                        | 0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold). |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Bright","2"="TV","3"="Warm","4"="Midnight"]` |
 | dv                         | Number:Time          | Delay Off Countdown                      |            |
 | bl                         | Switch               | Smart Midnight Light                     |            |
@@ -23200,7 +23200,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips Zhirui Ceiling Lamp Bedroom 40W" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
@@ -23219,7 +23219,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips Zhirui Ceiling Lamp Bedroom 28W" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
@@ -23345,7 +23345,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiRui E27 bulb" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Number:Time delayoff "Delay Off" (G_light) {channel="miio:basic:light:delayoff"}
@@ -23359,7 +23359,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiRui E14 Candle Lamp Frosted version" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Number:Time delayoff "Delay Off" (G_light) {channel="miio:basic:light:delayoff"}
@@ -23373,7 +23373,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiRui E14 Candle Lamp Crystal version" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Number:Time delayoff "Delay Off" (G_light) {channel="miio:basic:light:delayoff"}
@@ -23667,7 +23667,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips Connected Ceiling" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
@@ -23808,7 +23808,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiRui Downlight" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Number:Time delayoff "Delay Off" (G_light) {channel="miio:basic:light:delayoff"}
@@ -23979,7 +23979,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiYi Ceiling Lamp FL 40W" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
@@ -23998,7 +23998,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiYi Ceiling Lamp FL 28W" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
@@ -24017,7 +24017,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiYi Ceiling Lamp FL 80W" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
@@ -24036,7 +24036,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips Zhirui Ceiling Lamp Living room 80W" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
@@ -24248,7 +24248,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiRui Bedside Lamp" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
 Switch ms "Auto Power Off when Asleep (Mi Band)" (G_light) {channel="miio:basic:light:ms"}
@@ -24702,7 +24702,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips Connected Lights" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Number:Time delayoff "Delay Off" (G_light) {channel="miio:basic:light:delayoff"}
@@ -24830,7 +24830,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiYi Ceiling lamp" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
@@ -24866,7 +24866,7 @@ note: Autogenerated example. Replace the id (light) in the channel with your own
 Group G_light "Philips ZhiYi Strip" <status>
 Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
-Dimmer cct "Correlated Color Temperature" (G_light) {channel="miio:basic:light:cct"}
+Dimmer color_temperature "Color Temperature" (G_light) {channel="miio:basic:light:color_temperature"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
 Number:Time dv "Delay Off Countdown" (G_light) {channel="miio:basic:light:dv"}
 Switch bl "Smart Midnight Light" (G_light) {channel="miio:basic:light:bl"}
