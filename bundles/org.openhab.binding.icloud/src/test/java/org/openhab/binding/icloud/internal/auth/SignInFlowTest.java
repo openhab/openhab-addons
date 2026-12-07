@@ -28,6 +28,7 @@ import org.openhab.binding.icloud.internal.ICloudApiResponseException;
 import org.openhab.binding.icloud.internal.testing.FakeResponse;
 import org.openhab.binding.icloud.internal.testing.Fixtures;
 import org.openhab.binding.icloud.internal.testing.FlowFixture;
+import org.openhab.binding.icloud.internal.testing.LogCapture;
 import org.openhab.binding.icloud.internal.testing.ScriptedTransport;
 import org.openhab.binding.icloud.internal.utilities.JsonUtils;
 
@@ -129,6 +130,50 @@ class SignInFlowTest {
         assertNull(fixture.session.getTrustToken(), "the trust token Apple did not accept is discarded");
     }
 
+    @Test
+    void whenSignInAgainThenNoValidateAndTheStoredTrustTokenIsSent() throws Exception {
+        fixture.withStoredSession();
+        fixture.defaults(FlowFixture.signedIn());
+        SignInFlow flow = fixture.flow(TwoFactorMethod.AUTO);
+
+        assertEquals(new AuthResult.Authenticated(), flow.signInAgain());
+
+        assertTrue(transport.requests("POST", "/validate").isEmpty());
+        Map<String, Object> body = JsonUtils.toMap(transport.requests("POST", "/signin/complete").get(0).body());
+        assertEquals(List.of(Fixtures.TRUST_TOKEN), body.get("trustTokens"));
+        assertEquals(1, transport.requests("POST", "/accountLogin").size());
+    }
+
+    @Test
+    void whenSignInAgainAsksForEscrowThenProofAndAccountLoginFollow() throws Exception {
+        fixture.withStoredSession();
+        transport.on("POST", "/escrow/init", FakeResponse.of(200, Fixtures.signInInit(1000)));
+        transport.on("POST", "/escrow/complete", FakeResponse.of(200));
+        fixture.defaults(FakeResponse.of(409, "{\"authType\":\"hsa2\"}").header("X-Apple-PDP", "true"));
+        SignInFlow flow = fixture.flow(TwoFactorMethod.AUTO);
+
+        assertEquals(new AuthResult.Authenticated(), flow.signInAgain());
+
+        assertTrue(transport.requests("POST", "/validate").isEmpty());
+        assertEquals(1, transport.requests("POST", "/escrow/complete").size());
+        assertEquals(1, transport.requests("POST", "/accountLogin").size());
+    }
+
+    @Test
+    void whenSignInAgainAndTrustIsNotAcceptedThenTwoFactorStarts() throws Exception {
+        fixture.withStoredSession();
+        transport.on("PUT", "/verify/trusteddevice/securitycode", FakeResponse.of(200));
+        transport.on("GET", "/appleauth/auth$", FakeResponse.of(200, optionsPage()));
+        fixture.defaults(FlowFixture.twoFactorRequired());
+        SignInFlow flow = fixture.flow(TwoFactorMethod.AUTO);
+
+        AuthResult result = flow.signInAgain();
+
+        assertEquals(new AuthResult.CodeRequired(new PendingInfo(Delivery.APPLE_DEVICE, null)), result);
+        assertTrue(transport.requests("POST", "/validate").isEmpty());
+        assertNotNull(flow.openChallenge());
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = { "401|{}|INVALID_CREDENTIALS",
             "403|{\"serviceErrors\":[{\"code\":\"-20209\"}]}|ACCOUNT_LOCKED",
@@ -156,6 +201,41 @@ class SignInFlowTest {
                 () -> fixture.flow(TwoFactorMethod.AUTO).authenticate());
 
         assertEquals(SignInFailure.INVALID_CREDENTIALS, e.getFailure());
+    }
+
+    @Test
+    void whenASignInStepIsRejectedWithAServiceErrorCodeThenStepStatusAndCodeAreLoggedWithoutTheMessage()
+            throws Exception {
+        transport.on("POST", "/signin/init",
+                FakeResponse.of(400, "{\"serviceErrors\":[{\"code\":\"-20101\",\"message\":\"Some message\"}]}"));
+        fixture.defaults(FlowFixture.signedIn());
+
+        try (LogCapture log = new LogCapture("org.openhab.binding.icloud")) {
+            SignInException e = assertThrows(SignInException.class,
+                    () -> fixture.flow(TwoFactorMethod.AUTO).authenticate());
+
+            assertEquals(SignInFailure.REJECTED, e.getFailure());
+            assertEquals("400", e.getDetail());
+            assertTrue(log.debugMessages().stream()
+                    .anyMatch(m -> m.contains("signin/init") && m.contains("400") && m.contains("-20101")), log.text());
+            assertFalse(log.text().contains("Some message"), log.text());
+        }
+    }
+
+    @Test
+    void whenARejectedAnswerHasNoServiceErrorsThenStepAndStatusAreLoggedWithoutTheBody() throws Exception {
+        fixture.defaults(FakeResponse.of(400, "{\"authType\":\"BODYVALUE\"}"));
+
+        try (LogCapture log = new LogCapture("org.openhab.binding.icloud")) {
+            SignInException e = assertThrows(SignInException.class,
+                    () -> fixture.flow(TwoFactorMethod.AUTO).authenticate());
+
+            assertEquals(SignInFailure.REJECTED, e.getFailure());
+            assertTrue(log.debugMessages().stream().anyMatch(m -> m.contains("signin/complete") && m.contains("400")),
+                    log.text());
+            assertFalse(log.text().contains("BODYVALUE"), log.text());
+            assertFalse(log.text().contains("authType"), log.text());
+        }
     }
 
     @Test

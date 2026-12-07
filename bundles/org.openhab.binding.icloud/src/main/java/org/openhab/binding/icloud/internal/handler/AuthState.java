@@ -41,6 +41,11 @@ public enum AuthState {
     WAIT_FOR_CODE,
 
     /**
+     * Find My refused the session (HTTP 450). The next login signs in again without restoring the session.
+     */
+    SESSION_INVALID,
+
+    /**
      * Successfully authenticated.
      */
     AUTHENTICATED

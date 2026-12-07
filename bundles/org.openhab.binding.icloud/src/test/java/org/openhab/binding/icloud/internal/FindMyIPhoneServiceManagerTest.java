@@ -53,30 +53,29 @@ class FindMyIPhoneServiceManagerTest {
     }
 
     @Test
-    void whenRefreshAnswers450ThenInitClientAndOneRetry() throws Exception {
+    void whenRefreshAnswers450ThenNoInitClientAndNoRetry() throws Exception {
         transport.on("POST", "/initClient", FakeResponse.of(200, "{}"));
-        transport.on("POST", "/refreshClient", FakeResponse.of(200, "ok"), FakeResponse.of(450),
-                FakeResponse.of(200, "again"));
+        transport.on("POST", "/refreshClient", FakeResponse.of(200, "ok"), FakeResponse.of(450));
         FindMyIPhoneServiceManager manager = new FindMyIPhoneServiceManager(session, ROOT);
         manager.refreshClient();
 
-        // refreshClient answers 450 now, then 200
-        assertEquals("again", manager.refreshClient());
+        ICloudApiAuthenticationException e = assertThrows(ICloudApiAuthenticationException.class,
+                manager::refreshClient);
 
-        assertEquals(2, transport.requests("POST", "/initClient").size());
+        assertEquals(450, e.getStatusCode());
+        assertEquals(1, transport.requests("POST", "/initClient").size());
+        assertEquals(2, transport.requests("POST", "/refreshClient").size());
     }
 
     @Test
-    void whenSecondRefreshAlsoAnswers450ThenItPropagates() throws Exception {
-        transport.on("POST", "/initClient", FakeResponse.of(200, "{}"));
-        transport.on("POST", "/refreshClient", FakeResponse.of(450));
+    void whenInitClientAnswers450ThenItPropagatesWithoutRefresh() throws Exception {
+        transport.on("POST", "/initClient", FakeResponse.of(450));
         FindMyIPhoneServiceManager manager = new FindMyIPhoneServiceManager(session, ROOT);
 
         ICloudApiAuthenticationException e = assertThrows(ICloudApiAuthenticationException.class,
                 manager::refreshClient);
 
         assertEquals(450, e.getStatusCode());
-        assertEquals(2, transport.requests("POST", "/initClient").size(), "initial and one retry only");
-        assertEquals(2, transport.requests("POST", "/refreshClient").size());
+        assertEquals(0, transport.requests("POST", "/refreshClient").size());
     }
 }

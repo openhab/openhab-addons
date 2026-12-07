@@ -15,7 +15,9 @@ package org.openhab.binding.icloud.internal.handler;
 import static java.util.concurrent.TimeUnit.*;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -66,6 +68,7 @@ import org.slf4j.LoggerFactory;
  * @author Simon Spielmann - Rework for new iCloud API
  * @author Simon Spielmann - Recover status after bridge and communication failures
  * @author Simon Spielmann - Code entry without re-initialization, status texts, session removal
+ * @author Simon Spielmann - Sign in again when Find My refuses the session
  */
 @NonNullByDefault
 public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
@@ -73,6 +76,8 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     private final Logger logger = LoggerFactory.getLogger(ICloudAccountBridgeHandler.class);
 
     private static final int CACHE_EXPIRY = (int) SECONDS.toMillis(10);
+    /** Time a further Find My HTTP 450 waits for the next sign-in. */
+    private static final Duration SIGN_IN_AFTER_450_COOLDOWN = Duration.ofHours(1);
     private static final String CODE_KEY = "code";
     private static final String VALIDATION_ERROR = "Error while validating 2-FA code.";
 
@@ -84,22 +89,30 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
 
     private final Object synchronizeRefresh = new Object();
 
-    private final Object lifecycleLock = new Object();
-
     /**
      * Incremented on every {@link #dispose()}, so that tasks of a previous lifecycle cannot publish a status or
      * schedule jobs.
      */
     private volatile int lifecycleGeneration;
 
-    /** {@code false} after {@link #dispose()}: no status, no service, no scheduling. */
+    /**
+     * {@code false} after {@link #dispose()} and {@link #handleRemoval()}: no status, no service, no scheduling, no
+     * stored code. Changed under the handler monitor; a task checks it under the monitor in the step that publishes
+     * or stores, so dispose and removal cannot run between the check and the effect.
+     */
     private volatile boolean active;
 
     /** Budget of the one automatic new challenge. */
     private volatile int automaticChallengesLeft;
 
+    /** Time of the last sign-in after a Find My HTTP 450, or null; guarded by the handler monitor. */
+    private @Nullable Instant signInAfter450At;
+
     /** Time an open challenge waits for a code. Package-private so tests can shorten it. */
     Duration challengeTtl = Duration.ofMinutes(10);
+
+    /** Package-private so tests can move the time on. */
+    Clock clock = Clock.systemUTC();
 
     private Set<ICloudDeviceInformationListener> deviceInformationListeners = Collections
             .synchronizedSet(new HashSet<>());
@@ -143,13 +156,14 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         logger.debug("iCloud bridge handler initializing ...");
 
         final int generation;
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             active = true;
             generation = lifecycleGeneration;
+            authState = AuthState.INITIAL;
+            automaticChallengesLeft = 1;
+            signInAfter450At = null;
+            iCloudService = null;
         }
-        authState = AuthState.INITIAL;
-        automaticChallengesLeft = 1;
-        iCloudService = null;
 
         this.iCloudDeviceInformationCache = new ExpiringCache<>(CACHE_EXPIRY,
                 () -> callApiWithRetryAndExceptionHandling(generation, () ->
@@ -157,11 +171,11 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 // called. Cannot use method local iCloudService instance here, because instance may be replaced with a
                 // new
                 // one during retry.
-                iCloudService.getDevices().refreshClient()));
+                findMySucceeded(generation, iCloudService.getDevices().refreshClient())));
 
         updateStatus(ThingStatus.UNKNOWN);
 
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             // Init has to be done async becaue it requires sync network calls, which are not allowed in init.
             Callable<?> asyncInit = () -> {
                 callApiWithRetryAndExceptionHandling(generation, () -> {
@@ -183,7 +197,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     private void scheduleRefresh(int generation) {
         ICloudAccountThingConfiguration config = getConfigAs(ICloudAccountThingConfiguration.class);
         long initialDelay = authState == AuthState.AUTHENTICATED ? 0 : config.refreshTimeInMinutes;
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             if (!isCurrent(generation)) {
                 return;
             }
@@ -197,15 +211,53 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         return active && generation == lifecycleGeneration;
     }
 
+    /** Sets the login state unless the task belongs to an ended lifecycle; returns whether it was set. */
+    private boolean setAuthState(int generation, AuthState state) {
+        synchronized (this) {
+            if (!isCurrent(generation)) {
+                return false;
+            }
+            authState = state;
+            return true;
+        }
+    }
+
     /**
-     * The only place that reports a status from asynchronous code. Nothing is reported after {@link #dispose()}.
+     * Records a sign-in after a Find My HTTP 450; returns false if the last one is less than the cooldown ago.
+     */
+    private boolean useSignInAfter450(int generation) {
+        synchronized (this) {
+            Instant now = clock.instant();
+            Instant last = signInAfter450At;
+            if (!isCurrent(generation) || (last != null && now.isBefore(last.plus(SIGN_IN_AFTER_450_COOLDOWN)))) {
+                return false;
+            }
+            signInAfter450At = now;
+            return true;
+        }
+    }
+
+    /** Frees the sign-in after a Find My HTTP 450 again and passes the result through. */
+    private <@Nullable T> T findMySucceeded(int generation, T result) {
+        synchronized (this) {
+            if (isCurrent(generation)) {
+                signInAfter450At = null;
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The only place that reports a status from asynchronous code. Nothing is reported after {@link #dispose()} or
+     * {@link #handleRemoval()}: the check and the update run under the handler monitor, which both of them take.
      */
     private void reportStatus(int generation, ThingStatus status, ThingStatusDetail detail,
             @Nullable String description) {
-        if (!isCurrent(generation)) {
-            return;
+        synchronized (this) {
+            if (isCurrent(generation)) {
+                updateStatus(status, detail, description);
+            }
         }
-        updateStatus(status, detail, description);
     }
 
     private void reportOffline(int generation, ThingStatusDetail detail, String description) {
@@ -231,13 +283,14 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 final String localPassword = config.password;
 
                 if (localAppleId != null && localPassword != null) {
-                    ICloudService created = createICloudService(localAppleId, localPassword);
-                    if (!isCurrent(generation)) {
-                        // dispose() ran while the service was created
-                        created.close();
-                        return null;
+                    // Creating the service already stores session data, so it is created only while the lifecycle is
+                    // current, and dispose() or handleRemoval() see either no service or this one.
+                    synchronized (this) {
+                        if (!isCurrent(generation)) {
+                            return null;
+                        }
+                        this.iCloudService = createICloudService(localAppleId, localPassword);
                     }
-                    this.iCloudService = created;
                 } else {
                     reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR,
                             "Apple ID or password is not set!");
@@ -245,7 +298,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 }
             }
 
-            if (authState == AuthState.INITIAL) {
+            if (authState == AuthState.INITIAL || authState == AuthState.SESSION_INVALID) {
                 success = checkLogin(generation);
             }
             if (authState != AuthState.AUTHENTICATED && !success) {
@@ -265,16 +318,26 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 } catch (ICloudApiResponseException e) {
                     logger.debug("ICloudApiResponseException with status code {}", e.getStatusCode());
                     failure = "iCloud request failed with HTTP status " + e.getStatusCode();
-                    if (e.getStatusCode() == 421 || e.getStatusCode() == 450) {
-                        logger.debug("Authentication error detected (code {}), triggering re-authentication",
-                                e.getStatusCode());
-                        authState = AuthState.INITIAL;
+                    if (e.getStatusCode() == 421) {
+                        logger.debug("Authentication error detected (code 421), triggering re-authentication");
+                        setAuthState(generation, AuthState.INITIAL);
+                    } else if (e.getStatusCode() == 450) {
+                        if (!useSignInAfter450(generation)) {
+                            // the sign-in after the last 450 did not help; the next one waits for the cooldown
+                            logger.debug(
+                                    "Find My refused the session again (code 450), not signing in again before the cooldown ends.");
+                            setAuthState(generation, AuthState.INITIAL);
+                            reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, failure);
+                            return null;
+                        }
+                        logger.debug("Find My refused the session (code 450), signing in again.");
+                        setAuthState(generation, AuthState.SESSION_INVALID);
                     }
                 } catch (IllegalStateException e) {
                     // Thrown if the session lacks the web service URLs. Only a new login provides them.
                     logger.debug("iCloud session is not usable, triggering re-authentication.", e);
                     failure = "iCloud session is not usable";
-                    authState = AuthState.INITIAL;
+                    setAuthState(generation, AuthState.INITIAL);
                 } catch (IOException e) {
                     logger.debug("Unable to refresh device data", e);
                     reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, describe(e));
@@ -400,11 +463,16 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         // Remember the code only after Apple answered, so a failed validation request can be retried with it.
         if (!(result instanceof CodeResult.Temporary || result instanceof CodeResult.ChallengeEnded
                 || result instanceof CodeResult.Stale)) {
-            storage.put(AUTH_CODE_KEY, code);
+            synchronized (this) {
+                // a removed Thing keeps no code
+                if (isCurrent(generation)) {
+                    storage.put(AUTH_CODE_KEY, code);
+                }
+            }
         }
         if (result instanceof CodeResult.Accepted) {
             automaticChallengesLeft = 1;
-            authState = AuthState.AUTHENTICATED;
+            setAuthState(generation, AuthState.AUTHENTICATED);
             Configuration configuration = editConfiguration();
             configuration.put(CODE_KEY, "");
             updateConfiguration(configuration);
@@ -451,7 +519,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             return;
         }
         service.closeChallenge();
-        authState = AuthState.USER_PW_INVALID;
+        setAuthState(generation, AuthState.USER_PW_INVALID);
         if (reportEnd && endText != null) {
             reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR, endText);
         }
@@ -462,13 +530,15 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             return;
         }
         service.closeChallenge();
-        authState = AuthState.USER_PW_INVALID;
+        setAuthState(generation, AuthState.USER_PW_INVALID);
         reportOffline(generation, detail, description);
     }
 
     /** Reports the open challenge and starts its time limit. */
     private void openedChallenge(int generation, PendingInfo pending, boolean replacement) {
-        authState = AuthState.WAIT_FOR_CODE;
+        if (!setAuthState(generation, AuthState.WAIT_FOR_CODE)) {
+            return;
+        }
         ICloudAccountThingConfiguration config = getConfigAs(ICloudAccountThingConfiguration.class);
         String configured = config.code;
         boolean staleCode = configured != null && !configured.isBlank()
@@ -485,7 +555,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         if (challenge == null) {
             return;
         }
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             if (!isCurrent(generation)) {
                 return;
             }
@@ -503,13 +573,13 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 return;
             }
             service.closeChallenge();
-            authState = AuthState.USER_PW_INVALID;
+            setAuthState(generation, AuthState.USER_PW_INVALID);
             reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR, StatusTexts.challengeEnded());
         }
     }
 
     private void cancelChallengeTtl() {
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             ScheduledFuture<?> job = challengeTtlJob;
             if (job != null) {
                 job.cancel(false);
@@ -530,19 +600,25 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     @Override
     public void handleRemoval() {
         // The storage holds cookies and tokens: it is deleted with the Thing, not when it is only disposed.
-        ICloudService service = iCloudService;
-        if (service != null) {
-            // a request that is still running must not store the session again
-            service.deleteSessionData();
+        synchronized (this) {
+            // Ends the lifecycle for running tasks: they create no service, report no status and store no code.
+            active = false;
+            ICloudService service = iCloudService;
+            if (service != null) {
+                // a request that is still running must not store the session again
+                service.deleteSessionData();
+            }
+            storage.remove(ICloudSession.SESSION_DATA_KEY);
+            storage.remove(AUTH_CODE_KEY);
         }
-        storage.remove(ICloudSession.SESSION_DATA_KEY);
-        storage.remove(AUTH_CODE_KEY);
+        // outside the monitor section: the REMOVED status lets the framework dispose this handler
         super.handleRemoval();
     }
 
     @Override
     public void dispose() {
-        synchronized (lifecycleLock) {
+        ICloudService service;
+        synchronized (this) {
             lifecycleGeneration++;
             active = false;
             final ScheduledFuture<?> localInitTask = this.initTask;
@@ -556,10 +632,11 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 ttl.cancel(true);
                 this.challengeTtlJob = null;
             }
+            // taken under the monitor that a task holds while it creates the service, so none is left behind
+            service = this.iCloudService;
+            this.iCloudService = null;
         }
         // Closes the challenge, the push connection and the HTTP client without waiting for a running request.
-        ICloudService service = this.iCloudService;
-        this.iCloudService = null;
         if (service != null) {
             service.close();
         }
@@ -576,12 +653,13 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
 
     @SuppressWarnings("null")
     public void findMyDevice(String deviceId) throws IOException, InterruptedException {
-        callApiWithRetryAndExceptionHandling(lifecycleGeneration, () -> {
+        final int generation = lifecycleGeneration;
+        callApiWithRetryAndExceptionHandling(generation, () -> {
             // callApiWithRetryAndExceptionHanlding ensures that iCloudService is not null when the following is
             // called. Cannot use method local iCloudService instance here, because instance may be replaced with a new
             // one during retry.
             iCloudService.getDevices().playSound(deviceId);
-            return null;
+            return findMySucceeded(generation, null);
         });
     }
 
@@ -606,7 +684,8 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             throw new IllegalStateException("2-FA authentication not completed.");
         }
         try {
-            AuthResult result = localICloudService.authenticate();
+            AuthResult result = authState == AuthState.SESSION_INVALID ? localICloudService.signInAgain()
+                    : localICloudService.authenticate();
             if (!isCurrent(generation)) {
                 return false;
             }
@@ -619,7 +698,9 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 return false;
             }
             // ONLINE is reported by the caller once the actual request succeeded.
-            authState = AuthState.AUTHENTICATED;
+            if (!setAuthState(generation, AuthState.AUTHENTICATED)) {
+                return false;
+            }
             logger.debug("iCloud bridge handler authenticated.");
             return true;
         } catch (IOException e) {
@@ -636,9 +717,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             } else {
                 // Any other HTTP error of the login is treated as a rejected login. Retrying it automatically could
                 // get the account locked.
-                if (isCurrent(generation)) {
-                    authState = AuthState.USER_PW_INVALID;
-                }
+                setAuthState(generation, AuthState.USER_PW_INVALID);
                 logger.debug("iCloud login was rejected with HTTP status {}.", statusCode);
                 reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR,
                         "iCloud login rejected with HTTP status " + statusCode);
@@ -662,7 +741,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             return;
         }
         logger.debug("iCloud sign-in ended with {}.", e.getFailure());
-        authState = AuthState.USER_PW_INVALID;
+        setAuthState(generation, AuthState.USER_PW_INVALID);
         ICloudService service = iCloudService;
         if (service != null) {
             service.closeChallenge();

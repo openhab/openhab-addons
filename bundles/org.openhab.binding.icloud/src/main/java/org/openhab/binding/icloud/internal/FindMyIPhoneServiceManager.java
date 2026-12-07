@@ -71,17 +71,7 @@ public class FindMyIPhoneServiceManager {
         }
         Map<String, Object> request = Map.of("clientContext",
                 Map.of("fmly", true, "shouldLocate", true, "selectedDevice", "All", "deviceListVersion", 1));
-        String body = JsonUtils.toJson(request);
-        try {
-            return session.post(this.fmipRefreshUrl.toString(), body, null);
-        } catch (ICloudApiAuthenticationException e) {
-            if (e.getStatusCode() != 450) {
-                throw e;
-            }
-            // Find My lost its session cookie: register the client again and retry once. A second 450 propagates.
-            initClient();
-            return session.post(this.fmipRefreshUrl.toString(), body, null);
-        }
+        return session.post(this.fmipRefreshUrl.toString(), JsonUtils.toJson(request), null);
     }
 
     private void initClient() throws IOException, InterruptedException, ICloudApiResponseException {

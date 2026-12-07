@@ -175,6 +175,23 @@ public class SignInFlow {
         return signIn(trustTokens);
     }
 
+    /**
+     * Signs in again with the stored trust token, without {@code /validate}. Used when a web service refused the
+     * session although {@code /validate} accepts it.
+     *
+     * @return {@link AuthResult.Authenticated} or {@link AuthResult.CodeRequired}
+     * @throws IOException if an I/O error occurred
+     * @throws InterruptedException if the thread was interrupted
+     * @throws ICloudApiResponseException for HTTP 5xx
+     * @throws SignInException for a classified outcome that needs a user action
+     */
+    public AuthResult signInAgain()
+            throws IOException, InterruptedException, ICloudApiResponseException, SignInException {
+        closeChallenge();
+        options = null;
+        return signIn(List.of());
+    }
+
     private AuthResult signIn(List<String> bodyTokens)
             throws IOException, InterruptedException, ICloudApiResponseException, SignInException {
         Set<String> tokens = new LinkedHashSet<>();
@@ -208,7 +225,8 @@ public class SignInFlow {
                 }
                 return startTwoFactor(complete.header("Location"));
             default:
-                throw classify(complete.statusCode(), complete.serviceErrorCodes(), complete.toException(""));
+                throw classify(complete.statusCode(), complete.serviceErrorCodes(),
+                        complete.toException(AUTH_ENDPOINT + "/signin/complete"));
         }
     }
 
@@ -264,9 +282,13 @@ public class SignInFlow {
         return startTwoFactor(null);
     }
 
-    /** Maps a failed sign-in answer. 5xx is rethrown, nothing else is retried automatically. */
+    /**
+     * Maps a failed sign-in answer. 5xx is rethrown, nothing else is retried automatically. Logs the step, the status
+     * and the numeric service error codes, never the message texts of the answer.
+     */
     private SignInException classify(int status, List<Integer> codes, ICloudApiResponseException original)
             throws ICloudApiResponseException {
+        logger.debug("{} Service errors: {}.", original.getMessage(), codes);
         if (status >= 500) {
             throw original;
         }

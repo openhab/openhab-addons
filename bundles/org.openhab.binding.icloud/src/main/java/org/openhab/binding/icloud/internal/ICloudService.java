@@ -94,6 +94,23 @@ public class ICloudService {
     }
 
     /**
+     * Signs in again with the stored trust token, without restoring the session first.
+     *
+     * @return {@link AuthResult.Authenticated} or {@link AuthResult.CodeRequired}
+     * @throws IOException if I/O error occurred
+     * @throws InterruptedException if request was interrupted
+     * @throws ICloudApiResponseException for HTTP 5xx
+     * @throws SignInException for an outcome that needs a user action
+     */
+    public AuthResult signInAgain()
+            throws IOException, InterruptedException, ICloudApiResponseException, SignInException {
+        synchronized (managerLock) {
+            findMyManager = null;
+        }
+        return flow.signInAgain();
+    }
+
+    /**
      * Validates a code and completes the login.
      *
      * @param challenge the challenge the user saw

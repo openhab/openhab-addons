@@ -17,19 +17,29 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.openhab.binding.icloud.internal.ICloudApiResponseException;
+import org.openhab.binding.icloud.internal.ICloudService;
 import org.openhab.binding.icloud.internal.ICloudSession;
 import org.openhab.binding.icloud.internal.auth.AuthResult;
+import org.openhab.binding.icloud.internal.auth.CodeResult;
 import org.openhab.binding.icloud.internal.auth.Delivery;
 import org.openhab.binding.icloud.internal.auth.LockReason;
 import org.openhab.binding.icloud.internal.auth.PendingInfo;
 import org.openhab.binding.icloud.internal.auth.SignInException;
 import org.openhab.binding.icloud.internal.auth.SignInFailure;
+import org.openhab.core.storage.Storage;
+import org.openhab.core.test.storage.VolatileStorage;
+import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 
 /**
@@ -305,5 +315,231 @@ class ICloudAccountBridgeHandlerTest extends HandlerTestSupport {
 
         verify(service).deleteSessionData();
         assertNull(storage.get(ICloudSession.SESSION_DATA_KEY));
+    }
+
+    @Test
+    void whenDisposedWhileAStatusIsPublishedThenDisposeWaitsForIt() throws Exception {
+        createHandler("secret", null);
+        when(service.authenticate()).thenThrow(new IOException("down"));
+        CountDownLatch publishing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        handler = new ICloudAccountBridgeHandler(bridge, storage) {
+            @Override
+            ICloudService createICloudService(String appleId, String password) {
+                return service;
+            }
+
+            // Blocks after the lifecycle check and before the framework call, where dispose() must not run.
+            @Override
+            @SuppressWarnings("removal")
+            protected void updateStatus(ThingStatus status, ThingStatusDetail statusDetail,
+                    @Nullable String description) {
+                if (status == ThingStatus.OFFLINE) {
+                    publishing.countDown();
+                    try {
+                        release.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                super.updateStatus(status, statusDetail, description);
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        assertTrue(publishing.await(10, TimeUnit.SECONDS));
+
+        Thread disposing = new Thread(handler::dispose);
+        disposing.start();
+        awaitTrue(() -> disposing.getState() == Thread.State.BLOCKED);
+        release.countDown();
+        disposing.join(10_000);
+
+        assertFalse(disposing.isAlive());
+    }
+
+    @Test
+    void whenRemovedWhileTheServiceIsCreatedThenRemovalWaitsAndDeletesItsSession() throws Exception {
+        createHandler("secret", null);
+        CountDownLatch creating = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        handler = new ICloudAccountBridgeHandler(bridge, storage) {
+            @Override
+            ICloudService createICloudService(String appleId, String password) {
+                creating.countDown();
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return service;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        assertTrue(creating.await(10, TimeUnit.SECONDS));
+
+        Thread removal = new Thread(handler::handleRemoval);
+        removal.start();
+        // creating the service stores session data, so removal must wait for it and then delete it
+        awaitTrue(() -> removal.getState() == Thread.State.BLOCKED);
+        release.countDown();
+        removal.join(10_000);
+        waitForInit();
+
+        assertFalse(removal.isAlive());
+        verify(service).deleteSessionData();
+    }
+
+    @Test
+    void whenDisposedWhileTheServiceIsCreatedThenNoServiceOfTheEndedLifecycleStaysOpen() throws Exception {
+        createHandler("secret", null);
+        CountDownLatch creating = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        handler = new ICloudAccountBridgeHandler(bridge, storage) {
+            @Override
+            ICloudService createICloudService(String appleId, String password) {
+                creating.countDown();
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return service;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        assertTrue(creating.await(10, TimeUnit.SECONDS));
+
+        Thread disposing = new Thread(handler::dispose);
+        disposing.start();
+        // dispose must wait for the creation, then take the new service and close it
+        awaitTrue(() -> disposing.getState() == Thread.State.BLOCKED);
+        release.countDown();
+        disposing.join(10_000);
+
+        assertFalse(disposing.isAlive());
+        verify(service).close();
+    }
+
+    @Test
+    void whenRemovedWhileTheCodeIsStoredThenRemovalWaitsAndTheCodeIsDeleted() throws Exception {
+        CountDownLatch storing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Storage<String> blockingStorage = new VolatileStorage<>() {
+            @Override
+            public @Nullable String put(String key, @Nullable String value) {
+                if ("AUTH_CODE".equals(key)) {
+                    storing.countDown();
+                    try {
+                        release.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return super.put(key, value);
+            }
+        };
+        createHandler("secret", null);
+        handler = new ICloudAccountBridgeHandler(bridge, blockingStorage) {
+            @Override
+            ICloudService createICloudService(String appleId, String password) {
+                return service;
+            }
+        };
+        handler.setCallback(callback);
+        requireTwoFa();
+        when(service.submitCode(challenge, "123456")).thenReturn(new CodeResult.WrongCode());
+        initAndWait();
+        handler.handleConfigurationUpdate(Map.of("code", "123456"));
+        assertTrue(storing.await(10, TimeUnit.SECONDS));
+
+        Thread removal = new Thread(handler::handleRemoval);
+        removal.start();
+        awaitTrue(() -> removal.getState() == Thread.State.BLOCKED);
+        release.countDown();
+        removal.join(10_000);
+
+        assertFalse(removal.isAlive());
+        assertNull(blockingStorage.get("AUTH_CODE"));
+    }
+
+    @Test
+    void whenRemovedWhileACodeIsSubmittedThenTheCodeIsNotStoredAndNoStatusFollows() throws Exception {
+        createHandler("secret", null);
+        requireTwoFa();
+        CountDownLatch inSubmit = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(service.submitCode(challenge, "123456")).thenAnswer(invocation -> {
+            inSubmit.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return new CodeResult.WrongCode();
+        });
+        initAndWait();
+        handler.handleConfigurationUpdate(Map.of("code", "123456"));
+        assertTrue(inSubmit.await(10, TimeUnit.SECONDS));
+
+        handler.handleRemoval();
+        release.countDown();
+        // findMyDevice takes the lock that the submit task holds, so it returns after the late result was processed
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> handler.findMyDevice("device"));
+
+        assertNull(storage.get("AUTH_CODE"));
+        assertEquals(ThingStatus.REMOVED, lastStatus().getStatus());
+        verify(service, never()).startNewChallenge();
+    }
+
+    @Test
+    void whenAChallengeOfTheOldLifecycleOpensAfterReinitializationThenTheNewLifecycleRunsItsOwnLogin()
+            throws Exception {
+        createHandler("secret", null);
+        requireTwoFa();
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(service.submitCode(challenge, "123456")).thenReturn(new CodeResult.WrongCode());
+        when(service.startNewChallenge()).thenAnswer(invocation -> {
+            starting.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return DEVICE_PENDING;
+        });
+        initAndWait();
+        handler.handleConfigurationUpdate(Map.of("code", "123456"));
+        assertTrue(starting.await(10, TimeUnit.SECONDS));
+
+        handler.dispose();
+        when(service.authenticate()).thenReturn(new AuthResult.Authenticated());
+        handler.initialize();
+        release.countDown();
+
+        // the old task opens its challenge first; the new lifecycle must still sign in
+        verify(service, timeout(10_000).times(2)).authenticate();
+    }
+
+    @Test
+    void whenARejectedSignInOfTheOldLifecycleArrivesAfterReinitializationThenTheNewLifecycleRunsItsOwnLogin()
+            throws Exception {
+        createHandler("secret", null);
+        requireTwoFa();
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(service.submitCode(challenge, "123456")).thenReturn(new CodeResult.WrongCode());
+        when(service.startNewChallenge()).thenAnswer(invocation -> {
+            starting.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            throw new SignInException(SignInFailure.INVALID_CREDENTIALS, null);
+        });
+        initAndWait();
+        handler.handleConfigurationUpdate(Map.of("code", "123456"));
+        assertTrue(starting.await(10, TimeUnit.SECONDS));
+
+        handler.dispose();
+        when(service.authenticate()).thenReturn(new AuthResult.Authenticated());
+        handler.initialize();
+        release.countDown();
+
+        verify(service, timeout(10_000).times(2)).authenticate();
+        verify(devices, timeout(10_000)).refreshClient();
+        assertNotEquals(ThingStatusDetail.CONFIGURATION_ERROR, lastStatus().getStatusDetail());
     }
 }

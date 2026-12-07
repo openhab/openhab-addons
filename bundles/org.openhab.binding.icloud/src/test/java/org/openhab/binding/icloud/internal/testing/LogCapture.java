@@ -55,6 +55,12 @@ public final class LogCapture implements AutoCloseable {
         return events().stream().map(ILoggingEvent::getFormattedMessage).toList();
     }
 
+    /** @return the formatted messages of the DEBUG events */
+    public List<String> debugMessages() {
+        return events().stream().filter(e -> e.getLevel() == Level.DEBUG).map(ILoggingEvent::getFormattedMessage)
+                .toList();
+    }
+
     /** @return the formatted messages of the TRACE events */
     public List<String> traceMessages() {
         return events().stream().filter(e -> e.getLevel() == Level.TRACE).map(ILoggingEvent::getFormattedMessage)
