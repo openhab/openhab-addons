@@ -380,7 +380,8 @@ Two settings bound such a reading, and it stops at whichever of them comes first
 
 `eventLogFrom` is the oldest entry a recovery may reach, as a date and time of the openHAB time zone, for example `2026-12-05T18:00:00`, or one that names its own offset; empty means no limit.
 It is compared against the corrected time, the one the entries carry in persistence, so it can be read off a stored series.
-It only bounds a recovery: an ordinary reading closes the gap to the entry the unit reported last, however far back that is.
+It bounds every reading that no entry already reported bounds: a recovery, and the first reading of a unit, which publishes its page as a history as well.
+A reading that closes the gap to the entry a unit reported last is bounded by that entry and is never shortened by the setting, however far back that entry is.
 Lowering it recovers the history of every unit again, because the log then reaches further back than the entries that were published before; raising it changes nothing.
 
 `eventLogPages` is the number of pages of 20 entries a recovery may read.
@@ -395,6 +396,7 @@ The binding reports that at `info`, naming the limit it did not reach, so raise 
 Use `eventLogFrom` when you create a thing again for a battery whose entries are already stored.
 A thing that is created anew has no position and no recovered channels, so it reads every log as far back as it may and publishes every entry it finds, at the correction it pins rather than the one those entries were written with.
 Set it to the moment you create the thing to publish nothing that is already there, or to the newest entry you have if you also want the gap closed; the limit applies to every unit, so a unit whose stored entries end earlier than it loses what lies in between.
+With the limit at the moment of creation there is nothing in the log the binding may report, so the event channels stay undefined until the battery writes the next entry.
 
 Such a reading takes about three seconds per page, long enough to be interrupted by the outage of a battery without internet access, and an interrupted reading has to start over because the battery rewinds to its newest page after about two minutes.
 A battery without internet access goes silent for about 20 seconds every two minutes; a battery that stays reachable can be read deeper.

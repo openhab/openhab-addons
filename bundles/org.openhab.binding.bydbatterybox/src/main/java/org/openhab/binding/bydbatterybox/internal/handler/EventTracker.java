@@ -71,6 +71,25 @@ class EventTracker {
     }
 
     /**
+     * One reading of the log of a unit. A reading without entries is not necessarily one without information: a log
+     * can hold no entry, and a limit can exclude every entry that was read, both of which leave nothing to publish
+     * but tell the unit everything it owes.
+     *
+     * @param entries the entries to publish, newest first; empty where the log holds none or a limit excluded every
+     *            entry that was read
+     * @param newest the newest entry the battery reported, which becomes the position of the unit even where a limit
+     *            excluded it from {@code entries}; {@code null} if the battery reported none
+     * @param usable whether the reading says anything about the log of the unit
+     */
+    record Reading(List<EventRecord> entries, @Nullable EventRecord newest, boolean usable) {
+        /**
+         * The battery did not start at its newest page, so the reading says nothing: what the pages in between hold
+         * is unknown, and the unit keeps its position and everything it owes until it is read again.
+         */
+        static final Reading STALE = new Reading(List.of(), null, false);
+    }
+
+    /**
      * What a unit no longer owes: the channels its history was published to and the limits of the reading that
      * published it. A unit is read again for a channel that was linked afterwards, and whenever the configured limits
      * let the log reach further back than those of that reading, because only then does a reading offer entries that
@@ -167,20 +186,24 @@ class EventTracker {
      *
      * @param maxPages the number of pages to read at most; a value beyond the length of the log reads the whole log
      * @param history read up to {@code maxPages} pages although the unit was not read before, to recover its log
-     * @param limit the oldest entry a history may reach, or {@code null} for no limit; an ordinary reading is
-     *            bounded by the previous entry instead and ignores it
-     * @return the entries of the pages read, newest first; empty if the first page is older than the newest entry seen
-     *         before, i.e. the battery did not start at its newest page
+     * @param limit the oldest entry a reading may reach that no previous entry bounds, which is a history and the
+     *            first reading of a unit, or {@code null} for no limit; a reading that closes the gap to a previous
+     *            entry ignores it
+     * @return what the pages read hold, or {@link Reading#STALE} if the first page is older than the newest entry
+     *         seen before, i.e. the battery did not start at its newest page
      */
-    List<EventRecord> collect(int unit, int maxPages, boolean history, @Nullable Limit limit, PageSource source)
+    Reading collect(int unit, int maxPages, boolean history, @Nullable Limit limit, PageSource source)
             throws BydCommunicationException, InterruptedException {
         long startNanos = System.nanoTime();
         EventRecord previous = newestSeen.get(unit);
         List<EventRecord> page = source.nextPage();
         if (previous != null && !page.isEmpty() && page.getFirst().getTimestamp().isBefore(previous.getTimestamp())) {
-            return List.of();
+            return Reading.STALE;
         }
-        LocalDateTime oldest = history && limit != null ? limit.at() : null;
+        EventRecord newest = page.isEmpty() ? null : page.getFirst();
+        // the first reading of a unit publishes its page as a history too, so the limit has to bound it as well; a
+        // reading that closes the gap to a previous entry is bounded by that entry and must not be shortened
+        LocalDateTime oldest = (history || previous == null) && limit != null ? limit.at() : null;
         List<EventRecord> entries = new ArrayList<>(page);
         // a history is read to the end of the log or to its limit; an ordinary read closes the gap to the previous
         // entry
@@ -222,7 +245,7 @@ class EventTracker {
         if (floor != null && limit != null) {
             // the pages bound how long the battery is busy, the limit how far back a history goes: a reading that
             // runs out of pages before it reaches the limit would otherwise return less than was asked for in silence
-            if (pages == maxPages && !page.isEmpty() && !reaches(page, floor)) {
+            if (history && pages == maxPages && !page.isEmpty() && !reaches(page, floor)) {
                 logger.info(
                         "Event log of unit {} stopped after the configured {} page(s) without reaching {}; raise eventLogPages to read further back",
                         unit, maxPages, limit.configured());
@@ -235,7 +258,7 @@ class EventTracker {
                         read - entries.size(), limit.configured());
             }
         }
-        return entries;
+        return new Reading(entries, newest, true);
     }
 
     private static boolean reaches(List<EventRecord> page, EventRecord previous) {
@@ -248,21 +271,20 @@ class EventTracker {
     }
 
     /**
-     * Advances the position of the unit to the newest entry read. It advances even when the entries did not reach
-     * the previous position, because the battery always answers with its newest page again: the entries in between
-     * are out of reach and waiting for them would stall the unit forever.
+     * Advances the position of the unit to the newest entry the battery reported. It advances even when the entries
+     * did not reach the previous position, because the battery always answers with its newest page again: the entries
+     * in between are out of reach and waiting for them would stall the unit forever.
      *
-     * @param newestFirst entries as returned by {@link #collect}
-     * @param history the channels the log was read for and the pages it was read with, so that all of its entries
+     * @param reading the reading of that unit as returned by {@link #collect}
+     * @param history the channels the log was read for and the limits it was read with, so that all of its entries
      *            belong into the history and not only the ones written since the previous reading; {@code null} for
      *            an ordinary reading
      */
-    Update update(int unit, List<EventRecord> newestFirst, @Nullable Recovery history) {
-        if (newestFirst.isEmpty()) {
+    Update update(int unit, Reading reading, @Nullable Recovery history) {
+        if (!reading.usable()) {
+            // the reading says nothing about the log, so the unit keeps its position and everything it owes
             return Update.NOTHING;
         }
-        EventRecord previous = newestSeen.put(unit, newestFirst.getFirst());
-        // a reading that returned nothing returned above, so the history of this unit is really the one it has
         if (history != null) {
             recovered.merge(unit, history, (done, read) -> {
                 // the channels add up, because every reading publishes to all of them, but the limits are those of
@@ -274,6 +296,13 @@ class EventTracker {
                 return new Recovery(channels, read.pages(), read.from());
             });
         }
+        EventRecord newest = reading.newest();
+        if (newest == null) {
+            // the log of the unit holds no entry at all: it owes no history, and there is no position to remember
+            return Update.NOTHING;
+        }
+        List<EventRecord> newestFirst = reading.entries();
+        EventRecord previous = newestSeen.put(unit, newest);
         boolean first = reported.add(unit);
         List<EventRecord> entries = new ArrayList<>();
         for (EventRecord record : newestFirst) {

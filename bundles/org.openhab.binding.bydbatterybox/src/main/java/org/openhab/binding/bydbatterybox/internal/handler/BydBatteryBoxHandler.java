@@ -584,7 +584,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             context.pinnedOffset = stored.clockOffset();
             context.positionsLoaded = true;
         }
-        Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
+        Map<Integer, EventTracker.Reading> logs = new LinkedHashMap<>();
         // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
         int pages = context.config.eventLogPages;
         Instant from = context.eventLogFrom;
@@ -602,11 +602,16 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
                 try {
-                    List<EventRecord> entries = context.eventTracker.collect(unit, pages, unit == historyUnit, limit,
+                    EventTracker.Reading reading = context.eventTracker.collect(unit, pages, unit == historyUnit, limit,
                             () -> client.readEventLog(logUnit));
-                    logger.debug("Event log of unit {} of {} returned {} entry(s)", unit, getThing().getUID(),
-                            entries.size());
-                    logs.put(unit, entries);
+                    if (reading.usable()) {
+                        logger.debug("Event log of unit {} of {} returned {} entry(s)", unit, getThing().getUID(),
+                                reading.entries().size());
+                    } else {
+                        logger.debug("Event log of unit {} of {} did not start at its newest page, reading it again",
+                                unit, getThing().getUID());
+                    }
+                    logs.put(unit, reading);
                 } catch (BydCommunicationException e) {
                     if (e.getReason() != BydCommunicationException.Reason.NOT_READY) {
                         throw e;
@@ -626,9 +631,9 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         List<EventRecord> fresh = new ArrayList<>();
         List<EventRecord> history = new ArrayList<>();
         EventRecord newest = null;
-        for (Map.Entry<Integer, List<EventRecord>> log : logs.entrySet()) {
-            List<EventRecord> records = log.getValue();
-            EventTracker.Update update = context.eventTracker.update(log.getKey(), records,
+        for (Map.Entry<Integer, EventTracker.Reading> log : logs.entrySet()) {
+            List<EventRecord> records = log.getValue().entries();
+            EventTracker.Update update = context.eventTracker.update(log.getKey(), log.getValue(),
                     log.getKey() == historyUnit ? recovery : null);
             fresh.addAll(update.fresh());
             history.addAll(update.history());
