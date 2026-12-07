@@ -84,15 +84,17 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
 
     private final Object synchronizeRefresh = new Object();
 
-    private final Object lifecycleLock = new Object();
-
     /**
      * Incremented on every {@link #dispose()}, so that tasks of a previous lifecycle cannot publish a status or
      * schedule jobs.
      */
     private volatile int lifecycleGeneration;
 
-    /** {@code false} after {@link #dispose()}: no status, no service, no scheduling. */
+    /**
+     * {@code false} after {@link #dispose()} and {@link #handleRemoval()}: no status, no service, no scheduling, no
+     * stored code. Changed under the handler monitor; a task checks it under the monitor in the step that publishes
+     * or stores, so dispose and removal cannot run between the check and the effect.
+     */
     private volatile boolean active;
 
     /** Budget of the one automatic new challenge. */
@@ -143,7 +145,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         logger.debug("iCloud bridge handler initializing ...");
 
         final int generation;
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             active = true;
             generation = lifecycleGeneration;
         }
@@ -161,7 +163,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
 
         updateStatus(ThingStatus.UNKNOWN);
 
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             // Init has to be done async becaue it requires sync network calls, which are not allowed in init.
             Callable<?> asyncInit = () -> {
                 callApiWithRetryAndExceptionHandling(generation, () -> {
@@ -183,7 +185,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     private void scheduleRefresh(int generation) {
         ICloudAccountThingConfiguration config = getConfigAs(ICloudAccountThingConfiguration.class);
         long initialDelay = authState == AuthState.AUTHENTICATED ? 0 : config.refreshTimeInMinutes;
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             if (!isCurrent(generation)) {
                 return;
             }
@@ -198,14 +200,16 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * The only place that reports a status from asynchronous code. Nothing is reported after {@link #dispose()}.
+     * The only place that reports a status from asynchronous code. Nothing is reported after {@link #dispose()} or
+     * {@link #handleRemoval()}: the check and the update run under the handler monitor, which both of them take.
      */
     private void reportStatus(int generation, ThingStatus status, ThingStatusDetail detail,
             @Nullable String description) {
-        if (!isCurrent(generation)) {
-            return;
+        synchronized (this) {
+            if (isCurrent(generation)) {
+                updateStatus(status, detail, description);
+            }
         }
-        updateStatus(status, detail, description);
     }
 
     private void reportOffline(int generation, ThingStatusDetail detail, String description) {
@@ -231,13 +235,14 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 final String localPassword = config.password;
 
                 if (localAppleId != null && localPassword != null) {
-                    ICloudService created = createICloudService(localAppleId, localPassword);
-                    if (!isCurrent(generation)) {
-                        // dispose() ran while the service was created
-                        created.close();
-                        return null;
+                    // Creating the service already stores session data, so it is created only while the lifecycle is
+                    // current, and dispose() or handleRemoval() see either no service or this one.
+                    synchronized (this) {
+                        if (!isCurrent(generation)) {
+                            return null;
+                        }
+                        this.iCloudService = createICloudService(localAppleId, localPassword);
                     }
-                    this.iCloudService = created;
                 } else {
                     reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR,
                             "Apple ID or password is not set!");
@@ -400,7 +405,12 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         // Remember the code only after Apple answered, so a failed validation request can be retried with it.
         if (!(result instanceof CodeResult.Temporary || result instanceof CodeResult.ChallengeEnded
                 || result instanceof CodeResult.Stale)) {
-            storage.put(AUTH_CODE_KEY, code);
+            synchronized (this) {
+                // a removed Thing keeps no code
+                if (isCurrent(generation)) {
+                    storage.put(AUTH_CODE_KEY, code);
+                }
+            }
         }
         if (result instanceof CodeResult.Accepted) {
             automaticChallengesLeft = 1;
@@ -485,7 +495,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         if (challenge == null) {
             return;
         }
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             if (!isCurrent(generation)) {
                 return;
             }
@@ -509,7 +519,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     }
 
     private void cancelChallengeTtl() {
-        synchronized (lifecycleLock) {
+        synchronized (this) {
             ScheduledFuture<?> job = challengeTtlJob;
             if (job != null) {
                 job.cancel(false);
@@ -530,19 +540,25 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     @Override
     public void handleRemoval() {
         // The storage holds cookies and tokens: it is deleted with the Thing, not when it is only disposed.
-        ICloudService service = iCloudService;
-        if (service != null) {
-            // a request that is still running must not store the session again
-            service.deleteSessionData();
+        synchronized (this) {
+            // Ends the lifecycle for running tasks: they create no service, report no status and store no code.
+            active = false;
+            ICloudService service = iCloudService;
+            if (service != null) {
+                // a request that is still running must not store the session again
+                service.deleteSessionData();
+            }
+            storage.remove(ICloudSession.SESSION_DATA_KEY);
+            storage.remove(AUTH_CODE_KEY);
         }
-        storage.remove(ICloudSession.SESSION_DATA_KEY);
-        storage.remove(AUTH_CODE_KEY);
+        // outside the monitor section: the REMOVED status lets the framework dispose this handler
         super.handleRemoval();
     }
 
     @Override
     public void dispose() {
-        synchronized (lifecycleLock) {
+        ICloudService service;
+        synchronized (this) {
             lifecycleGeneration++;
             active = false;
             final ScheduledFuture<?> localInitTask = this.initTask;
@@ -556,10 +572,11 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 ttl.cancel(true);
                 this.challengeTtlJob = null;
             }
+            // taken under the monitor that a task holds while it creates the service, so none is left behind
+            service = this.iCloudService;
+            this.iCloudService = null;
         }
         // Closes the challenge, the push connection and the HTTP client without waiting for a running request.
-        ICloudService service = this.iCloudService;
-        this.iCloudService = null;
         if (service != null) {
             service.close();
         }
