@@ -80,7 +80,6 @@ public class MieleBridgeHandler extends BaseBridgeHandler
     private @Nullable ThingDiscoveryService discoveryService;
     private @Nullable String oAuthServiceHandle;
 
-    private final Object tokenRefreshRetryLock = new Object();
     private @Nullable ScheduledFuture<?> tokenRefreshRetry;
 
     /**
@@ -201,8 +200,10 @@ public class MieleBridgeHandler extends BaseBridgeHandler
         tokenRefresher.unsetRefreshListener(getOAuthServiceHandle());
         oAuthServiceHandle = null;
 
-        stopWebservice();
-        cancelTokenRefreshRetry();
+        synchronized (this) {
+            stopWebservice();
+            cancelTokenRefreshRetry();
+        }
     }
 
     private void stopWebservice() {
@@ -321,48 +322,73 @@ public class MieleBridgeHandler extends BaseBridgeHandler
     }
 
     private void tryToRefreshAccessToken() {
-        try {
-            tokenRefresher.refreshToken(getOAuthServiceHandle());
-            getWebservice().connectSse();
-        } catch (TransientOAuthException e) {
-            logger.debug("Failed to refresh OAuth token temporarily, retrying in {} seconds.",
-                    TOKEN_REFRESH_RETRY_DELAY_SECONDS, e);
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                    I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR);
-            scheduleTokenRefreshRetry();
-        } catch (OAuthException e) {
-            logger.debug("Failed to refresh OAuth token!", e);
-            getWebservice().disconnectSse();
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
-                    I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED);
-        }
-    }
-
-    private boolean isTokenRefreshRetryScheduled() {
-        synchronized (tokenRefreshRetryLock) {
-            return tokenRefreshRetry != null;
-        }
-    }
-
-    private void scheduleTokenRefreshRetry() {
-        synchronized (tokenRefreshRetryLock) {
-            if (webService == null || tokenRefreshRetry != null) {
+        final MieleWebservice webservice;
+        final String serviceHandle;
+        synchronized (this) {
+            webservice = webService;
+            if (webservice == null) {
                 return;
             }
+            serviceHandle = getOAuthServiceHandle();
+        }
+
+        try {
+            tokenRefresher.refreshToken(serviceHandle);
+        } catch (TransientOAuthException e) {
+            synchronized (this) {
+                if (!isCurrentWebservice(webservice)) {
+                    logger.debug("Ignoring the token refresh failure of a disposed web service.", e);
+                    return;
+                }
+                logger.debug("Failed to refresh OAuth token temporarily, retrying in {} seconds.",
+                        TOKEN_REFRESH_RETRY_DELAY_SECONDS, e);
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                        I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR);
+                scheduleTokenRefreshRetry();
+            }
+            return;
+        } catch (OAuthException e) {
+            logger.debug("Failed to refresh OAuth token!", e);
+            webservice.disconnectSse();
+            synchronized (this) {
+                if (isCurrentWebservice(webservice)) {
+                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
+                            I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED);
+                }
+            }
+            return;
+        }
+
+        // Called outside the handler monitor: SseConnection reports errors to this handler under its own lock.
+        if (isCurrentWebservice(webservice)) {
+            webservice.connectSse();
+        }
+    }
+
+    private synchronized boolean isCurrentWebservice(MieleWebservice webservice) {
+        return webservice.equals(webService);
+    }
+
+    private synchronized boolean isTokenRefreshRetryScheduled() {
+        return tokenRefreshRetry != null;
+    }
+
+    private synchronized void scheduleTokenRefreshRetry() {
+        if (tokenRefreshRetry == null) {
             tokenRefreshRetry = scheduler.schedule(this::retryTokenRefresh, TOKEN_REFRESH_RETRY_DELAY_SECONDS,
                     TimeUnit.SECONDS);
         }
     }
 
     private void retryTokenRefresh() {
-        synchronized (tokenRefreshRetryLock) {
+        synchronized (this) {
             tokenRefreshRetry = null;
         }
         tryToRefreshAccessToken();
     }
 
     private void cancelTokenRefreshRetry() {
-        synchronized (tokenRefreshRetryLock) {
+        synchronized (this) {
             ScheduledFuture<?> retry = tokenRefreshRetry;
             if (retry != null) {
                 retry.cancel(false);

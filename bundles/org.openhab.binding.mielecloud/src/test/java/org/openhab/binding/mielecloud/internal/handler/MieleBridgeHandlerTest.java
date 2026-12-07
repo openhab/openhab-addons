@@ -59,6 +59,8 @@ public class MieleBridgeHandlerTest {
     @Nullable
     private MieleWebservice webservice;
     @Nullable
+    private MieleWebservice replacementWebservice;
+    @Nullable
     private OAuthTokenRefresher tokenRefresher;
     @Nullable
     private ThingHandlerCallback callback;
@@ -76,8 +78,10 @@ public class MieleBridgeHandlerTest {
 
         MieleWebservice webservice = mock(MieleWebservice.class);
         this.webservice = webservice;
+        MieleWebservice replacementWebservice = mock(MieleWebservice.class);
+        this.replacementWebservice = replacementWebservice;
         Function<ScheduledExecutorService, MieleWebservice> factory = mock(Function.class);
-        when(factory.apply(any())).thenReturn(webservice);
+        when(factory.apply(any())).thenReturn(webservice, replacementWebservice);
 
         OAuthTokenRefresher tokenRefresher = mock(OAuthTokenRefresher.class);
         this.tokenRefresher = tokenRefresher;
@@ -104,6 +108,10 @@ public class MieleBridgeHandlerTest {
         return Objects.requireNonNull(webservice);
     }
 
+    private MieleWebservice replacementWebservice() {
+        return Objects.requireNonNull(replacementWebservice);
+    }
+
     private OAuthTokenRefresher tokenRefresher() {
         return Objects.requireNonNull(tokenRefresher);
     }
@@ -127,6 +135,30 @@ public class MieleBridgeHandlerTest {
 
     private void runScheduledRetry() throws Exception {
         ReflectionUtil.invokePrivate(handler(), "retryTokenRefresh");
+    }
+
+    /**
+     * Schedules a retry whose token request re-initializes the handler and then ends with the given outcome, or
+     * succeeds if the outcome is {@code null}.
+     */
+    private void scheduleRetryThatIsReinitializedDuringTheRefresh(@Nullable OAuthException outcome) throws Exception {
+        initializeAndClearInteractions();
+        failRefresh(new TransientOAuthException("Bad http response, http code 500"));
+        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+        Objects.requireNonNull(scheduledRetry()).cancel(false);
+        doAnswer(invocation -> {
+            reinitializeAndClearInteractions();
+            if (outcome != null) {
+                throw outcome;
+            }
+            return null;
+        }).when(tokenRefresher()).refreshToken(any());
+    }
+
+    private void reinitializeAndClearInteractions() {
+        handler().disposeWebservice();
+        handler().initializeWebservice();
+        clearInvocations(webservice(), replacementWebservice(), callback());
     }
 
     private ThingStatusInfo singleReportedStatus() {
@@ -239,6 +271,53 @@ public class MieleBridgeHandlerTest {
 
         // then:
         assertNull(scheduledRetry());
+    }
+
+    @Test
+    public void whenTheHandlerIsReinitializedWhileTheRetryIsRejectedThenTheReplacementWebserviceIsNotAffected()
+            throws Exception {
+        // given:
+        scheduleRetryThatIsReinitializedDuringTheRefresh(
+                new OAuthException("Miele cloud service returned an illegal response"));
+
+        // when:
+        runScheduledRetry();
+
+        // then:
+        verify(replacementWebservice(), never()).disconnectSse();
+        verify(callback(), never()).statusUpdated(any(), any());
+        assertNull(scheduledRetry());
+    }
+
+    @Test
+    public void whenTheHandlerIsReinitializedWhileTheRetryFailsTemporarilyThenNoStatusIsReportedAndNoRetryIsScheduled()
+            throws Exception {
+        // given:
+        scheduleRetryThatIsReinitializedDuringTheRefresh(
+                new TransientOAuthException("Bad http response, http code 500"));
+
+        // when:
+        runScheduledRetry();
+
+        // then:
+        verify(replacementWebservice(), never()).disconnectSse();
+        verify(callback(), never()).statusUpdated(any(), any());
+        assertNull(scheduledRetry());
+    }
+
+    @Test
+    public void whenTheHandlerIsReinitializedWhileTheRetrySucceedsThenTheDisposedWebserviceIsNotReconnected()
+            throws Exception {
+        // given:
+        scheduleRetryThatIsReinitializedDuringTheRefresh(null);
+
+        // when:
+        runScheduledRetry();
+
+        // then:
+        verify(webservice(), never()).connectSse();
+        verify(replacementWebservice(), never()).connectSse();
+        verify(callback(), never()).statusUpdated(any(), any());
     }
 
     @Test
