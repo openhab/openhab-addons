@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import javax.measure.Unit;
@@ -112,6 +113,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
     private static final long REFRESH_DEBOUNCE_MS = 250;
     private final AtomicInteger refreshGeneration = new AtomicInteger();
+    private boolean active;
     private volatile @Nullable ScheduledFuture<?> pendingRefresh;
     private final Object refreshLock = new Object();
 
@@ -122,7 +124,10 @@ public class PleosVehicleHandler extends BaseThingHandler {
     @Override
     public void initialize() {
         logger.debug("Initializing Pleos Vehicle Handler for Thing: {}", getThing().getUID());
-        cancelPendingRefresh();
+        synchronized (this) {
+            active = false;
+            cancelPendingRefresh();
+        }
 
         PleosVehicleConfiguration config = getConfigAs(PleosVehicleConfiguration.class);
         String configuredVin = config.vin;
@@ -143,13 +148,19 @@ public class PleosVehicleHandler extends BaseThingHandler {
         }
 
         updateStatus(ThingStatus.UNKNOWN);
-        scheduleRefresh("initialize");
+        synchronized (this) {
+            active = true;
+            scheduleRefresh("initialize");
+        }
     }
 
     @Override
     public void dispose() {
         logger.debug("Disposing PleosVehicleHandler – cancelling pending refresh");
-        cancelPendingRefresh();
+        synchronized (this) {
+            active = false;
+            cancelPendingRefresh();
+        }
         super.dispose();
     }
 
@@ -177,6 +188,10 @@ public class PleosVehicleHandler extends BaseThingHandler {
      * Schedule a refresh with a small debounce delay. The {@code cause} string is only used for logging.
      */
     private synchronized void scheduleRefresh(String cause) {
+        if (!active) {
+            logger.trace("Handler is not active – ignoring refresh request ({})", cause);
+            return;
+        }
         ScheduledFuture<?> job = pendingRefresh;
         // If a refresh is already queued we keep the first one.
         if (job != null && !job.isDone()) {
@@ -190,10 +205,10 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
     private void runRefresh(int generation) {
         synchronized (this) {
+            if (!active || generation != refreshGeneration.get()) {
+                return;
+            }
             pendingRefresh = null;
-        }
-        if (generation != refreshGeneration.get()) {
-            return;
         }
         try {
             synchronized (refreshLock) {
@@ -225,11 +240,17 @@ public class PleosVehicleHandler extends BaseThingHandler {
     private void doRefreshVehicleData(int generation) throws PleosApiException {
         PleosAccountHandler accountHandler = getAccountHandler();
         if (accountHandler == null) {
+            if (generation != refreshGeneration.get()) {
+                return;
+            }
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             return;
         }
         PleosApiClient apiClient = accountHandler.getApiClient();
         if (apiClient == null) {
+            if (generation != refreshGeneration.get()) {
+                return;
+            }
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             return;
         }
@@ -249,14 +270,15 @@ public class PleosVehicleHandler extends BaseThingHandler {
         // “no data available” does NOT abort the remaining updates.
         // --------------------------------------------------------------------
         if (vehicleType.supportsCharging()) {
-            fetchAndUpdate(generation, "Battery", () -> updateBatteryStatus(apiClient.getBatteryStatus(vin)));
+            fetchAndUpdate(generation, "Battery", () -> apiClient.getBatteryStatus(vin), this::updateBatteryStatus);
         }
-        fetchAndUpdate(generation, "Powertrain", () -> updatePowertrainStatus(apiClient.getPowertrainStatus(vin)));
-        fetchAndUpdate(generation, "Location", () -> updateLocationStatus(apiClient.getLocationInfo(vin)));
-        fetchAndUpdate(generation, "Driving", () -> updateDrivingStatus(apiClient.getOperationStatus(vin)));
-        fetchAndUpdate(generation, "Vehicle-status", () -> updateVehicleStatus(apiClient.getVehicleStatus(vin)));
+        fetchAndUpdate(generation, "Powertrain", () -> apiClient.getPowertrainStatus(vin),
+                this::updatePowertrainStatus);
+        fetchAndUpdate(generation, "Location", () -> apiClient.getLocationInfo(vin), this::updateLocationStatus);
+        fetchAndUpdate(generation, "Driving", () -> apiClient.getOperationStatus(vin), this::updateDrivingStatus);
+        fetchAndUpdate(generation, "Vehicle-status", () -> apiClient.getVehicleStatus(vin), this::updateVehicleStatus);
         // Freezer is an optional feature; 4045 (no data) is expected if not equipped
-        fetchAndUpdate(generation, "Freezer", () -> updateFreezerStatus(apiClient.getFreezerStatus(vin)));
+        fetchAndUpdate(generation, "Freezer", () -> apiClient.getFreezerStatus(vin), this::updateFreezerStatus);
 
         if (generation == refreshGeneration.get() && getThing().getStatus() != ThingStatus.ONLINE) {
             updateStatus(ThingStatus.ONLINE);
@@ -264,17 +286,25 @@ public class PleosVehicleHandler extends BaseThingHandler {
     }
 
     @FunctionalInterface
-    private interface EndpointTask {
-        void execute() throws PleosApiException;
+    private interface EndpointSupplier<T> {
+        T get() throws PleosApiException;
     }
 
-    private void fetchAndUpdate(int generation, String endpointName, EndpointTask task) throws PleosApiException {
+    private <T> void fetchAndUpdate(int generation, String endpointName, EndpointSupplier<T> fetcher,
+            Consumer<T> updater) throws PleosApiException {
         if (generation != refreshGeneration.get()) {
             return;
         }
         try {
-            task.execute();
+            T response = fetcher.get();
+            if (generation != refreshGeneration.get()) {
+                return;
+            }
+            updater.accept(response);
         } catch (PleosApiException e) {
+            if (generation != refreshGeneration.get()) {
+                return;
+            }
             if (!e.isNoDataAvailable()) {
                 throw e;
             }
@@ -316,7 +346,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
         try {
             VehiclesResponse resp = apiClient.getVehicles();
             if (generation != refreshGeneration.get()) {
-                return true;
+                return false;
             }
             VehiclesData data = resp.data();
             List<VehicleInfo> vehicles = data != null ? data.vehicles() : null;
@@ -325,6 +355,9 @@ public class PleosVehicleHandler extends BaseThingHandler {
             }
             for (VehicleInfo info : vehicles) {
                 if (vin.equalsIgnoreCase(info.vin())) {
+                    if (generation != refreshGeneration.get()) {
+                        return false;
+                    }
                     VehicleType detected = VehicleType.fromApiValue(info.type());
                     this.vehicleType = detected;
 
@@ -344,6 +377,9 @@ public class PleosVehicleHandler extends BaseThingHandler {
                 }
             }
         } catch (PleosApiException e) {
+            if (generation != refreshGeneration.get()) {
+                return false;
+            }
             if (e.isAuthError()) {
                 throw e;
             }
