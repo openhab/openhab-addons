@@ -150,12 +150,13 @@ class E3DCContainerRequestsTest {
 
     /**
      * Every wallbox channel has to be part of the wallbox request. The packed status struct is the exception:
-     * it is not read through a request tag of its own but asked for as the extern data of all sources.
+     * it is not read through a request tag of its own but asked for as the general extern data, the other extern data
+     * blocks carry no status byte.
      */
     @Test
     void everyWallboxChannelIsRequested() {
         assertRequestsEveryChannel(E3DCBindingConstants.GROUP_WALLBOX,
-                Map.of(RscpTag.WB_EXTERN_DATA, RscpTag.WB_REQ_EXTERN_DATA_ALL), Set.of());
+                Map.of(RscpTag.WB_EXTERN_DATA, RscpTag.WB_REQ_EXTERN_DATA_ALG), Set.of());
     }
 
     @Test

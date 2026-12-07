@@ -106,7 +106,7 @@ public final class E3DCContainerRequests {
                     RscpTag.WB_REQ_PM_ENERGY_L3, RscpTag.WB_REQ_NUMBER_PHASES, RscpTag.WB_REQ_MAX_CHARGE_CURRENT,
                     RscpTag.WB_REQ_MIN_CHARGE_CURRENT, RscpTag.WB_REQ_KEY_STATE, RscpTag.WB_REQ_SUN_MODE_ACTIVE,
                     RscpTag.WB_REQ_ABORT_CHARGING, RscpTag.WB_REQ_AUTO_PHASE_SWITCH_ENABLED,
-                    RscpTag.WB_REQ_EXTERN_DATA_ALL));
+                    RscpTag.WB_REQ_EXTERN_DATA_ALG));
 
     private static final Container METER = new Container(E3DCBindingConstants.GROUP_METER, RscpTag.PM_REQ_DATA,
             RscpTag.PM_INDEX, RscpTag.PM_DATA,

@@ -364,6 +364,7 @@ public final class RscpTag {
     public static final int WB_REQ_EXTERN_DATA_SUN = 0x0E041011;
     public static final int WB_REQ_EXTERN_DATA_NET = 0x0E041012;
     public static final int WB_REQ_EXTERN_DATA_ALL = 0x0E041013;
+    public static final int WB_REQ_EXTERN_DATA_ALG = 0x0E041014;
     public static final int WB_REQ_SET_PARAM_1 = 0x0E041018;
     public static final int WB_REQ_SET_PARAM_2 = 0x0E041019;
 
@@ -410,6 +411,7 @@ public final class RscpTag {
 
     /** The packed status struct of the wallbox, which carries the extern data of all sources. */
     public static final int WB_EXTERN_DATA_ALL = 0x0E841013;
+    public static final int WB_EXTERN_DATA_ALG = 0x0E841014;
     public static final int WB_ENERGY_ALL = 0x0E800001;
     public static final int WB_PM_ACTIVE_PHASES = 0x0E80000F;
     public static final int WB_PM_ENERGY_L1 = 0x0E800012;
@@ -742,6 +744,7 @@ public final class RscpTag {
         NAMES.put(WB_REQ_EXTERN_DATA_SUN, "WB_REQ_EXTERN_DATA_SUN");
         NAMES.put(WB_REQ_EXTERN_DATA_NET, "WB_REQ_EXTERN_DATA_NET");
         NAMES.put(WB_REQ_EXTERN_DATA_ALL, "WB_REQ_EXTERN_DATA_ALL");
+        NAMES.put(WB_REQ_EXTERN_DATA_ALG, "WB_REQ_EXTERN_DATA_ALG");
         NAMES.put(WB_REQ_SET_PARAM_1, "WB_REQ_SET_PARAM_1");
         NAMES.put(WB_REQ_SET_PARAM_2, "WB_REQ_SET_PARAM_2");
         NAMES.put(WB_REQ_SET_SUN_MODE_ACTIVE, "WB_REQ_SET_SUN_MODE_ACTIVE");
@@ -769,6 +772,7 @@ public final class RscpTag {
         NAMES.put(WB_EXTERN_DATA, "WB_EXTERN_DATA");
         NAMES.put(WB_EXTERN_DATA_LEN, "WB_EXTERN_DATA_LEN");
         NAMES.put(WB_EXTERN_DATA_ALL, "WB_EXTERN_DATA_ALL");
+        NAMES.put(WB_EXTERN_DATA_ALG, "WB_EXTERN_DATA_ALG");
         NAMES.put(WB_ENERGY_ALL, "WB_ENERGY_ALL");
         NAMES.put(WB_PM_ACTIVE_PHASES, "WB_PM_ACTIVE_PHASES");
         NAMES.put(WB_PM_ENERGY_L1, "WB_PM_ENERGY_L1");

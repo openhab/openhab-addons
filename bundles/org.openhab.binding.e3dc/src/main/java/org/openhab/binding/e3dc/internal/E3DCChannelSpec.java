@@ -271,7 +271,10 @@ public record E3DCChannelSpec(int tag, int container, double divisor, int bitMas
         return E3DCChannelSpec.scaledNested(periodContainer, RscpTag.DB_SUM_CONTAINER, tag, divisor);
     }
 
-    /** Plugged, locked and charging are bits of one status byte inside the {@code WB_EXTERN_DATA} byte array. */
+    /**
+     * Plugged, locked and charging are bits of one status byte inside the {@code WB_EXTERN_DATA} byte array of
+     * {@code WB_EXTERN_DATA_ALG}.
+     */
     public static E3DCChannelRegistry wallbox() {
         return new E3DCChannelRegistry().group(E3DCBindingConstants.GROUP_WALLBOX_STATUS_CONTROL, Map.ofEntries(//
                 entry("plugged", E3DCChannelSpec.bitAt(RscpTag.WB_EXTERN_DATA, 2, 8)), //
