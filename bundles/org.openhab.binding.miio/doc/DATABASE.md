@@ -207,7 +207,7 @@ A channel with `customRefreshCommand` (and `"refresh": true`, linked) is read wi
 
 Other item types are not updated.
 A `unit` makes every `Number` channel a quantity, whatever the dimension; always set it for `Number:<Dimension>`.
-Without a `unit` only `Temperature` (°C), `ElectricCurrent` (A), `Energy` (W, historical) and `Time` (hour) get a default unit.
+Without a `unit` only `Temperature` (°C), `ElectricCurrent` (A) and `Time` (hour) get a default unit.
 
 ### Transformations
 

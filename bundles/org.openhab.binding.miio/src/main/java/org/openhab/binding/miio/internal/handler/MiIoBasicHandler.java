@@ -1152,9 +1152,6 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
             case "electriccurrent":
                 updateState(basicChannel.getChannel(), new QuantityType<>(val.getAsBigDecimal(), Units.AMPERE));
                 break;
-            case "energy":
-                updateState(basicChannel.getChannel(), new QuantityType<>(val.getAsBigDecimal(), Units.WATT));
-                break;
             case "time":
                 updateState(basicChannel.getChannel(), new QuantityType<>(val.getAsBigDecimal(), Units.HOUR));
                 break;
