@@ -92,7 +92,7 @@ class SolarmanLoggerHandlerTest {
                         .withConfiguration(new Configuration(Map.of("registers", registers, "rule", 3, "uom", "W")))
                         .build())
                 .build();
-        SolarmanLoggerHandler handler = new SolarmanLoggerHandler(thing) {
+        SolarmanLoggerHandler handler = new SolarmanLoggerHandler(thing, () -> java.time.ZoneOffset.UTC) {
             @Override
             protected SolarmanWorkQueue createWorkQueue(Runnable poll, int interval, Consumer<Exception> errors) {
                 return new SolarmanWorkQueue(testScheduler, poll, interval, errors);
@@ -148,7 +148,7 @@ class SolarmanLoggerHandlerTest {
                 });
         Thing thing = ThingBuilder.create(THING_TYPE_SOLARMAN_LOGGER, "test")
                 .withConfiguration(new Configuration(CONFIG)).build();
-        SolarmanLoggerHandler handler = new SolarmanLoggerHandler(thing) {
+        SolarmanLoggerHandler handler = new SolarmanLoggerHandler(thing, () -> java.time.ZoneOffset.UTC) {
             @Override
             protected SolarmanWorkQueue createWorkQueue(Runnable poll, int interval, Consumer<Exception> errors) {
                 return new SolarmanWorkQueue(testScheduler, poll, interval, errors);
@@ -165,7 +165,7 @@ class SolarmanLoggerHandlerTest {
     private SolarmanLoggerHandler createHandler() {
         Thing thing = ThingBuilder.create(THING_TYPE_SOLARMAN_LOGGER, "test")
                 .withConfiguration(new Configuration(CONFIG)).build();
-        SolarmanLoggerHandler handler = new SolarmanLoggerHandler(thing);
+        SolarmanLoggerHandler handler = new SolarmanLoggerHandler(thing, () -> java.time.ZoneOffset.UTC);
         handler.setCallback(callback);
         return handler;
     }

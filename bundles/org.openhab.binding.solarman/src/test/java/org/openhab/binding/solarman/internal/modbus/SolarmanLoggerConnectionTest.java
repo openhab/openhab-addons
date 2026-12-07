@@ -45,6 +45,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.solarman.internal.SolarmanLoggerConfiguration;
 import org.openhab.binding.solarman.internal.modbus.exception.SolarmanConnectionException;
 import org.openhab.binding.solarman.internal.modbus.exception.SolarmanException;
+import org.openhab.binding.solarman.internal.modbus.exception.SolarmanProtocolException;
 
 /**
  * Tests TCP reassembly and cleanup using fragmented input without timing assumptions.
@@ -134,6 +135,28 @@ class SolarmanLoggerConnectionTest {
                 new ByteArrayOutputStream());
         try (SolarmanLoggerConnection connection = new SolarmanLoggerConnection(socket)) {
             assertArrayEquals(invalid, connection.sendRequest(request));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "checksum", "serial", "sequence", "crc" })
+    void stillRejectsInvalidModbusResponseAfterHeartbeat(String field) throws Exception {
+        byte[] request = request(false);
+        byte[] invalid = response(request, false);
+        switch (field) {
+            case "checksum" -> invalid[invalid.length - 2] ^= 1;
+            case "serial" -> invalid[7] ^= 1;
+            case "sequence" -> invalid[5] ^= 1;
+            case "crc" -> invalid[invalid.length - 3] ^= 1;
+            default -> throw new IllegalArgumentException(field);
+        }
+        if (!"checksum".equals(field)) {
+            checksum(invalid);
+        }
+        Socket socket = socket(fragmented(join(heartbeat(request), invalid)), new ByteArrayOutputStream());
+        try (SolarmanLoggerConnection connection = new SolarmanLoggerConnection(socket)) {
+            assertThrows(SolarmanProtocolException.class,
+                    () -> new SolarmanV5Protocol(configuration(), true).readRegisters(connection, (byte) 3, 184, 184));
         }
     }
 

@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -34,21 +35,33 @@ import org.openhab.binding.solarman.internal.modbus.exception.SolarmanProtocolEx
 @NonNullByDefault
 public class SolarmanV5Protocol implements SolarmanProtocol {
     private final SolarmanLoggerConfiguration solarmanLoggerConfiguration;
+    private final boolean strictValidation;
+    private final AtomicInteger sequence = new AtomicInteger();
 
     public SolarmanV5Protocol(SolarmanLoggerConfiguration solarmanLoggerConfiguration) {
+        this(solarmanLoggerConfiguration, false);
+    }
+
+    public SolarmanV5Protocol(SolarmanLoggerConfiguration solarmanLoggerConfiguration, boolean strictValidation) {
         this.solarmanLoggerConfiguration = solarmanLoggerConfiguration;
+        this.strictValidation = strictValidation;
     }
 
     @Override
     public Map<Integer, byte[]> readRegisters(SolarmanLoggerConnection solarmanLoggerConnection, byte mbFunctionCode,
             int firstReg, int lastReg) throws SolarmanException {
         int regCount = lastReg - firstReg + 1;
-        byte[] modbusFrame = buildModbusReadHoldingRegistersFrame(DEFAULT_SLAVE_ID, mbFunctionCode, firstReg, regCount);
+        byte[] modbusFrame = buildModbusReadHoldingRegistersFrame((byte) solarmanLoggerConfiguration.slaveId,
+                mbFunctionCode, firstReg, regCount);
         byte[] solarmanV5Frame = buildSolarmanV5Frame(modbusFrame);
         byte[] respFrame = solarmanLoggerConnection.sendRequest(solarmanV5Frame);
         if (respFrame.length > 0) {
             try {
                 byte[] modbusRespFrame = extractModbusResponseFrame(respFrame, solarmanV5Frame);
+                if (strictValidation) {
+                    SolarmanResponseValidator.validateRead(modbusRespFrame, Byte.toUnsignedInt(mbFunctionCode),
+                            regCount, true, solarmanLoggerConfiguration.slaveId);
+                }
                 return parseModbusReadHoldingRegistersResponse(modbusRespFrame, firstReg, lastReg);
             } catch (SolarmanProtocolException e) {
                 throw new SolarmanProtocolException(String.format(Locale.ROOT,
@@ -64,13 +77,15 @@ public class SolarmanV5Protocol implements SolarmanProtocol {
     public boolean writeRegisters(SolarmanLoggerConnection solarmanLoggerConnection, int firstReg, byte[] data)
             throws SolarmanException {
         SolarmanResponseValidator.validateWriteRequest(firstReg, data);
-        byte[] modbusFrame = buildModbusWriteHoldingRegistersFrame(DEFAULT_SLAVE_ID, firstReg, data);
+        byte[] modbusFrame = buildModbusWriteHoldingRegistersFrame((byte) solarmanLoggerConfiguration.slaveId, firstReg,
+                data);
         byte[] solarmanV5Frame = buildSolarmanV5Frame(modbusFrame);
         byte[] respFrame = solarmanLoggerConnection.sendRequest(solarmanV5Frame);
         if (respFrame.length > 0) {
             try {
                 byte[] modbusRespFrame = extractModbusResponseFrame(respFrame, solarmanV5Frame);
-                SolarmanResponseValidator.validateWrite(modbusRespFrame, firstReg, data.length / 2, true);
+                SolarmanResponseValidator.validateWrite(modbusRespFrame, firstReg, data.length / 2, true,
+                        solarmanLoggerConfiguration.slaveId);
                 return true;
             } catch (SolarmanProtocolException e) {
                 throw new SolarmanProtocolException(String.format(Locale.ROOT,
@@ -142,8 +157,8 @@ public class SolarmanV5Protocol implements SolarmanProtocol {
         // This is done by initialising this byte to a random value, and incrementing for each subsequent request.
         // The second byte is incremented by the data logging stick for every response sent (either to Solarman Cloud or
         // local requests).
-        // Preserve the request sequence used by existing loggers.
-        byte[] serial = new byte[] { (byte) 0, 0 };
+        // Advanced profiles increment the request sequence. Legacy loggers retain their existing sequence behavior.
+        byte[] serial = new byte[] { (byte) (strictValidation ? sequence.getAndIncrement() : 0), 0 };
 
         // (four bytes) – Serial number of Solarman data logging stick
         byte[] loggerSerial = ByteBuffer.allocate(Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
@@ -260,6 +275,9 @@ public class SolarmanV5Protocol implements SolarmanProtocol {
             throws SolarmanException {
         if (responseFrame == null || responseFrame.length == 0) {
             throw new SolarmanProtocolException("No response frame");
+        } else if (strictValidation) {
+            SolarmanResponseValidator.validateEnvelope(responseFrame, requestFrame, true);
+            return Arrays.copyOfRange(responseFrame, 25, responseFrame.length - 2);
         } else if (responseFrame.length == 29) {
             parseResponseErrorCode(responseFrame, requestFrame);
             throw new IllegalStateException("This should never be reached as previous method should always throw");

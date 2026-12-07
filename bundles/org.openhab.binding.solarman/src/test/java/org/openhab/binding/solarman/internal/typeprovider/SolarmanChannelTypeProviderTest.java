@@ -53,6 +53,13 @@ public class SolarmanChannelTypeProviderTest {
     private final SolarmanChannelTypeProvider provider = createProvider();
 
     @ParameterizedTest
+    @ValueSource(strings = { "sunsynk-single-phase-pv-power", "prog1-time", "percentage-setting-prog1-capacity" })
+    void developmentChannelTypesAreNotSynthesized(String id) {
+        assertNull(provider.getChannelType(new ChannelTypeUID("solarman", id), null));
+        assertTrue(provider.getChannelTypes(null).isEmpty());
+    }
+
+    @ParameterizedTest
     @MethodSource("itemPatterns")
     void testStatePatternMatchesItemType(ParameterItem item, String expectedItemType,
             @Nullable String expectedPattern) {
@@ -169,6 +176,8 @@ public class SolarmanChannelTypeProviderTest {
                     }
                 }
             }
+            names.removeAll(
+                    org.openhab.binding.solarman.internal.SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.keySet());
             assertEquals(18, names.size());
             return names.stream();
         }
