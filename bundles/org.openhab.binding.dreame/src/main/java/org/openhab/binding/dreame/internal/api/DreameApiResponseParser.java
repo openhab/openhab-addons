@@ -49,8 +49,9 @@ final class DreameApiResponseParser {
     List<DreameDevice> parseDevices(JsonObject response) throws DreameCloudException {
         JsonObject data = objectValue(response, "data");
         JsonObject page = objectValue(data, "page");
-        JsonArray records = page.has("records") && page.get("records").isJsonArray() ? page.getAsJsonArray("records")
-                : new JsonArray();
+        if (!(page.get("records") instanceof JsonArray records)) {
+            throw new DreameCloudException("Cloud device list did not contain records");
+        }
         List<DreameDevice> devices = new ArrayList<>();
         for (JsonElement element : records) {
             if (element instanceof JsonObject device) {

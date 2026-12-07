@@ -118,14 +118,7 @@ public class DreameAccountHandler extends BaseBridgeHandler {
             updateStatus(ThingStatus.ONLINE);
             logger.debug("Connected to {}; account contains {} supported device records", cloudService.label(),
                     devices.size());
-            DreameMowerDiscoveryService discovery = discoveryService;
-            if (discovery != null) {
-                discovery.discoverDevices();
-            }
-            DreameVacuumDiscoveryService vacuumDiscovery = vacuumDiscoveryService;
-            if (vacuumDiscovery != null) {
-                vacuumDiscovery.discoverDevices();
-            }
+            publishDiscoveryResults(discoveredDevices, generation);
             scheduleMetadataRefresh(generation);
         } catch (DreameCloudException e) {
             if (generation != lifecycleGeneration.get()) {
@@ -158,31 +151,31 @@ public class DreameAccountHandler extends BaseBridgeHandler {
         }
         try {
             List<DreameDevice> refreshedDevices = List.copyOf(apiClient.getDevices());
-            List<DreameDevice> previousDevices;
             synchronized (lifecycleLock) {
                 if (generation != lifecycleGeneration.get()) {
                     return;
                 }
-                previousDevices = devices;
                 devices = refreshedDevices;
             }
-            if (!previousDevices.equals(refreshedDevices)) {
-                logger.debug("Refreshed cloud metadata for {} device records", refreshedDevices.size());
-                DreameMowerDiscoveryService discovery = discoveryService;
-                if (discovery != null) {
-                    discovery.discoverDevices();
-                }
-                DreameVacuumDiscoveryService vacuumDiscovery = vacuumDiscoveryService;
-                if (vacuumDiscovery != null) {
-                    vacuumDiscovery.discoverDevices();
-                }
-            }
+            logger.debug("Refreshed cloud metadata for {} device records", refreshedDevices.size());
+            publishDiscoveryResults(refreshedDevices, generation);
         } catch (DreameCloudException e) {
             if (generation == lifecycleGeneration.get()) {
                 logger.debug("Cloud device metadata refresh failed; retaining the previous metadata");
             }
         } finally {
             metadataRefreshRunning.set(false);
+        }
+    }
+
+    private void publishDiscoveryResults(List<DreameDevice> refreshedDevices, int generation) {
+        DreameMowerDiscoveryService discovery = discoveryService;
+        if (discovery != null && generation == lifecycleGeneration.get()) {
+            discovery.discoverDevices(refreshedDevices.stream().filter(DreameDevice::isMower).toList());
+        }
+        DreameVacuumDiscoveryService vacuumDiscovery = vacuumDiscoveryService;
+        if (vacuumDiscovery != null && generation == lifecycleGeneration.get()) {
+            vacuumDiscovery.discoverDevices(refreshedDevices.stream().filter(DreameDevice::isVacuum).toList());
         }
     }
 

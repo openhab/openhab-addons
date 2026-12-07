@@ -14,6 +14,8 @@ package org.openhab.binding.dreame.internal.discovery;
 
 import static org.openhab.binding.dreame.internal.DreameBindingConstants.THING_TYPE_MOWER;
 
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,13 +24,16 @@ import org.openhab.binding.dreame.internal.handler.DreameAccountHandler;
 import org.openhab.binding.dreame.internal.model.DreameDevice;
 import org.openhab.binding.dreame.internal.util.DreameDiagnostics;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
+import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
+import org.openhab.core.config.discovery.inbox.Inbox;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ServiceScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,27 +52,44 @@ public class DreameMowerDiscoveryService extends AbstractThingHandlerDiscoverySe
 
     private final Logger logger = LoggerFactory.getLogger(DreameMowerDiscoveryService.class);
 
+    private final Inbox inbox;
+
     @Activate
-    public DreameMowerDiscoveryService() {
+    public DreameMowerDiscoveryService(@Reference Inbox inbox) {
         super(DreameAccountHandler.class, SUPPORTED_THING_TYPES, DISCOVERY_TIMEOUT_SECONDS, true);
+        this.inbox = inbox;
     }
 
     @Override
     public void initialize() {
         thingHandler.setDiscoveryService(this);
         super.initialize();
-        discoverDevices();
+        publishDevices(thingHandler.getThing().getUID(), thingHandler.getDevices());
     }
 
     @Override
     protected void startScan() {
-        discoverDevices();
         thingHandler.refreshDevicesForDiscovery();
     }
 
-    public void discoverDevices() {
+    /** Reconciles Inbox entries after a successful account device-list request. */
+    public void discoverDevices(List<DreameDevice> devices) {
         ThingUID bridgeUID = thingHandler.getThing().getUID();
-        for (DreameDevice device : thingHandler.getDevices()) {
+        Set<ThingUID> current = new HashSet<>();
+        for (DreameDevice device : devices) {
+            current.add(new ThingUID(THING_TYPE_MOWER, bridgeUID, thingId(device.id())));
+        }
+        for (DiscoveryResult result : inbox.getAll()) {
+            if (bridgeUID.equals(result.getBridgeUID()) && THING_TYPE_MOWER.equals(result.getThingTypeUID())
+                    && !current.contains(result.getThingUID())) {
+                thingRemoved(result.getThingUID());
+            }
+        }
+        publishDevices(bridgeUID, devices);
+    }
+
+    private void publishDevices(ThingUID bridgeUID, List<DreameDevice> devices) {
+        for (DreameDevice device : devices) {
             ThingUID thingUID = new ThingUID(THING_TYPE_MOWER, bridgeUID, thingId(device.id()));
             if (isAlreadyConfigured(thingHandler.getThing().getThings(), thingUID, device.id())) {
                 thingRemoved(thingUID);
