@@ -16,9 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -28,9 +26,6 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -47,6 +42,7 @@ import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * Tests for {@link DeviceHandler}.
@@ -253,6 +249,62 @@ public class DeviceHandlerTest {
         assertEquals(HOLIDAY, DeviceHandler.programId(HOLIDAY));
     }
 
+    @Test
+    public void testScheduleStartInThePastBecomesToday() {
+        String param = DeviceHandler.validateHolidaySchedule("{\"start\":\"2026-12-01\",\"end\":\"2026-12-10\"}",
+                TODAY);
+
+        JsonObject json = JsonParser.parseString(Objects.requireNonNull(param)).getAsJsonObject();
+        assertEquals("2026-12-06", json.get("start").getAsString());
+        assertEquals("2026-12-10", json.get("end").getAsString());
+    }
+
+    @Test
+    public void testScheduleWithEndBeforeStartIsNotSent() {
+        assertNull(DeviceHandler.validateHolidaySchedule("{\"start\":\"2026-12-10\",\"end\":\"2026-12-08\"}", TODAY));
+        // an end date in the past is before the start date, which became today
+        assertNull(DeviceHandler.validateHolidaySchedule("{\"start\":\"2026-12-01\",\"end\":\"2026-12-05\"}", TODAY));
+    }
+
+    @Test
+    public void testValidScheduleIsSentUnchanged() {
+        JsonObject json = JsonParser
+                .parseString(Objects.requireNonNull(DeviceHandler
+                        .validateHolidaySchedule("{\"start\":\"2026-12-06\",\"end\":\"2026-12-06\"}", TODAY)))
+                .getAsJsonObject();
+        // a single-day program (sameDayAllowed)
+        assertEquals("2026-12-06", json.get("start").getAsString());
+        assertEquals("2026-12-06", json.get("end").getAsString());
+    }
+
+    @Test
+    public void testHolidayRefreshSeriesRunsAtTenThirtyAndSixtySeconds() {
+        assertEquals(10L, DeviceHandler.nextHolidayRefreshDelay(0));
+        assertEquals(20L, DeviceHandler.nextHolidayRefreshDelay(1));
+        assertEquals(30L, DeviceHandler.nextHolidayRefreshDelay(2));
+        assertNull(DeviceHandler.nextHolidayRefreshDelay(3));
+    }
+
+    @Test
+    public void testHolidayRefreshStopsOnceTheApiReportsTheSchedule() {
+        DeviceHandler.HolidayExpectation scheduled = new DeviceHandler.HolidayExpectation(HOLIDAY, true, "2026-12-06",
+                "2026-12-10");
+
+        assertTrue(DeviceHandler.holidayConfirmed(scheduled, "2026-12-06", "2026-12-10", true));
+        // not yet reported, old dates, or not active yet: refresh again
+        assertFalse(DeviceHandler.holidayConfirmed(scheduled, "2026-12-06", "2026-12-10", null));
+        assertFalse(DeviceHandler.holidayConfirmed(scheduled, "2026-12-03", "2026-12-07", true));
+        assertFalse(DeviceHandler.holidayConfirmed(scheduled, "2026-12-06", "2026-12-10", false));
+    }
+
+    @Test
+    public void testHolidayRefreshStopsOnceTheApiReportsTheCancellation() {
+        DeviceHandler.HolidayExpectation cancelled = new DeviceHandler.HolidayExpectation(HOLIDAY, false, null, null);
+
+        assertTrue(DeviceHandler.holidayConfirmed(cancelled, null, null, false));
+        assertFalse(DeviceHandler.holidayConfirmed(cancelled, "2026-12-06", "2026-12-10", true));
+    }
+
     private static final String COMMANDS = "https://api.example/features/heating.operating.programs.holiday/commands/";
 
     @Test
@@ -261,40 +313,6 @@ public class DeviceHandlerTest {
         assertEquals(COMMANDS + "unschedule",
                 DeviceHandler.unscheduleUri(COMMANDS + "schedule", COMMANDS + "changeEndDate"));
         assertEquals(COMMANDS + "unschedule", DeviceHandler.unscheduleUri(null, COMMANDS + "schedule"));
-    }
-
-    @Test
-    public void testHolidayRefreshIsScheduledOnceWhilePending() {
-        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
-        try {
-            Runnable refresh = () -> {
-            };
-            ScheduledFuture<?> first = DeviceHandler.scheduleRefreshOnce(null, executor, refresh);
-            ScheduledFuture<?> second = DeviceHandler.scheduleRefreshOnce(first, executor, refresh);
-
-            assertSame(first, second);
-            assertEquals(1, executor.getQueue().size());
-            assertEquals(DeviceHandler.HOLIDAY_REFRESH_DELAY_SECONDS, first.getDelay(TimeUnit.SECONDS), 1);
-        } finally {
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
-    public void testHolidayRefreshIsScheduledAgainAfterPreviousOneFinished() {
-        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
-        try {
-            Runnable refresh = () -> {
-            };
-            ScheduledFuture<?> first = DeviceHandler.scheduleRefreshOnce(null, executor, refresh);
-            first.cancel(false);
-            ScheduledFuture<?> second = DeviceHandler.scheduleRefreshOnce(first, executor, refresh);
-
-            assertNotSame(first, second);
-            assertFalse(second.isDone());
-        } finally {
-            executor.shutdownNow();
-        }
     }
 
     @Test
