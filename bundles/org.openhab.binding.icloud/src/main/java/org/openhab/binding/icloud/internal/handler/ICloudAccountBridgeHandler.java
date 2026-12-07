@@ -15,7 +15,9 @@ package org.openhab.binding.icloud.internal.handler;
 import static java.util.concurrent.TimeUnit.*;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -74,6 +76,8 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     private final Logger logger = LoggerFactory.getLogger(ICloudAccountBridgeHandler.class);
 
     private static final int CACHE_EXPIRY = (int) SECONDS.toMillis(10);
+    /** Time a further Find My HTTP 450 waits for the next sign-in. */
+    private static final Duration SIGN_IN_AFTER_450_COOLDOWN = Duration.ofHours(1);
     private static final String CODE_KEY = "code";
     private static final String VALIDATION_ERROR = "Error while validating 2-FA code.";
 
@@ -101,11 +105,14 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     /** Budget of the one automatic new challenge. */
     private volatile int automaticChallengesLeft;
 
-    /** Whether the one sign-in after a Find My HTTP 450 was used; guarded by the handler monitor. */
-    private boolean signInAfter450Used;
+    /** Time of the last sign-in after a Find My HTTP 450, or null; guarded by the handler monitor. */
+    private @Nullable Instant signInAfter450At;
 
     /** Time an open challenge waits for a code. Package-private so tests can shorten it. */
     Duration challengeTtl = Duration.ofMinutes(10);
+
+    /** Package-private so tests can move the time on. */
+    Clock clock = Clock.systemUTC();
 
     private Set<ICloudDeviceInformationListener> deviceInformationListeners = Collections
             .synchronizedSet(new HashSet<>());
@@ -154,7 +161,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             generation = lifecycleGeneration;
             authState = AuthState.INITIAL;
             automaticChallengesLeft = 1;
-            signInAfter450Used = false;
+            signInAfter450At = null;
             iCloudService = null;
         }
 
@@ -215,13 +222,17 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    /** Marks the one sign-in after a Find My HTTP 450 as used; returns false if it was used already. */
+    /**
+     * Records a sign-in after a Find My HTTP 450; returns false if the last one is less than the cooldown ago.
+     */
     private boolean useSignInAfter450(int generation) {
         synchronized (this) {
-            if (!isCurrent(generation) || signInAfter450Used) {
+            Instant now = clock.instant();
+            Instant last = signInAfter450At;
+            if (!isCurrent(generation) || (last != null && now.isBefore(last.plus(SIGN_IN_AFTER_450_COOLDOWN)))) {
                 return false;
             }
-            signInAfter450Used = true;
+            signInAfter450At = now;
             return true;
         }
     }
@@ -230,7 +241,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
     private <@Nullable T> T findMySucceeded(int generation, T result) {
         synchronized (this) {
             if (isCurrent(generation)) {
-                signInAfter450Used = false;
+                signInAfter450At = null;
             }
         }
         return result;
@@ -312,8 +323,9 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                         setAuthState(generation, AuthState.INITIAL);
                     } else if (e.getStatusCode() == 450) {
                         if (!useSignInAfter450(generation)) {
-                            // the sign-in after the last 450 did not help, so no further sign-in until Find My works
-                            logger.debug("Find My refused the session again (code 450), not signing in again.");
+                            // the sign-in after the last 450 did not help; the next one waits for the cooldown
+                            logger.debug(
+                                    "Find My refused the session again (code 450), not signing in again before the cooldown ends.");
                             setAuthState(generation, AuthState.INITIAL);
                             reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, failure);
                             return null;

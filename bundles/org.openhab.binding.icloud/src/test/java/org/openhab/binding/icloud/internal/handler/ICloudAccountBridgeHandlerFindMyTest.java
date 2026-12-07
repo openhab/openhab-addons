@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -82,6 +84,27 @@ class ICloudAccountBridgeHandlerFindMyTest extends HandlerTestSupport {
         verify(service, times(1)).signInAgain();
         verify(devices, times(3)).refreshClient();
         assertEquals(REFUSED, lastStatus());
+    }
+
+    @Test
+    void whenTheRefusalRemainsAfterTheSignInThenALaterRefreshSignsInAgainAfterOneHour() throws Exception {
+        createHandler("secret", null);
+        when(devices.refreshClient()).thenThrow(refused(450), refused(450), refused(450), refused(450))
+                .thenReturn(DEVICE_DATA);
+        initAndWait();
+        verify(callback, timeout(10_000)).statusUpdated(eq(bridge), eq(REFUSED));
+
+        handler.clock = Clock.offset(Clock.systemUTC(), Duration.ofMinutes(59));
+        handler.refreshData();
+        verify(service, times(1)).signInAgain();
+        assertEquals(REFUSED, lastStatus());
+
+        handler.clock = Clock.offset(Clock.systemUTC(), Duration.ofMinutes(60));
+        handler.refreshData();
+
+        verify(service, times(2)).signInAgain();
+        verify(devices, times(5)).refreshClient();
+        assertEquals(ONLINE, lastStatus());
     }
 
     @Test
