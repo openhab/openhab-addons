@@ -96,6 +96,7 @@ import com.google.gson.JsonSyntaxException;
  *
  *
  * @author Ronny Grun - Initial contribution
+ * @author Ronny Grun - One-time charge state reconciliation
  */
 @NonNullByDefault
 public class DeviceHandler extends ViessmannThingHandler {
@@ -105,6 +106,9 @@ public class DeviceHandler extends ViessmannThingHandler {
     private static final Gson GSON = new GsonBuilder().setDateFormat("yyyy-MM-dd HH:mm:ss").create();
     private static final Set<String> BASE_ALLOWED_SUFFIXES = Set.of("active", "enabled");
     private static final DateTimeFormatter API_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT);
+
+    private static final String ONE_TIME_CHARGE_FEATURE = "heating.dhw.oneTimeCharge";
+    private static final int ONE_TIME_CHARGE_SETTLE_SECONDS = 30;
 
     private ThingsConfig config = new ThingsConfig();
 
@@ -148,6 +152,10 @@ public class DeviceHandler extends ViessmannThingHandler {
     private @Nullable ScheduledFuture<?> holidayRefreshJob;
     private @Nullable HolidayExpectation holidayExpectation;
     private int holidayRefreshAttempt;
+
+    private long oneTimeChargeCommand;
+    private @Nullable PendingChargeState pendingChargeState;
+    private @Nullable ScheduledFuture<?> oneTimeChargeReadback;
 
     private final ItemChannelLinkRegistry linkRegistry;
     private final ManagedItemProvider managedItemProvider;
@@ -407,8 +415,11 @@ public class DeviceHandler extends ViessmannThingHandler {
             }
             param = validated;
         }
-        boolean sent = sendChannelCommand(up.uri(), param, feature != null && feature.contains("oneTimeCharge") ? 2 : 0,
-                feature != null && feature.contains("oneTimeCharge"));
+        if (ONE_TIME_CHARGE_FEATURE.equals(feature) && "active".equals(suffix)) {
+            sendOneTimeChargeCommand(up.uri(), param, onOff);
+            return;
+        }
+        boolean sent = sendChannelCommand(up.uri(), param, 0, false);
         if (holiday) {
             releasePendingHolidayDates(pendingHolidayDates, includedPending, isOn, sent);
             if (sent) {
@@ -564,6 +575,9 @@ public class DeviceHandler extends ViessmannThingHandler {
 
     @Override
     public synchronized void dispose() {
+        oneTimeChargeCommand++;
+        pendingChargeState = null;
+        cancelOneTimeChargeReadback();
         ScheduledFuture<?> job = holidayRefreshJob;
         if (job != null) {
             job.cancel(true);
@@ -762,6 +776,74 @@ public class DeviceHandler extends ViessmannThingHandler {
      *
      * @return true if the API accepted the request
      */
+    private void sendOneTimeChargeCommand(String uri, String param, OnOffType expectedChargeState) {
+        BridgeInterface bridge = getBridgeInterface();
+        if (bridge == null) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.bridge-type");
+            return;
+        }
+
+        long command = beginOneTimeChargeCommand();
+        try {
+            boolean accepted = bridge.setData(uri, param);
+            scheduleOneTimeChargeReadback(command, accepted ? expectedChargeState : null);
+        } catch (ViessmannCommunicationException e) {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+        }
+    }
+
+    private synchronized long beginOneTimeChargeCommand() {
+        pendingChargeState = null;
+        cancelOneTimeChargeReadback();
+        return ++oneTimeChargeCommand;
+    }
+
+    private synchronized void scheduleOneTimeChargeReadback(long command, @Nullable OnOffType expectedState) {
+        if (oneTimeChargeCommand != command) {
+            return;
+        }
+
+        int delay = expectedState == null ? 2 : ONE_TIME_CHARGE_SETTLE_SECONDS;
+        if (expectedState != null) {
+            pendingChargeState = new PendingChargeState(expectedState,
+                    System.nanoTime() + TimeUnit.SECONDS.toNanos(delay));
+        }
+        oneTimeChargeReadback = scheduler.schedule(() -> {
+            synchronized (this) {
+                if (oneTimeChargeCommand != command) {
+                    return;
+                }
+                oneTimeChargeReadback = null;
+            }
+            initChannelState();
+        }, delay, TimeUnit.SECONDS);
+    }
+
+    private void cancelOneTimeChargeReadback() {
+        ScheduledFuture<?> readback = oneTimeChargeReadback;
+        if (readback != null) {
+            readback.cancel(false);
+            oneTimeChargeReadback = null;
+        }
+    }
+
+    private synchronized boolean updateOneTimeChargeState(String channelId, OnOffType state) {
+        PendingChargeState pending = pendingChargeState;
+        if (pending != null && pending.shouldHold(state, System.nanoTime())) {
+            return false;
+        }
+        pendingChargeState = null;
+        cancelOneTimeChargeReadback();
+        updateState(channelId, state);
+        return true;
+    }
+
+    record PendingChargeState(OnOffType expectedState, long deadlineNanos) {
+        boolean shouldHold(OnOffType state, long nowNanos) {
+            return state != expectedState && nowNanos - deadlineNanos < 0;
+        }
+    }
+
     private boolean sendChannelCommand(String uri, String param, int delaySeconds, boolean reloadFeatures) {
         BridgeInterface bridge = getBridgeInterface();
         if (bridge == null) {
@@ -1344,7 +1426,11 @@ public class DeviceHandler extends ViessmannThingHandler {
                                 unscheduledForEdit.remove(programId(msg.getChannelId()));
                             }
                         }
-                        if (!featureDataDTO.feature.contains("holiday")) {
+                        if (ONE_TIME_CHARGE_FEATURE.equals(featureDataDTO.feature) && "active".equals(entry)) {
+                            if (!updateOneTimeChargeState(msg.getChannelId(), state)) {
+                                continue;
+                            }
+                        } else if (!featureDataDTO.feature.contains("holiday")) {
                             updateState(msg.getChannelId(), state);
                         }
                         break;
