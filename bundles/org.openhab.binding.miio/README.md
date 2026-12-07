@@ -1700,7 +1700,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | On                         | Switch               | Power                                    |            |
 | FanLevel                   | Number               | Fan Level                                | Value mapping `["1"="Level 1","2"="Level 2","3"="Level 3"]` |
-| Mode                       | Number               | Mode                                     | Value mapping `["0"="Standard","1"="Sleep"]` |
+| Mode                       | Number               | Fan Mode                                 | Value mapping `["0"="Standard","1"="Sleep"]` |
 | HorizontalSwing            | Switch               | Oscillation                              |            |
 | OffDelayTime               | Number:Time          | Power-Off Timer                          |            |
 | Alarm                      | Switch               | Notification Sound                       |            |
@@ -1728,7 +1728,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 |----------------------------|----------------------|------------------------------------------|------------|
 | On                         | Switch               | Power                                    |            |
 | FanLevel                   | Number               | Fan Level                                | Value mapping `["1"="Level 1","2"="Level 2","3"="Level 3"]` |
-| Mode                       | Number               | Mode                                     | Value mapping `["0"="Standard","1"="Sleep"]` |
+| Mode                       | Number               | Fan Mode                                 | Value mapping `["0"="Standard","1"="Sleep"]` |
 | HorizontalSwing            | Switch               | Oscillation                              |            |
 | OffDelayTime               | Number:Time          | Power-Off Timer                          |            |
 | Alarm                      | Switch               | Notification Sound                       |            |
@@ -1742,7 +1742,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | On                         | Switch               | Power                                    |            |
 | SpeedLevel                 | Dimmer               | Fan Speed                                |            |
 | FanLevel                   | Number               | Fan Level                                | Value mapping `["1"="Level 1","2"="Level 2","3"="Level 3","4"="Level 4"]` |
-| Mode                       | Number               | Mode                                     | Value mapping `["0"="Standard","1"="Natural","2"="Sleep"]` |
+| Mode                       | Number               | Fan Mode                                 | Value mapping `["0"="Standard","1"="Natural","2"="Sleep"]` |
 | HorizontalSwing            | Switch               | Oscillation                              |            |
 | HorizontalAngle            | Number:Angle         | Oscillation Angle                        | Value mapping `["30"="30","60"="60","90"="90","120"="120","150"="150"]` |
 | MotorControl               | String               | Move Direction                           | Write only. Turns the fan head a step; sends 2 for left and 1 for right, as the Mi Home app does |
@@ -1865,7 +1865,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | On                         | Switch               | Power                                    |            |
 | SpeedLevel                 | Dimmer               | Fan Speed                                |            |
 | FanLevel                   | Number               | Fan Level                                | Value mapping `["1"="Level 1","2"="Level 2","3"="Level 3","4"="Level 4"]` |
-| Mode                       | Number               | Mode                                     | Value mapping `["0"="Standard","1"="Natural","2"="Sleep"]` |
+| Mode                       | Number               | Fan Mode                                 | Value mapping `["0"="Standard","1"="Natural","2"="Sleep"]` |
 | HorizontalSwing            | Switch               | Oscillation                              |            |
 | HorizontalAngle            | Number:Angle         | Oscillation Angle                        | Value mapping `["30"="30","60"="60","90"="90","120"="120","150"="150"]` |
 | MotorControl               | String               | Move Direction                           | Write only. Turns the fan head a step; sends 2 for left and 1 for right, as the Mi Home app does |
@@ -12140,8 +12140,8 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | delay                      | Switch               | Turn-Off Delay                           |            |
 | delay_time                 | Number:Time          | Turn-Off Delay Time                      |            |
 | delay_remain_time          | Number:Time          | Turn-Off Delay Remaining                 |            |
-| clean                      | Switch               | Start Cleaning                           | Starts the 30 minute cleaning cycle while the humidifier is off; the cleaning time left shows the progress. Switch the humidifier off to stop |
 | clean_time_left            | Number:Time          | Cleaning Time Left                       |            |
+| clean                      | Switch               | Start Cleaning                           | Starts the 30 minute cleaning cycle while the humidifier is off; the cleaning time left shows the progress. Switch the humidifier off to stop |
 | actions                    | String               | Actions                                  | The filter reset is not yet confirmed on a device; Value mapping `["reset-filter-life"="Reset Filter Life"]` |
 
 ### Mijia Mist-Free Humidifier 3 400mL/h (<a name="xiaomi-humidifier-4lite">xiaomi.humidifier.4lite</a>) Channels
@@ -12250,8 +12250,8 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | water_status               | Number               | Water                                    | Value mapping `["0"="Normal","1"="Low Water"]` |
 | overwet_protection         | Switch               | Over-Humidity Protection                 | Switches to a lower level when the ambient humidity is too high |
 | dry_left_time              | Number:Time          | Drying Time Left                         |            |
-| clean                      | Switch               | Start Cleaning                           | Starts the 30 minute cleaning cycle while the humidifier is off; the cleaning time left shows the progress. Switch the humidifier off to stop |
 | clean_time_left            | Number:Time          | Cleaning Time Left                       |            |
+| clean                      | Switch               | Start Cleaning                           | Starts the 30 minute cleaning cycle while the humidifier is off; the cleaning time left shows the progress. Switch the humidifier off to stop |
 | led                        | Switch               | Display                                  |            |
 | led_brightness             | Number               | Display Brightness                       | Value mapping `["0"="Dim","1"="Bright"]` |
 | filter_life_level          | Number:Dimensionless | Filter Life                              |            |
@@ -12995,7 +12995,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | fault                      | Number               | Robot Cleaner - Device Fault             | Value mapping `["0"="No Faults","1"="Left Wheel Stuck","2"="Right Wheel Stuck","3"="Bumper Stuck","4"="Side Brush Stuck","5"="Cliff Sensor Error","6"="Wheels Suspended","7"="Fan Error","8"="Low Battery","9"="Return To Dock Failed","10"="Robot Trapped","11"="Left Wheel Error","12"="Right Wheel Error","13"="Side Brush Error","14"="Battery Temperature Error","15"="Slope Detected"]` |
 | sweep_type                 | Number               | Robot Cleaner - Cleanup Range            | Value mapping `["1"="Whole House","2"="Spot","3"="Edge"]` |
 | suction_level              | Number               | Robot Cleaner - Suction Level            | Value mapping `["0"="Silent","1"="Standard","2"="Strong"]` |
-| cleaning_area              | Number:Area          | Robot Cleaner - Cleaning Area            | The MIoT spec describes this value in units of 0.01 m², but the Mi Home app shows it unscaled as m². This channel follows the app. |
+| cleaning_area              | Number:Area          | Robot Cleaner - Cleaning Area            | The MIoT spec describes this value in units of 0.01 m2, but the Mi Home app shows it unscaled as m2. This channel follows the app. |
 | cleaning_time              | Number:Time          | Robot Cleaner - Cleaning Time            |            |
 | last_clean_time            | String               | Robot Cleaner - Last Clean Time          | Day, month, hour and minute of the last cleaning as ddMMHHmm, a day below 10 is reported without leading zero. The year is not reported. |
 | sweep_break_switch         | Switch               | Robot Cleaner - Resume After Charging    |            |
@@ -17950,7 +17950,7 @@ note: Autogenerated example. Replace the id (fan) in the channel with your own. 
 Group G_fan "Mi Smart Standing Fan 2 Lite" <status>
 Switch On "Power" (G_fan) {channel="miio:basic:fan:On"}
 Number FanLevel "Fan Level" (G_fan) {channel="miio:basic:fan:FanLevel"}
-Number Mode "Mode" (G_fan) {channel="miio:basic:fan:Mode"}
+Number Mode "Fan Mode" (G_fan) {channel="miio:basic:fan:Mode"}
 Switch HorizontalSwing "Oscillation" (G_fan) {channel="miio:basic:fan:HorizontalSwing"}
 Number:Time OffDelayTime "Power-Off Timer" (G_fan) {channel="miio:basic:fan:OffDelayTime"}
 Switch Alarm "Notification Sound" (G_fan) {channel="miio:basic:fan:Alarm"}
@@ -17984,7 +17984,7 @@ note: Autogenerated example. Replace the id (fan) in the channel with your own. 
 Group G_fan "Mi Smart Standing Fan 1C" <status>
 Switch On "Power" (G_fan) {channel="miio:basic:fan:On"}
 Number FanLevel "Fan Level" (G_fan) {channel="miio:basic:fan:FanLevel"}
-Number Mode "Mode" (G_fan) {channel="miio:basic:fan:Mode"}
+Number Mode "Fan Mode" (G_fan) {channel="miio:basic:fan:Mode"}
 Switch HorizontalSwing "Oscillation" (G_fan) {channel="miio:basic:fan:HorizontalSwing"}
 Number:Time OffDelayTime "Power-Off Timer" (G_fan) {channel="miio:basic:fan:OffDelayTime"}
 Switch Alarm "Notification Sound" (G_fan) {channel="miio:basic:fan:Alarm"}
@@ -18001,7 +18001,7 @@ Group G_fan "Mi Smart Tower Fan" <status>
 Switch On "Power" (G_fan) {channel="miio:basic:fan:On"}
 Dimmer SpeedLevel "Fan Speed" (G_fan) {channel="miio:basic:fan:SpeedLevel"}
 Number FanLevel "Fan Level" (G_fan) {channel="miio:basic:fan:FanLevel"}
-Number Mode "Mode" (G_fan) {channel="miio:basic:fan:Mode"}
+Number Mode "Fan Mode" (G_fan) {channel="miio:basic:fan:Mode"}
 Switch HorizontalSwing "Oscillation" (G_fan) {channel="miio:basic:fan:HorizontalSwing"}
 Number:Angle HorizontalAngle "Oscillation Angle" (G_fan) {channel="miio:basic:fan:HorizontalAngle"}
 String MotorControl "Move Direction" (G_fan) {channel="miio:basic:fan:MotorControl"}
@@ -18145,7 +18145,7 @@ Group G_fan "Xiaomi Smart Tower Fan" <status>
 Switch On "Power" (G_fan) {channel="miio:basic:fan:On"}
 Dimmer SpeedLevel "Fan Speed" (G_fan) {channel="miio:basic:fan:SpeedLevel"}
 Number FanLevel "Fan Level" (G_fan) {channel="miio:basic:fan:FanLevel"}
-Number Mode "Mode" (G_fan) {channel="miio:basic:fan:Mode"}
+Number Mode "Fan Mode" (G_fan) {channel="miio:basic:fan:Mode"}
 Switch HorizontalSwing "Oscillation" (G_fan) {channel="miio:basic:fan:HorizontalSwing"}
 Number:Angle HorizontalAngle "Oscillation Angle" (G_fan) {channel="miio:basic:fan:HorizontalAngle"}
 String MotorControl "Move Direction" (G_fan) {channel="miio:basic:fan:MotorControl"}
@@ -29608,8 +29608,8 @@ Switch child_lock "Child Lock" (G_humidifier) {channel="miio:basic:humidifier:ch
 Switch delay "Turn-Off Delay" (G_humidifier) {channel="miio:basic:humidifier:delay"}
 Number:Time delay_time "Turn-Off Delay Time" (G_humidifier) {channel="miio:basic:humidifier:delay_time"}
 Number:Time delay_remain_time "Turn-Off Delay Remaining" (G_humidifier) {channel="miio:basic:humidifier:delay_remain_time"}
-Switch clean "Start Cleaning" (G_humidifier) {channel="miio:basic:humidifier:clean"}
 Number:Time clean_time_left "Cleaning Time Left" (G_humidifier) {channel="miio:basic:humidifier:clean_time_left"}
+Switch clean "Start Cleaning" (G_humidifier) {channel="miio:basic:humidifier:clean"}
 String actions "Actions" (G_humidifier) {channel="miio:basic:humidifier:actions"}
 ```
 
@@ -29733,8 +29733,8 @@ Number:Time delay_time "Turn-Off Delay Time" (G_humidifier) {channel="miio:basic
 Number water_status "Water" (G_humidifier) {channel="miio:basic:humidifier:water_status"}
 Switch overwet_protection "Over-Humidity Protection" (G_humidifier) {channel="miio:basic:humidifier:overwet_protection"}
 Number:Time dry_left_time "Drying Time Left" (G_humidifier) {channel="miio:basic:humidifier:dry_left_time"}
-Switch clean "Start Cleaning" (G_humidifier) {channel="miio:basic:humidifier:clean"}
 Number:Time clean_time_left "Cleaning Time Left" (G_humidifier) {channel="miio:basic:humidifier:clean_time_left"}
+Switch clean "Start Cleaning" (G_humidifier) {channel="miio:basic:humidifier:clean"}
 Switch led "Display" (G_humidifier) {channel="miio:basic:humidifier:led"}
 Number led_brightness "Display Brightness" (G_humidifier) {channel="miio:basic:humidifier:led_brightness"}
 Number:Dimensionless filter_life_level "Filter Life" (G_humidifier) {channel="miio:basic:humidifier:filter_life_level"}

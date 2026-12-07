@@ -1126,7 +1126,8 @@
 				"tags": [
 					"Measurement",
 					"Level"
-				]
+				],
+				"category": "status"
 			},
 			{
 				"property": "side-brush-hours",
@@ -1171,7 +1172,8 @@
 				"tags": [
 					"Measurement",
 					"Level"
-				]
+				],
+				"category": "status"
 			},
 			{
 				"property": "main-brush-hours",
@@ -1216,7 +1218,8 @@
 				"tags": [
 					"Measurement",
 					"Level"
-				]
+				],
+				"category": "status"
 			},
 			{
 				"property": "hypa-hours",
@@ -1262,7 +1265,8 @@
 					"Measurement",
 					"Level"
 				],
-				"readmeComment": "Not read by the Mi Home app; the mop cloth has no reset action."
+				"readmeComment": "Not read by the Mi Home app; the mop cloth has no reset action.",
+				"category": "status"
 			},
 			{
 				"property": "mop-hours",
@@ -1607,7 +1611,8 @@
 				"tags": [
 					"Control"
 				],
-				"readmeComment": "Language code as used by the Mi Home app, sent as typed."
+				"readmeComment": "Language code as used by the Mi Home app, sent as typed.",
+				"category": "settings"
 			},
 			{
 				"property": "dnd-enable",
