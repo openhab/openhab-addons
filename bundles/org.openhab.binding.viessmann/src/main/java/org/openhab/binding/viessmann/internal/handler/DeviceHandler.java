@@ -118,7 +118,7 @@ public class DeviceHandler extends ViessmannThingHandler {
 
     /**
      * Holiday programs this binding unscheduled because a date was changed. They are reported as inactive until they
-     * are scheduled again. Unsent dates alone (e.g. after a rejected changeEndDate) do not unschedule a program.
+     * are scheduled again. Unsent dates alone (e.g. after a rejected schedule request) do not unschedule a program.
      */
     private final Set<String> unscheduledForEdit = ConcurrentHashMap.newKeySet();
 
@@ -392,33 +392,6 @@ public class DeviceHandler extends ViessmannThingHandler {
     }
 
     /**
-     * An end date entered for a program that is active on the heat pump can be applied directly with the
-     * feature's changeEndDate command, without unscheduling the program. This is only done when the start date is
-     * not being changed at the same time.
-     *
-     * @param reportedActive the program's "active" value as last reported by the API (or the last OnOff command)
-     */
-    static boolean useChangeEndDate(String suffix, @Nullable String changeEndDateUri, @Nullable String reportedActive,
-            boolean startPending) {
-        return "end".equals(suffix) && changeEndDateUri != null && !changeEndDateUri.isBlank()
-                && ("true".equalsIgnoreCase(reportedActive) || "ON".equals(reportedActive)) && !startPending;
-    }
-
-    /**
-     * After a changeEndDate request the new end date is no longer pending if the API accepted it. Otherwise it stays
-     * pending, so polling does not replace it and a later activation still sends it.
-     */
-    static void updatePendingEndDate(Map<String, String> pendingDates, String endChannelId, String value,
-            boolean sent) {
-        if (sent) {
-            // a newer edit of the end date stays pending
-            pendingDates.remove(endChannelId, value);
-        } else {
-            pendingDates.put(endChannelId, value);
-        }
-    }
-
-    /**
      * The unschedule command of a holiday program. It is derived from the schedule command, because the command
      * resolved for a date channel may also be changeEndDate.
      */
@@ -528,21 +501,6 @@ public class DeviceHandler extends ViessmannThingHandler {
         }
 
         if (channelUID.getId().contains("holiday")) {
-            String changeEndDateUri = prop.get("changeEndDateUri");
-            if (changeEndDateUri != null && useChangeEndDate(suffix, changeEndDateUri,
-                    storedChannelValues.getProperty(channelId + "#active"),
-                    pendingHolidayDates.containsKey(channelId + "#start"))) {
-                logger.debug("Changing end date of the active program {} to {}", channelId, value);
-                JsonObject json = new JsonObject();
-                json.addProperty("end", value.toString());
-                boolean sent = sendChannelCommand(changeEndDateUri, json.toString(), 0, false);
-                updatePendingEndDate(pendingHolidayDates, channelUID.getId(), value.toString(), sent);
-                if (sent) {
-                    scheduleHolidayRefresh();
-                }
-                return;
-            }
-
             logger.debug("Command cached for activation via active channel");
             pendingHolidayDates.put(channelUID.getId(), value.toString());
             if (sendChannelCommand(unscheduleUri(prop.get("scheduleUri"), up.uri()), "{}", 0, false)) {
