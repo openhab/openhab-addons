@@ -252,7 +252,7 @@ public class MiIoBasicHandlerCustomStringTest {
         assertEquals(List.of("set_mode[\"silent\"]"),
                 handler.sendToDatabaseChannel("zhimi.humidifier.v1.json", "mode", "Silent"));
         assertEquals(List.of("set_doorbell_push[\"on\"]"),
-                handler.sendToDatabaseChannel("lumi.gateway.json", "doorbellPush", "ON"));
+                handler.sendToDatabaseChannel("lumi.gateway.json", "doorbell_push", "ON"));
     }
 
     @Test
