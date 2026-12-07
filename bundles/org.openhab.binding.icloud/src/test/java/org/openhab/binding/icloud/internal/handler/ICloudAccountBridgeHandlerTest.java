@@ -489,4 +489,57 @@ class ICloudAccountBridgeHandlerTest extends HandlerTestSupport {
         assertEquals(ThingStatus.REMOVED, lastStatus().getStatus());
         verify(service, never()).startNewChallenge();
     }
+
+    @Test
+    void whenAChallengeOfTheOldLifecycleOpensAfterReinitializationThenTheNewLifecycleRunsItsOwnLogin()
+            throws Exception {
+        createHandler("secret", null);
+        requireTwoFa();
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(service.submitCode(challenge, "123456")).thenReturn(new CodeResult.WrongCode());
+        when(service.startNewChallenge()).thenAnswer(invocation -> {
+            starting.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return DEVICE_PENDING;
+        });
+        initAndWait();
+        handler.handleConfigurationUpdate(Map.of("code", "123456"));
+        assertTrue(starting.await(10, TimeUnit.SECONDS));
+
+        handler.dispose();
+        when(service.authenticate()).thenReturn(new AuthResult.Authenticated());
+        handler.initialize();
+        release.countDown();
+
+        // the old task opens its challenge first; the new lifecycle must still sign in
+        verify(service, timeout(10_000).times(2)).authenticate();
+    }
+
+    @Test
+    void whenARejectedSignInOfTheOldLifecycleArrivesAfterReinitializationThenTheNewLifecycleRunsItsOwnLogin()
+            throws Exception {
+        createHandler("secret", null);
+        requireTwoFa();
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(service.submitCode(challenge, "123456")).thenReturn(new CodeResult.WrongCode());
+        when(service.startNewChallenge()).thenAnswer(invocation -> {
+            starting.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            throw new SignInException(SignInFailure.INVALID_CREDENTIALS, null);
+        });
+        initAndWait();
+        handler.handleConfigurationUpdate(Map.of("code", "123456"));
+        assertTrue(starting.await(10, TimeUnit.SECONDS));
+
+        handler.dispose();
+        when(service.authenticate()).thenReturn(new AuthResult.Authenticated());
+        handler.initialize();
+        release.countDown();
+
+        verify(service, timeout(10_000).times(2)).authenticate();
+        verify(devices, timeout(10_000)).refreshClient();
+        assertNotEquals(ThingStatusDetail.CONFIGURATION_ERROR, lastStatus().getStatusDetail());
+    }
 }

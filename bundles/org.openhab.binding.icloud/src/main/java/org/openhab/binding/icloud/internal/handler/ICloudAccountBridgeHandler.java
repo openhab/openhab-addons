@@ -148,10 +148,10 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         synchronized (this) {
             active = true;
             generation = lifecycleGeneration;
+            authState = AuthState.INITIAL;
+            automaticChallengesLeft = 1;
+            iCloudService = null;
         }
-        authState = AuthState.INITIAL;
-        automaticChallengesLeft = 1;
-        iCloudService = null;
 
         this.iCloudDeviceInformationCache = new ExpiringCache<>(CACHE_EXPIRY,
                 () -> callApiWithRetryAndExceptionHandling(generation, () ->
@@ -197,6 +197,17 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
 
     private boolean isCurrent(int generation) {
         return active && generation == lifecycleGeneration;
+    }
+
+    /** Sets the login state unless the task belongs to an ended lifecycle; returns whether it was set. */
+    private boolean setAuthState(int generation, AuthState state) {
+        synchronized (this) {
+            if (!isCurrent(generation)) {
+                return false;
+            }
+            authState = state;
+            return true;
+        }
     }
 
     /**
@@ -273,13 +284,13 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                     if (e.getStatusCode() == 421 || e.getStatusCode() == 450) {
                         logger.debug("Authentication error detected (code {}), triggering re-authentication",
                                 e.getStatusCode());
-                        authState = AuthState.INITIAL;
+                        setAuthState(generation, AuthState.INITIAL);
                     }
                 } catch (IllegalStateException e) {
                     // Thrown if the session lacks the web service URLs. Only a new login provides them.
                     logger.debug("iCloud session is not usable, triggering re-authentication.", e);
                     failure = "iCloud session is not usable";
-                    authState = AuthState.INITIAL;
+                    setAuthState(generation, AuthState.INITIAL);
                 } catch (IOException e) {
                     logger.debug("Unable to refresh device data", e);
                     reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, describe(e));
@@ -414,7 +425,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
         }
         if (result instanceof CodeResult.Accepted) {
             automaticChallengesLeft = 1;
-            authState = AuthState.AUTHENTICATED;
+            setAuthState(generation, AuthState.AUTHENTICATED);
             Configuration configuration = editConfiguration();
             configuration.put(CODE_KEY, "");
             updateConfiguration(configuration);
@@ -461,7 +472,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             return;
         }
         service.closeChallenge();
-        authState = AuthState.USER_PW_INVALID;
+        setAuthState(generation, AuthState.USER_PW_INVALID);
         if (reportEnd && endText != null) {
             reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR, endText);
         }
@@ -472,13 +483,15 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             return;
         }
         service.closeChallenge();
-        authState = AuthState.USER_PW_INVALID;
+        setAuthState(generation, AuthState.USER_PW_INVALID);
         reportOffline(generation, detail, description);
     }
 
     /** Reports the open challenge and starts its time limit. */
     private void openedChallenge(int generation, PendingInfo pending, boolean replacement) {
-        authState = AuthState.WAIT_FOR_CODE;
+        if (!setAuthState(generation, AuthState.WAIT_FOR_CODE)) {
+            return;
+        }
         ICloudAccountThingConfiguration config = getConfigAs(ICloudAccountThingConfiguration.class);
         String configured = config.code;
         boolean staleCode = configured != null && !configured.isBlank()
@@ -513,7 +526,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 return;
             }
             service.closeChallenge();
-            authState = AuthState.USER_PW_INVALID;
+            setAuthState(generation, AuthState.USER_PW_INVALID);
             reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR, StatusTexts.challengeEnded());
         }
     }
@@ -636,7 +649,9 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 return false;
             }
             // ONLINE is reported by the caller once the actual request succeeded.
-            authState = AuthState.AUTHENTICATED;
+            if (!setAuthState(generation, AuthState.AUTHENTICATED)) {
+                return false;
+            }
             logger.debug("iCloud bridge handler authenticated.");
             return true;
         } catch (IOException e) {
@@ -653,9 +668,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             } else {
                 // Any other HTTP error of the login is treated as a rejected login. Retrying it automatically could
                 // get the account locked.
-                if (isCurrent(generation)) {
-                    authState = AuthState.USER_PW_INVALID;
-                }
+                setAuthState(generation, AuthState.USER_PW_INVALID);
                 logger.debug("iCloud login was rejected with HTTP status {}.", statusCode);
                 reportOffline(generation, ThingStatusDetail.CONFIGURATION_ERROR,
                         "iCloud login rejected with HTTP status " + statusCode);
@@ -679,7 +692,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             return;
         }
         logger.debug("iCloud sign-in ended with {}.", e.getFailure());
-        authState = AuthState.USER_PW_INVALID;
+        setAuthState(generation, AuthState.USER_PW_INVALID);
         ICloudService service = iCloudService;
         if (service != null) {
             service.closeChallenge();
