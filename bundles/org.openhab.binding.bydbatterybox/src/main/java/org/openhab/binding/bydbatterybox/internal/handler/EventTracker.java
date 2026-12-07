@@ -71,9 +71,14 @@ class EventTracker {
     }
 
     /**
-     * What a unit no longer owes: the channels its history was published to and how far back it was read. A unit is
-     * read again for a channel that was linked afterwards, and whenever the configured limits let the log reach
-     * further back than they did before, because only then does a reading offer entries that were not published.
+     * What a unit no longer owes: the channels its history was published to and the limits of the reading that
+     * published it. A unit is read again for a channel that was linked afterwards, and whenever the configured limits
+     * let the log reach further back than those of that reading, because only then does a reading offer entries that
+     * were not published.
+     * <p>
+     * The two limits bound one reading jointly, which stops at whichever of them comes first, so they only describe
+     * what was read as a pair: the pages of one reading say nothing about how far back another one that was allowed
+     * more pages but stopped at its start really reached.
      *
      * @param channels ids of the channels the history reached
      * @param pages the number of pages the history was read with
@@ -88,14 +93,6 @@ class EventTracker {
             Instant done = from();
             // a history read without a limit cannot be reached past, and one read with a limit by any earlier one
             return done != null && (wanted == null || wanted.isBefore(done));
-        }
-
-        /** @return the limit of the reading that reached further back, {@code null} meaning no limit at all */
-        static @Nullable Instant furtherBack(@Nullable Instant one, @Nullable Instant other) {
-            if (one == null || other == null) {
-                return null;
-            }
-            return one.isBefore(other) ? one : other;
         }
     }
 
@@ -268,10 +265,13 @@ class EventTracker {
         // a reading that returned nothing returned above, so the history of this unit is really the one it has
         if (history != null) {
             recovered.merge(unit, history, (done, read) -> {
+                // the channels add up, because every reading publishes to all of them, but the limits are those of
+                // this reading: the greatest number of pages and the earliest start of two readings would claim a
+                // depth neither of them reached. A reading always walks back from the newest page, so the entries of
+                // an earlier and deeper one are published as well; forgetting it only reads a log again.
                 Set<String> channels = new HashSet<>(done.channels());
                 channels.addAll(read.channels());
-                return new Recovery(channels, Math.max(done.pages(), read.pages()),
-                        Recovery.furtherBack(done.from(), read.from()));
+                return new Recovery(channels, read.pages(), read.from());
             });
         }
         boolean first = reported.add(unit);

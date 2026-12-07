@@ -275,8 +275,46 @@ class EventTrackerTest {
         tracker.update(1, List.of(entry(1)), new EventTracker.Recovery(LINKED, PAGES + 1, null));
 
         assertEquals(-1, tracker.nextHistoryUnit(1, unit -> unit == 1 ? LINKED : Set.of(), PAGES + 1, null));
-        // the deeper reading stays recorded, so going back to fewer pages reads nothing again
+        // the reading that was made reached further back than fewer pages would, so those read nothing again
         assertEquals(-1, tracker.nextHistoryUnit(1, unit -> unit == 1 ? LINKED : Set.of(), PAGES, null));
+    }
+
+    /**
+     * The two limits bound one reading jointly, so what two readings reached must not be taken apart: a reading of
+     * many pages that stopped at a recent start and one of few pages that was asked for an old start reach neither
+     * the depth of the first nor the start of the second, and the combination of both is still owed.
+     */
+    @Test
+    void theLimitsOfOneReadingAreNotMixedWithThoseOfAnother() {
+        IntFunction<Set<String>> linked = unit -> unit == 1 ? LINKED : Set.of();
+        Instant recent = Instant.parse("2026-11-01T12:00:00Z");
+        Instant old = Instant.parse("2026-01-01T00:00:00Z");
+
+        // 100 pages back to the recent start, which stops the reading long before the pages are used up
+        tracker.update(1, List.of(entry(1)), new EventTracker.Recovery(LINKED, 100, recent));
+        // the old start reaches further back, so the unit is read again, now with the pages back at their default
+        assertEquals(1, tracker.nextHistoryUnit(1, linked, PAGES, old));
+        tracker.update(1, List.of(entry(1)), new EventTracker.Recovery(LINKED, PAGES, old));
+
+        // those few pages did not reach the old start, so 100 pages with it are read
+        assertEquals(1, tracker.nextHistoryUnit(1, linked, 100, old));
+    }
+
+    /**
+     * A channel that is linked while fewer pages are configured than an earlier reading used only sees what those
+     * pages reach. Recording it as having the history of the deeper reading would never offer that one again.
+     */
+    @Test
+    void aChannelLinkedAfterAShallowerReadingIsStillOwedTheDeeperHistory() {
+        Set<String> shared = Set.of("events#last-event");
+        Set<String> both = Set.of("events#last-event", "tower-1#event");
+        IntFunction<Set<String>> linked = unit -> unit == 1 ? both : Set.of();
+
+        tracker.update(1, List.of(entry(1)), new EventTracker.Recovery(shared, 100, null));
+        assertEquals(1, tracker.nextHistoryUnit(1, linked, PAGES, null));
+        tracker.update(1, List.of(entry(1)), new EventTracker.Recovery(both, PAGES, null));
+
+        assertEquals(1, tracker.nextHistoryUnit(1, linked, 100, null));
     }
 
     @Test
