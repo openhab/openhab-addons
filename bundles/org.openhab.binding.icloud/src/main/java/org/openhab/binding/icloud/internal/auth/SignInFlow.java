@@ -175,6 +175,23 @@ public class SignInFlow {
         return signIn(trustTokens);
     }
 
+    /**
+     * Signs in again with the stored trust token, without {@code /validate}. Used when a web service refused the
+     * session although {@code /validate} accepts it.
+     *
+     * @return {@link AuthResult.Authenticated} or {@link AuthResult.CodeRequired}
+     * @throws IOException if an I/O error occurred
+     * @throws InterruptedException if the thread was interrupted
+     * @throws ICloudApiResponseException for HTTP 5xx
+     * @throws SignInException for a classified outcome that needs a user action
+     */
+    public AuthResult signInAgain()
+            throws IOException, InterruptedException, ICloudApiResponseException, SignInException {
+        closeChallenge();
+        options = null;
+        return signIn(List.of());
+    }
+
     private AuthResult signIn(List<String> bodyTokens)
             throws IOException, InterruptedException, ICloudApiResponseException, SignInException {
         Set<String> tokens = new LinkedHashSet<>();

@@ -66,6 +66,7 @@ import org.slf4j.LoggerFactory;
  * @author Simon Spielmann - Rework for new iCloud API
  * @author Simon Spielmann - Recover status after bridge and communication failures
  * @author Simon Spielmann - Code entry without re-initialization, status texts, session removal
+ * @author Simon Spielmann - Sign in again when Find My refuses the session
  */
 @NonNullByDefault
 public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
@@ -99,6 +100,9 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
 
     /** Budget of the one automatic new challenge. */
     private volatile int automaticChallengesLeft;
+
+    /** Whether the one sign-in after a Find My HTTP 450 was used; guarded by the handler monitor. */
+    private boolean signInAfter450Used;
 
     /** Time an open challenge waits for a code. Package-private so tests can shorten it. */
     Duration challengeTtl = Duration.ofMinutes(10);
@@ -150,6 +154,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             generation = lifecycleGeneration;
             authState = AuthState.INITIAL;
             automaticChallengesLeft = 1;
+            signInAfter450Used = false;
             iCloudService = null;
         }
 
@@ -159,7 +164,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 // called. Cannot use method local iCloudService instance here, because instance may be replaced with a
                 // new
                 // one during retry.
-                iCloudService.getDevices().refreshClient()));
+                findMySucceeded(generation, iCloudService.getDevices().refreshClient())));
 
         updateStatus(ThingStatus.UNKNOWN);
 
@@ -208,6 +213,27 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             authState = state;
             return true;
         }
+    }
+
+    /** Marks the one sign-in after a Find My HTTP 450 as used; returns false if it was used already. */
+    private boolean useSignInAfter450(int generation) {
+        synchronized (this) {
+            if (!isCurrent(generation) || signInAfter450Used) {
+                return false;
+            }
+            signInAfter450Used = true;
+            return true;
+        }
+    }
+
+    /** Frees the sign-in after a Find My HTTP 450 again and passes the result through. */
+    private <@Nullable T> T findMySucceeded(int generation, T result) {
+        synchronized (this) {
+            if (isCurrent(generation)) {
+                signInAfter450Used = false;
+            }
+        }
+        return result;
     }
 
     /**
@@ -261,7 +287,7 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 }
             }
 
-            if (authState == AuthState.INITIAL) {
+            if (authState == AuthState.INITIAL || authState == AuthState.SESSION_INVALID) {
                 success = checkLogin(generation);
             }
             if (authState != AuthState.AUTHENTICATED && !success) {
@@ -281,10 +307,19 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
                 } catch (ICloudApiResponseException e) {
                     logger.debug("ICloudApiResponseException with status code {}", e.getStatusCode());
                     failure = "iCloud request failed with HTTP status " + e.getStatusCode();
-                    if (e.getStatusCode() == 421 || e.getStatusCode() == 450) {
-                        logger.debug("Authentication error detected (code {}), triggering re-authentication",
-                                e.getStatusCode());
+                    if (e.getStatusCode() == 421) {
+                        logger.debug("Authentication error detected (code 421), triggering re-authentication");
                         setAuthState(generation, AuthState.INITIAL);
+                    } else if (e.getStatusCode() == 450) {
+                        if (!useSignInAfter450(generation)) {
+                            // the sign-in after the last 450 did not help, so no further sign-in until Find My works
+                            logger.debug("Find My refused the session again (code 450), not signing in again.");
+                            setAuthState(generation, AuthState.INITIAL);
+                            reportOffline(generation, ThingStatusDetail.COMMUNICATION_ERROR, failure);
+                            return null;
+                        }
+                        logger.debug("Find My refused the session (code 450), signing in again.");
+                        setAuthState(generation, AuthState.SESSION_INVALID);
                     }
                 } catch (IllegalStateException e) {
                     // Thrown if the session lacks the web service URLs. Only a new login provides them.
@@ -606,12 +641,13 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
 
     @SuppressWarnings("null")
     public void findMyDevice(String deviceId) throws IOException, InterruptedException {
-        callApiWithRetryAndExceptionHandling(lifecycleGeneration, () -> {
+        final int generation = lifecycleGeneration;
+        callApiWithRetryAndExceptionHandling(generation, () -> {
             // callApiWithRetryAndExceptionHanlding ensures that iCloudService is not null when the following is
             // called. Cannot use method local iCloudService instance here, because instance may be replaced with a new
             // one during retry.
             iCloudService.getDevices().playSound(deviceId);
-            return null;
+            return findMySucceeded(generation, null);
         });
     }
 
@@ -636,7 +672,8 @@ public class ICloudAccountBridgeHandler extends BaseBridgeHandler {
             throw new IllegalStateException("2-FA authentication not completed.");
         }
         try {
-            AuthResult result = localICloudService.authenticate();
+            AuthResult result = authState == AuthState.SESSION_INVALID ? localICloudService.signInAgain()
+                    : localICloudService.authenticate();
             if (!isCurrent(generation)) {
                 return false;
             }

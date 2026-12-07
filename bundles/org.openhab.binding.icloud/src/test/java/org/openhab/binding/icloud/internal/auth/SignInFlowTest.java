@@ -129,6 +129,50 @@ class SignInFlowTest {
         assertNull(fixture.session.getTrustToken(), "the trust token Apple did not accept is discarded");
     }
 
+    @Test
+    void whenSignInAgainThenNoValidateAndTheStoredTrustTokenIsSent() throws Exception {
+        fixture.withStoredSession();
+        fixture.defaults(FlowFixture.signedIn());
+        SignInFlow flow = fixture.flow(TwoFactorMethod.AUTO);
+
+        assertEquals(new AuthResult.Authenticated(), flow.signInAgain());
+
+        assertTrue(transport.requests("POST", "/validate").isEmpty());
+        Map<String, Object> body = JsonUtils.toMap(transport.requests("POST", "/signin/complete").get(0).body());
+        assertEquals(List.of(Fixtures.TRUST_TOKEN), body.get("trustTokens"));
+        assertEquals(1, transport.requests("POST", "/accountLogin").size());
+    }
+
+    @Test
+    void whenSignInAgainAsksForEscrowThenProofAndAccountLoginFollow() throws Exception {
+        fixture.withStoredSession();
+        transport.on("POST", "/escrow/init", FakeResponse.of(200, Fixtures.signInInit(1000)));
+        transport.on("POST", "/escrow/complete", FakeResponse.of(200));
+        fixture.defaults(FakeResponse.of(409, "{\"authType\":\"hsa2\"}").header("X-Apple-PDP", "true"));
+        SignInFlow flow = fixture.flow(TwoFactorMethod.AUTO);
+
+        assertEquals(new AuthResult.Authenticated(), flow.signInAgain());
+
+        assertTrue(transport.requests("POST", "/validate").isEmpty());
+        assertEquals(1, transport.requests("POST", "/escrow/complete").size());
+        assertEquals(1, transport.requests("POST", "/accountLogin").size());
+    }
+
+    @Test
+    void whenSignInAgainAndTrustIsNotAcceptedThenTwoFactorStarts() throws Exception {
+        fixture.withStoredSession();
+        transport.on("PUT", "/verify/trusteddevice/securitycode", FakeResponse.of(200));
+        transport.on("GET", "/appleauth/auth$", FakeResponse.of(200, optionsPage()));
+        fixture.defaults(FlowFixture.twoFactorRequired());
+        SignInFlow flow = fixture.flow(TwoFactorMethod.AUTO);
+
+        AuthResult result = flow.signInAgain();
+
+        assertEquals(new AuthResult.CodeRequired(new PendingInfo(Delivery.APPLE_DEVICE, null)), result);
+        assertTrue(transport.requests("POST", "/validate").isEmpty());
+        assertNotNull(flow.openChallenge());
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = { "401|{}|INVALID_CREDENTIALS",
             "403|{\"serviceErrors\":[{\"code\":\"-20209\"}]}|ACCOUNT_LOCKED",
