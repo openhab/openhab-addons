@@ -36,7 +36,7 @@ import org.openhab.core.thing.binding.generic.ChannelTransformation;
 @NonNullByDefault
 class ImageUrlChannelState extends HomeAssistantChannelState {
     private final ImageDownload imageDownload;
-    private final PayloadCodec payloadCodec;
+    private final HomeAssistantPayloadCodec payloadCodec;
 
     private final Object downloadLock = new Object();
     private @Nullable Future<?> download;
@@ -47,7 +47,7 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
     ImageUrlChannelState(ChannelConfig config, ChannelUID channelUID, Value cachedValue,
             ChannelStateUpdateListener listener, @Nullable ChannelTransformation transformation,
             ImageDownload imageDownload, HomeAssistantPayloadCodec payloadCodec) {
-        super(config, channelUID, cachedValue, listener, null, transformation, null, payloadCodec);
+        super(config, channelUID, cachedValue, listener, null, null, transformation, null, payloadCodec);
         this.imageDownload = imageDownload;
         this.payloadCodec = payloadCodec;
     }
