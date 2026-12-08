@@ -19,6 +19,7 @@
 			<context>thing</context>
 			<label>TP-Link Account</label>
 			<description>The TP-Link account Thing to log in with, for a device that no longer answers on port 9999.</description>
+			<limitToOptions>false</limitToOptions>
 		</parameter>
 		<parameter name="transitionPeriod" type="integer" min="0">
 			<label>Transition Period</label>
@@ -48,6 +49,7 @@
 			<context>thing</context>
 			<label>TP-Link Account</label>
 			<description>The TP-Link account Thing to log in with, for a device that no longer answers on port 9999.</description>
+			<limitToOptions>false</limitToOptions>
 		</parameter>
 		<parameter name="refresh" type="integer" min="1">
 			<label>Refresh Rate</label>
@@ -71,6 +73,7 @@
 			<context>thing</context>
 			<label>TP-Link Account</label>
 			<description>The TP-Link account Thing to log in with, for a device that no longer answers on port 9999.</description>
+			<limitToOptions>false</limitToOptions>
 		</parameter>
 		<parameter name="refresh" type="integer" min="1">
 			<label>Refresh Rate</label>
