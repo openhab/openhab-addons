@@ -13,9 +13,10 @@
 package org.openhab.io.openhabcloud.internal;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -52,7 +53,7 @@ public class LocalOpenHabServer implements AutoCloseable {
 
     private final Server server = new Server();
     private final ServerConnector connector = new ServerConnector(server);
-    private final AtomicInteger requestCount = new AtomicInteger();
+    private final Semaphore requests = new Semaphore(0);
     private final CountDownLatch slowRequestStarted = new CountDownLatch(1);
     private final CountDownLatch releaseSlowRequest = new CountDownLatch(1);
     private final CountDownLatch webSocketOpened = new CountDownLatch(1);
@@ -78,8 +79,13 @@ public class LocalOpenHabServer implements AutoCloseable {
         return "http://127.0.0.1:" + connector.getLocalPort();
     }
 
-    int requestCount() {
-        return requestCount.get();
+    /**
+     * Waits for a request that was not waited for before.
+     *
+     * @return {@code false} if no request arrived within the timeout
+     */
+    boolean awaitRequest(Duration timeout) throws InterruptedException {
+        return requests.tryAcquire(timeout.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     boolean awaitSlowRequestStarted() throws InterruptedException {
@@ -102,7 +108,7 @@ public class LocalOpenHabServer implements AutoCloseable {
     private class RestHandler extends Handler.Abstract {
         @Override
         public boolean handle(Request request, Response response, Callback callback) throws Exception {
-            requestCount.incrementAndGet();
+            requests.release();
             switch (Request.getPathInContext(request)) {
                 case "/rest/echo" -> echo(request, response, callback);
                 case "/rest/slow" -> slow(response, callback);

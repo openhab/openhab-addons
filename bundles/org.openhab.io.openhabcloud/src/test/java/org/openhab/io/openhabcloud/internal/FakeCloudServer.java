@@ -175,6 +175,7 @@ public class FakeCloudServer implements AutoCloseable {
         private final List<ReceivedEvent> events = new ArrayList<>();
         private final AtomicInteger pings = new AtomicInteger();
         private final CountDownLatch closed = new CountDownLatch(1);
+        private volatile boolean answerPings = true;
         private @Nullable Session session;
         private @Nullable PendingBinaryPacket pendingBinary;
 
@@ -221,7 +222,9 @@ public class FakeCloudServer implements AutoCloseable {
             switch (message.charAt(0)) {
                 case '2' -> {
                     pings.incrementAndGet();
-                    sendText("3" + message.substring(1));
+                    if (answerPings) {
+                        sendText("3" + message.substring(1));
+                    }
                 }
                 case '4' -> onSocketIoPacket(message.substring(1));
                 case '1' -> disconnect();
@@ -258,6 +261,13 @@ public class FakeCloudServer implements AutoCloseable {
          */
         int pingCount() {
             return pings.get();
+        }
+
+        /**
+         * Leaves the following pings of the client unanswered, like a connection that died silently.
+         */
+        void stopAnsweringPings() {
+            answerPings = false;
         }
 
         boolean awaitClosed() throws InterruptedException {
