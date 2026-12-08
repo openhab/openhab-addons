@@ -54,6 +54,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openhab.binding.lutron.internal.config.LeapBridgeConfig;
 import org.openhab.binding.lutron.internal.protocol.DeviceCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
@@ -384,6 +385,11 @@ class LeapBridgeHandlerTest {
                 {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneButtonStatusEvent"},\
                 "Body":{"ButtonStatus":{"Button":{"href":"/button/%d"},"ButtonEvent":{"EventType":"Press"}}}}\
                 """.formatted(button);
+    }
+
+    @Test
+    void certificateValidationIsOnByDefault() {
+        assertTrue(new LeapBridgeConfig().certValidate);
     }
 
     @Test
