@@ -103,6 +103,8 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
     private final Logger logger = LoggerFactory.getLogger(InfluxDBPersistenceService.class);
 
     private static final int COMMIT_INTERVAL = 3; // in s
+    // Visible for testing
+    static final int MAX_BATCH_SIZE = 1000; // points per write request
     protected static final String CONFIG_URI = "persistence:influxdb";
 
     // External dependencies
@@ -307,9 +309,12 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
 
     private void commit() {
         InfluxDBRepository repository = pointsQueue.isEmpty() ? null : connectedRepository();
-        if (repository != null) {
-            List<InfluxPoint> points = new ArrayList<>();
-            pointsQueue.drainTo(points);
+        if (repository == null) {
+            return;
+        }
+        // Write in bounded batches, the backlog after an outage could exceed the request size limit of the server.
+        List<InfluxPoint> points = new ArrayList<>();
+        while (pointsQueue.drainTo(points, MAX_BATCH_SIZE) > 0) {
             WriteResult result = repository.write(points);
             switch (result.outcome()) {
                 case SUCCESS -> logger.trace("Wrote {} elements to database", points.size());
@@ -317,10 +322,12 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
                     logger.warn("Re-queuing {} elements, failed to write batch: {}", points.size(), result.message());
                     pointsQueue.addAll(points);
                     repository.disconnect();
+                    return;
                 }
                 case REJECTED -> logger.warn("InfluxDB rejected a batch of {} elements, not retrying it: {}",
                         points.size(), result.message());
             }
+            points = new ArrayList<>();
         }
     }
 

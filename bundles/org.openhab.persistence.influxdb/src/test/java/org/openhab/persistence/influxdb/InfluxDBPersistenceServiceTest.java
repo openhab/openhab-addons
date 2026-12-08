@@ -26,10 +26,15 @@ import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.UR
 import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.USER_PARAM;
 import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.VERSION_PARAM;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,9 +43,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.persistence.FilterCriteria;
+import org.openhab.core.types.State;
 import org.openhab.persistence.influxdb.internal.InfluxDBMetadataService;
 import org.openhab.persistence.influxdb.internal.InfluxDBRepository;
 import org.openhab.persistence.influxdb.internal.InfluxDBRepository.WriteResult;
@@ -233,11 +240,46 @@ public class InfluxDBPersistenceServiceTest {
         instance.deactivate();
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    public void backlogIsWrittenInBatchesAndOnlyFailedBatchIsRetried() throws UnexpectedConditionException {
+        int batchSize = InfluxDBPersistenceService.MAX_BATCH_SIZE;
+        int total = 2 * batchSize + 500;
+        InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
+        when(influxDBRepositoryMock.write(any())).thenReturn(WriteResult.SUCCESS,
+                WriteResult.retry("connection refused"), WriteResult.SUCCESS);
+
+        // not connected yet, so the points pile up in the queue
+        for (int i = 0; i < total; i++) {
+            instance.store(ItemTestHelper.createNumberItem("number" + i, i));
+        }
+        when(influxDBRepositoryMock.isConnected()).thenReturn(true);
+
+        ArgumentCaptor<List<InfluxPoint>> captor = ArgumentCaptor.forClass(List.class);
+        verify(influxDBRepositoryMock, timeout(15000).times(4)).write(captor.capture());
+        List<List<InfluxPoint>> batches = captor.getAllValues();
+        assertThat(batches.stream().map(List::size).toList(), is(List.of(batchSize, batchSize, batchSize, 500)));
+        // the second batch failed, the others contain every point exactly once
+        List<String> written = Stream.of(batches.get(0), batches.get(2), batches.get(3)).flatMap(List::stream)
+                .map(point -> String.valueOf(point.getTags().get("item"))).toList();
+        assertThat(written.size(), is(total));
+        assertThat(Set.copyOf(written).size(), is(total));
+        verify(influxDBRepositoryMock).disconnect();
+        instance.deactivate();
+    }
+
     private InfluxDBPersistenceService getService(Map<String, Object> config) {
         return new InfluxDBPersistenceService(mock(ItemRegistry.class), influxDBMetadataService, config) {
             @Override
             protected InfluxDBRepository createInfluxDBRepository() {
                 return influxDBRepositoryMock;
+            }
+
+            @Override
+            CompletableFuture<@Nullable InfluxPoint> convert(Item item, State state, Instant timeStamp,
+                    @Nullable String storeAlias) {
+                // wait for the conversion, so the point is queued when store() returns
+                return CompletableFuture.completedFuture(super.convert(item, state, timeStamp, storeAlias).join());
             }
         };
     }
