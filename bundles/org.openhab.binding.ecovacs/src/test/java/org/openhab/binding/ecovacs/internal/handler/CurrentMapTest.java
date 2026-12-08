@@ -13,6 +13,8 @@
 package org.openhab.binding.ecovacs.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 import java.util.Arrays;
 import java.util.List;
@@ -20,7 +22,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
+import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
+import org.openhab.binding.ecovacs.internal.api.commands.GetActiveMapIdCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetMapLayoutCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetMapPositionsCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetMapRoomsCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetMapTraceCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetVirtualWallsCommand;
+import org.openhab.binding.ecovacs.internal.api.model.MapLayout;
 import org.openhab.binding.ecovacs.internal.api.model.MapPoint;
+import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
+import org.openhab.binding.ecovacs.internal.api.model.MapRoom;
 import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
 
 /**
@@ -28,6 +41,32 @@ import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
  */
 @NonNullByDefault
 class CurrentMapTest {
+
+    @Test
+    void describesRoomsWithoutPositionsAndTrace() throws Exception {
+        List<MapPoint> outline = List.of(new MapPoint(0, 0), new MapPoint(2000, 0), new MapPoint(2000, 1000),
+                new MapPoint(0, 1000));
+        EcovacsDevice device = mock(EcovacsDevice.class);
+        when(device.sendCommand(any(GetActiveMapIdCommand.class))).thenReturn("1");
+        when(device.sendCommand(any(GetMapLayoutCommand.class)))
+                .thenReturn(new MapLayout(List.of(new MapLayout.Area("0", outline)), List.of(), List.of(outline)));
+        when(device.sendCommand(any(GetMapRoomsCommand.class)))
+                .thenReturn(List.of(new MapRoom("0", "Kitchen", new MapPoint(1000, 500))));
+        when(device.sendCommand(any(GetVirtualWallsCommand.class))).thenReturn(List.of());
+        when(device.sendCommand(any(GetMapPositionsCommand.class))).thenReturn(new MapPositions(null, null));
+        when(device.sendCommand(any(GetMapTraceCommand.class))).thenThrow(new EcovacsApiException("timeout"));
+        CurrentMap map = new CurrentMap();
+
+        map.refreshLayout(device);
+
+        assertEquals("[{\"id\":\"A\",\"name\":\"Kitchen\",\"center\":[50.0,50.0],"
+                + "\"outline\":[[14.3,77.8],[85.7,77.8],[85.7,22.2],[14.3,22.2]]}]", map.describeRooms());
+        verify(device, never()).sendCommand(any(GetMapPositionsCommand.class));
+        verify(device, never()).sendCommand(any(GetMapTraceCommand.class));
+        // a failing trace request doesn't affect the rooms fetched before
+        assertThrows(EcovacsApiException.class, () -> map.refreshPositions(device));
+        assertNotNull(map.describeRooms());
+    }
 
     @Test
     void appendsAndReplacesTraceParts() {

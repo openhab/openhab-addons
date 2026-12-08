@@ -663,14 +663,19 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 }
             }
 
+            boolean mapLinked = isLinked(CHANNEL_ID_CURRENT_MAP);
             if (device.hasCapability(DeviceCapability.MAP_OUTLINES)
-                    && (isLinked(CHANNEL_ID_CURRENT_MAP) || isLinked(CHANNEL_ID_CURRENT_MAP_ROOMS))) {
+                    && (mapLinked || isLinked(CHANNEL_ID_CURRENT_MAP_ROOMS))) {
                 try {
-                    currentMap.refresh(device);
-                    updateCurrentMapChannel();
+                    currentMap.refreshLayout(device);
                     String rooms = currentMap.describeRooms();
                     if (rooms != null) {
                         updateState(CHANNEL_ID_CURRENT_MAP_ROOMS, new StringType(rooms));
+                    }
+                    // the rooms don't depend on the positions and the trace, which are only needed for the image
+                    if (mapLinked) {
+                        currentMap.refreshPositions(device);
+                        updateCurrentMapChannel();
                     }
                 } catch (EcovacsApiException e) {
                     if (e.isAuthFailure) {

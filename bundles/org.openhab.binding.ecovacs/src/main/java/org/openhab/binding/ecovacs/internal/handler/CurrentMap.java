@@ -55,20 +55,25 @@ class CurrentMap {
     }
 
     /**
-     * Fetches the active map from the device.
+     * Fetches the outlines, rooms and virtual walls of the active map from the device.
      */
-    void refresh(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
+    void refreshLayout(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
         String mapId = device.sendCommand(new GetActiveMapIdCommand());
         MapRenderer renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)));
         List<MapRoom> rooms = device.sendCommand(new GetMapRoomsCommand(mapId));
         List<List<MapPoint>> virtualWalls = device.sendCommand(new GetVirtualWallsCommand(mapId));
-        MapPositions positions = device.sendCommand(new GetMapPositionsCommand());
         synchronized (this) {
             this.renderer = renderer;
             this.rooms = rooms;
             this.virtualWalls = virtualWalls;
-            this.positions = positions;
         }
+    }
+
+    /**
+     * Fetches the positions on the map and the trace of the cleaning run from the device.
+     */
+    void refreshPositions(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
+        setPositions(device.sendCommand(new GetMapPositionsCommand()));
         fetchTrace(start -> device.sendCommand(new GetMapTraceCommand(start)));
     }
 
