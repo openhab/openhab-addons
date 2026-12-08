@@ -156,7 +156,7 @@ public class ComponentChannel {
         private boolean retain;
         private boolean trigger;
         private boolean isAdvanced;
-        private boolean downloadImage;
+        private @Nullable ImageDownload imageDownload;
         private @Nullable AutoUpdatePolicy autoUpdatePolicy;
         private @Nullable Integer qos;
         private @Nullable Predicate<Command> commandFilter;
@@ -267,8 +267,8 @@ public class ComponentChannel {
             return this;
         }
 
-        public Builder withImageDownload() {
-            this.downloadImage = true;
+        public Builder withImageDownload(ImageDownload imageDownload) {
+            this.imageDownload = imageDownload;
             return this;
         }
 
@@ -316,9 +316,10 @@ public class ComponentChannel {
             }
 
             ChannelConfig channelConfig = channelConfigBuilder.build();
-            channelState = downloadImage
+            ImageDownload downloader = imageDownload;
+            channelState = downloader != null
                     ? new ImageUrlChannelState(channelConfig, channelUID, valueState, channelStateUpdateListener,
-                            incomingTransformation)
+                            incomingTransformation, downloader)
                     : new HomeAssistantChannelState(channelConfig, channelUID, valueState, channelStateUpdateListener,
                             commandFilter, incomingTransformation, outgoingTransformation);
 

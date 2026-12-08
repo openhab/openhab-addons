@@ -149,8 +149,11 @@ If a device has multiple device triggers for the same subtype (the particular bu
 | url             | String | RO  | The latest URL from `url_topic`.                                    |
 | json-attributes | String | RO  | Additional attributes, as a serialized JSON string.                 |
 
-The Advanced Thing setting **Download images for URL-based Image components** (`downloadImages`) defaults to enabled.
-Disable it to skip the automatic download and only use the URL channel.
+The Advanced Thing setting **Allowed Hosts** (`allowedHosts`) is empty by default.
+For `url_topic`, an empty list exposes the standard URL channel and disables downloads.
+To enable downloads, add one or more HTTP or HTTPS origins, such as `https://images.example.com` or `http://camera.local:8080`.
+The binding matches the scheme, host, and effective port for each request, including redirect targets.
+When the list is configured, the binding adds an Image channel and marks the URL channel as Advanced.
 
 ### [Light](https://www.home-assistant.io/integrations/light.mqtt/)
 

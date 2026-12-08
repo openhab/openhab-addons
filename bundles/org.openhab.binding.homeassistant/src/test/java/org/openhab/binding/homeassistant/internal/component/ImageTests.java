@@ -18,6 +18,7 @@ import static org.mockito.Mockito.*;
 
 import java.net.URI;
 import java.util.Base64;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -29,6 +30,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.homeassistant.internal.HaID;
 import org.openhab.binding.homeassistant.internal.HomeAssistantChannelLinkageChecker;
@@ -36,8 +38,6 @@ import org.openhab.binding.mqtt.generic.AvailabilityTracker;
 import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.values.ImageValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
-import org.openhab.core.io.net.http.HttpClientFactory;
-import org.openhab.core.io.net.http.HttpUtil;
 import org.openhab.core.library.types.RawType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ThingUID;
@@ -54,6 +54,13 @@ import com.google.gson.Gson;
 class ImageTests extends AbstractComponentTests {
     private static final String CONFIG_TOPIC = "image/car";
     private static final String STATE_TOPIC = "car/picture";
+
+    @Override
+    @BeforeEach
+    public void setupThingHandler() {
+        haThing.getConfiguration().put("allowedHosts", List.of("https://example.org"));
+        super.setupThingHandler();
+    }
 
     @Test
     void rawPayloadUsesDefaultContentType() {
@@ -96,13 +103,12 @@ class ImageTests extends AbstractComponentTests {
 
         String url = "https://example.org/café.png";
         byte[] image = getResourceAsByteArray("component/image.png");
-        HttpClientFactory factory = mock(HttpClientFactory.class);
         HttpClient client = mock(HttpClient.class);
         Request request = mock(Request.class, RETURNS_SELF);
         ContentResponse response = mock(ContentResponse.class);
         var downloading = new CountDownLatch(1);
         var allowResponse = new CountDownLatch(1);
-        when(factory.getCommonHttpClient()).thenReturn(client);
+        when(httpClientFactory.getCommonHttpClient()).thenReturn(client);
         when(client.newRequest(URI.create(url))).thenReturn(request);
         when(request.send()).thenAnswer(invocation -> {
             downloading.countDown();
@@ -113,10 +119,8 @@ class ImageTests extends AbstractComponentTests {
         when(response.getContent()).thenReturn(image);
         when(response.getMediaType()).thenReturn("image/png");
 
-        var httpUtil = new TestHttpUtil();
         var publishing = new CountDownLatch(1);
         var allowPublication = new CountDownLatch(1);
-        httpUtil.setFactory(factory);
         try {
             linkAllChannels(component);
             var state = Objects.requireNonNull(component.getChannel(Image.IMAGE_CHANNEL_ID)).getState();
@@ -150,7 +154,6 @@ class ImageTests extends AbstractComponentTests {
         } finally {
             allowResponse.countDown();
             allowPublication.countDown();
-            httpUtil.unsetFactory(factory);
         }
     }
 
@@ -161,7 +164,7 @@ class ImageTests extends AbstractComponentTests {
                         {"url_topic":"car/picture"}
                         """, mock(ChannelStateUpdateListener.class), mock(HomeAssistantChannelLinkageChecker.class),
                 mock(AvailabilityTracker.class), mock(ScheduledExecutorService.class), new Gson(), PYTHON, unitProvider,
-                false).getFirst();
+                null).getFirst();
 
         assertThat(component.getChannels().size(), is(1));
         assertChannel(component, Image.URL_CHANNEL_ID, STATE_TOPIC, "", "Image URL", TextValue.class);
@@ -172,15 +175,5 @@ class ImageTests extends AbstractComponentTests {
     @Override
     protected Set<String> getConfigTopics() {
         return Set.of(CONFIG_TOPIC);
-    }
-
-    private static class TestHttpUtil extends HttpUtil {
-        void setFactory(HttpClientFactory factory) {
-            setHttpClientFactory(factory);
-        }
-
-        void unsetFactory(HttpClientFactory factory) {
-            unsetHttpClientFactory(factory);
-        }
     }
 }

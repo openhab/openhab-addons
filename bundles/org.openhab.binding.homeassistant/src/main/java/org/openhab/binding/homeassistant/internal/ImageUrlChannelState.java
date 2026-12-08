@@ -13,7 +13,6 @@
 package org.openhab.binding.homeassistant.internal;
 
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
@@ -25,7 +24,6 @@ import org.openhab.binding.mqtt.generic.ChannelConfig;
 import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.values.Value;
 import org.openhab.core.common.ThreadPoolManager;
-import org.openhab.core.io.net.http.HttpUtil;
 import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
 import org.openhab.core.library.types.RawType;
 import org.openhab.core.thing.ChannelUID;
@@ -38,8 +36,7 @@ import org.openhab.core.thing.binding.generic.ChannelTransformation;
  */
 @NonNullByDefault
 class ImageUrlChannelState extends HomeAssistantChannelState {
-    private static final int DOWNLOAD_TIMEOUT_MS = 10_000;
-    private static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    private final ImageDownload imageDownload;
 
     private final Object downloadLock = new Object();
     private @Nullable Future<?> download;
@@ -48,8 +45,10 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
     private long generation;
 
     ImageUrlChannelState(ChannelConfig config, ChannelUID channelUID, Value cachedValue,
-            ChannelStateUpdateListener listener, @Nullable ChannelTransformation transformation) {
+            ChannelStateUpdateListener listener, @Nullable ChannelTransformation transformation,
+            ImageDownload imageDownload) {
         super(config, channelUID, cachedValue, listener, null, transformation, null);
+        this.imageDownload = imageDownload;
     }
 
     @Override
@@ -78,7 +77,8 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
     public void processMessage(String topic, byte[] payload) {
         String decoded = new String(payload, StandardCharsets.UTF_8);
         String url = incomingTransformation.apply(decoded).orElse(null);
-        if (url == null || !isHttpUrl(url)) {
+        URI uri = ImageDownload.parseUri(url);
+        if (uri == null || !imageDownload.allows(uri)) {
             return;
         }
         synchronized (downloadLock) {
@@ -89,7 +89,7 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
             cancelDownload();
             long currentGeneration = generation;
             download = ThreadPoolManager.getPool("homeassistant-image")
-                    .submit(() -> downloadImage(url, currentGeneration));
+                    .submit(() -> downloadImage(uri, currentGeneration));
             downloadUrl = url;
         }
     }
@@ -104,8 +104,8 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
         downloadUrl = null;
     }
 
-    private void downloadImage(String url, long currentGeneration) {
-        RawType image = HttpUtil.downloadImage(url, true, MAX_IMAGE_BYTES, DOWNLOAD_TIMEOUT_MS);
+    private void downloadImage(URI uri, long currentGeneration) {
+        RawType image = imageDownload.download(uri);
         synchronized (downloadLock) {
             if (generation != currentGeneration) {
                 return;
@@ -119,16 +119,6 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
             // Publish before another message or stop() can invalidate this download.
             cachedValue.update(image);
             listener.updateChannelState(channelUID, image);
-        }
-    }
-
-    private static boolean isHttpUrl(String url) {
-        try {
-            URI uri = new URI(url);
-            return uri.getHost() != null && uri.getRawUserInfo() == null
-                    && ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()));
-        } catch (URISyntaxException e) {
-            return false;
         }
     }
 }

@@ -22,10 +22,10 @@
 			<advanced>true</advanced>
 		</parameter>
 
-		<parameter name="downloadImages" type="boolean">
-			<label>Download images for URL-based Image components</label>
-			<description>Add an Image channel that downloads images from URLs published over MQTT.</description>
-			<default>true</default>
+		<parameter name="allowedHosts" type="text" multiple="true">
+			<label>Allowed Hosts</label>
+			<description>HTTP or HTTPS origins allowed for Image downloads, such as https://camera.local:8443. Leave empty to
+				disable downloads.</description>
 			<advanced>true</advanced>
 		</parameter>
 	</config-description>

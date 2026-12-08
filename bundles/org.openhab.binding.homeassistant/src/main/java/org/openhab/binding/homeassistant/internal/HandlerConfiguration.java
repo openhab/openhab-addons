@@ -66,7 +66,7 @@ public class HandlerConfiguration {
      */
     public List<String> topics;
     public String deviceConfig = "";
-    public boolean downloadImages = true;
+    public List<String> allowedHosts = List.of();
 
     public HandlerConfiguration() {
         this(DEFAULT_BASETOPIC, Collections.emptyList(), "");

@@ -37,6 +37,7 @@ import org.openhab.binding.homeassistant.internal.HandlerConfiguration;
 import org.openhab.binding.homeassistant.internal.HomeAssistantBindingConstants;
 import org.openhab.binding.homeassistant.internal.HomeAssistantChannelLinkageChecker;
 import org.openhab.binding.homeassistant.internal.HomeAssistantPythonBridge;
+import org.openhab.binding.homeassistant.internal.ImageDownload;
 import org.openhab.binding.homeassistant.internal.actions.HomeAssistantUpdateThingActions;
 import org.openhab.binding.homeassistant.internal.component.AbstractComponent;
 import org.openhab.binding.homeassistant.internal.component.ComponentFactory;
@@ -50,6 +51,7 @@ import org.openhab.binding.mqtt.generic.tools.DelayedBatchProcessing;
 import org.openhab.binding.mqtt.generic.utils.FutureCollector;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.UnitProvider;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
@@ -113,6 +115,8 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
     protected final ChannelTypeRegistry channelTypeRegistry;
     protected final HomeAssistantPythonBridge python;
     protected final UnitProvider unitProvider;
+    private final HttpClientFactory httpClientFactory;
+    private @Nullable ImageDownload imageDownload;
     public final int attributeReceiveTimeout;
     protected final DelayedBatchProcessing<Object> delayedProcessing;
     protected final DiscoverComponents discoverComponents;
@@ -142,7 +146,8 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
     public HomeAssistantThingHandler(Thing thing, BaseThingHandlerFactory thingHandlerFactory,
             MqttChannelTypeProvider channelTypeProvider, MqttChannelStateDescriptionProvider stateDescriptionProvider,
             ChannelTypeRegistry channelTypeRegistry, Gson gson, HomeAssistantPythonBridge python,
-            UnitProvider unitProvider, int subscribeTimeout, int attributeReceiveTimeout) {
+            UnitProvider unitProvider, HttpClientFactory httpClientFactory, int subscribeTimeout,
+            int attributeReceiveTimeout) {
         super(thing, subscribeTimeout);
         this.gson = gson;
         this.thingHandlerFactory = thingHandlerFactory;
@@ -151,6 +156,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         this.channelTypeRegistry = channelTypeRegistry;
         this.python = python;
         this.unitProvider = unitProvider;
+        this.httpClientFactory = httpClientFactory;
         this.attributeReceiveTimeout = attributeReceiveTimeout;
         this.delayedProcessing = new DelayedBatchProcessing<>(attributeReceiveTimeout, this, scheduler);
         this.discoverComponents = new DiscoverComponents(thing.getUID(), scheduler, this, this, this, gson, python,
@@ -164,7 +170,14 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         assignedComponentIds.putAll(restoreComponentIds());
 
         config = getConfigAs(HandlerConfiguration.class);
-        discoverComponents.setDownloadImages(config.downloadImages);
+        try {
+            imageDownload = config.allowedHosts.isEmpty() ? null
+                    : new ImageDownload(httpClientFactory, config.allowedHosts);
+        } catch (IllegalArgumentException e) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.invalid-allowed-hosts");
+            return;
+        }
+        discoverComponents.setImageDownload(imageDownload);
         if (config.topics.isEmpty()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.no-component-topics");
             return;
@@ -212,7 +225,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
                 try {
                     List<AbstractComponent<?>> components = ComponentFactory.createComponent(thingUID, haID,
                             channelConfigurationJSON, this, this, this, scheduler, gson, python, unitProvider,
-                            config.downloadImages);
+                            imageDownload);
                     if (!components.isEmpty() && typeID.equals(HomeAssistantBindingConstants.HOMEASSISTANT_DEVICE_THING)
                             || typeID.getBindingId().equals(HomeAssistantBindingConstants.LEGACY_BINDING_ID)) {
                         typeID = calculateThingTypeUID(components.getFirst());
@@ -601,7 +614,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         HaID haID = deviceHaIDs.getFirst();
         try {
             List<AbstractComponent<?>> components = ComponentFactory.createComponent(thing.getUID(), haID,
-                    persistedPayload, this, this, this, scheduler, gson, python, unitProvider, config.downloadImages);
+                    persistedPayload, this, this, this, scheduler, gson, python, unitProvider, imageDownload);
             if (!components.isEmpty()) {
                 discoverComponents.restoreDeviceComponents(components);
                 components.forEach(delayedProcessing::accept);

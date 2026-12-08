@@ -24,6 +24,7 @@ import org.openhab.binding.homeassistant.internal.HaID;
 import org.openhab.binding.homeassistant.internal.HomeAssistantBindingConstants;
 import org.openhab.binding.homeassistant.internal.HomeAssistantChannelLinkageChecker;
 import org.openhab.binding.homeassistant.internal.HomeAssistantPythonBridge;
+import org.openhab.binding.homeassistant.internal.ImageDownload;
 import org.openhab.binding.homeassistant.internal.config.dto.MqttComponentConfig;
 import org.openhab.binding.homeassistant.internal.exception.ConfigurationException;
 import org.openhab.binding.homeassistant.internal.exception.UnsupportedComponentException;
@@ -62,18 +63,18 @@ public class ComponentFactory {
             String channelConfigurationJSON, ChannelStateUpdateListener updateListener,
             HomeAssistantChannelLinkageChecker linkageChecker, AvailabilityTracker tracker,
             ScheduledExecutorService scheduler, Gson gson, HomeAssistantPythonBridge python, UnitProvider unitProvider,
-            boolean downloadImages) throws ConfigurationException {
+            @Nullable ImageDownload imageDownload) throws ConfigurationException {
         List<MqttComponentConfig> mqttComponentConfigs = python.processDiscoveryConfig(haID.toShortTopic(),
                 channelConfigurationJSON);
         return createComponent(thingUID, haID, channelConfigurationJSON, mqttComponentConfigs, updateListener,
-                linkageChecker, tracker, scheduler, gson, python, unitProvider, downloadImages);
+                linkageChecker, tracker, scheduler, gson, python, unitProvider, imageDownload);
     }
 
     public static List<AbstractComponent<?>> createComponent(ThingUID thingUID, HaID haID,
             String channelConfigurationJSON, List<MqttComponentConfig> mqttComponentConfigs,
             ChannelStateUpdateListener updateListener, HomeAssistantChannelLinkageChecker linkageChecker,
             AvailabilityTracker tracker, ScheduledExecutorService scheduler, Gson gson,
-            HomeAssistantPythonBridge python, UnitProvider unitProvider, boolean downloadImages)
+            HomeAssistantPythonBridge python, UnitProvider unitProvider, @Nullable ImageDownload imageDownload)
             throws ConfigurationException {
         if (HomeAssistantBindingConstants.DEVICE_COMPONENT.equals(haID.component)) {
             List<AbstractComponent<?>> components = new ArrayList<>();
@@ -87,7 +88,7 @@ public class ComponentFactory {
                 HaID componentHaID = new HaID(haID.baseTopic, config.getObjectId(), nodeId, config.getComponent());
                 ComponentContext componentContext = new ComponentContext(thingUID, componentHaID, haID,
                         channelConfigurationJSON, gson, python, updateListener, linkageChecker, tracker, scheduler,
-                        unitProvider, config.getDiscoveryPayload(), false, downloadImages);
+                        unitProvider, config.getDiscoveryPayload(), false, imageDownload);
                 try {
                     components.add(createComponent(componentContext));
                 } catch (UnsupportedComponentException e) {
@@ -101,7 +102,7 @@ public class ComponentFactory {
         MqttComponentConfig mqttComponentConfig = mqttComponentConfigs.getFirst();
         ComponentContext componentContext = new ComponentContext(thingUID, haID, haID, channelConfigurationJSON, gson,
                 python, updateListener, linkageChecker, tracker, scheduler, unitProvider,
-                mqttComponentConfig.getDiscoveryPayload(), true, downloadImages);
+                mqttComponentConfig.getDiscoveryPayload(), true, imageDownload);
         return List.of(createComponent(componentContext));
     }
 
@@ -185,7 +186,7 @@ public class ComponentFactory {
         private final UnitProvider unitProvider;
         private final Map<String, @Nullable Object> discoveryPayload;
         private final boolean persistChannelConfiguration;
-        private final boolean downloadImages;
+        private final @Nullable ImageDownload imageDownload;
 
         /**
          * Provide a thingUID and HomeAssistant topic ID to determine the channel group UID and type.
@@ -200,7 +201,7 @@ public class ComponentFactory {
                 HomeAssistantChannelLinkageChecker linkageChecker, AvailabilityTracker tracker,
                 ScheduledExecutorService scheduler, UnitProvider unitProvider,
                 Map<String, @Nullable Object> discoveryPayload, boolean persistChannelConfiguration,
-                boolean downloadImages) {
+                @Nullable ImageDownload imageDownload) {
             this.thingUID = thingUID;
             this.haID = haID;
             this.discoveryTopic = discoveryTopic;
@@ -214,7 +215,7 @@ public class ComponentFactory {
             this.unitProvider = unitProvider;
             this.discoveryPayload = discoveryPayload;
             this.persistChannelConfiguration = persistChannelConfiguration;
-            this.downloadImages = downloadImages;
+            this.imageDownload = imageDownload;
         }
 
         public ThingUID getThingUID() {
@@ -265,8 +266,9 @@ public class ComponentFactory {
             return discoveryPayload;
         }
 
-        boolean shouldDownloadImages() {
-            return downloadImages;
+        @Nullable
+        ImageDownload getImageDownload() {
+            return imageDownload;
         }
 
         public boolean shouldPersistChannelConfiguration() {

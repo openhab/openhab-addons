@@ -17,6 +17,7 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
+import org.openhab.binding.homeassistant.internal.ImageDownload;
 import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
 import org.openhab.binding.mqtt.generic.values.ImageValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
@@ -42,15 +43,15 @@ class Image extends AbstractComponent<Image.Configuration> {
 
         String urlTopic = config.getOptionalString("url_topic");
         if (urlTopic != null) {
-            boolean downloadImages = componentContext.shouldDownloadImages();
+            ImageDownload imageDownload = componentContext.getImageDownload();
             org.graalvm.polyglot.Value template = config.getOptionalValue("url_template");
             buildChannel(URL_CHANNEL_ID, ComponentChannelType.STRING, new TextValue(), "Image URL",
-                    componentContext.getUpdateListener()).stateTopic(urlTopic, template).isAdvanced(downloadImages)
-                    .build();
-            if (downloadImages) {
+                    componentContext.getUpdateListener()).stateTopic(urlTopic, template)
+                    .isAdvanced(imageDownload != null).build();
+            if (imageDownload != null) {
                 buildChannel(IMAGE_CHANNEL_ID, ComponentChannelType.IMAGE, new ImageValue(), "Image",
-                        componentContext.getUpdateListener()).stateTopic(urlTopic, template).withImageDownload()
-                        .build();
+                        componentContext.getUpdateListener()).stateTopic(urlTopic, template)
+                        .withImageDownload(imageDownload).build();
             }
         } else {
             String contentType = config.getOptionalString("content_type");
