@@ -14,6 +14,11 @@
 				<type>ecovacs:current-map</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="3">
+			<add-channel id="current-map-rooms" groupIds="status">
+				<type>ecovacs:current-map-rooms</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 
 </update:update-descriptions>

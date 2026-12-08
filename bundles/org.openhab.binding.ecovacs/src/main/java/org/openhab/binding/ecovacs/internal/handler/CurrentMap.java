@@ -32,6 +32,9 @@ import org.openhab.binding.ecovacs.internal.api.model.MapRoom;
 import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
 import org.openhab.binding.ecovacs.internal.util.MapRenderer;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
 /**
  * Keeps the data of the active map and renders it.
  *
@@ -122,6 +125,50 @@ class CurrentMap {
         if (traceId.equals(requestedId)) {
             addTrace(part);
         }
+    }
+
+    /**
+     * Describes the rooms of the map as JSON array. Each room has the letter used by the spotArea command as ID, its
+     * name, and its center and outline in percent of the width and height of the rendered image.
+     */
+    synchronized @Nullable String describeRooms() {
+        MapRenderer renderer = this.renderer;
+        if (renderer == null) {
+            return null;
+        }
+        JsonArray result = new JsonArray();
+        for (MapRoom room : rooms) {
+            String letter = toRoomLetter(room.id());
+            if (letter == null) {
+                continue;
+            }
+            JsonArray outline = new JsonArray();
+            renderer.getLayout().rooms().stream().filter(area -> area.roomId().equals(room.id())).findFirst()
+                    .ifPresent(area -> area.points().forEach(p -> outline.add(toJson(renderer.toImagePercent(p)))));
+            JsonObject entry = new JsonObject();
+            entry.addProperty("id", letter);
+            entry.addProperty("name", room.name());
+            entry.add("center", toJson(renderer.toImagePercent(room.center())));
+            entry.add("outline", outline);
+            result.add(entry);
+        }
+        return result.toString();
+    }
+
+    private static @Nullable String toRoomLetter(String roomId) {
+        try {
+            int index = Integer.parseInt(roomId);
+            return index >= 0 && index < 26 ? String.valueOf((char) ('A' + index)) : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static JsonArray toJson(double[] point) {
+        JsonArray result = new JsonArray();
+        result.add(point[0]);
+        result.add(point[1]);
+        return result;
     }
 
     synchronized byte @Nullable [] render() throws IOException {

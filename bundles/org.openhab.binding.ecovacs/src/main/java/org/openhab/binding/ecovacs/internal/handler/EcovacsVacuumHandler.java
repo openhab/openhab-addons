@@ -469,6 +469,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         }
         if (!device.hasCapability(DeviceCapability.MAP_OUTLINES)) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP);
+            hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP_ROOMS);
         }
         if (!device.hasCapability(DeviceCapability.READ_NETWORK_INFO)) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_WIFI_RSSI);
@@ -662,10 +663,15 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 }
             }
 
-            if (device.hasCapability(DeviceCapability.MAP_OUTLINES) && isLinked(CHANNEL_ID_CURRENT_MAP)) {
+            if (device.hasCapability(DeviceCapability.MAP_OUTLINES)
+                    && (isLinked(CHANNEL_ID_CURRENT_MAP) || isLinked(CHANNEL_ID_CURRENT_MAP_ROOMS))) {
                 try {
                     currentMap.refresh(device);
                     updateCurrentMapChannel();
+                    String rooms = currentMap.describeRooms();
+                    if (rooms != null) {
+                        updateState(CHANNEL_ID_CURRENT_MAP_ROOMS, new StringType(rooms));
+                    }
                 } catch (EcovacsApiException e) {
                     if (e.isAuthFailure) {
                         throw e;
