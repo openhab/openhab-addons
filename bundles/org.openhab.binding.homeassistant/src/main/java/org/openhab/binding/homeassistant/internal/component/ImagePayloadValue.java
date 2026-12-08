@@ -45,10 +45,11 @@ final class ImagePayloadValue extends ImageValue {
                 return;
             }
         }
-        if (contentType == null) {
+        String mimeType = contentType;
+        if (mimeType == null) {
             super.update(payload);
         } else {
-            update(new RawType(payload, contentType));
+            update(new RawType(payload, mimeType));
         }
     }
 }

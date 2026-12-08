@@ -20,7 +20,10 @@ import java.net.URI;
 import java.util.Base64;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
@@ -105,17 +108,37 @@ class ImageTests extends AbstractComponentTests {
         when(response.getMediaType()).thenReturn("image/png");
 
         var httpUtil = new TestHttpUtil();
+        var publishing = new CountDownLatch(1);
+        var allowPublication = new CountDownLatch(1);
         httpUtil.setFactory(factory);
         try {
             linkAllChannels(component);
+            var state = Objects.requireNonNull(component.getChannel(Image.IMAGE_CHANNEL_ID)).getState();
+            var expectedImage = new RawType(image, "image/png");
+            var listener = mock(ChannelStateUpdateListener.class);
+            doAnswer(invocation -> {
+                publishing.countDown();
+                assertThat(allowPublication.await(15, TimeUnit.SECONDS), is(true));
+                return null;
+            }).when(listener).updateChannelState(state.channelUID(), expectedImage);
+            state.setChannelStateUpdateListener(listener);
+
             String payload = """
                     {"url":"%s"}
                     """.formatted(url);
             assertThat(publishMessage(STATE_TOPIC, payload), is(true));
             assertState(component, Image.URL_CHANNEL_ID, new StringType(url));
-            waitForAssert(() -> assertState(component, Image.IMAGE_CHANNEL_ID, new RawType(image, "image/png")), 5000,
-                    50);
+            assertThat(publishing.await(5, TimeUnit.SECONDS), is(true));
+            assertState(component, Image.IMAGE_CHANNEL_ID, expectedImage);
+
+            var stop = new FutureTask<>(() -> state.stop().get(5, TimeUnit.SECONDS));
+            Thread stopping = Thread.ofPlatform().daemon().start(stop);
+            waitForAssert(() -> assertThat(stopping.getState(), is(Thread.State.BLOCKED)), 5000, 20);
+            allowPublication.countDown();
+            stop.get(5, TimeUnit.SECONDS);
+            assertState(component, Image.IMAGE_CHANNEL_ID, UnDefType.NULL);
         } finally {
+            allowPublication.countDown();
             httpUtil.unsetFactory(factory);
         }
     }

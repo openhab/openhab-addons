@@ -102,20 +102,19 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
 
     private void downloadImage(String url, long currentGeneration) {
         RawType image = HttpUtil.downloadImage(url, true, MAX_IMAGE_BYTES, DOWNLOAD_TIMEOUT_MS);
-        ChannelStateUpdateListener listener;
         synchronized (downloadLock) {
             if (generation != currentGeneration) {
                 return;
             }
             download = null;
-            ChannelStateUpdateListener currentListener = getChannelStateUpdateListener();
-            if (image == null || currentListener == null) {
+            ChannelStateUpdateListener listener = getChannelStateUpdateListener();
+            if (image == null || listener == null) {
                 return;
             }
+            // Publish before another message or stop() can invalidate this download.
             cachedValue.update(image);
-            listener = currentListener;
+            listener.updateChannelState(channelUID, image);
         }
-        listener.updateChannelState(channelUID, image);
     }
 
     private static boolean isHttpUrl(String url) {
