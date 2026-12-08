@@ -10,6 +10,8 @@ Any device that publishes the component configuration under the `homeassistant` 
 You can also manually create a Thing, and provide the individual component topics, as well as a different discovery prefix.
 [Device Discovery](https://www.home-assistant.io/integrations/mqtt/#device-discovery-payload) is supported as well.
 
+If an entity sets either `enabled_by_default` or `visible_by_default` to `false`, all of its channels are marked as advanced.
+
 ## Example
 
 ### Things file
