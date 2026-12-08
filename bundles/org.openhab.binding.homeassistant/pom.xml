@@ -129,7 +129,7 @@
           <packages>
             <package>awesomeversion==25.8.0</package>
             <package>Jinja2==3.1.6</package>
-            <package>python-dateutil==2.9.0.post0</package>
+            <package>python-dateutil&gt;=2.1,&lt;3.0.0</package>
             <package>python-slugify==8.0.4</package>
           </packages>
         </configuration>
