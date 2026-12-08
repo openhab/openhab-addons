@@ -147,6 +147,21 @@ Use `us.mqtt.bambulab.com` as the hostname.
 | `camera-record`              | Boolean RW Command  | Turns on/off OpenHAB's capability of recording.                                                                                    |
 | `camera-image`               | Image               | Current image from the printer's camera.                                                                                           |
 
+### AMS Unit Channels
+
+Each `ams-device` thing has a channel group `ams-unit` for the AMS itself, next to its four tray groups.
+The drying channels are filled by AMS models that can dry filament (e.g. AMS 2 Pro, AMS HT); a report without the keys leaves a channel as it is.
+
+| Channel ID                     | Type                 | Description                                                            |
+|--------------------------------|----------------------|------------------------------------------------------------------------|
+| `ams-unit#ams-humidity`        | Number:Dimensionless | Relative humidity inside the AMS (%).                                  |
+| `ams-unit#ams-humidity-index`  | Number               | The humidity level as the printer shows it (1-5).                      |
+| `ams-unit#ams-temperature`     | Number:Temperature   | Temperature inside the AMS.                                            |
+| `ams-unit#ams-dry-filament`    | String               | The filament the AMS is drying, `UNDEF` when it is not drying.         |
+| `ams-unit#ams-dry-temperature` | Number:Temperature   | The drying temperature, `UNDEF` when the AMS is not drying.            |
+| `ams-unit#ams-dry-duration`    | Number:Time          | How long the drying is set to run, `UNDEF` when the AMS is not drying. |
+| `ams-unit#ams-dry-remaining`   | Number:Time          | Drying time left, 0 when the AMS is not drying.                        |
+
 ## Full Example
 
 ### `bambulab.things` Example
