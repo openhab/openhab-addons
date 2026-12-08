@@ -67,6 +67,8 @@ public class MapRenderer {
     private final int maxX;
     private final int minY;
     private final int maxY;
+    private final long width;
+    private final long height;
 
     public MapRenderer(MapLayout layout) {
         this.layout = layout;
@@ -78,12 +80,27 @@ public class MapRenderer {
         maxX = points.stream().mapToInt(MapPoint::x).max().orElse(0);
         minY = points.stream().mapToInt(MapPoint::y).min().orElse(0);
         maxY = points.stream().mapToInt(MapPoint::y).max().orElse(0);
+        width = (long) Math.ceil(((long) maxX - minX) / MM_PER_PIXEL) + 2 * MARGIN;
+        height = (long) Math.ceil(((long) maxY - minY) / MM_PER_PIXEL) + 2 * MARGIN;
+    }
+
+    public MapLayout getLayout() {
+        return layout;
+    }
+
+    /**
+     * @return x and y of the point on the rendered image, in percent of the image's width and height
+     */
+    public double[] toImagePercent(MapPoint point) {
+        return new double[] { percent(toX(point), width), percent(toY(point), height) };
+    }
+
+    private static double percent(double value, long size) {
+        return Math.round(1000 * value / size) / 10.0;
     }
 
     public byte[] render(List<MapRoom> rooms, List<List<MapPoint>> virtualWalls, MapPositions positions,
             List<MapTrace.Point> trace) throws IOException {
-        long width = (long) Math.ceil(((long) maxX - minX) / MM_PER_PIXEL) + 2 * MARGIN;
-        long height = (long) Math.ceil(((long) maxY - minY) / MM_PER_PIXEL) + 2 * MARGIN;
         if (width * height > MAX_PIXELS) {
             throw new IOException("Map of " + width + " x " + height + " pixels is too large");
         }

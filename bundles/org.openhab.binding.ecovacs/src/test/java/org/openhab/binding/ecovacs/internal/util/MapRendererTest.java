@@ -41,6 +41,15 @@ class MapRendererTest {
     }
 
     @Test
+    void convertsPointsToImagePercent() {
+        // 2000 x 1000 mm at 20 mm per pixel plus a margin of 20 pixels: 140 x 90 pixels
+        MapRenderer renderer = new MapRenderer(layout(new MapPoint(0, 0), new MapPoint(2000, 1000)));
+
+        assertArrayEquals(new double[] { 14.3, 77.8 }, renderer.toImagePercent(new MapPoint(0, 0)));
+        assertArrayEquals(new double[] { 50.0, 50.0 }, renderer.toImagePercent(new MapPoint(1000, 500)));
+    }
+
+    @Test
     void rejectsHugeMaps() {
         MapPoint min = new MapPoint(Integer.MIN_VALUE, Integer.MIN_VALUE);
         MapPoint max = new MapPoint(Integer.MAX_VALUE, 0);
