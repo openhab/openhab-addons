@@ -149,7 +149,7 @@ If a device has multiple device triggers for the same subtype (the particular bu
 | url             | String | RO  | The latest URL from `url_topic`.                                    |
 | json-attributes | String | RO  | Additional attributes, as a serialized JSON string.                 |
 
-The Advanced Thing setting **Allowed Hosts** (`allowedHosts`) is empty by default.
+The Advanced Thing setting **Allowed Origins** (`allowedOrigins`) is empty by default.
 For `url_topic`, an empty list exposes the standard URL channel and disables downloads.
 To enable downloads, add one or more HTTP or HTTPS origins, such as `https://images.example.com` or `http://camera.local:8080`.
 The binding matches the scheme, host, and effective port for each request, including redirect targets.

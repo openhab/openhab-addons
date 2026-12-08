@@ -66,7 +66,7 @@ public class HandlerConfiguration {
      */
     public List<String> topics;
     public String deviceConfig = "";
-    public List<String> allowedHosts = List.of();
+    public List<String> allowedOrigins = List.of();
 
     public HandlerConfiguration() {
         this(DEFAULT_BASETOPIC, Collections.emptyList(), "");

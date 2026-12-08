@@ -46,15 +46,15 @@ public final class ImageDownload {
     private final HttpClientFactory httpClientFactory;
     private final Set<Origin> allowedOrigins;
 
-    public ImageDownload(HttpClientFactory httpClientFactory, List<String> allowedHosts) {
+    public ImageDownload(HttpClientFactory httpClientFactory, List<String> allowedOrigins) {
         this.httpClientFactory = httpClientFactory;
         Set<Origin> origins = new HashSet<>();
-        for (String entry : allowedHosts) {
+        for (String entry : allowedOrigins) {
             URI uri = parseUri(entry.strip());
             Origin origin = uri == null ? null : Origin.from(uri);
             if (uri == null || origin == null || uri.getRawQuery() != null || uri.getRawFragment() != null
                     || !("".equals(uri.getRawPath()) || "/".equals(uri.getRawPath()))) {
-                throw new IllegalArgumentException("Allowed hosts must be HTTP or HTTPS origins");
+                throw new IllegalArgumentException("Allowed origins must be HTTP or HTTPS origins");
             }
             origins.add(origin);
         }

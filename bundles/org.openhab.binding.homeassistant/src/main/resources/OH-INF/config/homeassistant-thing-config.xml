@@ -22,8 +22,8 @@
 			<advanced>true</advanced>
 		</parameter>
 
-		<parameter name="allowedHosts" type="text" multiple="true">
-			<label>Allowed Hosts</label>
+		<parameter name="allowedOrigins" type="text" multiple="true">
+			<label>Allowed Origins</label>
 			<description>HTTP or HTTPS origins allowed for Image downloads, such as https://camera.local:8443. Leave empty to
 				disable downloads.</description>
 			<advanced>true</advanced>

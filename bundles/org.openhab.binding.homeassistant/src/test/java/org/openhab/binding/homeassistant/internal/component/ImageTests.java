@@ -58,7 +58,7 @@ class ImageTests extends AbstractComponentTests {
     @Override
     @BeforeEach
     public void setupThingHandler() {
-        haThing.getConfiguration().put("allowedHosts", List.of("https://example.org"));
+        haThing.getConfiguration().put("allowedOrigins", List.of("https://example.org"));
         super.setupThingHandler();
     }
 

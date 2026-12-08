@@ -171,10 +171,10 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
 
         config = getConfigAs(HandlerConfiguration.class);
         try {
-            imageDownload = config.allowedHosts.isEmpty() ? null
-                    : new ImageDownload(httpClientFactory, config.allowedHosts);
+            imageDownload = config.allowedOrigins.isEmpty() ? null
+                    : new ImageDownload(httpClientFactory, config.allowedOrigins);
         } catch (IllegalArgumentException e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.invalid-allowed-hosts");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.invalid-allowed-origins");
             return;
         }
         discoverComponents.setImageDownload(imageDownload);
