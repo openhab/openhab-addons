@@ -17,8 +17,12 @@ import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -125,6 +129,10 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     @Override
     public void dispose() {
         logger.debug("dispose on thing: {}", thing);
+        for (ScheduledFuture<?> job : pendingTriggerJobs) {
+            job.cancel(false);
+        }
+        pendingTriggerJobs.clear();
         VerisureSession session = getSession();
         if (session != null) {
             session.unregisterDeviceStatusListener(this);
@@ -188,7 +196,7 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
                     VerisureThingHandler<?> vth = session.getVerisureThinghandler(deviceIdTransformed);
                     if (vth == null) {
                         logger.debug("No VerisureThingHandler found for thing {}", thing);
-                        return;
+                        continue;
                     }
                     String eventTranslation = "UNKNOWN_EVENT_TYPE";
                     switch (eventType) {
@@ -268,7 +276,10 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
                             logger.debug("Unhandled event type: {}, event category: {}", eventType, eventCategory);
                     }
                     logger.debug("Schedule vth {} and event {} with delay {}", vth, eventTranslation, delay);
-                    scheduler.schedule(new EventTrigger(vth, eventTranslation), delay, TimeUnit.MILLISECONDS);
+                    ScheduledFuture<?> future = scheduler.schedule(new EventTrigger(vth, eventTranslation), delay,
+                            TimeUnit.MILLISECONDS);
+                    pendingTriggerJobs.add(future);
+                    pendingTriggerJobs.removeIf(ScheduledFuture::isDone);
                     delay = delay + config.getEventTriggerDelay();
                 } else {
                     logger.debug("Thing is null!");
@@ -289,8 +300,8 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
                 ZonedDateTime zdtLocal = zdt.withZoneSameInstant(ZoneId.systemDefault());
                 logger.trace("Parsing datetime successful. Using date. {}", new DateTimeType(zdtLocal));
                 updateState(cuid, new DateTimeType(zdtLocal));
-            } catch (IllegalArgumentException e) {
-                logger.warn("Parsing date failed: {}.", e.getMessage(), e);
+            } catch (DateTimeParseException | IllegalArgumentException e) {
+                logger.warn("Parsing date '{}' failed: {}", lastUpdatedTimeStamp, e.getMessage());
             }
         } else {
             logger.debug("Timestamp is null!");
@@ -328,6 +339,7 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     private static final long ALERT_LIMIT_HOLD_NANOS = TimeUnit.SECONDS.toNanos(60);
 
     private final Object alertLimitLock = new Object();
+    private final Set<ScheduledFuture<?>> pendingTriggerJobs = ConcurrentHashMap.newKeySet();
 
     private final AtomicReference<@Nullable ChangedAlertLimits> changedAlertLimits = new AtomicReference<>();
 
