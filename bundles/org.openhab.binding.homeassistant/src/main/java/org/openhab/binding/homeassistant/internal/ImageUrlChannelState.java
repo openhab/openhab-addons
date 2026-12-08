@@ -43,6 +43,7 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
 
     private final Object downloadLock = new Object();
     private @Nullable Future<?> download;
+    private @Nullable String downloadUrl;
     private boolean active;
     private long generation;
 
@@ -81,13 +82,15 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
             return;
         }
         synchronized (downloadLock) {
-            if (!active) {
+            Future<?> pending = download;
+            if (!active || url.equals(downloadUrl) && pending != null && !pending.isDone()) {
                 return;
             }
             cancelDownload();
             long currentGeneration = generation;
             download = ThreadPoolManager.getPool("homeassistant-image")
                     .submit(() -> downloadImage(url, currentGeneration));
+            downloadUrl = url;
         }
     }
 
@@ -98,6 +101,7 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
             pending.cancel(true);
             download = null;
         }
+        downloadUrl = null;
     }
 
     private void downloadImage(String url, long currentGeneration) {
@@ -107,6 +111,7 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
                 return;
             }
             download = null;
+            downloadUrl = null;
             ChannelStateUpdateListener listener = getChannelStateUpdateListener();
             if (image == null || listener == null) {
                 return;

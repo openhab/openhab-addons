@@ -84,7 +84,7 @@ class ImageTests extends AbstractComponentTests {
     }
 
     @Test
-    void urlPayloadUsesTemplateAndDownloadsImage() throws Exception {
+    void repeatedUrlSharesPendingDownloadAndPublicationFinishesBeforeStop() throws Exception {
         var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
                 {"url_t":"car/picture","url_tpl":"{{ value_json.url }}"}
                 """);
@@ -100,9 +100,15 @@ class ImageTests extends AbstractComponentTests {
         HttpClient client = mock(HttpClient.class);
         Request request = mock(Request.class, RETURNS_SELF);
         ContentResponse response = mock(ContentResponse.class);
+        var downloading = new CountDownLatch(1);
+        var allowResponse = new CountDownLatch(1);
         when(factory.getCommonHttpClient()).thenReturn(client);
         when(client.newRequest(URI.create(url))).thenReturn(request);
-        when(request.send()).thenReturn(response);
+        when(request.send()).thenAnswer(invocation -> {
+            downloading.countDown();
+            assertThat(allowResponse.await(15, TimeUnit.SECONDS), is(true));
+            return response;
+        });
         when(response.getStatus()).thenReturn(200);
         when(response.getContent()).thenReturn(image);
         when(response.getMediaType()).thenReturn("image/png");
@@ -128,8 +134,12 @@ class ImageTests extends AbstractComponentTests {
                     """.formatted(url);
             assertThat(publishMessage(STATE_TOPIC, payload), is(true));
             assertState(component, Image.URL_CHANNEL_ID, new StringType(url));
+            assertThat(downloading.await(5, TimeUnit.SECONDS), is(true));
+            assertThat(publishMessage(STATE_TOPIC, payload), is(true));
+            allowResponse.countDown();
             assertThat(publishing.await(5, TimeUnit.SECONDS), is(true));
             assertState(component, Image.IMAGE_CHANNEL_ID, expectedImage);
+            verify(request).send();
 
             var stop = new FutureTask<>(() -> state.stop().get(5, TimeUnit.SECONDS));
             Thread stopping = Thread.ofPlatform().daemon().start(stop);
@@ -138,6 +148,7 @@ class ImageTests extends AbstractComponentTests {
             stop.get(5, TimeUnit.SECONDS);
             assertState(component, Image.IMAGE_CHANNEL_ID, UnDefType.NULL);
         } finally {
+            allowResponse.countDown();
             allowPublication.countDown();
             httpUtil.unsetFactory(factory);
         }
