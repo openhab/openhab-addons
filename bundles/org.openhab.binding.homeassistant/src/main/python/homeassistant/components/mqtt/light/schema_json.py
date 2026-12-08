@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.components.light import (
     VALID_COLOR_MODES,
@@ -52,39 +52,39 @@ DEFAULT_TRANSITION = True
 _PLATFORM_SCHEMA_BASE = (
     MQTT_RW_SCHEMA.extend(
         {
-            vol.Optional(CONF_BRIGHTNESS, default=DEFAULT_BRIGHTNESS): cv.boolean,
-            vol.Optional(
+            probatio.Optional(CONF_BRIGHTNESS, default=DEFAULT_BRIGHTNESS): cv.boolean,
+            probatio.Optional(
                 CONF_BRIGHTNESS_SCALE, default=DEFAULT_BRIGHTNESS_SCALE
-            ): vol.All(vol.Coerce(int), vol.Range(min=1)),
-            vol.Optional(CONF_COLOR_TEMP_KELVIN, default=False): cv.boolean,
-            vol.Optional(CONF_EFFECT, default=DEFAULT_EFFECT): cv.boolean,
-            vol.Optional(CONF_EFFECT_LIST): vol.All(cv.ensure_list, [cv.string]),
-            vol.Optional(CONF_FLASH, default=DEFAULT_FLASH): cv.boolean,
-            vol.Optional(
+            ): probatio.All(probatio.Coerce(int), probatio.Range(min=1)),
+            probatio.Optional(CONF_COLOR_TEMP_KELVIN, default=False): cv.boolean,
+            probatio.Optional(CONF_EFFECT, default=DEFAULT_EFFECT): cv.boolean,
+            probatio.Optional(CONF_EFFECT_LIST): probatio.All(cv.ensure_list, [cv.string]),
+            probatio.Optional(CONF_FLASH, default=DEFAULT_FLASH): cv.boolean,
+            probatio.Optional(
                 CONF_FLASH_TIME_LONG, default=DEFAULT_FLASH_TIME_LONG
             ): cv.positive_int,
-            vol.Optional(
+            probatio.Optional(
                 CONF_FLASH_TIME_SHORT, default=DEFAULT_FLASH_TIME_SHORT
             ): cv.positive_int,
-            vol.Optional(CONF_MAX_MIREDS): cv.positive_int,
-            vol.Optional(CONF_MIN_MIREDS): cv.positive_int,
-            vol.Optional(CONF_MAX_KELVIN): cv.positive_int,
-            vol.Optional(CONF_MIN_KELVIN): cv.positive_int,
-            vol.Optional(CONF_NAME): vol.Any(cv.string, None),
-            vol.Optional(CONF_QOS, default=DEFAULT_QOS): vol.All(
-                vol.Coerce(int), vol.In([0, 1, 2])
+            probatio.Optional(CONF_MAX_MIREDS): cv.positive_int,
+            probatio.Optional(CONF_MIN_MIREDS): cv.positive_int,
+            probatio.Optional(CONF_MAX_KELVIN): cv.positive_int,
+            probatio.Optional(CONF_MIN_KELVIN): cv.positive_int,
+            probatio.Optional(CONF_NAME): probatio.Any(cv.string, None),
+            probatio.Optional(CONF_QOS, default=DEFAULT_QOS): probatio.All(
+                probatio.Coerce(int), probatio.In([0, 1, 2])
             ),
-            vol.Optional(CONF_RETAIN, default=DEFAULT_RETAIN): cv.boolean,
-            vol.Optional(CONF_STATE_TOPIC): valid_subscribe_topic,
-            vol.Optional(CONF_SUPPORTED_COLOR_MODES): vol.All(
+            probatio.Optional(CONF_RETAIN, default=DEFAULT_RETAIN): cv.boolean,
+            probatio.Optional(CONF_STATE_TOPIC): valid_subscribe_topic,
+            probatio.Optional(CONF_SUPPORTED_COLOR_MODES): probatio.All(
                 cv.ensure_list,
-                [vol.In(VALID_COLOR_MODES)],
-                vol.Unique(),
+                [probatio.In(VALID_COLOR_MODES)],
+                probatio.Unique(),
                 valid_supported_color_modes,
             ),
-            vol.Optional(CONF_TRANSITION, default=DEFAULT_TRANSITION): cv.boolean,
-            vol.Optional(CONF_WHITE_SCALE, default=DEFAULT_WHITE_SCALE): vol.All(
-                vol.Coerce(int), vol.Range(min=1)
+            probatio.Optional(CONF_TRANSITION, default=DEFAULT_TRANSITION): cv.boolean,
+            probatio.Optional(CONF_WHITE_SCALE, default=DEFAULT_WHITE_SCALE): probatio.All(
+                probatio.Coerce(int), probatio.Range(min=1)
             ),
         },
     )
@@ -92,4 +92,4 @@ _PLATFORM_SCHEMA_BASE = (
     .extend(MQTT_LIGHT_SCHEMA_SCHEMA.schema)
 )
 
-DISCOVERY_SCHEMA_JSON = _PLATFORM_SCHEMA_BASE.extend({}, extra=vol.REMOVE_EXTRA)
+DISCOVERY_SCHEMA_JSON = _PLATFORM_SCHEMA_BASE.extend({}, extra=probatio.REMOVE_EXTRA)

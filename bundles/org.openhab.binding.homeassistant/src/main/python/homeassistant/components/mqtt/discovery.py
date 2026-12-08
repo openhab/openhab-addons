@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.const import CONF_DEVICE, CONF_PLATFORM
 from homeassistant.helpers import config_validation as cv
@@ -41,8 +41,8 @@ TOPIC_BASE = "~"
 
 CONF_MIGRATE_DISCOVERY = "migrate_discovery"
 
-MIGRATE_DISCOVERY_SCHEMA = vol.Schema(
-    {vol.Optional(CONF_MIGRATE_DISCOVERY): True},
+MIGRATE_DISCOVERY_SCHEMA = probatio.Schema(
+    {probatio.Optional(CONF_MIGRATE_DISCOVERY): True},
 )
 
 

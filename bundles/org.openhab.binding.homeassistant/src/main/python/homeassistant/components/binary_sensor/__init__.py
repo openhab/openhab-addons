@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-import voluptuous as vol
+import probatio
 
 class BinarySensorDeviceClass(StrEnum):
     """Device class for binary sensors."""
@@ -95,4 +95,4 @@ class BinarySensorDeviceClass(StrEnum):
     WINDOW = "window"
 
 
-DEVICE_CLASSES_SCHEMA = vol.All(vol.Lower, vol.Coerce(BinarySensorDeviceClass))
+DEVICE_CLASSES_SCHEMA = probatio.All(probatio.Lower, probatio.Coerce(BinarySensorDeviceClass))

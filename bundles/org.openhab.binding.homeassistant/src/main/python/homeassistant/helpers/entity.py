@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Final
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.const import (
     EntityCategory,
 )
 
-ENTITY_CATEGORIES_SCHEMA: Final = vol.Coerce(EntityCategory)
+ENTITY_CATEGORIES_SCHEMA: Final = probatio.Coerce(EntityCategory)

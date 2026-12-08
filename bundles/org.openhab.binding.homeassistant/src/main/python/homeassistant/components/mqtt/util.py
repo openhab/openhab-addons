@@ -5,13 +5,13 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.const import EntityCategory
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity import ENTITY_CATEGORIES_SCHEMA
 
-_VALID_QOS_SCHEMA = vol.All(vol.Coerce(int), vol.In([0, 1, 2]))
+_VALID_QOS_SCHEMA = probatio.All(probatio.Coerce(int), probatio.In([0, 1, 2]))
 
 
 def valid_topic(topic: Any) -> str:
@@ -29,23 +29,23 @@ def valid_topic(topic: Any) -> str:
     try:
         raw_validated_topic = validated_topic.encode("utf-8")
     except UnicodeError as err:
-        raise vol.Invalid("MQTT topic name/filter must be valid UTF-8 string.") from err
+        raise probatio.Invalid("MQTT topic name/filter must be valid UTF-8 string.") from err
     if not raw_validated_topic:
-        raise vol.Invalid("MQTT topic name/filter must not be empty.")
+        raise probatio.Invalid("MQTT topic name/filter must not be empty.")
     if len(raw_validated_topic) > 65535:
-        raise vol.Invalid(
+        raise probatio.Invalid(
             "MQTT topic name/filter must not be longer than 65535 encoded bytes."
         )
 
     for char in validated_topic:
         if char == "\0":
-            raise vol.Invalid("MQTT topic name/filter must not contain null character.")
+            raise probatio.Invalid("MQTT topic name/filter must not contain null character.")
         if char <= "\u001f" or "\u007f" <= char <= "\u009f":
-            raise vol.Invalid(
+            raise probatio.Invalid(
                 "MQTT topic name/filter must not contain control characters."
             )
         if "\ufdd0" <= char <= "\ufdef" or (ord(char) & 0xFFFF) in (0xFFFE, 0xFFFF):
-            raise vol.Invalid("MQTT topic name/filter must not contain non-characters.")
+            raise probatio.Invalid("MQTT topic name/filter must not contain non-characters.")
 
     return validated_topic
 
@@ -59,7 +59,7 @@ def valid_subscribe_topic(topic: Any) -> str:
             if (i > 0 and validated_topic[i - 1] != "/") or (
                 i < len(validated_topic) - 1 and validated_topic[i + 1] != "/"
             ):
-                raise vol.Invalid(
+                raise probatio.Invalid(
                     "Single-level wildcard must occupy an entire level of the filter"
                 )
 
@@ -67,11 +67,11 @@ def valid_subscribe_topic(topic: Any) -> str:
     if index != -1:
         if index != len(validated_topic) - 1:
             # If there are multiple wildcards, this will also trigger
-            raise vol.Invalid(
+            raise probatio.Invalid(
                 "Multi-level wildcard must be the last character in the topic filter."
             )
         if len(validated_topic) > 1 and validated_topic[index - 1] != "/":
-            raise vol.Invalid(
+            raise probatio.Invalid(
                 "Multi-level wildcard must be after a topic level separator."
             )
 
@@ -83,7 +83,7 @@ def valid_publish_topic(topic: Any) -> str:
     """Validate that we can publish using this MQTT topic."""
     validated_topic = valid_topic(topic)
     if "+" in validated_topic or "#" in validated_topic:
-        raise vol.Invalid("Wildcards cannot be used in topic names")
+        raise probatio.Invalid("Wildcards cannot be used in topic names")
     return validated_topic
 
 
@@ -96,7 +96,7 @@ def valid_encoding(value: Any) -> str:
     try:
         "a".encode(encoding)
     except LookupError as err:
-        raise vol.Invalid(f"Unknown payload encoding '{encoding}'") from err
+        raise probatio.Invalid(f"Unknown payload encoding '{encoding}'") from err
     return encoding
 
 
@@ -108,7 +108,7 @@ def entity_category_without_config(value: Any) -> EntityCategory:
     entity_category: EntityCategory = ENTITY_CATEGORIES_SCHEMA(value)
     if entity_category is EntityCategory.CONFIG:
         _options = ", ".join(sorted(set(EntityCategory) - {EntityCategory.CONFIG}))
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"Entity category '{entity_category}' is not supported by this platform."
             f" Valid options are: {_options}"
         )
