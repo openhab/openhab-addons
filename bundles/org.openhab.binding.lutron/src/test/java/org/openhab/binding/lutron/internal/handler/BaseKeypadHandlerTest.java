@@ -13,7 +13,9 @@
 package org.openhab.binding.lutron.internal.handler;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.ignoreStubs;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -194,6 +196,21 @@ public class BaseKeypadHandlerTest {
         receiveDeviceUpdate(7, 3);
         verify(callback).channelTriggered(thing, BUTTON_1_UID, CommonTriggerEvents.PRESSED);
         verifyNoMoreTriggersOrStates();
+    }
+
+    /**
+     * A press that arrives while the handler updates the thing's channels must still reach the new channel.
+     */
+    @Test
+    public void pressDuringChannelUpdateIsDelivered() {
+        doAnswer(invocation -> {
+            handler.handleUpdate(LutronCommandType.DEVICE, String.valueOf(BUTTON_1), "3");
+            return null;
+        }).when(callback).thingUpdated(any());
+
+        handler.initialize();
+
+        verify(callback, timeout(WAIT_MS)).channelTriggered(any(), eq(BUTTON_1_UID), eq(CommonTriggerEvents.PRESSED));
     }
 
     @Test

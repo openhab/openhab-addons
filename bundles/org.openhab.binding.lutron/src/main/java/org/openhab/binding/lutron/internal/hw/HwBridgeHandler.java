@@ -177,6 +177,7 @@ public abstract class HwBridgeHandler extends BaseBridgeHandler {
 
     /**
      * Maps the action of a keypad button message (KBP, KBR, KBH, KBDT) or dimmer tap message (DBP, DBR, DBH, DBDT).
+     * handleIncomingMessage() routes only these messages here, so any other action is a programming error.
      */
     private static ButtonEvent buttonEvent(String message) {
         return switch (message.substring(2)) {

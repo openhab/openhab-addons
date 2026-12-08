@@ -49,6 +49,7 @@ import org.slf4j.LoggerFactory;
  * Abstract class providing common definitions and methods for derived keypad classes
  *
  * @author Bob Adair - Initial contribution, based partly on Allan Tong's KeypadHandler class
+ * @author Christopher Smith - Share keypad channels and button events
  */
 public abstract class BaseKeypadHandler extends LutronHandler {
     private final Logger logger = LoggerFactory.getLogger(BaseKeypadHandler.class);
@@ -57,8 +58,9 @@ public abstract class BaseKeypadHandler extends LutronHandler {
     protected List<KeypadComponent> ledList = new ArrayList<>();
     protected List<KeypadComponent> cciList = new ArrayList<>();
 
-    Map<Integer, Integer> leapButtonMap;
-    Map<Integer, Integer> leapButtonInverseMap;
+    // Set by PicoKeypadHandler; read by the bridge's reader thread
+    volatile Map<Integer, Integer> leapButtonMap;
+    volatile Map<Integer, Integer> leapButtonInverseMap;
 
     protected int integrationId;
     protected String model;
@@ -73,8 +75,9 @@ public abstract class BaseKeypadHandler extends LutronHandler {
 
     protected KeypadConfig kp;
 
-    // Replaced by configureChannels() once the components are known
-    private volatile KeypadChannels channels = new KeypadChannels(new ChannelsHost(), Map.of(), true);
+    // Reconfigured by configureChannels() once the components are known. Events that arrive meanwhile see either the
+    // old or the new channel mapping, never none.
+    private final KeypadChannels channels = new KeypadChannels(new ChannelsHost(), Map.of(), true);
     protected TargetType commandTargetType = TargetType.KEYPAD; // For LEAP bridge
 
     public BaseKeypadHandler(Thing thing) {
@@ -160,12 +163,10 @@ public abstract class BaseKeypadHandler extends LutronHandler {
         // A hold-programmed button reports a hold instead of a release, so a release follows the long press event
         // to keep trigger profiles from getting stuck in the pressed state. Systems that also report a hold release
         // fire a harmless duplicate release.
-        KeypadChannels newChannels = new KeypadChannels(new ChannelsHost(), specs, true);
         List<KeypadComponent> components = new ArrayList<>(buttonList);
         components.addAll(ledList);
         components.addAll(cciList);
-        newChannels.configure(components, List.of());
-        channels = newChannels;
+        channels.configure(specs, components, List.of());
         logger.debug("Done configuring channels for keypad {}", integrationId);
     }
 

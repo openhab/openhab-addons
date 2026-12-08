@@ -81,16 +81,15 @@ public final class KeypadChannels {
         }
     }
 
-    private record Mapping(Map<Integer, ChannelUID> channels, Map<ChannelUID, Integer> components,
-            Map<Integer, ComponentType> types) {
+    private record Mapping(Map<ComponentType, ChannelSpec> specs, Map<Integer, ChannelUID> channels,
+            Map<ChannelUID, Integer> components, Map<Integer, ComponentType> types) {
     }
 
     private final Host host;
-    private final Map<ComponentType, ChannelSpec> specs;
     private final boolean releaseAfterHold;
 
     // Replaced as a whole, so that events arriving during configure() see either the old or the new mapping
-    private volatile Mapping mapping = new Mapping(Map.of(), Map.of(), Map.of());
+    private volatile Mapping mapping;
 
     /**
      * @param specs the channel to create for each type of component; components of other types get no channel
@@ -99,7 +98,7 @@ public final class KeypadChannels {
      */
     public KeypadChannels(Host host, Map<ComponentType, ChannelSpec> specs, boolean releaseAfterHold) {
         this.host = host;
-        this.specs = Map.copyOf(specs);
+        this.mapping = new Mapping(Map.copyOf(specs), Map.of(), Map.of(), Map.of());
         this.releaseAfterHold = releaseAfterHold;
     }
 
@@ -108,6 +107,14 @@ public final class KeypadChannels {
      * channels. The thing is only updated if its channels differ.
      */
     public void configure(List<KeypadComponent> components, List<Channel> extraChannels) {
+        configure(mapping.specs(), components, extraChannels);
+    }
+
+    /**
+     * Like {@link #configure(List, List)}, but first replaces the channel to create for each type of component.
+     */
+    public void configure(Map<ComponentType, ChannelSpec> specs, List<KeypadComponent> components,
+            List<Channel> extraChannels) {
         Thing thing = host.getThing();
         List<Channel> channels = new ArrayList<>();
         Map<Integer, ChannelUID> componentChannels = new HashMap<>();
@@ -136,7 +143,8 @@ public final class KeypadChannels {
         }
         channels.addAll(extraChannels);
 
-        mapping = new Mapping(Map.copyOf(componentChannels), Map.copyOf(channelComponents), Map.copyOf(componentTypes));
+        mapping = new Mapping(Map.copyOf(specs), Map.copyOf(componentChannels), Map.copyOf(channelComponents),
+                Map.copyOf(componentTypes));
         if (!sameChannels(thing.getChannels(), channels)) {
             host.updateThing(host.editThing().withChannels(channels).build());
         }
@@ -190,7 +198,7 @@ public final class KeypadChannels {
                 host.updateState(channelUID, OpenClosedType.OPEN);
             }
         } else if (type == ComponentType.BUTTON) {
-            ChannelSpec spec = specs.get(type);
+            ChannelSpec spec = current.specs().get(type);
             if (spec != null && spec.isTrigger()) {
                 for (String triggerEvent : event.triggerEvents(releaseAfterHold)) {
                     host.triggerChannel(channelUID, triggerEvent);
