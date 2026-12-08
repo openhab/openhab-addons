@@ -448,4 +448,62 @@ public class ConversionsTest {
         assertEquals(blue, Conversions.execute("addBrightToHSV", blue, Map.of("bright", new JsonPrimitive("abc"))));
         assertEquals(blue, Conversions.execute("addBrightToHSV", blue, Map.of("bright", new JsonObject())));
     }
+
+    @Test
+    public void hueToHsbTest() {
+        Map<String, Object> deviceVariables = Map.of("bright", new JsonPrimitive(50), "power", new JsonPrimitive("on"));
+
+        assertEquals("240,100,50", hueToHsb("hueToHSB", new JsonPrimitive(240), deviceVariables));
+        assertEquals("240,100,50", hueToHsb("HUETOHSB", new JsonPrimitive("240"), deviceVariables));
+        assertEquals("0,100,50", hueToHsb("hueToHSB", new JsonPrimitive(0), deviceVariables));
+        assertEquals("359,100,50", hueToHsb("hueToHSB", new JsonPrimitive(359), deviceVariables));
+    }
+
+    @Test
+    public void hueToHsbUsesNamedPropertiesTest() {
+        Map<String, Object> deviceVariables = Map.of("bright", new JsonPrimitive(50), "power", new JsonPrimitive("off"),
+                "brightness", new JsonPrimitive(20), "on", new JsonPrimitive(true));
+        JsonElement hue = new JsonPrimitive(240);
+
+        assertEquals("240,100,20", hueToHsb("hueToHSB-brightness,on", hue, deviceVariables));
+        assertEquals("240,100,0", hueToHsb("hueToHSB-brightness", hue, deviceVariables));
+        assertEquals(List.of("bright", "power"), Conversions.getSourceProperties("hueToHSB"));
+        assertEquals(List.of("brightness", "on"), Conversions.getSourceProperties("hueToHSB-brightness,on"));
+    }
+
+    @Test
+    public void hueToHsbLightOffTest() {
+        JsonElement hue = new JsonPrimitive(240);
+        for (JsonElement off : List.of(new JsonPrimitive("off"), new JsonPrimitive(false))) {
+            assertEquals("240,100,0", hueToHsb("hueToHSB", hue, Map.of("bright", new JsonPrimitive(50), "power", off)));
+        }
+    }
+
+    @Test
+    public void hueToHsbMissingVariablesTest() {
+        JsonElement hue = new JsonPrimitive(240);
+
+        assertEquals("240,100,100", hueToHsb("hueToHSB", hue, Map.of()));
+        assertEquals("240,100,30", hueToHsb("hueToHSB", hue, Map.of("bright", new JsonPrimitive(30))));
+        assertEquals("240,100,0", hueToHsb("hueToHSB", hue, Map.of("power", new JsonPrimitive("off"))));
+        assertEquals("240,100,100", hueToHsb("hueToHSB", hue, Map.of("bright", new JsonPrimitive(2700))));
+    }
+
+    @Test
+    public void hueToHsbUnsupportedValueTest() {
+        for (JsonElement hue : List.of(new JsonPrimitive(360), new JsonPrimitive(-1), new JsonPrimitive(1000),
+                new JsonPrimitive("abc"), new JsonPrimitive(""), new JsonPrimitive(true), JsonNull.INSTANCE,
+                new JsonObject())) {
+            assertEquals(JsonNull.INSTANCE, Conversions.execute("hueToHSB", hue, Map.of()), hue.toString());
+        }
+        JsonElement hue = new JsonPrimitive(240);
+        for (JsonElement bright : List.of(new JsonPrimitive("abc"), JsonNull.INSTANCE, new JsonObject())) {
+            assertEquals(JsonNull.INSTANCE, Conversions.execute("hueToHSB", hue, Map.of("bright", bright)),
+                    bright.toString());
+        }
+    }
+
+    private static String hueToHsb(String transformation, JsonElement value, Map<String, Object> deviceVariables) {
+        return Conversions.execute(transformation, value, deviceVariables).getAsString();
+    }
 }

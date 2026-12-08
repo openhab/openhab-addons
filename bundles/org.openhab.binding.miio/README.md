@@ -6586,7 +6586,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | cct                        | Number:Temperature   | Color Temperature                        |            |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Reading","2"="Warm","3"="Midnight","4"="Ambilight"]` |
-| cid                        | Number               | Hue                                      |            |
+| color                      | Color                | Color                                    | Only the hue can be set, use cct for white. The hue is also shown while the light is white |
 | switch_en                  | Switch               | Wall Switch Scenes                       | Enables switching between scenes with the wall switch |
 
 ### Philips Light (<a name="philips-light-cbulbs">philips.light.cbulbs</a>) Channels
@@ -6597,7 +6597,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | cct                        | Number:Temperature   | Color Temperature                        |            |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Reading","2"="Warm","3"="Midnight","4"="Ambilight"]` |
-| cid                        | Number               | Hue                                      |            |
+| color                      | Color                | Color                                    | Only the hue can be set, use cct for white. The hue is also shown while the light is white |
 | switch_en                  | Switch               | Wall Switch Scenes                       | Enables switching between scenes with the wall switch |
 
 ### Philips PingYi Ceiling Light 130W (<a name="philips-light-ce130c">philips.light.ce130c</a>) Channels
@@ -6917,7 +6917,7 @@ Note, not all the values need to be in the json file, e.g. a subset of the param
 | brightness                 | Dimmer               | Brightness                               |            |
 | cct                        | Number:Temperature   | Color Temperature                        |            |
 | scene                      | Number               | Scene                                    | Value mapping `["1"="Reading","2"="Warm","3"="Midnight","4"="Ambilight"]` |
-| cid                        | Number               | Hue                                      |            |
+| color                      | Color                | Color                                    | Only the hue can be set, use cct for white. The hue is also shown while the light is white |
 | switch_en                  | Switch               | Wall Switch Scenes                       | Enables switching between scenes with the wall switch |
 
 ### ZhiRui Dimmable Downlight (<a name="philips-light-dlight">philips.light.dlight</a>) Channels
@@ -23389,7 +23389,7 @@ Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
 Number:Temperature cct "Color Temperature" (G_light) {channel="miio:basic:light:cct"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
-Number cid "Hue" (G_light) {channel="miio:basic:light:cid"}
+Color color "Color" (G_light) {channel="miio:basic:light:color"}
 Switch switch_en "Wall Switch Scenes" (G_light) {channel="miio:basic:light:switch_en"}
 ```
 
@@ -23403,7 +23403,7 @@ Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
 Number:Temperature cct "Color Temperature" (G_light) {channel="miio:basic:light:cct"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
-Number cid "Hue" (G_light) {channel="miio:basic:light:cid"}
+Color color "Color" (G_light) {channel="miio:basic:light:color"}
 Switch switch_en "Wall Switch Scenes" (G_light) {channel="miio:basic:light:switch_en"}
 ```
 
@@ -23777,7 +23777,7 @@ Switch power "Power" (G_light) {channel="miio:basic:light:power"}
 Dimmer brightness "Brightness" (G_light) {channel="miio:basic:light:brightness"}
 Number:Temperature cct "Color Temperature" (G_light) {channel="miio:basic:light:cct"}
 Number scene "Scene" (G_light) {channel="miio:basic:light:scene"}
-Number cid "Hue" (G_light) {channel="miio:basic:light:cid"}
+Color color "Color" (G_light) {channel="miio:basic:light:color"}
 Switch switch_en "Wall Switch Scenes" (G_light) {channel="miio:basic:light:switch_en"}
 ```
 

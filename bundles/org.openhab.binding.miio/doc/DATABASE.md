@@ -213,7 +213,7 @@ Without a `unit` only `Temperature` (°C), `ElectricCurrent` (A) and `Time` (hou
 
 Applied to the value read, before the type conversion.
 The name is not case sensitive, only one per channel is possible, and an unknown name or unsuitable value leaves the value unchanged.
-There is no reverse conversion when writing, except the `ReversePercent` condition for `reversePercent`.
+There is no reverse conversion when writing, except the `ReversePercent` condition for `reversePercent` and `HSBToHue` for `hueToHSB`.
 
 | Transformation               | Description                                                                                   | Example file                     |
 |------------------------------|-----------------------------------------------------------------------------------------------|----------------------------------|
@@ -224,6 +224,7 @@ There is no reverse conversion when writing, except the `ReversePercent` conditi
 | `bRGBtoHSV`                  | Integer with brightness in the highest byte and RGB in the lower bytes to HSB                 | `lumi.gateway.mieu01.json`       |
 | `addBrightToHSV`             | RGB integer to HSB, with the last value of property `bright` (100 if unknown), see below      | -                                |
 | `addBrightToHSVPower`        | As `addBrightToHSV`, brightness 0 when the last value of property `power` is `off` or `false` | `yeelink.light.color1.json`      |
+| `hueToHSB`                   | Hue (0-359) to HSB with full saturation, brightness as `addBrightToHSVPower`, see below       | `philips.light.cbulb.json`       |
 | `deviceDataTab`              | Cloud response of `/v2/user/getuserdevicedatatab` to a list of the `value` entries            | `lumi.lock.json`                 |
 | `getJsonElement-<name>`      | Member `<name>` (case sensitive) of a JSON object, or a JSON path, see below                  | `chuangmi.plug.212a01-miot.json` |
 | `getDiDElement`              | Member of a JSON object named after the device id of the thing                                | `chuangmi.plug.212a01-miot.json` |
@@ -231,6 +232,7 @@ There is no reverse conversion when writing, except the `ReversePercent` conditi
 | `reversePercent-<min>,<max>` | Device value from `<min>` (100 %) to `<max>` (0 %) to a percentage, see below                 | `philips.light.bulb.json`        |
 
 Other property names for `addBrightToHSV` and `addBrightToHSVPower` follow a `-`: `addBrightToHSV-<brightness>` and `addBrightToHSVPower-<brightness>,<power>`, for example `addBrightToHSVPower-brightness,on`.
+`hueToHSB` takes them the same way (`hueToHSB-<brightness>,<power>`); a value that is not a hue does not update the channel.
 An omitted name keeps its default (`bright`, `power`). The brightness is limited to 0 to 100.
 The properties used are polled together with the channel, also when their own channels are not linked; they need a channel with `refresh` and without a custom refresh command.
 
@@ -372,6 +374,7 @@ Until the device answers that command (at most a minute), values read do not rep
 | `BrightnessExisting` | Passes numbers 1 to 100 (larger becomes 100), rejects 0 and negative. Other values pass.                                                                                                                                      |
 | `BrightnessOnOff`    | Number lower than 1 becomes `"off"`, otherwise `"on"`. Other values pass.                                                                                                                                                     |
 | `HSBOnly`            | Passes only HSB color commands.                                                                                                                                                                                               |
+| `HSBToHue`           | HSB color to its hue as integer (0-359). Rejects others and colors with a brightness or saturation below 1.                                                                                                                   |
 | `HSVTOBRGB`          | HSB color to integer with brightness in the highest byte and RGB in the lower bytes. Rejects others.                                                                                                                          |
 | `LowerCase`          | Converts text to lower case, see the `mode` channel of `zhimi.airpurifier.v6.json`.                                                                                                                                           |
 | `ReversePercent`     | Number to the device value of a percentage that runs the other way round, the reverse of the `reversePercent` transformation. `parameters` hold the same range, like `[1, 100]` (default 0 to 100). Rejects others.           |
@@ -535,6 +538,7 @@ A `Dimmer` channel uses only the last two actions.
 }
 ```
 
+A light that only accepts a hue uses `HSBToHue` with `NUMBER` instead of `HSBOnly` with `COLOR`, and reads it with `hueToHSB` (see `philips.light.cbulb.json`).
 `HSVTOBRGB` (see `lumi.gateway.mieu01.json`) is for devices that want brightness and color in one number.
 
 ### Color Temperature in Percent
