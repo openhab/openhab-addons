@@ -43,6 +43,7 @@ import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.type.ChannelType;
 import org.openhab.core.types.StateDescription;
+import org.openhab.core.types.StateOption;
 
 /**
  * @author Leo Siepel - Initial contribution
@@ -560,6 +561,23 @@ public class ZwaveJSTypeGeneratorTest {
 
         StateDescription statePattern = type.getState();
         assertNull(statePattern);
+    }
+
+    @Test
+    public void testThermostatModeOmitsManufacturerData() throws IOException {
+        Node node = DataUtil.getNodeFromStore("store_4.json", 74);
+        ZwaveJSTypeGeneratorResult result = Objects.requireNonNull(provider)
+                .generate(new ThingUID(BINDING_ID, "test-thing"), node, false);
+
+        assertFalse(
+                result.channels.keySet().stream().anyMatch(id -> id.startsWith("thermostat-mode-manufacturer-data")));
+        Channel mode = Objects.requireNonNull(result.channels.get("thermostat-mode-mode-1"));
+        assertEquals(CoreItemFactory.NUMBER, mode.getAcceptedItemType());
+        assertEquals("mode", mode.getConfiguration().get(BindingConstants.CONFIG_CHANNEL_WRITE_PROPERTY_STR));
+        ChannelType type = Objects.requireNonNull(
+                channelTypeProvider.getChannelType(Objects.requireNonNull(mode.getChannelTypeUID()), null));
+        StateDescription state = Objects.requireNonNull(type.getState());
+        assertTrue(state.getOptions().contains(new StateOption("31", "Manufacturer specific")));
     }
 
     @Test
