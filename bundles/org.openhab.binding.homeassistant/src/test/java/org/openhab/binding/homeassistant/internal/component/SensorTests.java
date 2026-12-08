@@ -16,6 +16,7 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 
+import java.time.Instant;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
 import org.openhab.binding.mqtt.generic.values.NumberValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
+import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.ThingStatus;
@@ -211,6 +213,44 @@ public class SensorTests extends AbstractComponentTests {
         // @formatter:on
 
         assertChannel(component, Sensor.SENSOR_CHANNEL_ID, "zigbee2mqtt/sensor/state", "", "sensor1", TextValue.class);
+    }
+
+    @Test
+    public void testUptimeSensor() {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {"name":"Last Restart", "device_class":"uptime", "state_topic":"test/uptime",
+                 "value_template":"{{ value_json.boot_time }}"}
+                """);
+        var channel = component.getChannel(Sensor.SENSOR_CHANNEL_ID).getChannel();
+        assertThat(channel.getAcceptedItemType(), is("DateTime"));
+        assertThat(channel.getChannelTypeUID(), is(ComponentChannelType.DATETIME.getChannelTypeUID()));
+        linkAllChannels(component);
+
+        var firstBoot = new DateTimeType(Instant.parse("2026-12-08T10:15:00Z"));
+        publishMessage("test/uptime", """
+                {"boot_time":"2026-12-08T12:15:00+02:00"}
+                """);
+        assertState(component, Sensor.SENSOR_CHANNEL_ID, firstBoot);
+
+        publishMessage("test/uptime", """
+                {"boot_time":"1707294116"}
+                """);
+        assertState(component, Sensor.SENSOR_CHANNEL_ID, firstBoot);
+
+        publishMessage("test/uptime", """
+                {"boot_time":"2026-12-08 11:30:00+00:00"}
+                """);
+        assertState(component, Sensor.SENSOR_CHANNEL_ID, new DateTimeType(Instant.parse("2026-12-08T11:30:00Z")));
+
+        publishMessage("test/uptime", """
+                {"boot_time":"default"}
+                """);
+        assertState(component, Sensor.SENSOR_CHANNEL_ID, new DateTimeType(Instant.parse("2026-12-08T11:30:00Z")));
+
+        publishMessage("test/uptime", """
+                {"boot_time":"None"}
+                """);
+        assertState(component, Sensor.SENSOR_CHANNEL_ID, UnDefType.NULL);
     }
 
     @ParameterizedTest

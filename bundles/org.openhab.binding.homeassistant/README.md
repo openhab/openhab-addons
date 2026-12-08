@@ -225,11 +225,12 @@ If a device has multiple scenes, they will only show up as a single channel. You
 ### [Sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
 
 Numeric sensors with recognized units of measurement provide a dimension and unit hint for creating linked Items.
+Sensors with `device_class: uptime` report their last restart timestamp on a `DateTime` channel.
 
-| Channel ID      | Type                  | R/W | Description                                         |
-|-----------------|-----------------------|-----|-----------------------------------------------------|
-| sensor          | Number/String/Trigger | RO  | The value from the sensor.                          |
-| json-attributes | String                | RO  | Additional attributes, as a serialized JSON string. |
+| Channel ID      | Type                           | R/W | Description                                         |
+|-----------------|--------------------------------|-----|-----------------------------------------------------|
+| sensor          | Number/String/Trigger/DateTime | RO  | The value from the sensor.                          |
+| json-attributes | String                         | RO  | Additional attributes, as a serialized JSON string. |
 
 ### [Switch](https://www.home-assistant.io/integrations/switch.mqtt/)
 

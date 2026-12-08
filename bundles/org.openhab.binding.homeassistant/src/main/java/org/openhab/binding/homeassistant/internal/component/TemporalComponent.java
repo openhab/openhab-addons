@@ -92,7 +92,7 @@ abstract class TemporalComponent extends AbstractComponent<TemporalComponent.Con
         return null;
     }
 
-    private static final class TemporalValue extends Value {
+    static final class TemporalValue extends Value {
         private static final DateTimeFormatter UTC_FORMAT = new DateTimeFormatterBuilder()
                 .append(DateTimeFormatter.ISO_LOCAL_DATE_TIME).appendOffset("+HH:MM", "+00:00").toFormatter()
                 .withZone(ZoneOffset.UTC);
@@ -132,7 +132,7 @@ abstract class TemporalComponent extends AbstractComponent<TemporalComponent.Con
         @Override
         public Type parseMessage(Command command) {
             if (!(command instanceof StringType text) || text.toString().isEmpty()
-                    || text.toString().equals(nullValue)) {
+                    || text.toString().equals(nullValue) || text.toString().equals(ignoreValue)) {
                 return super.parseMessage(command);
             }
             String payload = text.toString().strip();
