@@ -127,7 +127,7 @@ public class ClimateTests extends AbstractComponentTests {
                  "mode_command_template": "mode={{ value }}",\
                  "mode_command_topic": "zigbee2mqtt/th1/mode",\
                  "mode_state_template": "{{ value_json.mode }}",\
-                 "mode_state_topic": "zigbee2mqtt/th1", "modes": [ "B1", "B2"\
+                 "mode_state_topic": "zigbee2mqtt/th1", "modes": [ "heat", "cool"\
                  ], "swing_mode_command_template": "swing={{ value }}",\
                  "swing_mode_command_topic": "zigbee2mqtt/th1/swing",\
                  "swing_mode_state_template": "{{ value_json.swing }}",\
@@ -176,14 +176,14 @@ public class ClimateTests extends AbstractComponentTests {
         publishMessage("zigbee2mqtt/th1", """
                 { "action": "fan",  "aux": "ON",  "away_mode": "OFF", \
                 "current_temperature": "35.5",  "fan_mode": "p2",  "hold": "u2", \
-                "mode": "B1",  "swing": "G1",  "temperature": "30", \
+                "mode": "heat",  "swing": "G1",  "temperature": "30", \
                 "temperature_high": "37",  "temperature_low": "20" }\
                 """);
 
         assertState(component, Climate.ACTION_CH_ID, new StringType("fan"));
         assertState(component, Climate.CURRENT_TEMPERATURE_CH_ID, QuantityType.valueOf(35.5, ImperialUnits.FAHRENHEIT));
         assertState(component, Climate.FAN_MODE_CH_ID, new StringType("p2"));
-        assertState(component, Climate.MODE_CH_ID, new StringType("B1"));
+        assertState(component, Climate.MODE_CH_ID, new StringType("heat"));
         assertState(component, Climate.SWING_CH_ID, new StringType("G1"));
         assertState(component, Climate.TEMPERATURE_CH_ID, QuantityType.valueOf(30, ImperialUnits.FAHRENHEIT));
         assertState(component, Climate.TEMPERATURE_HIGH_CH_ID, QuantityType.valueOf(37, ImperialUnits.FAHRENHEIT));
@@ -191,8 +191,8 @@ public class ClimateTests extends AbstractComponentTests {
 
         component.getChannel(Climate.FAN_MODE_CH_ID).getState().publishValue(new StringType("p1"));
         assertPublished("zigbee2mqtt/th1/fan_mode", "fan_mode=p1");
-        component.getChannel(Climate.MODE_CH_ID).getState().publishValue(new StringType("B2"));
-        assertPublished("zigbee2mqtt/th1/mode", "mode=B2");
+        component.getChannel(Climate.MODE_CH_ID).getState().publishValue(new StringType("cool"));
+        assertPublished("zigbee2mqtt/th1/mode", "mode=cool");
         component.getChannel(Climate.SWING_CH_ID).getState().publishValue(new StringType("G2"));
         assertPublished("zigbee2mqtt/th1/swing", "swing=G2");
         component.getChannel(Climate.TEMPERATURE_CH_ID).getState().publishValue(new DecimalType(30.5));
