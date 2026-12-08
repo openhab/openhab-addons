@@ -55,7 +55,7 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
     public CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection, ScheduledExecutorService scheduler,
             int timeout) {
         synchronized (downloadLock) {
-            if (getConnection() != connection) {
+            if (!connection.equals(getConnection())) {
                 cancelDownload();
             }
             active = true;
