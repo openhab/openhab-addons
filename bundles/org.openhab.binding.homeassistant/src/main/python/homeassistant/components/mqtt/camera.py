@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.const import CONF_NAME
 from homeassistant.helpers import config_validation as cv
@@ -16,10 +16,10 @@ CONF_IMAGE_ENCODING = "image_encoding"
 
 PLATFORM_SCHEMA_BASE = MQTT_BASE_SCHEMA.extend(
     {
-        vol.Optional(CONF_NAME): vol.Any(cv.string, None),
-        vol.Required(CONF_TOPIC): valid_subscribe_topic,
-        vol.Optional(CONF_IMAGE_ENCODING): "b64",
+        probatio.Optional(CONF_NAME): probatio.Any(cv.string, None),
+        probatio.Required(CONF_TOPIC): valid_subscribe_topic,
+        probatio.Optional(CONF_IMAGE_ENCODING): "b64",
     }
 ).extend(MQTT_ENTITY_COMMON_SCHEMA.schema)
 
-DISCOVERY_SCHEMA = PLATFORM_SCHEMA_BASE.extend({}, extra=vol.REMOVE_EXTRA)
+DISCOVERY_SCHEMA = PLATFORM_SCHEMA_BASE.extend({}, extra=probatio.REMOVE_EXTRA)
