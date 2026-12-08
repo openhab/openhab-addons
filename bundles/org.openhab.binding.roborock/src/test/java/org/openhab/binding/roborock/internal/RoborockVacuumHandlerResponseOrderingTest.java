@@ -17,12 +17,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.roborock.internal.api.enums.RobotCapabilities;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.storage.Storage;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -31,6 +35,8 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.types.UnDefType;
+
+import com.google.gson.Gson;
 
 /**
  * Tests the getMap / getRoomMapping response ordering: the two requests are independent, so a map
@@ -68,6 +74,7 @@ class RoborockVacuumHandlerResponseOrderingTest {
         handler.setCallback(callback);
 
         handler.registerRequest("getMap", 1);
+        handler.handleMessage(mapRequestAcknowledgement());
         handler.handleGetMap(1, mapPayloadWithRobotOnSegment());
         // the map resolves the robot's segment, but its name is not known yet
         verify(callback).stateUpdated(currentRoomUID, UnDefType.UNDEF);
@@ -75,6 +82,15 @@ class RoborockVacuumHandlerResponseOrderingTest {
         handler.installSegmentRoomNames(Map.of(SEGMENT, "Flur"));
 
         verify(callback).stateUpdated(currentRoomUID, new StringType("Flur"));
+    }
+
+    private static byte[] mapRequestAcknowledgement() {
+        Storage<String> storage = mock();
+        RoborockAccountHandler account = new RoborockAccountHandler(mock(Bridge.class), storage,
+                mock(HttpClient.class));
+        String payload = new Gson().toJson(Map.of("dps", Map.of("102", "{\"id\":1,\"result\": [\"ok\"]}")));
+        return account.build("", RoborockBindingConstants.PROTOCOL_JSON, 12345,
+                payload.getBytes(StandardCharsets.UTF_8));
     }
 
     /** A parseable map payload whose robot position sits on a pixel of {@link #SEGMENT}. */

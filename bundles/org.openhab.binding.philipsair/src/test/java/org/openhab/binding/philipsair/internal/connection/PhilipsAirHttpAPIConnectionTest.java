@@ -51,6 +51,7 @@ public class PhilipsAirHttpAPIConnectionTest {
 
     private static final String HOST = "1.1.1.1";
     private static final String SESSION_KEY = "00112233445566778899AABBCCDDEEFF";
+    private static final String ENCRYPTED_SESSION_KEY = "c8a331ff8edd3db175e1545dbefb760be985475eed292a3b3ac1f010713e88e4";
     private static final String OLD_SESSION_KEY = "FFEEDDCCBBAA99887766554433221100";
     private static final String OTHER_KEY = "0123456789ABCDEF0123456789ABCDEF";
     private static final String STATUS_JSON = "{\"pwr\":\"1\",\"om\":\"2\",\"pm25\":7}";
@@ -91,7 +92,7 @@ public class PhilipsAirHttpAPIConnectionTest {
 
     @Test
     public void emptyKeyIsExchanged() throws Exception {
-        device.respondToKeyExchange();
+        device.respondToKeyExchange(ENCRYPTED_SESSION_KEY);
         device.respond(STATUS, HttpMethod.GET, STATUS_JSON);
 
         PhilipsAirHttpAPIConnection connection = createConnection();
@@ -150,7 +151,7 @@ public class PhilipsAirHttpAPIConnectionTest {
     @Test
     public void statusIsRequestedAgainAfterKeyRenewal() throws Exception {
         config.setKey(OLD_SESSION_KEY);
-        device.respondToKeyExchange();
+        device.respondToKeyExchange(ENCRYPTED_SESSION_KEY);
         // the device lost the key: the first response is encrypted with another key
         device.respondRaw(STATUS, HttpMethod.GET, 200, FakeHttpDevice.encrypt(STATUS_JSON, OTHER_KEY),
                 FakeHttpDevice.encrypt(STATUS_JSON, SESSION_KEY));
@@ -168,7 +169,7 @@ public class PhilipsAirHttpAPIConnectionTest {
     @Test
     public void commandIsNotRepeatedAfterKeyRenewal() throws Exception {
         config.setKey(OLD_SESSION_KEY);
-        device.respondToKeyExchange();
+        device.respondToKeyExchange(ENCRYPTED_SESSION_KEY);
         device.respondRaw(STATUS, HttpMethod.PUT, 200, FakeHttpDevice.encrypt(STATUS_JSON, OTHER_KEY));
 
         PhilipsAirHttpAPIConnection connection = createConnection();
@@ -369,7 +370,7 @@ public class PhilipsAirHttpAPIConnectionTest {
     @Test
     public void statusIsRequestedOnlyOnceMoreWhenTheRenewedKeyAlsoFails() throws Exception {
         config.setKey(OLD_SESSION_KEY);
-        device.respondToKeyExchange();
+        device.respondToKeyExchange(ENCRYPTED_SESSION_KEY);
         device.respondRaw(STATUS, HttpMethod.GET, 200, FakeHttpDevice.encrypt(STATUS_JSON, OTHER_KEY));
 
         PhilipsAirHttpAPIConnection connection = createConnection();

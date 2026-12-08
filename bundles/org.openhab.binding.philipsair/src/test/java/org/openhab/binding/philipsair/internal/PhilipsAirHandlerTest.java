@@ -79,6 +79,7 @@ import com.google.gson.Gson;
 public class PhilipsAirHandlerTest extends JavaTest {
 
     private static final String FAKE_KEY = "1F09722BE668AF0B8DC78051B70E4F76";
+    private static final String ENCRYPTED_SESSION_KEY = "0cfe2b01e89c9b525e2d23b1e00b665bdfd51aa558e8d1d5cf06a59a48d67026";
     private static final String OLD_KEY = "FFEEDDCCBBAA99887766554433221100";
     private static final String OTHER_KEY = "0123456789ABCDEF0123456789ABCDEF";
     private static final String HOST = "1.1.1.1";
@@ -472,7 +473,7 @@ public class PhilipsAirHandlerTest extends JavaTest {
     @Test
     public void exchangedKeyIsStoredInTheConfiguration() throws Exception {
         respondWith(DEVICE, STATUS);
-        device.respondToKeyExchange();
+        device.respondToKeyExchange(ENCRYPTED_SESSION_KEY);
         Configuration noKey = new Configuration();
         noKey.put(PhilipsAirConfiguration.CONFIG_KEY, "");
         PhilipsAirHandler handler = createHandler(List.of("controls#power:Switch"), noKey);
@@ -491,7 +492,7 @@ public class PhilipsAirHandlerTest extends JavaTest {
         // the device lost the key, so its first response cannot be decrypted with the stored key
         device.respondRaw(Endpoint.DEVICE, HttpMethod.GET, 200, FakeHttpDevice.encrypt(DEVICE, OTHER_KEY),
                 FakeHttpDevice.encrypt(DEVICE, FAKE_KEY));
-        device.respondToKeyExchange();
+        device.respondToKeyExchange(ENCRYPTED_SESSION_KEY);
         Configuration oldKey = new Configuration();
         oldKey.put(PhilipsAirConfiguration.CONFIG_KEY, OLD_KEY);
         PhilipsAirHandler handler = createHandler(List.of("controls#power:Switch"), oldKey);

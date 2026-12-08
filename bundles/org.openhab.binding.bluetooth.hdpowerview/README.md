@@ -41,6 +41,8 @@ Any discovered shades will be displayed with the name prefix 'Powerview Shade'.
 If you want to send position commands to a shade, then an encryption key may be required.
 If the shade is NOT included in the Powerview App, then an encryption key is not required.
 But if it IS in the Powerview App, then openHAB has to use the same encryption key as used by the App.
+The Gen 3 BLE protocol starts its encryption counter at zero for every command with that key.
+The resulting encryption provides limited confidentiality for repeated commands.
 Currently you can only discover the encryption key by snooping the network traffic between the App and the shade.
 Please post on the openHAB community forum for advice about how to do this.
 

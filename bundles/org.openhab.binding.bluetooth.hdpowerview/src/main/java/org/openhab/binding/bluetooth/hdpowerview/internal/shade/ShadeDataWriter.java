@@ -29,7 +29,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * Encoder/decoder for data sent to an HD PowerView Generation 3 Shade.
+ * Encoder for commands sent to an HD PowerView Generation 3 Shade.
  *
  * @author Andrew Fiddian-Green - Initial contribution
  */
@@ -64,35 +64,9 @@ public class ShadeDataWriter {
     }
 
     /**
-     * Decrypt the bytes using the given hexadecimal key. No-Op if key is blank or null.
-     *
-     * @param keyHex decryption key
-     * @return decrypted bytes
-     * @throws IllegalArgumentException (the key hex value could not be parsed)
-     * @throws NoSuchAlgorithmException
-     * @throws NoSuchPaddingException
-     * @throws InvalidKeyException
-     * @throws InvalidAlgorithmParameterException
-     * @throws IllegalBlockSizeException
-     * @throws BadPaddingException
-     */
-    public byte[] getDecrypted(@Nullable String keyHex)
-            throws IllegalArgumentException, NoSuchAlgorithmException, NoSuchPaddingException, InvalidKeyException,
-            InvalidAlgorithmParameterException, IllegalBlockSizeException, BadPaddingException {
-        if (keyHex != null && !keyHex.isBlank()) {
-            byte[] keyBytes = HexFormat.of().parseHex(keyHex);
-            SecretKey keySecret = new SecretKeySpec(keyBytes, "AES");
-            Cipher cipher = Cipher.getInstance("AES/CTR/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, keySecret, new IvParameterSpec(new byte[16]));
-            return cipher.doFinal(bytes);
-        }
-        return bytes;
-    }
-
-    /**
      * Encrypt the bytes using the given hexadecimal key. No-Op if key is blank or null.
      *
-     * @param keyHex decryption key
+     * @param keyHex encryption key
      * @return encrypted bytes
      * @throws IllegalArgumentException (the key hex value could not be parsed)
      * @throws NoSuchAlgorithmException
@@ -109,6 +83,7 @@ public class ShadeDataWriter {
             byte[] keyBytes = HexFormat.of().parseHex(keyHex);
             SecretKey keySecret = new SecretKeySpec(keyBytes, "AES");
             Cipher cipher = Cipher.getInstance("AES/CTR/NoPadding");
+            // PowerView Gen 3 starts the counter at zero for every BLE command frame.
             cipher.init(Cipher.ENCRYPT_MODE, keySecret, new IvParameterSpec(new byte[16]));
             return cipher.doFinal(bytes);
         }

@@ -26,6 +26,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.function.IntFunction;
 import java.util.zip.CRC32;
 import java.util.zip.GZIPInputStream;
 
@@ -38,6 +39,7 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.roborock.internal.RoborockException;
 import org.openhab.binding.roborock.internal.api.Login.Rriot;
 import org.slf4j.Logger;
@@ -45,6 +47,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * @author Paul Smedley - Initial contribution
+ * @author Leo Siepel - Resolve the map key from the response request ID
  */
 @NonNullByDefault
 public final class ProtocolUtils {
@@ -357,12 +360,12 @@ public final class ProtocolUtils {
      * @param message The full message byte array.
      * @param header The parsed message header.
      * @param localKey The local key for transport payload decryption.
-     * @param nonce The nonce used for AES/CBC decryption of the map body.
+     * @param mapKeyByRequestId Resolves the map encryption key from the request id.
      * @param endpointPrefix Optional endpoint prefix for validation/logging.
      * @return A {@link MapPayloadResponse} when decoding succeeds, otherwise {@link IgnoredResponse}.
      */
     private static DecodedMessage handleImageProtocol(byte[] message, MessageHeader header, String localKey,
-            byte[] nonce, String endpointPrefix) {
+            IntFunction<byte @Nullable []> mapKeyByRequestId, String endpointPrefix) {
         int payloadStart = HEADER_LENGTH_WITHOUT_CRC;
         int payloadEnd = payloadStart + header.payloadLen;
         if (payloadEnd > message.length - CRC_LENGTH) {
@@ -404,10 +407,15 @@ public final class ProtocolUtils {
                     reservedBytes.length, tailBytes.length);
         }
 
-        byte[] encryptedBody = Arrays.copyOfRange(payload, MAP_TRANSPORT_HEADER_LENGTH, payload.length);
+        byte[] mapKey = mapKeyByRequestId.apply(requestId);
+        if (mapKey == null) {
+            LOGGER.debug("Ignoring map response with no key for request id {}", requestId);
+            return new IgnoredResponse();
+        }
 
+        byte[] encryptedBody = Arrays.copyOfRange(payload, MAP_TRANSPORT_HEADER_LENGTH, payload.length);
         try {
-            byte[] decryptedBody = decryptCbcNoPadding(encryptedBody, nonce);
+            byte[] decryptedBody = decryptCbcNoPadding(encryptedBody, mapKey);
             byte[] unpaddedBody = unpadPkcs7(decryptedBody);
             byte[] decompressed = decompressGzip(unpaddedBody);
             return new MapPayloadResponse(requestId, decompressed);
@@ -492,6 +500,19 @@ public final class ProtocolUtils {
 
     public static DecodedMessage decodeMessage(byte[] message, String localKey, byte[] nonce, String endpointPrefix,
             int connectNonce, int ackNonce, boolean handshakeContextAvailable) {
+        return decodeMessage(message, localKey, endpointPrefix, connectNonce, ackNonce, handshakeContextAvailable,
+                ignored -> nonce);
+    }
+
+    public static DecodedMessage decodeMessage(byte[] message, String localKey, String endpointPrefix, int connectNonce,
+            int ackNonce, IntFunction<byte @Nullable []> mapKeyByRequestId) {
+        boolean handshakeContextAvailable = !(connectNonce == -1 && ackNonce == -1);
+        return decodeMessage(message, localKey, endpointPrefix, connectNonce, ackNonce, handshakeContextAvailable,
+                mapKeyByRequestId);
+    }
+
+    public static DecodedMessage decodeMessage(byte[] message, String localKey, String endpointPrefix, int connectNonce,
+            int ackNonce, boolean handshakeContextAvailable, IntFunction<byte @Nullable []> mapKeyByRequestId) {
         if (message.length < HEADER_LENGTH_WITHOUT_CRC + CRC_LENGTH) {
             return new IgnoredResponse();
         }
@@ -511,7 +532,7 @@ public final class ProtocolUtils {
 
         switch (header.protocol) {
             case PROTOCOL_MAP:
-                return handleImageProtocol(message, header, localKey, nonce, endpointPrefix);
+                return handleImageProtocol(message, header, localKey, mapKeyByRequestId, endpointPrefix);
             case PROTOCOL_JSON, PROTOCOL_GENERAL_RESPONSE, PROTOCOL_GENERAL_REQUEST:
                 String payload = handleDataProtocol(message, header, localKey, connectNonce, ackNonce,
                         handshakeContextAvailable);
@@ -544,6 +565,7 @@ public final class ProtocolUtils {
         try {
             Cipher cipher = Cipher.getInstance(AES_CBC_NO_PADDING);
             SecretKeySpec keySpec = new SecretKeySpec(key, "AES");
+            // V1 map frames use a zero IV and the per-request nonce as the AES key.
             cipher.init(Cipher.DECRYPT_MODE, keySpec, new IvParameterSpec(new byte[AES_BLOCK_SIZE]));
             return cipher.doFinal(payload);
         } catch (GeneralSecurityException e) {
