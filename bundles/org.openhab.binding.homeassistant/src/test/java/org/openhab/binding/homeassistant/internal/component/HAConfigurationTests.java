@@ -15,6 +15,7 @@ package org.openhab.binding.homeassistant.internal.component;
 import static org.hamcrest.CoreMatchers.*;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.collection.IsIterableContainingInOrder.contains;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -31,9 +32,11 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.homeassistant.internal.AbstractHomeAssistantTests;
 import org.openhab.binding.homeassistant.internal.config.dto.AbstractComponentConfiguration;
 import org.openhab.binding.homeassistant.internal.config.dto.Device;
+import org.openhab.binding.homeassistant.internal.exception.ConfigurationException;
 
 /**
  * @author Jochen Klein - Initial contribution
+ * @author Cody Cutrer - MQTT schema validation coverage
  */
 @SuppressWarnings("null")
 @NonNullByDefault
@@ -57,6 +60,98 @@ public class HAConfigurationTests extends AbstractHomeAssistantTests {
 
     private static Map<String, @Nullable Object> parsePayload(String topic, String json) {
         return PYTHON.processDiscoveryConfig(topic, json).getFirst().getDiscoveryPayload();
+    }
+
+    @Test
+    public void testDeviceDiscoveryInheritsQos() {
+        var config = parsePayload("device/a", """
+                {
+                  "dev":{"ids":"device"},
+                  "o":{"name":"test"},
+                  "qos":"2",
+                  "cmps":{"light":{"p":"switch","uniq_id":"switch","cmd_t":"device/set"}}
+                }
+                """);
+
+        assertThat(config.get("qos"), is(2));
+    }
+
+    @Test
+    public void testUnknownEncodingRejected() {
+        assertThrows(ConfigurationException.class, () -> parsePayload("switch/a", """
+                {"cmd_t":"device/set","encoding":"unknown-encoding"}
+                """));
+    }
+
+    @Test
+    public void testUnsupportedClimateModeRejected() {
+        assertThrows(ConfigurationException.class, () -> parsePayload("climate/a", """
+                {"modes":["heat","unsupported"]}
+                """));
+    }
+
+    @Test
+    public void testSensorDeviceClassesAndUnits() {
+        var config = parsePayload("sensor/a", """
+                {"stat_t":"device/radon","dev_cla":"radon","unit_of_meas":"Bq/m³"}
+                """);
+        assertThat(config.get("device_class"), is("radon"));
+        assertThrows(ConfigurationException.class, () -> parsePayload("sensor/a", """
+                {"stat_t":"device/radon","dev_cla":"radon","unit_of_meas":"ppm"}
+                """));
+    }
+
+    @Test
+    public void testDateAndTimeDiscoverySchemas() {
+        for (String platform : List.of("date", "datetime", "time")) {
+            var config = parsePayload(platform + "/a", """
+                    {"cmd_t":"device/set","stat_t":"device/state","tz":"Europe/Paris"}
+                    """);
+            assertThat(config.get("command_topic"), is("device/set"));
+            assertThat(config.get("state_topic"), is("device/state"));
+            if ("datetime".equals(platform)) {
+                assertThat(config.get("timezone"), is("Europe/Paris"));
+            } else {
+                assertThat(config.containsKey("timezone"), is(false));
+            }
+            assertThrows(ConfigurationException.class, () -> parsePayload(platform + "/a", """
+                    {"stat_t":"device/state"}
+                    """));
+        }
+    }
+
+    @Test
+    public void testInfraredDiscoverySchemas() {
+        var emitter = parsePayload("infrared/a", """
+                {"schema":"emitter","cmd_t":"infrared/send"}
+                """);
+        assertThat(emitter.get("command_topic"), is("infrared/send"));
+
+        var receiver = parsePayload("infrared/a", """
+                {"schema":"receiver","stat_t":"infrared/received"}
+                """);
+        assertThat(receiver.get("state_topic"), is("infrared/received"));
+
+        assertThrows(ConfigurationException.class, () -> parsePayload("infrared/a", """
+                {"schema":"receiver","cmd_t":"infrared/send"}
+                """));
+        assertThrows(ConfigurationException.class, () -> parsePayload("infrared/a", """
+                {"schema":"Emitter","cmd_t":"infrared/send"}
+                """));
+    }
+
+    @Test
+    public void testDeviceDiscoveryValidatesNewPlatforms() {
+        String deviceConfig = """
+                {
+                  "dev":{"ids":"device"},
+                  "o":{"name":"test"},
+                  "cmps":{"remote":{"p":"infrared","uniq_id":"remote","schema":"emitter","cmd_t":"remote/send"}}
+                }
+                """;
+        assertThat(parsePayload("device/a", deviceConfig).get("command_topic"), is("remote/send"));
+        assertThrows(ConfigurationException.class,
+                () -> parsePayload("device/a", deviceConfig.replace("\"uniq_id\":\"remote\",", "")));
     }
 
     @Test
@@ -200,7 +295,7 @@ public class HAConfigurationTests extends AbstractHomeAssistantTests {
         assertThat(config.getModeCommandTopic(), is("y"));
         assertThat(config.getModeStateTemplate().toString(), is("Template<template=(z) renders=0>"));
         assertThat(config.getModeStateTopic(), is("A"));
-        assertThat(config.getModes(), is(List.of("B1", "B2")));
+        assertThat(config.getModes(), is(List.of("heat", "off")));
         assertThat(config.getSwingModeCommandTemplate().toString(), is("Template<template=(C) renders=0>"));
         assertThat(config.getSwingModeCommandTopic(), is("D"));
         assertThat(config.getSwingModeStateTemplate().toString(), is("Template<template=(E) renders=0>"));

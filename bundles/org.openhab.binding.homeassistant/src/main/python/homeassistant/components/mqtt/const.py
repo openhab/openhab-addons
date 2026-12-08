@@ -44,6 +44,7 @@ CONF_ORIGIN = "origin"
 CONF_QOS = ATTR_QOS
 CONF_RETAIN = ATTR_RETAIN
 CONF_SCHEMA = "schema"
+CONF_TIMEZONE = "timezone"
 CONF_STATE_TOPIC = "state_topic"
 CONF_STATE_VALUE_TEMPLATE = "state_value_template"
 CONF_TOPIC = "topic"
@@ -97,6 +98,7 @@ CONF_FLASH_TIME_SHORT = "flash_time_short"
 CONF_GET_POSITION_TEMPLATE = "position_template"
 CONF_GET_POSITION_TOPIC = "position_topic"
 CONF_GREEN_TEMPLATE = "green_template"
+CONF_GROUP = "group"
 CONF_HS_COMMAND_TEMPLATE = "hs_command_template"
 CONF_HS_COMMAND_TOPIC = "hs_command_topic"
 CONF_HS_STATE_TOPIC = "hs_state_topic"
@@ -111,6 +113,7 @@ CONF_LAST_RESET_VALUE_TEMPLATE = "last_reset_value_template"
 CONF_MAX = "max"
 CONF_MAX_KELVIN = "max_kelvin"
 CONF_MAX_MIREDS = "max_mireds"
+CONF_MESSAGE_EXPIRY_INTERVAL = "message_expiry_interval"
 CONF_MIN = "min"
 CONF_MIN_KELVIN = "min_kelvin"
 CONF_MIN_MIREDS = "min_mireds"
@@ -229,6 +232,7 @@ CONF_TILT_STATE_OPTIMISTIC = "tilt_optimistic"
 CONF_TRANSITION = "transition"
 CONF_URL_TEMPLATE = "url_template"
 CONF_URL_TOPIC = "url_topic"
+CONF_VISIBLE_BY_DEFAULT = "visible_by_default"
 CONF_XY_COMMAND_TEMPLATE = "xy_command_template"
 CONF_XY_COMMAND_TOPIC = "xy_command_topic"
 CONF_XY_STATE_TOPIC = "xy_state_topic"
@@ -325,11 +329,14 @@ ENTITY_PLATFORMS = [
     Platform.CAMERA,
     Platform.CLIMATE,
     Platform.COVER,
+    Platform.DATE,
+    Platform.DATETIME,
     Platform.DEVICE_TRACKER,
     Platform.EVENT,
     Platform.FAN,
     Platform.HUMIDIFIER,
     Platform.IMAGE,
+    "infrared",
     Platform.LIGHT,
     Platform.LAWN_MOWER,
     Platform.LOCK,
@@ -341,6 +348,7 @@ ENTITY_PLATFORMS = [
     Platform.SIREN,
     Platform.SWITCH,
     Platform.TEXT,
+    Platform.TIME,
     Platform.UPDATE,
     Platform.VACUUM,
     Platform.VALVE,
@@ -356,12 +364,15 @@ SUPPORTED_COMPONENTS = (
     "camera",
     "climate",
     "cover",
+    "date",
+    "datetime",
     "device_automation",
     "device_tracker",
     "event",
     "fan",
     "humidifier",
     "image",
+    "infrared",
     "lawn_mower",
     "light",
     "lock",
@@ -374,6 +385,7 @@ SUPPORTED_COMPONENTS = (
     "switch",
     "tag",
     "text",
+    "time",
     "update",
     "vacuum",
     "valve",

@@ -288,6 +288,9 @@ class NumberDeviceClass(StrEnum):
     - `inH₂O`
     """
 
+    RADON = "radon"
+    """Radon activity concentration."""
+
     REACTIVE_ENERGY = "reactive_energy"
     """Reactive energy.
 
