@@ -39,6 +39,7 @@ import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehicleSt
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehicleStatusResponse.ValueWithUnit;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.ImperialUnits;
 import org.openhab.core.library.unit.MetricPrefix;
 import org.openhab.core.library.unit.SIUnits;
@@ -67,6 +68,7 @@ public class PleosVehicleHandlerTest {
     public void testFormatTireValueUndefOnNullOrSentinel() {
         Unit<?> bar = Units.BAR;
         assertEquals(UnDefType.UNDEF, PleosVehicleHandler.formatTireValue(null, "bar", bar));
+        assertEquals(UnDefType.UNDEF, PleosVehicleHandler.formatTireValue(0.0, "bar", bar));
         assertEquals(UnDefType.UNDEF, PleosVehicleHandler.formatTireValue(255.0, "bar", bar));
     }
 
@@ -93,30 +95,30 @@ public class PleosVehicleHandlerTest {
 
     @Test
     public void testResolveSeatLevelNumeric() {
-        assertEquals("OFF", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(0)));
-        assertEquals("LOW", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(1)));
-        assertEquals("MIDDLE", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(2)));
-        assertEquals("HIGH", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(3)));
-        assertEquals("OFF", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(99)));
+        assertEquals(new StringType("OFF"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(0)));
+        assertEquals(new StringType("LOW"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(1)));
+        assertEquals(new StringType("MIDDLE"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(2)));
+        assertEquals(new StringType("HIGH"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(3)));
+        assertEquals(new StringType("OFF"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive(99)));
     }
 
     @Test
     public void testResolveSeatLevelString() {
-        assertEquals("OFF", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("OFF")));
-        assertEquals("LOW", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("LOW")));
-        assertEquals("LOW", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("1")));
-        assertEquals("MIDDLE", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("MIDDLE")));
-        assertEquals("MIDDLE", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("MID")));
-        assertEquals("MIDDLE", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("2")));
-        assertEquals("HIGH", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("HIGH")));
-        assertEquals("HIGH", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("3")));
-        assertEquals("OFF", PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("INVALID")));
+        assertEquals(new StringType("OFF"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("OFF")));
+        assertEquals(new StringType("LOW"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("LOW")));
+        assertEquals(new StringType("LOW"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("1")));
+        assertEquals(new StringType("MIDDLE"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("MIDDLE")));
+        assertEquals(new StringType("MIDDLE"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("MID")));
+        assertEquals(new StringType("MIDDLE"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("2")));
+        assertEquals(new StringType("HIGH"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("HIGH")));
+        assertEquals(new StringType("HIGH"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("3")));
+        assertEquals(new StringType("OFF"), PleosVehicleHandler.resolveSeatLevel(new JsonPrimitive("INVALID")));
     }
 
     @Test
     public void testResolveSeatLevelNullAndJsonNull() {
-        assertEquals("OFF", PleosVehicleHandler.resolveSeatLevel(null));
-        assertEquals("OFF", PleosVehicleHandler.resolveSeatLevel(JsonNull.INSTANCE));
+        assertEquals(UnDefType.UNDEF, PleosVehicleHandler.resolveSeatLevel(null));
+        assertEquals(UnDefType.UNDEF, PleosVehicleHandler.resolveSeatLevel(JsonNull.INSTANCE));
     }
 
     @Test

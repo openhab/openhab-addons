@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -111,6 +112,8 @@ public class PleosVehicleHandler extends BaseThingHandler {
     private String vin = "";
     private volatile VehicleType vehicleType = VehicleType.UNKNOWN;
 
+    private final Map<String, State> channelStateCache = new ConcurrentHashMap<>();
+
     private static final long REFRESH_DEBOUNCE_MS = 250;
     private final AtomicInteger refreshGeneration = new AtomicInteger();
     private boolean active;
@@ -129,6 +132,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
             cancelPendingRefresh();
         }
 
+        channelStateCache.clear();
         PleosVehicleConfiguration config = getConfigAs(PleosVehicleConfiguration.class);
         String configuredVin = config.vin;
         if (configuredVin == null || configuredVin.isBlank()) {
@@ -161,12 +165,14 @@ public class PleosVehicleHandler extends BaseThingHandler {
             active = false;
             cancelPendingRefresh();
         }
+        channelStateCache.clear();
         super.dispose();
     }
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
+            channelStateCache.remove(channelUID.getId());
             scheduleRefresh("refresh-command");
         }
     }
@@ -476,61 +482,56 @@ public class PleosVehicleHandler extends BaseThingHandler {
         BatteryData data = response.data();
         ChargeInfo charge = data != null ? data.charge() : null;
         if (charge == null) {
-            setAllBatteryChannelsToUndef();
+            logger.debug("BatteryResponse contained no charge info, keeping existing channel states");
             return;
         }
 
-        updateChannel(GROUP_CHARGING, CHANNEL_SOC, parseQuantityOrUndef(charge.stateOfCharge(), Units.PERCENT));
+        // Do not update if the API returns null or 0 simply because the car is turned off.
+        updateChannelIfPositive(GROUP_CHARGING, CHANNEL_SOC, charge.stateOfCharge(), Units.PERCENT);
+        updateChannelIfPositive(GROUP_CHARGING, CHANNEL_CAPACITY, charge.batteryCapacity(), Units.KILOWATT_HOUR);
 
         Boolean charging = charge.charging();
-        updateChannel(GROUP_CHARGING, CHANNEL_CHARGING, charging != null ? OnOffType.from(charging) : UnDefType.UNDEF);
+        updateChannelIfValid(GROUP_CHARGING, CHANNEL_CHARGING,
+                charging != null ? OnOffType.from(charging) : UnDefType.UNDEF);
 
         String pluginRaw = charge.plugin();
-        if (pluginRaw != null) {
-            String mappedPlugin = switch (pluginRaw.toLowerCase(Locale.ROOT)) {
-                case "connected" -> "PLUGGED";
-                case "invalid" -> "INVALID";
-                default -> "UNPLUGGED";
-            };
-            updateChannel(GROUP_CHARGING, CHANNEL_PLUGIN, new StringType(mappedPlugin));
-        } else {
-            updateChannel(GROUP_CHARGING, CHANNEL_PLUGIN, UnDefType.UNDEF);
-        }
+        updateChannelIfValid(GROUP_CHARGING, CHANNEL_PLUGIN,
+                pluginRaw != null ? new StringType(switch (pluginRaw.toLowerCase(Locale.ROOT)) {
+                    case "connected" -> "PLUGGED";
+                    case "invalid" -> "INVALID";
+                    default -> "UNPLUGGED";
+                }) : UnDefType.UNDEF);
 
         String statusRaw = charge.status();
-        if (statusRaw != null) {
-            String mappedStatus = switch (statusRaw.toLowerCase(Locale.ROOT)) {
-                case "charging" -> "CHARGING_AC";
-                case "fastcharging" -> "CHARGING_DC";
-                case "finished" -> "FINISHED";
-                case "reservedcharging" -> "WAITING_SCHEDULE";
-                default -> "NOT_CHARGING";
-            };
-            updateChannel(GROUP_CHARGING, CHANNEL_CHARGE_STATUS, new StringType(mappedStatus));
-        } else {
-            updateChannel(GROUP_CHARGING, CHANNEL_CHARGE_STATUS, UnDefType.UNDEF);
-        }
+        updateChannelIfValid(GROUP_CHARGING, CHANNEL_CHARGE_STATUS,
+                statusRaw != null ? new StringType(switch (statusRaw.toLowerCase(Locale.ROOT)) {
+                    case "charging" -> "CHARGING_AC";
+                    case "fastcharging" -> "CHARGING_DC";
+                    case "finished" -> "FINISHED";
+                    case "reservedcharging" -> "WAITING_SCHEDULE";
+                    default -> "NOT_CHARGING";
+                }) : UnDefType.UNDEF);
 
-        updateChannel(GROUP_CHARGING, CHANNEL_REMAIN_TIME, parseQuantityOrUndef(charge.remainTime(), Units.MINUTE));
-        updateChannel(GROUP_CHARGING, CHANNEL_CAPACITY,
-                parseQuantityOrUndef(charge.batteryCapacity(), Units.WATT_HOUR));
+        updateChannelIfValid(GROUP_CHARGING, CHANNEL_REMAIN_TIME,
+                parseQuantityOrUndef(charge.remainTime(), Units.MINUTE));
 
         TargetSoC target = charge.targetStateOfCharge();
-        updateChannel(GROUP_CHARGING, CHANNEL_TARGET_SOC_STANDARD,
-                target != null ? parseQuantityOrUndef(target.standard(), Units.PERCENT) : UnDefType.UNDEF);
-        updateChannel(GROUP_CHARGING, CHANNEL_TARGET_SOC_QUICK,
-                target != null ? parseQuantityOrUndef(target.quick(), Units.PERCENT) : UnDefType.UNDEF);
+        updateChannelIfPositive(GROUP_CHARGING, CHANNEL_TARGET_SOC_STANDARD, target != null ? target.standard() : null,
+                Units.PERCENT);
+        updateChannelIfPositive(GROUP_CHARGING, CHANNEL_TARGET_SOC_QUICK, target != null ? target.quick() : null,
+                Units.PERCENT);
     }
 
     private void updatePowertrainStatus(PowertrainResponse response) {
         PowertrainData data = response.data();
         if (data == null) {
+            logger.debug("PowertrainResponse contained no data, keeping existing channel states");
             return;
         }
 
         EngineInfo engine = data.engine();
         if (vehicleType.supportsFuel() && engine != null) {
-            updateChannel(GROUP_FUEL, CHANNEL_FUEL_LEVEL, parseQuantityOrUndef(engine.fuelLevel(), Units.PERCENT));
+            updateChannelIfPositive(GROUP_FUEL, CHANNEL_FUEL_LEVEL, engine.fuelLevel(), Units.PERCENT);
         }
 
         List<DistanceInfo> distances = data.distanceToEmpties();
@@ -538,16 +539,17 @@ public class PleosVehicleHandler extends BaseThingHandler {
             DistanceInfo primary = distances.get(0);
             Unit<?> distUnit = "mile".equalsIgnoreCase(primary.unit()) ? ImperialUnits.MILE
                     : MetricPrefix.KILO(SIUnits.METRE);
-            updateChannel(GROUP_VEHICLE, CHANNEL_DISTANCE_TO_EMPTY, parseQuantityOrUndef(primary.value(), distUnit));
+            // Do not update if the API returns null or 0 simply because the car is turned off
+            updateChannelIfPositive(GROUP_VEHICLE, CHANNEL_DISTANCE_TO_EMPTY, primary.value(), distUnit);
 
             String rawType = primary.type();
             if (rawType != null && !rawType.isBlank()) {
                 String upper = rawType.toUpperCase(Locale.ROOT);
                 // Normalize API value "ICE" to the channel option "GASOLINE"
-                updateChannel(GROUP_VEHICLE, CHANNEL_DISTANCE_TYPE,
+                updateChannelIfValid(GROUP_VEHICLE, CHANNEL_DISTANCE_TYPE,
                         new StringType("ICE".equals(upper) ? "GASOLINE" : upper));
             } else {
-                updateChannel(GROUP_VEHICLE, CHANNEL_DISTANCE_TYPE, UnDefType.UNDEF);
+                updateChannelIfValid(GROUP_VEHICLE, CHANNEL_DISTANCE_TYPE, UnDefType.UNDEF);
             }
         }
     }
@@ -555,15 +557,15 @@ public class PleosVehicleHandler extends BaseThingHandler {
     private void updateLocationStatus(LocationResponse response) {
         LocationData data = response.data();
         if (data == null) {
-            setAllLocationChannelsToUndef();
+            logger.debug("LocationResponse contained no data, keeping existing channel states");
             return;
         }
 
-        updateChannel(GROUP_VEHICLE, CHANNEL_LOCATION_LAST_UPDATE, parseDateTimeOrUndef(data.timestamp()));
+        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LOCATION_LAST_UPDATE, parseDateTimeOrUndef(data.timestamp()));
 
         GpsLocation loc = data.location();
         if (loc == null) {
-            setAllLocationChannelsToUndef();
+            logger.debug("LocationResponse contained no location info, keeping existing channel states");
             return;
         }
 
@@ -571,43 +573,44 @@ public class PleosVehicleHandler extends BaseThingHandler {
         Double lon = parseDouble(loc.longitude());
         Double alt = parseDouble(loc.altitude());
 
-        if (lat != null && lon != null) {
-            updateChannel(GROUP_VEHICLE, CHANNEL_LATITUDE, new DecimalType(lat));
-            updateChannel(GROUP_VEHICLE, CHANNEL_LONGITUDE, new DecimalType(lon));
+        if (lat != null && lon != null && (lat != 0.0 || lon != 0.0)) {
+            updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LATITUDE, new DecimalType(lat));
+            updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LONGITUDE, new DecimalType(lon));
             if (alt != null) {
-                updateChannel(GROUP_VEHICLE, CHANNEL_ALTITUDE, new QuantityType<>(alt, SIUnits.METRE));
-                updateChannel(GROUP_VEHICLE, CHANNEL_LOCATION,
+                updateChannelIfValid(GROUP_VEHICLE, CHANNEL_ALTITUDE, new QuantityType<>(alt, SIUnits.METRE));
+                updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LOCATION,
                         new PointType(new DecimalType(lat), new DecimalType(lon), new DecimalType(alt)));
             } else {
-                updateChannel(GROUP_VEHICLE, CHANNEL_ALTITUDE, UnDefType.UNDEF);
-                updateChannel(GROUP_VEHICLE, CHANNEL_LOCATION,
+                updateChannelIfValid(GROUP_VEHICLE, CHANNEL_ALTITUDE, UnDefType.UNDEF);
+                updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LOCATION,
                         new PointType(new DecimalType(lat), new DecimalType(lon)));
             }
         } else {
-            updateChannel(GROUP_VEHICLE, CHANNEL_LATITUDE, UnDefType.UNDEF);
-            updateChannel(GROUP_VEHICLE, CHANNEL_LONGITUDE, UnDefType.UNDEF);
-            updateChannel(GROUP_VEHICLE, CHANNEL_ALTITUDE, UnDefType.UNDEF);
-            updateChannel(GROUP_VEHICLE, CHANNEL_LOCATION, UnDefType.UNDEF);
+            updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LATITUDE, UnDefType.UNDEF);
+            updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LONGITUDE, UnDefType.UNDEF);
+            updateChannelIfValid(GROUP_VEHICLE, CHANNEL_ALTITUDE, UnDefType.UNDEF);
+            updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LOCATION, UnDefType.UNDEF);
         }
 
-        updateChannel(GROUP_VEHICLE, CHANNEL_SPEED,
+        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_SPEED,
                 parseQuantityOrUndef(loc.extractRawSpeed(), SIUnits.KILOMETRE_PER_HOUR));
 
         Double heading = parseDouble(loc.heading());
-        updateChannel(GROUP_VEHICLE, CHANNEL_HEADING,
+        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_HEADING,
                 heading != null ? new QuantityType<>(heading.intValue(), Units.DEGREE_ANGLE) : UnDefType.UNDEF);
     }
 
     private void updateDrivingStatus(DrivingResponse response) {
         DrivingData data = response.data();
         if (data == null) {
+            logger.debug("DrivingResponse contained no location info, keeping existing channel states");
             return;
         }
 
         IgnitionInfo ignition = data.ignition();
         if (ignition != null) {
             String ignStatus = ignition.status();
-            updateChannel(GROUP_VEHICLE, CHANNEL_IGNITION,
+            updateChannelIfValid(GROUP_VEHICLE, CHANNEL_IGNITION,
                     ignStatus != null ? new StringType(ignStatus.toUpperCase(Locale.ROOT)) : UnDefType.UNDEF);
 
             List<IgnitionDetail> details = ignition.ignitionDetails();
@@ -619,9 +622,9 @@ public class PleosVehicleHandler extends BaseThingHandler {
                     }
                     OnOffType state = OnOffType.from("on".equalsIgnoreCase(detail.status()));
                     switch (type.toLowerCase(Locale.ROOT)) {
-                        case "acc" -> updateChannel(GROUP_VEHICLE, CHANNEL_IGNITION_ACC, state);
-                        case "ign1" -> updateChannel(GROUP_VEHICLE, CHANNEL_IGNITION_IGN1, state);
-                        case "ign3" -> updateChannel(GROUP_VEHICLE, CHANNEL_IGNITION_IGN3, state);
+                        case "acc" -> updateChannelIfValid(GROUP_VEHICLE, CHANNEL_IGNITION_ACC, state);
+                        case "ign1" -> updateChannelIfValid(GROUP_VEHICLE, CHANNEL_IGNITION_IGN1, state);
+                        case "ign3" -> updateChannelIfValid(GROUP_VEHICLE, CHANNEL_IGNITION_IGN3, state);
                         default -> {
                         }
                     }
@@ -630,7 +633,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
         }
 
         String sleepMode = data.sleepMode();
-        updateChannel(GROUP_VEHICLE, CHANNEL_SLEEP_MODE,
+        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_SLEEP_MODE,
                 sleepMode != null ? new StringType(sleepMode.toUpperCase(Locale.ROOT)) : UnDefType.UNDEF);
 
         OdometerInfo odo = data.odometer();
@@ -639,22 +642,22 @@ public class PleosVehicleHandler extends BaseThingHandler {
             if (val != null) {
                 Unit<?> odoUnit = "mile".equalsIgnoreCase(odo.unit()) ? ImperialUnits.MILE
                         : MetricPrefix.KILO(SIUnits.METRE);
-                updateChannel(GROUP_VEHICLE, CHANNEL_ODOMETER, new QuantityType<>(val, odoUnit));
+                updateChannelIfPositive(GROUP_VEHICLE, CHANNEL_ODOMETER, odo.value(), odoUnit);
             }
         }
 
         TransmissionInfo trans = data.transmission();
         Boolean parking = trans != null ? trans.parkingPosition() : null;
-        if (parking != null) {
-            updateChannel(GROUP_VEHICLE, CHANNEL_PARKING_POSITION, OnOffType.from(parking));
-        }
+        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_PARKING_POSITION,
+                parking != null ? OnOffType.from(parking) : UnDefType.UNDEF);
 
-        updateChannel(GROUP_VEHICLE, CHANNEL_LAST_UPDATE, parseDateTimeOrUndef(data.timestamp()));
+        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LAST_UPDATE, parseDateTimeOrUndef(data.timestamp()));
     }
 
     private void updateVehicleStatus(VehicleStatusResponse response) {
         VehicleStatusData data = response.data();
         if (data == null) {
+            logger.debug("VehicleStatusResponse contained no data, keeping existing channel states");
             return;
         }
 
@@ -662,17 +665,17 @@ public class PleosVehicleHandler extends BaseThingHandler {
         LeftRightRow<String> frontDoors = (doors != null && !doors.isEmpty()) ? doors.get(0) : null;
         LeftRightRow<String> rearDoors = (doors != null && doors.size() > 1) ? doors.get(1) : null;
 
-        updateChannel(GROUP_DOORS, CHANNEL_DOOR_FRONT_LEFT,
+        updateChannelIfValid(GROUP_DOORS, CHANNEL_DOOR_FRONT_LEFT,
                 toUpperStringOrUndef(frontDoors != null ? frontDoors.left() : null));
-        updateChannel(GROUP_DOORS, CHANNEL_DOOR_FRONT_RIGHT,
+        updateChannelIfValid(GROUP_DOORS, CHANNEL_DOOR_FRONT_RIGHT,
                 toUpperStringOrUndef(frontDoors != null ? frontDoors.right() : null));
-        updateChannel(GROUP_DOORS, CHANNEL_DOOR_REAR_LEFT,
+        updateChannelIfValid(GROUP_DOORS, CHANNEL_DOOR_REAR_LEFT,
                 toUpperStringOrUndef(rearDoors != null ? rearDoors.left() : null));
-        updateChannel(GROUP_DOORS, CHANNEL_DOOR_REAR_RIGHT,
+        updateChannelIfValid(GROUP_DOORS, CHANNEL_DOOR_REAR_RIGHT,
                 toUpperStringOrUndef(rearDoors != null ? rearDoors.right() : null));
-        updateChannel(GROUP_DOORS, CHANNEL_HOOD, toUpperStringOrUndef(data.hood()));
-        updateChannel(GROUP_DOORS, CHANNEL_TRUNK, toUpperStringOrUndef(data.trunk()));
-        updateChannel(GROUP_DOORS, CHANNEL_SUNROOF, toUpperStringOrUndef(data.sunroof()));
+        updateChannelIfValid(GROUP_DOORS, CHANNEL_HOOD, toUpperStringOrUndef(data.hood()));
+        updateChannelIfValid(GROUP_DOORS, CHANNEL_TRUNK, toUpperStringOrUndef(data.trunk()));
+        updateChannelIfValid(GROUP_DOORS, CHANNEL_SUNROOF, toUpperStringOrUndef(data.sunroof()));
 
         List<TireRow> tires = data.tire();
         updateTireRow(tires != null && !tires.isEmpty() ? tires.get(0) : null, CHANNEL_TIRE_PRESSURE_FRONT_LEFT,
@@ -680,67 +683,70 @@ public class PleosVehicleHandler extends BaseThingHandler {
         updateTireRow(tires != null && tires.size() > 1 ? tires.get(1) : null, CHANNEL_TIRE_PRESSURE_REAR_LEFT,
                 CHANNEL_TIRE_PRESSURE_REAR_RIGHT);
 
-        List<String> rawWarnings = data.warnings();
-        List<String> warnings = rawWarnings != null ? rawWarnings : List.of();
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_LOW_FUEL, OnOffType.from(warnings.contains("lowFuel")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_SMARTKEY_BATTERY,
-                OnOffType.from(warnings.contains("smartKeyBattery")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_WASH_FLUID, OnOffType.from(warnings.contains("washFluid")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_BRAKE_OIL, OnOffType.from(warnings.contains("brakeOil")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_ENGINE_OIL, OnOffType.from(warnings.contains("engineOil")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_HEADLAMP,
-                OnOffType.from(warnings.contains("frontHeadLamp")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_TURN_FRONT_LEFT,
-                OnOffType.from(warnings.contains("frontLeftTurnSignal")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_TURN_FRONT_RIGHT,
-                OnOffType.from(warnings.contains("frontRightTurnSignal")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_STOP_REAR_LEFT,
-                OnOffType.from(warnings.contains("rearLeftStopLamp")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_STOP_REAR_RIGHT,
-                OnOffType.from(warnings.contains("rearRightStopLamp")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_TURN_REAR_LEFT,
-                OnOffType.from(warnings.contains("rearLeftTurnSignal")));
-        updateChannel(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_TURN_REAR_RIGHT,
-                OnOffType.from(warnings.contains("rearRightTurnSignal")));
+        List<String> warnings = data.warnings();
+        if (warnings != null) {
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_LOW_FUEL,
+                    OnOffType.from(warnings.contains("lowFuel")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_SMARTKEY_BATTERY,
+                    OnOffType.from(warnings.contains("smartKeyBattery")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_WASH_FLUID,
+                    OnOffType.from(warnings.contains("washFluid")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_BRAKE_OIL,
+                    OnOffType.from(warnings.contains("brakeOil")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_ENGINE_OIL,
+                    OnOffType.from(warnings.contains("engineOil")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_HEADLAMP,
+                    OnOffType.from(warnings.contains("frontHeadLamp")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_TURN_FRONT_LEFT,
+                    OnOffType.from(warnings.contains("frontLeftTurnSignal")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_TURN_FRONT_RIGHT,
+                    OnOffType.from(warnings.contains("frontRightTurnSignal")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_STOP_REAR_LEFT,
+                    OnOffType.from(warnings.contains("rearLeftStopLamp")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_STOP_REAR_RIGHT,
+                    OnOffType.from(warnings.contains("rearRightStopLamp")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_TURN_REAR_LEFT,
+                    OnOffType.from(warnings.contains("rearLeftTurnSignal")));
+            updateChannelIfValid(GROUP_WARNINGS, CHANNEL_WARNING_LAMP_TURN_REAR_RIGHT,
+                    OnOffType.from(warnings.contains("rearRightTurnSignal")));
 
-        updateChannel(GROUP_TIRES, CHANNEL_TIRE_WARNING_FL, OnOffType.from(warnings.contains("tirePressureFrontLeft")));
-        updateChannel(GROUP_TIRES, CHANNEL_TIRE_WARNING_FR,
-                OnOffType.from(warnings.contains("tirePressureFrontRight")));
-        updateChannel(GROUP_TIRES, CHANNEL_TIRE_WARNING_RL, OnOffType.from(warnings.contains("tirePressureRearLeft")));
-        updateChannel(GROUP_TIRES, CHANNEL_TIRE_WARNING_RR, OnOffType.from(warnings.contains("tirePressureRearRight")));
-        updateChannel(GROUP_TIRES, CHANNEL_TIRE_WARNING_LOW_GENERIC,
-                OnOffType.from(warnings.contains("tirePressureLow")));
+            updateChannelIfValid(GROUP_TIRES, CHANNEL_TIRE_WARNING_FL,
+                    OnOffType.from(warnings.contains("tirePressureFrontLeft")));
+            updateChannelIfValid(GROUP_TIRES, CHANNEL_TIRE_WARNING_FR,
+                    OnOffType.from(warnings.contains("tirePressureFrontRight")));
+            updateChannelIfValid(GROUP_TIRES, CHANNEL_TIRE_WARNING_RL,
+                    OnOffType.from(warnings.contains("tirePressureRearLeft")));
+            updateChannelIfValid(GROUP_TIRES, CHANNEL_TIRE_WARNING_RR,
+                    OnOffType.from(warnings.contains("tirePressureRearRight")));
+            updateChannelIfValid(GROUP_TIRES, CHANNEL_TIRE_WARNING_LOW_GENERIC,
+                    OnOffType.from(warnings.contains("tirePressureLow")));
+        }
 
         ClimateControl climate = data.climateControl();
         if (climate != null) {
-            updateChannel(GROUP_CLIMATE, CHANNEL_CLIMATE_MODE, toUpperStringOrUndef(climate.mode()));
-            updateChannel(GROUP_CLIMATE, CHANNEL_CLIMATE_STATUS,
+            updateChannelIfValid(GROUP_CLIMATE, CHANNEL_CLIMATE_MODE, toUpperStringOrUndef(climate.mode()));
+            updateChannelIfValid(GROUP_CLIMATE, CHANNEL_CLIMATE_STATUS,
                     climate.status() != null ? OnOffType.from("on".equalsIgnoreCase(climate.status()))
                             : UnDefType.UNDEF);
             Integer speed = climate.speed();
-            if (speed != null) {
-                updateChannel(GROUP_CLIMATE, CHANNEL_CLIMATE_SPEED,
-                        climate.speed() != null ? new DecimalType(speed) : UnDefType.UNDEF);
-            }
-            updateChannel(GROUP_CLIMATE, CHANNEL_CLIMATE_TARGET_TEMP, toTemperatureOrUndef(climate.temperature()));
-        } else {
-            updateChannel(GROUP_CLIMATE, CHANNEL_CLIMATE_MODE, UnDefType.UNDEF);
-            updateChannel(GROUP_CLIMATE, CHANNEL_CLIMATE_STATUS, UnDefType.UNDEF);
-            updateChannel(GROUP_CLIMATE, CHANNEL_CLIMATE_SPEED, UnDefType.UNDEF);
-            updateChannel(GROUP_CLIMATE, CHANNEL_CLIMATE_TARGET_TEMP, UnDefType.UNDEF);
+            updateChannelIfValid(GROUP_CLIMATE, CHANNEL_CLIMATE_SPEED,
+                    speed != null ? new DecimalType(speed) : UnDefType.UNDEF);
+            updateChannelIfValid(GROUP_CLIMATE, CHANNEL_CLIMATE_TARGET_TEMP,
+                    toTemperatureOrUndef(climate.temperature()));
         }
 
         WindshieldInfo windshield = data.windshield();
-        updateChannel(GROUP_CLIMATE, CHANNEL_WINDSHIELD_HEATER,
+        updateChannelIfValid(GROUP_CLIMATE, CHANNEL_WINDSHIELD_HEATER,
                 (windshield != null && windshield.defrost() != null)
                         ? OnOffType.from("on".equalsIgnoreCase(windshield.defrost()))
                         : UnDefType.UNDEF);
 
-        updateChannel(GROUP_CLIMATE, CHANNEL_STEERING_WHEEL_HEATER,
+        updateChannelIfValid(GROUP_CLIMATE, CHANNEL_STEERING_WHEEL_HEATER,
                 data.steeringWheelHeat() != null ? OnOffType.from("on".equalsIgnoreCase(data.steeringWheelHeat()))
                         : UnDefType.UNDEF);
 
-        updateChannel(GROUP_CLIMATE, CHANNEL_OUTSIDE_TEMPERATURE, toTemperatureOrUndef(data.outsideTemperature()));
+        updateChannelIfValid(GROUP_CLIMATE, CHANNEL_OUTSIDE_TEMPERATURE,
+                toTemperatureOrUndef(data.outsideTemperature()));
 
         List<LeftRightRow<SeatInfo>> seats = data.seats();
         LeftRightRow<SeatInfo> frontSeats = (seats != null && !seats.isEmpty()) ? seats.get(0) : null;
@@ -760,30 +766,53 @@ public class PleosVehicleHandler extends BaseThingHandler {
         FreezerData data = response.data();
         FreezerInfo freezer = data != null ? data.freezer() : null;
         if (freezer == null) {
+            logger.debug("FreezerResponse contained no freezer info, keeping existing channel states");
             return;
         }
         String status = freezer.status();
-        updateChannel(GROUP_FREEZER, CHANNEL_FREEZER_ACTIVE,
+        updateChannelIfValid(GROUP_FREEZER, CHANNEL_FREEZER_ACTIVE,
                 status != null ? OnOffType.from("on".equalsIgnoreCase(status)) : UnDefType.UNDEF);
         Double temp = freezer.temperature();
-        updateChannel(GROUP_FREEZER, CHANNEL_FREEZER_TEMPERATURE,
+        updateChannelIfValid(GROUP_FREEZER, CHANNEL_FREEZER_TEMPERATURE,
                 temp != null ? new QuantityType<>(temp, SIUnits.CELSIUS) : UnDefType.UNDEF);
     }
 
-    private void updateChannel(String group, String channelId, State state) {
-        updateState(new ChannelUID(getThing().getUID(), group, channelId), state);
+    private void updateChannelIfValid(String groupId, String channelId, State state) {
+        updateChannelValidated(groupId, channelId, state != UnDefType.UNDEF ? state : null);
+    }
+
+    private void updateChannelIfPositive(String groupId, String channelId, @Nullable String raw, Unit<?> unit) {
+        updateChannelIfPositive(groupId, channelId, parseDouble(raw), unit);
+    }
+
+    private void updateChannelIfPositive(String groupId, String channelId, @Nullable Double val, Unit<?> unit) {
+        updateChannelValidated(groupId, channelId, val != null && val > 0.0 ? new QuantityType<>(val, unit) : null);
+    }
+
+    private void updateChannelValidated(String groupId, String channelId, @Nullable State validState) {
+        String fullChannelId = groupId + "#" + channelId;
+        if (validState != null) {
+            updateChannel(groupId, channelId, validState);
+        } else if (!channelStateCache.containsKey(fullChannelId)) {
+            updateChannel(groupId, channelId, UnDefType.UNDEF);
+        } else {
+            logger.debug("Ignoring null/invalid value for {}", fullChannelId);
+        }
+    }
+
+    private void updateChannel(String groupId, String channelId, State state) {
+        String fullChannelId = groupId + "#" + channelId;
+        State previous = channelStateCache.put(fullChannelId, state);
+        if (!state.equals(previous)) {
+            updateState(new ChannelUID(getThing().getUID(), groupId, channelId), state);
+        }
     }
 
     private void updateTireRow(@Nullable TireRow row, String leftChannel, String rightChannel) {
-        if (row == null) {
-            updateChannel(GROUP_TIRES, leftChannel, UnDefType.UNDEF);
-            updateChannel(GROUP_TIRES, rightChannel, UnDefType.UNDEF);
-            return;
-        }
-        String unit = row.unit();
-        if (unit == null) {
-            updateChannel(GROUP_TIRES, leftChannel, UnDefType.UNDEF);
-            updateChannel(GROUP_TIRES, rightChannel, UnDefType.UNDEF);
+        String unit = row != null ? row.unit() : null;
+        if (row == null || unit == null) {
+            updateChannelIfValid(GROUP_TIRES, leftChannel, UnDefType.UNDEF);
+            updateChannelIfValid(GROUP_TIRES, rightChannel, UnDefType.UNDEF);
             return;
         }
         String apiUnit = unit.toLowerCase(Locale.ROOT);
@@ -792,13 +821,13 @@ public class PleosVehicleHandler extends BaseThingHandler {
             case "psi" -> ImperialUnits.POUND_FORCE_SQUARE_INCH;
             default -> Units.BAR;
         };
-        updateChannel(GROUP_TIRES, leftChannel, formatTireValue(row.left(), apiUnit, uomUnit));
-        updateChannel(GROUP_TIRES, rightChannel, formatTireValue(row.right(), apiUnit, uomUnit));
+        updateChannelIfValid(GROUP_TIRES, leftChannel, formatTireValue(row.left(), apiUnit, uomUnit));
+        updateChannelIfValid(GROUP_TIRES, rightChannel, formatTireValue(row.right(), apiUnit, uomUnit));
     }
 
     static State formatTireValue(@Nullable Double raw, String apiUnit, Unit<?> uomUnit) {
-        // 255 is the API sentinel value for an unavailable tire pressure sensor
-        if (raw == null || raw == 255.0) {
+        // 255 is the API sentinel value for an unavailable tire pressure sensor; <= 0 is an API sleep dummy
+        if (raw == null || raw <= 0.0 || raw == 255.0) {
             return UnDefType.UNDEF;
         }
         // Pleos API reports kPa in steps of 5 and bar in tenths
@@ -811,38 +840,33 @@ public class PleosVehicleHandler extends BaseThingHandler {
     }
 
     private void updateSeatSide(@Nullable SeatInfo seat, String heatChannel, String ventChannel) {
-        if (seat == null) {
-            updateChannel(GROUP_SEATS, heatChannel, UnDefType.UNDEF);
-            updateChannel(GROUP_SEATS, ventChannel, UnDefType.UNDEF);
-            return;
-        }
-        updateChannel(GROUP_SEATS, heatChannel, new StringType(resolveSeatLevel(seat.heat())));
-        updateChannel(GROUP_SEATS, ventChannel, new StringType(resolveSeatLevel(seat.ventilation())));
+        updateChannelIfValid(GROUP_SEATS, heatChannel, resolveSeatLevel(seat != null ? seat.heat() : null));
+        updateChannelIfValid(GROUP_SEATS, ventChannel, resolveSeatLevel(seat != null ? seat.ventilation() : null));
     }
 
     // Pleos API may return seat levels either as numeric codes (0-3) or as strings
-    static String resolveSeatLevel(@Nullable JsonElement element) {
+    static State resolveSeatLevel(@Nullable JsonElement element) {
         if (element == null || element.isJsonNull() || !element.isJsonPrimitive()) {
-            return "OFF";
+            return UnDefType.UNDEF;
         }
         var primitive = element.getAsJsonPrimitive();
         if (primitive.isNumber()) {
-            return switch (primitive.getAsInt()) {
+            return new StringType(switch (primitive.getAsInt()) {
                 case 1 -> "LOW";
                 case 2 -> "MIDDLE";
                 case 3 -> "HIGH";
                 default -> "OFF";
-            };
+            });
         }
         if (primitive.isString()) {
-            return switch (primitive.getAsString().toUpperCase(Locale.ROOT).trim()) {
+            return new StringType(switch (primitive.getAsString().toUpperCase(Locale.ROOT).trim()) {
                 case "LOW", "1" -> "LOW";
                 case "MIDDLE", "MID", "MEDIUM", "2" -> "MIDDLE";
                 case "HIGH", "3" -> "HIGH";
                 default -> "OFF";
-            };
+            });
         }
-        return "OFF";
+        return UnDefType.UNDEF;
     }
 
     static State toTemperatureOrUndef(@Nullable ValueWithUnit temp) {
@@ -891,27 +915,6 @@ public class PleosVehicleHandler extends BaseThingHandler {
         } catch (IllegalArgumentException e) {
             return UnDefType.UNDEF;
         }
-    }
-
-    private void setAllBatteryChannelsToUndef() {
-        updateChannel(GROUP_CHARGING, CHANNEL_SOC, UnDefType.UNDEF);
-        updateChannel(GROUP_CHARGING, CHANNEL_CHARGING, UnDefType.UNDEF);
-        updateChannel(GROUP_CHARGING, CHANNEL_PLUGIN, UnDefType.UNDEF);
-        updateChannel(GROUP_CHARGING, CHANNEL_CHARGE_STATUS, UnDefType.UNDEF);
-        updateChannel(GROUP_CHARGING, CHANNEL_REMAIN_TIME, UnDefType.UNDEF);
-        updateChannel(GROUP_CHARGING, CHANNEL_TARGET_SOC_STANDARD, UnDefType.UNDEF);
-        updateChannel(GROUP_CHARGING, CHANNEL_TARGET_SOC_QUICK, UnDefType.UNDEF);
-        updateChannel(GROUP_CHARGING, CHANNEL_CAPACITY, UnDefType.UNDEF);
-    }
-
-    private void setAllLocationChannelsToUndef() {
-        updateChannel(GROUP_VEHICLE, CHANNEL_LOCATION_LAST_UPDATE, UnDefType.UNDEF);
-        updateChannel(GROUP_VEHICLE, CHANNEL_LATITUDE, UnDefType.UNDEF);
-        updateChannel(GROUP_VEHICLE, CHANNEL_LONGITUDE, UnDefType.UNDEF);
-        updateChannel(GROUP_VEHICLE, CHANNEL_ALTITUDE, UnDefType.UNDEF);
-        updateChannel(GROUP_VEHICLE, CHANNEL_LOCATION, UnDefType.UNDEF);
-        updateChannel(GROUP_VEHICLE, CHANNEL_SPEED, UnDefType.UNDEF);
-        updateChannel(GROUP_VEHICLE, CHANNEL_HEADING, UnDefType.UNDEF);
     }
 
     private @Nullable PleosAccountHandler getAccountHandler() {

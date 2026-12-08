@@ -59,6 +59,8 @@ If `secretCreationDate` is configured on the `account` bridge, the binding autom
 ## Channels
 
 All channels provided by the `vehicle` thing are read-only and organized into logical channel groups.
+Channels are only updated when their reported value changes compared to the previous poll. To monitor when the last successful data retrieval occurred, use the last-update channel.
+Channels retain the last valid value if the vehicle sends empty/zero values while in an idle state, while unsupported sensors are set to UNDEF.
 Channels specific to a powertrain type (such as high-voltage battery charging or fuel tank level) are added dynamically based on the detected vehicle type:
 
 - **Electric vehicles (`EV`) and Plug-in Hybrids (`PE`)** provide the channels in the `charging` group.
