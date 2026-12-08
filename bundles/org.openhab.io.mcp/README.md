@@ -215,19 +215,34 @@ You can store the configuration per-workspace in `.vscode/mcp.json`, or globally
 
 After saving, start the server from the `mcp.json` editor if VS Code shows a **Start** button, then open Copilot Chat in **Agent** mode to use the tools.
 
-#### Antigravity CLI (agy)
+#### Antigravity (GUI and CLI)
 
-Antigravity CLI configuration is stored in `~/.gemini/config/mcp_config.json`.
+Antigravity (the `agy` CLI, Antigravity IDE, and Antigravity 2.0) reads global MCP server configuration from `~/.gemini/config/mcp_config.json` (and workspace-scoped configs from `.agents/mcp_config.json`).
 
-**Option A — Direct HTTP/SSE connection:**
+**Option A — CLI (`agy mcp add`):**
 
-Use the native `serverUrl` field. Works with both direct LAN URLs and Cloud URLs.
+Add the server directly from your terminal (flags must come before the server name):
+
+```bash
+agy mcp add --header "Authorization: Bearer oh.YOUR_TOKEN" openhab http://openhab.local:8080/mcp
+```
+
+Works with both direct LAN URLs and Cloud URLs.
+You can also manage configured servers with `agy mcp list`, `enable`, `disable`, and `remove`, or type `/mcp` inside an interactive `agy` session to verify the connection and view exposed tools.
+
+**Option B — GUI (Antigravity 2.0 / Antigravity IDE):**
+
+1. In the chat/agent panel, click **Additional Options (`...`) → MCP Servers** (or **Manage MCP Servers** → **View raw config**).
+1. In Antigravity 2.0, you can also open **Skills & Customizations** in the left-hand sidebar to inspect and manage MCP servers.
+1. Add the `openhab` entry using the JSON below.
+
+**Manual JSON configuration (`mcp_config.json`) — Streamable HTTP:**
 
 ```json
 {
   "mcpServers": {
     "openhab": {
-      "serverUrl": "http://openhab.local:8080/mcp",
+      "url": "http://openhab.local:8080/mcp",
       "headers": {
         "Authorization": "Bearer oh.YOUR_TOKEN"
       }
@@ -236,28 +251,8 @@ Use the native `serverUrl` field. Works with both direct LAN URLs and Cloud URLs
 }
 ```
 
-**Option B — stdio connection via `mcp-remote` bridge:**
-
-If you prefer to connect using a local stdio-to-HTTP bridge (requires Node.js 18+):
-
-```json
-{
-  "mcpServers": {
-    "openhab": {
-      "command": "npx",
-      "args": [
-        "mcp-remote@latest",
-        "http://openhab.local:8080/mcp",
-        "--allow-http",
-        "--header",
-        "Authorization: Bearer oh.YOUR_TOKEN"
-      ]
-    }
-  }
-}
-```
-
-Verify that the server is connected and view the exposed tools by typing `/mcp` inside the interactive `agy` CLI session.
+> Antigravity uses Streamable HTTP (not legacy HTTP+SSE).
+> If you prefer a local stdio bridge (requires [Node.js 18+](https://nodejs.org)), configure `command: "npx"` with `args: ["mcp-remote@latest", "http://openhab.local:8080/mcp", "--allow-http", "--header", "Authorization: Bearer oh.YOUR_TOKEN"]`.
 
 #### ChatGPT (chatgpt.com, desktop, mobile)
 
