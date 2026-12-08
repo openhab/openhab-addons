@@ -26,6 +26,7 @@ import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.UR
 import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.USER_PARAM;
 import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.VERSION_PARAM;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -265,6 +266,44 @@ public class InfluxDBPersistenceServiceTest {
         assertThat(written.size(), is(total));
         assertThat(Set.copyOf(written).size(), is(total));
         verify(influxDBRepositoryMock).disconnect();
+        instance.deactivate();
+    }
+
+    @Test
+    public void overloadedServerDelaysNextWriteAndKeepsConnection() throws UnexpectedConditionException {
+        InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
+        when(influxDBRepositoryMock.isConnected()).thenReturn(true);
+        when(influxDBRepositoryMock.write(any()))
+                .thenReturn(WriteResult.retryAfter("too many requests", Duration.ofMinutes(1)), WriteResult.SUCCESS);
+
+        instance.store(ItemTestHelper.createNumberItem("number", 5));
+
+        verify(influxDBRepositoryMock, timeout(10000)).write(any());
+        verify(influxDBRepositoryMock, after(4000)).write(any());
+        verify(influxDBRepositoryMock, never()).disconnect();
+        // the last write on shutdown does not wait
+        instance.deactivate();
+        verify(influxDBRepositoryMock, times(2)).write(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void queueIsLimited() throws UnexpectedConditionException {
+        int batches = InfluxDBPersistenceService.MAX_QUEUE_SIZE / InfluxDBPersistenceService.MAX_BATCH_SIZE;
+        InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
+        when(influxDBRepositoryMock.write(any())).thenReturn(WriteResult.retry("unauthorized"), WriteResult.SUCCESS);
+
+        // not connected yet, so the points pile up in the queue
+        Item item = ItemTestHelper.createNumberItem("number", 5);
+        for (int i = 0; i < InfluxDBPersistenceService.MAX_QUEUE_SIZE + 10; i++) {
+            instance.store(item);
+        }
+        when(influxDBRepositoryMock.isConnected()).thenReturn(true);
+
+        ArgumentCaptor<List<InfluxPoint>> captor = ArgumentCaptor.forClass(List.class);
+        verify(influxDBRepositoryMock, timeout(15000).times(1 + batches)).write(captor.capture());
+        int written = captor.getAllValues().stream().skip(1).mapToInt(List::size).sum();
+        assertThat(written, is(InfluxDBPersistenceService.MAX_QUEUE_SIZE));
         instance.deactivate();
     }
 

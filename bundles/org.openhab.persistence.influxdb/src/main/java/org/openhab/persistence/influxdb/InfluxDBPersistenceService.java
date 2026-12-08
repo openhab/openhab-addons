@@ -14,6 +14,7 @@ package org.openhab.persistence.influxdb;
 
 import static org.openhab.persistence.influxdb.internal.InfluxDBConstants.*;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -105,6 +106,8 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
     private static final int COMMIT_INTERVAL = 3; // in s
     // Visible for testing
     static final int MAX_BATCH_SIZE = 1000; // points per write request
+    // Visible for testing
+    static final int MAX_QUEUE_SIZE = 100_000; // points kept while the database is not writable
     protected static final String CONFIG_URI = "persistence:influxdb";
 
     // External dependencies
@@ -114,11 +117,12 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
     private final InfluxDBConfiguration configuration;
     // null if the configuration is invalid
     private final @Nullable InfluxDBRepository influxDBRepository;
-    private boolean serviceActivated;
+    private volatile boolean serviceActivated;
 
     // storage
     private final @Nullable ScheduledFuture<?> storeJob;
     private final BlockingQueue<InfluxPoint> pointsQueue = new LinkedBlockingQueue<>();
+    private volatile long nextWriteNanos = System.nanoTime();
 
     // conversion
     private final Set<ItemFactory> itemFactories = new HashSet<>();
@@ -308,6 +312,22 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
     }
 
     private void commit() {
+        // deactivate() always tries a last write
+        if (!serviceActivated || System.nanoTime() - nextWriteNanos >= 0) {
+            writeQueuedPoints();
+        }
+        limitQueue();
+    }
+
+    private void limitQueue() {
+        int excess = pointsQueue.size() - MAX_QUEUE_SIZE;
+        if (excess > 0) {
+            int dropped = pointsQueue.drainTo(new ArrayList<>(), excess);
+            logger.warn("Too many elements waiting for InfluxDB, dropped {}", dropped);
+        }
+    }
+
+    private void writeQueuedPoints() {
         InfluxDBRepository repository = pointsQueue.isEmpty() ? null : connectedRepository();
         if (repository == null) {
             return;
@@ -321,7 +341,13 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
                 case RETRY -> {
                     logger.warn("Re-queuing {} elements, failed to write batch: {}", points.size(), result.message());
                     pointsQueue.addAll(points);
-                    repository.disconnect();
+                    Duration retryAfter = result.retryAfter();
+                    if (retryAfter == null) {
+                        repository.disconnect();
+                    } else {
+                        // the server is reachable but overloaded, so keep the connection
+                        nextWriteNanos = System.nanoTime() + retryAfter.toNanos();
+                    }
                     return;
                 }
                 case REJECTED -> logger.warn("InfluxDB rejected a batch of {} elements, not retrying it: {}",

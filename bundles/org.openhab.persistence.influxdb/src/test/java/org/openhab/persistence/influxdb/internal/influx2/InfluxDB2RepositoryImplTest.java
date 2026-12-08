@@ -13,11 +13,13 @@
 package org.openhab.persistence.influxdb.internal.influx2;
 
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -28,6 +30,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openhab.core.items.MetadataRegistry;
@@ -72,13 +76,18 @@ public class InfluxDB2RepositoryImplTest {
     }
 
     private FakeInfluxDBServer connectToFakeServer() throws IOException {
+        FakeInfluxDBServer currentServer = startFakeServer();
+        assertThat(repository.connect(), is(true));
+        return currentServer;
+    }
+
+    private FakeInfluxDBServer startFakeServer() throws IOException {
         FakeInfluxDBServer currentServer = new FakeInfluxDBServer("/api/v2/write");
         server = currentServer;
         when(configuration.getUrl()).thenReturn(currentServer.getUrl());
         when(configuration.getToken()).thenReturn("token");
         when(configuration.getDatabaseName()).thenReturn("openhab");
         when(configuration.getRetentionPolicy()).thenReturn("autogen");
-        assertThat(repository.connect(), is(true));
         return currentServer;
     }
 
@@ -94,6 +103,45 @@ public class InfluxDB2RepositoryImplTest {
         // The blocking write must throw on a lost connection so the points are re-queued, not buffered and dropped.
         connectToFakeServer().close();
         assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.RETRY));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "400, REJECTED", "422, REJECTED", "401, RETRY", "404, RETRY", "500, RETRY" })
+    public void errorStatusIsClassified(int status, WriteResult.Outcome outcome) throws IOException {
+        connectToFakeServer().setWriteResponse(status, "{\"message\":\"error\"}");
+        WriteResult result = repository.write(POINTS);
+        assertThat(result.outcome(), is(outcome));
+        assertThat(result.retryAfter(), is(nullValue()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "429, 60, 60", "503, 60, 60", "429, 86400, 300", "503, '', 30",
+            "503, 'Wed, 21 Oct 2026 07:28:00 GMT', 30" })
+    public void overloadedServerIsRetriedLater(int status, String header, int expectedSeconds) throws IOException {
+        FakeInfluxDBServer currentServer = connectToFakeServer();
+        currentServer.setWriteResponse(status, "{\"message\":\"overloaded\"}");
+        currentServer.setRetryAfter(header);
+        WriteResult result = repository.write(POINTS);
+        assertThat(result.outcome(), is(WriteResult.Outcome.RETRY));
+        assertThat(result.retryAfter(), is(Duration.ofSeconds(expectedSeconds)));
+    }
+
+    @Test
+    public void failedConnectIsNotConnected() throws IOException {
+        FakeInfluxDBServer currentServer = startFakeServer();
+        currentServer.setReadyStatus(503);
+        assertThat(repository.connect(), is(false));
+        assertThat(repository.isConnected(), is(false));
+
+        currentServer.setReadyStatus(200);
+        assertThat(repository.connect(), is(true));
+        assertThat(repository.isConnected(), is(true));
+    }
+
+    @Test
+    public void storedItemsCountIsEmptyIfServerIsUnreachable() throws IOException {
+        connectToFakeServer().close();
+        assertThat(repository.getStoredItemsCount().isEmpty(), is(true));
     }
 
     @Test

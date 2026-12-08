@@ -12,6 +12,7 @@
  */
 package org.openhab.persistence.influxdb.internal;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -97,10 +98,12 @@ public interface InfluxDBRepository {
      *
      * @param outcome what happened to the points
      * @param message the error reported by the client or the server, empty on success
+     * @param retryAfter how long to wait before the next write if the server is overloaded, otherwise
+     *            <code>null</code>
      */
-    record WriteResult(Outcome outcome, String message) {
+    record WriteResult(Outcome outcome, String message, @Nullable Duration retryAfter) {
 
-        public static final WriteResult SUCCESS = new WriteResult(Outcome.SUCCESS, "");
+        public static final WriteResult SUCCESS = new WriteResult(Outcome.SUCCESS, "", null);
 
         public enum Outcome {
             /** The points have been written. */
@@ -115,11 +118,15 @@ public interface InfluxDBRepository {
         }
 
         public static WriteResult retry(String message) {
-            return new WriteResult(Outcome.RETRY, message);
+            return new WriteResult(Outcome.RETRY, message, null);
+        }
+
+        public static WriteResult retryAfter(String message, Duration retryAfter) {
+            return new WriteResult(Outcome.RETRY, message, retryAfter);
         }
 
         public static WriteResult rejected(String message) {
-            return new WriteResult(Outcome.REJECTED, message);
+            return new WriteResult(Outcome.REJECTED, message, null);
         }
     }
 }

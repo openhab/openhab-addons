@@ -14,6 +14,7 @@ package org.openhab.persistence.influxdb.internal.influx2;
 
 import static org.openhab.persistence.influxdb.internal.InfluxDBConstants.*;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
@@ -38,12 +39,9 @@ import org.openhab.persistence.influxdb.internal.InfluxPoint;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.influxdb.client.DeleteApi;
 import com.influxdb.client.InfluxDBClient;
 import com.influxdb.client.InfluxDBClientFactory;
 import com.influxdb.client.InfluxDBClientOptions;
-import com.influxdb.client.QueryApi;
-import com.influxdb.client.WriteApiBlocking;
 import com.influxdb.client.domain.Ready;
 import com.influxdb.client.domain.WritePrecision;
 import com.influxdb.client.write.Point;
@@ -57,15 +55,16 @@ import com.influxdb.query.FluxTable;
  */
 @NonNullByDefault
 public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
+    // Wait time if the server is overloaded (429/503), unless it sends a Retry-After header
+    private static final Duration DEFAULT_RETRY_AFTER = Duration.ofSeconds(30);
+    private static final Duration MAX_RETRY_AFTER = Duration.ofMinutes(5);
+
     private final Logger logger = LoggerFactory.getLogger(InfluxDB2RepositoryImpl.class);
     private final InfluxDBConfiguration configuration;
     private final InfluxDBMetadataService influxDBMetadataService;
     private final FilterCriteriaQueryCreator queryCreator;
 
-    private @Nullable InfluxDBClient client;
-    private @Nullable QueryApi queryAPI;
-    private @Nullable WriteApiBlocking writeAPI;
-    private @Nullable DeleteApi deleteAPI;
+    private volatile @Nullable InfluxDBClient client;
 
     public InfluxDB2RepositoryImpl(InfluxDBConfiguration configuration,
             InfluxDBMetadataService influxDBMetadataService) {
@@ -83,9 +82,6 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
 
     @Override
     public boolean connect() {
-        // Close a previous client before replacing it, otherwise its write threads and buffer would leak.
-        disconnect();
-
         InfluxDBClientOptions.Builder optionsBuilder = InfluxDBClientOptions.builder().url(configuration.getUrl())
                 .org(configuration.getDatabaseName()).bucket(configuration.getRetentionPolicy());
         char[] token = configuration.getToken().toCharArray();
@@ -97,56 +93,68 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
         InfluxDBClientOptions clientOptions = optionsBuilder.build();
 
         final InfluxDBClient createdClient = InfluxDBClientFactory.create(clientOptions);
-        this.client = createdClient;
-
-        queryAPI = createdClient.getQueryApi();
-        writeAPI = createdClient.getWriteApiBlocking();
-        deleteAPI = createdClient.getDeleteApi();
-
-        logger.debug("Successfully connected to InfluxDB. Instance pingable={}", createdClient.ping());
-
-        return checkConnectionStatus();
+        if (!isReady(createdClient)) {
+            createdClient.close();
+            return false;
+        }
+        // Commits and queries can reconnect at the same time, the first one wins. The check above is not locked, it
+        // can take until the network timeout.
+        synchronized (this) {
+            if (client == null) {
+                client = createdClient;
+                return true;
+            }
+        }
+        createdClient.close();
+        return true;
     }
 
     @Override
     public void disconnect() {
-        final InfluxDBClient currentClient = this.client;
+        final InfluxDBClient currentClient;
+        synchronized (this) {
+            currentClient = client;
+            client = null;
+        }
         if (currentClient != null) {
             currentClient.close();
         }
-        this.client = null;
     }
 
     @Override
     public boolean checkConnectionStatus() {
         final InfluxDBClient currentClient = client;
         if (currentClient != null) {
-            boolean isUp = false;
-            Ready ready = currentClient.ready();
-            if (ready != null) {
-                isUp = ready.getStatus() == Ready.StatusEnum.READY;
-            } else {
-                logger.debug(
-                        "Failure resolving database readiness. Falling back to ping check. This is normal when using InfluxDB Cloud Serverless.");
-                isUp = currentClient.ping();
-            }
-
-            if (isUp) {
-                logger.debug("database status is OK");
-            } else {
-                logger.warn("database not ready");
-            }
-            return isUp;
+            return isReady(currentClient);
         } else {
             logger.warn("checkConnection: database is not connected");
             return false;
         }
     }
 
+    private boolean isReady(InfluxDBClient client) {
+        boolean isUp = false;
+        Ready ready = client.ready();
+        if (ready != null) {
+            isUp = ready.getStatus() == Ready.StatusEnum.READY;
+        } else {
+            logger.debug(
+                    "Failure resolving database readiness. Falling back to ping check. This is normal when using InfluxDB Cloud Serverless.");
+            isUp = client.ping();
+        }
+
+        if (isUp) {
+            logger.debug("database status is OK");
+        } else {
+            logger.warn("database not ready");
+        }
+        return isUp;
+    }
+
     @Override
     public WriteResult write(List<InfluxPoint> influxPoints) {
-        final WriteApiBlocking currentWriteAPI = writeAPI;
-        if (currentWriteAPI == null) {
+        final InfluxDBClient currentClient = client;
+        if (currentClient == null) {
             return WriteResult.retry("database is not connected");
         }
         // The blocking write sends the batch synchronously, so a lost connection throws here instead of silently
@@ -155,10 +163,13 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
         try {
             List<Point> clientPoints = influxPoints.stream().map(this::convertPointToClientFormat)
                     .filter(Optional::isPresent).map(Optional::get).toList();
-            currentWriteAPI.writePoints(clientPoints);
+            currentClient.getWriteApiBlocking().writePoints(clientPoints);
         } catch (InfluxException e) {
             logger.debug("Writing to database failed", e);
             String message = String.valueOf(e.getMessage());
+            if (e.status() == 429 || e.status() == 503) {
+                return WriteResult.retryAfter(message, getRetryAfter(e));
+            }
             // InfluxDB 2 answers malformed line protocol with 400, and field type conflicts and points outside the
             // retention period with 422. Other statuses (authentication, missing bucket, limits) can be fixed on
             // the server, so the points are kept.
@@ -170,10 +181,24 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
         return WriteResult.SUCCESS;
     }
 
+    private Duration getRetryAfter(InfluxException e) {
+        for (Map.Entry<String, String> header : e.headers().entrySet()) {
+            if ("Retry-After".equalsIgnoreCase(header.getKey())) {
+                try {
+                    long seconds = Long.parseLong(header.getValue().trim());
+                    return Duration.ofSeconds(Math.clamp(seconds, 0, MAX_RETRY_AFTER.toSeconds()));
+                } catch (NumberFormatException ex) {
+                    logger.debug("Unsupported Retry-After header '{}'", header.getValue());
+                }
+            }
+        }
+        return DEFAULT_RETRY_AFTER;
+    }
+
     @Override
     public boolean remove(FilterCriteria filter) {
-        final DeleteApi currentDeleteApi = deleteAPI;
-        if (currentDeleteApi == null) {
+        final InfluxDBClient currentClient = client;
+        if (currentClient == null) {
             return false;
         }
 
@@ -196,7 +221,7 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
         }
 
         try {
-            deleteAPI.delete(start, stop, predicate, configuration.getRetentionPolicy(),
+            currentClient.getDeleteApi().delete(start, stop, predicate, configuration.getRetentionPolicy(),
                     configuration.getDatabaseName());
         } catch (InfluxException | InfluxDBIOException e) {
             logger.debug("Deleting from database failed", e);
@@ -229,11 +254,11 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
     @Override
     public List<InfluxRow> query(FilterCriteria filter, String retentionPolicy, @Nullable String alias) {
         try {
-            final QueryApi currentQueryAPI = queryAPI;
-            if (currentQueryAPI != null) {
+            final InfluxDBClient currentClient = client;
+            if (currentClient != null) {
                 String query = queryCreator.createQuery(filter, retentionPolicy, alias);
                 logger.trace("Query {}", query);
-                List<FluxTable> clientResult = currentQueryAPI.query(query);
+                List<FluxTable> clientResult = currentClient.getQueryApi().query(query);
                 return clientResult.stream().flatMap(this::mapRawResultToHistoric).toList();
             } else {
                 throw new InfluxException("API not present");
@@ -258,9 +283,9 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
 
     @Override
     public Map<String, Integer> getStoredItemsCount() {
-        final QueryApi currentQueryAPI = queryAPI;
+        final InfluxDBClient currentClient = client;
 
-        if (currentQueryAPI != null) {
+        if (currentClient != null) {
             Map<String, Integer> result = new LinkedHashMap<>();
             // Query wrote by hand https://github.com/influxdata/influxdb-client-java/issues/75
             String query = "from(bucket: \"" + configuration.getRetentionPolicy() + "\")\n"
@@ -268,14 +293,20 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
                     + "  |> group(columns: [\"" + TAG_ITEM_NAME + "\"], mode:\"by\")\n" + "  |> count()\n"
                     + "  |> group()";
 
-            List<FluxTable> queryResult = currentQueryAPI.query(query);
+            List<FluxTable> queryResult;
+            try {
+                queryResult = currentClient.getQueryApi().query(query);
+            } catch (InfluxException | InfluxDBIOException e) {
+                logger.warn("Failed to query the stored items: {}", e.getMessage());
+                return Map.of();
+            }
             Objects.requireNonNull(queryResult.stream().findFirst().orElse(new FluxTable())).getRecords()
                     .forEach(row -> {
                         result.put((String) row.getValueByKey(TAG_ITEM_NAME), ((Number) row.getValue()).intValue());
                     });
             return result;
         } else {
-            logger.warn("Returning empty result  because queryAPI isn't present");
+            logger.warn("Returning empty result  because the database is not connected");
             return Collections.emptyMap();
         }
     }

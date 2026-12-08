@@ -38,6 +38,8 @@ public class FakeInfluxDBServer implements AutoCloseable {
     private final List<String> writeQueries = new CopyOnWriteArrayList<>();
     private volatile int writeStatus = 204;
     private volatile String writeResponse = "";
+    private volatile String retryAfter = "";
+    private volatile int readyStatus = 200;
     private boolean closed;
 
     /**
@@ -47,12 +49,16 @@ public class FakeInfluxDBServer implements AutoCloseable {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/ping", exchange -> {
             exchange.getResponseHeaders().add("X-Influxdb-Version", "1.8.10");
-            respond(exchange, 204, "");
+            respond(exchange, readyStatus == 200 ? 204 : readyStatus, "");
         });
-        server.createContext("/ready", exchange -> respond(exchange, 200, "{\"status\":\"ready\"}"));
+        server.createContext("/ready",
+                exchange -> respond(exchange, readyStatus, readyStatus == 200 ? "{\"status\":\"ready\"}" : ""));
         server.createContext(writePath, exchange -> {
             writeQueries.add(String.valueOf(exchange.getRequestURI().getRawQuery()));
             writeBodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            if (!retryAfter.isEmpty()) {
+                exchange.getResponseHeaders().add("Retry-After", retryAfter);
+            }
             respond(exchange, writeStatus, writeResponse);
         });
         server.start();
@@ -65,6 +71,17 @@ public class FakeInfluxDBServer implements AutoCloseable {
     public void setWriteResponse(int status, String body) {
         writeStatus = status;
         writeResponse = body;
+    }
+
+    public void setRetryAfter(String retryAfter) {
+        this.retryAfter = retryAfter;
+    }
+
+    /**
+     * @param status the status of the ready and ping endpoints, 200 if the server is up
+     */
+    public void setReadyStatus(int status) {
+        readyStatus = status;
     }
 
     public List<String> getWriteBodies() {
