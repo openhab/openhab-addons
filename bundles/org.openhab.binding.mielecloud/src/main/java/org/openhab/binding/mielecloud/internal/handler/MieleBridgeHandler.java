@@ -323,10 +323,19 @@ public class MieleBridgeHandler extends BaseBridgeHandler
 
     private void tryToRefreshAccessToken() {
         final MieleWebservice webservice;
-        final String serviceHandle;
         synchronized (this) {
             webservice = webService;
             if (webservice == null) {
+                return;
+            }
+        }
+        tryToRefreshAccessToken(webservice);
+    }
+
+    private void tryToRefreshAccessToken(MieleWebservice webservice) {
+        final String serviceHandle;
+        synchronized (this) {
+            if (!isCurrentWebservice(webservice)) {
                 return;
             }
             serviceHandle = getOAuthServiceHandle();
@@ -344,7 +353,7 @@ public class MieleBridgeHandler extends BaseBridgeHandler
                         TOKEN_REFRESH_RETRY_DELAY_SECONDS, e);
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                         I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR);
-                scheduleTokenRefreshRetry();
+                scheduleTokenRefreshRetry(webservice);
             }
             return;
         } catch (OAuthException e) {
@@ -373,18 +382,22 @@ public class MieleBridgeHandler extends BaseBridgeHandler
         return tokenRefreshRetry != null;
     }
 
-    private synchronized void scheduleTokenRefreshRetry() {
+    private synchronized void scheduleTokenRefreshRetry(MieleWebservice webservice) {
         if (tokenRefreshRetry == null) {
-            tokenRefreshRetry = scheduler.schedule(this::retryTokenRefresh, TOKEN_REFRESH_RETRY_DELAY_SECONDS,
-                    TimeUnit.SECONDS);
+            tokenRefreshRetry = scheduler.schedule(() -> retryTokenRefresh(webservice),
+                    TOKEN_REFRESH_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
         }
     }
 
-    private void retryTokenRefresh() {
+    private void retryTokenRefresh(MieleWebservice webservice) {
         synchronized (this) {
+            if (!isCurrentWebservice(webservice)) {
+                logger.debug("Ignoring the token refresh retry of a disposed web service.");
+                return;
+            }
             tokenRefreshRetry = null;
         }
-        tryToRefreshAccessToken();
+        tryToRefreshAccessToken(webservice);
     }
 
     private void cancelTokenRefreshRetry() {

@@ -134,7 +134,12 @@ public class MieleBridgeHandlerTest {
     }
 
     private void runScheduledRetry() throws Exception {
-        ReflectionUtil.invokePrivate(handler(), "retryTokenRefresh");
+        runScheduledRetryFor(webservice());
+    }
+
+    private void runScheduledRetryFor(MieleWebservice scheduledFor) throws Exception {
+        ReflectionUtil.invokePrivate(handler(), "retryTokenRefresh", new Class<?>[] { MieleWebservice.class },
+                scheduledFor);
     }
 
     /**
@@ -318,6 +323,28 @@ public class MieleBridgeHandlerTest {
         verify(webservice(), never()).connectSse();
         verify(replacementWebservice(), never()).connectSse();
         verify(callback(), never()).statusUpdated(any(), any());
+    }
+
+    @Test
+    public void whenARetryOfADisposedWebserviceStartsAfterReinitializationThenItDoesNothingAndKeepsTheNewRetry()
+            throws Exception {
+        // given:
+        initializeAndClearInteractions();
+        failRefresh(new TransientOAuthException("Bad http response, http code 500"));
+        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+        reinitializeAndClearInteractions();
+        handler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+        ScheduledFuture<?> replacementRetry = Objects.requireNonNull(scheduledRetry());
+        clearInvocations(tokenRefresher(), replacementWebservice(), callback());
+
+        // when:
+        runScheduledRetryFor(webservice());
+
+        // then:
+        verify(tokenRefresher(), never()).refreshToken(any());
+        verifyNoInteractions(replacementWebservice());
+        verify(callback(), never()).statusUpdated(any(), any());
+        assertSame(replacementRetry, scheduledRetry());
     }
 
     @Test
