@@ -368,9 +368,10 @@ public class RadioThermostatHandler extends BaseThingHandler implements RadioThe
             final boolean isModeChange = MODE.equals(channel)
                     && !cmdInt.equals(rthermData.getThermostatData().getMode());
 
-            // When processing a command, wait the refreshPeriod when changing mode otherwise wait 20 seconds
-            if (!MESSAGE.equals(channel) || isModeChange) {
+            // Reschedule the polling when commands other than message are received
+            if (!MESSAGE.equals(channel)) {
                 lastCommandTime = System.currentTimeMillis();
+                // Wait the refreshPeriod when changing mode otherwise wait 20 seconds
                 rescheduleRefreshJob(isModeChange ? refreshPeriod * 60 : COMMAND_POLLING_DELAY_SEC);
             }
 
@@ -561,7 +562,7 @@ public class RadioThermostatHandler extends BaseThingHandler implements RadioThe
      * @param data the RadioThermostat dto
      * @return the value to be set in the state
      */
-    public static @Nullable Object getValue(String channelId, RadioThermostatDTO data,
+    private static @Nullable Object getValue(String channelId, RadioThermostatDTO data,
             @Nullable RadioThermostatSchedule thermostatSchedule) {
         switch (channelId) {
             case TEMPERATURE:
