@@ -40,6 +40,7 @@ public class FakeInfluxDBServer implements AutoCloseable {
     private volatile String writeResponse = "";
     private volatile String retryAfter = "";
     private volatile int readyStatus = 200;
+    private volatile String readyBody = "{\"status\":\"ready\"}";
     private boolean closed;
 
     /**
@@ -51,8 +52,7 @@ public class FakeInfluxDBServer implements AutoCloseable {
             exchange.getResponseHeaders().add("X-Influxdb-Version", "1.8.10");
             respond(exchange, readyStatus == 200 ? 204 : readyStatus, "");
         });
-        server.createContext("/ready",
-                exchange -> respond(exchange, readyStatus, readyStatus == 200 ? "{\"status\":\"ready\"}" : ""));
+        server.createContext("/ready", exchange -> respond(exchange, readyStatus, readyStatus == 200 ? readyBody : ""));
         server.createContext(writePath, exchange -> {
             writeQueries.add(String.valueOf(exchange.getRequestURI().getRawQuery()));
             writeBodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
@@ -82,6 +82,10 @@ public class FakeInfluxDBServer implements AutoCloseable {
      */
     public void setReadyStatus(int status) {
         readyStatus = status;
+    }
+
+    public void setReadyBody(String body) {
+        readyBody = body;
     }
 
     public List<String> getWriteBodies() {

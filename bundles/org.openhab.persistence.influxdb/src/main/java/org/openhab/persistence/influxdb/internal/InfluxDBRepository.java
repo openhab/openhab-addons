@@ -110,6 +110,8 @@ public interface InfluxDBRepository {
             SUCCESS,
             /** The write failed for a reason that may go away, e.g. a connection problem; retry the points. */
             RETRY,
+            /** The request was too large for the server (HTTP 413); retry the points in smaller batches. */
+            TOO_LARGE,
             /**
              * The server refused the points because of their content, e.g. a field type conflict; writing the same
              * points again will fail again. InfluxDB still stores the valid points of a partial write.
@@ -123,6 +125,10 @@ public interface InfluxDBRepository {
 
         public static WriteResult retryAfter(String message, Duration retryAfter) {
             return new WriteResult(Outcome.RETRY, message, retryAfter);
+        }
+
+        public static WriteResult tooLarge(String message) {
+            return new WriteResult(Outcome.TOO_LARGE, message, null);
         }
 
         public static WriteResult rejected(String message) {

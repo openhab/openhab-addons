@@ -132,8 +132,13 @@ public class InfluxDB1RepositoryImpl implements InfluxDBRepository {
             currentClient.write(batchPoints);
         } catch (InfluxDBException e) {
             logger.debug("Writing to database failed", e);
-            return isRejectedPoints(e) ? WriteResult.rejected(String.valueOf(e.getMessage()))
-                    : WriteResult.retry(String.valueOf(e.getMessage()));
+            String message = String.valueOf(e.getMessage());
+            if (isRejectedPoints(e)) {
+                return WriteResult.rejected(message);
+            }
+            // HTTP 413, the status itself is not available
+            return message.contains("Request Entity Too Large") ? WriteResult.tooLarge(message)
+                    : WriteResult.retry(message);
         } catch (InfluxException e) {
             logger.debug("Writing to database failed", e);
             return WriteResult.retry(String.valueOf(e.getMessage()));
@@ -150,7 +155,9 @@ public class InfluxDB1RepositoryImpl implements InfluxDBRepository {
     private boolean isRejectedPoints(InfluxDBException e) {
         return e instanceof InfluxDBException.FieldTypeConflictException
                 || e instanceof InfluxDBException.UnableToParseException
-                || e instanceof InfluxDBException.PointsBeyondRetentionPolicyException;
+                || e instanceof InfluxDBException.PointsBeyondRetentionPolicyException
+                // a series or tag value limit was hit, the points of existing series have been written
+                || String.valueOf(e.getMessage()).contains("partial write: max-");
     }
 
     @Override

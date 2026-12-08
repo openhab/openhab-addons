@@ -95,6 +95,13 @@ public class InfluxDB1RepositoryImplTest {
     }
 
     @Test
+    public void pointsBeyondSeriesLimitAreRejected() {
+        server.setWriteResponse(400,
+                "{\"error\":\"partial write: max-series-per-database limit exceeded: (1000) dropped=1\"}");
+        assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.REJECTED));
+    }
+
+    @Test
     public void databaseNotFoundIsRetried() {
         // Creating the database fixes this, so the points must be kept.
         server.setWriteResponse(404, "{\"error\":\"database not found: \\\"openhab\\\"\"}");
@@ -107,6 +114,14 @@ public class InfluxDB1RepositoryImplTest {
     public void authorizationFailureIsRetried() {
         server.setWriteResponse(401, "{\"error\":\"authorization failed\"}");
         assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.RETRY));
+    }
+
+    @Test
+    public void tooLargeRequestIsReported() {
+        server.setWriteResponse(413, "{\"error\":\"Request Entity Too Large\"}");
+        assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.TOO_LARGE));
+        server.setWriteResponse(413, "<html><head><title>413 Request Entity Too Large</title></head></html>");
+        assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.TOO_LARGE));
     }
 
     @Test

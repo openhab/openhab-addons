@@ -52,6 +52,7 @@ import com.influxdb.query.FluxTable;
  * Implementation of {@link InfluxDBRepository} for InfluxDB 2.0
  *
  * @author Joan Pujol Espinar - Initial contribution
+ * @author Thomas Leber - Blocking writes, connection and overload handling
  */
 @NonNullByDefault
 public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
@@ -75,8 +76,7 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
 
     @Override
     public boolean isConnected() {
-        // No active ping here: it ran before every commit. A lost connection is detected by the failing write, which
-        // disconnects and triggers a reconnect, like the v1 and v3 repositories.
+        // No ping, a failed write disconnects.
         return client != null;
     }
 
@@ -133,11 +133,9 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
     }
 
     private boolean isReady(InfluxDBClient client) {
-        boolean isUp = false;
         Ready ready = client.ready();
-        if (ready != null) {
-            isUp = ready.getStatus() == Ready.StatusEnum.READY;
-        } else {
+        boolean isUp = ready != null && ready.getStatus() == Ready.StatusEnum.READY;
+        if (!isUp) {
             logger.debug(
                     "Failure resolving database readiness. Falling back to ping check. This is normal when using InfluxDB Cloud Serverless.");
             isUp = client.ping();
@@ -157,9 +155,7 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
         if (currentClient == null) {
             return WriteResult.retry("database is not connected");
         }
-        // The blocking write sends the batch synchronously, so a lost connection throws here instead of silently
-        // buffering the points. The outcome is classified below: a content error (400/422) rejects the batch,
-        // everything else is retried so the points are re-queued, like the v1 and v3 repositories.
+        // Blocking, so a lost connection is reported here and the points are kept.
         try {
             List<Point> clientPoints = influxPoints.stream().map(this::convertPointToClientFormat)
                     .filter(Optional::isPresent).map(Optional::get).toList();
@@ -169,6 +165,9 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
             String message = String.valueOf(e.getMessage());
             if (e.status() == 429 || e.status() == 503) {
                 return WriteResult.retryAfter(message, getRetryAfter(e));
+            }
+            if (e.status() == 413) {
+                return WriteResult.tooLarge(message);
             }
             // InfluxDB 2 answers malformed line protocol with 400, and field type conflicts and points outside the
             // retention period with 422. Other statuses (authentication, missing bucket, limits) can be fixed on
@@ -182,17 +181,14 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
     }
 
     private Duration getRetryAfter(InfluxException e) {
-        for (Map.Entry<String, String> header : e.headers().entrySet()) {
-            if ("Retry-After".equalsIgnoreCase(header.getKey())) {
-                try {
-                    long seconds = Long.parseLong(header.getValue().trim());
-                    return Duration.ofSeconds(Math.clamp(seconds, 0, MAX_RETRY_AFTER.toSeconds()));
-                } catch (NumberFormatException ex) {
-                    logger.debug("Unsupported Retry-After header '{}'", header.getValue());
-                }
-            }
+        // the header names are case-insensitive
+        String retryAfter = e.headers().get("Retry-After");
+        try {
+            return retryAfter == null ? DEFAULT_RETRY_AFTER
+                    : Duration.ofSeconds(Math.clamp(Long.parseLong(retryAfter), 0, MAX_RETRY_AFTER.toSeconds()));
+        } catch (NumberFormatException ex) {
+            return DEFAULT_RETRY_AFTER;
         }
-        return DEFAULT_RETRY_AFTER;
     }
 
     @Override

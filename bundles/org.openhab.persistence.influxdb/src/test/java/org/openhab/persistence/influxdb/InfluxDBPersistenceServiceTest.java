@@ -28,11 +28,13 @@ import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.VE
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Stream;
+import java.util.concurrent.ScheduledFuture;
+import java.util.stream.IntStream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -60,6 +62,7 @@ import org.openhab.persistence.influxdb.internal.UnexpectedConditionException;
 /**
  * @author Joan Pujol Espinar - Initial contribution
  * @author Eugen Freiter - Tests for retried and rejected writes
+ * @author Thomas Leber - Tests for batches and overload
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -242,69 +245,92 @@ public class InfluxDBPersistenceServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    public void backlogIsWrittenInBatchesAndOnlyFailedBatchIsRetried() throws UnexpectedConditionException {
+    public void failedBatchIsRetriedFirst() throws UnexpectedConditionException {
         int batchSize = InfluxDBPersistenceService.MAX_BATCH_SIZE;
         int total = 2 * batchSize + 500;
-        InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
-        when(influxDBRepositoryMock.write(any())).thenReturn(WriteResult.SUCCESS,
-                WriteResult.retry("connection refused"), WriteResult.SUCCESS);
+        InfluxDBPersistenceService instance = getServiceWithManualCommit();
+        List<List<InfluxPoint>> batches = captureWrites(WriteResult.SUCCESS, WriteResult.retry("connection refused"));
+        storeNumbers(instance, total);
 
-        // not connected yet, so the points pile up in the queue
-        for (int i = 0; i < total; i++) {
-            instance.store(ItemTestHelper.createNumberItem("number" + i, i));
-        }
-        when(influxDBRepositoryMock.isConnected()).thenReturn(true);
-
-        ArgumentCaptor<List<InfluxPoint>> captor = ArgumentCaptor.forClass(List.class);
-        verify(influxDBRepositoryMock, timeout(15000).times(4)).write(captor.capture());
-        List<List<InfluxPoint>> batches = captor.getAllValues();
-        assertThat(batches.stream().map(List::size).toList(), is(List.of(batchSize, batchSize, batchSize, 500)));
-        // the second batch failed, the others contain every point exactly once
-        List<String> written = Stream.of(batches.get(0), batches.get(2), batches.get(3)).flatMap(List::stream)
-                .map(point -> String.valueOf(point.getTags().get("item"))).toList();
-        assertThat(written.size(), is(total));
-        assertThat(Set.copyOf(written).size(), is(total));
+        instance.commit();
+        assertThat(batches.stream().map(List::size).toList(), is(List.of(batchSize, batchSize)));
         verify(influxDBRepositoryMock).disconnect();
-        instance.deactivate();
+
+        instance.commit();
+        assertThat(batches.stream().map(List::size).toList(), is(List.of(batchSize, batchSize, batchSize, 500)));
+        // without the failed second batch every point is written once and in order
+        batches.remove(1);
+        assertThat(itemNames(batches), is(numberNames(0, total)));
+    }
+
+    @Test
+    public void tooLargeBatchIsSplitAndOnlyTooLargePointIsDropped() throws UnexpectedConditionException {
+        InfluxDBPersistenceService instance = getServiceWithManualCommit();
+        List<List<InfluxPoint>> written = new ArrayList<>();
+        when(influxDBRepositoryMock.write(any())).thenAnswer(invocation -> {
+            List<InfluxPoint> points = invocation.getArgument(0);
+            if (itemNames(List.of(points)).contains("number700")) {
+                return WriteResult.tooLarge("Request Entity Too Large");
+            }
+            written.add(points);
+            return WriteResult.SUCCESS;
+        });
+        storeNumbers(instance, 1500);
+
+        instance.commit();
+
+        List<String> expected = new ArrayList<>(numberNames(0, 1500));
+        expected.remove("number700");
+        assertThat(itemNames(written), is(expected));
+        verify(influxDBRepositoryMock, never()).disconnect();
     }
 
     @Test
     public void overloadedServerDelaysNextWriteAndKeepsConnection() throws UnexpectedConditionException {
-        InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
-        when(influxDBRepositoryMock.isConnected()).thenReturn(true);
-        when(influxDBRepositoryMock.write(any()))
-                .thenReturn(WriteResult.retryAfter("too many requests", Duration.ofMinutes(1)), WriteResult.SUCCESS);
+        InfluxDBPersistenceService instance = getServiceWithManualCommit();
+        List<List<InfluxPoint>> batches = captureWrites(
+                WriteResult.retryAfter("too many requests", Duration.ofHours(1)));
+        storeNumbers(instance, 1);
 
-        instance.store(ItemTestHelper.createNumberItem("number", 5));
-
-        verify(influxDBRepositoryMock, timeout(10000)).write(any());
-        verify(influxDBRepositoryMock, after(4000)).write(any());
+        instance.commit();
+        instance.commit();
+        assertThat(batches.size(), is(1));
         verify(influxDBRepositoryMock, never()).disconnect();
+
         // the last write on shutdown does not wait
         instance.deactivate();
-        verify(influxDBRepositoryMock, times(2)).write(any());
+        assertThat(batches.size(), is(2));
     }
 
-    @Test
-    @SuppressWarnings("unchecked")
-    public void queueIsLimited() throws UnexpectedConditionException {
-        int batches = InfluxDBPersistenceService.MAX_QUEUE_SIZE / InfluxDBPersistenceService.MAX_BATCH_SIZE;
-        InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
-        when(influxDBRepositoryMock.write(any())).thenReturn(WriteResult.retry("unauthorized"), WriteResult.SUCCESS);
+    /**
+     * Let the repository return the given results, then only successes.
+     *
+     * @return the batches passed to the repository
+     */
+    private List<List<InfluxPoint>> captureWrites(WriteResult... results) {
+        List<List<InfluxPoint>> batches = new ArrayList<>();
+        Iterator<WriteResult> iterator = List.of(results).iterator();
+        when(influxDBRepositoryMock.write(any())).thenAnswer(invocation -> {
+            batches.add(invocation.getArgument(0));
+            return iterator.hasNext() ? iterator.next() : WriteResult.SUCCESS;
+        });
+        return batches;
+    }
 
-        // not connected yet, so the points pile up in the queue
-        Item item = ItemTestHelper.createNumberItem("number", 5);
-        for (int i = 0; i < InfluxDBPersistenceService.MAX_QUEUE_SIZE + 10; i++) {
-            instance.store(item);
+    private static void storeNumbers(InfluxDBPersistenceService instance, int count)
+            throws UnexpectedConditionException {
+        for (int i = 0; i < count; i++) {
+            instance.store(ItemTestHelper.createNumberItem("number" + i, i));
         }
-        when(influxDBRepositoryMock.isConnected()).thenReturn(true);
+    }
 
-        ArgumentCaptor<List<InfluxPoint>> captor = ArgumentCaptor.forClass(List.class);
-        verify(influxDBRepositoryMock, timeout(15000).times(1 + batches)).write(captor.capture());
-        int written = captor.getAllValues().stream().skip(1).mapToInt(List::size).sum();
-        assertThat(written, is(InfluxDBPersistenceService.MAX_QUEUE_SIZE));
-        instance.deactivate();
+    private static List<String> numberNames(int start, int end) {
+        return IntStream.range(start, end).mapToObj(i -> "number" + i).toList();
+    }
+
+    private static List<String> itemNames(List<List<InfluxPoint>> batches) {
+        return batches.stream().flatMap(List::stream).map(point -> String.valueOf(point.getTags().get("item")))
+                .toList();
     }
 
     private InfluxDBPersistenceService getService(Map<String, Object> config) {
@@ -312,6 +338,25 @@ public class InfluxDBPersistenceServiceTest {
             @Override
             protected InfluxDBRepository createInfluxDBRepository() {
                 return influxDBRepositoryMock;
+            }
+        };
+    }
+
+    /**
+     * Get a connected service without the store job, the test calls {@link InfluxDBPersistenceService#commit()}.
+     */
+    private InfluxDBPersistenceService getServiceWithManualCommit() {
+        when(influxDBRepositoryMock.isConnected()).thenReturn(true);
+        return new InfluxDBPersistenceService(mock(ItemRegistry.class), influxDBMetadataService,
+                VALID_V2_CONFIGURATION) {
+            @Override
+            protected InfluxDBRepository createInfluxDBRepository() {
+                return influxDBRepositoryMock;
+            }
+
+            @Override
+            protected ScheduledFuture<?> scheduleStoreJob() {
+                return mock(ScheduledFuture.class);
             }
 
             @Override

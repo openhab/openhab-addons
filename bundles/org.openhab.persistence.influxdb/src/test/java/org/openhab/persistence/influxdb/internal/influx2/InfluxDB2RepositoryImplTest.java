@@ -106,7 +106,7 @@ public class InfluxDB2RepositoryImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "400, REJECTED", "422, REJECTED", "401, RETRY", "404, RETRY", "500, RETRY" })
+    @CsvSource({ "400, REJECTED", "422, REJECTED", "413, TOO_LARGE", "401, RETRY", "404, RETRY", "500, RETRY" })
     public void errorStatusIsClassified(int status, WriteResult.Outcome outcome) throws IOException {
         connectToFakeServer().setWriteResponse(status, "{\"message\":\"error\"}");
         WriteResult result = repository.write(POINTS);
@@ -136,6 +136,12 @@ public class InfluxDB2RepositoryImplTest {
         currentServer.setReadyStatus(200);
         assertThat(repository.connect(), is(true));
         assertThat(repository.isConnected(), is(true));
+    }
+
+    @Test
+    public void pingIsEnoughIfReadyReportsOtherStatus() throws IOException {
+        startFakeServer().setReadyBody("{}");
+        assertThat(repository.connect(), is(true));
     }
 
     @Test
