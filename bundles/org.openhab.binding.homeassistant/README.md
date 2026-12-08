@@ -174,6 +174,13 @@ The binding matches the scheme, host, and effective port against the URL provide
 | state           | String | R/W | Additional states may be supported such as jammed, or opening the door directly. Inspect the state and command descriptions for values supported by your device. Possible values are LOCK, UNLOCK, OPEN for commands; JAMMED, LOCKED, LOCKING, UNLOCKED, UNLOCKING for states. |
 | json-attributes | String | RO  | Additional attributes, as a serialized JSON string.                                                                                                                                                                                                                            |
 
+### [Notify](https://www.home-assistant.io/integrations/notify.mqtt/)
+
+| Channel ID      | Type   | R/W | Description                                         |
+|-----------------|--------|-----|-----------------------------------------------------|
+| message         | String | WO  | Send a String command to publish a notification.    |
+| json-attributes | String | RO  | Additional attributes, as a serialized JSON string. |
+
 ### [Number](https://www.home-assistant.io/integrations/number.mqtt/)
 
 Recognized units of measurement provide a dimension and unit hint for creating linked Items.
