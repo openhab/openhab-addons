@@ -132,6 +132,29 @@
 					multiple of the refresh interval.</description>
 				<default>600</default>
 			</parameter>
+			<parameter name="eventLogPages" type="integer" min="1">
+				<label>Event Log Pages</label>
+				<description>Pages of 20 entries a recovery may read at most, which caps how long the battery is busy: a page takes
+					about three seconds and the pages of a unit are read in one cycle, during which the battery reports nothing else,
+					so 1000 pages keep the Thing busy for the better part of an hour. A reading stops at the end of the log, so a value
+					beyond the length of the log reads the whole log. Raising the value recovers the history of every unit again, as
+					far back as the new value allows. Use Event Log From to say how much history you want; this is the cap that keeps a
+					recovery from running too long, and a recovery that runs out of pages before it reaches that limit reports so.</description>
+				<default>5</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="eventLogFrom" type="text">
+				<label>Event Log From</label>
+				<context>datetime</context>
+				<description>The oldest entry a recovery may reach, as a date and time of the openHAB time zone, for example
+					2026-12-05T18:00:00, or one that names its own offset. Empty for no limit. This is how much history you want; Event
+					Log Pages caps how long the battery may be busy producing it, and a recovery stops at whichever of the two comes
+					first. It bounds a recovery and the first reading of a unit, which publishes its page as a history too, never the
+					gap a later reading closes. Set it before you create a Thing anew for a battery whose entries are already stored,
+					so that they are not published a second time; lowering it later recovers the history of every unit
+					again.</description>
+				<advanced>true</advanced>
+			</parameter>
 			<parameter name="readExtendedCells" type="boolean">
 				<label>Read Cells 129-160</label>
 				<description>Also reads cells 129-160 of towers with 5 modules, using a second measurement of about 3 seconds per

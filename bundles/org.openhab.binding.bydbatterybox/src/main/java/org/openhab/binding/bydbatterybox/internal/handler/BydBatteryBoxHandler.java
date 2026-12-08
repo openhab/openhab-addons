@@ -21,6 +21,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -30,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
@@ -107,6 +112,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     static final long RETRY_DELAY_MILLIS = 20_000;
     static final Duration MIN_EVENT_LOG_SPACING = Duration.ofSeconds(150);
     /**
+     * Deviation of the battery clock from openHAB that is reported once instead of being passed over in silence. A
+     * battery whose clock is off by less than a minute files its events close enough to the other series of an
+     * installation; beyond that the deviation is worth a look, because it cannot be corrected afterwards.
+     */
+    private static final Duration MAX_CLOCK_DEVIATION = Duration.ofMinutes(1);
+    /**
      * The BMU and the towers keep their own logs, which are read one after the other. Their entries are ordered by
      * time before they are reported, so that the {@code event} trigger delivers one chronological stream.
      */
@@ -148,7 +159,7 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     private final AtomicReference<@Nullable BydConnection> activeConnection = new AtomicReference<>();
 
     /** State of one initialization; only accessed by its polling job. */
-    private static final class PollContext {
+    static final class PollContext {
         final int generation;
         final BydBatteryBoxConfiguration config;
         final EventTracker eventTracker = new EventTracker();
@@ -162,15 +173,29 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         String topology;
         boolean positionsLoaded;
         Map<Integer, EventRecord> savedPositions = Map.of();
-        Map<Integer, Set<String>> savedRecovered = Map.of();
-        Duration clockOffset = Duration.ZERO;
+        Map<Integer, EventTracker.Recovery> savedRecovered = Map.of();
+        @Nullable
+        Duration savedClockOffset;
+        /** Offset of the battery clock as read in this cycle, {@code null} if the battery reports no clock. */
+        @Nullable
+        Duration measuredOffset;
+        /** The offset the event times are corrected by, pinned once and kept; see {@link #eventOffset(PollContext)}. */
+        @Nullable
+        Duration pinnedOffset;
+        /** The configured oldest entry a history may reach, parsed once; {@code null} for no limit. */
+        @Nullable
+        Instant eventLogFrom;
+        boolean offsetDeviationLogged;
         int failures;
         long skipCycles;
         boolean unsupportedTypeLogged;
 
-        PollContext(int generation, BydBatteryBoxConfiguration config) {
+        PollContext(int generation, BydBatteryBoxConfiguration config, Instant startedAt) {
             this.generation = generation;
             this.config = config;
+            // the previous context may have read the log moments ago, and the battery only starts at its newest page
+            // again after a pause: without this the first reading returns a page that is too old to be used
+            this.lastEventLogRequest = startedAt;
         }
     }
 
@@ -207,9 +232,21 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.invalid-interval");
             return;
         }
+        if (config.eventLogPages < BydBatteryBoxConfiguration.MIN_EVENT_LOG_PAGES) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.invalid-event-log-pages");
+            return;
+        }
+        Instant eventLogFrom;
+        try {
+            eventLogFrom = eventLogFrom(config);
+        } catch (DateTimeParseException e) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.invalid-event-log-from");
+            return;
+        }
         updateStatus(ThingStatus.UNKNOWN);
         lastStates.clear();
-        PollContext context = new PollContext(generation.incrementAndGet(), config);
+        PollContext context = new PollContext(generation.incrementAndGet(), config, Instant.now());
+        context.eventLogFrom = eventLogFrom;
         pollJob = executor.scheduleWithFixedDelay(() -> poll(context), INITIAL_DELAY_SECONDS, config.refreshInterval,
                 TimeUnit.SECONDS);
     }
@@ -344,13 +381,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     /**
-     * Interval steps are aligned to the polling cycle: a step is due if at least the interval minus half a cycle has
-     * passed, so that an interval of n cycles really runs every n cycles.
-     */
-    /**
      * The event log is read at most every {@link #MIN_EVENT_LOG_SPACING} after the previous request, even a failed one:
      * the battery only starts at its newest page again after a pause of about two minutes, and returns the next older
-     * page otherwise.
+     * page otherwise. A restart counts as such a request, because the battery does not know that openHAB is a new
+     * instance and the one before it may have read the log moments ago.
      */
     static boolean isEventLogDue(@Nullable Instant lastRead, @Nullable Instant lastRequest, int intervalSeconds,
             int refreshSeconds, Instant now) {
@@ -358,6 +392,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
                 && (lastRequest == null || Duration.between(lastRequest, now).compareTo(MIN_EVENT_LOG_SPACING) >= 0);
     }
 
+    /**
+     * Interval steps are aligned to the polling cycle: a step is due if at least the interval minus half a cycle has
+     * passed, so that an interval of n cycles really runs every n cycles.
+     */
     private static boolean isDue(@Nullable Instant last, int intervalSeconds, int refreshSeconds, Instant now) {
         if (intervalSeconds <= 0) {
             return false;
@@ -542,26 +580,36 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             // what was loaded counts as saved, so that an unchanged position is not written back on every start
             context.savedPositions = stored.positions();
             context.savedRecovered = stored.recovered();
+            context.savedClockOffset = stored.clockOffset();
+            context.pinnedOffset = stored.clockOffset();
             context.positionsLoaded = true;
         }
-        Map<Integer, List<EventRecord>> logs = new LinkedHashMap<>();
+        Map<Integer, EventTracker.Reading> logs = new LinkedHashMap<>();
         // reading a whole log takes about three seconds per page, so only one unit recovers its history per cycle
-        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels);
-        // the links are captured once, so that the channels the history is recorded for are the ones it was read for
-        Set<String> historyChannels = historyUnit < 0 ? Set.of() : linkedHistoryChannels(historyUnit);
+        int pages = context.config.eventLogPages;
+        Instant from = context.eventLogFrom;
+        Duration offset = eventOffset(context);
+        EventTracker.Limit limit = from == null ? null : new EventTracker.Limit(from, offset);
+        int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels, pages, from);
         if (historyUnit >= 0) {
-            logger.debug("Reading the whole event log of unit {} of {} to recover the history of {}", historyUnit,
-                    getThing().getUID(), historyChannels);
+            logger.debug("Reading up to {} page(s) of the event log of unit {} of {} back to {} to recover {}", pages,
+                    historyUnit, getThing().getUID(), from == null ? "its end" : from,
+                    linkedHistoryChannels(historyUnit));
         }
         try {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
                 int logUnit = unit;
                 try {
-                    List<EventRecord> entries = context.eventTracker.collect(unit, unit == historyUnit,
+                    EventTracker.Reading reading = context.eventTracker.collect(unit, pages, unit == historyUnit, limit,
                             () -> client.readEventLog(logUnit));
-                    logger.debug("Event log of unit {} of {} returned {} entry(s)", unit, getThing().getUID(),
-                            entries.size());
-                    logs.put(unit, entries);
+                    if (reading.usable()) {
+                        logger.debug("Event log of unit {} of {} returned {} entry(s)", unit, getThing().getUID(),
+                                reading.entries().size());
+                    } else {
+                        logger.debug("Event log of unit {} of {} did not start at its newest page, reading it again",
+                                unit, getThing().getUID());
+                    }
+                    logs.put(unit, reading);
                 } catch (BydCommunicationException e) {
                     if (e.getReason() != BydCommunicationException.Reason.NOT_READY) {
                         throw e;
@@ -577,14 +625,19 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             // every request moves the battery's read position one page back, even one that failed
             context.lastEventLogRequest = Instant.now();
         }
+        // the links are read here, not when the unit was selected: publishing is what delivers a history, reading a
+        // log can take the better part of an hour, and a channel linked or unlinked in between receives it or does
+        // not, whatever it was when the unit was selected
+        EventTracker.Recovery recovery = historyUnit < 0 ? null
+                : new EventTracker.Recovery(linkedHistoryChannels(historyUnit), pages, from);
         // the tracker only advances once all units were read, so that an aborted cycle loses no events
         List<EventRecord> fresh = new ArrayList<>();
         List<EventRecord> history = new ArrayList<>();
         EventRecord newest = null;
-        for (Map.Entry<Integer, List<EventRecord>> log : logs.entrySet()) {
-            List<EventRecord> records = log.getValue();
-            EventTracker.Update update = context.eventTracker.update(log.getKey(), records,
-                    log.getKey() == historyUnit ? historyChannels : null);
+        for (Map.Entry<Integer, EventTracker.Reading> log : logs.entrySet()) {
+            List<EventRecord> records = log.getValue().entries();
+            EventTracker.Update update = context.eventTracker.update(log.getKey(), log.getValue(),
+                    log.getKey() == historyUnit ? recovery : null);
             fresh.addAll(update.fresh());
             history.addAll(update.history());
             if (!records.isEmpty()
@@ -594,14 +647,18 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
         fresh.sort(BY_TIME);
         history.sort(BY_TIME);
-        publishEvents(fresh, history, newest, context.clockOffset);
+        publishEvents(fresh, history, newest, offset);
         // only a read that published its entries advances the position a later run continues from
         Map<Integer, EventRecord> positions = context.eventTracker.newestSeen();
-        Map<Integer, Set<String>> recovered = context.eventTracker.recoveredChannels();
-        if (!positions.equals(context.savedPositions) || !recovered.equals(context.savedRecovered)) {
-            eventLogStore.save(info.serialNumber(), positions, recovered);
+        Map<Integer, EventTracker.Recovery> recovered = context.eventTracker.recoveredUnits();
+        Duration pinned = context.pinnedOffset;
+        // the correction has to reach the storage even if nothing else changed, or the next run pins another one
+        if (!positions.equals(context.savedPositions) || !recovered.equals(context.savedRecovered)
+                || !Objects.equals(pinned, context.savedClockOffset)) {
+            eventLogStore.save(info.serialNumber(), pinned, positions, recovered);
             context.savedPositions = positions;
             context.savedRecovered = recovered;
+            context.savedClockOffset = pinned;
         }
         return true;
     }
@@ -697,16 +754,12 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
     }
 
     /**
-     * A {@link TimeSeries} keeps one entry per time, and the first one added wins. Entries are added oldest first, so
-     * that the older of two entries of the same second survives on the channels several units share.
-     *
-     * @param current also remembers the state as the newest one of the channel, unless {@code null}
-     */
-    /**
      * Adds one entry to the series of a channel. The battery logs whole seconds, so several entries of a unit can
      * carry the same time, and a {@link TimeSeries} keeps one entry per timestamp. An entry that would land on the
      * time of the previous one is therefore moved a millisecond further, which keeps every entry and the order the
      * battery logged them in. Requires the entries to be passed oldest first.
+     *
+     * @param current also remembers the state as the newest one of the channel, unless {@code null}
      */
     private static void add(Map<ChannelUID, TimeSeries> series, Map<ChannelUID, Instant> published,
             @Nullable Map<ChannelUID, State> current, ChannelUID channel, Instant time, State state) {
@@ -724,16 +777,76 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         }
     }
 
-    /** The battery clock has no time zone and is not synchronized; its offset is read in the same session. */
     /**
-     * The battery logs whole seconds, but the offset of its clock is measured against {@link Instant#now()} and
-     * carries a fraction of a second that differs on every reading. The offset is therefore rounded to seconds: an
-     * entry that is read again keeps the time it was published with, so that a persistence service stores it over
-     * the value it already holds instead of next to it, and the time of an entry claims no precision the battery
-     * does not report.
+     * Converts the time of an entry, which the battery reports without a time zone, with the correction the event
+     * times of this battery are pinned to.
      */
-    private static Instant eventTime(EventRecord record, Duration clockOffset) {
-        return record.getTimestamp().toInstant(ZoneOffset.UTC).minusSeconds(Math.round(clockOffset.toMillis() / 1000d));
+    private static Instant eventTime(EventRecord record, Duration offset) {
+        return record.getTimestamp().toInstant(ZoneOffset.UTC).minusSeconds(offset.toSeconds());
+    }
+
+    /**
+     * The whole seconds the event times of this battery are corrected by: the offset of its clock against openHAB,
+     * measured once and then kept for as long as the position is kept.
+     * <p>
+     * The offset is not measured again, although the battery clock moves: an entry read a second time has to keep
+     * the time it was published with, because a persistence service stores an entry at another time next to the one
+     * it already holds instead of over it, and a reading that recovers a history publishes every entry of the log
+     * again. A measurement cannot be repeated with that result, as the battery clock has a resolution of one second
+     * and the offset is measured against {@link Instant#now()}, so even a battery whose clock never moved yields a
+     * value that differs between two readings.
+     * <p>
+     * The correction is therefore only as good as the clock was when it was pinned, and it says nothing about the
+     * clock of years ago that wrote the oldest entries of a log. It is kept small by synchronising the battery clock
+     * before the binding reads the battery for the first time, which the README asks for; the deviation is reported
+     * once if it is larger than {@link #MAX_CLOCK_DEVIATION}.
+     */
+    /**
+     * Reads the configured oldest entry a history may reach, which is a date and time of the openHAB time zone or
+     * one that names its own offset.
+     *
+     * @return the limit, or {@code null} if none is configured
+     * @throws DateTimeParseException if the configured text is not a date and time
+     */
+    private @Nullable Instant eventLogFrom(BydBatteryBoxConfiguration config) {
+        String text = config.eventLogFrom.trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        TemporalAccessor parsed = DateTimeFormatter.ISO_DATE_TIME.parseBest(text, ZonedDateTime::from,
+                LocalDateTime::from);
+        return parsed instanceof ZonedDateTime zoned ? zoned.toInstant()
+                : ((LocalDateTime) parsed).atZone(timeZoneProvider.getTimeZone()).toInstant();
+    }
+
+    Duration eventOffset(PollContext context) {
+        Duration measured = context.measuredOffset;
+        Duration pinned = context.pinnedOffset;
+        if (pinned != null) {
+            if (measured != null && !context.offsetDeviationLogged
+                    && measured.minus(pinned).abs().compareTo(MAX_CLOCK_DEVIATION) > 0) {
+                context.offsetDeviationLogged = true;
+                logger.warn(
+                        "The clock of {} deviates by {} s from openHAB, but its event times are corrected by the {} s pinned earlier. Synchronise the battery clock and create the Thing again to pin the new value; the entries already stored keep their times.",
+                        getThing().getUID(), measured.toSeconds(), pinned.toSeconds());
+            }
+            return pinned;
+        }
+        if (measured == null) {
+            // the battery reports no clock, so there is no offset to correct with and none to pin
+            return Duration.ZERO;
+        }
+        pinned = Duration.ofSeconds(Math.round(measured.toMillis() / 1000d));
+        context.pinnedOffset = pinned;
+        if (pinned.abs().compareTo(MAX_CLOCK_DEVIATION) > 0) {
+            logger.warn(
+                    "The clock of {} deviates by {} s from openHAB. Its event log is filed with that correction for as long as this Thing exists, and the entries already stored cannot be corrected afterwards. Synchronise the battery clock and create the Thing again to pin a new correction.",
+                    getThing().getUID(), pinned.toSeconds());
+        } else {
+            logger.debug("Event times of {} are corrected by {} s from here on", getThing().getUID(),
+                    pinned.toSeconds());
+        }
+        return pinned;
     }
 
     private void applyIdentity(PollContext context, SystemInfo info) {
@@ -778,10 +891,11 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
 
         LocalDateTime clock = info.clock();
         if (clock != null) {
-            context.clockOffset = Duration.between(Instant.now(), clock.toInstant(ZoneOffset.UTC));
-            update(GROUP_DIAGNOSTICS, CHANNEL_BMU_CLOCK_OFFSET,
-                    new QuantityType<>(context.clockOffset.toSeconds(), Units.SECOND));
+            Duration measured = Duration.between(Instant.now(), clock.toInstant(ZoneOffset.UTC));
+            context.measuredOffset = measured;
+            update(GROUP_DIAGNOSTICS, CHANNEL_BMU_CLOCK_OFFSET, new QuantityType<>(measured.toSeconds(), Units.SECOND));
         } else {
+            context.measuredOffset = null;
             update(GROUP_DIAGNOSTICS, CHANNEL_BMU_CLOCK_OFFSET, UnDefType.UNDEF);
         }
     }

@@ -15,6 +15,8 @@ package org.openhab.binding.bydbatterybox.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.openhab.binding.bydbatterybox.internal.BydBatteryBoxBindingConstants.*;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Map;
@@ -42,7 +44,10 @@ class EventLogStoreTest {
             LocalDateTime.of(2026, 11, 29, 18, 27, 56), HexFormat.of().parseHex("0307" + "ff".repeat(21)));
     private static final EventRecord TOWER = new EventRecord(1, 5, LocalDateTime.of(2026, 11, 29, 13, 55, 45),
             HexFormat.of().parseHex("000000000000000018085e170c1d0cffff9b0c7d0c1b17"));
-    private static final Set<String> BMU_CHANNELS = Set.of("events#bmu-event", "events#last-event");
+    private static final Duration OFFSET = Duration.ofSeconds(-98);
+    private static final Instant FROM = Instant.parse("2026-11-29T17:00:00Z");
+    private static final EventTracker.Recovery BMU_RECOVERY = new EventTracker.Recovery(
+            Set.of("events#bmu-event", "events#last-event"), 5, FROM);
 
     private @NonNullByDefault({}) Storage<String> storage;
     private @NonNullByDefault({}) EventLogStore store;
@@ -60,13 +65,29 @@ class EventLogStoreTest {
 
     @Test
     void savedPositionsComeBackUnchanged() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), Map.of(EventRecord.UNIT_BMU, BMU_CHANNELS));
+        store.save(SERIAL, OFFSET, Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER),
+                Map.of(EventRecord.UNIT_BMU, BMU_RECOVERY));
 
         EventLogStore.Stored stored = store.load(SERIAL);
 
         assertEquals(Map.of(EventRecord.UNIT_BMU, BMU, 1, TOWER), stored.positions());
         // the tower was read, but its history did not reach a channel yet
-        assertEquals(Map.of(EventRecord.UNIT_BMU, BMU_CHANNELS, 1, Set.of()), stored.recovered());
+        assertEquals(Map.of(EventRecord.UNIT_BMU, BMU_RECOVERY, 1, EventTracker.Recovery.NONE), stored.recovered());
+        assertEquals(OFFSET, stored.clockOffset());
+    }
+
+    /** A record of a version that did not name the pages counts as read with the five pages of that version. */
+    @Test
+    void positionWithoutPagesCountsAsTheOldDepth() {
+        storage.put(THING.getAsString(),
+                "{\"serialNumber\":\"" + SERIAL + "\",\"units\":{\"0\":{\"code\":32,"
+                        + "\"time\":\"2026-11-29T18:27:56\",\"data\":\"" + BMU.dataHex()
+                        + "\",\"history\":[\"events#bmu-event\"]}}}");
+
+        EventLogStore.Stored stored = store.load(SERIAL);
+
+        assertEquals(Map.of(EventRecord.UNIT_BMU, new EventTracker.Recovery(Set.of("events#bmu-event"), 5, null)),
+                stored.recovered());
     }
 
     /**
@@ -95,9 +116,35 @@ class EventLogStoreTest {
         assertEquals(Map.of(), stored.recovered());
     }
 
+    /** A history read without a limit names none, which is also what a record of an earlier version says. */
+    @Test
+    void positionWithoutAStartHasNone() {
+        EventTracker.Recovery unbounded = new EventTracker.Recovery(Set.of("events#bmu-event"), 5, null);
+        store.save(SERIAL, OFFSET, Map.of(EventRecord.UNIT_BMU, BMU), Map.of(EventRecord.UNIT_BMU, unbounded));
+
+        assertEquals(Map.of(EventRecord.UNIT_BMU, unbounded), store.load(SERIAL).recovered());
+    }
+
+    /** A record written before the correction was pinned names none, so the next reading pins one. */
+    @Test
+    void positionWithoutAClockOffsetHasNone() {
+        storage.put(THING.getAsString(), "{\"serialNumber\":\"" + SERIAL + "\",\"units\":{\"0\":{\"code\":32,"
+                + "\"time\":\"2026-11-29T18:27:56\",\"data\":\"" + BMU.dataHex() + "\"}}}");
+
+        assertNull(store.load(SERIAL).clockOffset());
+    }
+
+    /** A battery whose clock was never read is stored without a correction instead of with a wrong one. */
+    @Test
+    void aPositionCanBeSavedWithoutAClockOffset() {
+        store.save(SERIAL, null, Map.of(EventRecord.UNIT_BMU, BMU), Map.of());
+
+        assertNull(store.load(SERIAL).clockOffset());
+    }
+
     @Test
     void positionOfAnotherBatteryIsDiscarded() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Map.of());
+        store.save(SERIAL, OFFSET, Map.of(EventRecord.UNIT_BMU, BMU), Map.of());
 
         assertEquals(EventLogStore.Stored.NOTHING, store.load("P030T020Z0000000000"));
         // the position of the battery that is gone is not kept around
@@ -114,7 +161,7 @@ class EventLogStoreTest {
 
     @Test
     void removedThingLeavesNothingBehind() {
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Map.of());
+        store.save(SERIAL, OFFSET, Map.of(EventRecord.UNIT_BMU, BMU), Map.of());
 
         store.remove();
 
@@ -126,7 +173,7 @@ class EventLogStoreTest {
     void aWriteAfterTheRemovalIsIgnored() {
         store.remove();
 
-        store.save(SERIAL, Map.of(EventRecord.UNIT_BMU, BMU), Map.of(EventRecord.UNIT_BMU, BMU_CHANNELS));
+        store.save(SERIAL, OFFSET, Map.of(EventRecord.UNIT_BMU, BMU), Map.of(EventRecord.UNIT_BMU, BMU_RECOVERY));
 
         assertNull(storage.get(THING.getAsString()));
     }
