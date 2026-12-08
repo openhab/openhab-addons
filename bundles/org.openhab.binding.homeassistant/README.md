@@ -88,11 +88,16 @@ Note also that just because these tables show that a channel may be read/write, 
 
 ### [Cover](https://www.home-assistant.io/integrations/cover.mqtt/)
 
-| Channel ID      | Type           | R/W | Description                                                                      |
-|-----------------|----------------|-----|----------------------------------------------------------------------------------|
-| cover           | Rollershutter  | R/W | Status and control of the cover, possibly including its current position.        |
-| state           | String         | RO  | The current state of the cover, possibly including opening, closing, or stopped. |
-| json-attributes | String         | RO  | Additional attributes, as a serialized JSON string.                              |
+| Channel ID      | Type           | R/W | Description                                                                        |
+|-----------------|----------------|-----|------------------------------------------------------------------------------------|
+| cover           | Rollershutter  | R/W | Status and control of the cover, possibly including its current position.          |
+| tilt            | Rollershutter  | R/W | Slat status and control of slats, if any, possibly including its current position. |
+| state           | String         | RO  | The current state of the cover, possibly including opening, closing, or stopped.   |
+| tilt-angle      | Number:Angle   | R/W | Slat angle in degrees, if the device can provide it.                               |
+| json-attributes | String         | RO  | Additional attributes, as a serialized JSON string.                                |
+
+`UP` and `DOWN` commands to `tilt` will open and close the slats, which is not necessarily 0% and 100%, but physically opened or close as the device is able to dictate.
+If there are multiple closed positions, it will go to the closest one.
 
 ### [Date](https://www.home-assistant.io/integrations/date.mqtt/)
 

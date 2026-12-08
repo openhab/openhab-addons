@@ -146,9 +146,10 @@ public abstract class Value {
      * but can be a Command.
      *
      * @param command The command to parse.
+     * @return the parsed command, or null to ignore it
      * @exception IllegalArgumentException Thrown if for example a text is assigned to a number type.
      */
-    public abstract Command parseCommand(Command command) throws IllegalArgumentException;
+    public abstract @Nullable Command parseCommand(Command command) throws IllegalArgumentException;
 
     /**
      * Parses a given command from MQTT into the proper type for this Value type. This will usually
@@ -167,7 +168,8 @@ public abstract class Value {
                 return UnDefType.NULL;
             }
         }
-        return parseCommand(command);
+        Command parsed = parseCommand(command);
+        return parsed == null ? IgnoreType.SENTINEL : parsed;
     }
 
     /**

@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.CoreItemFactory;
@@ -96,7 +97,7 @@ public class OnOffValue extends Value {
     }
 
     @Override
-    public OnOffType parseCommand(Command command) throws IllegalArgumentException {
+    public @NonNull OnOffType parseCommand(Command command) throws IllegalArgumentException {
         if (command instanceof OnOffType onOffCommand) {
             return onOffCommand;
         } else {

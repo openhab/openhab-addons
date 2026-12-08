@@ -353,8 +353,8 @@ public class ChannelState implements MqttMessageSubscriber {
      * Publishes a value on MQTT. A command topic needs to be set in the configuration.
      *
      * @param command The command to send
-     * @return A future that completes with true if the publishing worked and false if it is a readonly topic
-     *         and exceptionally otherwise.
+     * @return A future that completes with true if publishing worked, false if the channel is read-only or the value
+     *         ignored the command, and exceptionally on failure.
      */
     public CompletableFuture<Boolean> publishValue(Command command) {
         final MqttBrokerConnection connection = this.connection;
@@ -372,6 +372,9 @@ public class ChannelState implements MqttMessageSubscriber {
         }
 
         Command mqttCommandValue = cachedValue.parseCommand(command);
+        if (mqttCommandValue == null) {
+            return CompletableFuture.completedFuture(false);
+        }
         Value mqttFormatter = cachedValue;
 
         // Outgoing transformations

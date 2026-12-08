@@ -13,8 +13,11 @@
 package org.openhab.binding.homeassistant.internal.component;
 
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.math.BigDecimal;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -22,14 +25,19 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.mqtt.generic.values.RollershutterValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
+import org.openhab.core.library.unit.Units;
+import org.openhab.core.thing.type.AutoUpdatePolicy;
+import org.openhab.core.types.UnDefType;
 
 /**
  * Tests for {@link Cover}
  *
  * @author Anton Kharuzhy - Initial contribution
+ * @author Cody Cutrer - Cover tilt tests
  */
 @SuppressWarnings("null")
 @NonNullByDefault
@@ -199,6 +207,148 @@ public class CoverTests extends AbstractComponentTests {
         assertPublished("esphome/single-car-gdo/cover/door/position/command", "0", 2);
         component.getChannel(Cover.COVER_CHANNEL_ID).getState().publishValue(new PercentType(40));
         assertPublished("esphome/single-car-gdo/cover/door/position/command", "60");
+    }
+
+    @Test
+    public void testTiltAnglesAndTemplates() throws InterruptedException {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "command_topic": "cover/set",
+                  "tilt_status_topic": "cover/tilt",
+                  "tilt_status_template": "{{ value_json.offset + tilt_min }}",
+                  "tilt_command_topic": "cover/tilt/set",
+                  "tilt_command_template": "{{ value }}:{{ tilt_position }}:{{ tilt_max }}",
+                  "tilt_min": 10,
+                  "tilt_max": 190,
+                  "tilt_start_angle": -90,
+                  "tilt_end_angle": 90,
+                  "payload_stop_tilt": "HALT"
+                }
+                """);
+        assertThat(component.getChannel(Cover.TILT_CHANNEL_ID).getChannel().getAutoUpdatePolicy(), is(nullValue()));
+        assertThat(component.getChannel(Cover.TILT_ANGLE_CHANNEL_ID).getChannel().getAutoUpdatePolicy(),
+                is(nullValue()));
+        linkAllChannels(component);
+        var tilt = component.getChannel(Cover.TILT_CHANNEL_ID).getState();
+
+        tilt.publishValue(UpDownType.DOWN);
+        assertPublished("cover/tilt/set", "10:0:190");
+        publishMessage("cover/tilt", "{\"offset\": 135}");
+        assertState(component, Cover.TILT_CHANNEL_ID, new PercentType(25));
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(45, Units.DEGREE_ANGLE));
+        publishMessage("cover/tilt", "{\"offset\": 200}");
+        publishMessage("cover/tilt", "{\"offset\": \"invalid\"}");
+        assertState(component, Cover.TILT_CHANNEL_ID, new PercentType(25));
+
+        tilt.publishValue(UpDownType.DOWN);
+        assertPublished("cover/tilt/set", "190:100:190");
+        tilt.publishValue(UpDownType.UP);
+        assertPublished("cover/tilt/set", "100:50:190");
+        tilt.publishValue(new PercentType(75));
+        assertPublished("cover/tilt/set", "55:25:190");
+        tilt.publishValue(StopMoveType.STOP);
+        assertPublished("cover/tilt/set", "HALT");
+        assertState(component, Cover.TILT_CHANNEL_ID, new PercentType(25));
+    }
+
+    @Test
+    public void testOptimisticTiltWithExplicitPositionsAndReversedRange() throws InterruptedException {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "command_topic": "cover/set",
+                  "tilt_command_topic": "cover/tilt/set",
+                  "tilt_status_topic": "cover/tilt",
+                  "tilt_optimistic": true,
+                  "tilt_min": 200,
+                  "tilt_max": 0,
+                  "open_tilt_position": 30,
+                  "closed_tilt_positions": [100],
+                  "payload_stop_tilt": null
+                }
+                """);
+        assertThat(component.getChannel(Cover.TILT_CHANNEL_ID).getChannel().getAutoUpdatePolicy(),
+                is(AutoUpdatePolicy.RECOMMEND));
+        linkAllChannels(component);
+        var tilt = component.getChannel(Cover.TILT_CHANNEL_ID).getState();
+
+        tilt.publishValue(UpDownType.UP);
+        assertPublished("cover/tilt/set", "140");
+        tilt.publishValue(UpDownType.DOWN);
+        assertPublished("cover/tilt/set", "0");
+        assertState(component, Cover.TILT_CHANNEL_ID, UnDefType.NULL);
+        assertThrows(IllegalArgumentException.class, () -> tilt.publishValue(StopMoveType.STOP));
+        assertNotPublished("cover/tilt/set", "STOP");
+    }
+
+    @Test
+    public void testLegacyTiltWithoutStatusTopic() throws InterruptedException {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "command_topic": "cover/set",
+                  "tilt_cmd_t": "cover/tilt/set",
+                  "tilt_min": 10,
+                  "tilt_max": 210,
+                  "tilt_opnd_val": 160,
+                  "tilt_clsd_val": 30
+                }
+                """);
+        assertThat(component.getChannel(Cover.TILT_CHANNEL_ID).getChannel().getAutoUpdatePolicy(),
+                is(AutoUpdatePolicy.RECOMMEND));
+        linkAllChannels(component);
+        var tilt = component.getChannel(Cover.TILT_CHANNEL_ID).getState();
+
+        tilt.publishValue(UpDownType.UP);
+        assertPublished("cover/tilt/set", "160");
+        tilt.publishValue(UpDownType.DOWN);
+        assertPublished("cover/tilt/set", "30");
+        assertState(component, Cover.TILT_CHANNEL_ID, UnDefType.NULL);
+        tilt.publishValue(StopMoveType.STOP);
+        assertPublished("cover/tilt/set", "STOP");
+        assertThrows(IllegalArgumentException.class, () -> tilt.publishValue(StopMoveType.MOVE));
+        assertNotPublished("cover/tilt/set", "MOVE");
+    }
+
+    @Test
+    public void testTiltAngleWithDescendingRange() throws InterruptedException {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "command_topic": "cover/set",
+                  "tilt_status_topic": "cover/tilt",
+                  "tilt_command_topic": "cover/tilt/set",
+                  "tilt_optimistic": true,
+                  "tilt_min": 200,
+                  "tilt_max": 0,
+                  "tilt_start_angle": 80,
+                  "tilt_end_angle": -20
+                }
+                """);
+        linkAllChannels(component);
+        var angle = component.getChannel(Cover.TILT_ANGLE_CHANNEL_ID);
+        assertThat(angle.getChannel().getAcceptedItemType(), is("Number:Angle"));
+        assertThat(angle.getChannel().getAutoUpdatePolicy(), is(AutoUpdatePolicy.RECOMMEND));
+        assertThat(angle.getStateDescription().getMinimum(), is(BigDecimal.valueOf(-20)));
+        assertThat(angle.getStateDescription().getMaximum(), is(BigDecimal.valueOf(80)));
+
+        publishMessage("cover/tilt", "50");
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(5, Units.DEGREE_ANGLE));
+
+        angle.getState().publishValue(new QuantityType<>(42.5, Units.DEGREE_ANGLE));
+        assertPublished("cover/tilt/set", "125");
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(5, Units.DEGREE_ANGLE));
+        publishMessage("cover/tilt", "125");
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(42.5, Units.DEGREE_ANGLE));
+        var tiltPosition = new PercentType(new BigDecimal("62.5"));
+        assertState(component, Cover.TILT_CHANNEL_ID, tiltPosition);
+        component.getChannel(Cover.TILT_CHANNEL_ID).getState().publishValue(tiltPosition);
+        assertPublished("cover/tilt/set", "125", 2);
+
+        assertThat(angle.getState().publishValue(new QuantityType<>(90, Units.DEGREE_ANGLE)).getNow(true), is(false));
+        assertNotPublished("cover/tilt/set", "220");
+
+        component.getChannel(Cover.TILT_CHANNEL_ID).getState().publishValue(PercentType.HUNDRED);
+        assertPublished("cover/tilt/set", "200");
+        publishMessage("cover/tilt", "200");
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(80, Units.DEGREE_ANGLE));
     }
 
     @Override

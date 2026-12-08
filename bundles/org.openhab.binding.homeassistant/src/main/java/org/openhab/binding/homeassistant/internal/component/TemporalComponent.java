@@ -25,6 +25,7 @@ import java.time.format.DateTimeFormatterBuilder;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
@@ -112,7 +113,7 @@ abstract class TemporalComponent extends AbstractComponent<TemporalComponent.Con
         }
 
         @Override
-        public DateTimeType parseCommand(Command command) {
+        public @NonNull DateTimeType parseCommand(Command command) {
             if (command instanceof DateTimeType dateTime) {
                 return dateTime;
             }

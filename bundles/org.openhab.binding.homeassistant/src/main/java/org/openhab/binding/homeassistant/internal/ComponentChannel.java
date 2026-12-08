@@ -13,6 +13,7 @@
 package org.openhab.binding.homeassistant.internal;
 
 import java.net.URI;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
@@ -61,6 +62,7 @@ import org.openhab.core.util.UIDUtils;
  *
  * @author David Graeff - Initial contribution
  * @author Cody Cutrer - Dynamic numeric channel types with unit hints
+ * @author Cody Cutrer - Support variables in state templates
  */
 @NonNullByDefault
 public class ComponentChannel {
@@ -163,6 +165,7 @@ public class ComponentChannel {
         private @Nullable Predicate<Command> commandFilter;
 
         private org.graalvm.polyglot.@Nullable Value templateIn;
+        private Map<String, @Nullable Object> stateTemplateVariables = Map.of();
         private String templateDefault = HomeAssistantChannelTransformation.PAYLOAD_SENTINEL_NONE;
         private org.graalvm.polyglot.@Nullable Value templateOut;
 
@@ -198,6 +201,12 @@ public class ComponentChannel {
                 }
             }
             return this;
+        }
+
+        public Builder stateTopic(@Nullable String stateTopic, Map<String, @Nullable Object> variables,
+                org.graalvm.polyglot.@Nullable Value... templates) {
+            this.stateTemplateVariables = variables;
+            return stateTopic(stateTopic, templates);
         }
 
         /**
@@ -313,7 +322,7 @@ public class ComponentChannel {
             org.graalvm.polyglot.Value localTemplateIn = templateIn;
             if (localTemplateIn != null) {
                 incomingTransformation = new HomeAssistantChannelTransformation(component.getPython(), component,
-                        localTemplateIn, templateDefault);
+                        localTemplateIn, templateDefault, stateTemplateVariables);
             }
             org.graalvm.polyglot.Value localTemplateOut = templateOut;
             if (localTemplateOut != null) {
