@@ -26,7 +26,11 @@ public enum WorxLandroidActionCodes {
     HOME(3, "home"),
     ZONETRAINING(4, "zonetraining"),
     LOCK(5, "lock"),
-    UNLOCK(6, "unlock");
+    UNLOCK(6, "unlock"),
+    RESTART(7, "restart"),
+    PAUSE_OVER_WIRE(8, "pause_over_wire"),
+    SAFE_HOME(9, "safehome"),
+    EDGE_CUT(101, "edgecut");
 
     public final int code;
     public final String description;

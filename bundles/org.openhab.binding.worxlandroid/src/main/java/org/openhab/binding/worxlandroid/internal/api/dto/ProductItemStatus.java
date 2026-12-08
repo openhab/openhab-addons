@@ -64,12 +64,17 @@ public class ProductItemStatus {
         public Instant updatedAt;
     }
 
+    public static class ExclusionScheduler {
+        public boolean excludeNights;
+    }
+
     public class AutoSchedule {
         public int boost;
         public String grassType;
         public boolean irrigation;
         public Map<String, String> nutrition;
         public String soilType;
+        public ExclusionScheduler exclusionScheduler;
     }
 
     public String id;

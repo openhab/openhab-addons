@@ -13,21 +13,12 @@
   <artifactId>org.openhab.binding.worxlandroid</artifactId>
 
   <name>openHAB Add-ons :: Bundles :: Worx Landroid Binding</name>
-  <properties>
-    <bnd.importpackage>!org.graalvm.nativeimage.hosted</bnd.importpackage>
-  </properties>
+
   <dependencies>
     <dependency>
-      <groupId>software.amazon.awssdk.iotdevicesdk</groupId>
-      <artifactId>aws-iot-device-sdk</artifactId>
-      <version>1.30.2</version>
-      <scope>compile</scope>
-    </dependency>
-    <dependency>
-      <groupId>software.amazon.awssdk.crt</groupId>
-      <artifactId>aws-crt</artifactId>
-      <version>0.44.0</version>
-      <scope>provided</scope>
+      <groupId>org.eclipse.paho</groupId>
+      <artifactId>org.eclipse.paho.client.mqttv3</artifactId>
+      <version>1.2.5</version>
     </dependency>
   </dependencies>
 

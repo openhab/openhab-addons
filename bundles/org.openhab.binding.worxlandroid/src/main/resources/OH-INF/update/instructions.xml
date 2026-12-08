@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<update:update-descriptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:update="https://openhab.org/schemas/update-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/update-description/v1.0.0 https://openhab.org/schemas/update-description-1.0.0.xsd">
+
+	<thing-type uid="worxlandroid:mower">
+		<instruction-set targetVersion="1">
+			<update-channel id="counter" groupIds="rain">
+				<type>worxlandroid:rain-counter</type>
+			</update-channel>
+			<add-channel id="torque" groupIds="modules">
+				<type>worxlandroid:torque-type</type>
+			</add-channel>
+			<add-channel id="acs" groupIds="modules">
+				<type>worxlandroid:switch-rw</type>
+				<label>ACS Ultrasonic</label>
+				<description>Enable or disable Anti-Collision System</description>
+			</add-channel>
+			<add-channel id="off-limits" groupIds="modules">
+				<type>worxlandroid:switch-rw</type>
+				<label>Off-Limits</label>
+				<description>Enable or disable digital fence off-limits</description>
+			</add-channel>
+			<add-channel id="off-limits-shortcut" groupIds="modules">
+				<type>worxlandroid:switch-rw</type>
+				<label>Off-Limits Shortcut</label>
+				<description>Enable or disable off-limits shortcut home</description>
+			</add-channel>
+			<add-channel id="position-light" groupIds="modules">
+				<type>worxlandroid:switch-rw</type>
+				<label>Position Light</label>
+				<description>Enable or disable mower position light</description>
+			</add-channel>
+			<add-channel id="cutting-height" groupIds="modules">
+				<type>worxlandroid:cutting-height-type</type>
+			</add-channel>
+			<add-channel id="cut-over-border" groupIds="modules">
+				<type>worxlandroid:switch-rw</type>
+				<label>Cut Over Border</label>
+				<description>Enable or disable cutting over border (Protocol 1)</description>
+			</add-channel>
+			<add-channel id="border-distance" groupIds="modules">
+				<type>worxlandroid:border-distance-type</type>
+			</add-channel>
+			<add-channel id="gps" groupIds="location">
+				<type>worxlandroid:gps-type</type>
+			</add-channel>
+			<add-channel id="latest-version" groupIds="firmware">
+				<type>worxlandroid:string-ro</type>
+				<label>Latest Firmware Version</label>
+			</add-channel>
+			<add-channel id="update-available" groupIds="firmware">
+				<type>worxlandroid:switch-ro</type>
+				<label>Firmware Update Available</label>
+			</add-channel>
+			<add-channel id="auto-upgrade" groupIds="firmware">
+				<type>worxlandroid:switch-rw</type>
+				<label>Firmware Auto-Upgrade</label>
+			</add-channel>
+			<add-channel id="enable" groupIds="auto-schedule">
+				<type>worxlandroid:switch-rw</type>
+				<label>Auto-Schedule Enabled</label>
+			</add-channel>
+			<add-channel id="boost" groupIds="auto-schedule">
+				<type>worxlandroid:auto-boost-type</type>
+			</add-channel>
+			<add-channel id="exclude-nights" groupIds="auto-schedule">
+				<type>worxlandroid:switch-rw</type>
+				<label>Exclude Nights</label>
+			</add-channel>
+			<add-channel id="irrigation" groupIds="auto-schedule">
+				<type>worxlandroid:switch-rw</type>
+				<label>Irrigation</label>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
+</update:update-descriptions>
