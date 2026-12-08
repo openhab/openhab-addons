@@ -113,8 +113,21 @@ public class HAConfigurationTests extends AbstractHomeAssistantTests {
         assertThat(components.size(), is(1));
         var device = components.getFirst();
         assertThat(device.getComponent(), is("device"));
-        assertThat(AbstractComponentConfiguration.create(device.getDiscoveryPayload()).getThingName(),
-                is("Test device"));
+        var config = AbstractComponentConfiguration.create(device.getDiscoveryPayload());
+        assertThat(config.getThingName(), is("Test device"));
+        assertThat(config.getThingId("a"), is("device"));
+    }
+
+    @Test
+    public void testDeviceDiscoveryWithOnlyUnknownComponentUsesTopicIdForConnectionsOnly() {
+        var payload = parsePayload("device/a", """
+                {
+                  "dev":{"cns":[["mac","00:11:22:33:44:55"]]},
+                  "o":{"name":"test"},
+                  "cmps":{"unknown":{"p":"foobar","stat_t":"device/unknown"}}
+                }
+                """);
+        assertThat(AbstractComponentConfiguration.create(payload).getThingId("a"), is("a"));
     }
 
     @Test

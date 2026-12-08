@@ -27,7 +27,6 @@ from .const import (
 )
 from .models import MqttComponentConfig
 from .schemas import DEVICE_DISCOVERY_SCHEMA, MQTT_ORIGIN_INFO_SCHEMA, SHARED_OPTIONS
-from .util import valid_qos_schema
 
 ABBREVIATIONS_SET = set(ABBREVIATIONS)
 DEVICE_ABBREVIATIONS_SET = set(DEVICE_ABBREVIATIONS)
@@ -152,7 +151,6 @@ def _parse_device_payload(
     if _process_discovery_migration(device_payload):
         return device_payload
     _replace_all_abbreviations(device_payload)
-    DEVICE_DISCOVERY_SCHEMA(device_payload)
     return device_payload
 
 def _valid_origin_info(discovery_payload: MQTTDiscoveryPayload):
@@ -283,6 +281,8 @@ def process_discovery_config(topic, payload, on_unsupported_component):
             # based on the device config, because the device config will be used to trigger
             # the migration and will not contain the necessary component config data.
             return [MqttComponentConfig(component, object_id, node_id, device_discovery_payload)]
+        # Supported components still need the raw shared options for their own schema validation.
+        validated_device_payload = DEVICE_DISCOVERY_SCHEMA(device_discovery_payload)
         device_config: dict[str, Any]
         origin_config: dict[str, Any] | None
         component_configs: dict[str, dict[str, Any]]
@@ -328,8 +328,10 @@ def process_discovery_config(topic, payload, on_unsupported_component):
                 )
             )
         if not discovered_components:
-            device_discovery_payload[CONF_QOS] = valid_qos_schema(device_discovery_payload.get(CONF_QOS, DEFAULT_QOS))
-            return [MqttComponentConfig(CONF_DEVICE, object_id, node_id, device_discovery_payload)]
+            validated_device_payload.setdefault(CONF_QOS, DEFAULT_QOS)
+            return [MqttComponentConfig(
+                CONF_DEVICE, object_id, node_id, MQTTDiscoveryPayload(validated_device_payload)
+            )]
     else:
         # Process component based discovery message
         if component not in _DISCOVERY_SCHEMAS:
