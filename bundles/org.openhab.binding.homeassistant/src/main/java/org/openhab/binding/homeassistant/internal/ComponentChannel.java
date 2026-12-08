@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
 import javax.measure.Unit;
@@ -43,6 +44,7 @@ import org.openhab.core.thing.type.ChannelTypeBuilder;
 import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.CommandDescription;
+import org.openhab.core.types.State;
 import org.openhab.core.types.StateDescription;
 import org.openhab.core.util.UIDUtils;
 
@@ -62,6 +64,7 @@ import org.openhab.core.util.UIDUtils;
  * @author David Graeff - Initial contribution
  * @author Cody Cutrer - Dynamic numeric channel types with unit hints
  * @author Cody Cutrer - Support variables in state templates
+ * @author Cody Cutrer - Initialize channel state on startup
  */
 @NonNullByDefault
 public class ComponentChannel {
@@ -71,16 +74,19 @@ public class ComponentChannel {
     private final @Nullable StateDescription stateDescription;
     private final @Nullable CommandDescription commandDescription;
     private final ChannelStateUpdateListener channelStateUpdateListener;
+    private final @Nullable State initialState;
+    private final AtomicBoolean initialStateApplied = new AtomicBoolean();
 
     private ComponentChannel(HomeAssistantChannelState channelState, Channel channel, @Nullable ChannelType channelType,
             @Nullable StateDescription stateDescription, @Nullable CommandDescription commandDescription,
-            ChannelStateUpdateListener channelStateUpdateListener) {
+            ChannelStateUpdateListener channelStateUpdateListener, @Nullable State initialState) {
         this.channelState = channelState;
         this.channel = channel;
         this.channelType = channelType;
         this.stateDescription = stateDescription;
         this.commandDescription = commandDescription;
         this.channelStateUpdateListener = channelStateUpdateListener;
+        this.initialState = initialState;
     }
 
     public @Nullable ChannelType getChannelType() {
@@ -123,13 +129,21 @@ public class ComponentChannel {
     }
 
     public CompletableFuture<@Nullable Void> stop() {
-        return channelState.stop();
+        CompletableFuture<@Nullable Void> stopped = channelState.stop();
+        return initialState == null ? stopped : stopped.thenRun(() -> initialStateApplied.set(false));
     }
 
     public CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection, ScheduledExecutorService scheduler,
             int timeout) {
         // Make sure we set the callback again which might have been nulled during a stop
         channelState.setChannelStateUpdateListener(this.channelStateUpdateListener);
+
+        // A retained MQTT message can arrive as soon as the channel subscribes.
+        State initial = initialState;
+        if (initial != null && initialStateApplied.compareAndSet(false, true)) {
+            channelState.getCache().update(initial);
+            channelStateUpdateListener.updateChannelState(channel.getUID(), initial);
+        }
 
         return channelState.start(connection, scheduler, timeout);
     }
@@ -151,6 +165,7 @@ public class ComponentChannel {
         private final String label;
         private final ChannelStateUpdateListener channelStateUpdateListener;
 
+        private @Nullable State initialState;
         private @Nullable String stateTopic;
         private @Nullable String commandTopic;
         private boolean parseCommandValueAsInteger;
@@ -303,6 +318,11 @@ public class ComponentChannel {
             return this;
         }
 
+        public Builder withInitialState(@Nullable State initialState) {
+            this.initialState = initialState;
+            return this;
+        }
+
         public ComponentChannel build() {
             return build(true);
         }
@@ -379,7 +399,7 @@ public class ComponentChannel {
                     .withAutoUpdatePolicy(autoUpdatePolicy).build();
 
             ComponentChannel result = new ComponentChannel(channelState, channel, channelType, stateDescription,
-                    commandDescription, channelStateUpdateListener);
+                    commandDescription, channelStateUpdateListener, initialState);
 
             if (addToComponent) {
                 component.getChannelMap().put(channelID, result);

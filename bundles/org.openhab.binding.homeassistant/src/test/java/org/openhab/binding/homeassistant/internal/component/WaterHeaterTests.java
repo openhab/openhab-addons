@@ -22,6 +22,8 @@ import javax.measure.quantity.Temperature;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.mqtt.generic.values.NumberValue;
 import org.openhab.binding.mqtt.generic.values.OnOffValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
@@ -30,6 +32,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.ImperialUnits;
+import org.openhab.core.types.UnDefType;
 
 /**
  * Tests for {@link WaterHeater}
@@ -60,7 +63,8 @@ public class WaterHeaterTests extends AbstractComponentTests {
                   "temperature_state_topic": "basement/boiler/temperature",
                   "temperature_command_topic": "basement/boiler/temperature/set",
                   "current_temperature_topic": "basement/boiler/current_temperature",
-                  "precision": 1.0
+                  "precision": 1.0,
+                  "initial": 110
                 }
                 """);
 
@@ -75,6 +79,7 @@ public class WaterHeaterTests extends AbstractComponentTests {
                 "basement/boiler/temperature/set", "Target Temperature", NumberValue.class);
 
         linkAllChannels(component);
+        assertState(component, WaterHeater.TARGET_TEMPERATURE_CHANNEL_ID, UnDefType.NULL);
 
         publishMessage("basement/boiler/mode", "eco");
         assertState(component, WaterHeater.MODE_CHANNEL_ID, new StringType("eco"));
@@ -95,6 +100,34 @@ public class WaterHeaterTests extends AbstractComponentTests {
 
         component.getChannel(WaterHeater.TARGET_TEMPERATURE_CHANNEL_ID).getState().publishValue(new DecimalType(130));
         assertPublished("basement/boiler/temperature/set", "130");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    public void testInitialTargetTemperature(boolean hasStateTopic) {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "platform": "water_heater",
+                  "temperature_unit": "F",
+                  "temperature_command_topic": "basement/boiler/temperature/set",
+                  "optimistic": %s,
+                  %s
+                  "initial": 122.5
+                }
+                """.formatted(hasStateTopic,
+                hasStateTopic ? "\"temperature_state_topic\": \"basement/boiler/temperature\"," : ""));
+
+        linkChannel(component, WaterHeater.TARGET_TEMPERATURE_CHANNEL_ID);
+        assertState(component, WaterHeater.TARGET_TEMPERATURE_CHANNEL_ID,
+                QuantityType.valueOf(122.5, ImperialUnits.FAHRENHEIT));
+        verify(bridgeConnection, never()).publish(eq("basement/boiler/temperature/set"), any(byte[].class), anyInt(),
+                anyBoolean());
+
+        if (hasStateTopic) {
+            publishMessage("basement/boiler/temperature", "125");
+            assertState(component, WaterHeater.TARGET_TEMPERATURE_CHANNEL_ID,
+                    QuantityType.valueOf(125, ImperialUnits.FAHRENHEIT));
+        }
     }
 
     @Test
