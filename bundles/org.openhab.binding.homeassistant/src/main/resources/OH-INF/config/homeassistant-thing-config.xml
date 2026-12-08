@@ -21,5 +21,12 @@
 			<description>Full device configuration in JSON</description>
 			<advanced>true</advanced>
 		</parameter>
+
+		<parameter name="downloadImages" type="boolean">
+			<label>Download images for URL-based Image components</label>
+			<description>Add an Image channel that downloads images from URLs published over MQTT.</description>
+			<default>true</default>
+			<advanced>true</advanced>
+		</parameter>
 	</config-description>
 </config-description:config-descriptions>

@@ -61,8 +61,6 @@ Note also that just because these tables show that a channel may be read/write, 
 
 ### [Camera](https://www.home-assistant.io/integrations/camera.mqtt/)<br>
 
-Base64 encoding is not supported.
-
 | Channel ID      | Type   | R/W | Description                                         |
 |-----------------|--------|-----|-----------------------------------------------------|
 | camera          | Image  | RO  | The latest image received.                          |
@@ -142,6 +140,17 @@ If a device has multiple device triggers for the same subtype (the particular bu
 | target-humidity  | Number:Dimensionless | R/W | The desired relative humidity, in %.                                                     |
 | device-class     | String               | RO  | `humidifier` or `dehumidifier`                                                           |
 | json-attributes  | String               | RO  | Additional attributes, as a serialized JSON string.                                      |
+
+### [Image](https://www.home-assistant.io/integrations/image.mqtt/)
+
+| Channel ID      | Type   | R/W | Description                                                         |
+|-----------------|--------|-----|---------------------------------------------------------------------|
+| image           | Image  | RO  | The latest image from `image_topic` or downloaded from `url_topic`. |
+| url             | String | RO  | The latest URL from `url_topic`.                                    |
+| json-attributes | String | RO  | Additional attributes, as a serialized JSON string.                 |
+
+The Advanced Thing setting **Download images for URL-based Image components** (`downloadImages`) defaults to enabled.
+Disable it to skip the automatic download and only use the URL channel.
 
 ### [Light](https://www.home-assistant.io/integrations/light.mqtt/)
 

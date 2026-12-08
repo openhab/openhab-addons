@@ -207,8 +207,12 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
     }
 
     protected void finalizeChannels() {
+        finalizeChannels(false);
+    }
+
+    protected void finalizeChannels(boolean keepGroup) {
         addJsonAttributesChannel();
-        if (channels.size() == 1) {
+        if (!keepGroup && channels.size() == 1) {
             groupId = null;
             channels.values().forEach(c -> c.resetUID(buildChannelUID(componentId), getName()));
         }

@@ -164,6 +164,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         assignedComponentIds.putAll(restoreComponentIds());
 
         config = getConfigAs(HandlerConfiguration.class);
+        discoverComponents.setDownloadImages(config.downloadImages);
         if (config.topics.isEmpty()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.no-component-topics");
             return;
@@ -210,7 +211,8 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
                 String channelConfigurationJSON = (String) channelConfig.get("config");
                 try {
                     List<AbstractComponent<?>> components = ComponentFactory.createComponent(thingUID, haID,
-                            channelConfigurationJSON, this, this, this, scheduler, gson, python, unitProvider);
+                            channelConfigurationJSON, this, this, this, scheduler, gson, python, unitProvider,
+                            config.downloadImages);
                     if (!components.isEmpty() && typeID.equals(HomeAssistantBindingConstants.HOMEASSISTANT_DEVICE_THING)
                             || typeID.getBindingId().equals(HomeAssistantBindingConstants.LEGACY_BINDING_ID)) {
                         typeID = calculateThingTypeUID(components.getFirst());
@@ -599,7 +601,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         HaID haID = deviceHaIDs.getFirst();
         try {
             List<AbstractComponent<?>> components = ComponentFactory.createComponent(thing.getUID(), haID,
-                    persistedPayload, this, this, this, scheduler, gson, python, unitProvider);
+                    persistedPayload, this, this, this, scheduler, gson, python, unitProvider, config.downloadImages);
             if (!components.isEmpty()) {
                 discoverComponents.restoreDeviceComponents(components);
                 components.forEach(delayedProcessing::accept);

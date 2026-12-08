@@ -23,6 +23,7 @@ import javax.measure.Unit;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.homeassistant.internal.component.AbstractComponent;
+import org.openhab.binding.mqtt.generic.ChannelConfig;
 import org.openhab.binding.mqtt.generic.ChannelConfigBuilder;
 import org.openhab.binding.mqtt.generic.ChannelState;
 import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
@@ -155,6 +156,7 @@ public class ComponentChannel {
         private boolean retain;
         private boolean trigger;
         private boolean isAdvanced;
+        private boolean downloadImage;
         private @Nullable AutoUpdatePolicy autoUpdatePolicy;
         private @Nullable Integer qos;
         private @Nullable Predicate<Command> commandFilter;
@@ -265,6 +267,11 @@ public class ComponentChannel {
             return this;
         }
 
+        public Builder withImageDownload() {
+            this.downloadImage = true;
+            return this;
+        }
+
         public Builder withTemplateDefault(String templateDefault) {
             this.templateDefault = templateDefault;
             return this;
@@ -308,8 +315,12 @@ public class ComponentChannel {
                         localTemplateOut, true, parseCommandValueAsInteger);
             }
 
-            channelState = new HomeAssistantChannelState(channelConfigBuilder.build(), channelUID, valueState,
-                    channelStateUpdateListener, commandFilter, incomingTransformation, outgoingTransformation);
+            ChannelConfig channelConfig = channelConfigBuilder.build();
+            channelState = downloadImage
+                    ? new ImageUrlChannelState(channelConfig, channelUID, valueState, channelStateUpdateListener,
+                            incomingTransformation)
+                    : new HomeAssistantChannelState(channelConfig, channelUID, valueState, channelStateUpdateListener,
+                            commandFilter, incomingTransformation, outgoingTransformation);
 
             // disabled by default components should always show up as advanced
             if (!component.isEnabledByDefault()) {
