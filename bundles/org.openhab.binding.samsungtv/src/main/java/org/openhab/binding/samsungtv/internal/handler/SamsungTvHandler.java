@@ -28,16 +28,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.http.HttpHeader;
-import org.eclipse.jetty.http.HttpMethod;
-import org.eclipse.jetty.http.HttpStatus;
 import org.jupnp.UpnpService;
 import org.jupnp.model.meta.Device;
 import org.jupnp.model.meta.LocalDevice;
@@ -97,15 +93,14 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
 
     /** Path for the information endpoint (note the final slash!) */
     private static final String HTTP_ENDPOINT_V2 = "/api/v2/";
-    private static final String HTTP_ENDPOINT_APPLICATIONS = HTTP_ENDPOINT_V2 + "applications/";
-    private static final int APP_QUERY_TIMEOUT_MS = 3000;
-    private static final int APP_LAUNCH_TIMEOUT_MS = 10000;
 
     // common Samsung TV remote control ports
     private static final List<Integer> PORTS = List.of(55000, 1515, 7001, 15500);
 
     // time to wait before asking for another IP Control token after a failed attempt
     private static final long IP_CONTROL_PAIRING_HOLDOFF_MS = TimeUnit.MINUTES.toMillis(5);
+
+    private static final long POWER_CHECK_DELAY_MS = TimeUnit.SECONDS.toMillis(2);
 
     private final Logger logger = LoggerFactory.getLogger(SamsungTvHandler.class);
 
@@ -139,11 +134,14 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     public boolean initialized = false;
 
     private Optional<ScheduledFuture<?>> pollingJob = Optional.empty();
-    private boolean servicesOnline;
+    private volatile boolean servicesOnline;
     private final AtomicLong serviceDiscoveryCount = new AtomicLong();
     private volatile boolean disposed;
     private WolSend wolTask = new WolSend(this);
     private final ModeOnWake modeOnWake = new ModeOnWake();
+    private final PowerCheck powerCheck = new PowerCheck(this,
+            check -> scheduler.schedule(check, POWER_CHECK_DELAY_MS, TimeUnit.MILLISECONDS), this::awaitsPowerOn,
+            this::hasArtMode, this::isTvWithoutArtModeReportedOn, this::poweredOn);
 
     /** Description of the json returned for the information endpoint */
     @NonNullByDefault({})
@@ -246,31 +244,6 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         }
     }
 
-    /** @return true if the TV reports the app as installed */
-    public boolean isAppInstalled(String appId) {
-        return sendAppRequest(HttpMethod.GET, appId, APP_QUERY_TIMEOUT_MS);
-    }
-
-    /** Launches an app over REST, as the V2 websocket may not be connected yet right after a wake */
-    public boolean launchApp(String appId) {
-        return sendAppRequest(HttpMethod.POST, appId, APP_LAUNCH_TIMEOUT_MS);
-    }
-
-    private boolean sendAppRequest(HttpMethod method, String appId, int timeoutMs) {
-        try {
-            URI uri = new URI("http", null, host, PORT_DEFAULT_WEBSOCKET, HTTP_ENDPOINT_APPLICATIONS + appId, null,
-                    null);
-            return ipControlHttpClient.newRequest(uri).method(method)
-                    .headers(h -> h.put(HttpHeader.CONNECTION, "close")).timeout(timeoutMs, TimeUnit.MILLISECONDS)
-                    .send().getStatus() == HttpStatus.OK_200;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (TimeoutException | ExecutionException | URISyntaxException e) {
-            logger.debug("{}: {} app {} failed: {}", host, method, appId, e.getMessage());
-        }
-        return false;
-    }
-
     /**
      * For Modern TVs get configuration, with time delay, and retry
      *
@@ -367,7 +340,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         if (!initialized) {
             TVProperties properties = fetchTVProperties(0, 0);
             if ("on".equals(properties.getPowerState())) {
-                updateSettings(properties);
+                powerCheck.foundOn(() -> updateSettings(properties));
             } else if ("standby".equals(properties.getPowerState())) {
                 valueReceived(POWER, OnOffType.OFF);
             }
@@ -839,10 +812,10 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
                 } else if (configuration.isWebsocketProtocol()) {
                     // if TV is registered to SmartThings it wakes up regularly (every 5 minutes or so), even if it's in
                     // standby, so check the power state locally to see if it's actually on
-                    String powerState = fetchPowerState();
-                    valueReceived(POWER, OnOffType.from("on".equals(powerState)));
-                    if (getPowerState()) {
-                        pairIpControl();
+                    if ("on".equals(fetchPowerState())) {
+                        poweredOn();
+                    } else {
+                        valueReceived(POWER, OnOffType.OFF);
                     }
                 } else {
                     valueReceived(POWER, OnOffType.ON);
@@ -982,6 +955,29 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     private boolean isStandby() {
         return OnOffType.OFF.equals(powerState) && findServiceInstance(RemoteControllerService.SERVICE_NAME)
                 .map(s -> !((RemoteControllerService) s).getArtMode()).orElse(true);
+    }
+
+    private boolean awaitsPowerOn() {
+        return !disposed && servicesOnline && getThing().getStatus() == ThingStatus.ONLINE && !getPowerState()
+                && configuration.isWebsocketProtocol();
+    }
+
+    private boolean hasArtMode() {
+        return getArtModeSupported() || getArtMode2022();
+    }
+
+    /**
+     * The handler only learns whether a TV has art mode once it has seen the TV on, the TV's properties always tell.
+     */
+    private boolean isTvWithoutArtModeReportedOn() {
+        TVProperties properties = fetchTVProperties(0, 2);
+        return "on".equals(properties.getPowerState()) && !properties.getFrameTVSupport()
+                && fetchIpControlPowerState().filter("standby"::equals).isEmpty();
+    }
+
+    private synchronized void poweredOn() {
+        valueReceived(POWER, OnOffType.ON);
+        pairIpControl();
     }
 
     public synchronized void valueReceived(String variable, State value) {
@@ -1143,6 +1139,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
                     device.getIdentity().getDescriptorURL(), Utils.getUdn(device));
             initializeConfig();
             checkAndCreateServices();
+            powerCheck.announced();
         }
     }
 
@@ -1158,6 +1155,9 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
 
     @Override
     public void remoteDeviceUpdated(@Nullable Registry registry, @Nullable RemoteDevice device) {
+        if (device != null && host.equals(Utils.getHost(device))) {
+            powerCheck.announced();
+        }
     }
 
     @Override
