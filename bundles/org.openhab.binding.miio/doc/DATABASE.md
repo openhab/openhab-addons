@@ -132,7 +132,7 @@ Format rules:
 | `category`                | string          | none       | Category (icon) of the generated channel type.                                                                                   |
 | `tags`                    | list of strings | none       | Semantic tags of the channel.                                                                                                    |
 | `actions`                 | list of actions | empty      | How to send commands, see [Action](#action). Use an empty list for read only channels.                                           |
-| `readmeComment`           | string          | none       | `Comment` column of the README channel list. A comment starting with `Value mapping` is regenerated from the `options`.          |
+| `readmeComment`           | string          | none       | README `Comment` column. One starting with `Value mapping` is replaced by the `options` mapping, text after it is lost.          |
 
 The fields `ChannelGroup`, `description` and `transformations` in older files are ignored, do not use them.
 
@@ -200,8 +200,8 @@ A channel with `customRefreshCommand` (and `"refresh": true`, linked) is read wi
 | `Number`             | number or numeric text                                           | Number                         |
 | `Number:<Dimension>` | number or numeric text                                           | Quantity with the channel unit |
 | `Dimmer`             | number from 0 to 100                                             | Percent                        |
-| `Switch`             | number > 0, or text/boolean `on`, `true`, `1`                    | ON, anything else OFF          |
-| `Contact`            | number > 0, or text/boolean `open`, `on`, `true`, `1`            | OPEN, anything else CLOSED     |
+| `Switch`             | number ≥ 1 (also as text), or text/boolean `on`, `true`          | ON, anything else OFF          |
+| `Contact`            | number ≥ 1 (also as text), or text/boolean `open`, `on`, `true`  | OPEN, anything else CLOSED     |
 | `String`             | text, number or boolean; JSON object or list as JSON text        | Text                           |
 | `Color`              | RGB integer (`0xRRGGBB`), or text `h,s,b` (with or without `[]`) | HSB color                      |
 
@@ -316,8 +316,8 @@ For each action:
 | `NUMBER`          | number    | The number.                                                                                                                                          |
 | `STRING`          | text      | The text as typed.                                                                                                                                   |
 | `COLOR`           | HSB color | RGB integer (`0xRRGGBB`), see [Dimmer and Color with On/Off](#dimmer-and-color-with-onoff). A number is passed as brightness, ON/OFF as 100/0.       |
-| `EMPTY`           | any       | Command ignored; the `parameters` (or the condition `returnValue`) are sent, for legacy as one nested element `command[[...]]`.                      |
-| `NONE`            | any       | Value only available for the `condition`, not placed in the `parameters`.                                                                            |
+| `EMPTY`           | any       | Command ignored; the `parameters` list (or the condition `returnValue`) is the value, see below.                                                     |
+| `NONE`            | any       | Value only available for the `condition`, not placed in the `parameters`. Text and ON/OFF commands give no value.                                    |
 | `UNKNOWN`         | any       | No value for ON/OFF and text. Used by generated placeholder actions that never send.                                                                 |
 | `CUSTOMSTRING`    | text      | Replaces only the `$value$` token inside its entry (`"color,$value$"` gives `"color,red"`). Otherwise like `STRING`.                                 |
 | `JSON`            | text      | MIoT actions only: the text as JSON list of numbers, texts and booleans is the complete `in` list (`["C7795",11,180,true]`). Other text is not sent. |
@@ -327,6 +327,9 @@ For each action:
   Other commands (UP, DOWN, STOP, ...) are sent as lower case text.
 - Text is sent exactly as typed (`Auto` stays `Auto`); add the `LowerCase` condition for devices that only accept lower case.
 - A missing `parameterType` is `EMPTY`, which ignores the command value.
+- With two or more `EMPTY` parameters they are sent as written: `set_x["a",2]`, also on a MIoT property channel (write complete `{"did","siid","piid","value"}` objects).
+  With no or one entry the list is nested: `set_x[[]]`, `set_x[["a"]]`. For MIoT actions the list is the `in` list.
+  A condition `returnValue` replaces only the first parameter: `set_x[7,"b"]`.
 - `JSON` text containing `$` is not supported, as `$...$` is substituted with device variables when sending.
 
 ### Parameters and `$value$`
@@ -382,6 +385,7 @@ MIoT channels use the same fields plus `siid`/`piid` (property) or `siid`/`aiid`
   The `property` is freely chosen but must be unique and not empty.
   Generated files use `"maxProperties": 1`; more is faster, but a mismatched answer loses all values.
 - Writing a property: an action `"command": "set_properties"` without `parameters` sends `set_properties[{"did":"<channel>","siid":..,"piid":..,"value":<value>}]`.
+  Writes and actions use the channel id as `did`, reads the `property`; the device only echoes it.
   Use `ONOFFBOOL` for booleans, `NUMBER` for numbers and enumerations (with `options`) and `STRING` for text.
 - Actions are sent as `action{"did":"<channel>","siid":..,"aiid":..,"in":[..]}`.
   The usual pattern is a `String` channel without `siid`/`piid`, `property` or `refresh`, with `options` and one action per option selected by `matchValue`.
