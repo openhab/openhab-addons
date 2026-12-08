@@ -34,8 +34,8 @@ public enum CommuniqueType {
     DELETEREQUEST("DeleteRequest"), // ?
     @SerializedName("SubscribeRequest")
     SUBSCRIBEREQUEST("SubscribeRequest"),
-    @SerializedName("UnubscribeRequest")
-    UNSUBSCRIBEREQUEST("UnubscribeRequest"),
+    @SerializedName("UnsubscribeRequest")
+    UNSUBSCRIBEREQUEST("UnsubscribeRequest"),
     @SerializedName("Execute")
     EXECUTEREQUEST("Execute"),
 

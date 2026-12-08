@@ -52,6 +52,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.openhab.binding.lutron.internal.protocol.DeviceCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
+import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.core.config.core.Configuration;
@@ -67,6 +68,7 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
  * Tests connection recovery through the LEAP handler lifecycle.
  *
  * @author Cody Cutrer - Initial contribution
+ * @author Christopher Smith - Button group mapping tests
  */
 @NonNullByDefault
 @Timeout(20)
@@ -89,6 +91,14 @@ class LeapBridgeHandlerTest {
             {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneButtonStatusEvent"},\
             "Body":{"ButtonStatus":{"Button":{"href":"/button/5"},"ButtonEvent":{"EventType":"Press"}}}}
             """;
+
+    private static final String KEYPAD_BUTTON_GROUPS = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupDefinition",\
+            "StatusCode":"200 OK","Url":"/buttongroup"},"Body":{"ButtonGroups":[\
+            {"href":"/buttongroup/1","Parent":{"href":"/device/5"},\
+            "Buttons":[{"href":"/button/101"},{"href":"/button/102"}]},\
+            {"href":"/buttongroup/2","Parent":{"href":"/device/5"},\
+            "Buttons":[{"href":"/button/103"},{"href":"/button/104"}]}]}}""";
 
     private final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
     private final Bridge bridge = mock(Bridge.class);
@@ -295,6 +305,41 @@ class LeapBridgeHandlerTest {
 
         verify(pico, timeout(5_000).times(2)).handleUpdate(LutronCommandType.DEVICE, "1",
                 String.valueOf(DeviceCommand.ACTION_PRESS));
+    }
+
+    @Test
+    void buttonsOfEveryButtonGroupAreMappedToTheirDevice() {
+        LutronHandler keypad = mock(LutronHandler.class);
+        when(keypad.getIntegrationId()).thenReturn(5);
+        handler.childHandlerInitialized(keypad, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage(KEYPAD_BUTTON_GROUPS);
+
+        assertEquals(101, handler.getButton(5, 1));
+        assertEquals(104, handler.getButton(5, 4));
+        parser.handleMessage(buttonPress(103));
+        verify(keypad).handleUpdate(LutronCommandType.DEVICE, "3", String.valueOf(DeviceCommand.ACTION_PRESS));
+    }
+
+    @Test
+    void unknownButtonEventIsIgnored() {
+        LutronHandler keypad = mock(LutronHandler.class);
+        when(keypad.getIntegrationId()).thenReturn(5);
+        handler.childHandlerInitialized(keypad, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage(KEYPAD_BUTTON_GROUPS);
+        parser.handleMessage(buttonPress(999));
+
+        verify(keypad, never()).handleUpdate(any(), any(String[].class));
+    }
+
+    private static String buttonPress(int button) {
+        return """
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneButtonStatusEvent"},\
+                "Body":{"ButtonStatus":{"Button":{"href":"/button/%d"},"ButtonEvent":{"EventType":"Press"}}}}\
+                """.formatted(button);
     }
 
     @Test

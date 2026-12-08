@@ -31,6 +31,7 @@ import java.security.UnrecoverableKeyException;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.AbstractMap.SimpleEntry;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -645,7 +646,13 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             int parentDevice = buttonGroup.getParentDevice();
             logger.trace("Found ButtonGroup: {} parent device: {}", buttonGroup.getButtonGroup(), parentDevice);
             List<Integer> buttonList = buttonGroup.getButtonList();
-            deviceButtonMap.put(parentDevice, buttonList);
+            // A device such as a keypad can have several button groups; keep the buttons of all of them.
+            List<Integer> deviceButtons = deviceButtonMap.get(parentDevice);
+            if (deviceButtons == null) {
+                deviceButtons = new ArrayList<>();
+                deviceButtonMap.put(parentDevice, deviceButtons);
+            }
+            deviceButtons.addAll(buttonList);
             for (Integer buttonId : buttonList) {
                 buttonToDevice.put(buttonId, parentDevice);
                 sendCommand(new LeapCommand(Request.subscribeButtonStatus(buttonId)));
@@ -917,13 +924,14 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             if (deviceId == null) {
                 return null;
             }
-            List<Integer> buttonList = deviceButtonMap.get(deviceId);
-            int buttonIndex = buttonList.indexOf(buttonId);
+            Map<Integer, List<Integer>> deviceButtonMap = this.deviceButtonMap;
+            List<Integer> buttonList = deviceButtonMap == null ? null : deviceButtonMap.get(deviceId);
+            int buttonIndex = buttonList == null ? -1 : buttonList.indexOf(buttonId);
             if (buttonIndex == -1) {
                 return null;
             }
 
-            return new SimpleEntry(deviceId, buttonIndex + 1);
+            return new SimpleEntry<>(deviceId, buttonIndex + 1);
         }
     }
 
