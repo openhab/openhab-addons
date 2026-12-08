@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
@@ -75,12 +76,14 @@ class CloudClientTest extends JavaTest {
     private final CloudClientListener listener = mock(CloudClientListener.class);
     private final List<CloudClient> clients = new ArrayList<>();
     private final List<HttpClient> httpClients = new ArrayList<>();
+    private final WebSocketClient webSocketClient = new WebSocketClient();
 
     @BeforeEach
     void setUp() throws Exception {
         CloudService.clientVersion = CLIENT_VERSION;
         cloud.start();
         local.start();
+        webSocketClient.start();
     }
 
     @AfterEach
@@ -91,6 +94,7 @@ class CloudClientTest extends JavaTest {
         for (HttpClient httpClient : httpClients) {
             httpClient.stop();
         }
+        webSocketClient.stop();
         local.close();
         cloud.close();
         assertEquals(List.of(), cloud.protocolErrors());
@@ -172,6 +176,20 @@ class CloudClientTest extends JavaTest {
         Connection connection = connect(createClient());
 
         connection.emit("command", "not a JSON object");
+        connection.emit("command", new JSONObject().put("item", EXPOSED_ITEM).put("command", "ON")
+                .put("source", "org.openhab.ui").put("userId", USER));
+
+        verify(listener, timeout(FakeCloudServer.TIMEOUT.toMillis())).sendCommand(EXPOSED_ITEM, "ON", "org.openhab.ui",
+                USER);
+        assertEquals(1, cloud.handshakes().size());
+    }
+
+    @Test
+    void staysConnectedAfterEventWithObjectThatLooksLikeBinaryPlaceholder() throws Exception {
+        Connection connection = connect(createClient());
+
+        connection.emit("request", request(10, "GET", "/rest/echo").put("query",
+                new JSONObject().put("a", new JSONObject().put("_placeholder", true).put("num", 0))));
         connection.emit("command", new JSONObject().put("item", EXPOSED_ITEM).put("command", "ON")
                 .put("source", "org.openhab.ui").put("userId", USER));
 
@@ -575,8 +593,8 @@ class CloudClientTest extends JavaTest {
         HttpClient httpClient = new HttpClient();
         httpClient.start();
         httpClients.add(httpClient);
-        CloudClient client = new CloudClient(httpClient, UUID, SECRET, OPENHAB_VERSION, cloud.baseUrl(), localBaseUrl,
-                remoteAccessEnabled, Set.of(EXPOSED_ITEM));
+        CloudClient client = new CloudClient(httpClient, webSocketClient, UUID, SECRET, OPENHAB_VERSION,
+                cloud.baseUrl(), localBaseUrl, remoteAccessEnabled, Set.of(EXPOSED_ITEM));
         client.setListener(listener);
         clients.add(client);
         return client;
