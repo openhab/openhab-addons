@@ -71,6 +71,7 @@ public class HomeAssistantPythonBridge {
                 """
                         # we need to set up the path just like it would have been set up on Linux, even if we're
                         # on Windows
+                        from datetime import date, datetime, time
                         import os
                         import sys
 
@@ -93,7 +94,10 @@ public class HomeAssistantPythonBridge {
                         def new_command_template(template):
                             return MqttCommandTemplate(template)
 
-                        def render_command_template(template, value):
+                        def render_command_template(template, value, temporal_type=None):
+                            if temporal_type is not None:
+                                parser = {"date": date, "datetime": datetime, "time": time}[temporal_type]
+                                return template.render(value=value, variables={"value": parser.fromisoformat(str(value))})
                             return template.render(value=value)
 
                         def render_command_template_with_variables(template, value, variables):
@@ -130,6 +134,10 @@ public class HomeAssistantPythonBridge {
 
     public String renderCommandTemplate(Value template, Object value) {
         return renderCommandTemplateMeth.execute(template, value).asString();
+    }
+
+    String renderTemporalCommandTemplate(Value template, Object value, String temporalType) {
+        return renderCommandTemplateMeth.execute(template, value, temporalType).asString();
     }
 
     public String renderCommandTemplate(Value template, Object value, Map<String, @Nullable Object> variables) {
