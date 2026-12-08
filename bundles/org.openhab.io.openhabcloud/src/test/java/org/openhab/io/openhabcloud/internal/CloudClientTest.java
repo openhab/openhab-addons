@@ -153,6 +153,33 @@ class CloudClientTest extends JavaTest {
         awaitAssert(() -> assertTrue(client.isConnected()));
     }
 
+    @Test
+    void reconnectsAfterHeartbeatIsNotAnswered() throws Exception {
+        cloud.setHeartbeat(Duration.ofMillis(200), Duration.ofMillis(500));
+        CloudClient client = createClient();
+        Connection first = connect(client);
+
+        first.stopAnsweringPings();
+
+        assertTrue(first.awaitClosed());
+        Connection second = cloud.awaitConnection();
+        assertNotSame(first, second);
+        awaitAssert(() -> assertTrue(client.isConnected()));
+    }
+
+    @Test
+    void staysConnectedAfterEventThatCannotBeHandled() throws Exception {
+        Connection connection = connect(createClient());
+
+        connection.emit("command", "not a JSON object");
+        connection.emit("command", new JSONObject().put("item", EXPOSED_ITEM).put("command", "ON")
+                .put("source", "org.openhab.ui").put("userId", USER));
+
+        verify(listener, timeout(FakeCloudServer.TIMEOUT.toMillis())).sendCommand(EXPOSED_ITEM, "ON", "org.openhab.ui",
+                USER);
+        assertEquals(1, cloud.handshakes().size());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "not authorized", "already connected", "try again in 60 seconds" })
     void retriesAfterConnectError(String message) throws Exception {
@@ -473,19 +500,28 @@ class CloudClientTest extends JavaTest {
         verify(listener, timeout(FakeCloudServer.TIMEOUT.toMillis())).sendCommand(eq(EXPOSED_ITEM), any(), any(),
                 any());
 
-        assertEquals(0, local.requestCount());
+        // the request to the local openHAB would be sent asynchronously
+        assertFalse(local.awaitRequest(Duration.ofSeconds(2)));
         assertEquals(List.of(), connection.receivedEvents("responseHeader"));
+    }
+
+    @Test
+    void proxiesMessagesLargerThanTheDefaultWebSocketLimits() throws Exception {
+        Connection connection = connect(createClient());
+        String body = "0123456789".repeat(100_000);
+
+        connection.emit("request", request(8, "POST", "/rest/echo").put("body", body));
+
+        JSONObject echo = new JSONObject(utf8(awaitResponseBody(connection, 8)));
+        assertEquals(body.length(), echo.getString("body").length());
+        assertTrue(body.equals(echo.getString("body")));
     }
 
     @Test
     void proxiesWebSocketConnection() throws Exception {
         Connection connection = connect(createClient());
 
-        connection.emit("request",
-                request(7, "GET", "/ws/echo").put("headers",
-                        new JSONObject().put("upgrade", "websocket").put("connection", "Upgrade")
-                                .put("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")
-                                .put("sec-websocket-version", "13")));
+        connection.emit("request", webSocketUpgradeRequest(7));
 
         JSONObject header = connection.awaitEvent("responseHeader", 7).jsonArg(0);
         assertEquals(101, header.getInt("responseStatusCode"));
@@ -500,6 +536,34 @@ class CloudClientTest extends JavaTest {
         connection.emit("cancel", new JSONObject().put("id", 7));
 
         assertTrue(local.awaitWebSocketClosed());
+    }
+
+    @Test
+    void proxiesWebSocketDataLargerThanTheDefaultWebSocketLimits() throws Exception {
+        Connection connection = connect(createClient());
+        connection.emit("request", webSocketUpgradeRequest(9));
+        connection.awaitEvent("responseHeader", 9);
+        assertTrue(local.awaitWebSocketOpened());
+        String text = "0123456789".repeat(10);
+        int frames = 2_000;
+        ByteArrayOutputStream masked = new ByteArrayOutputStream();
+        ByteArrayOutputStream unmasked = new ByteArrayOutputStream();
+        for (int i = 0; i < frames; i++) {
+            masked.writeBytes(maskedTextFrame(text));
+            unmasked.write(0x81);
+            unmasked.write(text.length());
+            unmasked.writeBytes(text.getBytes(StandardCharsets.UTF_8));
+        }
+
+        connection.emit("websocket", 9, masked.toByteArray());
+
+        ByteArrayOutputStream echoed = new ByteArrayOutputStream();
+        while (echoed.size() < unmasked.size()) {
+            ReceivedEvent event = connection.awaitEvent("websocket",
+                    e -> e.args().size() == 2 && Integer.valueOf(9).equals(e.args().getFirst()));
+            echoed.writeBytes((byte[]) event.args().get(1));
+        }
+        assertArrayEquals(unmasked.toByteArray(), echoed.toByteArray());
     }
 
     private CloudClient createClient() throws Exception {
@@ -532,6 +596,12 @@ class CloudClientTest extends JavaTest {
     private static JSONObject request(int id, String method, String path) {
         return new JSONObject().put("id", id).put("method", method).put("path", path).put("headers", new JSONObject())
                 .put("query", new JSONObject()).put("body", "");
+    }
+
+    private static JSONObject webSocketUpgradeRequest(int id) {
+        return request(id, "GET", "/ws/echo").put("headers",
+                new JSONObject().put("upgrade", "websocket").put("connection", "Upgrade")
+                        .put("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==").put("sec-websocket-version", "13"));
     }
 
     /**
