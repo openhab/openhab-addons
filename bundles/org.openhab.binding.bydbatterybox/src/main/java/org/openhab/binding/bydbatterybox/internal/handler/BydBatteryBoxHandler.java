@@ -591,12 +591,10 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
         Duration offset = eventOffset(context);
         EventTracker.Limit limit = from == null ? null : new EventTracker.Limit(from, offset);
         int historyUnit = context.eventTracker.nextHistoryUnit(info.towers(), this::linkedHistoryChannels, pages, from);
-        // the links are captured once, so that the channels the history is recorded for are the ones it was read for
-        EventTracker.Recovery recovery = historyUnit < 0 ? null
-                : new EventTracker.Recovery(linkedHistoryChannels(historyUnit), pages, from);
-        if (recovery != null) {
+        if (historyUnit >= 0) {
             logger.debug("Reading up to {} page(s) of the event log of unit {} of {} back to {} to recover {}", pages,
-                    historyUnit, getThing().getUID(), from == null ? "its end" : from, recovery.channels());
+                    historyUnit, getThing().getUID(), from == null ? "its end" : from,
+                    linkedHistoryChannels(historyUnit));
         }
         try {
             for (int unit = EventRecord.UNIT_BMU; unit <= info.towers(); unit++) {
@@ -627,6 +625,11 @@ public class BydBatteryBoxHandler extends BaseThingHandler {
             // every request moves the battery's read position one page back, even one that failed
             context.lastEventLogRequest = Instant.now();
         }
+        // the links are read here, not when the unit was selected: publishing is what delivers a history, reading a
+        // log can take the better part of an hour, and a channel linked or unlinked in between receives it or does
+        // not, whatever it was when the unit was selected
+        EventTracker.Recovery recovery = historyUnit < 0 ? null
+                : new EventTracker.Recovery(linkedHistoryChannels(historyUnit), pages, from);
         // the tracker only advances once all units were read, so that an aborted cycle loses no events
         List<EventRecord> fresh = new ArrayList<>();
         List<EventRecord> history = new ArrayList<>();

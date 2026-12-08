@@ -90,14 +90,16 @@ class EventTracker {
     }
 
     /**
-     * What a unit no longer owes: the channels its history was published to and the limits of the reading that
-     * published it. A unit is read again for a channel that was linked afterwards, and whenever the configured limits
-     * let the log reach further back than those of that reading, because only then does a reading offer entries that
-     * were not published.
+     * What a unit no longer owes: the channels the last reading of its history published to and the limits that
+     * reading was made with. A unit is read again for a channel that was linked afterwards, and whenever the
+     * configured limits let the log reach further back than those of that reading, because only then does a reading
+     * offer entries that were not published.
      * <p>
-     * The two limits bound one reading jointly, which stops at whichever of them comes first, so they only describe
-     * what was read as a pair: the pages of one reading say nothing about how far back another one that was allowed
-     * more pages but stopped at its start really reached.
+     * All three describe that one reading. The two limits bound it jointly, which stops at whichever of them comes
+     * first, so they only describe what was read as a pair: the pages of one reading say nothing about how far back
+     * another one that was allowed more pages but stopped at its start really reached. The channels belong to the
+     * pair as well: a channel that was not linked for that reading received at most what an earlier and possibly
+     * shallower one reached, so it is read again instead of being credited with this reading.
      *
      * @param channels ids of the channels the history reached
      * @param pages the number of pages the history was read with
@@ -276,9 +278,9 @@ class EventTracker {
      * in between are out of reach and waiting for them would stall the unit forever.
      *
      * @param reading the reading of that unit as returned by {@link #collect}
-     * @param history the channels the log was read for and the limits it was read with, so that all of its entries
-     *            belong into the history and not only the ones written since the previous reading; {@code null} for
-     *            an ordinary reading
+     * @param history the channels the entries are published to and the limits the log was read with, so that all of
+     *            its entries belong into the history and not only the ones written since the previous reading;
+     *            {@code null} for an ordinary reading
      */
     Update update(int unit, Reading reading, @Nullable Recovery history) {
         if (!reading.usable()) {
@@ -286,15 +288,12 @@ class EventTracker {
             return Update.NOTHING;
         }
         if (history != null) {
-            recovered.merge(unit, history, (done, read) -> {
-                // the channels add up, because every reading publishes to all of them, but the limits are those of
-                // this reading: the greatest number of pages and the earliest start of two readings would claim a
-                // depth neither of them reached. A reading always walks back from the newest page, so the entries of
-                // an earlier and deeper one are published as well; forgetting it only reads a log again.
-                Set<String> channels = new HashSet<>(done.channels());
-                channels.addAll(read.channels());
-                return new Recovery(channels, read.pages(), read.from());
-            });
+            // what one reading delivered, which replaces what an earlier one did instead of being combined with it:
+            // the channels of an earlier reading next to the limits of this one would claim a depth those channels
+            // never received, and the greatest number of pages next to the earliest start of two readings a depth
+            // neither of them reached. A reading always walks back from the newest page, so this one covers what an
+            // earlier and shallower one published; forgetting a deeper one only reads a log again.
+            recovered.put(unit, history);
         }
         EventRecord newest = reading.newest();
         if (newest == null) {

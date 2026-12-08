@@ -322,6 +322,26 @@ class EventTrackerTest {
         assertEquals(1, tracker.nextHistoryUnit(1, linked, 100, null));
     }
 
+    /**
+     * A channel that was not linked while the log was read deeper than before received nothing of that reading.
+     * Keeping it next to the limits of that reading would claim a history it never saw, and linking it again would
+     * offer nothing.
+     */
+    @Test
+    void aChannelUnlinkedForADeeperReadingIsOwedTheHistoryAgain() {
+        Set<String> shared = Set.of("events#last-event");
+        Set<String> both = Set.of("events#last-event", "tower-1#event");
+
+        // both channels received the history the default number of pages reaches
+        tracker.update(1, reading(List.of(entry(1))), new EventTracker.Recovery(both, PAGES, null));
+        // the code channel of the tower is unlinked, and the log is read 100 pages deep for the other one
+        assertEquals(1, tracker.nextHistoryUnit(1, unit -> unit == 1 ? shared : Set.of(), 100, null));
+        tracker.update(1, reading(List.of(entry(1))), new EventTracker.Recovery(shared, 100, null));
+
+        // it is linked again, having seen only the 5 pages of the first reading
+        assertEquals(1, tracker.nextHistoryUnit(1, unit -> unit == 1 ? both : Set.of(), 100, null));
+    }
+
     @Test
     void theConfiguredNumberOfPagesLimitsAHistory() throws Exception {
         Pages pages = new Pages(page(0), page(1), page(2), page(3), page(4), page(5));
