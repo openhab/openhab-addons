@@ -40,6 +40,7 @@ import org.openhab.binding.mielecloud.internal.webservice.language.CombiningLang
 import org.openhab.core.auth.client.oauth2.AccessTokenResponse;
 import org.openhab.core.auth.client.oauth2.OAuthClientService;
 import org.openhab.core.auth.client.oauth2.OAuthFactory;
+import org.openhab.core.auth.client.oauth2.OAuthResponseException;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ThingStatus;
@@ -143,6 +144,7 @@ public class MieleBridgeHandlerTest extends OpenHabOsgiTest {
     private void setUpOAuthFactory() throws Exception {
         AccessTokenResponse accessTokenResponse = new AccessTokenResponse();
         accessTokenResponse.setAccessToken(ACCESS_TOKEN);
+        accessTokenResponse.setRefreshToken(REFRESH_TOKEN);
 
         oauthClientServiceMock = mock(OAuthClientService.class);
         when(oauthClientServiceMock.getAccessTokenResponse()).thenReturn(accessTokenResponse);
@@ -274,10 +276,12 @@ public class MieleBridgeHandlerTest extends OpenHabOsgiTest {
     }
 
     @Test
-    public void whenAnAuthorizationFailedErrorIsReportedAndTokenRefreshFailsThenSseConnectionIsTerminatedAndTheStatusSetToOfflineWithDetailConfigurationError()
+    public void whenAnAuthorizationFailedErrorIsReportedAndTokenRefreshIsRejectedThenSseConnectionIsTerminatedAndTheStatusSetToOfflineWithDetailConfigurationError()
             throws Exception {
         // given:
-        when(getOAuthClientServiceMock().refreshToken()).thenReturn(new AccessTokenResponse());
+        OAuthResponseException rejection = new OAuthResponseException();
+        rejection.setError("invalid_grant");
+        when(getOAuthClientServiceMock().refreshToken()).thenThrow(rejection);
         initializeBridgeWithTokens();
         getHandler().onConnectionAlive();
 
@@ -289,6 +293,24 @@ public class MieleBridgeHandlerTest extends OpenHabOsgiTest {
         verify(getWebserviceMock()).disconnectSse();
         assertThingStatusIs(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
                 I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED);
+    }
+
+    @Test
+    public void whenAnAuthorizationFailedErrorIsReportedAndTokenRefreshFailsTemporarilyThenSseConnectionIsNotTerminatedAndTheStatusSetToOfflineWithDetailCommunicationError()
+            throws Exception {
+        // given:
+        when(getOAuthClientServiceMock().refreshToken()).thenReturn(new AccessTokenResponse());
+        initializeBridgeWithTokens();
+        getHandler().onConnectionAlive();
+
+        // when:
+        getHandler().onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+
+        // then:
+        verify(getOAuthClientServiceMock()).refreshToken();
+        verify(getWebserviceMock(), never()).disconnectSse();
+        assertThingStatusIs(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR);
     }
 
     @Test

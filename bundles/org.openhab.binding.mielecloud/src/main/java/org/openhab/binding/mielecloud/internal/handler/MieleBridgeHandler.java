@@ -18,6 +18,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -29,6 +31,7 @@ import org.openhab.binding.mielecloud.internal.MieleCloudBindingConstants.I18NKe
 import org.openhab.binding.mielecloud.internal.auth.OAuthException;
 import org.openhab.binding.mielecloud.internal.auth.OAuthTokenRefreshListener;
 import org.openhab.binding.mielecloud.internal.auth.OAuthTokenRefresher;
+import org.openhab.binding.mielecloud.internal.auth.TransientOAuthException;
 import org.openhab.binding.mielecloud.internal.discovery.ThingDiscoveryService;
 import org.openhab.binding.mielecloud.internal.util.LocaleValidator;
 import org.openhab.binding.mielecloud.internal.webservice.ConnectionError;
@@ -58,11 +61,13 @@ import org.slf4j.LoggerFactory;
  * @author Roland Edelhoff - Initial contribution
  * @author Björn Lange - Introduced CombiningLanguageProvider field and interactions, added LanguageProvider super
  *         interface, switched from polling to SSE, added support for multiple bridges, removed e-mail validation
+ * @author Simon Spielmann - Retry the token refresh after a temporary failure
  */
 @NonNullByDefault
 public class MieleBridgeHandler extends BaseBridgeHandler
         implements OAuthTokenRefreshListener, LanguageProvider, ConnectionStatusListener, DeviceStateListener {
     private static final int NUMBER_OF_SSE_RECONNECTION_ATTEMPTS_BEFORE_STATUS_IS_UPDATED = 6;
+    private static final long TOKEN_REFRESH_RETRY_DELAY_SECONDS = 120;
 
     private final Supplier<MieleWebservice> webserviceFactory;
 
@@ -74,6 +79,8 @@ public class MieleBridgeHandler extends BaseBridgeHandler
     private @Nullable MieleWebservice webService;
     private @Nullable ThingDiscoveryService discoveryService;
     private @Nullable String oAuthServiceHandle;
+
+    private @Nullable ScheduledFuture<?> tokenRefreshRetry;
 
     /**
      * Creates a new {@link MieleBridgeHandler}.
@@ -193,7 +200,10 @@ public class MieleBridgeHandler extends BaseBridgeHandler
         tokenRefresher.unsetRefreshListener(getOAuthServiceHandle());
         oAuthServiceHandle = null;
 
-        stopWebservice();
+        synchronized (this) {
+            stopWebservice();
+            cancelTokenRefreshRetry();
+        }
     }
 
     private void stopWebservice() {
@@ -270,6 +280,10 @@ public class MieleBridgeHandler extends BaseBridgeHandler
     @Override
     public void onConnectionError(ConnectionError connectionError, int failedReconnectionAttempts) {
         if (connectionError == ConnectionError.AUTHORIZATION_FAILED) {
+            if (isTokenRefreshRetryScheduled()) {
+                logger.debug("A token refresh retry is already scheduled, ignoring the authorization failure.");
+                return;
+            }
             tryToRefreshAccessToken();
             return;
         }
@@ -308,14 +322,91 @@ public class MieleBridgeHandler extends BaseBridgeHandler
     }
 
     private void tryToRefreshAccessToken() {
+        final MieleWebservice webservice;
+        synchronized (this) {
+            webservice = webService;
+            if (webservice == null) {
+                return;
+            }
+        }
+        tryToRefreshAccessToken(webservice);
+    }
+
+    private void tryToRefreshAccessToken(MieleWebservice webservice) {
+        final String serviceHandle;
+        synchronized (this) {
+            if (!isCurrentWebservice(webservice)) {
+                return;
+            }
+            serviceHandle = getOAuthServiceHandle();
+        }
+
         try {
-            tokenRefresher.refreshToken(getOAuthServiceHandle());
-            getWebservice().connectSse();
+            tokenRefresher.refreshToken(serviceHandle);
+        } catch (TransientOAuthException e) {
+            synchronized (this) {
+                if (!isCurrentWebservice(webservice)) {
+                    logger.debug("Ignoring the token refresh failure of a disposed web service.", e);
+                    return;
+                }
+                logger.debug("Failed to refresh OAuth token temporarily, retrying in {} seconds.",
+                        TOKEN_REFRESH_RETRY_DELAY_SECONDS, e);
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                        I18NKeys.BRIDGE_STATUS_DESCRIPTION_TRANSIENT_HTTP_ERROR);
+                scheduleTokenRefreshRetry(webservice);
+            }
+            return;
         } catch (OAuthException e) {
             logger.debug("Failed to refresh OAuth token!", e);
-            getWebservice().disconnectSse();
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
-                    I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED);
+            webservice.disconnectSse();
+            synchronized (this) {
+                if (isCurrentWebservice(webservice)) {
+                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
+                            I18NKeys.BRIDGE_STATUS_DESCRIPTION_ACCESS_TOKEN_REFRESH_FAILED);
+                }
+            }
+            return;
+        }
+
+        // Called outside the handler monitor: SseConnection reports errors to this handler under its own lock.
+        if (isCurrentWebservice(webservice)) {
+            webservice.connectSse();
+        }
+    }
+
+    private synchronized boolean isCurrentWebservice(MieleWebservice webservice) {
+        return webservice.equals(webService);
+    }
+
+    private synchronized boolean isTokenRefreshRetryScheduled() {
+        return tokenRefreshRetry != null;
+    }
+
+    private synchronized void scheduleTokenRefreshRetry(MieleWebservice webservice) {
+        if (tokenRefreshRetry == null) {
+            tokenRefreshRetry = scheduler.schedule(() -> retryTokenRefresh(webservice),
+                    TOKEN_REFRESH_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    private void retryTokenRefresh(MieleWebservice webservice) {
+        synchronized (this) {
+            if (!isCurrentWebservice(webservice)) {
+                logger.debug("Ignoring the token refresh retry of a disposed web service.");
+                return;
+            }
+            tokenRefreshRetry = null;
+        }
+        tryToRefreshAccessToken(webservice);
+    }
+
+    private void cancelTokenRefreshRetry() {
+        synchronized (this) {
+            ScheduledFuture<?> retry = tokenRefreshRetry;
+            if (retry != null) {
+                retry.cancel(false);
+            }
+            tokenRefreshRetry = null;
         }
     }
 
