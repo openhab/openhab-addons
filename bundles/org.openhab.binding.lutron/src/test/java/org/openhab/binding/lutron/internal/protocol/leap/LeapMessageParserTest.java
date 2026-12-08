@@ -1,0 +1,222 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.lutron.internal.protocol.leap;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import java.util.List;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+/**
+ * Tests how {@link LeapMessageParser} collects paged responses.
+ *
+ * @author Christopher Smith - Initial contribution
+ */
+@NonNullByDefault
+class LeapMessageParserTest {
+    private static final String TOKEN = "eyJPYmplY3RJRCI6MzIwNTcsIk9iamVjdFR5cGUiOjJ9";
+
+    private final LeapMessageParserCallbacks callback = mock(LeapMessageParserCallbacks.class);
+    private final LeapMessageParser parser = new LeapMessageParser(callback);
+
+    @Test
+    void pagesAreMergedBeforeDispatch() {
+        parser.handleMessage(areas(null, TOKEN, 1, 2));
+
+        verify(callback, never()).handleMultipleAreaDefinition(any());
+        JsonObject header = nextPageRequestHeader();
+        assertEquals("/area", header.get("Url").getAsString());
+        assertEquals(TOKEN, header.getAsJsonObject("Paging").get("ContinuationToken").getAsString());
+
+        parser.handleMessage(areas(header.get("ClientTag").getAsString(), null, 3));
+
+        assertEquals(List.of("/area/1", "/area/2", "/area/3"), dispatchedAreas());
+    }
+
+    @Test
+    void everyPageIsRequestedUntilTheLast() {
+        parser.handleMessage(areas(null, TOKEN, 1));
+        parser.handleMessage(areas(nextPageRequestHeader().get("ClientTag").getAsString(), TOKEN, 2));
+        parser.handleMessage(areas(nextPageRequestHeader().get("ClientTag").getAsString(), null, 3));
+
+        assertEquals(List.of("/area/1", "/area/2", "/area/3"), dispatchedAreas());
+    }
+
+    @Test
+    void untaggedResponseIsNotMergedWithPendingPages() {
+        parser.handleMessage(areas(null, TOKEN, 1));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        parser.handleMessage(areas(null, null, 7));
+        assertEquals(List.of("/area/7"), dispatchedAreas());
+
+        clearInvocations(callback);
+        parser.handleMessage(areas(tag, null, 2));
+        assertEquals(List.of("/area/1", "/area/2"), dispatchedAreas());
+    }
+
+    @Test
+    void failedPageRequestDispatchesEarlierPages() {
+        parser.handleMessage(areas(null, TOKEN, 1));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ExceptionResponse","Header":{"StatusCode":"400 BadRequest","Url":"/area",\
+                "ClientTag":"%s"}}""".formatted(tag));
+        assertEquals(List.of("/area/1"), dispatchedAreas());
+    }
+
+    @Test
+    void resetDiscardsPagesOfPreviousConnection() {
+        parser.handleMessage(areas(null, TOKEN, 1));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        parser.reset();
+        parser.handleMessage(areas(tag, null, 2));
+
+        verify(callback, never()).handleMultipleAreaDefinition(any());
+    }
+
+    @Test
+    void stopsRequestingPagesAtLimit() {
+        int[] ids = new int[LeapMessageParser.MAX_PAGED_OBJECTS];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = i + 1;
+        }
+
+        parser.handleMessage(areas(null, TOKEN, ids));
+
+        verify(callback, never()).sendRequest(any());
+        assertEquals(LeapMessageParser.MAX_PAGED_OBJECTS, dispatchedAreas().size());
+    }
+
+    @Test
+    void emptyLastPageDispatchesEarlierPages() {
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupDefinition",\
+                "StatusCode":"200 OK","Url":"/buttongroup","Paging":{"ContinuationToken":"%s"}},\
+                "Body":{"ButtonGroups":[{"href":"/buttongroup/1","Parent":{"href":"/device/2"},\
+                "Buttons":[{"href":"/button/5"}]}]}}""".formatted(TOKEN));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"StatusCode":"204 NoContent","Url":"/buttongroup",\
+                "ClientTag":"%s"}}""".formatted(tag));
+
+        verify(callback, never()).handleEmptyButtonGroupDefinition();
+        verify(callback).handleMultipleButtonGroupDefinition(argThat(groups -> groups.size() == 1));
+    }
+
+    @Test
+    void unexpectedPageDispatchesEarlierPages() {
+        parser.handleMessage(areas(null, TOKEN, 1));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaDefinition",\
+                "StatusCode":"200 OK","Url":"/area","ClientTag":"%s"},"Body":{"Other":[{"href":"/area/2"}]}}"""
+                .formatted(tag));
+
+        assertEquals(List.of("/area/1"), dispatchedAreas());
+    }
+
+    @Test
+    void stopsPagingWhenRepliesAreNotMatched() {
+        for (int i = 0; i < LeapMessageParser.MAX_PAGED_LISTS + 1; i++) {
+            parser.handleMessage(areas(null, TOKEN, i + 1));
+        }
+
+        verify(callback, times(LeapMessageParser.MAX_PAGED_LISTS)).sendRequest(any());
+    }
+
+    @Test
+    void nonObjectPagingIsIgnored() {
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaDefinition",\
+                "StatusCode":"200 OK","Url":"/area","Paging":""},\
+                "Body":{"Areas":[{"href":"/area/1","Name":"Area 1"}]}}""");
+
+        verify(callback, never()).sendRequest(any());
+        assertEquals(List.of("/area/1"), dispatchedAreas());
+    }
+
+    @Test
+    void emptyPagingMarksTheLastPage() {
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaDefinition",\
+                "StatusCode":"200 OK","Url":"/area","Paging":{}},\
+                "Body":{"Areas":[{"href":"/area/1","Name":"Area 1"}]}}""");
+
+        verify(callback, never()).sendRequest(any());
+        assertEquals(List.of("/area/1"), dispatchedAreas());
+    }
+
+    @Test
+    void subscribeResponseWithPagingIsDispatchedAsIs() {
+        parser.handleMessage("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"MultipleAreaDefinition",\
+                "StatusCode":"200 OK","Url":"/area","Paging":{"ContinuationToken":"%s"}},\
+                "Body":{"Areas":[{"href":"/area/1","Name":"Area 1"}]}}""".formatted(TOKEN));
+
+        verify(callback, never()).sendRequest(any());
+        assertEquals(List.of("/area/1"), dispatchedAreas());
+    }
+
+    private JsonObject nextPageRequestHeader() {
+        ArgumentCaptor<String> request = ArgumentCaptor.forClass(String.class);
+        verify(callback, atLeastOnce()).sendRequest(request.capture());
+        clearInvocations(callback);
+        JsonObject message = JsonParser.parseString(request.getValue()).getAsJsonObject();
+        assertEquals("ReadRequest", message.get("CommuniqueType").getAsString());
+        return message.getAsJsonObject("Header");
+    }
+
+    private List<String> dispatchedAreas() {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Area>> areas = ArgumentCaptor.forClass(List.class);
+        verify(callback).handleMultipleAreaDefinition(areas.capture());
+        return areas.getValue().stream().map(area -> area.href).toList();
+    }
+
+    private static String areas(@Nullable String clientTag, @Nullable String continuationToken, int... ids) {
+        JsonObject header = new JsonObject();
+        header.addProperty("MessageBodyType", "MultipleAreaDefinition");
+        header.addProperty("StatusCode", "200 OK");
+        header.addProperty("Url", "/area");
+        if (clientTag != null) {
+            header.addProperty("ClientTag", clientTag);
+        }
+        if (continuationToken != null) {
+            JsonObject paging = new JsonObject();
+            paging.addProperty("ContinuationToken", continuationToken);
+            header.add("Paging", paging);
+        }
+        StringBuilder areas = new StringBuilder();
+        for (int id : ids) {
+            areas.append(areas.isEmpty() ? "" : ",").append("{\"href\":\"/area/").append(id)
+                    .append("\",\"Name\":\"Area ").append(id).append("\"}");
+        }
+        return """
+                {"CommuniqueType":"ReadResponse","Header":%s,"Body":{"Areas":[%s]}}""".formatted(header, areas);
+    }
+}
