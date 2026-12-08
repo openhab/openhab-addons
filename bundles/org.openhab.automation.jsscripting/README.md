@@ -153,7 +153,7 @@ This table gives an overview over the `event` object:
 
 All properties are typeof `string` except for properties contained by `raw` which are unmodified from the original types.
 
-To learn more about the structure of the event source, refer to the [Event Bus](/docs/developer/utils/events.html#the-core-events) documentation.
+To learn more about the structure of the event source, refer to the [Event Bus](https://www.openhab.org/docs/developer/utils/events.html#the-core-events) documentation.
 
 Please note that when using `GenericEventTrigger`, the available properties depend on the chosen event types.
 It is not possible for the openhab-js library to provide type conversions for all properties of all openHAB events, as those are too many.
@@ -240,7 +240,7 @@ Supported logging functions include:
 Where `obj1 ... objN` is a list of JavaScript objects to output.
 The string representations of each of these objects are appended together in the order listed and output.
 
-Script logging is enabled by default at the `INFO` level (messages from `console.debug` and `console.trace` won't be displayed), but can be configured using the [openHAB console](/docs/administration/console.html), e.g.:
+Script logging is enabled by default at the `INFO` level (messages from `console.debug` and `console.trace` won't be displayed), but can be configured using the [openHAB console](https://www.openhab.org/docs/administration/console.html), e.g.:
 
 ```text
 log:set DEBUG org.openhab.automation.jsscripting.rule.ruleUID
@@ -779,7 +779,7 @@ See [openhab-js : actions.Ephemeris](https://openhab.github.io/openhab-js/action
 Ephemeris is a way to determine what type of day today or the number of days before or after today is.
 For example, a way to determine if today is a weekend, a public holiday, someone’s birthday, trash day, etc.
 
-Additional information can be found on the [Ephemeris Actions Docs](/docs/configuration/actions.html#ephemeris) as well as the [Ephemeris Javadoc](https://www.openhab.org/javadoc/latest/org/openhab/core/model/script/actions/ephemeris).
+Additional information can be found on the [Ephemeris Actions Docs](https://www.openhab.org/docs/configuration/actions.html#ephemeris) as well as the [Ephemeris Javadoc](https://www.openhab.org/javadoc/latest/org/openhab/core/model/script/actions/ephemeris).
 
 ```javascript
 var weekend = actions.Ephemeris.isWeekend();
@@ -1226,7 +1226,7 @@ When a type or string that cannot be handled is encountered, an error is thrown.
 ### Quantity
 
 The `Quantity` class greatly simplifies Quantity handling by providing unit conversion, comparisons and mathematical operations.
-A Quantity consists of a measurement and its [Unit of Measurement (UoM)](/docs/concepts/units-of-measurement.html#list-of-units), e.g. `5.7 m` (the measurement is `5.7`, the unit is `m` meters).
+A Quantity consists of a measurement and its [Unit of Measurement (UoM)](https://www.openhab.org/docs/concepts/units-of-measurement.html#list-of-units), e.g. `5.7 m` (the measurement is `5.7`, the unit is `m` meters).
 
 Internally using the openHAB `QuantityType`, which relies on [`javax.measure`](https://unitsofmeasurement.github.io/unit-api/), it supports all units and dimensions that openHAB supports.
 If your unit is not listed in the UoM docs, it is very likely that it is still supported, e.g. the Angstrom Å for very small lengths (1 Å = 10 nm).
@@ -1244,11 +1244,15 @@ The argument `value` can be a Quantity-compatible `Item`, a string, a `Quantity`
 - `$unit` is optional (unit-less quantities are possible) and can have a prefix like `m` (milli) or `M` (mega)
 - `$unit` does not allow whitespaces.
 - `$unit` does allow superscript, e.g. `²` instead of `^2`.
+  `^` only works for the last unit, e.g. `m/s^2`; use superscript for the powers of other units, e.g. `m²/s²`.
 - `$unit` requires the `*` between two units to be present, although you usually omit it (which is mathematically seen allowed, but openHAB needs the `*`).
+  Without the `*`, openHAB reads the string as a single unit symbol, e.g. `ms` is millisecond and not metre times second.
+- `$unit` should use a predefined symbol where one exists, e.g. `kWh` instead of `kW*h`.
+  `kW*h` describes the same amount, but it is a different unit, which is not cancelled against `kWh` in calculations (see [Mathematical Operators](#mathematical-operators)).
 
-Generally, you can expect a unit consisting of two (or more) units to need a `*`, e.g. `Nm` is `N*m`,
+Generally, you can expect a unit consisting of two (or more) units without a symbol of its own to need a `*`, e.g. `Nm` is `N*m`.
 
-Nearly all [Units of Measurement (UoM)](/docs/concepts/units-of-measurement.html#list-of-units) are expected to work with `Quantity`.
+Nearly all [Units of Measurement (UoM)](https://www.openhab.org/docs/concepts/units-of-measurement.html#list-of-units) are expected to work with `Quantity`.
 `ɡₙ` (standard gravity) is known to not work.
 
 ```javascript
@@ -1256,17 +1260,18 @@ Nearly all [Units of Measurement (UoM)](/docs/concepts/units-of-measurement.html
 var qty = Quantity('5.75 m');
 qty = Quantity('1 N*m');
 qty = Quantity('1 m/s');
-qty = Quantity('1 m^2/s^2');
-qty = Quantity('1 m^2/s^-2'); // negative powers
+qty = Quantity('1 m²/s²');
+qty = Quantity('1 m*s^-2'); // negative powers, same as m/s²
 qty = Quantity('1'); // unitless quantity
 qty = Quantity(items.my_uom_item);
 
 // Not allowed:
 qty = Quantity('m');
 qty = Quantity('1 Nm'); // * is required
-qty = Quantity('1 m^2 / s^2'); // whitespaces are not allowed
-qty = Quantity('1 m^2 s^2'); // / is required
-qty = Quantity('1 m2/s2'); // ^ is required
+qty = Quantity('1 m² / s²'); // whitespaces are not allowed
+qty = Quantity('1 m² s²'); // / is required
+qty = Quantity('1 m2/s2'); // superscript is required
+qty = Quantity('1 m^2/s^2'); // ^ only works for the last unit
 ```
 
 Note: It is possible to create a unit-less (without a unit) Quantity, however, there is no advantage over using a `number` instead.
@@ -1305,6 +1310,15 @@ var floatValue = qty.float;
 - `subtract(value)` ⇒ `Quantity`: `value` can be a Quantity-compatible `Item`, a string or a `Quantity`
 
 For the string the same rules apply as described above.
+
+Units of the result are only cancelled if they are identical.
+Use `toUnit` to convert a result to the unit you need:
+
+```javascript
+Quantity('10 kWh').multiply('0.30 EUR/kWh'); // 3 EUR
+Quantity('10 kW*h').multiply('0.30 EUR/kWh'); // 3 kW·h·EUR/kWh, as kW*h is a different unit than kWh
+Quantity('10 kW*h').multiply('0.30 EUR/kWh').toUnit('EUR'); // 3 EUR
+```
 
 See [openhab-js : Quantity](https://openhab.github.io/openhab-js/Quantity.html) for full API documentation.
 
@@ -1483,7 +1497,7 @@ See [Examples](#rule-builder-examples) for further patterns.
       - `.from(state)`
       - `.fromOn()`
       - `.fromOff()`
-      - `.for(duration)` where duration is in milliseconds
+      - `.for(duration)` where duration is in milliseconds, as ISO-8601 duration string, or as JS-Joda [`time.Duration`](#time)
   - `.memberOf(groupName)`: Specifies a group Item as the source of changes to trigger the rule.
     - `.receivedCommand()`, `.receivedUpdate()`, `.changed()` allows to define the received command/update, respective new state:
       - `.of(command)`
@@ -1494,7 +1508,7 @@ See [Examples](#rule-builder-examples) for further patterns.
       - `.from(state)`
       - `.fromOn()`
       - `.fromOff()`
-      - `.for(duration)` where duration is in milliseconds
+      - `.for(duration)` where duration is in milliseconds, as ISO-8601 duration string, or as JS-Joda [`time.Duration`](#time)
   - `.system()`: Specifies a system event as a source for the rule to fire.
     - `.ruleEngineStarted()`
     - `.rulesLoaded()`
@@ -1697,7 +1711,7 @@ var { ON, OFF, QuantityType } = require('@runtime');
 // var QuantityType = runtime.QuantityType;
 ```
 
-A list of available utilities and types can be found in the [JSR223 Default Preset documentation](/docs/configuration/jsr223.html#default-preset-importpreset-not-required).
+A list of available utilities and types can be found in the [JSR223 Default Preset documentation](https://www.openhab.org/docs/configuration/jsr223.html#default-preset-importpreset-not-required).
 
 `require('@runtime')` also defines "services" such as `items`, `things`, `rules`, `events`, `actions`, `ir`, `itemRegistry`.
 You can use these services for backwards compatibility or ease migration from JSR223 scripts.
