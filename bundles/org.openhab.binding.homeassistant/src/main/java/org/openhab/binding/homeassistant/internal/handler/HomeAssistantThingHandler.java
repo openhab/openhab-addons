@@ -38,9 +38,11 @@ import org.openhab.binding.homeassistant.internal.HomeAssistantBindingConstants;
 import org.openhab.binding.homeassistant.internal.HomeAssistantChannelLinkageChecker;
 import org.openhab.binding.homeassistant.internal.HomeAssistantPythonBridge;
 import org.openhab.binding.homeassistant.internal.ImageDownload;
+import org.openhab.binding.homeassistant.internal.actions.HomeAssistantInfraredThingActions;
 import org.openhab.binding.homeassistant.internal.actions.HomeAssistantUpdateThingActions;
 import org.openhab.binding.homeassistant.internal.component.AbstractComponent;
 import org.openhab.binding.homeassistant.internal.component.ComponentFactory;
+import org.openhab.binding.homeassistant.internal.component.Infrared;
 import org.openhab.binding.homeassistant.internal.component.Update;
 import org.openhab.binding.homeassistant.internal.exception.ConfigurationException;
 import org.openhab.binding.mqtt.generic.AbstractMQTTThingHandler;
@@ -90,6 +92,7 @@ import com.google.gson.JsonParser;
  * @author Cody Cutrer - Resolve normalized component ID collisions
  * @author Cody Cutrer - Preserve discovery identities across lifecycle changes
  * @author Cody Cutrer - Refresh availability subscriptions after encoding changes
+ * @author Cody Cutrer - Route infrared Thing actions to discovered emitters
  */
 @NonNullByDefault
 public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
@@ -133,6 +136,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
     private Set<HaID> discoveryHomeAssistantIDs = new HashSet<>();
 
     private boolean started;
+    private boolean infraredActionRegistered;
     private @Nullable Update updateComponent;
 
     /**
@@ -294,14 +298,16 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
                     // we need to join all the stops, otherwise they might not be done when start is called
                     .collect(FutureCollector.allOf()).join();
 
-            haComponents.clear();
-            haComponentsByUniqueId.clear();
-            haComponentsByDiscoveryId.clear();
-            representativesByUniqueId.clear();
-            // Assignments survive broker reconnects; initialize() reloads them for a new configuration.
-            channelStates.clear();
-            updateComponent = null;
-            started = false;
+            synchronized (haComponents) {
+                haComponents.clear();
+                haComponentsByUniqueId.clear();
+                haComponentsByDiscoveryId.clear();
+                representativesByUniqueId.clear();
+                // Assignments survive broker reconnects; initialize() reloads them for a new configuration.
+                channelStates.clear();
+                updateComponent = null;
+                started = false;
+            }
         }
         super.stop();
     }
@@ -467,6 +473,29 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
             }
             updateThingType(typeID);
         }
+    }
+
+    public void sendInfrared(List<Integer> timings, @Nullable Integer modulation, int repeatCount,
+            @Nullable String id) {
+        List<Infrared> emitters;
+        synchronized (haComponents) {
+            emitters = haComponents.values().stream().filter(Infrared.class::isInstance).map(Infrared.class::cast)
+                    .filter(Infrared::isEmitter).filter(emitter -> id == null || id.equals(emitter.getComponentId()))
+                    .toList();
+        }
+        if (emitters.isEmpty()) {
+            throw new IllegalArgumentException(
+                    id == null ? "The Thing has no infrared emitter" : "No infrared emitter with component ID " + id);
+        }
+        if (emitters.size() > 1) {
+            throw new IllegalArgumentException("Specify an infrared emitter ID: "
+                    + emitters.stream().map(Infrared::getComponentId).sorted().toList());
+        }
+        emitters.getFirst().send(timings, modulation, repeatCount).whenComplete((sent, error) -> {
+            if (error != null || !Boolean.TRUE.equals(sent)) {
+                logger.debug("Could not send infrared command for {}", getThing().getUID(), error);
+            }
+        });
     }
 
     public void doUpdate() {
@@ -702,6 +731,10 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         haComponentsByUniqueId.put(component.getUniqueId(), component);
         haComponentsByDiscoveryId.put(component.getDiscoveryIdentity(), component);
 
+        if (!infraredActionRegistered && component instanceof Infrared infrared && infrared.isEmitter()) {
+            infraredActionRegistered = true;
+            thingHandlerFactory.registerService(this, HomeAssistantInfraredThingActions.class);
+        }
         if (component instanceof Update updateComponent) {
             this.updateComponent = updateComponent;
             updateComponent.setReleaseStateUpdateListener(this::releaseStateUpdated);
