@@ -43,6 +43,13 @@ public interface HomeAssistantConnectionListener {
     void onAuthenticationFailed(String message);
 
     /**
+     * Called when Home Assistant does not support the {@code subscribe_entities} command.
+     *
+     * @param message the reason reported by Home Assistant
+     */
+    void onUnsupportedVersion(String message);
+
+    /**
      * Called when the WebSocket connection is closed, whether cleanly or unexpectedly.
      *
      * @param reason the close reason

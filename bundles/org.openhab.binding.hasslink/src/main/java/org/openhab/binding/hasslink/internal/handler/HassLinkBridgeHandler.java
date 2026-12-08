@@ -568,6 +568,12 @@ public class HassLinkBridgeHandler extends BaseBridgeHandler implements HomeAssi
     }
 
     @Override
+    public void onUnsupportedVersion(String message) {
+        stopRegistryPolling();
+        updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, message);
+    }
+
+    @Override
     public void onConnectionClosed(String reason) {
         stopRegistryPolling();
         updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, reason);

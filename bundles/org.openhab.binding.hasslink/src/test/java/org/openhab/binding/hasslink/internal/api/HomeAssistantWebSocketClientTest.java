@@ -40,9 +40,14 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.hasslink.internal.handler.HassLinkBridgeHandler;
 import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -56,7 +61,8 @@ class HomeAssistantWebSocketClientTest {
 
     private static final long TEST_TIMEOUT_SECONDS = 5;
 
-    private record ClientFixture(HomeAssistantWebSocketClient client, List<String> sentMessages) {
+    private record ClientFixture(HomeAssistantWebSocketClient client, HomeAssistantConnectionListener listener,
+            List<String> sentMessages) {
     }
 
     @Test
@@ -74,9 +80,29 @@ class HomeAssistantWebSocketClientTest {
 
         assertFalse(hasCommand(fixture.sentMessages(), "get_states"));
         assertFalse(hasEventSubscription(fixture.sentMessages(), "state_changed"));
+        verify(fixture.listener()).onUnsupportedVersion(
+                org.mockito.ArgumentMatchers.contains("Home Assistant 2022.4 or newer is required"));
 
         fixture.client().updateEntitySubscriptions(Set.of("sensor.test"));
         assertEquals(2, countCommands(fixture.sentMessages(), "subscribe_entities"));
+    }
+
+    @Test
+    void unsupportedEntitySubscriptionSetsBridgeOffline() {
+        Bridge bridge = mock(Bridge.class);
+        HassLinkBridgeHandler handler = new HassLinkBridgeHandler(bridge, mock(WebSocketFactory.class));
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        handler.setCallback(callback);
+        String message = "Home Assistant 2022.4 or newer is required to use subscribe_entities";
+
+        handler.onUnsupportedVersion(message);
+
+        ArgumentCaptor<ThingStatusInfo> statusCaptor = ArgumentCaptor.forClass(ThingStatusInfo.class);
+        verify(callback).statusUpdated(eq(bridge), statusCaptor.capture());
+        ThingStatusInfo status = statusCaptor.getValue();
+        assertEquals(ThingStatus.OFFLINE, status.getStatus());
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
+        assertEquals(message, status.getDescription());
     }
 
     @Test
@@ -260,8 +286,9 @@ class HomeAssistantWebSocketClientTest {
 
     private ClientFixture createConnectedClient() {
         WebSocketClient wsClient = mock(WebSocketClient.class);
-        HomeAssistantWebSocketClient client = new HomeAssistantWebSocketClient(wsClient, "token",
-                mock(HomeAssistantConnectionListener.class), mock(ScheduledExecutorService.class));
+        HomeAssistantConnectionListener listener = mock(HomeAssistantConnectionListener.class);
+        HomeAssistantWebSocketClient client = new HomeAssistantWebSocketClient(wsClient, "token", listener,
+                mock(ScheduledExecutorService.class));
         Session session = mock(Session.class);
         when(session.isOpen()).thenReturn(true);
         client.onWebSocketOpen(session);
@@ -270,7 +297,7 @@ class HomeAssistantWebSocketClientTest {
             sentMessages.add(invocation.getArgument(0));
             return null;
         }).when(session).sendText(anyString(), any());
-        return new ClientFixture(client, sentMessages);
+        return new ClientFixture(client, listener, sentMessages);
     }
 
     private void sendResult(HomeAssistantWebSocketClient client, int id, boolean success) {

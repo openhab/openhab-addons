@@ -541,9 +541,13 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
                 }
             }
             if (!result.success) {
+                String serverMessage = error != null && error.message != null ? error.message : "unknown error";
                 logger.warn(
                         "Failed to subscribe to Home Assistant entity updates (Home Assistant 2022.4 or newer is required): {}",
-                        error != null ? error.message : "unknown error");
+                        serverMessage);
+                listener.onUnsupportedVersion(
+                        "Home Assistant 2022.4 or newer is required to use subscribe_entities. Server response: "
+                                + serverMessage);
             }
             return;
         }
