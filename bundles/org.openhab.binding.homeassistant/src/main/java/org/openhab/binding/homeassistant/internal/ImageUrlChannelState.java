@@ -13,7 +13,6 @@
 package org.openhab.binding.homeassistant.internal;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
@@ -37,6 +36,7 @@ import org.openhab.core.thing.binding.generic.ChannelTransformation;
 @NonNullByDefault
 class ImageUrlChannelState extends HomeAssistantChannelState {
     private final ImageDownload imageDownload;
+    private final PayloadCodec payloadCodec;
 
     private final Object downloadLock = new Object();
     private @Nullable Future<?> download;
@@ -46,9 +46,10 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
 
     ImageUrlChannelState(ChannelConfig config, ChannelUID channelUID, Value cachedValue,
             ChannelStateUpdateListener listener, @Nullable ChannelTransformation transformation,
-            ImageDownload imageDownload) {
-        super(config, channelUID, cachedValue, listener, null, transformation, null);
+            ImageDownload imageDownload, PayloadCodec payloadCodec) {
+        super(config, channelUID, cachedValue, listener, null, transformation, null, payloadCodec);
         this.imageDownload = imageDownload;
+        this.payloadCodec = payloadCodec;
     }
 
     @Override
@@ -75,7 +76,10 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
 
     @Override
     public void processMessage(String topic, byte[] payload) {
-        String decoded = new String(payload, StandardCharsets.UTF_8);
+        String decoded = payloadCodec.decode(payload);
+        if (decoded == null) {
+            return;
+        }
         String url = incomingTransformation.apply(decoded).orElse(null);
         URI uri = ImageDownload.parseUri(url);
         if (uri == null || !imageDownload.allows(uri)) {

@@ -334,9 +334,9 @@ public class ComponentChannel {
             ImageDownload downloader = imageDownload;
             channelState = downloader != null
                     ? new ImageUrlChannelState(channelConfig, channelUID, valueState, channelStateUpdateListener,
-                            incomingTransformation, downloader)
+                            incomingTransformation, downloader, component.getPayloadCodec())
                     : new HomeAssistantChannelState(channelConfig, channelUID, valueState, channelStateUpdateListener,
-                            commandFilter, incomingTransformation, outgoingTransformation);
+                            commandFilter, incomingTransformation, outgoingTransformation, component.getPayloadCodec());
 
             if (!component.isEnabledByDefault() || !component.isVisibleByDefault()) {
                 isAdvanced = true;

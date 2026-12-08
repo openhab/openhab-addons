@@ -33,6 +33,7 @@ import org.openhab.binding.homeassistant.internal.DiscoverComponents.ComponentId
 import org.openhab.binding.homeassistant.internal.HaID;
 import org.openhab.binding.homeassistant.internal.HomeAssistantBindingConstants;
 import org.openhab.binding.homeassistant.internal.HomeAssistantChannelTransformation;
+import org.openhab.binding.homeassistant.internal.HomeAssistantPayloadCodec;
 import org.openhab.binding.homeassistant.internal.HomeAssistantPythonBridge;
 import org.openhab.binding.homeassistant.internal.component.ComponentFactory.ComponentContext;
 import org.openhab.binding.homeassistant.internal.config.dto.AbstractComponentConfiguration;
@@ -41,6 +42,7 @@ import org.openhab.binding.homeassistant.internal.config.dto.AvailabilityMode;
 import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
 import org.openhab.binding.mqtt.generic.AvailabilityTracker;
 import org.openhab.binding.mqtt.generic.ChannelState;
+import org.openhab.binding.mqtt.generic.ChannelState.PayloadCodec;
 import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.MqttChannelStateDescriptionProvider;
 import org.openhab.binding.mqtt.generic.values.TextValue;
@@ -116,6 +118,7 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
     // Used to determine if a component has changed.
     protected final int configHash;
     protected final C config;
+    private final PayloadCodec payloadCodec;
 
     protected boolean configSeen;
     protected final String uniqueId;
@@ -145,6 +148,7 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
         this.componentContext = componentContext;
 
         this.config = config;
+        this.payloadCodec = new HomeAssistantPayloadCodec(getPython(), config.getEncoding());
         this.configHash = componentContext.getConfigJSON().hashCode();
 
         // try for a simple component/group ID first; if there are conflicts
@@ -175,7 +179,8 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
                             false);
                 }
                 componentContext.getTracker().addAvailabilityTopic(availability.getTopic(),
-                        availability.getPayloadAvailable(), availability.getPayloadNotAvailable(), transformation);
+                        availability.getPayloadAvailable(), availability.getPayloadNotAvailable(), transformation,
+                        payloadCodec);
             }
         } else {
             String availabilityTopic = this.config.getAvailabilityTopic();
@@ -187,7 +192,7 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
                             false);
                 }
                 componentContext.getTracker().addAvailabilityTopic(availabilityTopic, this.config.getPayloadAvailable(),
-                        this.config.getPayloadNotAvailable(), transformation);
+                        this.config.getPayloadNotAvailable(), transformation, payloadCodec);
             }
         }
     }
@@ -428,6 +433,10 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
 
     public HomeAssistantPythonBridge getPython() {
         return componentContext.getPython();
+    }
+
+    public PayloadCodec getPayloadCodec() {
+        return payloadCodec;
     }
 
     public C getConfig() {

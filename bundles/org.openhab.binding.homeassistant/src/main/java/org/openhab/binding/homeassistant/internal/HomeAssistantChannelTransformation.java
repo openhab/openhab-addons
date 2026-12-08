@@ -44,6 +44,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
     private final AbstractComponent<?> component;
     private final Value template;
     private final boolean command;
+    private final boolean raw;
     private final String defaultValue;
     private final boolean parseValueAsInteger;
     private final @Nullable String temporalValueType;
@@ -87,6 +88,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
         this.python = python;
         this.component = component;
         this.command = command;
+        this.raw = component.getConfig().getEncoding().isEmpty();
         this.template = command ? python.newCommandTemplate(template) : python.newValueTemplate(template);
         this.defaultValue = defaultValue;
         this.parseValueAsInteger = parseValueAsInteger;
@@ -119,12 +121,8 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
 
     public @Nullable String transform(Object value) {
         try {
-            String temporalType = temporalValueType;
-            if (temporalType != null) {
-                return python.renderTemporalCommandTemplate(template, value, temporalType);
-            }
-            return command ? python.renderCommandTemplate(template, value)
-                    : python.renderValueTemplate(template, value, defaultValue);
+            return command ? python.renderCommandTemplate(template, value, raw, temporalValueType)
+                    : python.renderValueTemplate(template, value, defaultValue, raw);
         } catch (PolyglotException e) {
             logger.warn("Applying template for component {} failed: {}", component.getHaID().toShortTopic(),
                     e.getMessage());
@@ -134,7 +132,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
 
     public @Nullable String transform(Object value, Map<String, @Nullable Object> variables) {
         try {
-            return command ? python.renderCommandTemplate(template, value, variables)
+            return command ? python.renderCommandTemplate(template, value, raw, variables)
                     : python.renderValueTemplate(template, value, defaultValue, variables);
         } catch (PolyglotException e) {
             logger.warn("Applying template for component {} failed: {}", component.getHaID().toShortTopic(),

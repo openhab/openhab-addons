@@ -47,13 +47,16 @@ public class HomeAssistantChannelState extends ChannelState {
      * @param channelStateUpdateListener A channel state update listener
      * @param commandFilter A filter for commands, on <code>true</code> command will be published, on
      *            <code>false</code> ignored. Can be <code>null</code> to publish all commands.
+     * @param incomingTransformation template applied after decoding channel text
+     * @param outgoingTransformation template applied before encoding channel text
+     * @param payloadCodec encoding configured by the Home Assistant component
      */
     public HomeAssistantChannelState(ChannelConfig config, ChannelUID channelUID, Value cachedValue,
             @Nullable ChannelStateUpdateListener channelStateUpdateListener, @Nullable Predicate<Command> commandFilter,
             @Nullable ChannelTransformation incomingTransformation,
-            @Nullable ChannelTransformation outgoingTransformation) {
+            @Nullable ChannelTransformation outgoingTransformation, PayloadCodec payloadCodec) {
         super(config, channelUID, cachedValue, channelStateUpdateListener, incomingTransformation,
-                outgoingTransformation);
+                outgoingTransformation, payloadCodec);
         this.commandFilter = commandFilter;
     }
 

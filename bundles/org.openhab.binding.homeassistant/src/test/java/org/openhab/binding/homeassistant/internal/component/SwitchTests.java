@@ -14,7 +14,10 @@ package org.openhab.binding.homeassistant.internal.component;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verify;
 
+import java.nio.charset.Charset;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -23,12 +26,14 @@ import org.openhab.binding.mqtt.generic.values.OnOffValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.types.UnDefType;
 
 /**
  * Tests for {@link Switch}
  *
  * @author Anton Kharuzhy - Initial contribution
+ * @author Cody Cutrer - MQTT payload encoding coverage
  */
 @SuppressWarnings("null")
 @NonNullByDefault
@@ -225,6 +230,64 @@ public class SwitchTests extends AbstractComponentTests {
         publishMessage("zigbee2mqtt/th1", "{\"auto_lock\": \"MANUAL\"}");
         assertState(component, Switch.SWITCH_CHANNEL_ID, OnOffType.OFF);
         assertState(component, Switch.JSON_ATTRIBUTES_CHANNEL_ID, UnDefType.NULL);
+    }
+
+    @Test
+    public void testPayloadEncoding() {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "encoding": "cp1252",
+                  "state_topic": "switch/state",
+                  "value_template": "{{ value_json.state }}",
+                  "command_topic": "switch/set",
+                  "command_template": "{{ value }} €",
+                  "json_attributes_topic": "switch/attributes",
+                  "json_attributes_template": "{{ value_json.label }}",
+                  "availability": [{"topic": "switch/availability", "payload_available": "€"}]
+                }
+                """);
+        linkAllChannels(component);
+        Charset encoding = Charset.forName("windows-1252");
+
+        assertThat(publishMessage("switch/availability", "€".getBytes(encoding)), is(true));
+        assertThat(haThing.getStatus(), is(ThingStatus.ONLINE));
+
+        publishMessage("switch/state", "{\"state\": \"ON\", \"label\": \"€\"}".getBytes(encoding));
+        assertState(component, Switch.SWITCH_CHANNEL_ID, OnOffType.ON);
+        publishMessage("switch/state", new byte[] { (byte) 0x81 });
+        assertState(component, Switch.SWITCH_CHANNEL_ID, OnOffType.ON);
+        publishMessage("switch/state", "{\"state\": \"OFF\"}".getBytes(encoding));
+        assertState(component, Switch.SWITCH_CHANNEL_ID, OnOffType.OFF);
+
+        publishMessage("switch/attributes", "{\"label\": \"€\"}".getBytes(encoding));
+        assertState(component, Switch.JSON_ATTRIBUTES_CHANNEL_ID, new StringType("€"));
+
+        sendCommand(component, Switch.SWITCH_CHANNEL_ID, OnOffType.ON);
+        verify(bridgeConnection).publish(eq("switch/set"), eq("ON €".getBytes(encoding)), anyInt(), anyBoolean());
+    }
+
+    @Test
+    public void testRawPayloadEncoding() {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "encoding": "",
+                  "state_topic": "switch/state",
+                  "value_template": "{{ 'ON' if value[0] == 255 else 'OFF' }}",
+                  "command_topic": "switch/set",
+                  "command_template": "b'\\\\xff'",
+                  "json_attributes_topic": "switch/attributes"
+                }
+                """);
+        linkAllChannels(component);
+        byte[] payload = { (byte) 0xff };
+
+        publishMessage("switch/state", payload);
+        assertState(component, Switch.SWITCH_CHANNEL_ID, OnOffType.ON);
+        publishMessage("switch/attributes", payload);
+        assertState(component, Switch.JSON_ATTRIBUTES_CHANNEL_ID, new StringType("ÿ"));
+
+        sendCommand(component, Switch.SWITCH_CHANNEL_ID, OnOffType.ON);
+        verify(bridgeConnection).publish(eq("switch/set"), eq(payload), anyInt(), anyBoolean());
     }
 
     @Override

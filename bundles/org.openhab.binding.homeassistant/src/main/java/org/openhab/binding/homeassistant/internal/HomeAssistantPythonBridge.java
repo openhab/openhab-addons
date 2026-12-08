@@ -42,6 +42,7 @@ import org.slf4j.LoggerFactory;
  * Centralizes all calls into python to ensure thread safety and a single cached context
  *
  * @author Cody Cutrer - Initial contribution
+ * @author Cody Cutrer - MQTT payload encoding
  */
 @NonNullByDefault
 @Component(service = HomeAssistantPythonBridge.class)
@@ -51,7 +52,7 @@ public class HomeAssistantPythonBridge {
     private final Context context;
     private final Value newRawTemplateMeth, newCommandTemplateMeth, newValueTemplateMeth, renderCommandTemplateMeth,
             renderValueTemplateMeth, renderCommandTemplateWithVariablesMeth, renderValueTemplateWithVariablesMeth,
-            parseTemporalStateMeth, processDiscoveryConfigMeth, listMeth;
+            parseTemporalStateMeth, processDiscoveryConfigMeth, listMeth, decodePayloadMeth, encodePayloadMeth;
 
     @Activate
     public HomeAssistantPythonBridge() {
@@ -96,11 +97,12 @@ public class HomeAssistantPythonBridge {
                         def new_command_template(template):
                             return MqttCommandTemplate(template)
 
-                        def render_command_template(template, value, temporal_type=None):
+                        def render_command_template(template, value, raw, temporal_type=None):
+                            variables = None
                             if temporal_type is not None:
                                 parser = {"date": date, "datetime": datetime, "time": time}[temporal_type]
-                                return template.render(value=value, variables={"value": parser.fromisoformat(str(value))})
-                            return template.render(value=value)
+                                variables = {"value": parser.fromisoformat(str(value))}
+                            return render_command_template_with_variables(template, value, raw, variables)
 
                         def parse_temporal_state(payload, temporal_type):
                             try:
@@ -113,14 +115,30 @@ public class HomeAssistantPythonBridge {
                                 value = value.time()
                             return value.isoformat()
 
-                        def render_command_template_with_variables(template, value, variables):
-                            return template.render(value=value, variables=variables)
+                        def render_command_template_with_variables(template, value, raw, variables):
+                            result = template.render(value=value, variables=variables)
+                            return result.decode("latin-1") if raw and isinstance(result, bytes) else result
 
                         def new_value_template(template):
                             return MqttValueTemplate(template)
 
-                        def render_value_template(template, payload, default):
-                            return template.render_with_possible_json_value(payload=payload, default=default)
+                        def render_value_template(template, payload, default, raw):
+                            if raw:
+                                payload = payload.encode("latin-1")
+                            result = template.render_with_possible_json_value(payload=payload, default=default)
+                            return result.decode("latin-1") if isinstance(result, (bytes, bytearray)) else result
+
+                        def decode_payload(payload, encoding):
+                            try:
+                                return payload.encode("latin-1").decode(encoding)
+                            except (LookupError, UnicodeError):
+                                return None
+
+                        def encode_payload(payload, encoding):
+                            try:
+                                return payload.encode(encoding).decode("latin-1")
+                            except (LookupError, UnicodeError):
+                                return None
 
                         def render_value_template_with_variables(template, payload, default, variables):
                             return template.render_with_possible_json_value(payload=payload, default=default, variables=variables)
@@ -132,6 +150,8 @@ public class HomeAssistantPythonBridge {
         renderCommandTemplateWithVariablesMeth = bindings.getMember("render_command_template_with_variables");
         newValueTemplateMeth = bindings.getMember("new_value_template");
         renderValueTemplateMeth = bindings.getMember("render_value_template");
+        decodePayloadMeth = bindings.getMember("decode_payload");
+        encodePayloadMeth = bindings.getMember("encode_payload");
         renderValueTemplateWithVariablesMeth = bindings.getMember("render_value_template_with_variables");
         parseTemporalStateMeth = bindings.getMember("parse_temporal_state");
         processDiscoveryConfigMeth = bindings.getMember("process_discovery_config");
@@ -146,12 +166,8 @@ public class HomeAssistantPythonBridge {
         return newCommandTemplateMeth.execute(template);
     }
 
-    public String renderCommandTemplate(Value template, Object value) {
-        return renderCommandTemplateMeth.execute(template, value).asString();
-    }
-
-    String renderTemporalCommandTemplate(Value template, Object value, String temporalType) {
-        return renderCommandTemplateMeth.execute(template, value, temporalType).asString();
+    String renderCommandTemplate(Value template, Object value, boolean raw, @Nullable String temporalType) {
+        return renderCommandTemplateMeth.execute(template, value, raw, temporalType).asString();
     }
 
     public @Nullable String parseTemporalState(String payload, String temporalType) {
@@ -159,16 +175,26 @@ public class HomeAssistantPythonBridge {
         return parsed.isNull() ? null : parsed.asString();
     }
 
-    public String renderCommandTemplate(Value template, Object value, Map<String, @Nullable Object> variables) {
-        return renderCommandTemplateWithVariablesMeth.execute(template, value, variables).asString();
+    String renderCommandTemplate(Value template, Object value, boolean raw, Map<String, @Nullable Object> variables) {
+        return renderCommandTemplateWithVariablesMeth.execute(template, value, raw, variables).asString();
     }
 
     public Value newValueTemplate(Value template) {
         return newValueTemplateMeth.execute(template);
     }
 
-    public String renderValueTemplate(Value template, Object payload, String defaultValue) {
-        return renderValueTemplateMeth.execute(template, payload, defaultValue).asString();
+    String renderValueTemplate(Value template, Object payload, String defaultValue, boolean raw) {
+        return renderValueTemplateMeth.execute(template, payload, defaultValue, raw).asString();
+    }
+
+    @Nullable
+    String decodePayload(String payload, String encoding) {
+        return decodePayloadMeth.execute(payload, encoding).asString();
+    }
+
+    @Nullable
+    String encodePayload(String payload, String encoding) {
+        return encodePayloadMeth.execute(payload, encoding).asString();
     }
 
     public String renderValueTemplate(Value template, Object payload, String defaultValue,
