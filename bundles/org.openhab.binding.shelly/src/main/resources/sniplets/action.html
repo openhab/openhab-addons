@@ -14,7 +14,7 @@
         </p>
         
         <p style="padding-left: 6px;">
-           <button id="actionButton" class="button"       onclick="location = '${actionUrl}'">${actionButtonLabel}</button> &nbsp;&nbsp;
+           <button id="actionButton" class="button"       data-action-url="${actionUrl}" onclick="shellyManagerNavigate(this.dataset.actionUrl)">${actionButtonLabel}</button> &nbsp;&nbsp;
         </p>
         
         <script type="text/JavaScript">

@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -31,6 +32,7 @@ import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetGatewayConfiguration;
 import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetSensorConfiguration;
 import org.openhab.binding.fineoffsetweatherstation.internal.discovery.FineOffsetGatewayDiscoveryService;
@@ -51,13 +53,13 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
 import org.openhab.core.thing.binding.ThingHandler;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
-import org.openhab.core.thing.type.ChannelKind;
-import org.openhab.core.thing.type.ChannelType;
-import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.FrameworkUtil;
@@ -93,6 +95,8 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
     private static final int FAST_BRIDGE_INFO_ATTEMPTS = 3;
     /** Gateway information still missing after this many reads is taken as not supported by the gateway. */
     private static final int MAX_BRIDGE_INFO_ATTEMPTS = 12;
+    /** Discovery results of sensors not reported for this many discover intervals expire from the inbox. */
+    private static final int SENSOR_RESULT_TTL_INTERVALS = 3;
     private static final String NO_VALID_RESPONSE = "@text/offline.comm-error.no-valid-response";
 
     private static final String PROPERTY_FREQUENCY = "frequency";
@@ -106,7 +110,7 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
     private volatile @Nullable GatewayQueryService gatewayQueryService;
 
     private final FineOffsetGatewayDiscoveryService gatewayDiscoveryService;
-    private final ChannelTypeRegistry channelTypeRegistry;
+    private final HttpClient httpClient;
     private final TranslationProvider translationProvider;
     private final LocaleProvider localeProvider;
 
@@ -127,6 +131,7 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
     private final ReentrantLock refreshLock = new ReentrantLock();
     /** The session of the refresh run in progress; guarded by {@link #refreshLock}. */
     private long runSession;
+    private final Map<ChannelUID, State> lastStates = new ConcurrentHashMap<>();
     /** Set when a sensor Thing initialized, so the refresh job applies the last known sensor state to it. */
     private volatile boolean sensorStatePending;
     private volatile @Nullable CommunicationError lastError;
@@ -135,6 +140,7 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
     private boolean firmwarePending = true;
     /** Whether the gateway ever reported its firmware version, so it is worth reading again. */
     private boolean firmwareRead;
+    private boolean macAddressPending = true;
     private boolean systemInfoPending = true;
     private long nextBridgeInfoAttempt;
     private int bridgeInfoAttempts;
@@ -145,12 +151,11 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
     private long nextSensorFetchAttempt;
 
     public FineOffsetGatewayHandler(Bridge bridge, FineOffsetGatewayDiscoveryService gatewayDiscoveryService,
-            ChannelTypeRegistry channelTypeRegistry, TranslationProvider translationProvider,
-            LocaleProvider localeProvider) {
+            HttpClient httpClient, TranslationProvider translationProvider, LocaleProvider localeProvider) {
         super(bridge);
         this.bridgeUID = bridge.getUID();
         this.gatewayDiscoveryService = gatewayDiscoveryService;
-        this.channelTypeRegistry = channelTypeRegistry;
+        this.httpClient = httpClient;
         this.translationProvider = translationProvider;
         this.localeProvider = localeProvider;
         this.bundle = FrameworkUtil.getBundle(FineOffsetGatewayDiscoveryService.class);
@@ -158,6 +163,19 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
+        if (command instanceof RefreshType) {
+            State state = lastStates.get(channelUID);
+            if (state != null) {
+                super.updateState(channelUID, state);
+            }
+        }
+    }
+
+    @Override
+    protected void updateState(ChannelUID channelUID, State state) {
+        // remembered to answer REFRESH commands without querying the gateway outside the refresh job
+        lastStates.put(channelUID, state);
+        super.updateState(channelUID, state);
     }
 
     @Override
@@ -168,20 +186,22 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.no-ip");
             return;
         }
-        if (config.pollingInterval < 1 || config.discoverInterval < 1 || config.timeout < 1
+        if (config.pollingInterval < 1 || config.discoverInterval < 60 || config.timeout < 1
                 || config.failedPollsUntilOffline < 1) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.invalid-interval");
             return;
         }
 
         disposed = false;
-        gatewayQueryService = config.protocol.getGatewayQueryService(config, this::onQueryStatus);
+        lastStates.clear();
+        gatewayQueryService = config.protocol.getGatewayQueryService(config, this::onQueryStatus, httpClient);
         updateStatus(ThingStatus.UNKNOWN);
         reconciler.reset();
         sensorDeviceMap = null;
         sensorStatePending = false;
         firmwarePending = true;
         firmwareRead = false;
+        macAddressPending = true;
         systemInfoPending = true;
         nextBridgeInfoAttempt = System.nanoTime();
         bridgeInfoAttempts = 0;
@@ -278,7 +298,8 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
         sensorDeviceMap = deviceMap;
         sensorStatePending = false;
         updateSensors();
-        gatewayDiscoveryService.addSensors(bridgeUID, deviceMap.values());
+        gatewayDiscoveryService.addSensors(bridgeUID, deviceMap.values(),
+                TimeUnit.NANOSECONDS.toSeconds(discoverIntervalNanos) * SENSOR_RESULT_TTL_INTERVALS);
         return true;
     }
 
@@ -420,8 +441,19 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
             logger.debug("cannot create channel for {}", measuredValue.getDebugName());
             return null;
         }
-        ChannelBuilder builder = ChannelBuilder.create(new ChannelUID(thing.getUID(), measuredValue.getChannelId()))
-                .withKind(ChannelKind.STATE).withType(channelTypeId);
+        ThingHandlerCallback callback = getCallback();
+        if (callback == null) {
+            return null;
+        }
+        // the callback applies the channel type's item type, tags and defaults
+        ChannelBuilder builder;
+        try {
+            builder = callback.createChannelBuilder(new ChannelUID(thing.getUID(), measuredValue.getChannelId()),
+                    channelTypeId);
+        } catch (IllegalArgumentException e) {
+            logger.debug("cannot create channel for {}: {}", measuredValue.getDebugName(), e.getMessage());
+            return null;
+        }
         String channelKey = THING_TYPE_GATEWAY.getId() + ".dynamic-channel." + measuredValue.getChannelPrefix();
         String label = translationProvider.getText(bundle, channelKey + ".label", measuredValue.getDebugName(),
                 localeProvider.getLocale(), measuredValue.getChannelNumber());
@@ -431,11 +463,6 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
         String description = channelDescription(measuredValue, sensorThings);
         if (description != null) {
             builder.withDescription(description);
-        }
-        @Nullable
-        ChannelType type = channelTypeRegistry.getChannelType(channelTypeId);
-        if (type != null) {
-            builder.withAcceptedItemType(type.getItemType());
         }
         return builder.build();
     }
@@ -491,7 +518,7 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
     }
 
     private boolean bridgeInfoPending() {
-        return firmwarePending || systemInfoPending;
+        return firmwarePending || macAddressPending || systemInfoPending;
     }
 
     /**
@@ -511,6 +538,20 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
             }
         }
 
+        if (macAddressPending) {
+            // Discovery sets the MAC address of its broadcast reply as representation property; keep it, as the
+            // gateway's other interfaces may have a different address. Things defined otherwise get it read here.
+            if (properties.containsKey(Thing.PROPERTY_MAC_ADDRESS)) {
+                macAddressPending = false;
+            } else {
+                String macAddress = query(GatewayQueryService::getMacAddress);
+                if (macAddress != null) {
+                    macAddressPending = false;
+                    properties.put(Thing.PROPERTY_MAC_ADDRESS, macAddress);
+                }
+            }
+        }
+
         if (systemInfoPending) {
             SystemInfo systemInfo = query(GatewayQueryService::fetchSystemInfo);
             if (systemInfo != null) {
@@ -525,9 +566,12 @@ public class FineOffsetGatewayHandler extends BaseBridgeHandler {
         }
         if (bridgeInfoPending() && ++bridgeInfoAttempts >= MAX_BRIDGE_INFO_ATTEMPTS) {
             // e.g. ELV gateways and older firmware do not answer every request; stop asking
-            logger.debug("gateway {} did not provide all information after {} attempts (firmware: {}, system info: {})",
-                    bridgeUID, bridgeInfoAttempts, !firmwarePending, !systemInfoPending);
+            logger.debug(
+                    "gateway {} did not provide all information after {} attempts (firmware: {}, MAC: {}, "
+                            + "system info: {})",
+                    bridgeUID, bridgeInfoAttempts, !firmwarePending, !macAddressPending, !systemInfoPending);
             firmwarePending = false;
+            macAddressPending = false;
             systemInfoPending = false;
         }
         return !bridgeInfoPending();

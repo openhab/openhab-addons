@@ -30,7 +30,8 @@ public enum AuthState {
 
     /**
      * Apple rejected the login, e.g. because the entered credentials (apple id / password) are invalid. The login is
-     * not retried before the configuration changes.
+     * not retried before the Thing is re-initialized. This also holds for a locked account or code entry, a required
+     * repair, an unsupported flow and a challenge that ended or could not be started.
      */
     USER_PW_INVALID,
 
@@ -40,7 +41,12 @@ public enum AuthState {
     WAIT_FOR_CODE,
 
     /**
-     * Sucessfully authenticated.
+     * Find My refused the session (HTTP 450). The next login signs in again without restoring the session.
+     */
+    SESSION_INVALID,
+
+    /**
+     * Successfully authenticated.
      */
     AUTHENTICATED
 

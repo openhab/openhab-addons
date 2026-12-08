@@ -102,6 +102,12 @@ public class Measurand implements Parser {
         return channelPrefix;
     }
 
+    /** The channel type of the values, or {@code null} if none is defined (no channel is created then). */
+    @Nullable
+    ChannelTypeUID getChannelTypeUID(@Nullable ParserCustomizationType customizationType) {
+        return channelTypeUID == null ? getMeasureType(customizationType).getChannelTypeId() : channelTypeUID;
+    }
+
     @Override
     public int extractMeasuredValues(byte[] data, int offset, @Nullable Integer channel,
             @Nullable ParserCustomizationType customizationType, List<MeasuredValue> result,

@@ -10,7 +10,7 @@
 				"property": "fault",
 				"siid": 2,
 				"piid": 1,
-				"friendlyName": "Curtain - Device Fault",
+				"friendlyName": "Device Fault",
 				"channel": "fault",
 				"type": "Number",
 				"stateDescription": {
@@ -34,7 +34,7 @@
 				"property": "motor-control",
 				"siid": 2,
 				"piid": 2,
-				"friendlyName": "Curtain - Motor Control",
+				"friendlyName": "Motor Control",
 				"channel": "motor_control",
 				"type": "Number",
 				"stateDescription": {
@@ -50,10 +50,6 @@
 						{
 							"value": "2",
 							"label": "Close"
-						},
-						{
-							"value": "3",
-							"label": "Toggle"
 						}
 					]
 				},
@@ -69,13 +65,13 @@
 					"Control",
 					"OpenState"
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Pause\",\"1\"\u003d\"Open\",\"2\"\u003d\"Close\",\"3\"\u003d\"Toggle\"]`"
+				"readmeComment": "Value mapping `[\"0\"\u003d\"Pause\",\"1\"\u003d\"Open\",\"2\"\u003d\"Close\"]`"
 			},
 			{
 				"property": "current-position",
 				"siid": 2,
 				"piid": 3,
-				"friendlyName": "Curtain - Current Position",
+				"friendlyName": "Current Position",
 				"channel": "current_position",
 				"type": "Number:Dimensionless",
 				"unit": "percentage",
@@ -98,7 +94,7 @@
 				"property": "status",
 				"siid": 2,
 				"piid": 6,
-				"friendlyName": "Curtain - Status",
+				"friendlyName": "Status",
 				"channel": "status",
 				"type": "Number",
 				"stateDescription": {
@@ -130,7 +126,7 @@
 				"property": "target-position",
 				"siid": 2,
 				"piid": 7,
-				"friendlyName": "Curtain - Target Position",
+				"friendlyName": "Target Position",
 				"channel": "target_position",
 				"type": "Number:Dimensionless",
 				"unit": "percentage",
@@ -157,7 +153,7 @@
 				"property": "manual-enabled",
 				"siid": 4,
 				"piid": 1,
-				"friendlyName": "Curtain Config - Manual Pull To Start",
+				"friendlyName": "Manual Open/Close",
 				"channel": "manual_enabled",
 				"type": "Number",
 				"stateDescription": {
@@ -182,13 +178,14 @@
 				"tags": [
 					"Control"
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Disable\",\"1\"\u003d\"Enable\"]`"
+				"readmeComment": "Value mapping `[\"0\"\u003d\"Disable\",\"1\"\u003d\"Enable\"]`",
+				"category": "settings"
 			},
 			{
 				"property": "polarity",
 				"siid": 4,
 				"piid": 2,
-				"friendlyName": "Curtain Config - Motor Direction",
+				"friendlyName": "Opening Direction",
 				"channel": "polarity",
 				"type": "Number",
 				"stateDescription": {
@@ -213,13 +210,14 @@
 				"tags": [
 					"Control"
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Normal\",\"1\"\u003d\"Reversed\"]`"
+				"readmeComment": "Value mapping `[\"0\"\u003d\"Normal\",\"1\"\u003d\"Reversed\"]`",
+				"category": "settings"
 			},
 			{
 				"property": "pos-limit",
 				"siid": 4,
 				"piid": 3,
-				"friendlyName": "Curtain Config - Position Limit",
+				"friendlyName": "Position Limit",
 				"channel": "pos_limit",
 				"type": "Number",
 				"stateDescription": {
@@ -244,24 +242,25 @@
 				"tags": [
 					"Control"
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Unlimited\",\"1\"\u003d\"Limit\"]`"
+				"readmeComment": "Warning: setting Unlimited clears the stored curtain route (the Mi Home app asks for confirmation first); the route has to be set again afterwards. Value mapping `[\"0\"\u003d\"Unlimited\",\"1\"\u003d\"Limit\"]`",
+				"category": "settings"
 			},
 			{
 				"property": "en-night-tip-light",
 				"siid": 4,
 				"piid": 4,
-				"friendlyName": "Curtain Config - Night Indicator Light",
+				"friendlyName": "Indicator Off at Night",
 				"channel": "en_night_tip_light",
 				"type": "Number",
 				"stateDescription": {
 					"options": [
 						{
 							"value": "0",
-							"label": "Disable"
+							"label": "Indicator On"
 						},
 						{
 							"value": "1",
-							"label": "Enable"
+							"label": "Off 21:00-09:00"
 						}
 					]
 				},
@@ -276,13 +275,13 @@
 				"tags": [
 					"Control"
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Disable\",\"1\"\u003d\"Enable\"]`"
+				"readmeComment": "Value mapping `[\"0\"\u003d\"Indicator On\",\"1\"\u003d\"Off 21:00-09:00\"]`"
 			},
 			{
 				"property": "run-time",
 				"siid": 4,
 				"piid": 5,
-				"friendlyName": "Curtain Config - Run Time",
+				"friendlyName": "Run Time",
 				"channel": "run_time",
 				"type": "Number",
 				"stateDescription": {
@@ -296,13 +295,14 @@
 				"actions": [],
 				"tags": [
 					"Status"
-				]
+				],
+				"category": "time"
 			},
 			{
 				"property": "f-one-position",
 				"siid": 8,
 				"piid": 5,
-				"friendlyName": "Remote Button - F1 Preset Position",
+				"friendlyName": "F1 Preset Position",
 				"channel": "f_one_position",
 				"type": "Number:Dimensionless",
 				"unit": "percentage",
@@ -329,7 +329,7 @@
 				"property": "f-two-position",
 				"siid": 8,
 				"piid": 6,
-				"friendlyName": "Remote Button - F2 Preset Position",
+				"friendlyName": "F2 Preset Position",
 				"channel": "f_two_position",
 				"type": "Number:Dimensionless",
 				"unit": "percentage",
@@ -356,7 +356,7 @@
 				"property": "f-three-position",
 				"siid": 8,
 				"piid": 7,
-				"friendlyName": "Remote Button - F3 Preset Position",
+				"friendlyName": "F3 Preset Position",
 				"channel": "f_three_position",
 				"type": "Number:Dimensionless",
 				"unit": "percentage",

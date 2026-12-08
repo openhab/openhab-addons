@@ -38,6 +38,13 @@ public class NoiseChannelHelper extends ChannelHelper {
 
     @Override
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
-        return CHANNEL_VALUE.equals(channelId) ? toQuantityType(dashboard.getNoise(), MeasureClass.NOISE) : null;
+        return switch (channelId) {
+            case CHANNEL_VALUE -> toNoiseQuantity(dashboard.getNoise());
+            default -> super.internalGetDashboard(channelId, dashboard);
+        };
+    }
+
+    private @Nullable State toNoiseQuantity(@Nullable Double noise) {
+        return toQuantityType(noise, MeasureClass.NOISE.measureDefinition.unit);
     }
 }

@@ -19,6 +19,9 @@ import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.freedesktop.dbus.exceptions.DBusException;
+import org.freedesktop.dbus.exceptions.DBusExecutionException;
+import org.freedesktop.dbus.interfaces.DBus;
 import org.openhab.binding.bluetooth.BluetoothAddress;
 
 import com.github.hypfvieh.bluetooth.DeviceManager;
@@ -38,6 +41,26 @@ public class DeviceManagerWrapper {
 
     public DeviceManagerWrapper(@Nullable DeviceManager deviceManager) {
         this.deviceManager = deviceManager;
+    }
+
+    /**
+     * Checks whether anything owns the {@code org.bluez} name on the bus. Unlike calling into {@code org.bluez}, this
+     * does not trigger D-Bus activation, so it returns at once when bluetoothd is not running, for example on a host
+     * without a Bluetooth adapter, where the call would otherwise block until it times out.
+     */
+    public synchronized boolean isBluezAvailable() {
+        DeviceManager deviceManager = this.deviceManager;
+        if (deviceManager == null) {
+            return false;
+        }
+        try {
+            DBus dbus = deviceManager.getDbusConnection().getRemoteObject("org.freedesktop.DBus",
+                    "/org/freedesktop/DBus", DBus.class);
+            return dbus.NameHasOwner("org.bluez");
+        } catch (DBusException | DBusExecutionException e) {
+            // cannot tell, so let the caller try the scan as before
+            return true;
+        }
     }
 
     public synchronized Collection<BluetoothAdapter> scanForBluetoothAdapters() {

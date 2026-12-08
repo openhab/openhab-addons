@@ -15,9 +15,12 @@ package org.openhab.binding.digitalstrom.internal.lib.manager.impl;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 import org.openhab.binding.digitalstrom.internal.lib.event.EventListener;
 import org.openhab.binding.digitalstrom.internal.lib.event.constants.EventNames;
@@ -52,9 +55,13 @@ public class SceneManagerImpl implements SceneManager {
      */
     public static final List<String> SUPPORTED_EVENTS = Arrays.asList(EventNames.CALL_SCENE, EventNames.UNDO_SCENE);
 
+    // an echo which did not arrive within this time must not swallow a later event
+    private static final long ECHO_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
+
     private final Logger logger = LoggerFactory.getLogger(SceneManagerImpl.class);
 
-    private final List<String> echoBox = Collections.synchronizedList(new LinkedList<>());
+    // guarded by itself
+    private final List<EchoEntry> echoBox = new LinkedList<>();
     private final Map<String, InternalScene> internalSceneMap = Collections.synchronizedMap(new HashMap<>());
 
     private EventListener eventListener;
@@ -62,6 +69,7 @@ public class SceneManagerImpl implements SceneManager {
     private final ConnectionManager connectionManager;
     private final SceneDiscovery discovery;
     private ManagerStatusListener statusListener;
+    private final LongSupplier nanoClock;
 
     private ManagerStates state = ManagerStates.STOPPED;
     private boolean scenesGenerated = false;
@@ -76,6 +84,7 @@ public class SceneManagerImpl implements SceneManager {
         this.structureManager = structureManager;
         this.connectionManager = connectionManager;
         this.discovery = new SceneDiscovery(this);
+        this.nanoClock = System::nanoTime;
     }
 
     /**
@@ -92,6 +101,7 @@ public class SceneManagerImpl implements SceneManager {
         this.structureManager = structureManager;
         this.connectionManager = connectionManager;
         this.discovery = new SceneDiscovery(this);
+        this.nanoClock = System::nanoTime;
         this.statusListener = statusListener;
     }
 
@@ -110,8 +120,23 @@ public class SceneManagerImpl implements SceneManager {
         this.structureManager = structureManager;
         this.connectionManager = connectionManager;
         this.discovery = new SceneDiscovery(this);
+        this.nanoClock = System::nanoTime;
         this.statusListener = statusListener;
         this.eventListener = eventListener;
+    }
+
+    /**
+     * For tests only: like {@link #SceneManagerImpl(ConnectionManager, StructureManager)} with an injectable clock.
+     *
+     * @param connectionManager (must not be null)
+     * @param structureManager (must not be null)
+     * @param nanoClock monotonic clock in nanoseconds (must not be null)
+     */
+    SceneManagerImpl(ConnectionManager connectionManager, StructureManager structureManager, LongSupplier nanoClock) {
+        this.structureManager = structureManager;
+        this.connectionManager = connectionManager;
+        this.discovery = new SceneDiscovery(this);
+        this.nanoClock = nanoClock;
     }
 
     @Override
@@ -208,11 +233,30 @@ public class SceneManagerImpl implements SceneManager {
     }
 
     private boolean isEcho(String echoID) {
-        if (echoBox.contains(echoID)) {
-            echoBox.remove(echoID);
-            return true;
+        synchronized (echoBox) {
+            long now = nanoClock.getAsLong();
+            removeExpiredEchoes(now);
+            for (Iterator<EchoEntry> iterator = echoBox.iterator(); iterator.hasNext();) {
+                if (iterator.next().id().equals(echoID)) {
+                    iterator.remove();
+                    logger.debug("Ignoring event, it is the echo of an own command: {}", echoID);
+                    return true;
+                }
+            }
+            return false;
         }
-        return false;
+    }
+
+    private void removeExpiredEchoes(long now) {
+        echoBox.removeIf(echo -> {
+            long age = now - echo.createdNanos();
+            boolean expired = age > ECHO_TIMEOUT_NANOS;
+            if (expired) {
+                logger.debug("Discarding echo which did not arrive in time: {} (registered {} ms ago)", echo.id(),
+                        TimeUnit.NANOSECONDS.toMillis(age));
+            }
+            return expired;
+        });
     }
 
     // ... we want to ignore own 'command-echos'
@@ -224,7 +268,11 @@ public class SceneManagerImpl implements SceneManager {
     // ... we want to ignore own 'command-echos'
     @Override
     public void addEcho(String internalSceneID) {
-        echoBox.add(internalSceneID);
+        synchronized (echoBox) {
+            long now = nanoClock.getAsLong();
+            removeExpiredEchoes(now);
+            echoBox.add(new EchoEntry(internalSceneID, now));
+        }
     }
 
     @Override
@@ -555,5 +603,8 @@ public class SceneManagerImpl implements SceneManager {
             this.eventListener.removeEventHandler(this);
         }
         this.eventListener = null;
+    }
+
+    private record EchoEntry(String id, long createdNanos) {
     }
 }

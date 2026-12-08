@@ -99,6 +99,7 @@ public class NikoHomeControlBridgeHandler2 extends NikoHomeControlBridgeHandler 
                 SslContextFactory.Client sslContextFactory = SslContextProvider.getSslContextFactory();
                 httpClient = httpClientFactory.createHttpClient(NikoHomeControlBindingConstants.BINDING_ID,
                         sslContextFactory);
+                this.httpClient = httpClient;
             }
             nhcComm = new NikoHomeControlCommunication2(this, clientId, scheduler, httpClient);
             startCommunication();
@@ -111,6 +112,8 @@ public class NikoHomeControlBridgeHandler2 extends NikoHomeControlBridgeHandler 
 
     @Override
     public void dispose() {
+        // stop the communication first, it uses the http client
+        super.dispose();
         HttpClient httpClient = this.httpClient;
         if (httpClient != null) {
             try {
@@ -120,7 +123,6 @@ public class NikoHomeControlBridgeHandler2 extends NikoHomeControlBridgeHandler 
             }
         }
         this.httpClient = null;
-        super.dispose();
     }
 
     @Override

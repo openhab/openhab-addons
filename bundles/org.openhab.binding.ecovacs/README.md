@@ -82,6 +82,7 @@ In case a particular channel is not supported by a given device (see remarks), i
 | status#current-cleaning-time            | Number:Time          | Time spent in current cleaning run                        | Yes       | Event      | [4]      |
 | status#current-cleaned-area             | Number:Area          | Area cleaned in current cleaning run                      | Yes       | Event      | [4]      |
 | status#current-cleaning-spot-definition | String               | The spot to clean in current cleaning run                 | Yes       | Event      | [4], [5] |
+| status#current-map                      | Image                | Map with rooms, positions and path of the cleaning run    | Yes       | Event      | [17]     |
 | status#water-system-present             | Switch               | Whether the device is currently ready for mopping         | Yes       | Event      | [6]      |
 | status#wifi-rssi                        | Number:Power         | The current Wi-Fi signal strength of the device           | Yes       | Polling    | [7]      |
 | consumables#main-brush-lifetime         | Number:Dimensionless | The remaining life time of the main brush in percent      | Yes       | Polling    | [8]      |
@@ -124,6 +125,7 @@ Remarks:
 - [14] Only present if device has voice reporting
 - [15] Only present if device has a mopping system. Possible values include `low`, `medium`, `high` and `veryhigh`
 - [16] Only present on Deebot X8 or newer.
+- [17] Only present on devices which report their map as outlines (e.g. Deebot X12S). Rooms are updated by polling, position and path of the robot as reported by the device.
 
 ## Command Channel Actions
 

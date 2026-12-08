@@ -30,4 +30,13 @@ public class DreameCloudException extends Exception {
     public DreameCloudException(String message, Throwable cause) {
         super(message, cause);
     }
+
+    /** The cloud rejected the configured credentials and limits repeated attempts. */
+    public static final class CredentialsRejected extends DreameCloudException {
+        private static final long serialVersionUID = 1L;
+
+        CredentialsRejected() {
+            super("Cloud rejected the configured credentials");
+        }
+    }
 }

@@ -29,6 +29,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -57,9 +59,11 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.test.storage.VolatileStorageService;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelGroupUID;
 import org.openhab.core.thing.ChannelUID;
@@ -69,7 +73,14 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.thing.type.ChannelDefinitionBuilder;
+import org.openhab.core.thing.type.ChannelGroupTypeBuilder;
+import org.openhab.core.thing.type.ChannelGroupTypeRegistry;
+import org.openhab.core.thing.type.ChannelGroupTypeUID;
+import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
+import org.openhab.core.types.TimeSeries;
 import org.osgi.framework.Bundle;
 
 /**
@@ -89,6 +100,7 @@ class BydBatteryBoxHandlerTest {
     private @Mock @NonNullByDefault({}) TranslationProvider i18nProvider;
     private @Mock @NonNullByDefault({}) LocaleProvider localeProvider;
     private @Mock @NonNullByDefault({}) TimeZoneProvider timeZoneProvider;
+    private @Mock @NonNullByDefault({}) ChannelGroupTypeRegistry channelGroupTypeRegistry;
     private @Mock @NonNullByDefault({}) Bundle bundle;
 
     private @Nullable BydBatteryBoxHandler handler;
@@ -130,7 +142,8 @@ class BydBatteryBoxHandlerTest {
         Thing thing = ThingBuilder.create(THING_TYPE_HV_PREMIUM, "test")
                 .withConfiguration(new Configuration(properties)).withChannels(channels).build();
         BydBatteryBoxHandler localHandler = new BydBatteryBoxHandler(thing, i18nProvider, localeProvider,
-                timeZoneProvider, bundle, sleeper);
+                timeZoneProvider, channelGroupTypeRegistry, bundle, new VolatileStorageService().getStorage(BINDING_ID),
+                sleeper);
         localHandler.setCallback(callback);
         handler = localHandler;
         return localHandler;
@@ -356,31 +369,82 @@ class BydBatteryBoxHandlerTest {
         FakeBattery localBattery = FakeBattery.start(64, Fixtures.frame("identity"), Fixtures.frame("status"));
         battery = localBattery;
         ThingUID thingUID = new ThingUID(THING_TYPE_HV_PREMIUM, "test");
+        // the channels of a tower and of a module the battery does not report, a channel an earlier version named
+        // differently, and a status channel that is missing although the group type describes it
         List<Channel> channels = Stream
                 .of("status#voltage", "tower-1#voltage", "tower-2#voltage", "tower-1-module-3#cell-voltage-32",
-                        "tower-1-module-4#cell-voltage-01")
+                        "tower-1-module-4#cell-voltage-01", "events#event-text")
                 .map(id -> ChannelBuilder.create(new ChannelUID(thingUID, id)).build()).toList();
-        // the framework would create all channels of a group; one channel per group is enough to show what is
-        // added: a missing channel of module 1, a missing status channel (e.g. lost by an earlier version) and a
-        // channel that a later version added to the events group
-        when(callback.createChannelBuilders(any(), any())).thenAnswer(invocation -> {
-            ChannelGroupUID group = invocation.getArgument(0);
-            return switch (group.getId()) {
-                case "tower-1-module-1" -> List.of(ChannelBuilder.create(new ChannelUID(group, "cell-voltage-01")));
-                case "status" -> List.of(ChannelBuilder.create(new ChannelUID(group, "state-of-charge")),
-                        ChannelBuilder.create(new ChannelUID(group, "voltage")));
-                case "events" -> List.of(ChannelBuilder.create(new ChannelUID(group, "event-text")));
-                default -> List.of();
-            };
-        });
+        // a reduced set of channels per group type is enough to show which ones are added and removed
+        describeGroups(
+                Map.of(GROUP_TYPE_STATUS, List.of("voltage", "state-of-charge"), GROUP_TYPE_EVENTS,
+                        List.of("event-details"), GROUP_TYPE_DIAGNOSTICS, List.of(), GROUP_TYPE_TOWER,
+                        List.of("voltage"), GROUP_TYPE_MODULE, List.of("cell-voltage-01", "cell-voltage-32")),
+                Set.of());
         BydBatteryBoxHandler localHandler = createHandler(localBattery.port(), channels);
 
         localHandler.initialize();
 
-        Set<String> expected = Set.of("status#voltage", "status#state-of-charge", "tower-1#voltage",
-                "tower-1-module-3#cell-voltage-32", "tower-1-module-1#cell-voltage-01", "events#event-text");
+        Set<String> expected = new HashSet<>(
+                Set.of("status#voltage", "status#state-of-charge", "events#event-details", "tower-1#voltage"));
+        for (int module = 1; module <= 3; module++) {
+            expected.add("tower-1-module-" + module + "#cell-voltage-01");
+            expected.add("tower-1-module-" + module + "#cell-voltage-32");
+        }
         verify(callback, timeout(FIRST_CYCLE_TIMEOUT_MILLIS).atLeastOnce()).thingUpdated(argThat(thing -> expected
                 .equals(thing.getChannels().stream().map(c -> c.getUID().getId()).collect(Collectors.toSet()))));
+    }
+
+    /**
+     * openHAB reports that the channel types of a binding that was just installed can take over two minutes to
+     * appear, and leaves a channel whose type it does not hold out of the builders without saying so. Such a channel
+     * must not count as one an earlier version left behind, because removing it would take its item links with it.
+     */
+    @Test
+    void channelWhoseTypeIsNotRegisteredYetIsKept() throws Exception {
+        FakeBattery localBattery = FakeBattery.start(64, Fixtures.frame("identity"), Fixtures.frame("status"));
+        battery = localBattery;
+        ThingUID thingUID = new ThingUID(THING_TYPE_HV_PREMIUM, "test");
+        List<Channel> channels = Stream.of("events#last-event", "events#event-text")
+                .map(id -> ChannelBuilder.create(new ChannelUID(thingUID, id)).build()).toList();
+        describeGroups(
+                Map.of(GROUP_TYPE_STATUS, List.of(), GROUP_TYPE_EVENTS, List.of("last-event", "event-details"),
+                        GROUP_TYPE_DIAGNOSTICS, List.of(), GROUP_TYPE_TOWER, List.of(), GROUP_TYPE_MODULE, List.of()),
+                Set.of("last-event", "event-details"));
+        BydBatteryBoxHandler localHandler = createHandler(localBattery.port(), channels);
+
+        localHandler.initialize();
+
+        // only the channel the group type does not describe is removed; the two whose type is missing are untouched
+        verify(callback, timeout(FIRST_CYCLE_TIMEOUT_MILLIS).atLeastOnce())
+                .thingUpdated(argThat(thing -> Set.of("events#last-event").equals(
+                        thing.getChannels().stream().map(c -> c.getUID().getId()).collect(Collectors.toSet()))));
+    }
+
+    /**
+     * Stubs the channel group type registry and the builders the framework derives from it.
+     *
+     * @param described the channels every group type describes
+     * @param withoutChannelType channels whose channel type the registry does not hold, which openHAB silently
+     *            leaves out of the builders
+     */
+    private void describeGroups(Map<ChannelGroupTypeUID, List<String>> described, Set<String> withoutChannelType) {
+        when(channelGroupTypeRegistry.getChannelGroupType(any())).thenAnswer(invocation -> {
+            ChannelGroupTypeUID uid = invocation.getArgument(0);
+            List<String> ids = described.get(uid);
+            return ids == null ? null
+                    : ChannelGroupTypeBuilder.instance(uid, uid.getId())
+                            .withChannelDefinitions(ids.stream().map(
+                                    id -> new ChannelDefinitionBuilder(id, new ChannelTypeUID(BINDING_ID, id)).build())
+                                    .toList())
+                            .build();
+        });
+        when(callback.createChannelBuilders(any(), any())).thenAnswer(invocation -> {
+            ChannelGroupUID group = invocation.getArgument(0);
+            List<String> ids = described.getOrDefault(invocation.getArgument(1), List.of());
+            return ids.stream().filter(id -> !withoutChannelType.contains(id))
+                    .map(id -> ChannelBuilder.create(new ChannelUID(group, id))).toList();
+        });
     }
 
     @Test
@@ -404,36 +468,137 @@ class BydBatteryBoxHandlerTest {
         ChannelUID lastEvent = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_LAST_EVENT);
         ChannelUID lastEventTime = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_LAST_EVENT_TIME);
         ChannelUID event = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_EVENT);
-        ChannelUID eventText = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_EVENT_TEXT);
+        ChannelUID eventDetails = new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_EVENT_DETAILS);
         when(timeZoneProvider.getTimeZone()).thenReturn(ZoneOffset.UTC);
 
-        localHandler.publishEvents(List.of(older, newer), newer, Duration.ZERO);
+        localHandler.publishEvents(List.of(older, newer), List.of(older, newer), newer, Duration.ZERO);
 
         InOrder inOrder = inOrder(callback);
         inOrder.verify(callback).stateUpdated(eq(lastEvent), argThat(state -> state.toString().startsWith("BMS 1: ")));
         inOrder.verify(callback).stateUpdated(eq(lastEventTime), any());
         inOrder.verify(callback).channelTriggered(any(), eq(event), eq("BMU:32"));
-        inOrder.verify(callback).channelTriggered(any(), eq(eventText), startsWith("2026-11-16 07:42:02 BMU: "));
+        inOrder.verify(callback).channelTriggered(any(), eq(eventDetails),
+                startsWith("{\"time\":\"2026-11-16T07:42:02Z\",\"id\":\"BMU:32\""));
         inOrder.verify(callback).channelTriggered(any(), eq(event), eq("BMS1:38"));
-        inOrder.verify(callback).channelTriggered(any(), eq(eventText), startsWith("2026-11-16 07:42:04 BMS 1: "));
+        inOrder.verify(callback).channelTriggered(any(), eq(eventDetails),
+                startsWith("{\"time\":\"2026-11-16T07:42:04Z\",\"id\":\"BMS1:38\""));
     }
 
     @Test
-    void eventTextCarriesTheCorrectedTimeAndTheRecordedValues() {
+    void eventDetailsCarryTheCorrectedTimeAndTheRecordedValues() {
         BydBatteryBoxHandler localHandler = createHandler(1);
-        // data of a record of an HVS 7.7 with SoC 7 %; the battery clock is 16 min ahead, openHAB runs in CET. The
+        // data of a record of an HVS 7.7 with SoC 8 %; the battery clock is 16 min ahead, openHAB runs in CET. The
         // translation provider is a mock, so the event name is the fallback text
         EventRecord stopCharging = new EventRecord(1, 5, LocalDateTime.of(2026, 11, 16, 14, 44, 14),
-                HexFormat.of().parseHex("000000000000000001070a170c1d0cfbff9d0c910c1a16"));
+                HexFormat.of().parseHex("000000000000000018085e170c1d0cffff9b0c7d0c1b17"));
         ChannelUID lastEvent = new ChannelUID(localHandler.getThing().getUID(), GROUP_EVENTS, CHANNEL_LAST_EVENT);
-        ChannelUID eventText = new ChannelUID(localHandler.getThing().getUID(), GROUP_EVENTS, CHANNEL_EVENT_TEXT);
+        ChannelUID eventDetails = new ChannelUID(localHandler.getThing().getUID(), GROUP_EVENTS, CHANNEL_EVENT_DETAILS);
         when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("Europe/Berlin"));
 
-        localHandler.publishEvents(List.of(stopCharging), stopCharging, Duration.ofMinutes(16));
+        localHandler.publishEvents(List.of(stopCharging), List.of(stopCharging), stopCharging, Duration.ofMinutes(16));
 
         verify(callback).stateUpdated(lastEvent, new StringType("BMS 1: Event 5"));
-        verify(callback).channelTriggered(any(), eq(eventText),
-                eq("2026-11-16 15:28:14 BMS 1: Event 5 (SoC 7 %, 309.5 V, -0.5 A)"));
+        verify(callback).channelTriggered(any(), eq(eventDetails),
+                eq("{\"time\":\"2026-11-16T15:28:14+01:00\",\"id\":\"BMS1:5\",\"unit\":\"BMS\","
+                        + "\"tower\":1,\"code\":5,\"event\":\"Event 5\",\"soc\":8,\"soh\":94,\"voltage\":309.5,"
+                        + "\"current\":-0.1,\"text\":\"BMS 1: Event 5 (SoC 8 %, 309.5 V, -0.1 A)\"}"));
+    }
+
+    @Test
+    void historyIsPublishedAsATimeSeriesPerUnit() {
+        BydBatteryBoxHandler localHandler = createHandler(2);
+        ThingUID thingUID = localHandler.getThing().getUID();
+        // a change of the system status from pre-charge (7) to active (3), and one entry of each tower
+        EventRecord stateChange = new EventRecord(EventRecord.UNIT_BMU, 32, LocalDateTime.of(2026, 11, 16, 7, 42, 2),
+                HexFormat.of().parseHex("0307" + "ff".repeat(21)));
+        EventRecord tower1 = new EventRecord(1, 4, LocalDateTime.of(2026, 11, 16, 7, 42, 3), new byte[23]);
+        EventRecord tower2 = new EventRecord(2, 5, LocalDateTime.of(2026, 11, 16, 7, 42, 4), new byte[23]);
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneOffset.UTC);
+
+        localHandler.publishEvents(List.of(), List.of(stateChange, tower1, tower2), tower2, Duration.ZERO);
+
+        assertEquals(new DecimalType(32), series(thingUID, GROUP_EVENTS, CHANNEL_BMU_EVENT, "2026-11-16T07:42:02Z"));
+        assertEquals(new DecimalType(3), series(thingUID, GROUP_EVENTS, CHANNEL_SYSTEM_STATE, "2026-11-16T07:42:02Z"));
+        assertEquals(new DecimalType(4), series(thingUID, "tower-1", CHANNEL_TOWER_EVENT, "2026-11-16T07:42:03Z"));
+        assertEquals(new DecimalType(5), series(thingUID, "tower-2", CHANNEL_TOWER_EVENT, "2026-11-16T07:42:04Z"));
+        // the merged text channel carries every entry of every unit
+        assertEquals(3, timeSeries(new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_LAST_EVENT)).size());
+        // the channels also show the newest value of the history, so they are current without persistence
+        verify(callback).stateUpdated(new ChannelUID(thingUID, GROUP_EVENTS, CHANNEL_SYSTEM_STATE), new DecimalType(3));
+        verify(callback).stateUpdated(new ChannelUID(thingUID, "tower-2", CHANNEL_TOWER_EVENT), new DecimalType(5));
+    }
+
+    /**
+     * The offset of the battery clock is measured against the current time, so it carries a different fraction of a
+     * second on every reading. An entry that is read again has to keep its time, or a persistence service stores it
+     * next to the value it already holds instead of over it.
+     */
+    @Test
+    void anEntryKeepsItsTimeWhenTheOffsetJitters() {
+        BydBatteryBoxHandler localHandler = createHandler(1);
+        ThingUID thingUID = localHandler.getThing().getUID();
+        EventRecord entry = new EventRecord(1, 4, LocalDateTime.of(2026, 12, 3, 22, 7, 39), new byte[23]);
+        ChannelUID event = new ChannelUID(thingUID, "tower-1", CHANNEL_TOWER_EVENT);
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneOffset.UTC);
+
+        // the same entry read in three cycles, each with its own measurement of the same offset of about 12 s
+        for (Duration offset : List.of(Duration.ofMillis(11_588), Duration.ofMillis(12_140),
+                Duration.ofMillis(12_448))) {
+            localHandler.publishEvents(List.of(), List.of(entry), entry, offset);
+        }
+
+        assertEquals(List.of("2026-12-03T22:07:27Z", "2026-12-03T22:07:27Z", "2026-12-03T22:07:27Z"),
+                timeSeriesCaptor(event).stream().map(s -> s.getBegin().toString()).toList());
+    }
+
+    /**
+     * The battery logs whole seconds, so several entries can carry the same time. A time series keeps one entry per
+     * timestamp, so they have to be kept apart to survive, and in the order the battery logged them in.
+     */
+    @Test
+    void entriesOfTheSameSecondAreAllPublishedInOrder() {
+        BydBatteryBoxHandler localHandler = createHandler(1);
+        ThingUID thingUID = localHandler.getThing().getUID();
+        LocalDateTime second = LocalDateTime.of(2026, 12, 3, 22, 7, 39);
+        EventRecord stop = new EventRecord(1, 5, second, new byte[23]);
+        EventRecord start = new EventRecord(1, 4, second, new byte[23]);
+        EventRecord later = new EventRecord(1, 7, second.plusSeconds(1), new byte[23]);
+        ChannelUID event = new ChannelUID(thingUID, "tower-1", CHANNEL_TOWER_EVENT);
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneOffset.UTC);
+
+        localHandler.publishEvents(List.of(), List.of(stop, start, later), later, Duration.ZERO);
+
+        assertEquals(List.of("2026-12-03T22:07:39Z=5", "2026-12-03T22:07:39.001Z=4", "2026-12-03T22:07:40Z=7"),
+                timeSeries(event).stream().map(e -> e.timestamp() + "=" + e.state()).toList());
+    }
+
+    @Test
+    void noHistoryIsPublishedWithoutEntries() {
+        BydBatteryBoxHandler localHandler = createHandler(1);
+        EventRecord newest = new EventRecord(1, 5, LocalDateTime.of(2026, 11, 16, 7, 42, 4), new byte[23]);
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneOffset.UTC);
+
+        localHandler.publishEvents(List.of(), List.of(), newest, Duration.ZERO);
+
+        verify(callback, never()).sendTimeSeries(any(), any());
+    }
+
+    /** @return the state of the time series sent for the channel at the given time */
+    private @Nullable State series(ThingUID thingUID, String group, String channel, String time) {
+        return timeSeries(new ChannelUID(thingUID, group, channel)).stream()
+                .filter(e -> e.timestamp().equals(Instant.parse(time))).map(TimeSeries.Entry::state).findFirst()
+                .orElse(null);
+    }
+
+    private List<TimeSeries.Entry> timeSeries(ChannelUID channelUID) {
+        return timeSeriesCaptor(channelUID).getLast().getStates().toList();
+    }
+
+    /** @return every series published for the channel, in the order they were published */
+    private List<TimeSeries> timeSeriesCaptor(ChannelUID channelUID) {
+        ArgumentCaptor<TimeSeries> captor = ArgumentCaptor.forClass(TimeSeries.class);
+        verify(callback, atLeastOnce()).sendTimeSeries(eq(channelUID), captor.capture());
+        return captor.getAllValues();
     }
 
     @Test

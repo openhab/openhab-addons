@@ -53,6 +53,12 @@ public class WebSocketTlsConscryptClientService extends AbstractWebSocketClientS
     private static final String TLSV_1_2 = "TLSv1.2";
     private static final String TLS_ECDHE_PSK_WITH_CHACHA_20_POLY_1305_SHA_256 = "TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256";
     private static final String TLS = "TLS";
+
+    static {
+        // must run before the first Conscrypt class is initialized
+        ConscryptNativeLibrarySetup.prepare();
+    }
+
     private static final Provider PROVIDER = Conscrypt.newProviderBuilder().setName(CONSCRYPT_PROVIDER).build();
 
     private final Logger logger;

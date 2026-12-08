@@ -142,6 +142,7 @@ public class BydClient {
         transact(ModbusFrame.writeMultipleRegisters(REG_EVENT_COMMAND, unit, COMMAND_START));
         int state = awaitReady(REG_EVENT_STATE);
         if ((state & 0xFF) == 0) {
+            logger.debug("Event log of unit {} reports no data, state 0x{}", unit, Integer.toHexString(state));
             return List.of();
         }
         return BydDecoder.decodeEventLog(unit, readChunks(REG_EVENT_DATA, EVENT_LOG_CHUNKS));

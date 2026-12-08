@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config-description:config-descriptions
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:config-description="https://openhab.org/schemas/config-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/config-description/v1.0.0
+		https://openhab.org/schemas/config-description-1.0.0.xsd">
+
+	<!-- Shared by all thing types in thing-types.xml -->
+	<config-description uri="thing-type:nadavr:config">
+		<parameter-group name="connection">
+			<label>Connection</label>
+		</parameter-group>
+		<parameter-group name="receiver">
+			<label>Receiver</label>
+		</parameter-group>
+		<parameter-group name="presets">
+			<label>Tuner Presets</label>
+			<description>Names for the tuner presets, read from a file</description>
+			<advanced>true</advanced>
+		</parameter-group>
+
+		<parameter name="ipAddress" type="text" required="true" groupName="connection">
+			<context>network-address</context>
+			<label>IP Address</label>
+			<description>IP address of the receiver, or of the serial to Ethernet converter it is connected to</description>
+		</parameter>
+		<parameter name="telnetPort" type="integer" min="1" max="65535" groupName="connection">
+			<label>Port</label>
+			<description>TCP port of the receiver or converter</description>
+			<default>23</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="zoneCount" type="integer" min="1" max="4" groupName="receiver">
+			<label>Zones</label>
+			<description>Number of zones to show channels for, including the main zone. At most the number of zones of the
+				model.</description>
+			<default>1</default>
+		</parameter>
+		<parameter name="enableTunerSupport" type="boolean" groupName="receiver">
+			<label>Tuner</label>
+			<description>Read and control the built-in tuner</description>
+			<default>false</default>
+		</parameter>
+		<parameter name="refreshInterval" type="integer" min="0" unit="s" groupName="receiver">
+			<label>Refresh Interval</label>
+			<description>Seconds between full refreshes of all channels, 0 to refresh only after connecting.</description>
+			<default>0</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="enablePresetNames" type="boolean" groupName="presets">
+			<label>Use Preset Names File</label>
+			<description>Show the preset names from the preset names file</description>
+			<default>false</default>
+		</parameter>
+		<parameter name="presetNamesFilePath" type="text" groupName="presets">
+			<label>Preset Names File</label>
+			<description>Path of the preset names file. A relative path is relative to the openHAB configuration folder, for
+				example scripts/Preset_Names.xml.</description>
+		</parameter>
+	</config-description>
+
+</config-description:config-descriptions>

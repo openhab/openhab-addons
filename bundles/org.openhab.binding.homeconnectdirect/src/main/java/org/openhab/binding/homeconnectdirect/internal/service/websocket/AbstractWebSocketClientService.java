@@ -82,6 +82,8 @@ public abstract class AbstractWebSocketClientService implements WebSocketClientS
             }
         } catch (Exception e) {
             logger.debug("Could not connect to {} ({}). error={}", applianceUri, getThingUID(), e.getMessage());
+            // the started client owns a thread pool, which would otherwise leak with every failed connection attempt
+            stopWebSocketClient();
             throw new WebSocketClientServiceException("Could not connect to " + applianceUri, e);
         }
     }
@@ -89,6 +91,10 @@ public abstract class AbstractWebSocketClientService implements WebSocketClientS
     @Override
     public void dispose() {
         stopConnectionChecks();
+        stopWebSocketClient();
+    }
+
+    private void stopWebSocketClient() {
         var webSocketClient = getWebSocketClient();
         if (webSocketClient != null) {
             try {

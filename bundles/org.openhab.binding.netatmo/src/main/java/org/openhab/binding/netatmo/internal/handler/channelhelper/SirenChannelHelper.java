@@ -13,6 +13,7 @@
 package org.openhab.binding.netatmo.internal.handler.channelhelper;
 
 import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.*;
+import static org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils.toSwitchType;
 
 import java.util.Set;
 
@@ -22,7 +23,6 @@ import org.openhab.binding.netatmo.internal.api.data.NetatmoConstants.SirenStatu
 import org.openhab.binding.netatmo.internal.api.dto.HomeStatusModule;
 import org.openhab.binding.netatmo.internal.api.dto.NAThing;
 import org.openhab.core.config.core.Configuration;
-import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -41,15 +41,16 @@ public class SirenChannelHelper extends EventChannelHelper {
 
     @Override
     protected @Nullable State internalGetProperty(String channelId, NAThing naThing, Configuration config) {
-        if (naThing instanceof HomeStatusModule homeStatus) {
-            return switch (channelId) {
-                case CHANNEL_MONITORING -> homeStatus.getMonitoring();
-                case CHANNEL_STATUS -> homeStatus.getStatus().map(SirenStatus::get)
-                        .map(status -> OnOffType.from(SirenStatus.SOUND == status)).map(State.class::cast)
-                        .orElse(UnDefType.UNDEF);
-                default -> null;
-            };
-        }
-        return null;
+        return switch (naThing) {
+            case HomeStatusModule homeStatus -> {
+                yield switch (channelId) {
+                    case CHANNEL_MONITORING -> homeStatus.getMonitoring();
+                    case CHANNEL_STATUS -> homeStatus.getStatus().map(SirenStatus::get)
+                            .map(status -> toSwitchType(SirenStatus.SOUND.equals(status))).orElse(UnDefType.UNDEF);
+                    default -> null;
+                };
+            }
+            default -> null;
+        };
     }
 }

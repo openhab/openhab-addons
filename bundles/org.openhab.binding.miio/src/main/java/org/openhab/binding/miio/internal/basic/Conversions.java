@@ -44,6 +44,7 @@ import com.google.gson.JsonPrimitive;
  * @author Marcel Verpaalen - Add path and member selection to getJsonElement
  * @author Marcel Verpaalen - Add decodeUnicode
  * @author Marcel Verpaalen - Add property names to addBrightToHSV
+ * @author Marcel Verpaalen - Add reversePercent
  * @author Marcel Verpaalen - Add hueToHSB
  */
 @NonNullByDefault
@@ -220,6 +221,30 @@ public class Conversions {
     private static JsonElement divideHundred(JsonElement value10) throws ClassCastException, IllegalStateException {
         double value = value10.getAsDouble() / 100.0;
         return new JsonPrimitive(value);
+    }
+
+    /**
+     * Converts a device value on a scale that runs the other way round to a percentage, see
+     * {@link ReversedPercentRange}. The device range follows the name, e.g. {@code reversePercent-1,100}; the default
+     * is
+     * 0 to 100.
+     *
+     * @return the percentage, or a null element when the value is not a number
+     */
+    private static JsonElement reversePercent(String transformation, JsonElement value) {
+        int separator = transformation.indexOf('-');
+        ReversedPercentRange range = ReversedPercentRange
+                .parse(separator < 0 ? List.of() : List.of(transformation.substring(separator + 1).split(",", -1)));
+        if (range == null) {
+            LOGGER.debug("Transformation {} has no valid range", transformation);
+            return value;
+        }
+        try {
+            return new JsonPrimitive(range.toPercent(value.getAsBigDecimal()));
+        } catch (ClassCastException | IllegalStateException | NumberFormatException | UnsupportedOperationException e) {
+            LOGGER.debug("No percentage for '{}': {}", value, e.getMessage());
+            return JsonNull.INSTANCE;
+        }
     }
 
     private static JsonElement tankLevel(JsonElement value12) throws ClassCastException, IllegalStateException {
@@ -442,6 +467,9 @@ public class Conversions {
                 } else {
                     LOGGER.info("Transformation {} missing element. Returning '{}'", transformation, value.toString());
                 }
+            }
+            if (transformation.toUpperCase(Locale.ROOT).matches("REVERSEPERCENT(-.*)?")) {
+                return reversePercent(transformation, value);
             }
             List<String> sources = getSourceProperties(transformation);
             if (!sources.isEmpty()) {

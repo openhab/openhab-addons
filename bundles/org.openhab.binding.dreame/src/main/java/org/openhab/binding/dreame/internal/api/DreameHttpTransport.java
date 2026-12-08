@@ -35,6 +35,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Performs authenticated HTTP requests against the selected regional cloud API.
@@ -99,6 +100,10 @@ final class DreameHttpTransport {
                 logger.trace("{} response for {}: {}", service, path,
                         DreameDiagnostics.sanitize(response.getContentAsString()));
             }
+            if (path.endsWith("/oauth/token")
+                    && isCredentialsRejected(response.getStatus(), response.getContentAsString())) {
+                throw new DreameCloudException.CredentialsRejected();
+            }
             if (!HttpStatus.isSuccess(response.getStatus())) {
                 throw new DreameCloudException(service + " returned HTTP " + response.getStatus());
             }
@@ -112,6 +117,21 @@ final class DreameHttpTransport {
             throw new DreameCloudException(service + " request was interrupted", e);
         } catch (ExecutionException | TimeoutException | JsonParseException e) {
             throw new DreameCloudException(service + " request failed", e);
+        }
+    }
+
+    private boolean isCredentialsRejected(int status, String body) {
+        if (status != HttpStatus.BAD_REQUEST_400 && status != HttpStatus.UNAUTHORIZED_401) {
+            return false;
+        }
+        try {
+            return gson.fromJson(body, JsonElement.class) instanceof JsonObject object
+                    && object.get("error") instanceof JsonPrimitive code && code.isString()
+                    && (status == HttpStatus.BAD_REQUEST_400 && "invalid_user".equals(code.getAsString())
+                            || status == HttpStatus.UNAUTHORIZED_401
+                                    && "limit_attempts_unauthorized".equals(code.getAsString()));
+        } catch (JsonParseException e) {
+            return false;
         }
     }
 

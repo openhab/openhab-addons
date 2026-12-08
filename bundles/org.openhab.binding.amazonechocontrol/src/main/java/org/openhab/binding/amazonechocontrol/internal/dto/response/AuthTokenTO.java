@@ -31,7 +31,7 @@ public class AuthTokenTO {
 
     @Override
     public @NonNull String toString() {
-        return "AuthTokenTO{accessToken='" + accessToken + "', tokenType='" + tokenType + "', expiresIn=" + expiresIn
-                + "}";
+        // accessToken is a secret and must not be exposed
+        return "AuthTokenTO{tokenType='" + tokenType + "', expiresIn=" + expiresIn + "}";
     }
 }

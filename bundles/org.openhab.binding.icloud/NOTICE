@@ -11,3 +11,8 @@ https://www.eclipse.org/legal/epl-2.0/.
 == Source Code
 
 https://github.com/openhab/openhab-addons
+
+== Third-party Content
+
+The iCloud sign-in protocol was implemented with knowledge from pyicloud
+(https://github.com/picklepete/pyicloud, MIT License) and the binding developers' own analysis.

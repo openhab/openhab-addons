@@ -373,14 +373,141 @@
 		</event>
 	</channel-type>
 
-	<channel-type id="event-text" advanced="true">
+	<channel-type id="event-details" advanced="true">
 		<kind>trigger</kind>
-		<label>Event Text</label>
-		<description>Fired once for every new event log entry, after the event channel. The payload is the time, the
-			source,
-			the event and the values recorded with it, e.g. 2026-11-28 14:28:14 BMS 1: Stop discharging (SoC 7 %,
-			305.3 V, 0.0 A).</description>
+		<label>Event Details</label>
+		<description>Fired once for every new event log entry, after the event channel. The payload is a JSON object with the
+			time of the entry, the identifier of the event trigger, the source, the event, its reason, the values the
+			entry
+			carries and the full text. Members an entry does not have are left out; the documentation of the
+			binding lists them.</description>
 		<event/>
+	</channel-type>
+
+	<channel-type id="bmu-event" advanced="true">
+		<item-type>Number</item-type>
+		<label>BMU Event</label>
+		<description>Code of the newest entry of the event log of the BMU. Updated from the event log, so it follows the log
+			interval and not the refresh interval. The binding also publishes it as a time series, so that a persistence service
+			that can store historic values records every entry at the time the battery logged it.</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true" pattern="%d">
+			<options>
+				<option value="0">Power on</option>
+				<option value="1">Power off</option>
+				<option value="2">Events record</option>
+				<option value="22">Firmware update started</option>
+				<option value="23">Firmware update finished</option>
+				<option value="24">Firmware update failed</option>
+				<option value="25">Serial number changed</option>
+				<option value="26">Current calibration</option>
+				<option value="27">Battery voltage calibration</option>
+				<option value="28">Pack voltage calibration</option>
+				<option value="29">SoC/SoH calibration</option>
+				<option value="32">System status changed</option>
+				<option value="33">BMS firmware erased</option>
+				<option value="34">BMS update started</option>
+				<option value="35">BMS update done</option>
+				<option value="36">Functional safety info</option>
+				<option value="38">SOP info</option>
+				<option value="39">BCU hardware failure</option>
+				<option value="40">BMS firmware list</option>
+				<option value="41">MCU list of BMS</option>
+				<option value="101">Firmware update started</option>
+				<option value="102">Firmware update successful</option>
+				<option value="103">Firmware update failed</option>
+				<option value="104">Switched to the other firmware section</option>
+				<option value="105">Parameter table update</option>
+				<option value="106">Serial number changed</option>
+				<option value="111">Date/time calibration</option>
+				<option value="112">BMS disconnected from BMU</option>
+				<option value="113">MU firmware reset</option>
+				<option value="114">BMU watchdog reset</option>
+				<option value="115">Pre-charge failed</option>
+				<option value="116">Address registration failed</option>
+				<option value="117">Parameter table load failed</option>
+				<option value="118">System timing log</option>
+				<option value="120">Parameter table update finished</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="bms-event" advanced="true">
+		<item-type>Number</item-type>
+		<label>Event</label>
+		<description>Code of the newest entry of the event log of the tower. Updated from the event log, so it follows the log
+			interval and not the refresh interval. The binding also publishes it as a time series, so that a persistence service
+			that can store historic values records every entry at the time the battery logged it.</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true" pattern="%d">
+			<options>
+				<option value="0">Power on</option>
+				<option value="1">Power off</option>
+				<option value="2">Events record</option>
+				<option value="3">Timing record</option>
+				<option value="4">Start charging</option>
+				<option value="5">Stop charging</option>
+				<option value="6">Start discharging</option>
+				<option value="7">Stop discharging</option>
+				<option value="8">SoC calibration (rough)</option>
+				<option value="9">SoC calibration (fine)</option>
+				<option value="10">SoC calibration stop</option>
+				<option value="11">CAN communication failed</option>
+				<option value="12">Serial communication failed</option>
+				<option value="13">Pre-charge command received</option>
+				<option value="14">Pre-charge successful</option>
+				<option value="15">Pre-charge failed</option>
+				<option value="16">End SoC calibration started</option>
+				<option value="17">Start balancing</option>
+				<option value="18">Stop balancing</option>
+				<option value="19">Address registered</option>
+				<option value="20">System functional safety fault</option>
+				<option value="21">Events additional info</option>
+				<option value="101">Firmware update started</option>
+				<option value="102">Firmware update successful</option>
+				<option value="103">Firmware update failed</option>
+				<option value="104">Switched to the other firmware section</option>
+				<option value="105">Parameter table update</option>
+				<option value="106">Serial number changed</option>
+				<option value="107">Current calibration</option>
+				<option value="108">Battery voltage calibration</option>
+				<option value="109">Pack voltage calibration</option>
+				<option value="110">SoC/SoH calibration</option>
+				<option value="111">Date/time calibration</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="system-state" advanced="true">
+		<item-type>Number</item-type>
+		<label>System State</label>
+		<description>State the battery reported with its last change of the system state. No other part of the protocol
+			carries this value, so it stays undefined until the event log holds a change of it. Updated from the event log, so it
+			follows the log interval and not the refresh interval. The binding also publishes it as a time series, so that a
+			persistence service that can store historic values records every entry at the time the battery logged it.</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true" pattern="%d">
+			<options>
+				<option value="0">Standby</option>
+				<option value="1">Inactive</option>
+				<option value="2">Black start</option>
+				<option value="3">Active</option>
+				<option value="4">Fault</option>
+				<option value="5">Updating</option>
+				<option value="6">Shutdown</option>
+				<option value="7">Pre-charge</option>
+				<option value="8">Battery check</option>
+				<option value="9">Address assignment</option>
+				<option value="10">Loading parameters</option>
+				<option value="11">Initialisation</option>
+			</options>
+		</state>
 	</channel-type>
 
 </thing:thing-descriptions>

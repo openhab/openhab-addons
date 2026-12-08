@@ -77,7 +77,7 @@ import com.google.gson.reflect.TypeToken;
 @NonNullByDefault
 public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemanding {
 
-    private static final int MAX_TEXT_MESSAGE_SIZE = 2 * 1024 * 1024;
+    private static final int MAX_TEXT_MESSAGE_SIZE = 8 * 1024 * 1024;
     private static final int INITIAL_RECONNECT_DELAY_SECONDS = 5;
     private static final int MAX_RECONNECT_DELAY_SECONDS = 300;
     private static final String SHUTDOWN_REASON = "Binding disposed";

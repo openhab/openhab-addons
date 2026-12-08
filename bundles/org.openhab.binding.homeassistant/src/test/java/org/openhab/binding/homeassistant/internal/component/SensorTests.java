@@ -103,6 +103,61 @@ public class SensorTests extends AbstractComponentTests {
     }
 
     @Test
+    public void thingIsUnknownUntilAvailabilityIsReceived() {
+        // @formatter:off
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC),
+                """
+                { \
+                  "availability_topic": "zigbee2mqtt/bridge/state", \
+                  "availability_template": "{{value_json.state}}", \
+                  "name": "sensor1", \
+                  "unit_of_measurement": "W", \
+                  "state_topic": "zigbee2mqtt/sensor/state", \
+                  "unique_id": "sn1" \
+                }\
+                """);
+        // @formatter:on
+        linkAllChannels(component);
+
+        // a state message does not tell whether the device is available
+        publishMessage("zigbee2mqtt/sensor/state", "10");
+        assertThat(haThing.getStatus(), is(ThingStatus.UNKNOWN));
+
+        publishMessage("zigbee2mqtt/bridge/state", "{ \"state\": \"online\" }");
+        assertThat(haThing.getStatus(), is(ThingStatus.ONLINE));
+        publishMessage("zigbee2mqtt/bridge/state", "{ \"state\": \"offline\" }");
+        assertThat(haThing.getStatus(), is(ThingStatus.OFFLINE));
+    }
+
+    @Test
+    public void thingIsUnknownUntilAllAvailabilityTopicsAreReceived() {
+        // @formatter:off
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC),
+                """
+                { \
+                  "availability": [ \
+                    { "topic": "zigbee2mqtt/bridge/state", "value_template": "{{ value_json.state }}" }, \
+                    { "topic": "zigbee2mqtt/sensor/availability", "value_template": "{{ value_json.state }}" } \
+                  ], \
+                  "availability_mode": "all", \
+                  "name": "sensor1", \
+                  "unit_of_measurement": "W", \
+                  "state_topic": "zigbee2mqtt/sensor/state", \
+                  "unique_id": "sn1" \
+                }\
+                """);
+        // @formatter:on
+        linkAllChannels(component);
+
+        publishMessage("zigbee2mqtt/bridge/state", "{ \"state\": \"online\" }");
+        assertThat(haThing.getStatus(), is(ThingStatus.UNKNOWN));
+        publishMessage("zigbee2mqtt/sensor/availability", "{ \"state\": \"online\" }");
+        assertThat(haThing.getStatus(), is(ThingStatus.ONLINE));
+        publishMessage("zigbee2mqtt/bridge/state", "{ \"state\": \"offline\" }");
+        assertThat(haThing.getStatus(), is(ThingStatus.OFFLINE));
+    }
+
+    @Test
     public void testMeasurementStateClass() throws InterruptedException {
         // @formatter:off
         var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC),

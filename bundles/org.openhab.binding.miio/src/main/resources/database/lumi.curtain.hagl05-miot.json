@@ -10,7 +10,7 @@
 				"property": "fault",
 				"siid": 2,
 				"piid": 1,
-				"friendlyName": "Curtain - Device Fault",
+				"friendlyName": "Device Fault",
 				"channel": "fault",
 				"type": "Number",
 				"stateDescription": {
@@ -24,13 +24,17 @@
 				},
 				"refresh": true,
 				"actions": [],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"No faults\"]`"
+				"readmeComment": "Value mapping `[\"0\"\u003d\"No faults\"]`",
+				"category": "error",
+				"tags": [
+					"Status"
+				]
 			},
 			{
 				"property": "motor-control",
 				"siid": 2,
 				"piid": 2,
-				"friendlyName": "Curtain - Motor Control",
+				"friendlyName": "Motor Control",
 				"channel": "motor_control",
 				"type": "Number",
 				"stateDescription": {
@@ -46,10 +50,6 @@
 						{
 							"value": "2",
 							"label": "Close"
-						},
-						{
-							"value": "3",
-							"label": "auto"
 						}
 					]
 				},
@@ -60,14 +60,19 @@
 						"parameterType": "NUMBER"
 					}
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Pause\",\"1\"\u003d\"Open\",\"2\"\u003d\"Close\",\"3\"\u003d\"auto\"]`"
+				"readmeComment": "Value mapping `[\"0\"\u003d\"Pause\",\"1\"\u003d\"Open\",\"2\"\u003d\"Close\"]`",
+				"category": "blinds",
+				"tags": [
+					"Control",
+					"OpenState"
+				]
 			},
 			{
 				"property": "current-position",
 				"siid": 2,
 				"piid": 3,
-				"friendlyName": "Curtain - Current Position",
-				"channel": "current-position",
+				"friendlyName": "Current Position",
+				"channel": "current_position",
 				"type": "Number:Dimensionless",
 				"unit": "percentage",
 				"stateDescription": {
@@ -78,13 +83,18 @@
 					"readOnly": true
 				},
 				"refresh": true,
-				"actions": []
+				"actions": [],
+				"category": "blinds",
+				"tags": [
+					"Status",
+					"OpenLevel"
+				]
 			},
 			{
 				"property": "status",
 				"siid": 2,
 				"piid": 6,
-				"friendlyName": "Curtain - Status",
+				"friendlyName": "Status",
 				"channel": "status",
 				"type": "Number",
 				"stateDescription": {
@@ -116,8 +126,8 @@
 				"property": "target-position",
 				"siid": 2,
 				"piid": 7,
-				"friendlyName": "Curtain - Target Position",
-				"channel": "target-position",
+				"friendlyName": "Target Position",
+				"channel": "target_position",
 				"type": "Number:Dimensionless",
 				"unit": "percentage",
 				"stateDescription": {
@@ -132,14 +142,19 @@
 						"command": "set_properties",
 						"parameterType": "NUMBER"
 					}
+				],
+				"category": "blinds",
+				"tags": [
+					"Control",
+					"OpenLevel"
 				]
 			},
 			{
 				"property": "manual-enabled",
 				"siid": 4,
 				"piid": 1,
-				"friendlyName": "curtain_cfg - Manual Enabled",
-				"channel": "manual-enabled",
+				"friendlyName": "Manual Open/Close",
+				"channel": "manual_enabled",
 				"type": "Number",
 				"stateDescription": {
 					"options": [
@@ -160,13 +175,17 @@
 						"parameterType": "NUMBER"
 					}
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Disable\",\"1\"\u003d\"Enable\"]`"
+				"readmeComment": "Value mapping `[\"0\"\u003d\"Disable\",\"1\"\u003d\"Enable\"]`",
+				"category": "settings",
+				"tags": [
+					"Control"
+				]
 			},
 			{
 				"property": "polarity",
 				"siid": 4,
 				"piid": 2,
-				"friendlyName": "Curtain_cfg - Polarity",
+				"friendlyName": "Opening Direction",
 				"channel": "polarity",
 				"type": "Number",
 				"stateDescription": {
@@ -188,20 +207,24 @@
 						"parameterType": "NUMBER"
 					}
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Positive\",\"1\"\u003d\"Reverse\"]`"
+				"readmeComment": "Value mapping `[\"0\"\u003d\"Positive\",\"1\"\u003d\"Reverse\"]`",
+				"category": "settings",
+				"tags": [
+					"Control"
+				]
 			},
 			{
 				"property": "pos-limit",
 				"siid": 4,
 				"piid": 3,
-				"friendlyName": "curtain_cfg - Position Limit",
-				"channel": "pos-limit",
+				"friendlyName": "Position Limit",
+				"channel": "pos_limit",
 				"type": "Number",
 				"stateDescription": {
 					"options": [
 						{
 							"value": "0",
-							"label": "Unlimit"
+							"label": "Unlimited"
 						},
 						{
 							"value": "1",
@@ -216,24 +239,28 @@
 						"parameterType": "NUMBER"
 					}
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Unlimit\",\"1\"\u003d\"Limit\"]`"
+				"readmeComment": "Warning: setting Unlimited clears the stored curtain route (the Mi Home app asks for confirmation first); the route has to be set again afterwards. Value mapping `[\"0\"\u003d\"Unlimited\",\"1\"\u003d\"Limit\"]`",
+				"category": "settings",
+				"tags": [
+					"Control"
+				]
 			},
 			{
 				"property": "en-night-tip-light",
 				"siid": 4,
 				"piid": 4,
-				"friendlyName": "Curtain_cfg - En_night_tip_light",
+				"friendlyName": "Indicator Off at Night",
 				"channel": "en_night_tip_light",
 				"type": "Number",
 				"stateDescription": {
 					"options": [
 						{
 							"value": "0",
-							"label": "Disable"
+							"label": "Indicator On"
 						},
 						{
 							"value": "1",
-							"label": "Enable"
+							"label": "Off 21:00-09:00"
 						}
 					]
 				},
@@ -244,14 +271,18 @@
 						"parameterType": "NUMBER"
 					}
 				],
-				"readmeComment": "Value mapping `[\"0\"\u003d\"Disable\",\"1\"\u003d\"Enable\"]`"
+				"readmeComment": "Value mapping `[\"0\"\u003d\"Indicator On\",\"1\"\u003d\"Off 21:00-09:00\"]`",
+				"category": "light",
+				"tags": [
+					"Control"
+				]
 			},
 			{
 				"property": "run-time",
 				"siid": 4,
 				"piid": 5,
-				"friendlyName": "Curtain_cfg - Run-time",
-				"channel": "run-time",
+				"friendlyName": "Run Time",
+				"channel": "run_time",
 				"type": "Number",
 				"stateDescription": {
 					"minimum": 0,
@@ -261,13 +292,17 @@
 					"readOnly": true
 				},
 				"refresh": true,
-				"actions": []
+				"actions": [],
+				"category": "time",
+				"tags": [
+					"Status"
+				]
 			},
 			{
 				"property": "adjust-value",
 				"siid": 5,
 				"piid": 1,
-				"friendlyName": "Motor_controller - Adjust_value",
+				"friendlyName": "Adjust Value",
 				"channel": "adjust_value",
 				"type": "Number",
 				"stateDescription": {
@@ -282,6 +317,10 @@
 						"command": "set_properties",
 						"parameterType": "NUMBER"
 					}
+				],
+				"category": "settings",
+				"tags": [
+					"Control"
 				]
 			}
 		],

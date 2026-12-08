@@ -23,70 +23,64 @@
 						]
 					}
 				],
-				"category": "switch",
+				"category": "poweroutlet",
 				"tags": [
-					"Switch"
+					"Switch",
+					"Power"
 				]
 			},
 			{
 				"property": "load_power",
 				"friendlyName": "Load Power",
 				"channel": "load_power",
-				"type": "Number",
+				"type": "Number:Power",
 				"refresh": true,
 				"customRefreshCommand": "{\"sid\":$deviceId$,\"method\":\"get_prop_plug\"} [\"load_power\"]",
 				"actions": [],
-				"category": "switch",
+				"category": "energy",
 				"tags": [
-					"Measurement"
-				]
+					"Measurement",
+					"Power"
+				],
+				"unit": "watt",
+				"stateDescription": {
+					"pattern": "%.0f %unit%",
+					"readOnly": true
+				}
 			},
 			{
 				"property": "en_night_tip_light",
-				"friendlyName": "Led Light",
+				"friendlyName": "Indicator Off at Night",
 				"channel": "en_night_tip_light",
 				"type": "Switch",
 				"refresh": true,
 				"actions": [],
 				"category": "light",
 				"tags": [
-					"Switch"
-				]
-			},
-			{
-				"property": "poweroff_memory",
-				"friendlyName": "Poweroff Memory",
-				"channel": "poweroff_memory",
-				"type": "Switch",
-				"refresh": true,
-				"actions": [
-					{
-						"command": "set_device_prop",
-						"parameterType": "EMPTY",
-						"parameters": [
-							{
-								"sid": "$deviceId$",
-								"poweroff_memory": "$value$"
-							}
-						]
-					}
+					"Status",
+					"Light"
 				],
-				"category": "setting",
-				"tags": [
-					"Switch"
-				]
+				"stateDescription": {
+					"readOnly": true
+				}
 			},
 			{
 				"property": "max_power",
-				"friendlyName": "Max Power",
+				"friendlyName": "Maximum Power Limit",
 				"channel": "max_power",
-				"type": "Number",
+				"type": "Number:Power",
 				"refresh": true,
 				"actions": [],
-				"category": "power",
+				"category": "energy",
 				"tags": [
-					"Setpoint"
-				]
+					"Status",
+					"Power"
+				],
+				"unit": "watt",
+				"stateDescription": {
+					"pattern": "%.0f %unit%",
+					"readOnly": true
+				}
 			},
 			{
 				"property": "log",
@@ -106,7 +100,7 @@
 				"actions": [],
 				"category": "setting",
 				"tags": [
-					"Point"
+					"Status"
 				],
 				"readmeComment": "This channel uses cloud to get data. See widget market place for suitable widget to display the data."
 			}

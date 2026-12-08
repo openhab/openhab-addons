@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.fineoffsetweatherstation.internal.service;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +21,7 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetGatewayConfiguration;
+import org.openhab.binding.fineoffsetweatherstation.internal.Utils;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.Command;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.DebugDetails;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.Protocol;
@@ -72,6 +74,16 @@ public class FineOffsetGatewayQueryService extends TcpGatewayQueryService {
             }
             return null;
         });
+    }
+
+    @Override
+    public @Nullable String getMacAddress() {
+        // 0xff 0xff 0x26 <size> <6 bytes MAC> <checksum>
+        var data = executeCommand(Command.CMD_READ_SATION_MAC);
+        if (data == null || data.length < 11) {
+            return null;
+        }
+        return Utils.toHexString(Arrays.copyOfRange(data, 4, 10), 6, ":");
     }
 
     @Override

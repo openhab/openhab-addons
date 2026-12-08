@@ -13,6 +13,7 @@
 package org.openhab.binding.fineoffsetweatherstation.internal.discovery;
 
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.THING_TYPE_GATEWAY;
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.THING_TYPE_SENSOR;
 import static org.openhab.binding.fineoffsetweatherstation.internal.Utils.toUInt16;
 
 import java.io.IOException;
@@ -21,10 +22,12 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,6 +37,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetGatewayConfiguration;
 import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetSensorConfiguration;
 import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants;
@@ -51,6 +55,7 @@ import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.config.discovery.DiscoveryService;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.net.NetUtil;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
@@ -79,6 +84,8 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
     private final Logger logger = LoggerFactory.getLogger(FineOffsetGatewayDiscoveryService.class);
 
     private static final long REFRESH_INTERVAL = 600;
+    /** a gateway that did not answer three background scans in a row is considered gone */
+    private static final long RESULT_TTL = 3 * REFRESH_INTERVAL;
     private static final int DISCOVERY_TIME = 10;
     private final TranslationProvider translationProvider;
     private final LocaleProvider localeProvider;
@@ -87,6 +94,7 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
     private @Nullable Thread socketReceiveThread;
     private @Nullable ScheduledFuture<?> discoveryJob;
 
+    private final HttpClient httpClient;
     private volatile boolean deactivated;
     /**
      * The protocol found for a gateway, by its MAC, IP and port. Gateways answer every broadcast (and each scan sends
@@ -100,6 +108,8 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
      */
     private final Map<String, Long> failedProbes = new ConcurrentHashMap<>();
     private final Set<String> probesInProgress = ConcurrentHashMap.newKeySet();
+    /** The sensors last reported per gateway, so those no longer paired can be withdrawn from the inbox. */
+    private final Map<ThingUID, Set<ThingUID>> reportedSensors = new ConcurrentHashMap<>();
     /**
      * The protocol probes block on network requests; they run on the binding's own pool rather than on the discovery
      * scheduler shared by all bindings.
@@ -109,10 +119,12 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
 
     @Activate
     public FineOffsetGatewayDiscoveryService(@Reference TranslationProvider translationProvider,
-            @Reference LocaleProvider localeProvider) throws IllegalArgumentException {
-        super(Set.of(THING_TYPE_GATEWAY), DISCOVERY_TIME, true);
+            @Reference LocaleProvider localeProvider, @Reference HttpClientFactory httpClientFactory)
+            throws IllegalArgumentException {
+        super(Set.of(THING_TYPE_GATEWAY, THING_TYPE_SENSOR), DISCOVERY_TIME, true);
         this.translationProvider = translationProvider;
         this.localeProvider = localeProvider;
+        this.httpClient = httpClientFactory.getCommonHttpClient();
         this.bundle = FrameworkUtil.getBundle(FineOffsetGatewayDiscoveryService.class);
     }
 
@@ -166,10 +178,18 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
         });
     }
 
-    public void addSensors(ThingUID bridgeUID, Collection<SensorDevice> sensorDevices) {
+    /**
+     * Reports the sensors currently paired with a gateway and withdraws the results of sensors that no longer are.
+     *
+     * @param ttlSeconds how long a result stays in the inbox without being reported again; this also removes results
+     *            of sensors unpaired while openHAB was not running, which the withdrawal cannot know about
+     */
+    public void addSensors(ThingUID bridgeUID, Collection<SensorDevice> sensorDevices, long ttlSeconds) {
+        Set<ThingUID> reported = new HashSet<>();
         for (SensorDevice sensorDevice : sensorDevices) {
             ThingUID uid = new ThingUID(FineOffsetWeatherStationBindingConstants.THING_TYPE_SENSOR, bridgeUID,
                     sensorDevice.getSensorGatewayBinding().name());
+            reported.add(uid);
 
             String model = sensorDevice.getSensorGatewayBinding().getSensor().name();
             String prefix = "thing.sensor." + model;
@@ -187,17 +207,53 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
                 name += " " + translationProvider.getText(bundle, "channel", "channel", localeProvider.getLocale())
                         + " " + channel;
             }
-            builder.withLabel(name);
-            @Nullable
-            String description = translationProvider.getText(bundle, prefix + ".description", model,
-                    localeProvider.getLocale());
-            if (description != null) {
-                builder.withProperty("description", description);
+            String userName = sensorDevice.getName();
+            if (userName != null && !userName.isBlank()) {
+                // the name the user gave the sensor on the gateway, e.g. "Planter (Soil Moisture Sensor channel 1)"
+                name = userName + " (" + name + ")";
             }
+            builder.withLabel(name).withTTL(ttlSeconds);
 
             DiscoveryResult result = builder.build();
             thingDiscovered(result);
         }
+        // Withdraw explicitly only what is no longer reported. A timestamp-based removeOlderResults() would race the
+        // asynchronous delivery of the results above and remove still-paired sensors from the inbox.
+        Set<ThingUID> previous = reportedSensors.put(bridgeUID, reported);
+        if (previous != null) {
+            for (ThingUID uid : previous) {
+                if (!reported.contains(uid)) {
+                    thingRemoved(uid);
+                }
+            }
+        }
+    }
+
+    /** A gateway's answer to CMD_BROADCAST. */
+    record BroadcastReply(String ip, int port, byte[] mac, String name) {
+    }
+
+    /**
+     * Parses a reply to CMD_BROADCAST: {@code 0xff 0xff 0x12 <size (2 bytes)> <MAC (6)> <IP (4)> <port (2)>
+     * <name length (1)> <name> <checksum>}.
+     *
+     * @return the reply, or {@code null} if the message is no (complete) reply
+     */
+    static @Nullable BroadcastReply parseBroadcastReply(byte[] message) {
+        if (!Command.CMD_BROADCAST.isHeaderValid(message) || message.length <= NAME_LENGTH_OFFSET) {
+            return null;
+        }
+        String ip;
+        try {
+            ip = InetAddress.getByAddress(Arrays.copyOfRange(message, 11, 15)).getHostAddress();
+        } catch (UnknownHostException e) {
+            return null;
+        }
+        byte[] mac = Arrays.copyOfRange(message, 5, 5 + 6);
+        int port = toUInt16(message, 15);
+        int length = Math.min(Utils.toUInt8(message[NAME_LENGTH_OFFSET]), message.length - NAME_LENGTH_OFFSET - 1);
+        String name = new String(message, NAME_LENGTH_OFFSET + 1, length, StandardCharsets.UTF_8);
+        return new BroadcastReply(ip, port, mac, name);
     }
 
     private void discovered(String ip, int port, byte[] macAddr, String name) {
@@ -241,7 +297,7 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
         }
 
         ThingUID uid = new ThingUID(THING_TYPE_GATEWAY, id);
-        DiscoveryResult result = DiscoveryResultBuilder.create(uid).withProperties(properties)
+        DiscoveryResult result = DiscoveryResultBuilder.create(uid).withProperties(properties).withTTL(RESULT_TTL)
                 .withRepresentationProperty(Thing.PROPERTY_MAC_ADDRESS)
                 .withLabel(translationProvider.getText(bundle, "thing.gateway.label", name, localeProvider.getLocale()))
                 .build();
@@ -256,7 +312,8 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
     @Nullable
     private Protocol determineProtocol(FineOffsetGatewayConfiguration config) {
         // prefer the Ecowitt HTTP API when the gateway supports it
-        try (GatewayQueryService gatewayQueryService = Protocol.HTTP_ECOWITT.getGatewayQueryService(config, null)) {
+        try (GatewayQueryService gatewayQueryService = Protocol.HTTP_ECOWITT.getGatewayQueryService(config, null,
+                httpClient)) {
             if (gatewayQueryService instanceof EcowittHttpGatewayQueryService httpService
                     && httpService.isEcowittGateway()) {
                 logger.trace("gateway supports the Ecowitt HTTP API");
@@ -270,7 +327,7 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
             if (protocol == Protocol.HTTP_ECOWITT) {
                 continue;
             }
-            try (GatewayQueryService gatewayQueryService = protocol.getGatewayQueryService(config, null)) {
+            try (GatewayQueryService gatewayQueryService = protocol.getGatewayQueryService(config, null, httpClient)) {
                 Collection<MeasuredValue> result = gatewayQueryService.getMeasuredValues();
                 logger.trace("found {} measured values via protocol {}", result == null ? 0 : result.size(), protocol);
                 if (result != null && !result.isEmpty()) {
@@ -365,6 +422,8 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
 
         public ReceiverThread() {
             super(String.format("OH-binding-%s-%s", FineOffsetWeatherStationBindingConstants.BINDING_ID, "Receiver"));
+            // must not keep the JVM alive
+            setDaemon(true);
         }
 
         @Override
@@ -398,19 +457,13 @@ public class FineOffsetGatewayDiscoveryService extends AbstractDiscoveryService 
                                 Utils.toHexString(messageBuf, messageBuf.length, ""));
                     }
 
-                    if (Command.CMD_BROADCAST.isHeaderValid(messageBuf) && messageBuf.length > NAME_LENGTH_OFFSET) {
-                        String ip = InetAddress.getByAddress(Arrays.copyOfRange(messageBuf, 11, 15)).getHostAddress();
-                        var macAddr = Arrays.copyOfRange(messageBuf, 5, 5 + 6);
-                        var port = toUInt16(messageBuf, 15);
-                        // the name must not be read beyond the message (the checksum is its last byte)
-                        var len = Math.min(Utils.toUInt8(messageBuf[NAME_LENGTH_OFFSET]),
-                                messageBuf.length - NAME_LENGTH_OFFSET - 1);
-                        String name = new String(messageBuf, NAME_LENGTH_OFFSET + 1, len, StandardCharsets.UTF_8);
+                    BroadcastReply reply = parseBroadcastReply(messageBuf);
+                    if (reply != null) {
                         probeExecutor.execute(() -> {
                             try {
-                                discovered(ip, port, macAddr, name);
+                                discovered(reply.ip(), reply.port(), reply.mac(), reply.name());
                             } catch (RuntimeException e) {
-                                logger.debug("Error submitting discovered device at {}", ip, e);
+                                logger.debug("Error submitting discovered device at {}", reply.ip(), e);
                             }
                         });
                     }

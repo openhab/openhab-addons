@@ -23,8 +23,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
-import org.openhab.core.items.ItemNotFoundException;
-import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.library.items.ColorItem;
 import org.openhab.core.library.items.ContactItem;
 import org.openhab.core.library.items.DateTimeItem;
@@ -48,8 +46,6 @@ import org.openhab.core.library.types.RewindFastforwardType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Conversion logic between openHAB {@link State} types and VictoriaMetrics sample values.
@@ -64,7 +60,7 @@ import org.slf4j.LoggerFactory;
  * @author Joan Pujol Espinar - Initial contribution
  * @author Franz - Initial VictoriaMetrics adaptation
  * @author Michael Weger - Restrict to numeric states, store player, color and location states as numbers,
- *         restore string states
+ *         restore string states, convert states stored with a timestamp
  */
 @NonNullByDefault
 public class VictoriaMetricsStateConvertUtils {
@@ -80,7 +76,6 @@ public class VictoriaMetricsStateConvertUtils {
     public static final String COMPONENT_LATITUDE = "latitude";
     public static final String COMPONENT_LONGITUDE = "longitude";
     public static final String COMPONENT_ALTITUDE = "altitude";
-    private static final Logger LOGGER = LoggerFactory.getLogger(VictoriaMetricsStateConvertUtils.class);
 
     /**
      * Converts {@link State} to a number fitting into a VictoriaMetrics sample.
@@ -138,26 +133,6 @@ public class VictoriaMetricsStateConvertUtils {
     }
 
     /**
-     * Converts a value to a {@link State} which is suitable for the given {@link Item}. This is
-     * needed for querying a {@link VictoriaMetricsHistoricItem}.
-     *
-     * @param value to be converted to a {@link State}
-     * @param itemName name of the {@link Item} to get the {@link State} for
-     * @return the state of the item represented by the itemName parameter, else the string value of
-     *         the Object parameter
-     */
-    public static State objectToState(Object value, String itemName, ItemRegistry itemRegistry) {
-        try {
-            Item item = itemRegistry.getItem(itemName);
-            return objectToState(value, item);
-        } catch (ItemNotFoundException e) {
-            LOGGER.info("Could not find item '{}' in registry", itemName);
-        }
-
-        return new StringType(String.valueOf(value));
-    }
-
-    /**
      * Converts an exported value of a string state series to the string state
      *
      * @param value the exported value
@@ -174,6 +149,49 @@ public class VictoriaMetricsStateConvertUtils {
         return null;
     }
 
+    /**
+     * Converts a state to the state the item would hold, as the core items do in {@code setState}: states of a type
+     * the item does not accept are rejected, the others are converted, e.g. {@code ON} for a Dimmer item to 100 and a
+     * quantity for a Number item to the item unit. A group item with a base item does this through its base item.
+     * <p>
+     * openHAB passes states stored with a timestamp unconverted, while {@link Item#getState()} is already converted.
+     * Storing a state the item would not hold could not be read back correctly, e.g. a quantity in another unit is read
+     * in the item unit without the unit tag, and a number stored for a Color item cannot be read as a color.
+     *
+     * @param state the state to convert
+     * @param item the item the state is stored for
+     * @return the state the item would hold, or <code>null</code> if the item would not accept it
+     */
+    public static @Nullable State toItemState(State state, Item item) {
+        Item baseItem = item instanceof GroupItem groupItem ? groupItem.getBaseItem() : item;
+        if (baseItem == null) { // a group item without base item holds any state
+            return state;
+        }
+        if (baseItem.getAcceptedDataTypes().stream().noneMatch(type -> type.isInstance(state))) {
+            return null;
+        }
+        if (baseItem instanceof NumberItem numberItem) {
+            Unit<?> unit = numberItem.getUnit();
+            if (state instanceof QuantityType<?> quantity) {
+                return unit != null ? quantity.toInvertibleUnit(unit) : new DecimalType(quantity.toBigDecimal());
+            }
+            return state instanceof DecimalType decimal && unit != null
+                    ? new QuantityType<>(decimal.toBigDecimal(), unit)
+                    : state;
+        }
+        Class<? extends State> stateType = baseItem instanceof ColorItem ? HSBType.class
+                : baseItem instanceof DimmerItem || baseItem instanceof RollershutterItem ? PercentType.class : null;
+        State converted = stateType != null ? state.as(stateType) : null;
+        return converted != null ? converted : state;
+    }
+
+    /**
+     * Converts an exported value to a {@link State} which is suitable for the given {@link Item}
+     *
+     * @param value the exported value: a number, the components of a state, or the label value of a string state
+     * @param itemToSetState the item to get the {@link State} for
+     * @return the state, or {@link UnDefType#UNDEF} if the value does not fit the item
+     */
     public static State objectToState(@Nullable Object value, Item itemToSetState) {
         String valueStr = String.valueOf(value);
 
@@ -187,12 +205,9 @@ public class VictoriaMetricsStateConvertUtils {
         } else if (item instanceof LocationItem) {
             return value instanceof Map<?, ?> components ? toPointType(components) : UnDefType.UNDEF;
         } else if (item instanceof NumberItem numberItem) {
+            BigDecimal number = value instanceof BigDecimal decimal ? decimal : new BigDecimal(valueStr);
             Unit<?> unit = numberItem.getUnit();
-            if (unit == null) {
-                return new DecimalType(valueStr);
-            } else {
-                return new QuantityType<>(new BigDecimal(valueStr), unit);
-            }
+            return unit == null ? new DecimalType(number) : new QuantityType<>(number, unit);
         } else if (item instanceof DimmerItem) {
             return new PercentType(valueStr);
         } else if (item instanceof SwitchItem) {

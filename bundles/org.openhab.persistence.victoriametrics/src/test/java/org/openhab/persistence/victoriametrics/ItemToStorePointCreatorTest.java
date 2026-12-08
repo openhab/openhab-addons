@@ -55,6 +55,7 @@ import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsConstants
 import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsMetadataService;
 import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsPoint;
 import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsRepository;
+import org.osgi.framework.BundleContext;
 
 /**
  * @author Joan Pujol Espinar - Initial contribution
@@ -453,7 +454,8 @@ public class ItemToStorePointCreatorTest {
         configuration.put(METRIC_PREFIX_PARAM, metricPrefix);
 
         VictoriaMetricsPersistenceService instance = new VictoriaMetricsPersistenceService(itemRegistryMock,
-                metadataService, mock(HttpClientFactory.class), configuration) {
+                metadataService, mock(HttpClientFactory.class), mock(BundleContext.class, RETURNS_MOCKS),
+                configuration) {
             @Override
             protected VictoriaMetricsRepository createVictoriaMetricsRepository() {
                 return mock(VictoriaMetricsRepository.class);

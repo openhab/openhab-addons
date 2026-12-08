@@ -505,7 +505,8 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
 
     private static boolean keepsValue(MiIoDeviceActionCondition condition) {
         return switch (condition.getName().toUpperCase(Locale.ROOT)) {
-            case "FIRMWARE", "BRIGHTNESSEXISTING", "LOWERCASE" -> true;
+            // ReversePercent changes the command, but the result is the value of the property
+            case "FIRMWARE", "BRIGHTNESSEXISTING", "LOWERCASE", "REVERSEPERCENT" -> true;
             case "MATCHVALUE" -> !containsMember(condition.getParameters(), "returnValue");
             default -> false;
         };
@@ -1151,9 +1152,6 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
                 break;
             case "electriccurrent":
                 updateState(basicChannel.getChannel(), new QuantityType<>(val.getAsBigDecimal(), Units.AMPERE));
-                break;
-            case "energy":
-                updateState(basicChannel.getChannel(), new QuantityType<>(val.getAsBigDecimal(), Units.WATT));
                 break;
             case "time":
                 updateState(basicChannel.getChannel(), new QuantityType<>(val.getAsBigDecimal(), Units.HOUR));

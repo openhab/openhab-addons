@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -41,8 +42,10 @@ public class Capability {
     protected final ThingUID thingUID;
 
     protected boolean firstLaunch = true;
-    protected Map<String, String> properties = Map.of();
     protected @Nullable String statusReason;
+
+    private Map<String, String> properties = Map.of();
+    private boolean propertiesModified = false;
 
     Capability(CommonInterface handler) {
         this.handler = handler;
@@ -71,8 +74,9 @@ public class Capability {
     }
 
     protected void afterNewData(Object newData) {
-        if (!properties.equals(getThing().getProperties())) {
+        if (propertiesModified) {
             getThing().setProperties(properties);
+            propertiesModified = false;
         }
         firstLaunch = false;
     }
@@ -110,5 +114,19 @@ public class Capability {
 
     protected Thing getThing() {
         return handler.getThing();
+    }
+
+    protected void setProperty(String key, Object value) {
+        String sVal = value.toString();
+        if (!properties.containsKey(key) || !sVal.equals(properties.get(key))) {
+            properties.put(key, sVal);
+            propertiesModified = true;
+        }
+    }
+
+    protected void setProperty(String key, Optional<?> value) {
+        if (value.isPresent()) {
+            setProperty(key, value.get());
+        }
     }
 }

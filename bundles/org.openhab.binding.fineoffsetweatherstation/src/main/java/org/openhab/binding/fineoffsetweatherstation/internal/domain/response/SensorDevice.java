@@ -13,6 +13,7 @@
 package org.openhab.binding.fineoffsetweatherstation.internal.domain.response;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.SensorGatewayBinding;
 
 /**
@@ -26,12 +27,33 @@ public class SensorDevice {
     private final SensorGatewayBinding sensorGatewayBinding;
     private final BatteryStatus batteryStatus;
     private final int signal;
+    private final @Nullable String name;
 
     public SensorDevice(int id, SensorGatewayBinding sensorGatewayBinding, BatteryStatus batteryStatus, int signal) {
+        this(id, sensorGatewayBinding, batteryStatus, signal, null);
+    }
+
+    private SensorDevice(int id, SensorGatewayBinding sensorGatewayBinding, BatteryStatus batteryStatus, int signal,
+            @Nullable String name) {
         this.id = id;
         this.sensorGatewayBinding = sensorGatewayBinding;
         this.batteryStatus = batteryStatus;
         this.signal = signal;
+        this.name = name;
+    }
+
+    /**
+     * @return this sensor with the name the user gave it on the gateway
+     */
+    public SensorDevice withName(@Nullable String name) {
+        return new SensorDevice(id, sensorGatewayBinding, batteryStatus, signal, name);
+    }
+
+    /**
+     * @return the name the user gave the sensor on the gateway, or {@code null} if none is known
+     */
+    public @Nullable String getName() {
+        return name;
     }
 
     public int getId() {

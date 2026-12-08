@@ -44,7 +44,7 @@
 /bundles/org.openhab.binding.awattar/ @Wolfgang1966
 /bundles/org.openhab.binding.bambulab/ @magx2
 /bundles/org.openhab.binding.benqprojector/ @mlobstein
-/bundles/org.openhab.binding.bigassfan/ @mhilbush
+/bundles/org.openhab.binding.bigassfan/ @mhilbush @ulijoergens
 /bundles/org.openhab.binding.bluelink/ @marcusb
 /bundles/org.openhab.binding.bluetooth/ @cdjackson @cpmeister
 /bundles/org.openhab.binding.bluetooth.airthings/ @paulianttila
@@ -123,6 +123,7 @@
 /bundles/org.openhab.binding.emotiva/ @espenaf
 /bundles/org.openhab.binding.energenie/ @hmerk
 /bundles/org.openhab.binding.energidataservice/ @jlaur
+/bundles/org.openhab.binding.energycharts/ @tl-photography
 /bundles/org.openhab.binding.energyforecast/ @weymann
 /bundles/org.openhab.binding.enigma2/ @gdolfen
 /bundles/org.openhab.binding.enocean/ @fruggy83
@@ -294,6 +295,7 @@
 /bundles/org.openhab.binding.mystrom/ @pail23
 /bundles/org.openhab.binding.myuplink/ @alexf2015
 /bundles/org.openhab.binding.myvaillant/ @Owlbertz
+/bundles/org.openhab.binding.nadavr/ @dschoepel
 /bundles/org.openhab.binding.nanoleaf/ @stefan-hoehn
 /bundles/org.openhab.binding.neato/ @jjlauterbach
 /bundles/org.openhab.binding.neeo/ @morph166955
@@ -432,6 +434,7 @@
 /bundles/org.openhab.binding.systeminfo/ @mherwege
 /bundles/org.openhab.binding.tacmi/ @twendt @Wolfgang1966 @marvkis
 /bundles/org.openhab.binding.tado/ @dfrommi @andrewfg
+/bundles/org.openhab.binding.tailwind/ @dschoepel @smitopher
 /bundles/org.openhab.binding.tankerkoenig/ @dolic @JueBag
 /bundles/org.openhab.binding.tapocontrol/ @wildcs
 /bundles/org.openhab.binding.tasmotaplug/ @mlobstein

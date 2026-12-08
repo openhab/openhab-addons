@@ -27,4 +27,5 @@ public class ICloudAccountThingConfiguration {
     public @Nullable String password;
     public int refreshTimeInMinutes = 10;
     public @Nullable String code;
+    public @Nullable String twoFactorMethod = "auto";
 }

@@ -42,6 +42,7 @@ import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -73,8 +74,8 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.internal.BridgeImpl;
-import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.thing.type.ChannelTypeUID;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -95,7 +96,7 @@ public class FineOffsetGatewayHandlerTest {
     private @Mock @NonNullByDefault({}) Bridge bridgeMock;
     private @Mock @NonNullByDefault({}) ThingHandlerCallback callbackMock;
     private @Mock @NonNullByDefault({}) FineOffsetGatewayDiscoveryService discoveryServiceMock;
-    private @Mock @NonNullByDefault({}) ChannelTypeRegistry channelTypeRegistryMock;
+    private @Mock @NonNullByDefault({}) HttpClient httpClientMock;
     private @Mock @NonNullByDefault({}) TranslationProvider translationProviderMock;
     private @Mock @NonNullByDefault({}) LocaleProvider localeProviderMock;
     private @Mock @NonNullByDefault({}) GatewayQueryService gatewayQueryServiceMock;
@@ -115,9 +116,12 @@ public class FineOffsetGatewayHandlerTest {
         when(bridgeMock.getChannels()).thenReturn(List.of());
         when(bridgeMock.getThings()).thenReturn(List.of());
 
-        handler = new FineOffsetGatewayHandler(bridgeMock, discoveryServiceMock, channelTypeRegistryMock,
+        handler = new FineOffsetGatewayHandler(bridgeMock, discoveryServiceMock, httpClientMock,
                 translationProviderMock, localeProviderMock);
         handler.setCallback(callbackMock);
+        // the real callback builds the channel from its channel type
+        when(callbackMock.createChannelBuilder(any(), any())).thenAnswer(invocation -> ChannelBuilder
+                .create((ChannelUID) invocation.getArgument(0)).withType((ChannelTypeUID) invocation.getArgument(1)));
 
         // inject the mocked query service, bypassing initialize()
         Field queryServiceField = FineOffsetGatewayHandler.class.getDeclaredField("gatewayQueryService");
@@ -462,6 +466,31 @@ public class FineOffsetGatewayHandlerTest {
     }
 
     @Test
+    void refreshRepostsTheLastState() throws Exception {
+        liveDataReturns(temperature);
+        updateLiveData();
+        ChannelUID temperatureChannel = new ChannelUID(BRIDGE_UID, "temperature");
+
+        handler.handleCommand(temperatureChannel, RefreshType.REFRESH);
+
+        verify(callbackMock, times(2)).stateUpdated(temperatureChannel, new DecimalType(1));
+        // nothing is known about a channel that has not been polled yet
+        handler.handleCommand(new ChannelUID(BRIDGE_UID, "humidity"), RefreshType.REFRESH);
+        verify(callbackMock, never()).stateUpdated(eq(new ChannelUID(BRIDGE_UID, "humidity")), any());
+    }
+
+    @Test
+    void bridgeInfoIncludesTheMacAddress() throws Exception {
+        // gateways defined in files must carry the representation property, too
+        when(gatewayQueryServiceMock.getFirmwareVersion()).thenReturn("GW1100B_V2.3.4");
+        when(gatewayQueryServiceMock.getMacAddress()).thenReturn("E8:DB:84:F2:B4:BB");
+        invokePrivate("updateBridgeInfo");
+
+        assertThat(handler.getThing().getProperties().get(Thing.PROPERTY_MAC_ADDRESS), is("E8:DB:84:F2:B4:BB"));
+        assertThat(handler.getThing().getProperties().get(Thing.PROPERTY_FIRMWARE_VERSION), is("2.3.4"));
+    }
+
+    @Test
     void singleFailedPollsAreTolerated() throws Exception {
         liveDataReturns(temperature);
         updateLiveData();
@@ -556,26 +585,37 @@ public class FineOffsetGatewayHandlerTest {
     void failedGatewayInformationIsRetriedPerProperty() throws Exception {
         liveDataReturns(temperature);
         when(gatewayQueryServiceMock.getFirmwareVersion()).thenReturn("GW1100B_V2.3.4");
-        when(gatewayQueryServiceMock.fetchSystemInfo()).thenReturn(null);
+        when(gatewayQueryServiceMock.getMacAddress()).thenReturn(null);
         invokePrivate("updateBridgeInfo");
+        when(gatewayQueryServiceMock.getMacAddress()).thenReturn("E8:DB:84:F2:B4:BB");
         invokePrivate("updateBridgeInfo");
 
-        // the system information is read again, the firmware version is not
+        // the MAC address is read again, the firmware version is not
         verify(gatewayQueryServiceMock, times(1)).getFirmwareVersion();
-        verify(gatewayQueryServiceMock, times(2)).fetchSystemInfo();
-        assertThat(handler.getThing().getProperties().get(Thing.PROPERTY_FIRMWARE_VERSION), is("2.3.4"));
+        verify(gatewayQueryServiceMock, times(2)).getMacAddress();
+        assertThat(handler.getThing().getProperties().get(Thing.PROPERTY_MAC_ADDRESS), is("E8:DB:84:F2:B4:BB"));
+    }
+
+    @Test
+    void discoveredMacAddressIsKept() throws Exception {
+        // the broadcast reply's MAC address is the representation property; another interface's must not replace it
+        when(bridgeMock.getProperties()).thenReturn(Map.of(Thing.PROPERTY_MAC_ADDRESS, "E8:DB:84:F2:B4:BB"));
+        when(gatewayQueryServiceMock.getMacAddress()).thenReturn("E8:DB:84:F2:B4:BC");
+        invokePrivate("updateBridgeInfo");
+
+        verify(gatewayQueryServiceMock, never()).getMacAddress();
     }
 
     @Test
     void unsupportedGatewayInformationIsNotRequestedForever() throws Exception {
-        // e.g. ELV gateways do not answer every request
+        // e.g. older firmware does not answer the MAC address request
         when(gatewayQueryServiceMock.getFirmwareVersion()).thenReturn("GW1100B_V2.3.4");
-        when(gatewayQueryServiceMock.fetchSystemInfo()).thenReturn(null);
+        when(gatewayQueryServiceMock.getMacAddress()).thenReturn(null);
         for (int i = 0; i < 20; i++) {
             invokePrivate("updateBridgeInfo");
         }
         // a few quick attempts, then slow ones (a lost request looks the same as an unsupported one), then none
-        verify(gatewayQueryServiceMock, times(12)).fetchSystemInfo();
+        verify(gatewayQueryServiceMock, times(12)).getMacAddress();
     }
 
     @Test

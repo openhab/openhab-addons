@@ -154,6 +154,14 @@
       <type>dylib</type>
       <scope>test</scope>
     </dependency>
+    <!-- Declared directly so that consumers of this bundle (e.g. openhab-distro) resolve netty-codec-http2 with the runtime
+      netty version instead of the older one netty-nio-client depends on; dependencyManagement above only applies to this
+      module. Not embedded, see dep.noembedding. -->
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-http2</artifactId>
+      <version>${netty.version}</version>
+    </dependency>
     <!-- -->
     <!-- -->
     <!-- SDK (runtime) dependencies -->
