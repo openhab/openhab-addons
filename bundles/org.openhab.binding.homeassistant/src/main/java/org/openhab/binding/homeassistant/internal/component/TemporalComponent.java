@@ -28,6 +28,7 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
+import org.openhab.binding.homeassistant.internal.HomeAssistantPythonBridge;
 import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
 import org.openhab.binding.homeassistant.internal.config.dto.RWConfiguration;
 import org.openhab.binding.mqtt.generic.values.Value;
@@ -68,7 +69,7 @@ abstract class TemporalComponent extends AbstractComponent<TemporalComponent.Con
         super(context, new Configuration(context.getDiscoveryPayload(), kind));
 
         String platform = context.getHaID().component;
-        var value = new TemporalValue(kind, getTimeZone(config.getOptionalString("timezone")));
+        var value = new TemporalValue(kind, getTimeZone(config.getOptionalString("timezone")), context.getPython());
         String stateTopic = config.getStateTopic();
         buildChannel(platform, ComponentChannelType.DATETIME, value, kind.label, context.getUpdateListener())
                 .stateTopic(stateTopic, config.getOptionalValue("value_template"))
@@ -98,12 +99,14 @@ abstract class TemporalComponent extends AbstractComponent<TemporalComponent.Con
 
         private final Kind kind;
         private final @Nullable ZoneId timeZone;
+        private final HomeAssistantPythonBridge python;
 
-        TemporalValue(Kind kind, @Nullable ZoneId timeZone) {
+        TemporalValue(Kind kind, @Nullable ZoneId timeZone, HomeAssistantPythonBridge python) {
             // Preserve the raw MQTT payload so we can distinguish an explicit offset from a local date/time.
             super(CoreItemFactory.DATETIME, List.of(StringType.class));
             this.kind = kind;
             this.timeZone = timeZone;
+            this.python = python;
             setNullValue("None");
             setIgnoreValue("");
         }
@@ -128,20 +131,39 @@ abstract class TemporalComponent extends AbstractComponent<TemporalComponent.Con
 
         @Override
         public Type parseMessage(Command command) {
-            if (kind != Kind.DATETIME || !(command instanceof StringType text) || text.toString().isEmpty()
+            if (!(command instanceof StringType text) || text.toString().isEmpty()
                     || text.toString().equals(nullValue)) {
                 return super.parseMessage(command);
             }
-            String payload = text.toString().strip().replace(' ', 'T');
+            String payload = text.toString().strip();
             try {
-                ZoneId zone = timeZone;
-                if (zone != null) {
-                    return new DateTimeType(LocalDateTime.parse(payload).atZone(zone));
-                }
-                return new DateTimeType(OffsetDateTime.parse(payload).toInstant());
+                return parseIsoState(payload);
             } catch (DateTimeException e) {
-                throw new IllegalArgumentException("Invalid ISO date/time for the configured timezone", e);
+                // Home Assistant also accepts dateutil expressions. Keep Java's precision for ISO values.
+                String iso = python.parseTemporalState(payload, kind.name());
+                if (iso == null) {
+                    throw new IllegalArgumentException("Invalid " + kind.label + " state expression", e);
+                }
+                try {
+                    return parseIsoState(iso);
+                } catch (DateTimeException invalidIso) {
+                    throw new IllegalArgumentException("Invalid date/time for the configured timezone", invalidIso);
+                }
             }
+        }
+
+        private DateTimeType parseIsoState(String payload) {
+            ZoneId zone = timeZone;
+            return switch (kind) {
+                case DATE -> new DateTimeType(LocalDate.parse(payload).atStartOfDay(ZoneId.systemDefault()));
+                case TIME ->
+                    new DateTimeType(LocalTime.parse(payload).atDate(LocalDate.EPOCH).atZone(ZoneId.systemDefault()));
+                case DATETIME -> {
+                    String iso = payload.replace(' ', 'T');
+                    yield zone == null ? new DateTimeType(OffsetDateTime.parse(iso).toInstant())
+                            : new DateTimeType(LocalDateTime.parse(iso).atZone(zone));
+                }
+            };
         }
 
         @Override

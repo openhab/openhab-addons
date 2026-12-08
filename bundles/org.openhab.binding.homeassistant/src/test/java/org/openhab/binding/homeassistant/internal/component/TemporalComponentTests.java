@@ -15,6 +15,8 @@ package org.openhab.binding.homeassistant.internal.component;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Set;
 
@@ -59,6 +61,11 @@ class TemporalComponentTests extends AbstractComponentTests {
         publishMessage("calendar/state", "{\"date\":null}");
         assertState(component, "date", UnDefType.NULL);
 
+        publishMessage("calendar/state", "{\"date\":\"2025-02-28T23:45:00-07:00\"}");
+        assertState(component, "date", new DateTimeType("2025-02-28"));
+        publishMessage("calendar/state", "{\"date\":\"1 March 2025\"}");
+        assertState(component, "date", new DateTimeType("2025-03-01"));
+
         sendCommand(component, "date", new DateTimeType("2026-03-01"));
         assertPublished("calendar/set", "2026-03-01");
     }
@@ -75,6 +82,9 @@ class TemporalComponentTests extends AbstractComponentTests {
         assertState(component, "datetime", expected);
         publishMessage("clock/state", "2026-07-08T04:15:00");
         assertState(component, "datetime", expected);
+
+        publishMessage("clock/state", "8 July 2026 03:15:00.125 -0600");
+        assertState(component, "datetime", new DateTimeType("2026-07-08T09:15:00.125Z"));
 
         sendCommand(component, "datetime", expected);
         assertPublished("clock/set", "2026-07-08T10:15:00.125+00:00");
@@ -98,6 +108,17 @@ class TemporalComponentTests extends AbstractComponentTests {
         assertState(component, "datetime", expected);
         publishMessage("clock/state", "2026-07-08T04:15:00Z");
         assertState(component, "datetime", expected);
+        publishMessage("clock/state", "8 July 2026");
+        assertState(component, "datetime", new DateTimeType("2026-07-08T06:00:00Z"));
+        publishMessage("clock/state", "8 July 2026 3:34 PM");
+        assertState(component, "datetime", new DateTimeType("2026-07-08T21:34:00Z"));
+        publishMessage("clock/state", "8 July 2026 4:34 PM UTC");
+        assertState(component, "datetime", new DateTimeType("2026-07-08T21:34:00Z"));
+
+        publishMessage("clock/state", "9:41 AM");
+        var channel = Objects.requireNonNull(component.getChannel("datetime"));
+        var state = (DateTimeType) channel.getState().getCache().getChannelState();
+        assertThat(state.getZonedDateTime(ZoneId.of("America/Denver")).toLocalTime(), is(LocalTime.of(9, 41)));
     }
 
     @Test
@@ -109,6 +130,10 @@ class TemporalComponentTests extends AbstractComponentTests {
 
         publishMessage("alarm/state", "07:00:32.125");
         assertState(component, "time", new DateTimeType("07:00:32.125"));
+        publishMessage("alarm/state", "2026-07-08T23:30:00-06:00");
+        assertState(component, "time", new DateTimeType("23:30:00"));
+        publishMessage("alarm/state", "3:34 PM");
+        assertState(component, "time", new DateTimeType("15:34:00"));
         sendCommand(component, "time", new DateTimeType("2026-07-08T06:30:00"));
         assertPublished("alarm/set", "06:30:00");
     }

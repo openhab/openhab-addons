@@ -94,17 +94,17 @@ Note also that just because these tables show that a channel may be read/write, 
 
 ### [Date](https://www.home-assistant.io/integrations/date.mqtt/)
 
-| Channel ID      | Type     | R/W | Description                                                                           |
-| --------------- | -------- | --- | ------------------------------------------------------------------------------------- |
-| date            | DateTime | R/W | The calendar date. The Item uses local midnight and MQTT uses ISO dates (YYYY-MM-DD). |
-| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string.                                   |
+| Channel ID      | Type     | R/W | Description                                                                                                                    |
+| --------------- | -------- | --- | ----------------------------------------------------|
+| date            | DateTime | R/W | The calendar date at local midnight.                |
+| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string. |
 
 ### [Date/Time](https://www.home-assistant.io/integrations/datetime.mqtt/)
 
-| Channel ID      | Type     | R/W | Description                                                                                                                                                         |
-| --------------- | -------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| datetime        | DateTime | R/W | The date and time in ISO format. State payloads need an offset unless the discovery configuration provides a `timezone` for local values. Commands are sent in UTC. |
-| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string.                                                                                                                 |
+| Channel ID      | Type     | R/W | Description                                         |
+| --------------- | -------- | --- | ----------------------------------------------------|
+| datetime        | DateTime | R/W | The date and time.                                  |
+| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string. |
 
 ### [Device Tracker](https://www.home-assistant.io/integrations/device_tracker.mqtt/)
 
@@ -244,10 +244,10 @@ Numeric sensors with recognized units of measurement provide a dimension and uni
 
 ### [Time](https://www.home-assistant.io/integrations/time.mqtt/)
 
-| Channel ID      | Type     | R/W | Description                                                                                                                                 |
-| --------------- | -------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| time            | DateTime | R/W | The local time. The Item uses January 1, 1970 in the system time zone and MQTT uses ISO times (HH:mm:ss, with optional fractional seconds). |
-| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string.                                                                                         |
+| Channel ID      | Type     | R/W | Description                                                |
+| --------------- | -------- | --- | -----------------------------------------------------------|
+| time            | DateTime | R/W | The local time on January 1, 1970 in the system time zone. |
+| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string.        |
 
 ### [Update](https://www.home-assistant.io/integrations/update.mqtt/)<br>
 
