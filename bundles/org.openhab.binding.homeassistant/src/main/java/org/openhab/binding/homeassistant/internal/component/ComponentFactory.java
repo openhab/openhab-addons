@@ -144,6 +144,8 @@ public class ComponentFactory {
                 return Light.create(componentContext);
             case "lock":
                 return new Lock(componentContext);
+            case "notify":
+                return new Notify(componentContext);
             case "number":
                 return new Number(componentContext);
             case "scene":
