@@ -66,6 +66,7 @@ public class DiscoverComponents implements MqttMessageSubscriber {
     private WeakReference<@Nullable MqttBrokerConnection> connectionRef = new WeakReference<>(null);
     protected @Nullable ComponentDiscovered discoveredListener;
     private int discoverTime;
+    private @Nullable ImageDownload imageDownload;
     private Set<String> topics = new HashSet<>();
     private final Set<ComponentIdentity> knownDeviceComponents = new HashSet<>();
 
@@ -106,6 +107,10 @@ public class DiscoverComponents implements MqttMessageSubscriber {
         this.tracker = tracker;
     }
 
+    public void setImageDownload(@Nullable ImageDownload imageDownload) {
+        this.imageDownload = imageDownload;
+    }
+
     @Override
     public synchronized void processMessage(String topic, byte[] payload) {
         if (!topic.endsWith("/config")) {
@@ -140,7 +145,7 @@ public class DiscoverComponents implements MqttMessageSubscriber {
 
                 List<AbstractComponent<?>> components = ComponentFactory.createComponent(thingUID, haID, config,
                         parsedComponentConfigs, updateListener, linkageChecker, tracker, scheduler, gson, python,
-                        unitProvider);
+                        unitProvider, imageDownload);
                 components.forEach(component -> component.setConfigSeen());
 
                 logger.trace("Found Home Assistant component {}", haID);
