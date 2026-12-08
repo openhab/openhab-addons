@@ -150,10 +150,9 @@ If a device has multiple device triggers for the same subtype (the particular bu
 | json-attributes | String | RO  | Additional attributes, as a serialized JSON string.                 |
 
 The Advanced Thing setting **Allowed Origins** (`allowedOrigins`) is empty by default.
-For `url_topic`, an empty list exposes the standard URL channel and disables downloads.
+If `allowedOrigins` is not set, the `image` channel won't be added if the device uses `url_topic`.
 To enable downloads, add one or more HTTP or HTTPS origins, such as `https://images.example.com` or `http://camera.local:8080`.
-The binding matches the scheme, host, and effective port for each request, including redirect targets.
-When the list is configured, the binding adds an Image channel and marks the URL channel as Advanced.
+The binding matches the scheme, host, and effective port against the URL provided by the device.
 
 ### [Light](https://www.home-assistant.io/integrations/light.mqtt/)
 
