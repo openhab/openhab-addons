@@ -340,6 +340,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         if (!initialized) {
             TVProperties properties = fetchTVProperties(0, 0);
             if ("on".equals(properties.getPowerState())) {
+                // updateSettings() only sets the internal power state, foundOn() reports it to the channel
                 powerCheck.foundOn(() -> updateSettings(properties));
             } else if ("standby".equals(properties.getPowerState())) {
                 valueReceived(POWER, OnOffType.OFF);
