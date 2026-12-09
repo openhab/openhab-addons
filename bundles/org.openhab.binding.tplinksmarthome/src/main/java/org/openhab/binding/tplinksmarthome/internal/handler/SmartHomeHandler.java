@@ -15,7 +15,6 @@ package org.openhab.binding.tplinksmarthome.internal.handler;
 import static org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeBindingConstants.*;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
@@ -144,6 +143,9 @@ public class SmartHomeHandler extends BaseThingHandler {
             } else if (!isAccountAvailable()) {
                 logger.debug("Command {} for channel {} ignored while the TP-Link account is unavailable", command,
                         channelUid.getId());
+            } else if (isLoginPaused()) {
+                logger.debug("Command {} for channel {} ignored until the next login attempt", command,
+                        channelUid.getId());
             } else if (smartHomeDevice.handleCommand(channelUid, command)) {
                 // After a command always refresh the cache to make sure the cache has the latest data
                 updateChannelState(channelUid, forceCacheUpdate());
@@ -151,9 +153,12 @@ public class SmartHomeHandler extends BaseThingHandler {
                 logger.debug("Command {} is not supported for channel: {}", command, channelUid.getId());
             }
         } catch (final KlapAuthenticationException | UnsupportedProtocolException e) {
+            pauseLogins();
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
         } catch (final IOException e) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            if (!Thread.currentThread().isInterrupted()) {
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            }
         }
     }
 
@@ -273,9 +278,21 @@ public class SmartHomeHandler extends BaseThingHandler {
         return localCache.getValue();
     }
 
+    /**
+     * After the device rejected the login, waits one refresh interval before the next login, for refreshes and
+     * commands alike.
+     */
+    private void pauseLogins() {
+        loginRetryAt = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(Math.max(1, configuration.refresh));
+    }
+
+    private boolean isLoginPaused() {
+        return System.currentTimeMillis() < loginRetryAt;
+    }
+
     private @Nullable DeviceState refreshCache() {
         // Polling goes on, so the Thing recovers once the account is ONLINE
-        if (!isAccountAvailable() || System.currentTimeMillis() < loginRetryAt) {
+        if (!isAccountAvailable() || isLoginPaused()) {
             return null;
         }
         int retry = 1;
@@ -291,16 +308,16 @@ public class SmartHomeHandler extends BaseThingHandler {
                     updateStatus(ThingStatus.ONLINE);
                 }
                 return deviceState;
-            } catch (final InterruptedIOException e) {
-                // dispose() cancelled this refresh, so don't retry or change the status of the next initialization
-                Thread.currentThread().interrupt();
-                return null;
             } catch (final KlapAuthenticationException | UnsupportedProtocolException e) {
-                loginRetryAt = System.currentTimeMillis()
-                        + TimeUnit.SECONDS.toMillis(Math.max(1, configuration.refresh));
+                pauseLogins();
                 updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
                 return null;
             } catch (final IOException e) {
+                if (Thread.currentThread().isInterrupted()) {
+                    // dispose() cancelled this refresh, so don't retry or change the status of the next initialization.
+                    // A socket read timeout is an InterruptedIOException too, but it doesn't set the interrupt flag.
+                    return null;
+                }
                 // If there is a connection problem retry before throwing an exception
                 if (retry < CONNECTION_IO_RETRIES) {
                     logger.trace("Communication error, retry {}", retry, e);

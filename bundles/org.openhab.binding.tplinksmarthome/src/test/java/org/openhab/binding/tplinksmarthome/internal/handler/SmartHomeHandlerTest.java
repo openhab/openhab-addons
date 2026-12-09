@@ -20,6 +20,7 @@ import static org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeBindin
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.net.SocketTimeoutException;
 import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -314,8 +315,11 @@ public class SmartHomeHandlerTest {
 
     @Test
     public void testInterruptedRefreshIsNotRetriedAndKeepsStatus() throws IOException {
-        when(connection.sendCommand(Commands.getSysinfo()))
-                .thenThrow(new InterruptedIOException("Interrupted while waiting for the device"));
+        // Like KlapTransport, restore the interrupt flag before throwing
+        when(connection.sendCommand(Commands.getSysinfo())).thenAnswer(invocation -> {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("Interrupted while waiting for the device");
+        });
         handler.initialize();
 
         try {
@@ -327,6 +331,49 @@ public class SmartHomeHandlerTest {
         }
         verify(connection, times(1)).sendCommand(Commands.getSysinfo());
         assertLastStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    public void testSocketReadTimeoutIsRetriedAndReportsCommunicationError() throws IOException {
+        when(connection.sendCommand(Commands.getSysinfo())).thenThrow(new SocketTimeoutException("Read timed out"));
+        handler.initialize();
+
+        handler.handleCommand(ChannelUIDConstants.CHANNEL_UID_RSSI, RefreshType.REFRESH);
+
+        assertFalse(Thread.currentThread().isInterrupted());
+        verify(connection, times(5)).sendCommand(Commands.getSysinfo());
+        assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+    }
+
+    @Test
+    public void testCommandsWaitForTheNextLoginAfterACommandWasRejected() throws IOException {
+        configuration.put(CONFIG_REFRESH, 60);
+        when(smartHomeDevice.handleCommand(eq(CHANNEL_UID_SWITCH), any()))
+                .thenThrow(new KlapAuthenticationException("The device rejected the TP-Link account credentials"));
+        handler.initialize();
+
+        handler.handleCommand(CHANNEL_UID_SWITCH, OnOffType.ON);
+        handler.handleCommand(CHANNEL_UID_SWITCH, OnOffType.OFF);
+        handler.refreshChannels();
+
+        verify(smartHomeDevice, times(1)).handleCommand(any(), any());
+        verify(connection, never()).sendCommand(Commands.getSysinfo());
+        assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR);
+    }
+
+    @Test
+    public void testCommandsWaitForTheNextLoginAfterARefreshWasRejected() throws IOException {
+        configuration.put(CONFIG_REFRESH, 60);
+        when(connection.sendCommand(Commands.getSysinfo()))
+                .thenThrow(new KlapAuthenticationException("The device rejected the TP-Link account credentials"));
+        handler.initialize();
+
+        handler.handleCommand(ChannelUIDConstants.CHANNEL_UID_RSSI, RefreshType.REFRESH);
+        handler.handleCommand(CHANNEL_UID_SWITCH, OnOffType.ON);
+
+        verify(smartHomeDevice, never()).handleCommand(any(), any());
+        verify(connection, times(1)).sendCommand(Commands.getSysinfo());
+        assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR);
     }
 
     private void useAccount(ThingStatus status) {
