@@ -61,19 +61,23 @@ import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.types.RefreshType;
 
 /**
  * Tests connection recovery through the LEAP handler lifecycle.
  *
  * @author Cody Cutrer - Initial contribution
- * @author Christopher Smith - Button group mapping and processor detection tests
+ * @author Christopher Smith - Button group mapping, processor detection, Smart Away and battery tests
  */
 @NonNullByDefault
 @Timeout(20)
@@ -112,6 +116,7 @@ class LeapBridgeHandlerTest {
     private final BlockingQueue<ThingStatusInfo> statuses = new LinkedBlockingQueue<>();
     private final BlockingQueue<ScheduledTask> tasks = new LinkedBlockingQueue<>();
     private final BlockingQueue<Runnable> heartbeats = new LinkedBlockingQueue<>();
+    private final BlockingQueue<Runnable> batteryReads = new LinkedBlockingQueue<>();
     private final LeapBridgeHandler handler = new LeapBridgeHandler(bridge, scheduler) {
         @Override
         SSLSocket createSocket(SSLSocketFactory factory) {
@@ -150,7 +155,8 @@ class LeapBridgeHandlerTest {
         });
         when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
                 .thenAnswer(invocation -> {
-                    heartbeats.add(invocation.getArgument(0));
+                    TimeUnit unit = invocation.getArgument(3);
+                    (unit == TimeUnit.HOURS ? batteryReads : heartbeats).add(invocation.getArgument(0));
                     return mock(ScheduledFuture.class);
                 });
     }
@@ -325,8 +331,18 @@ class LeapBridgeHandlerTest {
 
         hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", productType).getBytes(StandardCharsets.UTF_8));
 
-        awaitRequest(requests, Request.getZoneStatuses());
-        awaitRequest(requests, Request.subscribeZoneStatus());
+        List<String> sent = requestsForProject(requests);
+        assertTrue(sent.contains(Request.getZoneStatuses()));
+        assertTrue(sent.contains(Request.subscribeZoneStatus()));
+        assertFalse(sent.contains(Request.subscribeAwayStatus()));
+        assertFalse(sent.contains(Request.subscribeDeviceStatus()));
+
+        ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
+        handler.handleCommand(smartAway, OnOffType.ON);
+        handler.handleCommand(smartAway, RefreshType.REFRESH);
+        String marker = Request.getDevices();
+        handler.handleCommand(new ChannelUID(bridge.getUID(), "command"), new StringType(marker));
+        assertEquals(marker, requests.poll(5, TimeUnit.SECONDS));
     }
 
     @ParameterizedTest
@@ -344,15 +360,120 @@ class LeapBridgeHandlerTest {
         hub.write(PROJECT_RESPONSE.replace("\"ProductType\":\"Lutron Caseta Project\",", productType)
                 .getBytes(StandardCharsets.UTF_8));
 
-        // The occupancy subscription is the last request sent for the project definition
+        List<String> sent = requestsForProject(requests);
+        assertTrue(sent.contains(Request.getDevices()));
+        assertFalse(sent.contains(Request.subscribeZoneStatus()));
+        assertTrue(sent.contains(Request.subscribeAwayStatus()));
+        assertTrue(sent.contains(Request.subscribeDeviceStatus()));
+    }
+
+    /**
+     * Collects the requests sent for a project definition. The occupancy subscription is the last of them.
+     */
+    private List<String> requestsForProject(BlockingQueue<String> requests) throws InterruptedException {
         List<String> sent = new ArrayList<>();
         do {
             String request = requests.poll(5, TimeUnit.SECONDS);
             assertNotNull(request, "Missing occupancy group subscription");
             sent.add(request);
         } while (!Request.subscribeOccupancyGroupStatus().equals(sent.get(sent.size() - 1)));
-        assertTrue(sent.contains(Request.getDevices()));
-        assertFalse(sent.contains(Request.subscribeZoneStatus()));
+        return sent;
+    }
+
+    @Test
+    void awayStatusUpdatesSmartAwayChannel() {
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
+
+        parser.handleMessage(awayStatus("Enabled"));
+        verify(callback).stateUpdated(smartAway, OnOffType.ON);
+
+        parser.handleMessage(awayStatus("Disabled"));
+        verify(callback).stateUpdated(smartAway, OnOffType.OFF);
+    }
+
+    private static String awayStatus(String enabledState) {
+        return """
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneAwayStatus",\
+                "StatusCode":"200 OK","Url":"/system/away/1/status"},"Body":{"AwayStatus":\
+                {"href":"/system/away/1/status","EnabledState":"%s","ActiveState":"Inactive"}}}\
+                """.formatted(enabledState);
+    }
+
+    @Test
+    void smartAwayCommandsAreSentToTheBridge() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
+
+        handler.handleCommand(smartAway, OnOffType.ON);
+        awaitRequest(requests, Request.setAwayStatus(true));
+        handler.handleCommand(smartAway, OnOffType.OFF);
+        awaitRequest(requests, Request.setAwayStatus(false));
+        handler.handleCommand(smartAway, RefreshType.REFRESH);
+        awaitRequest(requests, Request.getAwayStatus());
+        handler.handleCommand(smartAway, new StringType("ON"));
+        handler.handleCommand(smartAway, RefreshType.REFRESH);
+        assertEquals(Request.getAwayStatus(), requests.poll(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void batteryLevelsAreKeptAndSentToPicos() {
+        PicoKeypadHandler pico = mock(PicoKeypadHandler.class);
+        when(pico.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(pico, mock(Thing.class));
+        LutronHandler dimmer = mock(LutronHandler.class);
+        when(dimmer.getIntegrationId()).thenReturn(2);
+        handler.childHandlerInitialized(dimmer, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/1/status","Device":{"href":"/device/1"},"FailedTransfers":{"Count":0}},\
+                {"href":"/device/2/status","Device":{"href":"/device/2"},"BatteryStatus":{"LevelState":"Unknown"}},\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Low"}}]}}""");
+
+        verify(pico).handleBatteryLevel("Low");
+        assertEquals("Low", handler.getBatteryLevel(3));
+        assertEquals("Unknown", handler.getBatteryLevel(2));
+        assertNull(handler.getBatteryLevel(1));
+        verify(dimmer, never()).handleUpdate(any(), any(String[].class));
+    }
+
+    @Test
+    void batteryLevelsAreForgottenWhenTheBridgeIsInitializedAgain() {
+        new LeapMessageParser(handler).handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Low"}}]}}""");
+        assertEquals("Low", handler.getBatteryLevel(3));
+
+        handler.dispose();
+        handler.initialize();
+
+        assertNull(handler.getBatteryLevel(3));
+    }
+
+    @Test
+    void batteryLevelsAreReadAgainEveryDay() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        verify(scheduler).scheduleWithFixedDelay(any(Runnable.class), eq(24L), eq(24L), eq(TimeUnit.HOURS));
+
+        Runnable batteryRead = batteryReads.poll(5, TimeUnit.SECONDS);
+        assertNotNull(batteryRead);
+        batteryRead.run();
+
+        awaitRequest(requests, Request.getDeviceStatuses());
     }
 
     @Test

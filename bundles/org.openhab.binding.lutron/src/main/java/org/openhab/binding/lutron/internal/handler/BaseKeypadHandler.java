@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.KeypadComponent;
 import org.openhab.binding.lutron.internal.discovery.project.ComponentType;
@@ -166,8 +167,16 @@ public abstract class BaseKeypadHandler extends LutronHandler {
         List<KeypadComponent> components = new ArrayList<>(buttonList);
         components.addAll(ledList);
         components.addAll(cciList);
-        channels.configure(specs, components, List.of());
+        channels.configure(specs, components, extraChannels());
         logger.debug("Done configuring channels for keypad {}", integrationId);
+    }
+
+    /**
+     * Channels that follow the component channels, such as a battery channel.
+     */
+    @NonNullByDefault
+    protected List<Channel> extraChannels() {
+        return List.of();
     }
 
     protected ChannelUID channelFromComponent(int component) {

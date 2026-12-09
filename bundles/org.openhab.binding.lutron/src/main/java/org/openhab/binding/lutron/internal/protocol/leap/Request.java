@@ -198,4 +198,29 @@ public class Request {
     public static String subscribeAreaStatus() {
         return request(CommuniqueType.SUBSCRIBEREQUEST, "/area/status");
     }
+
+    public static String getAwayStatus() {
+        return request(CommuniqueType.READREQUEST, "/system/away/1/status");
+    }
+
+    public static String subscribeAwayStatus() {
+        return request(CommuniqueType.SUBSCRIBEREQUEST, "/system/away/1/status");
+    }
+
+    public static String setAwayStatus(boolean enabled) {
+        String request = """
+                {"CommuniqueType": "UpdateRequest",\
+                "Header": {"Url": "/system/away/1/status"},\
+                "Body": {"AwayStatus": {"EnabledState": "%s"}}}\
+                """;
+        return String.format(request, enabled ? "Enabled" : "Disabled");
+    }
+
+    public static String getDeviceStatuses() {
+        return request(CommuniqueType.READREQUEST, "/device/status");
+    }
+
+    public static String subscribeDeviceStatus() {
+        return request(CommuniqueType.SUBSCRIBEREQUEST, "/device/status");
+    }
 }
