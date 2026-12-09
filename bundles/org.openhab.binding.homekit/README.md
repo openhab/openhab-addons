@@ -176,6 +176,30 @@ then
 end
 ```
 
+### Special Extra Browser Audio/Video Channel
+
+Cameras also expose a Camera URL Channel (`camera-url`).
+The binding downloads and runs a [go2rtc](https://github.com/AlexxIT/go2rtc) process and serves a WebRTC viewer page from openHAB's own web server.
+Opening this URL in a browser lets you listen to the camera microphone and watch its video.
+The **Talk** button sends your browser microphone to the camera speaker.
+
+- The page is served from openHAB's own HTTP or HTTPS port, and browser signalling is relayed through openHAB.
+  go2rtc's management API listens only on loopback. The WebRTC media port is the only go2rtc port reachable on the LAN.
+  When openHAB's HTTPS service is enabled, the viewer uses HTTPS with the openHAB certificate.
+  The default openHAB certificate is self-signed, so the browser shows a warning that you must accept.
+  Otherwise, the viewer uses plain HTTP.
+- Browsers only allow microphone access on HTTPS, so **Talk** is available only when the viewer is opened over HTTPS and the browser trusts the certificate.
+- Viewer and signalling requests follow openHAB API Security.
+  With the default **Implicit User Role**, anyone who can reach the host can listen to and talk through the camera and view its video.
+  Disabling **Implicit User Role**, and **Trusted Networks**, applies to these requests as well.
+  Set the Camera URL channel's `requiresCredentials` parameter to choose how the viewer asks for an openHAB login:
+  - `default` (the default) follows API Security. With **Implicit User Role** enabled, no login is required. Otherwise, the browser asks for openHAB credentials.
+  - `always` always prompt for credentials even when API Security allows anonymous access.
+  - `never` never prompt for credentials; serves the page without a login, even when API Security refuses anonymous access. Credentials are still accepted if sent.
+
+  When a login is required, the browser asks for openHAB credentials (HTTP Basic authentication), and only over HTTPS.
+  Enter an openHAB API token as the username and leave the password empty. Username and password login requires **Allow Basic Authentication** in **Settings > API Security**.
+
 ## Integration with Apple Home App / Ecosystem
 
 Many HomeKit accessories are able only to be paired with one client.
