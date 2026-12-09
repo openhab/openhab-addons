@@ -106,6 +106,12 @@ class LeapDeviceDiscoveryServiceTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = { "SunnataKeypad", "SeeTouchKeypad", "PalladiomKeypad", "SeeTouchInternational" })
+    void processorKeypadIsDiscoveredAsLeapKeypad(String deviceType) {
+        assertEquals("leapkeypad", discover(deviceType).getThingTypeUID().getId());
+    }
+
+    @ParameterizedTest
     @CsvSource({ "QsWirelessHorizontalSheerBlind, Sheer", "QsWirelessWoodBlind, Venetian",
             "SerenaTiltOnlyWoodBlind, Venetian", "TriathlonTiltOnlyWoodBlind, Venetian" })
     void blindDeviceTypeIsDiscoveredWithItsType(String deviceType, String blindType) {

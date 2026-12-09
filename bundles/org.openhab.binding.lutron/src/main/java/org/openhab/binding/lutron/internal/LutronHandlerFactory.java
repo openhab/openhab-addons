@@ -38,6 +38,7 @@ import org.openhab.binding.lutron.internal.handler.IPBridgeHandler;
 import org.openhab.binding.lutron.internal.handler.IntlKeypadHandler;
 import org.openhab.binding.lutron.internal.handler.KeypadHandler;
 import org.openhab.binding.lutron.internal.handler.LeapBridgeHandler;
+import org.openhab.binding.lutron.internal.handler.LeapKeypadHandler;
 import org.openhab.binding.lutron.internal.handler.MaintainedCcoHandler;
 import org.openhab.binding.lutron.internal.handler.OGroupHandler;
 import org.openhab.binding.lutron.internal.handler.OccupancySensorHandler;
@@ -92,13 +93,13 @@ import org.slf4j.LoggerFactory;
 public class LutronHandlerFactory extends BaseThingHandlerFactory {
 
     // Used by LutronDeviceDiscoveryService to discover these types
-    public static final Set<ThingTypeUID> DISCOVERABLE_DEVICE_TYPES_UIDS = Collections.unmodifiableSet(Stream
-            .of(THING_TYPE_DIMMER, THING_TYPE_SWITCH, THING_TYPE_OCCUPANCYSENSOR, THING_TYPE_KEYPAD,
-                    THING_TYPE_TTKEYPAD, THING_TYPE_INTLKEYPAD, THING_TYPE_PICO, THING_TYPE_VIRTUALKEYPAD,
-                    THING_TYPE_VCRX, THING_TYPE_CCO, THING_TYPE_SHADE, THING_TYPE_TIMECLOCK, THING_TYPE_GREENMODE,
-                    THING_TYPE_QSIO, THING_TYPE_GRAFIKEYEKEYPAD, THING_TYPE_BLIND, THING_TYPE_PALLADIOMKEYPAD,
-                    THING_TYPE_WCI, THING_TYPE_OGROUP, THING_TYPE_FAN, THING_TYPE_TUNABLELIGHT)
-            .collect(Collectors.toSet()));
+    public static final Set<ThingTypeUID> DISCOVERABLE_DEVICE_TYPES_UIDS = Collections
+            .unmodifiableSet(Stream.of(THING_TYPE_DIMMER, THING_TYPE_SWITCH, THING_TYPE_OCCUPANCYSENSOR,
+                    THING_TYPE_KEYPAD, THING_TYPE_TTKEYPAD, THING_TYPE_INTLKEYPAD, THING_TYPE_PICO,
+                    THING_TYPE_LEAPKEYPAD, THING_TYPE_VIRTUALKEYPAD, THING_TYPE_VCRX, THING_TYPE_CCO, THING_TYPE_SHADE,
+                    THING_TYPE_TIMECLOCK, THING_TYPE_GREENMODE, THING_TYPE_QSIO, THING_TYPE_GRAFIKEYEKEYPAD,
+                    THING_TYPE_BLIND, THING_TYPE_PALLADIOMKEYPAD, THING_TYPE_WCI, THING_TYPE_OGROUP, THING_TYPE_FAN,
+                    THING_TYPE_TUNABLELIGHT).collect(Collectors.toSet()));
 
     // Used by the HwDiscoveryService
     public static final Set<ThingTypeUID> HW_DISCOVERABLE_DEVICE_TYPES_UIDS = Collections
@@ -165,6 +166,8 @@ public class LutronHandlerFactory extends BaseThingHandlerFactory {
             return new TabletopKeypadHandler(thing);
         } else if (thingTypeUID.equals(THING_TYPE_INTLKEYPAD)) {
             return new IntlKeypadHandler(thing);
+        } else if (thingTypeUID.equals(THING_TYPE_LEAPKEYPAD)) {
+            return new LeapKeypadHandler(thing);
         } else if (thingTypeUID.equals(THING_TYPE_PICO)) {
             return new PicoKeypadHandler(thing);
         } else if (thingTypeUID.equals(THING_TYPE_GRAFIKEYEKEYPAD)) {

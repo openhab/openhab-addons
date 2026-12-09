@@ -670,6 +670,25 @@
 		</config-description>
 	</thing-type>
 
+	<thing-type id="leapkeypad">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="leapbridge"/>
+		</supported-bridge-type-refs>
+
+		<label>Processor Keypad</label>
+		<description>Keypad of a RadioRA 3, HomeWorks QSX or Athena processor, with the buttons and LEDs the processor
+			reports</description>
+		<semantic-equipment-tag>Keypad</semantic-equipment-tag>
+		<representation-property>integrationId</representation-property>
+
+		<config-description>
+			<parameter name="integrationId" type="integer" required="true">
+				<label>Integration ID</label>
+				<description>Device ID of the keypad in the Lutron system</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
 	<thing-type id="grafikeyekeypad">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="ipbridge"/>

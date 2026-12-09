@@ -566,6 +566,89 @@ class LeapBridgeHandlerTest {
         assertEquals(120, status.getValue().hsvTuningLevel.hue);
     }
 
+    // Buttons 2 and 1 are listed out of order to show that the button number sets the order
+    private static final String KEYPAD_EXPANDED = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupExpandedDefinition",\
+            "StatusCode":"200 OK","Url":"/device/1409/buttongroup/expanded"},"Body":{"ButtonGroupsExpanded":[\
+            {"href":"/buttongroup/1421","Parent":{"href":"/device/1409"},"Buttons":[\
+            {"href":"/button/1425","ButtonNumber":2,"Name":"Button 2","Engraving":{"Text":"Off"},\
+            "AssociatedLED":{"href":"/led/1415"}},\
+            {"href":"/button/1422","ButtonNumber":1,"Name":"Button 1","Engraving":{"Text":"Welcome"},\
+            "AssociatedLED":{"href":"/led/1414"}}]}]}}
+            """;
+
+    @Test
+    void expandedButtonGroupsMapPressesAndLeds() {
+        LutronHandler keypad = mock(LutronHandler.class);
+        when(keypad.getIntegrationId()).thenReturn(1409);
+        handler.childHandlerInitialized(keypad, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage(KEYPAD_EXPANDED);
+
+        assertEquals(List.of(new LeapBridgeHandler.KeypadButton(1422, "Welcome", 1414),
+                new LeapBridgeHandler.KeypadButton(1425, "Off", 1415)), handler.getKeypadButtons(1409));
+        assertEquals(1425, handler.getButton(1409, 2));
+        assertEquals(1415, handler.getLed(1409, 2));
+
+        parser.handleMessage(buttonPress(1425));
+        verify(keypad).handleUpdate(LutronCommandType.DEVICE, "2", "3");
+
+        parser.handleMessage("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneLEDStatus",\
+                "StatusCode":"200 OK","Url":"/led/1415/status"},\
+                "Body":{"LEDStatus":{"href":"/led/1415/status","LED":{"href":"/led/1415"},"State":"On"}}}\
+                """);
+        verify(keypad).handleUpdate(LutronCommandType.DEVICE, "2", "9", "1");
+    }
+
+    @Test
+    void buttonsThatAreReadAgainAreNotSubscribedAgain() throws Exception {
+        LeapKeypadHandler keypad = mock(LeapKeypadHandler.class);
+        when(keypad.getIntegrationId()).thenReturn(1409);
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        handler.childHandlerInitialized(keypad, mock(Thing.class));
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+
+        hub.write(KEYPAD_EXPANDED.getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.subscribeLedStatus(1415));
+        verify(keypad, timeout(5_000)).buttonsChanged();
+        // The buttons of another device follow, so that their subscription shows the repeated read was handled
+        hub.write((KEYPAD_EXPANDED + KEYPAD_EXPANDED.replace("1409", "1500").replace("/button/1422", "/button/1600"))
+                .getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(Request.subscribeButtonStatus(1600), requests.poll(5, TimeUnit.SECONDS));
+        verify(keypad, times(1)).buttonsChanged();
+    }
+
+    @Test
+    void processorReadsTheButtonsOfKeypadsAndPicos() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron RadioRA 3 Project")
+                .getBytes(StandardCharsets.UTF_8));
+        requestsForProject(requests);
+
+        hub.write("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+                "StatusCode":"200 OK","Url":"/device"},"Body":{"Devices":[\
+                {"href":"/device/1354","DeviceType":"SunnataDimmer"},\
+                {"href":"/device/1409","DeviceType":"SunnataKeypad"},\
+                {"href":"/device/1488","DeviceType":"Pico3ButtonRaiseLower"}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.getExpandedButtonGroups(1409));
+        awaitRequest(requests, Request.getExpandedButtonGroups(1488));
+    }
+
     private static String ccoLevel(String level) {
         return """
                 {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
