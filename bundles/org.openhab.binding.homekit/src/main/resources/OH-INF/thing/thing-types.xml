@@ -58,7 +58,7 @@
 		<description>Browser URL of a go2rtc page for camera video, audio, and talk-back.</description>
 		<state readOnly="true"/>
 		<config-description>
-			<parameter name="requiresCredentials" type="text" required="true">
+			<parameter name="requiresCredentials" type="text" required="false">
 				<label>Requires Credentials</label>
 				<description>Select whether credentials are required to view the camera feed.</description>
 				<options>
