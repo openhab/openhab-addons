@@ -166,6 +166,24 @@ class LeapDeviceDiscoveryServiceTest {
     }
 
     @Test
+    void areaWithAnOccupancySensorIsDiscoveredAsOccupancyGroup() {
+        Device sensor = Objects.requireNonNull(new Gson().fromJson("""
+                {"href":"/device/1600","DeviceType":"RPSCeilingMountedOccupancySensor",\
+                "AssociatedArea":{"href":"/area/547"}}""", Device.class));
+        Device dimmer = Objects.requireNonNull(new Gson().fromJson("""
+                {"href":"/device/1354","DeviceType":"SunnataDimmer","AssociatedArea":{"href":"/area/3"}}""",
+                Device.class));
+
+        service.processOccupancySensorAreas(List.of(sensor, dimmer), Map.of(547, "Primary Bath", 3, "Home"));
+
+        ArgumentCaptor<DiscoveryResult> result = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(5_000)).thingDiscovered(any(), result.capture());
+        assertEquals("ogroup", result.getValue().getThingTypeUID().getId());
+        assertEquals("547", result.getValue().getThingUID().getId());
+        assertEquals("Primary Bath Occupancy", result.getValue().getLabel());
+    }
+
+    @Test
     void zoneOfUnknownControlTypeIsNotDiscovered() {
         service.processZoneDefinitions(List.of(zone(1393, "Unknown"), zone(1361, "Dimmed")), Map.of());
 

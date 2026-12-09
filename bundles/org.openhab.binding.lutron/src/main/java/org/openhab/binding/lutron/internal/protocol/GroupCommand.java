@@ -65,8 +65,10 @@ public class GroupCommand extends LutronCommandNew {
     @Override
     public @Nullable LeapCommand leapCommand(LeapBridgeHandler bridgeHandler, @Nullable Integer leapZone) {
         if (action.equals(GroupCommand.ACTION_GROUPSTATE)) {
-            // Get status for all occupancy groups because you can't query just one
-            return new LeapCommand(Request.getOccupancyGroupStatus());
+            // Get status for all occupancy groups because you can't query just one. On processors, the occupancy
+            // groups are areas.
+            return new LeapCommand(
+                    bridgeHandler.isProcessor() ? Request.getAreaStatuses() : Request.getOccupancyGroupStatus());
         } else {
             return null;
         }

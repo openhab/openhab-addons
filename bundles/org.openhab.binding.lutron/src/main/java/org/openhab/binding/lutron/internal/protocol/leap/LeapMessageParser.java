@@ -27,6 +27,7 @@ import java.util.UUID;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.AreaStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroupExpanded;
@@ -330,6 +331,15 @@ public class LeapMessageParser {
                 LedStatus ledStatus = parseBodySingle(body, "LEDStatus", LedStatus.class);
                 if (ledStatus != null) {
                     callback.handleLedStatus(ledStatus);
+                }
+                break;
+            case "MultipleAreaStatus":
+                for (AreaStatus status : parseBodyMultiple(body, "AreaStatuses", AreaStatus.class)) {
+                    // Areas without occupancy sensors report Unknown, and a push may leave the status out
+                    int area = status.getArea();
+                    if (area > 0 && status.occupancyStatus != null) {
+                        callback.handleGroupUpdate(area, status.occupancyStatus);
+                    }
                 }
                 break;
             case "MultipleZoneDefinition":

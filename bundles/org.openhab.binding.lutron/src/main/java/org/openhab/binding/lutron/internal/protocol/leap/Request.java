@@ -221,6 +221,10 @@ public class Request {
         return request(CommuniqueType.SUBSCRIBEREQUEST, "/zone/status");
     }
 
+    public static String getAreaStatuses() {
+        return request(CommuniqueType.READREQUEST, "/area/status");
+    }
+
     public static String subscribeAreaStatus() {
         return request(CommuniqueType.SUBSCRIBEREQUEST, "/area/status");
     }
