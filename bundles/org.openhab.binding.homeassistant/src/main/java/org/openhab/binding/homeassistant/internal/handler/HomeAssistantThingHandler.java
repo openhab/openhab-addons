@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -92,6 +93,7 @@ import com.google.gson.JsonParser;
  * @author Cody Cutrer - Resolve normalized component ID collisions
  * @author Cody Cutrer - Preserve discovery identities across lifecycle changes
  * @author Cody Cutrer - Route infrared Thing actions to discovered emitters
+ * @author Cody Cutrer - Persist configurations for components without channels
  */
 @NonNullByDefault
 public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
@@ -194,6 +196,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
 
         ThingTypeUID typeID = getThing().getThingTypeUID();
         restorePersistedDeviceConfigFromThingConfig();
+        restoreComponentConfigs();
 
         for (Channel channel : thing.getChannels()) {
             final String groupID = channel.getUID().getGroupId();
@@ -459,10 +462,20 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
                     });
                 }
             }
-            if (!config.topics.equals(updatedTopics)) {
+            Map<String, String> componentConfigs = new TreeMap<>();
+            haComponentsByDiscoveryId.forEach((identity, component) -> {
+                if (identity.source().equals(identity.component()) && component.getChannels().isEmpty()
+                        && updatedTopics.contains(identity.source().getTopic())) {
+                    componentConfigs.put(identity.source().getTopic("config"), component.getChannelConfigurationJson());
+                }
+            });
+            String persistedComponentConfigs = componentConfigs.isEmpty() ? "" : gson.toJson(componentConfigs);
+            if (!config.topics.equals(updatedTopics) || !config.componentConfigs.equals(persistedComponentConfigs)) {
                 config.topics = List.copyOf(updatedTopics);
+                config.componentConfigs = persistedComponentConfigs;
                 Configuration configuration = editConfiguration();
                 configuration.put(HandlerConfiguration.PROPERTY_TOPICS, config.topics);
+                configuration.put(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS, config.componentConfigs);
                 updateConfiguration(configuration);
             }
             updateThingType(typeID);
@@ -650,6 +663,39 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
             }
         } catch (ConfigurationException e) {
             logger.debug("Ignoring invalid deviceConfig in thing {}: {}", thing.getUID(), e.getMessage());
+        }
+    }
+
+    private void restoreComponentConfigs() {
+        if (config.componentConfigs.isBlank()) {
+            return;
+        }
+        JsonElement persisted;
+        try {
+            persisted = JsonParser.parseString(config.componentConfigs);
+        } catch (JsonParseException e) {
+            logger.debug("Ignoring invalid componentConfigs in Thing {}", thing.getUID());
+            return;
+        }
+        if (!persisted.isJsonObject()) {
+            return;
+        }
+
+        for (HaID haID : discoveryHomeAssistantIDs) {
+            JsonElement payload = persisted.getAsJsonObject().get(haID.getTopic("config"));
+            if (HomeAssistantBindingConstants.DEVICE_COMPONENT.equals(haID.component) || payload == null
+                    || !payload.isJsonPrimitive() || !payload.getAsJsonPrimitive().isString()) {
+                continue;
+            }
+            try {
+                ComponentFactory
+                        .createComponent(thing.getUID(), haID, payload.getAsString(), this, this, this, scheduler, gson,
+                                python, unitProvider, imageDownload)
+                        .stream().filter(component -> component.getChannels().isEmpty())
+                        .forEach(delayedProcessing::accept);
+            } catch (ConfigurationException e) {
+                logger.debug("Cannot restore component {} on Thing {}", haID, thing.getUID());
+            }
         }
     }
 
