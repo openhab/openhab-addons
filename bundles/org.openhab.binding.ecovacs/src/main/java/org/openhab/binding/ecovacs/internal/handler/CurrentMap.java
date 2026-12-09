@@ -20,16 +20,17 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
-import org.openhab.binding.ecovacs.internal.api.commands.GetActiveMapIdCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapLayoutCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapPositionsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapRoomsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapTraceCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetSavedMapsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetVirtualWallsCommand;
 import org.openhab.binding.ecovacs.internal.api.model.MapPoint;
 import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
 import org.openhab.binding.ecovacs.internal.api.model.MapRoom;
 import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
+import org.openhab.binding.ecovacs.internal.api.model.SavedMap;
 import org.openhab.binding.ecovacs.internal.util.MapRenderer;
 
 import com.google.gson.JsonArray;
@@ -42,6 +43,7 @@ import com.google.gson.JsonObject;
  */
 @NonNullByDefault
 class CurrentMap {
+    private List<SavedMap> savedMaps = List.of();
     private @Nullable MapRenderer renderer;
     private List<MapRoom> rooms = List.of();
     private List<List<MapPoint>> virtualWalls = List.of();
@@ -58,8 +60,16 @@ class CurrentMap {
      * Fetches the outlines, rooms and virtual walls of the active map from the device.
      */
     void refreshLayout(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
-        String mapId = device.sendCommand(new GetActiveMapIdCommand());
-        MapRenderer renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)));
+        List<SavedMap> savedMaps = device.sendCommand(new GetSavedMapsCommand());
+        synchronized (this) {
+            this.savedMaps = savedMaps;
+        }
+        SavedMap activeMap = savedMaps.stream().filter(SavedMap::active).findFirst().orElse(null);
+        if (activeMap == null) {
+            return;
+        }
+        String mapId = activeMap.id();
+        MapRenderer renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)), activeMap.angle());
         List<MapRoom> rooms = device.sendCommand(new GetMapRoomsCommand(mapId));
         List<List<MapPoint>> virtualWalls = device.sendCommand(new GetVirtualWallsCommand(mapId));
         synchronized (this) {
@@ -179,6 +189,10 @@ class CurrentMap {
     synchronized byte @Nullable [] render() throws IOException {
         MapRenderer renderer = this.renderer;
         return renderer != null ? renderer.render(rooms, virtualWalls, positions, trace) : null;
+    }
+
+    synchronized List<SavedMap> savedMaps() {
+        return savedMaps;
     }
 
     synchronized int traceLength() {

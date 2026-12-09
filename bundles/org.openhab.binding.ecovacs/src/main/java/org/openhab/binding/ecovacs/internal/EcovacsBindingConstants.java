@@ -15,9 +15,11 @@ package org.openhab.binding.ecovacs.internal;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.ecovacs.internal.api.commands.PlaySoundCommand.SoundType;
 import org.openhab.binding.ecovacs.internal.api.model.CleanMode;
+import org.openhab.binding.ecovacs.internal.api.model.CleaningSpeed;
 import org.openhab.binding.ecovacs.internal.api.model.DeviceCapability;
 import org.openhab.binding.ecovacs.internal.api.model.MoppingWaterAmount;
 import org.openhab.binding.ecovacs.internal.api.model.SuctionPower;
+import org.openhab.binding.ecovacs.internal.api.model.WorkMode;
 import org.openhab.binding.ecovacs.internal.util.StateOptionEntry;
 import org.openhab.binding.ecovacs.internal.util.StateOptionMapping;
 import org.openhab.core.thing.ThingTypeUID;
@@ -44,12 +46,14 @@ public class EcovacsBindingConstants {
     public static final ThingTypeUID THING_TYPE_VACUUM = new ThingTypeUID(BINDING_ID, "vacuum");
 
     // List of all channel UIDs
+    public static final String CHANNEL_ID_ACTIVE_MAP = "settings#active-map";
     public static final String CHANNEL_ID_AUTO_EMPTY = "settings#auto-empty";
     public static final String CHANNEL_ID_BATTERY_LEVEL = "status#battery";
     public static final String CHANNEL_ID_CLEANING_MODE = "status#current-cleaning-mode";
     public static final String CHANNEL_ID_CLEANING_TIME = "status#current-cleaning-time";
     public static final String CHANNEL_ID_CLEANED_AREA = "status#current-cleaned-area";
     public static final String CHANNEL_ID_CLEANING_PASSES = "settings#cleaning-passes";
+    public static final String CHANNEL_ID_CLEANING_SPEED = "settings#cleaning-speed";
     public static final String CHANNEL_ID_CLEANING_SPOT_DEFINITION = "status#current-cleaning-spot-definition";
     public static final String CHANNEL_ID_CURRENT_MAP = "status#current-map";
     public static final String CHANNEL_ID_CURRENT_MAP_ROOMS = "status#current-map-rooms";
@@ -78,6 +82,7 @@ public class EcovacsBindingConstants {
     public static final String CHANNEL_ID_WATER_AMOUNT = "settings#water-amount";
     public static final String CHANNEL_ID_WATER_AMOUNT_PERCENT = "settings#water-amount-percent";
     public static final String CHANNEL_ID_WIFI_RSSI = "status#wifi-rssi";
+    public static final String CHANNEL_ID_WORK_MODE = "settings#work-mode";
 
     public static final String CHANNEL_TYPE_ID_CLEAN_MODE = "current-cleaning-mode";
     public static final String CHANNEL_TYPE_ID_LAST_CLEAN_MODE = "last-clean-mode";
@@ -116,6 +121,15 @@ public class EcovacsBindingConstants {
             new StateOptionEntry<>(SuctionPower.SILENT, "silent", DeviceCapability.EXTENDED_CLEAN_SPEED_CONTROL),
             new StateOptionEntry<>(SuctionPower.NORMAL, "normal"), new StateOptionEntry<>(SuctionPower.HIGH, "high"),
             new StateOptionEntry<>(SuctionPower.HIGHER, "higher", DeviceCapability.EXTENDED_CLEAN_SPEED_CONTROL));
+
+    public static final StateOptionMapping<CleaningSpeed> CLEANING_SPEED_MAPPING = StateOptionMapping.of(
+            new StateOptionEntry<>(CleaningSpeed.STANDARD, "standard"),
+            new StateOptionEntry<>(CleaningSpeed.FAST, "fast"), new StateOptionEntry<>(CleaningSpeed.DEEP, "deep"));
+
+    public static final StateOptionMapping<WorkMode> WORK_MODE_MAPPING = StateOptionMapping.of(
+            new StateOptionEntry<>(WorkMode.VACUUM_AND_MOP, "vacuum-and-mop"),
+            new StateOptionEntry<>(WorkMode.VACUUM, "vacuum"), new StateOptionEntry<>(WorkMode.MOP, "mop"),
+            new StateOptionEntry<>(WorkMode.MOP_AFTER_VACUUM, "mop-after-vacuum"));
 
     public static final StateOptionMapping<SoundType> SOUND_TYPE_MAPPING = StateOptionMapping.of(
             new StateOptionEntry<>(SoundType.BEEP, "beep"), new StateOptionEntry<>(SoundType.I_AM_HERE, "iAmHere"),

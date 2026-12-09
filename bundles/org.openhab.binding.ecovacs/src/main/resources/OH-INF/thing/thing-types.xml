@@ -23,7 +23,7 @@
 		</channel-groups>
 
 		<properties>
-			<property name="thingTypeVersion">3</property>
+			<property name="thingTypeVersion">4</property>
 		</properties>
 
 		<config-description>
@@ -107,6 +107,9 @@
 			<channel id="cleaning-passes" typeId="cleaning-passes"/>
 			<channel id="continuous-cleaning" typeId="continuous-cleaning"/>
 			<channel id="true-detect-3d" typeId="true-detect-3d"/>
+			<channel id="active-map" typeId="active-map"/>
+			<channel id="work-mode" typeId="work-mode"/>
+			<channel id="cleaning-speed" typeId="cleaning-speed"/>
 		</channels>
 	</channel-group-type>
 
@@ -309,6 +312,50 @@
 			<point>Switch</point>
 			<property>Mode</property>
 		</tags>
+	</channel-type>
+
+	<channel-type id="active-map">
+		<item-type>String</item-type>
+		<label>Active Map</label>
+		<description>Saved map the device uses, e.g. for the current floor</description>
+		<tags>
+			<point>Control</point>
+		</tags>
+	</channel-type>
+
+	<channel-type id="work-mode">
+		<item-type>String</item-type>
+		<label>Work Mode</label>
+		<description>Whether the device vacuums, mops or both</description>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<state>
+			<options>
+				<option value="vacuum-and-mop">Vacuum and Mop</option>
+				<option value="vacuum">Vacuum</option>
+				<option value="mop">Mop</option>
+				<option value="mop-after-vacuum">Mop after Vacuum</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="cleaning-speed">
+		<item-type>String</item-type>
+		<label>Cleaning Speed</label>
+		<description>How fast or thoroughly the device cleans</description>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<state>
+			<options>
+				<option value="standard">Standard</option>
+				<option value="fast">Fast</option>
+				<option value="deep">Deep</option>
+			</options>
+		</state>
 	</channel-type>
 
 	<channel-type id="suction-power">

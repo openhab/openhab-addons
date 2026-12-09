@@ -23,6 +23,7 @@ import org.openhab.binding.ecovacs.internal.api.model.MapPoint;
 import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
 import org.openhab.binding.ecovacs.internal.api.model.MapRoom;
 import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
+import org.openhab.binding.ecovacs.internal.api.model.SavedMap;
 import org.openhab.binding.ecovacs.internal.api.util.DataParsingException;
 
 import com.google.gson.Gson;
@@ -50,6 +51,22 @@ class MapReportsTest {
         assertEquals(new MapPoint(100, 100), layout.floor().get(0).points().get(0));
         assertEquals(List.of(List.of(p(0, 0), p(3000, 0)), List.of(p(3000, 2000), p(0, 2000), p(0, 0)),
                 List.of(p(3000, 0), p(5000, 0), p(5000, 2000), p(3000, 2000), p(3000, 0))), layout.walls());
+    }
+
+    @Test
+    void parsesSavedMaps() {
+        // as reported by a Deebot X12S, with unused map slots
+        String json = """
+                {"enable":1,"info":[
+                {"angle":0,"built":0,"index":3,"mid":"0","name":"","using":0},
+                {"angle":0,"built":1,"index":0,"mid":"303436921","name":"Ground floor","using":1},
+                {"angle":270,"built":1,"index":1,"mid":"713895165","name":"First floor","using":0}]}
+                """;
+
+        CachedMapInfoReport report = gson.fromJson(json, CachedMapInfoReport.class);
+
+        assertEquals(List.of(new SavedMap("303436921", "Ground floor", true, 0),
+                new SavedMap("713895165", "First floor", false, 270)), report.toSavedMaps());
     }
 
     @Test

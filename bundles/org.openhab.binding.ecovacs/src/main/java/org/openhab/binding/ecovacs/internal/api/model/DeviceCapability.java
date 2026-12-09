@@ -61,6 +61,12 @@ public enum DeviceCapability {
     CUSTOM_WATER_AMOUNT,
     @SerializedName("map_outlines")
     MAP_OUTLINES,
+    @SerializedName("multiple_maps")
+    MULTIPLE_MAPS,
+    @SerializedName("work_mode")
+    WORK_MODE,
+    @SerializedName("cleaning_speed")
+    CLEANING_SPEED,
     // implicit capabilities added in code
     EDGE_CLEANING,
     SPOT_CLEANING,
