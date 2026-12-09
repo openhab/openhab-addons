@@ -29,6 +29,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 public class HandlerConfiguration {
     public static final String PROPERTY_BASETOPIC = "basetopic";
     public static final String PROPERTY_DEVICE_CONFIG = "deviceConfig";
+    public static final String PROPERTY_COMPONENT_CONFIGS = "componentConfigs";
     public static final String PROPERTY_TOPICS = "topics";
     public static final String DEFAULT_BASETOPIC = "homeassistant";
     /**
@@ -66,6 +67,7 @@ public class HandlerConfiguration {
      */
     public List<String> topics;
     public String deviceConfig = "";
+    public String componentConfigs = "";
     public List<String> allowedOrigins = List.of();
 
     public HandlerConfiguration() {
