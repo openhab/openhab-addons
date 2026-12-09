@@ -34,6 +34,11 @@ import org.openhab.core.thing.ThingRegistry;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 /**
  * Tests for {@link InboxRules}.
@@ -57,6 +62,31 @@ class InboxRulesTest {
                 Map.of("serialNumber", "ABC-123", "model", "WX-2", "firmware", "1.4", "mode", "discovery"))));
         assertFalse(rules.test(discoveryResult(
                 Map.of("serialNumber", "ABC-123", "model", "WX-2", "firmware", "1.4", "mode", "manual"))));
+    }
+
+    @Test
+    void testUnknownKeywordsAndInterpolationVariablesAreLoggedWhenConfigured() {
+        Logger logger = (Logger) LoggerFactory.getLogger(InboxRules.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            InboxRules rules = new InboxRules();
+            rules.modified(
+                    Map.of("rules", "THINGUID=demo:thing:device\nthingUID=demo:thing:device; setLabel=${ThingUid}"));
+
+            assertEquals(2, appender.list.size());
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("THINGUID"));
+            assertTrue(appender.list.get(1).getFormattedMessage().contains("ThingUid"));
+
+            DiscoveryResult result = discoveryResult(Map.of());
+            assertTrue(rules.test(result));
+            assertTrue(rules.test(result));
+            assertEquals(2, appender.list.size());
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test

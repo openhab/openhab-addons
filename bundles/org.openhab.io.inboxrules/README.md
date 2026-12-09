@@ -25,7 +25,7 @@ criteriaKey=value; actionKey=value
 - Rules are evaluated in order; the first matching rule approves the result.
 - A rule without action keys only approves it.
 - Lines beginning with `#` or `//` are comments.
-- Invalid rules are ignored.
+- Keyword names are case-sensitive. Rules with unknown keywords are ignored and logged when the configuration is parsed.
 
 ### Criteria
 
@@ -41,7 +41,8 @@ criteriaKey=value; actionKey=value
 - `setProperties` and `setConfig` accept comma-separated assignments, such as `setProperties=room=Kitchen,source=${properties.id}`.
 
 Action values support `${label}`, `${thingUID}`, `${bridgeUID}`, and `${properties.name}` interpolation.
-Unknown interpolation variables become empty strings.
+Unknown interpolation variables are warned about when the configuration is parsed and become empty strings.
+References to discovery properties that are missing also become empty strings.
 Actions are applied once when the approved Thing is added to the registry.
 
 **Example:**

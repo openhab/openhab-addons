@@ -261,6 +261,31 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
         return interpolated.toString();
     }
 
+    private void validateActionInterpolations(String actionKey, String value) {
+        if (SET_LABEL.equals(actionKey) || SET_LOCATION.equals(actionKey)) {
+            warnUnknownInterpolationVariables(value, actionKey);
+        } else {
+            forEachAssignment(value,
+                    (key, assignmentValue) -> warnUnknownInterpolationVariables(assignmentValue, actionKey));
+        }
+    }
+
+    private void warnUnknownInterpolationVariables(String value, String actionKey) {
+        Matcher matcher = INTERPOLATION_PATTERN.matcher(value);
+        while (matcher.find()) {
+            String variable = matcher.group(1);
+            boolean known = switch (variable) {
+                case LABEL, THING_UID, BRIDGE_UID -> true;
+                default -> variable.startsWith(PROPERTIES_PREFIX) && variable.length() > PROPERTIES_PREFIX.length();
+            };
+            if (!known) {
+                logger.warn(
+                        "Unknown interpolation variable '{}' in rule action '{}'; it will resolve to an empty string",
+                        variable, actionKey);
+            }
+        }
+    }
+
     private void applyStringValues(String configuredValues, Map<String, String> target, DiscoveryResult result) {
         forEachAssignment(configuredValues, (key, value) -> target.put(key, interpolate(value, result)));
     }
@@ -314,8 +339,14 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
                 String key = pair.substring(0, separator).trim();
                 String value = pair.substring(separator + 1).trim();
                 if (RULE_KEYS.contains(key) && !value.isEmpty()) {
+                    if (key.startsWith(SET_PREFIX)) {
+                        validateActionInterpolations(key, value);
+                    }
                     rule.put(key, value);
                 } else if (!pair.isBlank()) {
+                    if (!RULE_KEYS.contains(key)) {
+                        logger.warn("Ignoring inbox rule with unknown keyword '{}'", key);
+                    }
                     validRule = false;
                 }
             } else if (!pair.isBlank()) {
