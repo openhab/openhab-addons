@@ -148,6 +148,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
     private volatile boolean disposed;
     private boolean restoreOnReconnect;
     private boolean infraredActionRegistered;
+    private boolean updateActionRegistered;
     private @Nullable Update updateComponent;
 
     /**
@@ -844,7 +845,8 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         if (component instanceof Update updateComponent) {
             this.updateComponent = updateComponent;
             updateComponent.setReleaseStateUpdateListener(this::releaseStateUpdated);
-            if (updateComponent.isUpdatable()) {
+            if (!updateActionRegistered && updateComponent.isUpdatable()) {
+                updateActionRegistered = true;
                 thingHandlerFactory.registerService(this, HomeAssistantUpdateThingActions.class);
             }
         }
