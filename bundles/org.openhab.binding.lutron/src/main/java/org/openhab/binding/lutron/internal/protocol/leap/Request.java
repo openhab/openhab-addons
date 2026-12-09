@@ -188,6 +188,27 @@ public class Request {
         return request(CommuniqueType.READREQUEST, "/occupancygroup/status");
     }
 
+    public static String getExpandedButtonGroups(int device) {
+        return request(CommuniqueType.READREQUEST, String.format("/device/%d/buttongroup/expanded", device));
+    }
+
+    public static String subscribeLedStatus(int led) {
+        return request(CommuniqueType.SUBSCRIBEREQUEST, String.format("/led/%d/status", led));
+    }
+
+    public static String getLedStatus(int led) {
+        return request(CommuniqueType.READREQUEST, String.format("/led/%d/status", led));
+    }
+
+    public static String setLedStatus(int led, boolean on) {
+        String request = """
+                {"CommuniqueType": "UpdateRequest",\
+                "Header": {"Url": "/led/%d/status"},\
+                "Body": {"LEDStatus": {"State": "%s"}}}\
+                """;
+        return String.format(request, led, on ? "On" : "Off");
+    }
+
     public static String subscribeButtonStatus(int button) {
         return request(CommuniqueType.SUBSCRIBEREQUEST, String.format("/button/%d/status/event", button));
     }

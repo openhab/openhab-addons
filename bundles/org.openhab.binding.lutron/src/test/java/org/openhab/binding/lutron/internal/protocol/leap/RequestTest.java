@@ -80,6 +80,16 @@ public class RequestTest {
     }
 
     @Test
+    public void ledRequestSetsTheLedState() {
+        JsonObject request = JsonParser.parseString(Request.setLedStatus(1414, true)).getAsJsonObject();
+        assertEquals("UpdateRequest", request.get("CommuniqueType").getAsString());
+        assertEquals("/led/1414/status", request.getAsJsonObject("Header").get("Url").getAsString());
+        assertEquals("On", request.getAsJsonObject("Body").getAsJsonObject("LEDStatus").get("State").getAsString());
+        assertEquals("Off", JsonParser.parseString(Request.setLedStatus(1414, false)).getAsJsonObject()
+                .getAsJsonObject("Body").getAsJsonObject("LEDStatus").get("State").getAsString());
+    }
+
+    @Test
     public void tiltRequestSetsTheTilt() {
         JsonObject request = JsonParser.parseString(Request.goToTilt(1393, 75)).getAsJsonObject();
         assertEquals("/zone/1393/commandprocessor", request.getAsJsonObject("Header").get("Url").getAsString());

@@ -29,6 +29,7 @@ public enum TargetType {
     GREENMODE,
     GROUP,
     KEYPAD,
+    LEAPKEYPAD,
     SHADE,
     SWITCH,
     SYSVAR,
