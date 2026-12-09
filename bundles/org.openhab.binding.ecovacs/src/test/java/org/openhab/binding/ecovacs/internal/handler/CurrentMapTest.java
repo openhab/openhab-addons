@@ -24,17 +24,18 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
-import org.openhab.binding.ecovacs.internal.api.commands.GetActiveMapIdCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapLayoutCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapPositionsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapRoomsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapTraceCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetSavedMapsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetVirtualWallsCommand;
 import org.openhab.binding.ecovacs.internal.api.model.MapLayout;
 import org.openhab.binding.ecovacs.internal.api.model.MapPoint;
 import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
 import org.openhab.binding.ecovacs.internal.api.model.MapRoom;
 import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
+import org.openhab.binding.ecovacs.internal.api.model.SavedMap;
 
 /**
  * @author Andreas Rothstein - Initial contribution
@@ -47,7 +48,8 @@ class CurrentMapTest {
         List<MapPoint> outline = List.of(new MapPoint(0, 0), new MapPoint(2000, 0), new MapPoint(2000, 1000),
                 new MapPoint(0, 1000));
         EcovacsDevice device = mock(EcovacsDevice.class);
-        when(device.sendCommand(any(GetActiveMapIdCommand.class))).thenReturn("1");
+        when(device.sendCommand(any(GetSavedMapsCommand.class)))
+                .thenReturn(List.of(new SavedMap("1", "Ground floor", true, 0)));
         when(device.sendCommand(any(GetMapLayoutCommand.class)))
                 .thenReturn(new MapLayout(List.of(new MapLayout.Area("0", outline)), List.of(), List.of(outline)));
         when(device.sendCommand(any(GetMapRoomsCommand.class)))

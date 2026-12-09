@@ -99,14 +99,17 @@ In case a particular channel is not supported by a given device (see remarks), i
 | total-stats#total-cleaning-time         | Number:Time          | The total time spent cleaning during the device life time | Yes       | Polling    |          |
 | total-stats#total-cleaned-area          | Number:Area          | The total area cleaned during the device life time        | Yes       | Polling    |          |
 | total-stats#total-clean-runs            | Number               | The total number of clean runs in the device life time    | Yes       | Polling    |          |
+| settings#active-map                     | String               | The saved map the device uses, e.g. for the current floor | No        | Polling    | [19]     |
 | settings#auto-empty                     | Switch               | Whether dust bin auto empty to station is enabled         | No        | Polling    | [11]     |
 | settings#cleaning-passes                | Number               | Number of cleaning passes to be used (1 or 2)             | No        | Polling    | [9]      |
+| settings#cleaning-speed                 | String               | How fast or thoroughly the device cleans                  | No        | Polling    | [21]     |
 | settings#continuous-cleaning            | Switch               | Whether unfinished cleaning resumes after charging        | No        | Polling    |          |
 | settings#suction-power                  | String               | The power level used during cleaning                      | No        | Polling    | [12]     |
 | settings#true-detect-3d                 | Switch               | Whether True Detect 3D is enabled                         | No        | Polling    | [13]     |
 | settings#voice-volume                   | Dimmer               | The voice volume level in percent                         | No        | Polling    | [14]     |
 | settings#water-amount                   | String               | The amount of water to be used when mopping               | No        | Polling    | [15]     |
 | settings#water-amount-percent           | Dimmer               | The amount of water to be used when mopping (in percent)  | No        | Polling    | [16]     |
+| settings#work-mode                      | String               | Whether the device vacuums, mops or both                  | No        | Polling    | [20]     |
 
 Remarks:
 
@@ -128,6 +131,9 @@ Remarks:
 - [16] Only present on Deebot X8 or newer.
 - [17] Only present on devices which report their map as outlines (e.g. Deebot X12S). Rooms are updated by polling, position and path of the robot as reported by the device.
 - [18] Only present on devices which report their map as outlines. Contains a JSON array with the ID, name, center and outline of each room. The ID is the letter to be used with the `spotArea` command, center and outline are given as `[x, y]` in percent of the width and height of the `current-map` image, e.g. `[{"id":"A","name":"Kitchen","center":[40.2,55.0],"outline":[[30.0,40.1],[50.5,40.1],[50.5,70.0],[30.0,70.0]]}]`.
+- [19] Only present on devices which can save maps for several floors (e.g. Deebot X12S). The state is the ID of the active map, the state options list the saved maps by their names. Sending a map ID switches to that map, which the device only accepts while it is not cleaning. The `current-map` image is rotated like the map in Ecovacs' app.
+- [20] Only present on devices which support it (e.g. Deebot X12S). Possible values are `vacuum-and-mop`, `vacuum`, `mop` and `mop-after-vacuum`.
+- [21] Only present on devices which support it (e.g. Deebot X12S). Possible values are `standard`, `fast` and `deep`.
 
 ## Command Channel Actions
 

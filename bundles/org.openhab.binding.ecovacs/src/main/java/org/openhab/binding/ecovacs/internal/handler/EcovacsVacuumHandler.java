@@ -39,6 +39,7 @@ import org.openhab.binding.ecovacs.internal.api.commands.EmptyDustbinCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetBatteryInfoCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetChargeStateCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetCleanStateCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetCleaningSpeedCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetComponentLifeSpanCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetContinuousCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetCustomMoppingWaterAmountCommand;
@@ -47,17 +48,21 @@ import org.openhab.binding.ecovacs.internal.api.commands.GetDustbinAutoEmptyComm
 import org.openhab.binding.ecovacs.internal.api.commands.GetErrorCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMoppingWaterAmountCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetNetworkInfoCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetSavedMapsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetSuctionPowerCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetTotalStatsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetTotalStatsCommand.TotalStats;
 import org.openhab.binding.ecovacs.internal.api.commands.GetTrueDetectCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetVolumeCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetWaterSystemPresentCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetWorkModeCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GoChargingCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.PauseCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.PlaySoundCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.ResumeCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SceneCleaningCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.SetActiveMapCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.SetCleaningSpeedCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetContinuousCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetCustomMoppingWaterAmountCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetDefaultCleanPassesCommand;
@@ -66,19 +71,23 @@ import org.openhab.binding.ecovacs.internal.api.commands.SetMoppingWaterAmountCo
 import org.openhab.binding.ecovacs.internal.api.commands.SetSuctionPowerCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetTrueDetectCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetVolumeCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.SetWorkModeCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SpotAreaCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.StartAutoCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.StopCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.model.ChargeMode;
 import org.openhab.binding.ecovacs.internal.api.model.CleanLogRecord;
 import org.openhab.binding.ecovacs.internal.api.model.CleanMode;
+import org.openhab.binding.ecovacs.internal.api.model.CleaningSpeed;
 import org.openhab.binding.ecovacs.internal.api.model.Component;
 import org.openhab.binding.ecovacs.internal.api.model.DeviceCapability;
 import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
 import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
 import org.openhab.binding.ecovacs.internal.api.model.MoppingWaterAmount;
 import org.openhab.binding.ecovacs.internal.api.model.NetworkInfo;
+import org.openhab.binding.ecovacs.internal.api.model.SavedMap;
 import org.openhab.binding.ecovacs.internal.api.model.SuctionPower;
+import org.openhab.binding.ecovacs.internal.api.model.WorkMode;
 import org.openhab.binding.ecovacs.internal.api.util.SchedulerTask;
 import org.openhab.binding.ecovacs.internal.config.EcovacsVacuumConfiguration;
 import org.openhab.binding.ecovacs.internal.util.StateOptionEntry;
@@ -141,6 +150,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     private final CurrentMap currentMap = new CurrentMap();
     private long lastSuccessfulPollTimestamp;
     private int lastDefaultCleaningPasses = 1;
+    private volatile List<SavedMap> savedMaps = List.of();
     private String serialNumber = "<unset>";
 
     public EcovacsVacuumHandler(Thing thing, TranslationProvider i18Provider, LocaleProvider localeProvider,
@@ -210,6 +220,26 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             } else if (channel.equals(CHANNEL_ID_CONTINUOUS_CLEANING) && command instanceof OnOffType) {
                 device.sendCommand(new SetContinuousCleaningCommand(command == OnOffType.ON));
                 return;
+            } else if (channel.equals(CHANNEL_ID_ACTIVE_MAP) && command instanceof StringType) {
+                String mapId = command.toString();
+                if (savedMaps.stream().anyMatch(map -> map.id().equals(mapId))) {
+                    device.sendCommand(new SetActiveMapCommand(mapId));
+                    // give the device some time to load the map before fetching it
+                    scheduleNextPoll(10);
+                    return;
+                }
+            } else if (channel.equals(CHANNEL_ID_WORK_MODE) && command instanceof StringType) {
+                Optional<WorkMode> mode = WORK_MODE_MAPPING.findMappedEnumValue(command.toString());
+                if (mode.isPresent()) {
+                    device.sendCommand(new SetWorkModeCommand(mode.get()));
+                    return;
+                }
+            } else if (channel.equals(CHANNEL_ID_CLEANING_SPEED) && command instanceof StringType) {
+                Optional<CleaningSpeed> speed = CLEANING_SPEED_MAPPING.findMappedEnumValue(command.toString());
+                if (speed.isPresent()) {
+                    device.sendCommand(new SetCleaningSpeedCommand(speed.get()));
+                    return;
+                }
             } else if (channel.equals(CHANNEL_ID_CLEANING_PASSES) && command instanceof DecimalType type) {
                 int passes = type.intValue();
                 device.sendCommand(new SetDefaultCleanPassesCommand(passes));
@@ -471,6 +501,15 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP);
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP_ROOMS);
         }
+        if (!device.hasCapability(DeviceCapability.MULTIPLE_MAPS)) {
+            hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_ACTIVE_MAP);
+        }
+        if (!device.hasCapability(DeviceCapability.WORK_MODE)) {
+            hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_WORK_MODE);
+        }
+        if (!device.hasCapability(DeviceCapability.CLEANING_SPEED)) {
+            hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CLEANING_SPEED);
+        }
         if (!device.hasCapability(DeviceCapability.READ_NETWORK_INFO)) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_WIFI_RSSI);
         }
@@ -518,6 +557,8 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 createChannelOptions(device, SuctionPower.values(), SUCTION_POWER_MAPPING, null));
         stateDescriptionProvider.setStateOptions(new ChannelUID(thingUID, CHANNEL_ID_WATER_AMOUNT),
                 createChannelOptions(device, MoppingWaterAmount.values(), WATER_AMOUNT_MAPPING, null));
+        stateDescriptionProvider.setStateOptions(new ChannelUID(thingUID, CHANNEL_ID_WORK_MODE),
+                createChannelOptions(device, WorkMode.values(), WORK_MODE_MAPPING, null));
     }
 
     private <T extends Enum<T>> List<StateOption> createChannelOptions(EcovacsDevice device, T[] values,
@@ -664,8 +705,9 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             }
 
             boolean mapLinked = isLinked(CHANNEL_ID_CURRENT_MAP);
-            if (device.hasCapability(DeviceCapability.MAP_OUTLINES)
-                    && (mapLinked || isLinked(CHANNEL_ID_CURRENT_MAP_ROOMS))) {
+            boolean refreshMap = device.hasCapability(DeviceCapability.MAP_OUTLINES)
+                    && (mapLinked || isLinked(CHANNEL_ID_CURRENT_MAP_ROOMS));
+            if (refreshMap) {
                 try {
                     currentMap.refreshLayout(device);
                     String rooms = currentMap.describeRooms();
@@ -683,6 +725,19 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                     }
                     logger.debug("{}: Fetching the map failed", serialNumber, e);
                 }
+            }
+
+            if (device.hasCapability(DeviceCapability.MULTIPLE_MAPS)) {
+                // the map refresh already fetched the saved maps
+                updateSavedMaps(refreshMap ? currentMap.savedMaps() : device.sendCommand(new GetSavedMapsCommand()));
+            }
+            if (device.hasCapability(DeviceCapability.WORK_MODE)) {
+                WorkMode mode = device.sendCommand(new GetWorkModeCommand());
+                updateState(CHANNEL_ID_WORK_MODE, stringToState(WORK_MODE_MAPPING.getMappedValue(mode)));
+            }
+            if (device.hasCapability(DeviceCapability.CLEANING_SPEED)) {
+                CleaningSpeed speed = device.sendCommand(new GetCleaningSpeedCommand());
+                updateState(CHANNEL_ID_CLEANING_SPEED, stringToState(CLEANING_SPEED_MAPPING.getMappedValue(speed)));
             }
 
             if (device.hasCapability(DeviceCapability.CLEAN_SPEED_CONTROL)) {
@@ -747,6 +802,16 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             scheduleNextPoll(-1);
         });
         logger.debug("{}: Data polling completed", serialNumber);
+    }
+
+    private void updateSavedMaps(List<SavedMap> maps) {
+        if (!maps.equals(savedMaps)) {
+            savedMaps = maps;
+            stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_ID_ACTIVE_MAP),
+                    maps.stream().map(map -> new StateOption(map.id(), map.name())).toList());
+        }
+        updateState(CHANNEL_ID_ACTIVE_MAP,
+                stringToState(maps.stream().filter(SavedMap::active).map(SavedMap::id).findFirst().orElse(null)));
     }
 
     private void updateCurrentMapChannel() {
