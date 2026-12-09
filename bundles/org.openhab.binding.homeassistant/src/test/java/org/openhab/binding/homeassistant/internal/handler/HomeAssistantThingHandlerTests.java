@@ -108,9 +108,13 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
     }
 
     protected void setupThingHandler() {
+        setupThingHandler(ATTRIBUTE_RECEIVE_TIMEOUT);
+    }
+
+    private void setupThingHandler(int attributeReceiveTimeout) {
         thingHandler = new HomeAssistantThingHandler(haThing, thingHandlerFactory, channelTypeProvider,
                 stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider,
-                mock(HttpClientFactory.class), SUBSCRIBE_TIMEOUT, ATTRIBUTE_RECEIVE_TIMEOUT);
+                mock(HttpClientFactory.class), SUBSCRIBE_TIMEOUT, attributeReceiveTimeout);
         thingHandler.setConnection(bridgeConnection);
         thingHandler.setCallback(callbackMock);
         nonSpyThingHandler = thingHandler;
@@ -1090,6 +1094,52 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
         waitForAssert(() -> assertThat(
                 nonSpyThingHandler.getThing().getConfiguration().get(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS),
                 is("")));
+        assertThat(nonSpyThingHandler.getComponents().isEmpty(), is(true));
+    }
+
+    @Test
+    public void testReconnectRestoresEmitterWhenAnotherComponentPublishesDiscovery() {
+        setupThingHandlerWithTopics(List.of("infrared/emitter", "sensor/temperature"));
+        nonSpyThingHandler.initialize();
+        discoverConfig("infrared/emitter", """
+                {"schema":"emitter","command_topic":"infrared/send"}
+                """);
+        Object savedCache = nonSpyThingHandler.getThing().getConfiguration()
+                .get(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS);
+        assertThat(savedCache instanceof String cache && !cache.isBlank(), is(true));
+
+        var offline = new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, "");
+        bridgeThing.setStatusInfo(offline);
+        nonSpyThingHandler.bridgeStatusChanged(offline);
+        var online = new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, "");
+        bridgeThing.setStatusInfo(online);
+        nonSpyThingHandler.bridgeStatusChanged(online);
+        discoverConfig("sensor/temperature", """
+                {"state_topic":"sensor/temperature/state"}
+                """);
+
+        assertThat(nonSpyThingHandler.getComponents().size(), is(2));
+        assertThat(
+                nonSpyThingHandler.getThing().getConfiguration().get(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS),
+                is(savedCache));
+    }
+
+    @Test
+    public void testDisposeCancelsOfflineComponentRestoration() {
+        setupThingHandlerWithTopics(List.of("infrared/emitter"));
+        setupThingHandler(Integer.MAX_VALUE);
+        nonSpyThingHandler.getThing().getConfiguration().put(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS,
+                gson.toJson(Map.of(configTopicToMqtt("infrared/emitter"), """
+                        {"schema":"emitter","command_topic":"infrared/send"}
+                        """)));
+        bridgeThing.setStatusInfo(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, ""));
+        nonSpyThingHandler.initialize();
+        assertThat(nonSpyThingHandler.delayedProcessing.isArmed(), is(true));
+        nonSpyThingHandler.dispose();
+        nonSpyThingHandler.delayedProcessing.forceProcessNow();
+
+        verify(thingHandlerFactory, never()).registerService(nonSpyThingHandler,
+                HomeAssistantInfraredThingActions.class);
         assertThat(nonSpyThingHandler.getComponents().isEmpty(), is(true));
     }
 

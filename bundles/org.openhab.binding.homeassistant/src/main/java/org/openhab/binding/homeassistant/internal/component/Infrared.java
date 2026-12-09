@@ -25,6 +25,9 @@ import org.openhab.binding.homeassistant.internal.HomeAssistantChannelTransforma
 import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
 import org.openhab.binding.mqtt.generic.values.TextValue;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.Type;
+import org.openhab.core.types.UnDefType;
 
 /**
  * An MQTT infrared emitter or receiver.
@@ -60,7 +63,7 @@ public class Infrared extends AbstractComponent<Infrared.Configuration> {
         } else {
             emitter = null;
             commandTemplate = null;
-            buildChannel(RECEIVER_CHANNEL_ID, ComponentChannelType.TRIGGER, new TextValue(), "Receiver",
+            buildChannel(RECEIVER_CHANNEL_ID, ComponentChannelType.TRIGGER, new ReceiverValue(), "Receiver",
                     componentContext.getUpdateListener())
                     .stateTopic(config.getString("state_topic"), config.getOptionalValue("value_template"))
                     .trigger(true).build();
@@ -68,6 +71,17 @@ public class Infrared extends AbstractComponent<Infrared.Configuration> {
         finalizeChannels();
         if (channels.isEmpty()) {
             groupId = null;
+        }
+    }
+
+    @NonNullByDefault
+    private static class ReceiverValue extends TextValue {
+        @Override
+        public Type parseMessage(Command command) {
+            return switch (command.toString()) {
+                case "", "\"\"", "None", "null" -> UnDefType.NULL;
+                default -> super.parseMessage(command);
+            };
         }
     }
 

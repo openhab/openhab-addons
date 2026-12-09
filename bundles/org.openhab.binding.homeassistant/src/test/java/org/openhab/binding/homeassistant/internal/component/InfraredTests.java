@@ -30,6 +30,8 @@ import org.openhab.binding.homeassistant.internal.handler.HomeAssistantThingHand
 import org.openhab.binding.mqtt.generic.values.TextValue;
 import org.openhab.core.thing.type.ChannelKind;
 
+import com.google.gson.Gson;
+
 /**
  * Tests for {@link Infrared}.
  *
@@ -114,6 +116,12 @@ public class InfraredTests extends AbstractComponentTests {
         var channel = Objects.requireNonNull(component.getChannel(Infrared.RECEIVER_CHANNEL_ID)).getChannel();
         assertThat(channel.getKind(), is(ChannelKind.TRIGGER));
 
+        Gson gson = new Gson();
+        for (String noSignal : List.of("null", "None", "", "\"\"")) {
+            assertThat(publishMessage("infrared/receive", """
+                    {"signal":%s}""".formatted(gson.toJson(noSignal))), is(true));
+            assertNotTriggered(component, Infrared.RECEIVER_CHANNEL_ID, noSignal);
+        }
         assertThat(publishMessage("infrared/receive", """
                 {"signal":"captured-code"}"""), is(true));
         assertTriggered(component, Infrared.RECEIVER_CHANNEL_ID, "captured-code");

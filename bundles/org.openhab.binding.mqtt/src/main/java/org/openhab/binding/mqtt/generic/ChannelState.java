@@ -14,6 +14,7 @@ package org.openhab.binding.mqtt.generic;
 
 import java.nio.charset.StandardCharsets;
 import java.util.IllegalFormatException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
@@ -37,6 +38,7 @@ import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
 import org.openhab.core.types.Type;
 import org.openhab.core.types.TypeParser;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -174,14 +176,18 @@ public class ChannelState implements MqttMessageSubscriber {
 
         // Is trigger?: Special handling
         if (config.trigger) {
+            Type parsedType;
             try {
-                cachedValue.parseMessage(new StringType(strValue));
+                parsedType = cachedValue.parseMessage(new StringType(strValue));
             } catch (IllegalArgumentException e) {
                 // invalid value for this trigger; ignore
                 receivedOrTimeout();
                 return;
             }
-            channelStateUpdateListener.triggerChannel(channelUID, strValue);
+            if (Objects.nonNull(parsedType) && !(parsedType instanceof UnDefType)
+                    && !(parsedType instanceof IgnoreType)) {
+                channelStateUpdateListener.triggerChannel(channelUID, strValue);
+            }
             receivedOrTimeout();
             return;
         }

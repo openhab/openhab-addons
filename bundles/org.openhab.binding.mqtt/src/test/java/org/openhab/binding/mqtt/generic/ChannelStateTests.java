@@ -222,6 +222,24 @@ public class ChannelStateTests {
     }
 
     @Test
+    public void triggerOnlyEmitsEventsForDefinedValues() {
+        ChannelConfig triggerConfig = ChannelConfigBuilder.create("state", "").makeTrigger(true).build();
+        TextValue value = spy(new TextValue());
+        doReturn(null).when(value).parseMessage(new StringType("missing"));
+        value.setNullValue("None");
+        value.setIgnoreValue("ignore");
+        ChannelState channelState = new ChannelState(triggerConfig, channelUIDMock, value,
+                channelStateUpdateListenerMock);
+
+        for (String payload : List.of("None", "ignore", "missing", "signal")) {
+            channelState.processMessage("state", payload.getBytes(StandardCharsets.UTF_8));
+        }
+
+        verify(channelStateUpdateListenerMock).triggerChannel(channelUIDMock, "signal");
+        verify(channelStateUpdateListenerMock, times(1)).triggerChannel(any(), any());
+    }
+
+    @Test
     public void contactChannelOnlyUpdatesState() throws Exception {
         config.postCommand = true;
         OpenCloseValue value = new OpenCloseValue("fancyON", "fancyOff");
