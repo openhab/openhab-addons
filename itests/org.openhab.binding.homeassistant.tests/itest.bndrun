@@ -151,4 +151,15 @@ Import-Package: \
 	com.google.gson;version='[2.15.0,2.15.1)',\
 	biz.aQute.tester.junit-platform;version='[7.5.0,7.5.1)',\
 	tools.jackson.core.jackson-core;version='[3.3.0,3.3.1)',\
-	tools.jackson.core.jackson-databind;version='[3.3.0,3.3.1)'
+	tools.jackson.core.jackson-databind;version='[3.3.0,3.3.1)',\
+	org.eclipse.jetty.alpn.client;version='[12.1.14,12.1.15)',\
+	org.eclipse.jetty.client;version='[12.1.14,12.1.15)',\
+	org.eclipse.jetty.http2.client;version='[12.1.14,12.1.15)',\
+	org.eclipse.jetty.http2.common;version='[12.1.14,12.1.15)',\
+	org.eclipse.jetty.http2.hpack;version='[12.1.14,12.1.15)',\
+	org.eclipse.jetty.websocket.api;version='[12.1.14,12.1.15)',\
+	org.eclipse.jetty.websocket.client;version='[12.1.14,12.1.15)',\
+	org.eclipse.jetty.websocket.common;version='[12.1.14,12.1.15)',\
+	org.eclipse.jetty.websocket.core.client;version='[12.1.14,12.1.15)',\
+	org.eclipse.jetty.websocket.core.common;version='[12.1.14,12.1.15)',\
+	org.openhab.core.io.net;version='[5.3.0,5.3.1)'
