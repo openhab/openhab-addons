@@ -214,16 +214,17 @@ public class SensorTests extends AbstractComponentTests {
     }
 
     @ParameterizedTest
-    @CsvSource({ "W,Power,true", "m/s,Speed,true", "mm/h,Speed,true", "mm,Length,true", "°C,Temperature,true",
-            "°F,Temperature,true", "mired,Temperature,true", "%,Dimensionless,true", "m/s,Speed,false" })
-    public void testUnitHint(String unit, String dimension, boolean enabledByDefault) {
+    @CsvSource({ "W,Power,true,true", "m/s,Speed,true,true", "mm/h,Speed,true,true", "mm,Length,true,true",
+            "°C,Temperature,true,true", "°F,Temperature,true,true", "mired,Temperature,true,true",
+            "%,Dimensionless,true,true", "m/s,Speed,false,true", "m/s,Speed,true,false", "m/s,Speed,false,false" })
+    public void testUnitHint(String unit, String dimension, boolean enabledByDefault, boolean visibleByDefault) {
         var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
                 {"name":"Measurement", "state_topic":"test/state", "command_topic":"test/set",
-                 "unit_of_measurement":"%s", "enabled_by_default":%s}
-                """.formatted(unit, enabledByDefault));
+                 "unit_of_measurement":"%s", "enabled_by_default":%s, "visible_by_default":%s}
+                """.formatted(unit, enabledByDefault, visibleByDefault));
         var channel = component.getChannel(Sensor.SENSOR_CHANNEL_ID);
         var type = channel.getChannelType();
-        assertThat(type.isAdvanced(), is(!enabledByDefault));
+        assertThat(type.isAdvanced(), is(!enabledByDefault || !visibleByDefault));
         assertThat(type.getConfigDescriptionURI().toString(), is("channel-type:homeassistant:channel"));
         assertThat(type.getItemType(), is("Number:" + dimension));
         assertThat(type.getUnitHint(), is(UnitUtils.parseUnit(unit).toString()));

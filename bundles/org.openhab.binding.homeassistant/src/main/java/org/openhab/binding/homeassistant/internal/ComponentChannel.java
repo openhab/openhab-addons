@@ -329,8 +329,7 @@ public class ComponentChannel {
                     : new HomeAssistantChannelState(channelConfig, channelUID, valueState, channelStateUpdateListener,
                             commandFilter, incomingTransformation, outgoingTransformation);
 
-            // disabled by default components should always show up as advanced
-            if (!component.isEnabledByDefault()) {
+            if (!component.isEnabledByDefault() || !component.isVisibleByDefault()) {
                 isAdvanced = true;
             }
             if (isAdvanced) {

@@ -422,6 +422,10 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
         return config.isEnabledByDefault();
     }
 
+    public boolean isVisibleByDefault() {
+        return config.isVisibleByDefault();
+    }
+
     public HomeAssistantPythonBridge getPython() {
         return componentContext.getPython();
     }
