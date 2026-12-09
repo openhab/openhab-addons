@@ -412,7 +412,8 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
         @Nullable
         Command positionCommand(Command command, double target) {
             int value = (int) Math.rint(min + span * target / 100);
-            int templatePosition = (int) Math.rint(target);
+            Object templatePosition = target == (int) target ? (Object) Integer.valueOf((int) target)
+                    : Double.valueOf(target);
             Integer rawTarget = command == UpDownType.UP ? legacyOpen
                     : command == UpDownType.DOWN ? legacyClosed : null;
             if (rawTarget != null) {

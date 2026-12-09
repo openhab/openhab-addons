@@ -319,7 +319,8 @@ public class CoverTests extends AbstractComponentTests {
                   "tilt_min": 200,
                   "tilt_max": 0,
                   "tilt_start_angle": 80,
-                  "tilt_end_angle": -20
+                  "tilt_end_angle": -20,
+                  "tilt_command_template": "{{ (200 - 2 * tilt_position) | int }}"
                 }
                 """);
         linkAllChannels(component);
