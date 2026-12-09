@@ -24,16 +24,26 @@ import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.openhab.binding.lutron.internal.protocol.LutronCommandNew;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingTypeUID;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.types.RefreshType;
 
 /**
  * Tests for {@link CcoHandler} and its pulsed and maintained variants.
  *
  * @author Peter J Wojciechowski - Initial contribution
+ * @author Christopher Smith - Pulse tests on a LEAP bridge
  */
 @NonNullByDefault
 public class CcoHandlerTest {
@@ -173,5 +183,51 @@ public class CcoHandlerTest {
         harness.takeSent();
         maintained.channelLinked(harness.channel(CHANNEL_SWITCH));
         assertEquals(List.of("?OUTPUT,4,1"), harness.takeSent());
+    }
+
+    private static final ThingUID LEAP_BRIDGE_UID = new ThingUID("lutron", "leapbridge", "test");
+    private static final ThingUID LEAP_CCO_UID = new ThingUID("lutron", "cco", "test");
+
+    private final LeapBridgeHandler leapBridge = mock(LeapBridgeHandler.class);
+
+    @Test
+    void pulseClosesAndOpensTheOutput() {
+        CcoHandler handler = createLeapHandler(0.25);
+
+        handler.handleCommand(new ChannelUID(LEAP_CCO_UID, "switchstatus"), OnOffType.ON);
+
+        assertEquals(List.of("#OUTPUT,12,1,100", "#OUTPUT,12,1,0"), sentLeapCommands(2));
+        handler.dispose();
+    }
+
+    @Test
+    void disposeOpensAPulsedOutputAtOnce() {
+        CcoHandler handler = createLeapHandler(60);
+        handler.handleCommand(new ChannelUID(LEAP_CCO_UID, "switchstatus"), OnOffType.ON);
+
+        handler.dispose();
+
+        assertEquals(List.of("#OUTPUT,12,1,100", "#OUTPUT,12,1,0"), sentLeapCommands(2));
+    }
+
+    private List<String> sentLeapCommands(int count) {
+        ArgumentCaptor<LutronCommandNew> commands = ArgumentCaptor.forClass(LutronCommandNew.class);
+        verify(leapBridge, timeout(5_000).times(count)).sendCommand(commands.capture());
+        return commands.getAllValues().stream().map(LutronCommandNew::lipCommand).toList();
+    }
+
+    private CcoHandler createLeapHandler(double pulseSeconds) {
+        Thing thing = ThingBuilder.create(new ThingTypeUID("lutron", "cco"), LEAP_CCO_UID).withBridge(LEAP_BRIDGE_UID)
+                .withConfiguration(new Configuration(
+                        Map.of("integrationId", 12, "outputType", "Pulsed", "pulseLength", pulseSeconds)))
+                .build();
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(leapBridge);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        when(callback.getBridge(LEAP_BRIDGE_UID)).thenReturn(bridge);
+        CcoHandler handler = new CcoHandler(thing);
+        handler.setCallback(callback);
+        handler.initialize();
+        return handler;
     }
 }

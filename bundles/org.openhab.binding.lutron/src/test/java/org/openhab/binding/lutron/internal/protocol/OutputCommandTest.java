@@ -23,6 +23,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.lutron.internal.handler.LeapBridgeHandler;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
+import org.openhab.binding.lutron.internal.protocol.leap.Request;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronOperation;
 import org.openhab.binding.lutron.internal.protocol.lip.TargetType;
 
@@ -33,6 +34,7 @@ import com.google.gson.JsonParser;
  * Tests for {@link OutputCommand}, in both its LIP and LEAP forms.
  *
  * @author Peter J Wojciechowski - Initial contribution
+ * @author Christopher Smith - CCO over LEAP tests
  */
 @NonNullByDefault
 public class OutputCommandTest {
@@ -238,5 +240,34 @@ public class OutputCommandTest {
         OutputCommand response = new OutputCommand(TargetType.DIMMER, LutronOperation.RESPONSE, ID,
                 OutputCommand.ACTION_ZONELEVEL, 10, null, null);
         assertNull(response.leapCommand(leapBridge, ZONE));
+    }
+
+    @Test
+    void ccoStateIsSentAsCcoLevel() {
+        assertEquals(Request.goToCCOLevel(1393, true), leapString(TargetType.CCO, OutputCommand.ACTION_STATE, 100));
+        assertEquals(Request.goToCCOLevel(1393, false), leapString(TargetType.CCO, OutputCommand.ACTION_STATE, 0));
+    }
+
+    @Test
+    void ccoPulseHasNoLeapRequest() {
+        assertNull(leapString(TargetType.CCO, OutputCommand.ACTION_PULSE, 0.5));
+    }
+
+    @Test
+    // ACTION_STATE has the same LIP number as ACTION_ZONELEVEL, so the level query covers it
+    void ccoStateQueryReadsTheZoneStatus() {
+        assertEquals(Request.getZoneStatus(1393),
+                leapString(TargetType.CCO, LutronOperation.QUERY, OutputCommand.ACTION_STATE, null));
+    }
+
+    private @Nullable String leapString(TargetType targetType, int action, @Nullable Number parameter) {
+        return leapString(targetType, LutronOperation.EXECUTE, action, parameter);
+    }
+
+    private @Nullable String leapString(TargetType targetType, LutronOperation operation, int action,
+            @Nullable Number parameter) {
+        LeapCommand command = new OutputCommand(targetType, operation, 12, action, parameter, null, null)
+                .leapCommand(leapBridge, 1393);
+        return command == null ? null : command.toString();
     }
 }

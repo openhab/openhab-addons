@@ -560,6 +560,9 @@ Therefore, the channel state will only transition OFF->ON->OFF when you send an 
 
 For maintained CCOs, sending ON and OFF commands works as expected, and the channel state updates as expected when either openHAB commands or external events change the CCO device state.
 
+On a leapbridge, CCO zones of a processor are discovered as maintained outputs, because LEAP reports their state.
+LEAP has no pulse command, so for a pulsed CCO on a leapbridge the binding closes the output and opens it again after the pulse length.
+
 Thing configuration file example:
 
 ```java

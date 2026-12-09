@@ -296,6 +296,7 @@
 	<thing-type id="cco">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="ipbridge"/>
+			<bridge-type-ref id="leapbridge"/>
 		</supported-bridge-type-refs>
 
 		<label>CCO</label>

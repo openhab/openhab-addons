@@ -16,6 +16,8 @@ import static org.openhab.binding.lutron.internal.LutronBindingConstants.*;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -42,6 +44,7 @@ import org.slf4j.LoggerFactory;
  * of the #MONITORING setting. So this binding supports sending pulses ONLY.
  *
  * @author Bob Adair - Initial contribution
+ * @author Christopher Smith - Pulsed outputs on a LEAP bridge
  *
  */
 @NonNullByDefault
@@ -57,6 +60,9 @@ public class CcoHandler extends LutronHandler {
     }
 
     protected @Nullable CcoOutputType outputType;
+
+    // Opens a pulsed output again on a LEAP bridge, which has no pulse command
+    private @Nullable ScheduledFuture<?> pulseEnd;
 
     public CcoHandler(Thing thing) {
         super(thing);
@@ -152,7 +158,11 @@ public class CcoHandler extends LutronHandler {
         if (channelUID.getId().equals(CHANNEL_SWITCH)) {
             if (command instanceof OnOffType && command == OnOffType.ON) {
                 if (outputType == CcoOutputType.PULSED) {
-                    output(TargetType.CCO, OutputCommand.ACTION_PULSE, Double.valueOf(defaultPulse), null, null);
+                    if (getBridgeHandler() instanceof LeapBridgeHandler) {
+                        pulse();
+                    } else {
+                        output(TargetType.CCO, OutputCommand.ACTION_PULSE, Double.valueOf(defaultPulse), null, null);
+                    }
                     updateState(channelUID, OnOffType.OFF);
                 } else {
                     output(TargetType.CCO, OutputCommand.ACTION_STATE, 100, null, null);
@@ -177,6 +187,32 @@ public class CcoHandler extends LutronHandler {
         } else {
             logger.debug("ignoring command on invalid channel {} for CCO {}", channelUID.getId(), integrationId);
         }
+    }
+
+    private synchronized void pulse() {
+        ScheduledFuture<?> pending = pulseEnd;
+        if (pending != null) {
+            pending.cancel(false);
+        }
+        output(TargetType.CCO, OutputCommand.ACTION_STATE, 100, null, null);
+        pulseEnd = scheduler.schedule(this::endPulse, Math.round(defaultPulse * 1000), TimeUnit.MILLISECONDS);
+    }
+
+    private synchronized void endPulse() {
+        pulseEnd = null;
+        output(TargetType.CCO, OutputCommand.ACTION_STATE, 0, null, null);
+    }
+
+    @Override
+    public void dispose() {
+        synchronized (this) {
+            ScheduledFuture<?> pending = pulseEnd;
+            // Open the output now rather than leave it closed
+            if (pending != null && pending.cancel(false)) {
+                endPulse();
+            }
+        }
+        super.dispose();
     }
 
     @Override

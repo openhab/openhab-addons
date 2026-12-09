@@ -35,6 +35,8 @@ public class ZoneStatus extends AbstractMessageBody {
     public String switchedLevel = ""; // "On" or "Off"
     @SerializedName("FanSpeed")
     public FanSpeedType fanSpeed;
+    @SerializedName("CCOLevel")
+    public String ccoLevel; // "Open" or "Closed", reported by CCO zones instead of Level
     @SerializedName("Zone")
     public Href zone = new Href();
     @SerializedName("StatusAccuracy")
