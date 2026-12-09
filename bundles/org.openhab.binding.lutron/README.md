@@ -303,6 +303,8 @@ A **ogroup** Thing interfaces to an occupancy group, which shows occcupancy/vaca
 On RadioRA2 and HomeWorks QS systems, you should generally choose to interface to either an occupancy group or individual occupancy sensors for a given area.
 On Caseta systems, you cannot interface to individual sensors and must use the _ogroup_ Thing.
 The `integrationId` parameter must be set to the occupancy group ID.
+On a leapbridge with a RadioRA 3, HomeWorks QSX or Athena processor, an area takes the place of an occupancy group, so `integrationId` is the area ID.
+Discovery proposes an **ogroup** Thing for each area that contains an occupancy sensor.
 
 The binding creates one read-only _groupstate_ channel, item type String, category Motion.
 The value can be "OCCUPIED", "UNOCCUPIED", or "UNKNOWN".

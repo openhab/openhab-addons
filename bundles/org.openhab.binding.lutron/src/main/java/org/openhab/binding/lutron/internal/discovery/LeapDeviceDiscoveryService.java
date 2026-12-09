@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -48,6 +49,9 @@ import org.slf4j.LoggerFactory;
 public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoveryService<LeapBridgeHandler> {
 
     private static final int DISCOVERY_SERVICE_TIMEOUT = 0; // seconds
+
+    private static final Set<String> OCCUPANCY_SENSOR_TYPES = Set.of("RPSOccupancySensor",
+            "RPSCeilingMountedOccupancySensor", "RPSWallMountedOccupancySensor");
 
     /**
      * Device types that are discovered as a Thing controlling the device's zone. On processors, only devices of these
@@ -193,12 +197,8 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                             break;
                         case "RPSWallMountedOccupancySensor":
                         case "RPSCeilingMountedOccupancySensor":
-                            // TODO: Handle ra3 OccupancySensors, will need to get area
-                            // that the sensor is associated with to get at the sensor
-                            // status
-                            break;
                         case "RPSOccupancySensor":
-                            // Don't discover sensors. Using occupancy groups instead.
+                            // Don't discover sensors. Using occupancy groups, or areas on processors, instead.
                             break;
                         default:
                             logger.info("Unrecognized device type: {} id: {}", device.deviceType, deviceId);
@@ -253,6 +253,24 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                     logger.info("Unrecognized zone control type: {} id: {}", controlType, zoneId);
                     break;
             }
+        }
+    }
+
+    /**
+     * Proposes an occupancy group for each area of a processor that contains an occupancy sensor. On processors, the
+     * area ID is the group's integration ID, as in pylutron-caseta.
+     */
+    public void processOccupancySensorAreas(List<Device> deviceList, Map<Integer, String> areaIdToName) {
+        Set<Integer> areas = new TreeSet<>();
+        for (Device device : deviceList) {
+            String deviceType = device.deviceType;
+            if (deviceType != null && OCCUPANCY_SENSOR_TYPES.contains(deviceType) && device.getArea() > 0) {
+                areas.add(device.getArea());
+            }
+        }
+        for (int area : areas) {
+            String areaName = areaIdToName.getOrDefault(area, "Area " + area);
+            notifyDiscovery(THING_TYPE_OGROUP, area, areaName + " Occupancy");
         }
     }
 

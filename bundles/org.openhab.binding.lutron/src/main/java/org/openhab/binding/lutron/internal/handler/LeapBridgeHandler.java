@@ -810,6 +810,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         discoverUnclaimedZones();
 
         if (isProcessor) {
+            if (discoveryService != null) {
+                discoveryService.processOccupancySensorAreas(deviceList, areaIdToName);
+            }
             for (Device device : deviceList) {
                 int deviceId = device.getDevice();
                 String deviceType = device.deviceType;
@@ -907,6 +910,14 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         } else {
             logger.debug("No thing configured for integration ID {}", deviceId);
         }
+    }
+
+    /**
+     * Returns whether the bridge is a RadioRA 3, HomeWorks QSX or Athena processor rather than a Caseta or RA2 Select
+     * bridge.
+     */
+    public boolean isProcessor() {
+        return isProcessor;
     }
 
     /**
@@ -1046,6 +1057,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         } else {
             logger.debug("Detected a processor-based system: {}", project.productType);
             sendCommand(new LeapCommand(Request.subscribeZoneStatus()));
+            // Processors report occupancy per area, as pylutron-caseta reads it
+            sendCommand(new LeapCommand(Request.subscribeAreaStatus()));
         }
         sendCommand(new LeapCommand(Request.subscribeOccupancyGroupStatus()));
     }
