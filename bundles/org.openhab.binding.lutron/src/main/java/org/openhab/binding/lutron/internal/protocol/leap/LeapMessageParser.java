@@ -37,6 +37,7 @@ import org.openhab.binding.lutron.internal.protocol.leap.dto.Header;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroupStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Project;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.Zone;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneStatus;
 import org.slf4j.Logger;
@@ -318,6 +319,9 @@ public class LeapMessageParser {
                 parseMultipleOccupancyGroupStatus(body);
                 break;
             case "MultipleVirtualButtonDefinition":
+                break;
+            case "MultipleZoneDefinition":
+                callback.handleMultipleZoneDefinition(parseBodyMultiple(body, "Zones", Zone.class));
                 break;
             case "MultipleZoneStatus":
                 parseMultipleZoneStatus(body);

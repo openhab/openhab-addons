@@ -17,6 +17,8 @@ import static org.openhab.binding.lutron.internal.LutronBindingConstants.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -25,6 +27,7 @@ import org.openhab.binding.lutron.internal.handler.LeapBridgeHandler;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.Zone;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
@@ -45,6 +48,19 @@ import org.slf4j.LoggerFactory;
 public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoveryService<LeapBridgeHandler> {
 
     private static final int DISCOVERY_SERVICE_TIMEOUT = 0; // seconds
+
+    /**
+     * Device types that are discovered as a Thing controlling the device's zone. On processors, only devices of these
+     * types claim their zone. The zones of other devices, such as Ketra lamps that share one zone, are discovered by
+     * their zone instead.
+     */
+    public static final Set<String> LOAD_DEVICE_TYPES = Set.of("MaestroDimmer", "SunnataDimmer", "WallDimmer",
+            "WallDimmerWithPreset", "PlugInDimmer", "InLineDimmer", "TempInWallPaddleDimmer", "DivaSmartDimmer",
+            "PowPak0-10V", "WallSwitch", "PlugInSwitch", "OutdoorPlugInSwitch", "InLineSwitch", "PowPakSwitch",
+            "SunnataSwitch", "TempInWallPaddleSwitch", "DivaSmartSwitch", "CasetaFanSpeedController",
+            "MaestroFanSpeedController", "SerenaRollerShade", "SerenaEssentialsRollerShade", "SerenaHoneycombShade",
+            "TriathlonRollerShade", "TriathlonEssentialsRollerShade", "TriathlonHoneycombShade", "QsWirelessShade",
+            "PalladiomWireFreeShade", "RightDrawDrape");
 
     private final Logger logger = LoggerFactory.getLogger(LeapDeviceDiscoveryService.class);
 
@@ -111,6 +127,7 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                         case "InLineDimmer":
                         case "TempInWallPaddleDimmer":
                         case "DivaSmartDimmer":
+                        case "PowPak0-10V":
                             notifyDiscovery(THING_TYPE_DIMMER, deviceId, label);
                             break;
                         case "WallSwitch":
@@ -153,7 +170,14 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                         case "TriathlonHoneycombShade":
                         case "QsWirelessShade":
                         case "PalladiomWireFreeShade":
+                        case "RightDrawDrape":
                             notifyDiscovery(THING_TYPE_SHADE, deviceId, label);
+                            break;
+                        case "KetraD3":
+                        case "KetraA20":
+                        case "Lumaris":
+                        case "AthenaWirelessNode":
+                            // Discovered by their zone, which several of these devices may share
                             break;
                         case "RPSWallMountedOccupancySensor":
                         case "RPSCeilingMountedOccupancySensor":
@@ -169,6 +193,41 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                             break;
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Proposes processor zones that no device claims, by their control type. The integration ID is the zone ID.
+     */
+    public void processZoneDefinitions(List<Zone> zones, Map<Integer, String> areaIdToName) {
+        for (Zone zone : zones) {
+            int zoneId = zone.getZone();
+            if (zoneId <= 0) {
+                continue;
+            }
+            String zoneName = Objects.requireNonNullElse(zone.name, "");
+            String controlType = Objects.requireNonNullElse(zone.controlType, "");
+            String areaName = areaIdToName.getOrDefault(zone.getArea(), "");
+            String label = areaName.isEmpty() ? zoneName : String.format("%s - %s", areaName, zoneName);
+            logger.debug("Discovered zone: {} control type: {} id: {}", label, controlType, zoneId);
+            switch (controlType) {
+                case "Dimmed":
+                    notifyDiscovery(THING_TYPE_DIMMER, zoneId, label);
+                    break;
+                case "Switched":
+                    notifyDiscovery(THING_TYPE_SWITCH, zoneId, label);
+                    break;
+                case "FanSpeed":
+                    notifyDiscovery(THING_TYPE_FAN, zoneId, label);
+                    break;
+                case "Shade":
+                case "OpenCloseStop":
+                    notifyDiscovery(THING_TYPE_SHADE, zoneId, label);
+                    break;
+                default:
+                    logger.info("Unrecognized zone control type: {} id: {}", controlType, zoneId);
+                    break;
             }
         }
     }

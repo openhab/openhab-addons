@@ -202,6 +202,10 @@ public class Request {
         return request(CommuniqueType.SUBSCRIBEREQUEST, "/area/status");
     }
 
+    public static String getAssociatedZones(int area) {
+        return request(CommuniqueType.READREQUEST, String.format("/area/%d/associatedzone", area));
+    }
+
     public static String getAwayStatus() {
         return request(CommuniqueType.READREQUEST, "/system/away/1/status");
     }
