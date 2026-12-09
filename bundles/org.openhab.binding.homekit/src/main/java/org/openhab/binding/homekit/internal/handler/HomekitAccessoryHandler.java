@@ -1619,7 +1619,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      * so the next call retries it.
      */
     private synchronized void startGo2rtcIfAvailable() {
-        if (!isCameraStreamAvailable() || go2rtcStarting) {
+        if (disposing.get() || !isCameraStreamAvailable() || go2rtcStarting) {
             return;
         }
         String remoteIpAddress = remoteIpAddress();
@@ -1994,17 +1994,23 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      */
     private boolean restartIfExited(Go2RtcProcess process) {
         Go2RtcResources resources;
+        int lifecycle;
         synchronized (this) {
             if (process.isRunning() || disposing.get() || !Objects.equals(go2rtcProcess, process)) {
                 return false;
             }
             // claim the exited process in the same step as the check, so that only one caller restarts it
             resources = detachGo2rtc();
+            lifecycle = go2rtcLifecycle;
         }
         logger.debug("{} go2rtc process exited, restarting", thing.getUID());
         releaseGo2rtc(resources);
-        registerCamera();
-        startGo2rtcIfAvailable();
+        synchronized (this) {
+            if (!disposing.get() && lifecycle == go2rtcLifecycle) {
+                registerCamera();
+                startGo2rtcIfAvailable();
+            }
+        }
         return true;
     }
 
