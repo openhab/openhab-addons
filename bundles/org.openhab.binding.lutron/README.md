@@ -503,6 +503,7 @@ The **virtualkeypad** Thing can also be used to interface to the Smart Bridge sc
 This allows you to trigger your defined scenes via the virtual keypad buttons.
 For this to work, the optional `model` parameter must be set to `Caseta`.
 When used with Caseta, no virtual indicator LED channels are created.
+On a leapbridge, the channel of each programmed scene button is labeled with the name of its scene.
 
 Unlike the physical keypad Things, the button channels of the **virtualkeypad** Thing are Switch state channels rather than trigger channels, because their primary use is sending ON/OFF commands from openHAB to activate the programming assigned to the integration buttons.
 
