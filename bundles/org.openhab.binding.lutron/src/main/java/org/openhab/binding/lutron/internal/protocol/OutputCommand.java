@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
  * Lutron OUTPUT command object
  *
  * @author Bob Adair - Initial contribution
+ * @author Christopher Smith - LEAP CCO commands
  */
 @NonNullByDefault
 public class OutputCommand extends LutronCommandNew {
@@ -192,6 +193,14 @@ public class OutputCommand extends LutronCommandNew {
                     return new LeapCommand(Request.zoneCommand(zone, CommandType.STOP));
                 } else {
                     logger.debug("Ignoring unsupported shade action");
+                    return null;
+                }
+            } else if (targetType == TargetType.CCO) {
+                if (action.equals(OutputCommand.ACTION_STATE) && parameter != null) {
+                    return new LeapCommand(Request.goToCCOLevel(zone, parameter.doubleValue() != 0));
+                } else {
+                    // LEAP has no pulse command; CcoHandler closes and opens the output instead
+                    logger.debug("Ignoring unsupported CCO action");
                     return null;
                 }
             } else {

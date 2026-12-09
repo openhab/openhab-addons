@@ -618,7 +618,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         // dispatch update to proper thing handler
         LutronHandler handler = findThingHandler(integrationId);
         if (handler != null) {
-            if (zoneStatus.fanSpeed != null) {
+            if (zoneStatus.ccoLevel != null) {
+                // A CCO zone reports Closed or Open instead of a level
+                handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_STATE.toString(),
+                        "Closed".equals(zoneStatus.ccoLevel) ? "100" : "0");
+            } else if (zoneStatus.fanSpeed != null) {
                 // handle fan controller
                 FanSpeedType fanSpeed = zoneStatus.fanSpeed;
                 try {

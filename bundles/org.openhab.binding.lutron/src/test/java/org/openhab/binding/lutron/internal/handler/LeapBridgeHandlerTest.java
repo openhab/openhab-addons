@@ -508,6 +508,27 @@ class LeapBridgeHandlerTest {
         assertEquals("marker", requests.poll(5, TimeUnit.SECONDS));
     }
 
+    @Test
+    void ccoLevelIsSentAsOutputState() {
+        LutronHandler cco = mock(LutronHandler.class);
+        when(cco.getIntegrationId()).thenReturn(1361);
+        handler.childHandlerInitialized(cco, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(PROCESSOR_ZONES);
+
+        parser.handleMessage(ccoLevel("Closed"));
+        verify(cco).handleUpdate(LutronCommandType.OUTPUT, "1", "100");
+        parser.handleMessage(ccoLevel("Open"));
+        verify(cco).handleUpdate(LutronCommandType.OUTPUT, "1", "0");
+    }
+
+    private static String ccoLevel(String level) {
+        return """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/1361/status","CCOLevel":"%s","Zone":{"href":"/zone/1361"}}}}\
+                """.formatted(level);
+    }
+
     private static String zoneLevel(int zone, int level) {
         return """
                 {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\

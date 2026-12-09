@@ -37,6 +37,19 @@ public class RequestTest {
     }
 
     @Test
+    public void ccoLevelRequestSetsTheOutputState() {
+        JsonObject closed = JsonParser.parseString(Request.goToCCOLevel(1393, true)).getAsJsonObject();
+        assertEquals("/zone/1393/commandprocessor", closed.getAsJsonObject("Header").get("Url").getAsString());
+        JsonObject command = closed.getAsJsonObject("Body").getAsJsonObject("Command");
+        assertEquals("GoToCCOLevel", command.get("CommandType").getAsString());
+        assertEquals("Closed", command.getAsJsonObject("CCOLevelParameters").get("CCOLevel").getAsString());
+
+        JsonObject open = JsonParser.parseString(Request.goToCCOLevel(1393, false)).getAsJsonObject();
+        assertEquals("Open", open.getAsJsonObject("Body").getAsJsonObject("Command")
+                .getAsJsonObject("CCOLevelParameters").get("CCOLevel").getAsString());
+    }
+
+    @Test
     public void smartAwayRequestSetsTheEnabledState() {
         JsonObject enable = JsonParser.parseString(Request.setAwayStatus(true)).getAsJsonObject();
         assertEquals("UpdateRequest", enable.get("CommuniqueType").getAsString());
