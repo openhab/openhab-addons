@@ -29,6 +29,7 @@ import org.slf4j.LoggerFactory;
  * Jinja2 template, providing the additional context and extensions required by Home Assistant
  *
  * @author Cody Cutrer - Initial contribution
+ * @author Cody Cutrer - Preserve raw command template results
  */
 @NonNullByDefault
 public class HomeAssistantChannelTransformation extends ChannelTransformation {
@@ -103,23 +104,24 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
 
     @Override
     public Optional<String> apply(String value) {
+        return transformChannelValue(value) instanceof String text ? Optional.of(text) : Optional.empty();
+    }
+
+    @Nullable
+    Object transformChannelValue(String value) {
         Object objValue = value;
         if (parseValueAsInteger) {
             try {
                 objValue = (int) Float.parseFloat(value);
             } catch (NumberFormatException e) {
                 logger.warn("Failed to parse value {} as integer: {}", value, e.getMessage());
-                return Optional.empty();
+                return null;
             }
         }
-        Object result = variables.isEmpty() ? transform(objValue) : transform(objValue, variables);
-        if (result == null) {
-            return Optional.empty();
-        }
-        return Optional.of(result.toString());
+        return variables.isEmpty() ? transform(objValue) : transform(objValue, variables);
     }
 
-    public @Nullable String transform(Object value) {
+    public @Nullable Object transform(Object value) {
         try {
             return command ? python.renderCommandTemplate(template, value, raw, temporalValueType)
                     : python.renderValueTemplate(template, value, defaultValue, raw);
@@ -130,7 +132,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
         }
     }
 
-    public @Nullable String transform(Object value, Map<String, @Nullable Object> variables) {
+    public @Nullable Object transform(Object value, Map<String, @Nullable Object> variables) {
         try {
             return command ? python.renderCommandTemplate(template, value, raw, variables)
                     : python.renderValueTemplate(template, value, defaultValue, variables);

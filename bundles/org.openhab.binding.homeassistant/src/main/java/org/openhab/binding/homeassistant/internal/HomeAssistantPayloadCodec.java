@@ -52,6 +52,10 @@ public final class HomeAssistantPayloadCodec implements PayloadCodec {
         };
     }
 
+    boolean isRaw() {
+        return encoding.isEmpty();
+    }
+
     @Override
     public @Nullable String decode(byte[] payload) {
         Charset charset = this.charset;
@@ -68,6 +72,9 @@ public final class HomeAssistantPayloadCodec implements PayloadCodec {
 
     @Override
     public byte @Nullable [] encode(String payload) {
+        if (isRaw()) {
+            return null;
+        }
         Charset charset = this.charset;
         if (charset != null) {
             try {

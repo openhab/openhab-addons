@@ -465,8 +465,8 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
             }
             Map<String, @Nullable Object> commandVariables = new LinkedHashMap<>(variables);
             commandVariables.put("tilt_position", templatePosition);
-            String payload = template.transform(value, commandVariables);
-            return payload == null ? null : new StringType(payload);
+            Object payload = template.transform(value, commandVariables);
+            return payload instanceof String text ? new StringType(text) : null;
         }
     }
 }

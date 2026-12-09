@@ -15,6 +15,7 @@ package org.openhab.binding.homeassistant.internal.component;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 
 import java.nio.charset.Charset;
@@ -288,6 +289,49 @@ public class SwitchTests extends AbstractComponentTests {
 
         sendCommand(component, Switch.SWITCH_CHANNEL_ID, OnOffType.ON);
         verify(bridgeConnection).publish(eq("switch/set"), eq(payload), anyInt(), anyBoolean());
+    }
+
+    @Test
+    public void testRawEncodingRejectsTextCommands() {
+        String topic = configTopicToMqtt(CONFIG_TOPIC);
+        var component = discoverComponent(topic, """
+                {"encoding": "", "command_topic": "switch/set"}
+                """);
+        sendCommand(component, Switch.SWITCH_CHANNEL_ID, OnOffType.ON);
+
+        component = discoverComponent(topic, """
+                {"encoding": "", "command_topic": "switch/set", "command_template": "ON"}
+                """);
+        sendCommand(component, Switch.SWITCH_CHANNEL_ID, OnOffType.ON);
+
+        assertNothingPublished("switch/set");
+    }
+
+    @Test
+    public void testRediscoveryChangesAvailabilityEncoding() {
+        String topic = configTopicToMqtt(CONFIG_TOPIC);
+        String config = """
+                {
+                  "encoding": "%s",
+                  "state_topic": "switch/state",
+                  "command_topic": "switch/set",
+                  "availability": [{"topic": "switch/availability", "payload_available": "€"}]
+                }
+                """;
+
+        discoverComponent(topic, config.formatted("cp1252"));
+        assertThat(publishMessage("switch/availability", new byte[] { (byte) 0x80 }), is(true));
+        assertThat(haThing.getStatus(), is(ThingStatus.ONLINE));
+
+        discoverComponent(topic, config.formatted("utf-8"));
+        var subscriptions = inOrder(bridgeConnection);
+        subscriptions.verify(bridgeConnection).unsubscribe(eq("switch/availability"), any());
+        subscriptions.verify(bridgeConnection).subscribe(eq("switch/availability"), any());
+
+        assertThat(publishMessage("switch/availability", "offline"), is(true));
+        assertThat(haThing.getStatus(), is(ThingStatus.OFFLINE));
+        assertThat(publishMessage("switch/availability", "€"), is(true));
+        assertThat(haThing.getStatus(), is(ThingStatus.ONLINE));
     }
 
     @Override

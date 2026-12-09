@@ -42,7 +42,6 @@ import org.openhab.binding.homeassistant.internal.config.dto.AvailabilityMode;
 import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
 import org.openhab.binding.mqtt.generic.AvailabilityTracker;
 import org.openhab.binding.mqtt.generic.ChannelState;
-import org.openhab.binding.mqtt.generic.ChannelState.PayloadCodec;
 import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.MqttChannelStateDescriptionProvider;
 import org.openhab.binding.mqtt.generic.values.TextValue;
@@ -118,7 +117,7 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
     // Used to determine if a component has changed.
     protected final int configHash;
     protected final C config;
-    private final PayloadCodec payloadCodec;
+    private final HomeAssistantPayloadCodec payloadCodec;
 
     protected boolean configSeen;
     protected final String uniqueId;
@@ -160,7 +159,18 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
         uniqueId = haID.component + "_" + haID.getGroupId(config.getUniqueId());
 
         this.configSeen = false;
+    }
 
+    public List<String> getAvailabilityTopics() {
+        List<Availability> availabilities = config.getAvailability();
+        if (availabilities != null) {
+            return availabilities.stream().map(Availability::getTopic).toList();
+        }
+        String topic = config.getAvailabilityTopic();
+        return topic == null ? List.of() : List.of(topic);
+    }
+
+    public void registerAvailabilityTopics() {
         final List<Availability> availabilities = config.getAvailability();
         if (availabilities != null) {
             String mode = config.getAvailabilityMode();
@@ -435,7 +445,7 @@ public abstract class AbstractComponent<C extends AbstractComponentConfiguration
         return componentContext.getPython();
     }
 
-    public PayloadCodec getPayloadCodec() {
+    public HomeAssistantPayloadCodec getPayloadCodec() {
         return payloadCodec;
     }
 

@@ -46,7 +46,7 @@ class ImageUrlChannelState extends HomeAssistantChannelState {
 
     ImageUrlChannelState(ChannelConfig config, ChannelUID channelUID, Value cachedValue,
             ChannelStateUpdateListener listener, @Nullable ChannelTransformation transformation,
-            ImageDownload imageDownload, PayloadCodec payloadCodec) {
+            ImageDownload imageDownload, HomeAssistantPayloadCodec payloadCodec) {
         super(config, channelUID, cachedValue, listener, null, transformation, null, payloadCodec);
         this.imageDownload = imageDownload;
         this.payloadCodec = payloadCodec;

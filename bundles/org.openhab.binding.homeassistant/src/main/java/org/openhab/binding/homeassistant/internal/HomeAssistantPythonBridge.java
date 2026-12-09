@@ -13,6 +13,7 @@
 package org.openhab.binding.homeassistant.internal;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -117,7 +118,9 @@ public class HomeAssistantPythonBridge {
 
                         def render_command_template_with_variables(template, value, raw, variables):
                             result = template.render(value=value, variables=variables)
-                            return result.decode("latin-1") if raw and isinstance(result, bytes) else result
+                            if raw:
+                                return result.decode("latin-1") if isinstance(result, bytes) else None
+                            return result
 
                         def new_value_template(template):
                             return MqttValueTemplate(template)
@@ -166,8 +169,9 @@ public class HomeAssistantPythonBridge {
         return newCommandTemplateMeth.execute(template);
     }
 
-    String renderCommandTemplate(Value template, Object value, boolean raw, @Nullable String temporalType) {
-        return renderCommandTemplateMeth.execute(template, value, raw, temporalType).asString();
+    @Nullable
+    Object renderCommandTemplate(Value template, Object value, boolean raw, @Nullable String temporalType) {
+        return commandResult(renderCommandTemplateMeth.execute(template, value, raw, temporalType), raw);
     }
 
     public @Nullable String parseTemporalState(String payload, String temporalType) {
@@ -175,8 +179,18 @@ public class HomeAssistantPythonBridge {
         return parsed.isNull() ? null : parsed.asString();
     }
 
-    String renderCommandTemplate(Value template, Object value, boolean raw, Map<String, @Nullable Object> variables) {
-        return renderCommandTemplateWithVariablesMeth.execute(template, value, raw, variables).asString();
+    @Nullable
+    Object renderCommandTemplate(Value template, Object value, boolean raw, Map<String, @Nullable Object> variables) {
+        return commandResult(renderCommandTemplateWithVariablesMeth.execute(template, value, raw, variables), raw);
+    }
+
+    private static @Nullable Object commandResult(Value result, boolean raw) {
+        if (result.isNull()) {
+            return null;
+        }
+        // Python uses Latin-1 to carry verified bytes through the polyglot string API.
+        String text = result.asString();
+        return raw ? text.getBytes(StandardCharsets.ISO_8859_1) : text;
     }
 
     public Value newValueTemplate(Value template) {

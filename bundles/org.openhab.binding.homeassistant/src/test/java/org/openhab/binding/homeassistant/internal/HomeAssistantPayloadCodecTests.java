@@ -34,13 +34,22 @@ class HomeAssistantPayloadCodecTests {
 
     @ParameterizedTest
     @CsvSource({ "UTF_8, €, e282ac", "US-ASCII, OK, 4f4b", "latin_1, é, e9", "iso-8859-1, ÿ, ff", "cp1252, €, 80",
-            "windows-1252, €, 80", "utf-16-le, '\uFEFF€', fffeac20", "utf-16-be, '\uFEFF€', feff20ac", "'', ÿ, ff" })
+            "windows-1252, €, 80", "utf-16-le, '\uFEFF€', fffeac20", "utf-16-be, '\uFEFF€', feff20ac" })
     void roundTripsWithoutPython(String encoding, String text, String hex) {
         var codec = new HomeAssistantPayloadCodec(python, encoding);
         byte[] bytes = HexFormat.of().parseHex(hex);
 
         assertEquals(text, codec.decode(bytes));
         assertArrayEquals(bytes, codec.encode(text));
+        verifyNoInteractions(python);
+    }
+
+    @Test
+    void rawDecodingPreservesBytesAndRawEncodingRejectsText() {
+        var codec = new HomeAssistantPayloadCodec(python, "");
+
+        assertEquals("ÿ", codec.decode(new byte[] { (byte) 0xff }));
+        assertNull(codec.encode("ON"));
         verifyNoInteractions(python);
     }
 
