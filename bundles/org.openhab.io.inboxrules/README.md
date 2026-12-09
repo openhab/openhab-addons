@@ -49,5 +49,5 @@ Actions are applied once when the approved Thing is added to the registry.
 
 ```text
 # Approve a discovered device and enrich it
-thingUid=zwave:device:*; label=Front Door Sensor; setLabel=${label}; setLocation=Ground Floor; setProperties=room=Entry,serial=${properties.serialNumber}
+thingUID=zwave:device:*; label=Front Door Sensor; setLabel=${label}; setLocation=Ground Floor; setProperties=room=Entry,serial=${properties.serialNumber}
 ```
