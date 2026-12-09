@@ -100,6 +100,8 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     // time to wait before asking for another IP Control token after a failed attempt
     private static final long IP_CONTROL_PAIRING_HOLDOFF_MS = TimeUnit.MINUTES.toMillis(5);
 
+    private static final long POWER_CHECK_DELAY_MS = TimeUnit.SECONDS.toMillis(2);
+
     private final Logger logger = LoggerFactory.getLogger(SamsungTvHandler.class);
 
     private final UpnpIOService upnpIOService;
@@ -132,11 +134,14 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     public boolean initialized = false;
 
     private Optional<ScheduledFuture<?>> pollingJob = Optional.empty();
-    private boolean servicesOnline;
+    private volatile boolean servicesOnline;
     private final AtomicLong serviceDiscoveryCount = new AtomicLong();
     private volatile boolean disposed;
     private WolSend wolTask = new WolSend(this);
     private final ModeOnWake modeOnWake = new ModeOnWake();
+    private final PowerCheck powerCheck = new PowerCheck(this,
+            check -> scheduler.schedule(check, POWER_CHECK_DELAY_MS, TimeUnit.MILLISECONDS), this::awaitsPowerOn,
+            this::hasArtMode, this::isTvWithoutArtModeReportedOn, this::poweredOn);
 
     /** Description of the json returned for the information endpoint */
     @NonNullByDefault({})
@@ -335,7 +340,8 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         if (!initialized) {
             TVProperties properties = fetchTVProperties(0, 0);
             if ("on".equals(properties.getPowerState())) {
-                updateSettings(properties);
+                // updateSettings() only sets the internal power state, foundOn() reports it to the channel
+                powerCheck.foundOn(() -> updateSettings(properties));
             } else if ("standby".equals(properties.getPowerState())) {
                 valueReceived(POWER, OnOffType.OFF);
             }
@@ -807,10 +813,10 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
                 } else if (configuration.isWebsocketProtocol()) {
                     // if TV is registered to SmartThings it wakes up regularly (every 5 minutes or so), even if it's in
                     // standby, so check the power state locally to see if it's actually on
-                    String powerState = fetchPowerState();
-                    valueReceived(POWER, OnOffType.from("on".equals(powerState)));
-                    if (getPowerState()) {
-                        pairIpControl();
+                    if ("on".equals(fetchPowerState())) {
+                        poweredOn();
+                    } else {
+                        valueReceived(POWER, OnOffType.OFF);
                     }
                 } else {
                     valueReceived(POWER, OnOffType.ON);
@@ -950,6 +956,29 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     private boolean isStandby() {
         return OnOffType.OFF.equals(powerState) && findServiceInstance(RemoteControllerService.SERVICE_NAME)
                 .map(s -> !((RemoteControllerService) s).getArtMode()).orElse(true);
+    }
+
+    private boolean awaitsPowerOn() {
+        return !disposed && servicesOnline && getThing().getStatus() == ThingStatus.ONLINE && !getPowerState()
+                && configuration.isWebsocketProtocol();
+    }
+
+    private boolean hasArtMode() {
+        return getArtModeSupported() || getArtMode2022();
+    }
+
+    /**
+     * The handler only learns whether a TV has art mode once it has seen the TV on, the TV's properties always tell.
+     */
+    private boolean isTvWithoutArtModeReportedOn() {
+        TVProperties properties = fetchTVProperties(0, 2);
+        return "on".equals(properties.getPowerState()) && !properties.getFrameTVSupport()
+                && fetchIpControlPowerState().filter("standby"::equals).isEmpty();
+    }
+
+    private synchronized void poweredOn() {
+        valueReceived(POWER, OnOffType.ON);
+        pairIpControl();
     }
 
     public synchronized void valueReceived(String variable, State value) {
@@ -1111,6 +1140,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
                     device.getIdentity().getDescriptorURL(), Utils.getUdn(device));
             initializeConfig();
             checkAndCreateServices();
+            powerCheck.announced();
         }
     }
 
@@ -1126,6 +1156,9 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
 
     @Override
     public void remoteDeviceUpdated(@Nullable Registry registry, @Nullable RemoteDevice device) {
+        if (device != null && host.equals(Utils.getHost(device))) {
+            powerCheck.announced();
+        }
     }
 
     @Override
