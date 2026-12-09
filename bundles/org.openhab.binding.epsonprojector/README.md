@@ -42,6 +42,7 @@ The `projector-tcp` thing has the following configuration parameters:
 Some notes:
 
 - The binding should work on all Epson projectors that support the ESC/VP21 protocol, however not all binding channels will be useable on all projectors.
+- The control port on most Epson projectors is a male DE-9 connector that requires a "null modem" or "crossover" cable to connect to a serial port or USB to serial adapter.
 - The _source_ channel includes state options with the most common source inputs.
 - When the `loadSourceList` configuration option is set to true, the binding attempts to retrieve the available sources list from the projector and loads them into the _source_ channel.
 - The command to retrieve the sources list is not supported by older projectors and in this case the pre-defined sources list is used instead.
