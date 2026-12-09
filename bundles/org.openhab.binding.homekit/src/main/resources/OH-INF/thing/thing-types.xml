@@ -58,10 +58,16 @@
 		<description>Browser URL of a go2rtc page for camera video, audio, and talk-back.</description>
 		<state readOnly="true"/>
 		<config-description>
-			<parameter name="requiresCredentials" type="boolean" required="false">
+			<parameter name="requiresCredentials" type="text" required="true">
 				<label>Requires Credentials</label>
-				<description>Follow API Security, or require a login even if anonymous access is allowed. HTTPS only.</description>
-				<default>false</default>
+				<description>Select whether credentials are required to view the camera feed.</description>
+				<options>
+					<option value="default">Follow API settings (HTTPS only)</option>
+					<option value="always">Always (HTTPS only)</option>
+					<option value="never">Never (anonymous access)</option>
+				</options>
+				<limitToOptions>true</limitToOptions>
+				<default>default</default>
 			</parameter>
 		</config-description>
 	</channel-type>

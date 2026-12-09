@@ -56,7 +56,6 @@ import jakarta.ws.rs.core.SecurityContext;
  * therefore never contacts go2rtc directly, so its certificate and scheme do not matter to the browser.
  *
  * @author Andrew Fiddian-Green - Initial contribution
- * @author Andrew Fiddian-Green - Apply API Security and require HTTPS for camera credentials
  */
 @NonNullByDefault
 @Component(immediate = true, service = { Servlet.class, Go2RtcCameraServlet.class }, property = {
@@ -76,12 +75,22 @@ public class Go2RtcCameraServlet extends HttpServlet {
     public interface BrowserStreamProvider {
 
         /**
-         * Whether this camera requires a logged-in user even when API Security allows anonymous access.
-         * {@code false}, including an unset value, inherits that policy, so Implicit User Role and Trusted Networks
-         * apply.
+         * How the viewer of this camera asks for openHAB credentials.
          */
-        default boolean requiresCredentials() {
-            return false;
+        enum CredentialsPolicy {
+            /** Follow API Security: Implicit User Role and Trusted Networks grant anonymous access. */
+            DEFAULT,
+            /** Always prompt for credentials, even when API Security allows anonymous access. */
+            ALWAYS,
+            /** Never prompt for credentials, even when API Security refuses anonymous access. */
+            NEVER
+        }
+
+        /**
+         * The credentials policy of this camera.
+         */
+        default CredentialsPolicy getCredentialsPolicy() {
+            return CredentialsPolicy.DEFAULT;
         }
 
         /**
@@ -428,11 +437,12 @@ public class Go2RtcCameraServlet extends HttpServlet {
 
     /**
      * Applies openHAB API Security to the request. Implicit User Role and Trusted Networks are accepted unless the
-     * camera requires a login, in which case an anonymous context is refused. A browser answers the Basic challenge
-     * with its own login dialog; an API token entered as the user name with an empty password is also accepted, see
-     * {@link AuthFilter}. Credentials are challenged for and accepted only over HTTPS. The request is refused if the
-     * authentication service is unavailable.
-     *
+     * camera policy is {@link BrowserStreamProvider.CredentialsPolicy#ALWAYS}, in which case an anonymous context is
+     * refused. A browser answers the Basic challenge with its own login dialog; an API token entered as the user name
+     * with an empty password is also accepted, see {@link AuthFilter}. Credentials are challenged for and accepted only
+     * over HTTPS. Under {@link BrowserStreamProvider.CredentialsPolicy#NEVER} the request is always allowed and never
+     * challenged. The request is refused if the authentication service is unavailable.
+     * 
      * @return true if the request may proceed; otherwise the response has been completed
      */
     private boolean authorized(HttpServletRequest request, HttpServletResponse response, BrowserStreamProvider provider)
@@ -449,8 +459,10 @@ public class Go2RtcCameraServlet extends HttpServlet {
         if (!secure && presentedCredentials) {
             return rejectInsecure(response, "refusing credentials on an insecure connection");
         }
+        BrowserStreamProvider.CredentialsPolicy policy = provider.getCredentialsPolicy();
+        boolean requireLogin = policy == BrowserStreamProvider.CredentialsPolicy.ALWAYS;
         String client = request.getRemoteAddr();
-        if ((provider.requiresCredentials() || presentedCredentials) && loginFailureCoolingDown(client)) {
+        if ((requireLogin || presentedCredentials) && loginFailureCoolingDown(client)) {
             reject(response, 429); // Too Many Requests
             return false;
         }
@@ -465,11 +477,14 @@ public class Go2RtcCameraServlet extends HttpServlet {
         if (failed) {
             recordLoginFailure(client);
         }
-        if (accessGranted(context, provider.requiresCredentials())) {
+        if (accessGranted(context, requireLogin)) {
             // A real user context was built from credentials, so accept it only over HTTPS.
             if (!secure && !(context instanceof AnonymousUserSecurityContext)) {
                 return rejectInsecure(response, "refusing an authenticated session on an insecure connection");
             }
+            return true;
+        }
+        if (policy == BrowserStreamProvider.CredentialsPolicy.NEVER) {
             return true;
         }
         if (!secure) {
