@@ -15,6 +15,7 @@ package org.openhab.binding.lutron.internal.protocol;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.handler.LeapBridgeHandler;
+import org.openhab.binding.lutron.internal.handler.LeapKeypadHandler;
 import org.openhab.binding.lutron.internal.protocol.leap.CommandType;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
@@ -101,6 +102,20 @@ public class DeviceCommand extends LutronCommandNew {
                 logger.debug("Ignoring device command with unsupported action.");
                 return null;
             }
+        } else if (targetType == TargetType.LEAPKEYPAD) {
+            // Only LEDs accept commands; LeapKeypadHandler numbers them from LED_COMPONENT_OFFSET
+            Integer integrationId = this.integrationId;
+            int index = component - LeapKeypadHandler.LED_COMPONENT_OFFSET;
+            int led = integrationId == null || index <= 0 ? 0 : bridgeHandler.getLed(integrationId, index);
+            if (led == 0 || !action.equals(DeviceCommand.ACTION_LED_STATE)) {
+                logger.debug("Ignoring unsupported keypad command");
+                return null;
+            } else if (operation == LutronOperation.QUERY) {
+                return new LeapCommand(Request.getLedStatus(led));
+            } else if (parameter instanceof Integer state) {
+                return new LeapCommand(Request.setLedStatus(led, !state.equals(DeviceCommand.LED_OFF)));
+            }
+            return null;
         } else if (targetType == TargetType.VIRTUALKEYPAD) {
             if (action.equals(DeviceCommand.ACTION_PRESS)) {
                 return new LeapCommand(Request.virtualButtonCommand(component, CommandType.PRESSANDRELEASE));

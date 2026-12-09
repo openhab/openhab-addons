@@ -40,6 +40,7 @@ This binding currently supports the following Thing types:
 - **intlkeypad** - International seeTouch Keypad (HomeWorks QS only)
 - **palladiomkeypad** - Palladiom Keypad (HomeWorks QS only)
 - **pico** - Pico Keypad
+- **leapkeypad** - Keypad of a RadioRA 3, HomeWorks QSX or Athena processor (leapbridge only)
 - **grafikeyekeypad** - GRAFIK Eye QS Keypad (RadioRA 2/HomeWorks QS only)
 - **virtualkeypad** - Repeater/processor integration buttons or Caseta Smart Bridge scene buttons
 - **vcrx** - Visor control receiver module (VCRX)
@@ -445,6 +446,25 @@ Thing configuration file example:
 Thing pico hallpico [ integrationId=12, model="3BRL" ]
 ```
 
+On RadioRA 3, HomeWorks QSX and Athena processors, a leapbridge reads the buttons of each Pico from the processor, so pico Things report button presses there too.
+
+#### Processor Keypads (leapbridge)
+
+Keypads of RadioRA 3, HomeWorks QSX and Athena processors, such as Sunnata, seeTouch, Palladiom and Alisse keypads, use the **leapkeypad** Thing.
+It accepts only the `integrationId` parameter, which is the device ID of the keypad.
+The binding reads the keypad's buttons from the processor and creates a `buttonN` trigger channel for each button, labeled with the button's engraving.
+For each button with an indicator LED, it also creates a `ledN` switch channel.
+N counts from 1 in the order of the processor's button numbers.
+
+**Note:** Support for processor keypads follows pylutron-caseta and has not been tested with real hardware.
+Please comment on your use of it in the openHAB community forum.
+
+Thing configuration file example:
+
+```java
+Thing leapkeypad entrykeypad [ integrationId=1409 ]
+```
+
 #### GRAFIK Eye QS Keypads (in RadioRA 2/HomeWorks QS systems)
 
 GRAFIK Eye devices can contain up to 6 lighting dimmers, a scene controller, a time clock, and a front panel with a column of 5 programmable scene buttons and 0 to 3 columns of programmable shade or lighting control buttons.
@@ -753,6 +773,7 @@ The following is a summary of channels for all RadioRA 2 binding things:
 | ogroup              | groupstate        | String        | Occupancy group status                       |
 | cco                 | switchstatus      | Switch        | On/off status of the CCO                     |
 | keypads (physical)  | button*           | Trigger       | Keypad button events (PRESSED/RELEASED/LONG_PRESSED/DOUBLE_PRESSED) |
+| leapkeypad          | led*              | Switch        | LED indicator for the associated button      |
 | virtualkeypad       | button*           | Switch        | Virtual keypad button                        |
 | pico (Caseta)       | lowBattery        | Switch        | ON when the battery is low                   |
 | keypads(except pico)| led*              | Switch        | LED indicator for the associated button      |

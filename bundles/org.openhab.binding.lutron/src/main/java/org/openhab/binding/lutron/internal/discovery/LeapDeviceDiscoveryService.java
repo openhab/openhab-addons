@@ -105,7 +105,9 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
             }
             if (deviceId > 0) {
                 logger.debug("Discovered device: {} type: {} id: {}", label, device.deviceType, deviceId);
-                if (device.deviceType != null) {
+                if (device.deviceType != null && LeapBridgeHandler.KEYPAD_DEVICE_TYPES.contains(device.deviceType)) {
+                    notifyDiscovery(THING_TYPE_LEAPKEYPAD, deviceId, label);
+                } else if (device.deviceType != null) {
                     switch (device.deviceType) {
                         case "SmartBridge":
                         case "RA2SelectMainRepeater":
