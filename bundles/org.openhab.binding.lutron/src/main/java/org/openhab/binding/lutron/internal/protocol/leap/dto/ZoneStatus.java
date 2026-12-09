@@ -30,11 +30,13 @@ public class ZoneStatus extends AbstractMessageBody {
     @SerializedName("href")
     public String href = "";
     @SerializedName("Level")
-    public int level; // 0-100
+    public Integer level; // 0-100, missing for zones that report only a tilt, a fan speed or a CCO level
     @SerializedName("SwitchedLevel")
     public String switchedLevel = ""; // "On" or "Off"
     @SerializedName("FanSpeed")
     public FanSpeedType fanSpeed;
+    @SerializedName("Tilt")
+    public Integer tilt; // 0-100, reported by blinds
     @SerializedName("CCOLevel")
     public String ccoLevel; // "Open" or "Closed", reported by CCO zones instead of Level
     @SerializedName("Zone")
