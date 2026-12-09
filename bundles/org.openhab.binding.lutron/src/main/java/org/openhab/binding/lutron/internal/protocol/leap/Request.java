@@ -202,6 +202,16 @@ public class Request {
         return request(CommuniqueType.SUBSCRIBEREQUEST, "/area/status");
     }
 
+    public static String goToTilt(int zone, int tilt) {
+        String request = """
+                {"CommuniqueType": "CreateRequest",\
+                "Header": {"Url": "/zone/%d/commandprocessor"},\
+                "Body": {"Command": {"CommandType": "GoToTilt",\
+                "TiltParameters": {"Tilt": %d}}}}\
+                """;
+        return String.format(request, zone, tilt);
+    }
+
     public static String goToCCOLevel(int zone, boolean closed) {
         String request = """
                 {"CommuniqueType": "CreateRequest",\

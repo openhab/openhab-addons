@@ -608,6 +608,9 @@ It is specified as a percentage, where 0% = closed and 100% = fully open. Moveme
 **Note:** While a blind is moving to a specific level because of a Percent command, the Lutron system will report the target position for the blind rather than the actual current position.
 While a blind is moving because of an Up or Down command, it will report the previous level until it stops moving.
 
+On a leapbridge, the _blindtiltlevel_ channel accepts only Percent and Refresh commands, because LEAP has no commands to raise, lower or stop the tilt.
+Tilt-only wood blinds and processor zones with tilt control are discovered as venetian blinds.
+
 **Note:** Support for Sivoia QS blinds is new and has been through very limited testing.
 Please comment on your use of it in the openHAB community forum.
 

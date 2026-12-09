@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory;
  * Lutron OUTPUT command object
  *
  * @author Bob Adair - Initial contribution
- * @author Christopher Smith - LEAP CCO commands
+ * @author Christopher Smith - LEAP CCO and blind commands
  */
 @NonNullByDefault
 public class OutputCommand extends LutronCommandNew {
@@ -147,7 +147,9 @@ public class OutputCommand extends LutronCommandNew {
         }
 
         if (operation == LutronOperation.QUERY) {
-            if (action.equals(OutputCommand.ACTION_ZONELEVEL)) {
+            // The zone status holds the tilt of a blind next to its level
+            if (action.equals(OutputCommand.ACTION_ZONELEVEL)
+                    || (targetType == TargetType.BLIND && action.equals(OutputCommand.ACTION_TILTLEVEL))) {
                 return new LeapCommand(Request.getZoneStatus(zone));
             } else {
                 logger.debug("Ignoring unsupported query action");
@@ -193,6 +195,22 @@ public class OutputCommand extends LutronCommandNew {
                     return new LeapCommand(Request.zoneCommand(zone, CommandType.STOP));
                 } else {
                     logger.debug("Ignoring unsupported shade action");
+                    return null;
+                }
+            } else if (targetType == TargetType.BLIND) {
+                if (action.equals(OutputCommand.ACTION_LIFTLEVEL) && parameter != null) {
+                    return new LeapCommand(Request.goToLevel(zone, parameter.intValue()));
+                } else if (action.equals(OutputCommand.ACTION_TILTLEVEL) && parameter != null) {
+                    return new LeapCommand(Request.goToTilt(zone, parameter.intValue()));
+                } else if (action.equals(OutputCommand.ACTION_STARTRAISINGLIFT)) {
+                    return new LeapCommand(Request.zoneCommand(zone, CommandType.RAISE));
+                } else if (action.equals(OutputCommand.ACTION_STARTLOWERINGLIFT)) {
+                    return new LeapCommand(Request.zoneCommand(zone, CommandType.LOWER));
+                } else if (action.equals(OutputCommand.ACTION_STOPLIFT)) {
+                    return new LeapCommand(Request.zoneCommand(zone, CommandType.STOP));
+                } else {
+                    // LEAP has no commands to raise, lower or stop the tilt
+                    logger.debug("Ignoring unsupported blind action");
                     return null;
                 }
             } else if (targetType == TargetType.CCO) {

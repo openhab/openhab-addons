@@ -37,6 +37,15 @@ public class RequestTest {
     }
 
     @Test
+    public void tiltRequestSetsTheTilt() {
+        JsonObject request = JsonParser.parseString(Request.goToTilt(1393, 75)).getAsJsonObject();
+        assertEquals("/zone/1393/commandprocessor", request.getAsJsonObject("Header").get("Url").getAsString());
+        JsonObject command = request.getAsJsonObject("Body").getAsJsonObject("Command");
+        assertEquals("GoToTilt", command.get("CommandType").getAsString());
+        assertEquals(75, command.getAsJsonObject("TiltParameters").get("Tilt").getAsInt());
+    }
+
+    @Test
     public void ccoLevelRequestSetsTheOutputState() {
         JsonObject closed = JsonParser.parseString(Request.goToCCOLevel(1393, true)).getAsJsonObject();
         assertEquals("/zone/1393/commandprocessor", closed.getAsJsonObject("Header").get("Url").getAsString());

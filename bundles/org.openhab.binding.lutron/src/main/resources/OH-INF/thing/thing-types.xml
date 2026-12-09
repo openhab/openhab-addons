@@ -239,6 +239,7 @@
 	<thing-type id="blind">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="ipbridge"/>
+			<bridge-type-ref id="leapbridge"/>
 		</supported-bridge-type-refs>
 
 		<label>Lutron Blind</label>
