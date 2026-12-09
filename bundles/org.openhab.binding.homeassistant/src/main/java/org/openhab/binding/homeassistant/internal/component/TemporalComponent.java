@@ -131,8 +131,8 @@ abstract class TemporalComponent extends AbstractComponent<TemporalComponent.Con
 
         @Override
         public Type parseMessage(Command command) {
-            if (!(command instanceof StringType text) || text.toString().isEmpty()
-                    || text.toString().equals(nullValue) || text.toString().equals(ignoreValue)) {
+            if (!(command instanceof StringType text) || text.toString().isEmpty() || text.toString().equals(nullValue)
+                    || text.toString().equals(ignoreValue)) {
                 return super.parseMessage(command);
             }
             String payload = text.toString().strip();
