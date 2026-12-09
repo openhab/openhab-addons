@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -76,6 +77,7 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
 
     private final Logger logger = LoggerFactory.getLogger(InboxRules.class);
     private final Map<ThingUID, PendingRule> pendingRules = new ConcurrentHashMap<>();
+    private final AtomicLong actionGeneration = new AtomicLong();
     private volatile List<Map<String, String>> rules = List.of();
     private volatile boolean rulesEnabled = true;
     private @Nullable ThingRegistry thingRegistry;
@@ -99,6 +101,7 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
         rulesEnabled = properties == null
                 || Boolean.parseBoolean(Objects.toString(properties.get(CONFIG_ENABLED), "true"));
         rules = parseRules(properties == null ? null : properties.get(CONFIG_RULES));
+        actionGeneration.incrementAndGet();
         pendingRules.clear();
     }
 
@@ -108,11 +111,13 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
         if (registry != null) {
             registry.removeRegistryChangeListener(this);
         }
+        actionGeneration.incrementAndGet();
         pendingRules.clear();
     }
 
     @Override
     public boolean test(DiscoveryResult result) {
+        long generation = actionGeneration.get();
         pendingRules.remove(result.getThingUID());
         if (!rulesEnabled) {
             return false;
@@ -120,7 +125,7 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
         for (Map<String, String> rule : rules) {
             if (ruleMatches(rule, result)) {
                 if (hasActions(rule)) {
-                    pendingRules.put(result.getThingUID(), new PendingRule(rule, result));
+                    pendingRules.put(result.getThingUID(), new PendingRule(rule, result, generation));
                 }
                 return true;
             }
@@ -166,6 +171,9 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
                 builder.withConfiguration(configuration);
             }
 
+            if (actionGeneration.get() != pending.generation()) {
+                return;
+            }
             try {
                 registry.update(builder.build());
                 logger.debug("Applied inbox rule customization to Thing '{}'", thing.getUID());
@@ -358,6 +366,6 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
         }
     }
 
-    private record PendingRule(Map<String, String> rule, DiscoveryResult result) {
+    private record PendingRule(Map<String, String> rule, DiscoveryResult result, long generation) {
     }
 }

@@ -15,6 +15,8 @@ package org.openhab.io.inboxrules.internal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -136,6 +138,40 @@ class InboxRulesTest {
         assertEquals("ABC-123", updatedThing.getValue().getProperties().get("source"));
         assertEquals(true, updatedThing.getValue().getConfiguration().get("old"));
         assertEquals("automatic", updatedThing.getValue().getConfiguration().get("mode"));
+    }
+
+    @Test
+    void testConfigurationChangeInvalidatesScheduledActions() {
+        ThingRegistry registry = mock(ThingRegistry.class);
+        InboxRules rules = new InboxRules();
+        rules.setThingRegistry(registry);
+        rules.modified(Map.of("rules", "thingUID=demo:thing:device; setLabel=Approved"));
+        Thing thing = ThingBuilder.create(THING_TYPE_UID, THING_UID).build();
+        when(registry.get(THING_UID)).thenReturn(thing);
+
+        assertTrue(rules.test(discoveryResult(Map.of())));
+        rules.added(thing);
+        rules.modified(Map.of("rules", "thingUID=demo:thing:device; setLabel=Replaced"));
+
+        verify(registry, timeout(2_000)).get(THING_UID);
+        verify(registry, after(300).never()).update(any(Thing.class));
+    }
+
+    @Test
+    void testDeactivationInvalidatesScheduledActions() {
+        ThingRegistry registry = mock(ThingRegistry.class);
+        InboxRules rules = new InboxRules();
+        rules.setThingRegistry(registry);
+        rules.modified(Map.of("rules", "thingUID=demo:thing:device; setLabel=Approved"));
+        Thing thing = ThingBuilder.create(THING_TYPE_UID, THING_UID).build();
+        when(registry.get(THING_UID)).thenReturn(thing);
+
+        assertTrue(rules.test(discoveryResult(Map.of())));
+        rules.added(thing);
+        rules.deactivate();
+
+        verify(registry, timeout(2_000)).get(THING_UID);
+        verify(registry, after(300).never()).update(any(Thing.class));
     }
 
     private DiscoveryResult discoveryResult(Map<String, Object> properties) {
