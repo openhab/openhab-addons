@@ -37,6 +37,8 @@ public class ZoneStatus extends AbstractMessageBody {
     public FanSpeedType fanSpeed;
     @SerializedName("Tilt")
     public Integer tilt; // 0-100, reported by blinds
+    @SerializedName("ColorTuningStatus")
+    public ColorTuningStatus colorTuningStatus; // reported by SpectrumTune, ColorTune and WhiteTune zones
     @SerializedName("CCOLevel")
     public String ccoLevel; // "Open" or "Closed", reported by CCO zones instead of Level
     @SerializedName("Zone")

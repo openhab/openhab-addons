@@ -66,6 +66,7 @@ import org.openhab.binding.lutron.internal.protocol.FanSpeedType;
 import org.openhab.binding.lutron.internal.protocol.GroupCommand;
 import org.openhab.binding.lutron.internal.protocol.LutronCommandNew;
 import org.openhab.binding.lutron.internal.protocol.OutputCommand;
+import org.openhab.binding.lutron.internal.protocol.TunableLightCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParserCallbacks;
@@ -74,6 +75,7 @@ import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.ColorTuningStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
@@ -688,6 +690,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                     logger.warn("Runtime exception while processing update");
                 }
             }
+            ColorTuningStatus colorTuning = zoneStatus.colorTuningStatus;
+            if (colorTuning != null && handler instanceof TunableLightHandler tunableLight) {
+                tunableLight.handleColorTuning(colorTuning);
+            }
         } else {
             logger.debug("No thing configured for integration ID {}", integrationId);
         }
@@ -1126,6 +1132,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         logger.trace("Received request to send Lutron command: {}", command);
         if (command instanceof OutputCommand outputCommand) {
             sendQueue.add(outputCommand);
+        } else if (command instanceof TunableLightCommand) {
+            sendCommand(command.leapCommand(this, deviceToZone(command.getIntegrationId())));
         } else {
             // Queued under the lock of forgetProcessor(), so a button cannot come from an earlier processor
             synchronized (deviceButtonMapLock) {

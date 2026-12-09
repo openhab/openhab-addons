@@ -61,9 +61,11 @@ import org.openhab.binding.lutron.internal.config.LeapBridgeConfig;
 import org.openhab.binding.lutron.internal.discovery.LeapDeviceDiscoveryService;
 import org.openhab.binding.lutron.internal.protocol.DeviceCommand;
 import org.openhab.binding.lutron.internal.protocol.OutputCommand;
+import org.openhab.binding.lutron.internal.protocol.TunableLightCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.ColorTuningStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Zone;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronOperation;
@@ -544,6 +546,43 @@ class LeapBridgeHandlerTest {
                 """);
         verify(blind).handleUpdate(LutronCommandType.OUTPUT, "9", "50");
         verify(blind, times(1)).handleUpdate(eq(LutronCommandType.OUTPUT), eq("1"), any());
+    }
+
+    @Test
+    void colorTuningIsSentToTunableLights() {
+        TunableLightHandler light = mock(TunableLightHandler.class);
+        when(light.getIntegrationId()).thenReturn(1361);
+        handler.childHandlerInitialized(light, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(PROCESSOR_ZONES);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/1361/status","Level":100,"ColorTuningStatus":\
+                {"HSVTuningLevel":{"Hue":120,"Saturation":100}},"Zone":{"href":"/zone/1361"}}}}\
+                """);
+
+        verify(light).handleUpdate(LutronCommandType.OUTPUT, "1", "100");
+        ArgumentCaptor<ColorTuningStatus> status = ArgumentCaptor.forClass(ColorTuningStatus.class);
+        verify(light).handleColorTuning(status.capture());
+        assertEquals(120, status.getValue().hsvTuningLevel.hue);
+    }
+
+    @Test
+    void tunableLightCommandsAreSentToTheZoneOfTheLight() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write((PROCESSOR_DEVICES + PROCESSOR_ZONES).getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.getZoneStatus(1361));
+
+        handler.sendCommand(new TunableLightCommand(1361, zone -> "tune zone " + zone));
+        awaitRequest(requests, "tune zone 1361");
+        handler.sendCommand(new TunableLightCommand(1354, zone -> "tune zone " + zone));
+        awaitRequest(requests, "tune zone 1377");
     }
 
     private static String ccoLevel(String level) {
