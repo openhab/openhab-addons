@@ -12,6 +12,9 @@
  */
 package org.openhab.binding.lutron.internal.handler;
 
+import static org.openhab.binding.lutron.internal.LutronBindingConstants.CHANNEL_LOW_BATTERY;
+
+import java.util.List;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
 
@@ -19,7 +22,16 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.discovery.project.ComponentType;
 import org.openhab.binding.lutron.internal.keypadconfig.KeypadConfigPico;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.thing.Channel;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,6 +39,7 @@ import org.slf4j.LoggerFactory;
  * Handler responsible for communicating with Lutron Pico keypads
  *
  * @author Bob Adair - Initial contribution
+ * @author Christopher Smith - Battery status
  */
 @NonNullByDefault
 public class PicoKeypadHandler extends BaseKeypadHandler {
@@ -77,5 +90,65 @@ public class PicoKeypadHandler extends BaseKeypadHandler {
         } else {
             leapButtonInverseMap = null;
         }
+    }
+
+    /**
+     * Only a LEAP bridge reports the battery of a Pico, so the channel exists only on a LEAP bridge.
+     */
+    @Override
+    protected List<Channel> extraChannels() {
+        if (!(getBridgeHandler() instanceof LeapBridgeHandler)) {
+            return List.of();
+        }
+        ChannelUID channelUID = new ChannelUID(getThing().getUID(), CHANNEL_LOW_BATTERY);
+        return List.of(ChannelBuilder.create(channelUID, "Switch")
+                .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_LOW_BATTERY.getUID()).build());
+    }
+
+    @Override
+    public void initDeviceState() {
+        super.initDeviceState();
+        refreshBatteryLevel();
+    }
+
+    @Override
+    public void handleCommand(ChannelUID channelUID, Command command) {
+        if (CHANNEL_LOW_BATTERY.equals(channelUID.getId())) {
+            if (command instanceof RefreshType) {
+                refreshBatteryLevel();
+            }
+            return;
+        }
+        super.handleCommand(channelUID, command);
+    }
+
+    @Override
+    public void channelLinked(ChannelUID channelUID) {
+        if (CHANNEL_LOW_BATTERY.equals(channelUID.getId())) {
+            refreshBatteryLevel();
+            return;
+        }
+        super.channelLinked(channelUID);
+    }
+
+    private void refreshBatteryLevel() {
+        if (getBridgeHandler() instanceof LeapBridgeHandler leapBridge) {
+            String level = leapBridge.getBatteryLevel(integrationId);
+            if (level != null) {
+                handleBatteryLevel(level);
+            }
+        }
+    }
+
+    /**
+     * Updates the low battery channel from a LEAP battery level: Low, Good or Unknown.
+     */
+    void handleBatteryLevel(String level) {
+        State state = switch (level) {
+            case "Low" -> OnOffType.ON;
+            case "Good" -> OnOffType.OFF;
+            default -> UnDefType.UNDEF;
+        };
+        updateState(CHANNEL_LOW_BATTERY, state);
     }
 }
