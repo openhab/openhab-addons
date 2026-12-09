@@ -74,6 +74,7 @@ import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.ColorTuningStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
@@ -651,6 +652,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                 } catch (RuntimeException e) {
                     logger.warn("Runtime exception while processing update");
                 }
+            }
+            ColorTuningStatus colorTuning = zoneStatus.colorTuningStatus;
+            if (colorTuning != null && handler instanceof TunableLightHandler tunableLight) {
+                tunableLight.handleColorTuning(colorTuning);
             }
         } else {
             logger.debug("No thing configured for integration ID {}", integrationId);

@@ -212,6 +212,42 @@
 		</config-description>
 	</thing-type>
 
+	<thing-type id="tunablelight">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="leapbridge"/>
+		</supported-bridge-type-refs>
+
+		<label>Tunable Light</label>
+		<description>Ketra lamp or Lumaris tape light with color or white tuning (LEAP processors only)</description>
+		<semantic-equipment-tag>LightSource</semantic-equipment-tag>
+		<channels>
+			<channel id="lightlevel" typeId="lightDimmer"/>
+			<channel id="color" typeId="system.color"/>
+			<channel id="colortemperature" typeId="system.color-temperature-abs"/>
+			<channel id="warmdim" typeId="warmDim"/>
+		</channels>
+
+		<representation-property>integrationId</representation-property>
+
+		<config-description>
+			<parameter name="integrationId" type="integer" required="true">
+				<label>Integration ID</label>
+				<description>Zone ID of the light in the Lutron system</description>
+			</parameter>
+			<parameter name="controlType" type="text">
+				<label>Control Type</label>
+				<description>How the zone is tuned. WhiteTune zones have no color channel.</description>
+				<options>
+					<option value="SpectrumTune">Spectrum tuning (Ketra)</option>
+					<option value="ColorTune">Color tuning (Lumaris RGB and tunable white)</option>
+					<option value="WhiteTune">White tuning (Lumaris tunable white)</option>
+				</options>
+				<default>SpectrumTune</default>
+				<limitToOptions>true</limitToOptions>
+			</parameter>
+		</config-description>
+	</thing-type>
+
 	<thing-type id="shade">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="ipbridge"/>
@@ -1334,6 +1370,17 @@
 			</parameter>
 		</config-description>
 	</thing-type>
+
+	<channel-type id="warmDim">
+		<item-type>Switch</item-type>
+		<label>Warm Dim</label>
+		<description>Makes the light warmer as it dims</description>
+		<category>Light</category>
+		<tags>
+			<point>Switch</point>
+			<property>ColorTemperature</property>
+		</tags>
+	</channel-type>
 
 	<channel-type id="lightDimmer">
 		<item-type>Dimmer</item-type>

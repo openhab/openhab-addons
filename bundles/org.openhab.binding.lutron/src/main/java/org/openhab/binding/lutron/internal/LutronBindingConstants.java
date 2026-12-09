@@ -54,6 +54,7 @@ public class LutronBindingConstants {
     public static final ThingTypeUID THING_TYPE_SYSVAR = new ThingTypeUID(BINDING_ID, "sysvar");
     public static final ThingTypeUID THING_TYPE_OGROUP = new ThingTypeUID(BINDING_ID, "ogroup");
     public static final ThingTypeUID THING_TYPE_FAN = new ThingTypeUID(BINDING_ID, "fan");
+    public static final ThingTypeUID THING_TYPE_TUNABLELIGHT = new ThingTypeUID(BINDING_ID, "tunablelight");
 
     // List of all Channel ids
     public static final String CHANNEL_LIGHTLEVEL = "lightlevel";
@@ -75,6 +76,10 @@ public class LutronBindingConstants {
     public static final String CHANNEL_FANLEVEL = "fanlevel";
     public static final String CHANNEL_COMMAND = "command"; // For LEAP bridge debugging
     public static final String CHANNEL_SMART_AWAY = "smartAway";
+    public static final String CHANNEL_COLOR = "color";
+    public static final String CHANNEL_COLORTEMPERATURE = "colortemperature";
+    public static final String CHANNEL_WARMDIM = "warmdim";
+    public static final String TUNABLELIGHT_CONTROL_TYPE = "controlType";
     public static final String CHANNEL_LOW_BATTERY = "lowBattery";
 
     // Bridge config properties (used by discovery service)
