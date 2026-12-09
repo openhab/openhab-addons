@@ -44,6 +44,10 @@ public class Zone extends AbstractMessageBody {
     @SerializedName("ControlType")
     public String controlType = "";
 
+    public int getArea() {
+        return associatedArea == null ? 0 : hrefNumber(Area.AREA_HREF_PATTERN, associatedArea.href);
+    }
+
     public int getZone() {
         if (href != null) {
             return hrefNumber(ZONE_HREF_PATTERN, href);
