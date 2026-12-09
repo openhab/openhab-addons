@@ -12,6 +12,7 @@
  */
 package org.openhab.automation.optimalwindow.internal.calc;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -51,8 +52,12 @@ public class ConsecutiveWindowResult extends WindowResult {
 
         @Nullable
         TimeRange best = null;
-        double bestScore = Double.NaN;
+
+        @Nullable
+        BigDecimal bestScore = null;
+
         int first = 0;
+
         for (Instant start = searchRange.start(); !start.plus(length).isAfter(searchRange.end()); start = start
                 .plus(MINUTE)) {
             // skip the intervals that end before the window
@@ -61,9 +66,10 @@ public class ConsecutiveWindowResult extends WindowResult {
             }
 
             TimeRange window = new TimeRange(start, start.plus(length));
-            double score = score(intervals, first, window, preferStart);
-            if (!Double.isNaN(score)
-                    && (Double.isNaN(bestScore) || (maximum ? score > bestScore : score < bestScore))) {
+            BigDecimal score = score(intervals, first, window, preferStart);
+
+            // the scores are exact, so on equal scores the earliest start wins
+            if (score != null && (bestScore == null || score.compareTo(bestScore) * (maximum ? -1 : 1) < 0)) {
                 bestScore = score;
                 best = window;
             }
@@ -88,29 +94,23 @@ public class ConsecutiveWindowResult extends WindowResult {
      *
      * @param first the index of the first interval that ends after the window start
      *
-     * @return the score, or {@link Double#NaN} if the window does not fit into the forecast
+     * @return the score, or {@code null} if the window does not fit into the forecast
      */
-    private static double score(List<ForecastInterval> intervals, int first, TimeRange window, boolean preferStart) {
-        double length = window.duration().toMillis();
+    private static @Nullable BigDecimal score(List<ForecastInterval> intervals, int first, TimeRange window,
+            boolean preferStart) {
         Instant expectedStart = window.start();
-        double score = 0;
+        BigDecimal score = BigDecimal.ZERO;
 
         for (int j = first; j < intervals.size(); j++) {
             TimeRange part = intervals.get(j).timerange().intersection(window);
             if (part == null || !part.start().equals(expectedStart)) {
                 // gap in the forecast, or the window starts before the forecast
-                return Double.NaN;
+                return null;
             }
 
-            double partLength = part.duration().toMillis();
-
-            // the weight decreases linearly from 1 at the start of the window to 0 at its end, the average weight of
-            // this part is the weight at its middle, so the score does not depend on the length of the intervals
-            double weight = preferStart
-                    ? (Duration.between(part.start(), window.end()).toMillis() - partLength / 2) / length
-                    : 1;
-
-            score += weight * intervals.get(j).value() * partLength;
+            long weightedLength = weightedLength(part, window, preferStart);
+            score = score
+                    .add(BigDecimal.valueOf(intervals.get(j).value()).multiply(BigDecimal.valueOf(weightedLength)));
 
             if (part.end().equals(window.end())) {
                 return score;
@@ -119,7 +119,30 @@ public class ConsecutiveWindowResult extends WindowResult {
         }
 
         // not enough forecast data for the full window
-        return Double.NaN;
+        return null;
+    }
+
+    /**
+     * Calculate the weighted length of a part of the window. With preferStart the weight falls linearly from 1 at the
+     * window start to 0 at its end, the constant factor {@code 1 / (2 * window length)} is left out.
+     *
+     * @param part the part of the window covered by one forecast interval
+     * @param window the window
+     * @param preferStart if true, earlier parts are weighted higher
+     *
+     * @return the weighted length in milliseconds
+     */
+    private static long weightedLength(TimeRange part, TimeRange window, boolean preferStart) {
+        long partLength = part.duration().toMillis();
+
+        if (!preferStart) {
+            return partLength;
+        }
+
+        long partStartToEnd = Duration.between(part.start(), window.end()).toMillis();
+        long partEndToEnd = Duration.between(part.end(), window.end()).toMillis();
+
+        return partLength * (partStartToEnd + partEndToEnd);
     }
 
     @Override

@@ -103,9 +103,9 @@ class BydTextsTest {
     void bmsEventDetailsOfSocCalibrationStopAndAdditionalInfo() {
         // recorded on an HVS 7.7 on 2026-11-16 and 2026-11-22
         assertEquals("BMS 1: SoC calibration stop (SoC 9 %, 309.5 V, -0.5 A)",
-                texts.event(event(1, 10, "000000000000000001090a170c1d0cfbff9d0c910c1a16")));
+                texts.eventWithValues(event(1, 10, "000000000000000001090a170c1d0cfbff9d0c910c1a16")));
         assertEquals("BMS 1: Events additional info (SoC 5 %, 307.2 V, 0.0 A)",
-                texts.event(event(1, 21, "000000000000000018055e000c050c00003205011e0000")));
+                texts.eventWithValues(event(1, 21, "000000000000000018055e000c050c00003205011e0000")));
         assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
     }
 
@@ -114,6 +114,77 @@ class BydTextsTest {
         // error number 23 carries a warning bitmap in bytes 2..3: cell voltage too low (bit 3), battery imbalance (14)
         assertEquals("BMU: Events record (Cell voltage too low, Battery imbalance, appeared)",
                 texts.event(event(EventRecord.UNIT_BMU, 2, "01174008ffffffffffffffffffffffffffffffffffffff")));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
+    void bmuEventsRecordWithLaterErrors() {
+        assertEquals("BMU: Events record (Inverter communication timeout, appeared)",
+                texts.event(event(EventRecord.UNIT_BMU, 2, "0116" + "ff".repeat(21))));
+        assertEquals("BMU: Events record (Air switch abnormal, disappeared)",
+                texts.event(event(EventRecord.UNIT_BMU, 2, "0018" + "ff".repeat(21))));
+        assertEquals("BMU: Events record (disappeared)",
+                texts.event(event(EventRecord.UNIT_BMU, 2, "0019" + "ff".repeat(21))));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
+    void powerOffReasons() {
+        assertEquals("BMU: Power off (LED button pressed)",
+                texts.event(event(EventRecord.UNIT_BMU, 1, "01" + "00".repeat(22))));
+        assertEquals("BMU: Power off (Reset requested by the inverter)",
+                texts.event(event(EventRecord.UNIT_BMU, 1, "07" + "00".repeat(22))));
+        assertEquals("BMU: Power off", texts.event(event(EventRecord.UNIT_BMU, 1, "00".repeat(23))));
+        assertEquals("BMS 1: Power off (Battery undervoltage)", texts.event(event(1, 1, "0008" + "00".repeat(21))));
+        assertEquals("BMS 1: Power off (Reason 9)", texts.event(event(1, 1, "0009" + "00".repeat(21))));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
+    void dateTimeCalibrationSource() {
+        assertEquals("BMU: Date/time calibration (Set by the inverter)",
+                texts.event(event(EventRecord.UNIT_BMU, 111, "01" + "00".repeat(22))));
+        assertEquals("BMU: Date/time calibration (Set from the internet)",
+                texts.event(event(EventRecord.UNIT_BMU, 111, "02" + "00".repeat(22))));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
+    void bmsEventsRecordWithWarningsAndFaults() {
+        // recorded on an HVS with 2 towers: cell overvoltage warning while charging at SoC 99 %
+        EventRecord warning = event(1, 2, "040000000000000018636491089b08c5ff7a0d490d1615");
+        assertEquals("BMS 1: Events record (Cell overvoltage)", texts.event(warning));
+        assertEquals("BMS 1: Events record (Cell overvoltage, SoC 99 %, 219.3 V, -5.9 A)",
+                texts.eventWithValues(warning));
+        // the same entry without warnings, as recorded when the warning was cleared
+        assertEquals("BMS 1: Events record",
+                texts.event(event(1, 2, "000000000000000018636450084f086a00020dfb0c1715")));
+        // third warning word and fault word: current sensor failure (bit 15) and main relay failure (bit 8)
+        assertEquals("BMS 1: Events record (Current sensor failure, Main relay failure)",
+                texts.event(event(1, 2, "0000000000800001" + "00".repeat(15))));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
+    void timingRecordShowsOnlyTheStateOfCharge() {
+        // recorded on an HVS 7.7 with BMS firmware 3.32 on 2026-11-29; bytes 11..20 hold two counters there, so the
+        // voltage and the current of the standard layout must not be read from this entry
+        EventRecord firmware332 = event(1, 3, "000000000000000018065e180033cd02000aab02001b17");
+        assertEquals("BMS 1: Timing record", texts.event(firmware332));
+        assertEquals("BMS 1: Timing record (SoC 6 %)", texts.eventWithValues(firmware332));
+        // recorded on an HVS with 2 towers and BMS firmware 3.30, where the same bytes hold 210.4 V and -0.5 A
+        assertEquals("BMS 1: Timing record (SoC 50 %)",
+                texts.eventWithValues(event(1, 3, "000000000000000018326438083308fbffda0cd80c1413")));
+        assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
+    }
+
+    @Test
+    void bmsEventsRecordWithCellUndervoltage() {
+        // recorded on an HVS 7.7 at a state of charge of 5 %, cleared 50 minutes later
+        assertEquals("BMS 1: Events record (Cell undervoltage)",
+                texts.event(event(1, 2, "080000000000000018055ed30bd50b0000780cb80b1c17")));
+        assertEquals("BMS 1: Events record (Cell undervoltage, SoC 5 %, 302.7 V, 0.0 A)",
+                texts.eventWithValues(event(1, 2, "080000000000000018055ed30bd50b0000780cb80b1c17")));
         assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
     }
 
@@ -129,10 +200,13 @@ class BydTextsTest {
     void bmsEvents() throws BydCommunicationException {
         List<EventRecord> records = BydDecoder.decodeEventLog(1, Fixtures.chunkPayloads("event-bms1", 5));
 
-        assertEquals("BMS 1: Stop discharging (SoC 7 %, 305.3 V, 0.0 A)", texts.event(records.get(0)));
-        assertEquals("BMS 1: Start charging (SoC 10 %, 311.3 V, -1.8 A)", texts.event(records.get(4)));
-        assertEquals("BMS 1: SoC calibration stop (SoC 9 %, 309.5 V, -0.5 A)", texts.event(records.get(8)));
-        assertEquals("BMS 1: Pre-charge successful (SoC 5 %, 306.7 V, 0.0 A)", texts.event(records.get(16)));
+        assertEquals("BMS 1: Stop discharging (SoC 7 %, 305.3 V, 0.0 A)", texts.eventWithValues(records.get(0)));
+        assertEquals("BMS 1: Start charging (SoC 10 %, 311.3 V, -1.8 A)", texts.eventWithValues(records.get(4)));
+        assertEquals("BMS 1: SoC calibration stop (SoC 9 %, 309.5 V, -0.5 A)", texts.eventWithValues(records.get(8)));
+        assertEquals("BMS 1: Pre-charge successful (SoC 5 %, 306.7 V, 0.0 A)", texts.eventWithValues(records.get(16)));
+        // without the recorded values, the text takes a limited number of values
+        assertEquals("BMS 1: Stop discharging", texts.event(records.get(0)));
+        assertEquals("BMS 1: Start charging", texts.event(records.get(4)));
         assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
     }
 
@@ -145,6 +219,8 @@ class BydTextsTest {
         assertEquals("BMU: System status changed (Pre-charge → Active)", texts.event(records.get(2)));
         assertEquals("BMU: System status changed (Standby → Inactive)", texts.event(records.get(9)));
         assertEquals("BMU: Functional safety info", texts.event(records.get(10)));
+        // the reason belongs to both texts
+        assertEquals("BMU: System status changed (Pre-charge → Active)", texts.eventWithValues(records.get(2)));
         assertTrue(missingKeys.isEmpty(), () -> "missing i18n keys " + missingKeys);
     }
 
