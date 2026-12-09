@@ -196,8 +196,13 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
             if (separator <= 0) {
                 separator = pair.indexOf(':');
             }
-            if (separator <= 0 || !globMatches(pair.substring(separator + 1).trim(),
-                    String.valueOf(properties.get(pair.substring(0, separator).trim())))) {
+            if (separator <= 0) {
+                return false;
+            }
+            String conditionKey = pair.substring(0, separator).trim();
+            String conditionValue = pair.substring(separator + 1).trim();
+            if (!properties.containsKey(conditionKey)
+                    || !globMatches(conditionValue, String.valueOf(properties.get(conditionKey)))) {
                 return false;
             }
         }
