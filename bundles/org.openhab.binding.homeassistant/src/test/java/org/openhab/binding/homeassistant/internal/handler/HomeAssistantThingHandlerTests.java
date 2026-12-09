@@ -1097,12 +1097,19 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
         assertThat(nonSpyThingHandler.getComponents().isEmpty(), is(true));
     }
 
-    @Test
-    public void testReconnectRestoresEmitterWhenAnotherComponentPublishesDiscovery() {
-        setupThingHandlerWithTopics(List.of("infrared/emitter", "sensor/temperature"));
+    @ParameterizedTest
+    @ValueSource(strings = { "infrared", "update" })
+    public void testReconnectRestoresComponentWithoutRegisteringActionAgain(String platform) {
+        String topic = platform + "/my-device";
+        setupThingHandlerWithTopics(List.of(topic, "sensor/temperature"));
+        boolean infrared = "infrared".equals(platform);
+        var actionClass = infrared ? HomeAssistantInfraredThingActions.class : HomeAssistantUpdateThingActions.class;
+
         nonSpyThingHandler.initialize();
-        discoverConfig("infrared/emitter", """
+        discoverConfig(topic, infrared ? """
                 {"schema":"emitter","command_topic":"infrared/send"}
+                """ : """
+                {"state_topic":"update/state","command_topic":"update/install","payload_install":"INSTALL"}
                 """);
         Object savedCache = nonSpyThingHandler.getThing().getConfiguration()
                 .get(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS);
@@ -1119,6 +1126,7 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
                 """);
 
         assertThat(nonSpyThingHandler.getComponents().size(), is(2));
+        verify(thingHandlerFactory).registerService(nonSpyThingHandler, actionClass);
         assertThat(
                 nonSpyThingHandler.getThing().getConfiguration().get(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS),
                 is(savedCache));
