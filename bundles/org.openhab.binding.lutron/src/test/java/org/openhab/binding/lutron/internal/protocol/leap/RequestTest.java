@@ -12,7 +12,9 @@
  */
 package org.openhab.binding.lutron.internal.protocol.leap;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,47 @@ public class RequestTest {
                 .parseString(Request.request(CommuniqueType.UNSUBSCRIBEREQUEST, "/button/101/status/event"))
                 .getAsJsonObject();
         assertEquals("UnsubscribeRequest", request.get("CommuniqueType").getAsString());
+    }
+
+    @Test
+    public void spectrumTuningRequestNestsTheColorUnderColorTuningStatus() {
+        JsonObject command = command(Request.goToSpectrumTuningLevel(985, 50, Request.hsvTuning(150, 30)));
+        assertEquals("GoToSpectrumTuningLevel", command.get("CommandType").getAsString());
+        JsonObject parameters = command.getAsJsonObject("SpectrumTuningLevelParameters");
+        assertEquals(50, parameters.get("Level").getAsInt());
+        JsonObject hsv = parameters.getAsJsonObject("ColorTuningStatus").getAsJsonObject("HSVTuningLevel");
+        assertEquals(150, hsv.get("Hue").getAsInt());
+        assertEquals(30, hsv.get("Saturation").getAsInt());
+
+        JsonObject levelOnly = command(Request.goToSpectrumTuningLevel(985, 20, null))
+                .getAsJsonObject("SpectrumTuningLevelParameters");
+        assertEquals(Set.of("Level"), levelOnly.keySet());
+    }
+
+    @Test
+    public void whiteTuningRequestSetsTheColorTemperature() {
+        JsonObject command = command(Request.goToWhiteTuningLevel(985, null, 2700));
+        assertEquals("GoToWhiteTuningLevel", command.get("CommandType").getAsString());
+        JsonObject parameters = command.getAsJsonObject("WhiteTuningLevelParameters");
+        assertEquals(Set.of("WhiteTuningLevel"), parameters.keySet());
+        assertEquals(2700, parameters.getAsJsonObject("WhiteTuningLevel").get("Kelvin").getAsInt());
+    }
+
+    @Test
+    public void warmDimOffSendsANullCurve() {
+        JsonObject on = command(Request.goToWarmDim(985, true)).getAsJsonObject("WarmDimParameters");
+        assertEquals("/curve/1", on.getAsJsonObject("CurveDimming").getAsJsonObject("Curve").get("href").getAsString());
+
+        JsonObject off = command(Request.goToWarmDim(985, false)).getAsJsonObject("WarmDimParameters");
+        assertTrue(off.has("CurveDimming"));
+        assertTrue(off.get("CurveDimming").isJsonNull());
+    }
+
+    private static JsonObject command(String request) {
+        JsonObject json = JsonParser.parseString(request).getAsJsonObject();
+        assertEquals("CreateRequest", json.get("CommuniqueType").getAsString());
+        assertEquals("/zone/985/commandprocessor", json.getAsJsonObject("Header").get("Url").getAsString());
+        return json.getAsJsonObject("Body").getAsJsonObject("Command");
     }
 
     @Test
