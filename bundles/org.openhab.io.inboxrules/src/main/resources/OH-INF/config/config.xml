@@ -7,7 +7,8 @@
 	<config-description uri="io:inboxrules">
 		<parameter name="enabled" type="boolean">
 			<label>Enable Inbox Rules</label>
-			<description>Enable or disable all inbox auto-approval rules and customizations.</description>
+			<description>Enable or disable all inbox auto-approval rules and customizations. When this is enabled, ensure that
+				the core auto approval setting is disabled in Settings -&gt; System Settings -&gt; Inbox.</description>
 			<default>true</default>
 		</parameter>
 		<parameter name="rules" type="text" multiple="true">

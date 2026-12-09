@@ -11,6 +11,11 @@ Matching discovery results are automatically approved by the core inbox processo
 Configure the add-on through Main UI under **Settings → Add-on Settings → Inbox Rules**, or set `rules` in ConfigAdmin.
 Set `enabled` to `false` to disable all rules; it defaults to `true`.
 
+::: warning
+Disable openHAB's global automatic-approval setting (**Settings -> System Settings -> Inbox**) when using Inbox Rules.
+Otherwise, newly discovered devices are approved by core without applying the rules or their configured actions defined by this add-on.
+:::
+
 Each entry is one rule:
 
 ```sh
