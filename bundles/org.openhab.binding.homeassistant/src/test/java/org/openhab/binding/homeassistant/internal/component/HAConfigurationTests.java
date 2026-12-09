@@ -77,6 +77,60 @@ public class HAConfigurationTests extends AbstractHomeAssistantTests {
     }
 
     @Test
+    public void testUnknownComponentTypeRejected() {
+        var exception = assertThrows(ConfigurationException.class, () -> parsePayload("foobar/ohtest", """
+                {"unique_id":"ohtest","name":"Test","stat_t":"ohtest/state"}
+                """));
+        assertThat(exception.getMessage(), containsString("Unsupported component type 'foobar'"));
+    }
+
+    @Test
+    public void testDeviceDiscoverySkipsUnknownComponentType() {
+        var components = PYTHON.processDiscoveryConfig("device/a", """
+                {
+                  "dev":{"ids":"device"},
+                  "o":{"name":"test"},
+                  "cmps":{
+                    "unknown":{"p":"foobar","stat_t":"device/unknown"},
+                    "switch":{"p":"switch","uniq_id":"switch","cmd_t":"device/set"}
+                  }
+                }
+                """);
+        assertThat(components.size(), is(1));
+        assertThat(components.getFirst().getComponent(), is("switch"));
+        assertThat(components.getFirst().getDiscoveryPayload().get("command_topic"), is("device/set"));
+    }
+
+    @Test
+    public void testDeviceDiscoveryWithOnlyUnknownComponentKeepsDeviceMetadata() {
+        var components = PYTHON.processDiscoveryConfig("device/a", """
+                {
+                  "dev":{"ids":"device","name":"Test device"},
+                  "o":{"name":"test"},
+                  "cmps":{"unknown":{"p":"foobar","stat_t":"device/unknown"}}
+                }
+                """);
+        assertThat(components.size(), is(1));
+        var device = components.getFirst();
+        assertThat(device.getComponent(), is("device"));
+        var config = AbstractComponentConfiguration.create(device.getDiscoveryPayload());
+        assertThat(config.getThingName(), is("Test device"));
+        assertThat(config.getThingId("a"), is("device"));
+    }
+
+    @Test
+    public void testDeviceDiscoveryWithOnlyUnknownComponentUsesTopicIdForConnectionsOnly() {
+        var payload = parsePayload("device/a", """
+                {
+                  "dev":{"cns":[["mac","00:11:22:33:44:55"]]},
+                  "o":{"name":"test"},
+                  "cmps":{"unknown":{"p":"foobar","stat_t":"device/unknown"}}
+                }
+                """);
+        assertThat(AbstractComponentConfiguration.create(payload).getThingId("a"), is("a"));
+    }
+
+    @Test
     public void testUnknownEncodingRejected() {
         assertThrows(ConfigurationException.class, () -> parsePayload("switch/a", """
                 {"cmd_t":"device/set","encoding":"unknown-encoding"}

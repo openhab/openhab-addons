@@ -27,6 +27,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.graalvm.python.embedding.GraalPyResources;
 import org.graalvm.python.embedding.VirtualFileSystem;
 import org.openhab.binding.homeassistant.internal.config.dto.MqttComponentConfig;
@@ -176,9 +177,15 @@ public class HomeAssistantPythonBridge {
     }
 
     public List<MqttComponentConfig> processDiscoveryConfig(String topic, String payload) {
+        ProxyExecutable onUnsupportedComponent = args -> {
+            logger.debug("Skipping component {} with unsupported type {} in Home Assistant device discovery on {}",
+                    args[0].asString(), args[1].asString(), topic);
+            return null;
+        };
         try {
             @SuppressWarnings("unchecked")
-            List<Value> configs = (List<Value>) toJava(processDiscoveryConfigMeth.execute(topic, payload));
+            List<Value> configs = (List<Value>) toJava(
+                    processDiscoveryConfigMeth.execute(topic, payload, onUnsupportedComponent));
             if (configs == null || configs.isEmpty()) {
                 throw new ConfigurationException("Invalid configuration");
             }

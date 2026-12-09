@@ -59,7 +59,6 @@ from .const import (
     DEFAULT_PAYLOAD_AVAILABLE,
     DEFAULT_PAYLOAD_NOT_AVAILABLE,
     ENTITY_PLATFORMS,
-    SUPPORTED_COMPONENTS,
 )
 from .util import (
     valid_encoding,
@@ -220,7 +219,8 @@ def check_unique_id(config: dict[str, Any]) -> dict[str, Any]:
 
 _COMPONENT_CONFIG_SCHEMA = vol.All(
     vol.Schema(
-        {vol.Required(CONF_PLATFORM): vol.In(SUPPORTED_COMPONENTS)},
+        # Discovery skips unknown platforms individually after validating the device payload.
+        {vol.Required(CONF_PLATFORM): str},
     ).extend({}, extra=True),
     check_unique_id,
 )
