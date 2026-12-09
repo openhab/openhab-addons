@@ -101,7 +101,8 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessageParserCallbacks {
     private static final int DEFAULT_RECONNECT_MINUTES = 5;
-    private static final int DEFAULT_HEARTBEAT_MINUTES = 5;
+    // pylutron-caseta pings every minute, so a dead connection is found within a minute and a half
+    private static final int DEFAULT_HEARTBEAT_MINUTES = 1;
     private static final int CONNECTION_TIMEOUT_MILLIS = 30_000;
     private static final long KEEPALIVE_TIMEOUT_SECONDS = 30;
 

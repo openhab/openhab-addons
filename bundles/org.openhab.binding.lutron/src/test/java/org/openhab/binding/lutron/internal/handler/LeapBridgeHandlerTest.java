@@ -396,6 +396,18 @@ class LeapBridgeHandlerTest {
     }
 
     @Test
+    void keepaliveIsSentEveryMinuteByDefault() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+
+        verify(scheduler).scheduleWithFixedDelay(any(Runnable.class), eq(1L), eq(1L), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
     void handshakeFailureDirectsUserToLog() throws IOException {
         SSLSocket socket = mock(SSLSocket.class);
         doThrow(new SSLHandshakeException("Certificate validation failed")).when(socket).startHandshake();
