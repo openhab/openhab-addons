@@ -128,6 +128,10 @@ public class ComponentFactory {
                 return new Climate(componentContext);
             case "cover":
                 return new Cover(componentContext);
+            case "date":
+                return new DateComponent(componentContext);
+            case "datetime":
+                return new DateTimeComponent(componentContext);
             case "device_automation":
                 return new DeviceTrigger(componentContext);
             case "device_tracker":
@@ -160,6 +164,8 @@ public class ComponentFactory {
                 return new Tag(componentContext);
             case "text":
                 return new Text(componentContext);
+            case "time":
+                return new TimeComponent(componentContext);
             case "update":
                 return new Update(componentContext);
             case "vacuum":

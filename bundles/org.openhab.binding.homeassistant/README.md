@@ -92,6 +92,20 @@ Note also that just because these tables show that a channel may be read/write, 
 | state           | String         | RO  | The current state of the cover, possibly including opening, closing, or stopped. |
 | json-attributes | String         | RO  | Additional attributes, as a serialized JSON string.                              |
 
+### [Date](https://www.home-assistant.io/integrations/date.mqtt/)
+
+| Channel ID      | Type     | R/W | Description                                                                                                                    |
+| --------------- | -------- | --- | ----------------------------------------------------|
+| date            | DateTime | R/W | The calendar date at local midnight.                |
+| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string. |
+
+### [Date/Time](https://www.home-assistant.io/integrations/datetime.mqtt/)
+
+| Channel ID      | Type     | R/W | Description                                         |
+| --------------- | -------- | --- | ----------------------------------------------------|
+| datetime        | DateTime | R/W | The date and time.                                  |
+| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string. |
+
 ### [Device Tracker](https://www.home-assistant.io/integrations/device_tracker.mqtt/)
 
 | Channel ID      | Type          | R/W | Description                                                                                                                        |
@@ -234,6 +248,13 @@ Numeric sensors with recognized units of measurement provide a dimension and uni
 |-----------------|--------|-----|-----------------------------------------------------|
 | text            | String | R/W | The text to display on the device.                  |
 | json-attributes | String | RO  | Additional attributes, as a serialized JSON string. |
+
+### [Time](https://www.home-assistant.io/integrations/time.mqtt/)
+
+| Channel ID      | Type     | R/W | Description                                                |
+| --------------- | -------- | --- | -----------------------------------------------------------|
+| time            | DateTime | R/W | The local time on January 1, 1970 in the system time zone. |
+| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string.        |
 
 ### [Update](https://www.home-assistant.io/integrations/update.mqtt/)<br>
 

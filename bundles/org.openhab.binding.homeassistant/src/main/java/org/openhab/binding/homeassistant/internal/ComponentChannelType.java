@@ -23,6 +23,7 @@ import org.openhab.core.thing.type.ChannelTypeUID;
 @NonNullByDefault
 public enum ComponentChannelType {
     COLOR("color"),
+    DATETIME("datetime"),
     DIMMER("dimmer"),
     IMAGE("image"),
     LOCATION("location"),

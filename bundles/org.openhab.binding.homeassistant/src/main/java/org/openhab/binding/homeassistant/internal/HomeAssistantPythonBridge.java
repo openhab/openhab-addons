@@ -50,7 +50,7 @@ public class HomeAssistantPythonBridge {
     private final Context context;
     private final Value newRawTemplateMeth, newCommandTemplateMeth, newValueTemplateMeth, renderCommandTemplateMeth,
             renderValueTemplateMeth, renderCommandTemplateWithVariablesMeth, renderValueTemplateWithVariablesMeth,
-            processDiscoveryConfigMeth, listMeth;
+            parseTemporalStateMeth, processDiscoveryConfigMeth, listMeth;
 
     @Activate
     public HomeAssistantPythonBridge() {
@@ -71,6 +71,7 @@ public class HomeAssistantPythonBridge {
                 """
                         # we need to set up the path just like it would have been set up on Linux, even if we're
                         # on Windows
+                        from datetime import date, datetime, time
                         import os
                         import sys
 
@@ -83,6 +84,7 @@ public class HomeAssistantPythonBridge {
                         if os.sep != '/':
                             sys.path.append(os.path.join(sys.prefix, "lib", "python%d.%d" % sys.version_info[:2], "site-packages"))
 
+                        from dateutil.parser import parse
                         from homeassistant.helpers.template import Template
                         from homeassistant.components.mqtt.models import MqttCommandTemplate, MqttValueTemplate
                         from homeassistant.components.mqtt.discovery import process_discovery_config
@@ -93,8 +95,22 @@ public class HomeAssistantPythonBridge {
                         def new_command_template(template):
                             return MqttCommandTemplate(template)
 
-                        def render_command_template(template, value):
+                        def render_command_template(template, value, temporal_type=None):
+                            if temporal_type is not None:
+                                parser = {"date": date, "datetime": datetime, "time": time}[temporal_type]
+                                return template.render(value=value, variables={"value": parser.fromisoformat(str(value))})
                             return template.render(value=value)
+
+                        def parse_temporal_state(payload, temporal_type):
+                            try:
+                                value = parse(payload)
+                            except (ValueError, OverflowError):
+                                return None
+                            if temporal_type == "DATE":
+                                value = value.date()
+                            elif temporal_type == "TIME":
+                                value = value.time()
+                            return value.isoformat()
 
                         def render_command_template_with_variables(template, value, variables):
                             return template.render(value=value, variables=variables)
@@ -116,6 +132,7 @@ public class HomeAssistantPythonBridge {
         newValueTemplateMeth = bindings.getMember("new_value_template");
         renderValueTemplateMeth = bindings.getMember("render_value_template");
         renderValueTemplateWithVariablesMeth = bindings.getMember("render_value_template_with_variables");
+        parseTemporalStateMeth = bindings.getMember("parse_temporal_state");
         processDiscoveryConfigMeth = bindings.getMember("process_discovery_config");
         listMeth = bindings.getMember("list");
     }
@@ -130,6 +147,15 @@ public class HomeAssistantPythonBridge {
 
     public String renderCommandTemplate(Value template, Object value) {
         return renderCommandTemplateMeth.execute(template, value).asString();
+    }
+
+    String renderTemporalCommandTemplate(Value template, Object value, String temporalType) {
+        return renderCommandTemplateMeth.execute(template, value, temporalType).asString();
+    }
+
+    public @Nullable String parseTemporalState(String payload, String temporalType) {
+        Value parsed = parseTemporalStateMeth.execute(payload, temporalType);
+        return parsed.isNull() ? null : parsed.asString();
     }
 
     public String renderCommandTemplate(Value template, Object value, Map<String, @Nullable Object> variables) {
