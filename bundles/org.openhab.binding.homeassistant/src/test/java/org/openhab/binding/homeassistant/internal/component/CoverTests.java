@@ -264,6 +264,8 @@ public class CoverTests extends AbstractComponentTests {
                   "tilt_optimistic": true,
                   "tilt_min": 200,
                   "tilt_max": 0,
+                  "tilt_start_angle": -90,
+                  "tilt_end_angle": 30,
                   "open_tilt_position": 70,
                   "closed_tilt_positions": [0, 100],
                   "payload_stop_tilt": null
@@ -280,6 +282,10 @@ public class CoverTests extends AbstractComponentTests {
         tilt.publishValue(UpDownType.DOWN);
         assertPublished("cover/tilt/set", "0");
         assertState(component, Cover.TILT_CHANNEL_ID, PercentType.ZERO);
+        publishMessage("cover/tilt", "180");
+        tilt.publishValue(UpDownType.DOWN);
+        assertPublished("cover/tilt/set", "200");
+        assertState(component, Cover.TILT_CHANNEL_ID, PercentType.HUNDRED);
         assertThrows(IllegalArgumentException.class, () -> tilt.publishValue(StopMoveType.STOP));
         assertNotPublished("cover/tilt/set", "STOP");
     }

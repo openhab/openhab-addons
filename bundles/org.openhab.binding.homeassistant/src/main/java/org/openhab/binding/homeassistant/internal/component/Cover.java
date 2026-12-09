@@ -359,7 +359,6 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
         private final @Nullable Integer legacyClosed;
         private final int open;
         private final List<Integer> closed;
-        private final @Nullable Integer preferredClosed;
         private final Map<String, @Nullable Object> variables;
         private final @Nullable HomeAssistantChannelTransformation commandTemplate = tiltTemplate(
                 "tilt_command_template", true);
@@ -384,7 +383,6 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
                 legacyClosed = rawClosed;
                 open = toPercentage(rawOpen);
                 closed = List.of(toPercentage(rawClosed));
-                preferredClosed = null;
                 return;
             }
 
@@ -397,13 +395,11 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
                         : Math.clamp((int) Math.rint(-start * 100.0 / (end - start)), 0, 100);
                 Integer flatterEndpoint = startMagnitude == endMagnitude ? null
                         : startMagnitude > endMagnitude ? 0 : 100;
-                preferredClosed = flatterEndpoint;
                 closed = configuredClosed != null ? configuredClosed
                         : flatterEndpoint == null ? List.of(0, 100) : List.of(flatterEndpoint);
             } else {
                 open = configuredOpen == null ? 100 : configuredOpen;
                 closed = configuredClosed == null ? List.of(open == 0 ? 100 : 0) : configuredClosed;
-                preferredClosed = null;
             }
         }
 
@@ -449,11 +445,7 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
             if (closed.size() == 1) {
                 return closed.getFirst();
             }
-            Integer preferred = preferredClosed;
-            if (preferred != null) {
-                return preferred;
-            }
-            // Both ends are equally closed. With no reported tilt, use the start of the range.
+            // Both endpoints are closed. With no known tilt, use the start of the range.
             return getChannelState() instanceof PercentType current && current.doubleValue() < 50 ? 100 : 0;
         }
 
