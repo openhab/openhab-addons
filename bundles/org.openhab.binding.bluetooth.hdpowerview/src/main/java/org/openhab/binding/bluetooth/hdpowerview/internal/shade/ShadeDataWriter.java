@@ -29,7 +29,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * Encoder for commands sent to an HD PowerView Generation 3 Shade.
+ * Encoder/decoder for data sent to an HD PowerView Generation 3 Shade.
  *
  * @author Andrew Fiddian-Green - Initial contribution
  */
@@ -60,6 +60,32 @@ public class ShadeDataWriter {
     }
 
     public byte[] getBytes() {
+        return bytes;
+    }
+
+    /**
+     * Decrypt the bytes using the given hexadecimal key. No-Op if key is blank or null.
+     *
+     * @param keyHex decryption key
+     * @return decrypted bytes
+     * @throws IllegalArgumentException (the key hex value could not be parsed)
+     * @throws NoSuchAlgorithmException
+     * @throws NoSuchPaddingException
+     * @throws InvalidKeyException
+     * @throws InvalidAlgorithmParameterException
+     * @throws IllegalBlockSizeException
+     * @throws BadPaddingException
+     */
+    public byte[] getDecrypted(@Nullable String keyHex)
+            throws IllegalArgumentException, NoSuchAlgorithmException, NoSuchPaddingException, InvalidKeyException,
+            InvalidAlgorithmParameterException, IllegalBlockSizeException, BadPaddingException {
+        if (keyHex != null && !keyHex.isBlank()) {
+            byte[] keyBytes = HexFormat.of().parseHex(keyHex);
+            SecretKey keySecret = new SecretKeySpec(keyBytes, "AES");
+            Cipher cipher = Cipher.getInstance("AES/CTR/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, keySecret, new IvParameterSpec(new byte[16]));
+            return cipher.doFinal(bytes);
+        }
         return bytes;
     }
 
