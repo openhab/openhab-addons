@@ -82,6 +82,7 @@ import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.LedStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Project;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.VirtualButton;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Zone;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneStatus;
@@ -109,7 +110,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Bob Adair - Initial contribution
  * @author Cody Cutrer - Automatic connection recovery
- * @author Christopher Smith - Smart Away, battery status, processor zones and keypads
+ * @author Christopher Smith - Smart Away, battery status, processor zones, keypads and scene names
  */
 @NonNullByDefault
 public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessageParserCallbacks {
@@ -201,6 +202,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private final Map<Integer, Integer> ledToDevice = new HashMap<>();
     // Devices whose buttons and LEDs are subscribed on the current connection
     private final Set<Integer> subscribedKeypads = new HashSet<>();
+    // Names of the programmed virtual buttons (scenes), by button number
+    private volatile Map<Integer, String> sceneNames = Map.of();
 
     private volatile boolean deviceDataLoaded = false;
     private volatile boolean buttonDataLoaded = false;
@@ -912,6 +915,34 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
     }
 
+    @Override
+    public void handleMultipleVirtualButtonDefinition(List<VirtualButton> virtualButtons) {
+        Map<Integer, String> names = new HashMap<>();
+        for (VirtualButton virtualButton : virtualButtons) {
+            String name = virtualButton.name;
+            // Like pylutron-caseta, skip the unnamed virtual buttons of scene Picos
+            if (virtualButton.isProgrammed && name != null && !name.isBlank() && virtualButton.getButton() > 0) {
+                names.put(virtualButton.getButton(), name);
+            }
+        }
+        if (names.equals(sceneNames)) {
+            return;
+        }
+        sceneNames = Map.copyOf(names);
+        for (LutronHandler handler : childHandlerMap.values()) {
+            if (handler instanceof VirtualKeypadHandler virtualKeypad) {
+                virtualKeypad.sceneNamesChanged();
+            }
+        }
+    }
+
+    /**
+     * Returns the name of the scene of a virtual button, or null if the button is not programmed.
+     */
+    public @Nullable String getSceneName(int virtualButton) {
+        return sceneNames.get(virtualButton);
+    }
+
     /**
      * Returns whether the bridge is a RadioRA 3, HomeWorks QSX or Athena processor rather than a Caseta or RA2 Select
      * bridge.
@@ -1045,6 +1076,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
 
         sendCommand(new LeapCommand(Request.getButtonGroups()));
+        sendCommand(new LeapCommand(Request.getVirtualButtons()));
         queryDiscoveryData();
 
         if (!isProcessor) {

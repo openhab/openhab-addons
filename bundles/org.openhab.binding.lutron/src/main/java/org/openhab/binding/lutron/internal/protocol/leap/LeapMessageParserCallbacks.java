@@ -25,6 +25,7 @@ import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.LedStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Project;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.VirtualButton;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Zone;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneStatus;
@@ -71,6 +72,8 @@ public interface LeapMessageParserCallbacks {
     void handleMultipleButtonGroupExpandedDefinition(List<ButtonGroupExpanded> buttonGroups);
 
     void handleLedStatus(LedStatus ledStatus);
+
+    void handleMultipleVirtualButtonDefinition(List<VirtualButton> virtualButtons);
 
     void handleAwayStatus(AwayStatus awayStatus);
 

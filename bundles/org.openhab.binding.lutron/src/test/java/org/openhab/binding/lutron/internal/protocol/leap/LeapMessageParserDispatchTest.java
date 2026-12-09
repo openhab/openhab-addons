@@ -245,13 +245,21 @@ public class LeapMessageParserDispatchTest {
     }
 
     @Test
-    public void pingAndVirtualButtonsOnlyConfirmTheConnection() {
+    public void pingOnlyConfirmsTheConnection() {
         parser.handleMessage(read("OnePingResponse", """
                 {"PingResponse":{"LEAPVersion":1.115}}"""));
+
+        verify(callbacks).validMessageReceived("ReadResponse");
+        verifyNoMoreInteractions(callbacks);
+    }
+
+    @Test
+    public void virtualButtonsReachTheBridge() {
         parser.handleMessage(read("MultipleVirtualButtonDefinition", """
                 {"VirtualButtons":[]}"""));
 
-        verify(callbacks, times(2)).validMessageReceived("ReadResponse");
+        verify(callbacks).validMessageReceived("ReadResponse");
+        verify(callbacks).handleMultipleVirtualButtonDefinition(List.of());
         verifyNoMoreInteractions(callbacks);
     }
 
