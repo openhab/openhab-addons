@@ -89,12 +89,31 @@ public class VirtualKeypadHandler extends BaseKeypadHandler {
         logger.debug("Configuring components for virtual keypad for model {}", mod);
         boolean caseta = mod.equalsIgnoreCase(MODEL_OPTION_CASETA);
 
+        LeapBridgeHandler leapBridge = getBridgeHandler() instanceof LeapBridgeHandler leap ? leap : null;
         for (int x = 1; x <= 100; x++) {
-            buttonList.add(new Component(x, String.format("button%d", x), "Virtual Button", ComponentType.BUTTON));
+            // On a LEAP bridge, a programmed virtual button is labeled with the name of its scene
+            String sceneName = leapBridge == null ? null : leapBridge.getSceneName(x);
+            buttonList.add(new Component(x, String.format("button%d", x),
+                    sceneName == null ? "Virtual Button" : sceneName, ComponentType.BUTTON));
             if (!caseta) { // Caseta scene buttons have no virtual LEDs
                 ledList.add(new Component(x + 100, String.format("led%d", x), "Virtual LED", ComponentType.LED));
             }
         }
+    }
+
+    /**
+     * Called by a LEAP bridge when the names of its scenes change.
+     */
+    /**
+     * Called on the bridge's reader thread when the bridge reports new scene names.
+     */
+    void sceneNamesChanged() {
+        // Relabel the channels on the handler's own thread, so the reader thread does not call framework code
+        scheduler.execute(() -> {
+            if (isInitialized()) {
+                initialize();
+            }
+        });
     }
 
     public VirtualKeypadHandler(Thing thing) {
