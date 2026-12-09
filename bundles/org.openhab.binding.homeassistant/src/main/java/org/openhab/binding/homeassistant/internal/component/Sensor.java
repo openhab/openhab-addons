@@ -84,7 +84,11 @@ public class Sensor extends AbstractComponent<Sensor.Configuration> {
         String sc = config.getStateClass();
         ComponentChannelType type;
 
-        if (uom != null && !uom.isBlank()) {
+        if ("uptime".equals(config.getDeviceClass())) {
+            value = new TemporalComponent.TemporalValue(TemporalComponent.Kind.DATETIME, null,
+                    componentContext.getPython());
+            type = ComponentChannelType.DATETIME;
+        } else if (uom != null && !uom.isBlank()) {
             value = new NumberValue(null, null, null, UnitUtils.parseUnit(uom));
             type = ComponentChannelType.NUMBER;
         } else if (sc != null && !sc.isBlank()) {
