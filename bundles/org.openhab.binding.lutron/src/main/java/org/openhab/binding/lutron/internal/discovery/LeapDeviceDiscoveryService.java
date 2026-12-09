@@ -235,6 +235,11 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                 case "OpenCloseStop":
                     notifyDiscovery(THING_TYPE_SHADE, zoneId, label);
                     break;
+                case "SpectrumTune":
+                case "ColorTune":
+                case "WhiteTune":
+                    notifyDiscovery(THING_TYPE_TUNABLELIGHT, zoneId, label, TUNABLELIGHT_CONTROL_TYPE, controlType);
+                    break;
                 case "Tilt":
                     notifyDiscovery(THING_TYPE_BLIND, zoneId, label, BLIND_TYPE_PARAMETER, BLIND_TYPE_VENETIAN);
                     break;

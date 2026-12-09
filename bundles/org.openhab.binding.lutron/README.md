@@ -32,6 +32,7 @@ This binding currently supports the following Thing types:
 - **dimmer** - Light dimmer
 - **switch** - Switch or relay module
 - **fan** - Fan controller
+- **tunablelight** - Ketra lamp or Lumaris tape light with color or white tuning (leapbridge on a processor only)
 - **occupancysensor** - Occupancy/vacancy sensor
 - **ogroup** - Occupancy group
 - **keypad** - Lutron seeTouch or Hybrid seeTouch Keypad
@@ -250,6 +251,30 @@ Thing configuration file example:
 
 ```java
 Thing fan porchfan [ integrationId=12 ]
+```
+
+#### Tunable Lights
+
+Ketra lamps and Lumaris tape lights on RadioRA 3, HomeWorks QSX and Athena processors are interfaced with using the **tunablelight** Thing.
+It works only with a **leapbridge**.
+Besides `integrationId`, which is the zone ID, it accepts a `controlType` parameter that discovery sets from the zone:
+
+- "SpectrumTune" for Ketra lamps (the default);
+- "ColorTune" for Lumaris RGB and tunable white tape light;
+- "WhiteTune" for Lumaris tunable white tape light.
+
+A **tunablelight** Thing has the channels _lightlevel_, _color_, _colortemperature_ and _warmdim_.
+A WhiteTune light has no _color_ channel.
+The _colortemperature_ channel accepts a temperature in Kelvin or mired.
+The _warmdim_ channel turns warm dim on or off, which makes the light warmer as it dims.
+
+**Note:** Support for tunable lights follows pylutron-caseta and has not been tested with real hardware.
+Please comment on your use of it in the openHAB community forum.
+
+Thing configuration file example:
+
+```java
+Thing tunablelight kitchenketra [ integrationId=985, controlType="SpectrumTune" ]
 ```
 
 #### Occupancy Sensors
@@ -716,6 +741,10 @@ The following is a summary of channels for all RadioRA 2 binding things:
 | switch              | switchstatus      | Switch        | On/off status of the switch                  |
 | fan                 | fanspeed          | String        | Set/get fan speed using string options       |
 | fan                 | fanlevel          | Dimmer        | Set/get fan speed using a dimmer channel     |
+| tunablelight        | lightlevel        | Dimmer        | Increase/decrease the light level            |
+| tunablelight        | color             | Color         | Color of the light (not for WhiteTune)       |
+| tunablelight        | colortemperature  | Number:Temperature | Color temperature of the light          |
+| tunablelight        | warmdim           | Switch        | Warm dim on/off                              |
 | occupancysensor     | occupancystatus   | Switch        | Occupancy sensor status                      |
 | ogroup              | groupstate        | String        | Occupancy group status                       |
 | cco                 | switchstatus      | Switch        | On/off status of the CCO                     |
@@ -748,6 +777,10 @@ Appropriate channels will be created automatically by the keypad, ttkeypad, intl
 |switch     |switchstatus   |OnOffType     |OnOffType                                              |
 |fan        |fanspeed       |StringType    |"OFF","LOW","MEDIUM","MEDIUMHIGH","HIGH"               |
 |fan        |fanlevel       |PercentType   |OnOffType, PercentType                                 |
+|tunablelight|lightlevel    |PercentType   |OnOffType, PercentType, RefreshType                    |
+|           |color          |HSBType       |HSBType, OnOffType, PercentType, RefreshType           |
+|           |colortemperature|QuantityType |QuantityType (K or mired), DecimalType (K), RefreshType|
+|           |warmdim        |OnOffType     |OnOffType, RefreshType                                 |
 |occ. sensor|occupancystatus|OnOffType     |(_readonly_)                                           |
 |ogroup     |groupstate     |StringType    |"OCCUPIED","UNOCCUPIED","UNKNOWN" (_readonly_)         |
 |cco        |switchstatus   |OnOffType     |OnOffType, RefreshType                                 |

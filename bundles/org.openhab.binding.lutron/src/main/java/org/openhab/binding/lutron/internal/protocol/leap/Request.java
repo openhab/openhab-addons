@@ -15,10 +15,12 @@ package org.openhab.binding.lutron.internal.protocol.leap;
 import java.util.UUID;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.protocol.FanSpeedType;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.LeapRequest;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
 /**
@@ -200,6 +202,89 @@ public class Request {
 
     public static String subscribeAreaStatus() {
         return request(CommuniqueType.SUBSCRIBEREQUEST, "/area/status");
+    }
+
+    /**
+     * Sets the level, the color or warm dim of a SpectrumTune or ColorTune zone, such as a Ketra lamp.
+     *
+     * @param colorTuningStatus one of {@link #hsvTuning}, {@link #kelvinTuning} or {@link #warmDimTuning}
+     */
+    public static String goToSpectrumTuningLevel(int zone, @Nullable Integer level,
+            @Nullable JsonObject colorTuningStatus) {
+        JsonObject parameters = new JsonObject();
+        if (level != null) {
+            parameters.addProperty("Level", level);
+        }
+        if (colorTuningStatus != null) {
+            parameters.add("ColorTuningStatus", colorTuningStatus);
+        }
+        return zoneCommand(zone, "GoToSpectrumTuningLevel", "SpectrumTuningLevelParameters", parameters);
+    }
+
+    /**
+     * Sets the level or the color temperature of a WhiteTune zone, such as Lumaris tape light.
+     */
+    public static String goToWhiteTuningLevel(int zone, @Nullable Integer level, @Nullable Integer kelvin) {
+        JsonObject parameters = kelvin == null ? new JsonObject() : kelvinTuning(kelvin);
+        if (level != null) {
+            parameters.addProperty("Level", level);
+        }
+        return zoneCommand(zone, "GoToWhiteTuningLevel", "WhiteTuningLevelParameters", parameters);
+    }
+
+    /**
+     * Turns warm dim of a WhiteTune zone on or off.
+     */
+    public static String goToWarmDim(int zone, boolean enabled) {
+        return zoneCommand(zone, "GoToWarmDim", "WarmDimParameters", warmDimTuning(enabled));
+    }
+
+    public static JsonObject hsvTuning(int hue, int saturation) {
+        JsonObject hsv = new JsonObject();
+        hsv.addProperty("Hue", hue);
+        hsv.addProperty("Saturation", saturation);
+        JsonObject tuning = new JsonObject();
+        tuning.add("HSVTuningLevel", hsv);
+        return tuning;
+    }
+
+    public static JsonObject kelvinTuning(int kelvin) {
+        JsonObject white = new JsonObject();
+        white.addProperty("Kelvin", kelvin);
+        JsonObject tuning = new JsonObject();
+        tuning.add("WhiteTuningLevel", white);
+        return tuning;
+    }
+
+    public static JsonObject warmDimTuning(boolean enabled) {
+        JsonObject tuning = new JsonObject();
+        if (enabled) {
+            // The warm dim curve; pylutron-caseta sends the same href, and a null curve turns warm dim off
+            JsonObject href = new JsonObject();
+            href.addProperty("href", "/curve/1");
+            JsonObject curve = new JsonObject();
+            curve.add("Curve", href);
+            tuning.add("CurveDimming", curve);
+        } else {
+            tuning.add("CurveDimming", JsonNull.INSTANCE);
+        }
+        return tuning;
+    }
+
+    private static String zoneCommand(int zone, String commandType, String parametersName, JsonObject parameters) {
+        JsonObject command = new JsonObject();
+        command.addProperty("CommandType", commandType);
+        command.add(parametersName, parameters);
+        JsonObject body = new JsonObject();
+        body.add("Command", command);
+        JsonObject header = new JsonObject();
+        header.addProperty("Url", String.format("/zone/%d/commandprocessor", zone));
+        JsonObject request = new JsonObject();
+        request.addProperty("CommuniqueType", "CreateRequest");
+        request.add("Header", header);
+        request.add("Body", body);
+        // JsonElement.toString() keeps null members, which turn warm dim off
+        return request.toString();
     }
 
     public static String goToTilt(int zone, int tilt) {

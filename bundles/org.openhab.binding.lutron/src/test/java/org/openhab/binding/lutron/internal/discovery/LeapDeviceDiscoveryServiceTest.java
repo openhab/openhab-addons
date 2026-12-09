@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.lutron.internal.handler.LeapBridgeHandler;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
@@ -135,6 +136,17 @@ class LeapDeviceDiscoveryServiceTest {
         verify(listener, timeout(5_000)).thingDiscovered(any(), result.capture());
         assertEquals("cco", result.getValue().getThingTypeUID().getId());
         assertEquals("Maintained", result.getValue().getProperties().get("outputType"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "SpectrumTune", "ColorTune", "WhiteTune" })
+    void tunedZoneIsDiscoveredAsTunableLight(String controlType) {
+        service.processZoneDefinitions(List.of(zone(985, controlType)), Map.of());
+
+        ArgumentCaptor<DiscoveryResult> result = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(5_000)).thingDiscovered(any(), result.capture());
+        assertEquals("tunablelight", result.getValue().getThingTypeUID().getId());
+        assertEquals(controlType, result.getValue().getProperties().get("controlType"));
     }
 
     @Test
