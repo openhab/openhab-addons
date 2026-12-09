@@ -35,7 +35,7 @@
 		<channels>
 			<channel id="signalStrength" typeId="system.signal-strength"/>
 			<channel id="batteryLow" typeId="batteryLowChannel"/>
-			<channel id="batteryIsLow" typeId="batteryLowEvent"></channel>
+			<channel id="batteryIsLow" typeId="batteryLowEvent"/>
 		</channels>
 	</channel-group-type>
 
@@ -45,6 +45,21 @@
 		<description>Tapo Smart Plug Power Outlet</description>
 		<channels>
 			<channel id="output" typeId="outputChannel"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="smartSwitchModule">
+		<label>Smart Switch Module</label>
+		<description>Tapo Smart Switch Module with 2 switches</description>
+		<channels>
+			<channel id="output1" typeId="outputChannel">
+				<label>Output Switch 1</label>
+				<description>Switches the power state on/off of the first socket</description>
+			</channel>
+			<channel id="output2" typeId="outputChannel">
+				<label>Output Switch 2</label>
+				<description>Switches the power state on/off of the second socket</description>
+			</channel>
 		</channels>
 	</channel-group-type>
 
@@ -130,11 +145,11 @@
 		<label>Energy Usage</label>
 		<description>Energy and Power usage</description>
 		<channels>
-			<channel id="actualPower" typeId="actualPowerChannel"></channel>
-			<channel id="todayEnergyUsage" typeId="todayEnergyUsageChannel"></channel>
-			<channel id="todayRuntime" typeId="todayRuntimeChannel"></channel>
-			<channel id="monthEnergyUsage" typeId="monthEnergyUsageChannel"></channel>
-			<channel id="monthRuntime" typeId="monthRuntimeChannel"></channel>
+			<channel id="actualPower" typeId="actualPowerChannel"/>
+			<channel id="todayEnergyUsage" typeId="todayEnergyUsageChannel"/>
+			<channel id="todayRuntime" typeId="todayRuntimeChannel"/>
+			<channel id="monthEnergyUsage" typeId="monthEnergyUsageChannel"/>
+			<channel id="monthRuntime" typeId="monthRuntimeChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -143,8 +158,8 @@
 		<label>Smart Hub Alarms</label>
 		<description>Tapo Smart Hub Alarms</description>
 		<channels>
-			<channel id="alarmActive" typeId="alarmIsActiveChannel"></channel>
-			<channel id="alarmSource" typeId="alarmSourceChannel"></channel>
+			<channel id="alarmActive" typeId="alarmIsActiveChannel"/>
+			<channel id="alarmSource" typeId="alarmSourceChannel"/>
 		</channels>
 	</channel-group-type>
 
@@ -153,9 +168,9 @@
 		<label>Contact Sensor</label>
 		<description>Door/Window Contact Sensor Channels</description>
 		<channels>
-			<channel id="isOpen" typeId="isOpenChannel"></channel>
-			<channel id="contactOpened" typeId="contactOpenEvent"></channel>
-			<channel id="contactClosed" typeId="contactCloseEvent"></channel>
+			<channel id="isOpen" typeId="isOpenChannel"/>
+			<channel id="contactOpened" typeId="contactOpenEvent"/>
+			<channel id="contactClosed" typeId="contactCloseEvent"/>
 		</channels>
 	</channel-group-type>
 
@@ -164,8 +179,31 @@
 		<label>Weather Sensor</label>
 		<description>Temperature and Humidity Sensor Channels</description>
 		<channels>
-			<channel id="currentTemp" typeId="temperatureChannel"></channel>
-			<channel id="currentHumidity" typeId="humidityChannel"></channel>
+			<channel id="currentTemp" typeId="temperatureChannel"/>
+			<channel id="currentHumidity" typeId="humidityChannel"/>
+		</channels>
+	</channel-group-type>
+
+	<!-- Smart Switch Module S112 -->
+	<channel-group-type id="smartSwitchModuleS112">
+		<label>Smart Switch Module</label>
+		<description>Channels for Smart Switch Module S112</description>
+		<channels>
+			<channel id="output1" typeId="outputChannel"/>
+			<channel id="output2" typeId="outputChannel"/>
+			<channel id="rollershutter" typeId="rollershutterChannel"/>
+		</channels>
+	</channel-group-type>
+
+	<!-- Smart Button S200B -->
+	<channel-group-type id="smartButtonS200B">
+		<label>Smart Button</label>
+		<description>Channels for Smart Button S200B</description>
+		<channels>
+			<channel id="singleClick" typeId="buttonClicked"/>
+			<channel id="doubleClick" typeId="buttonDoubleClicked"/>
+			<channel id="rotateRight" typeId="buttonRotadedRight"/>
+			<channel id="rotateLeft" typeId="buttonRotadedLeft"/>
 		</channels>
 	</channel-group-type>
 
