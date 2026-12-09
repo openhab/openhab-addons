@@ -265,6 +265,20 @@ Sensors with `device_class: uptime` report their last restart timestamp on a `Da
 | sensor          | Number/String/Trigger/DateTime | RO  | The value from the sensor.                          |
 | json-attributes | String                         | RO  | Additional attributes, as a serialized JSON string. |
 
+### [Siren](https://www.home-assistant.io/integrations/siren.mqtt/)
+
+| Channel ID | Type        | R/W | Description                                                      |
+|------------|-------------|-----|------------------------------------------------------------------|
+| state      | Switch      | R/W | Current siren state.                                             |
+| tone       | String      | RO  | Current tone. Inspect the state description for available tones. |
+| volume     | Dimmer      | RO  | Volume from 0 to 100 percent.                                    |
+| duration   | Number:Time | RO  | Duration in seconds.                                             |
+
+The optional channels show values reported by the device. Use the Thing action to set them.
+
+The **Turn On Siren** Thing action (`turnOnSiren`, scope `homeassistant-siren`) sends the supplied tone, volume, and duration together in a single MQTT command.
+Each option can be omitted. Supply the component ID if the Thing has multiple sirens with turn-on options.
+
 ### [Switch](https://www.home-assistant.io/integrations/switch.mqtt/)
 
 | Channel ID      | Type   | R/W | Description                                         |

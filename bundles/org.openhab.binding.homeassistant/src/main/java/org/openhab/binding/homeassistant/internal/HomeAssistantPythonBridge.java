@@ -54,7 +54,7 @@ public class HomeAssistantPythonBridge {
     private final Context context;
     private final Value newRawTemplateMeth, newCommandTemplateMeth, newValueTemplateMeth, renderCommandTemplateMeth,
             renderValueTemplateMeth, renderCommandTemplateWithVariablesMeth, parseTemporalStateMeth,
-            processDiscoveryConfigMeth, listMeth, decodePayloadMeth, encodePayloadMeth;
+            parseSirenStateMeth, processDiscoveryConfigMeth, listMeth, decodePayloadMeth, encodePayloadMeth;
 
     @Activate
     public HomeAssistantPythonBridge() {
@@ -101,6 +101,7 @@ public class HomeAssistantPythonBridge {
                         from homeassistant.helpers.template import Template
                         from homeassistant.components.mqtt.models import MqttCommandTemplate, MqttValueTemplate
                         from homeassistant.components.mqtt.discovery import process_discovery_config
+                        from homeassistant.components.mqtt.siren import parse_siren_state
 
                         def new_raw_template(template):
                             return Template(template)
@@ -162,6 +163,7 @@ public class HomeAssistantPythonBridge {
         renderValueTemplateMeth = bindings.getMember("render_value_template");
         decodePayloadMeth = bindings.getMember("decode_payload");
         encodePayloadMeth = bindings.getMember("encode_payload");
+        parseSirenStateMeth = bindings.getMember("parse_siren_state");
         parseTemporalStateMeth = bindings.getMember("parse_temporal_state");
         processDiscoveryConfigMeth = bindings.getMember("process_discovery_config");
         listMeth = bindings.getMember("list");
@@ -178,6 +180,12 @@ public class HomeAssistantPythonBridge {
     @Nullable
     Object renderCommandTemplate(Value template, Object value, boolean raw, @Nullable String temporalType) {
         return commandResult(renderCommandTemplateMeth.execute(template, value, raw, temporalType), raw);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, @Nullable Object> parseSirenState(String payload, String stateOn, String stateOff) {
+        return (Map<String, @Nullable Object>) Objects
+                .requireNonNull(toJava(parseSirenStateMeth.execute(payload, stateOn, stateOff)));
     }
 
     public @Nullable String parseTemporalState(String payload, String temporalType) {

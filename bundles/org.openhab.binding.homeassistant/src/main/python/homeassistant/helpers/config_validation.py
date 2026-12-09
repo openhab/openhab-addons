@@ -39,6 +39,7 @@ CONFIGURATION_URL_PROTOCOL_SCHEMA_LIST = frozenset(
 )
 
 # Home Assistant types
+small_float = probatio.All(probatio.Coerce(float), probatio.SmallFloat())
 positive_int = probatio.All(probatio.Coerce(int), probatio.Range(min=0))
 positive_float = probatio.All(probatio.Coerce(float), probatio.Range(min=0))
 
