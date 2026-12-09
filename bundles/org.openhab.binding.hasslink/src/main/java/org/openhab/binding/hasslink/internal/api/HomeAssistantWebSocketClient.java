@@ -78,6 +78,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
     private static final int INITIAL_RECONNECT_DELAY_SECONDS = 5;
     private static final int MAX_RECONNECT_DELAY_SECONDS = 300;
     private static final String SHUTDOWN_REASON = "Binding disposed";
+    private static final String SUBSCRIPTION_FAILURE_REASON = "Entity subscription failed";
 
     private static final String TYPE_AUTH_REQUIRED = "auth_required";
     private static final String TYPE_AUTH_OK = "auth_ok";
@@ -287,6 +288,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
                     sendCommandWithId(id -> new UnsubscribeEventsCommand(id, subscriptionId));
                     activeSubscriptionId = -1;
                 }
+                pendingSubscribeId = -1;
                 subscribedEntityIds.clear();
                 return;
             }
@@ -480,18 +482,25 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
     }
 
     private void handleAuthOk(JsonObject frame) {
-        reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS;
         JsonElement versionElement = frame.get("ha_version");
         String haVersion = versionElement != null && versionElement.isJsonPrimitive() ? versionElement.getAsString()
                 : "";
 
-        activeSubscriptionId = -1;
-        pendingSubscribeId = -1;
-        subscribedEntityIds.clear();
+        synchronized (lifecycleLock) {
+            activeSubscriptionId = -1;
+            pendingSubscribeId = -1;
+            subscribedEntityIds.clear();
+        }
         activeForecastSubscriptions.clear();
         forecastSubscriptionsById.clear();
 
         listener.onAuthenticated(haVersion);
+
+        synchronized (lifecycleLock) {
+            if (pendingSubscribeId == -1) {
+                reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS;
+            }
+        }
 
         sendCommandWithId(id -> new GetConfigCommand(id), id -> pendingGetConfigId = id);
 
@@ -531,23 +540,35 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         }
         ResultError error = result.error;
         if (id == pendingSubscribeId) {
+            boolean currentSubscription = false;
+            boolean unsupportedVersion = error != null && "unknown_command".equals(error.code);
             synchronized (lifecycleLock) {
                 if (id == pendingSubscribeId) {
                     pendingSubscribeId = -1;
-                    if (!result.success && activeSubscriptionId == id) {
+                    if (activeSubscriptionId == id) {
+                        currentSubscription = true;
+                    }
+                    if (!result.success && currentSubscription) {
                         activeSubscriptionId = -1;
-                        subscribedEntityIds.clear();
+                        if (unsupportedVersion) {
+                            subscribedEntityIds.clear();
+                        }
+                    } else if (result.success && currentSubscription) {
+                        reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS;
                     }
                 }
             }
-            if (!result.success) {
+            if (!result.success && currentSubscription) {
                 String serverMessage = error != null && error.message != null ? error.message : "unknown error";
-                logger.warn(
-                        "Failed to subscribe to Home Assistant entity updates (Home Assistant 2022.4 or newer is required): {}",
-                        serverMessage);
-                listener.onUnsupportedVersion(
-                        "Home Assistant 2022.4 or newer is required to use subscribe_entities. Server response: "
-                                + serverMessage);
+                if (unsupportedVersion) {
+                    String failureMessage = "Home Assistant 2022.4 or newer is required to use subscribe_entities. "
+                            + "Server response: " + serverMessage;
+                    logger.warn("{}", failureMessage);
+                    listener.onUnsupportedVersion(failureMessage);
+                } else {
+                    logger.warn("Failed to subscribe to Home Assistant entity updates: {}", serverMessage);
+                    reconnectAfterSubscriptionFailure();
+                }
             }
             return;
         }
@@ -564,6 +585,18 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         if (logger.isDebugEnabled() && !result.success) {
             logger.debug("Received error result for message id {}: {}", id,
                     error != null ? error.message : "unknown error");
+        }
+    }
+
+    private void reconnectAfterSubscriptionFailure() {
+        Session localSession;
+        synchronized (lifecycleLock) {
+            localSession = session;
+        }
+        if (localSession != null) {
+            localSession.close(StatusCode.SERVER_ERROR, SUBSCRIPTION_FAILURE_REASON, Callback.NOOP);
+        } else {
+            scheduleReconnect();
         }
     }
 

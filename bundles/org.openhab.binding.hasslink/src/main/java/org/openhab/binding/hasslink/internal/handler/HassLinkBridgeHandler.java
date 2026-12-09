@@ -569,6 +569,8 @@ public class HassLinkBridgeHandler extends BaseBridgeHandler implements HomeAssi
 
     @Override
     public void onUnsupportedVersion(String message) {
+        // Stop registry polling but leave the connection intact
+        // so when HA is restarted due to an upgrade we will reconnect and retry
         stopRegistryPolling();
         updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, message);
     }
