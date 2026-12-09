@@ -29,11 +29,13 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroupExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ExceptionDetail;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Header;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.LedStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroupStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Project;
@@ -319,6 +321,16 @@ public class LeapMessageParser {
                 parseMultipleOccupancyGroupStatus(body);
                 break;
             case "MultipleVirtualButtonDefinition":
+                break;
+            case "MultipleButtonGroupExpandedDefinition":
+                callback.handleMultipleButtonGroupExpandedDefinition(
+                        parseBodyMultiple(body, "ButtonGroupsExpanded", ButtonGroupExpanded.class));
+                break;
+            case "OneLEDStatus":
+                LedStatus ledStatus = parseBodySingle(body, "LEDStatus", LedStatus.class);
+                if (ledStatus != null) {
+                    callback.handleLedStatus(ledStatus);
+                }
                 break;
             case "MultipleZoneDefinition":
                 callback.handleMultipleZoneDefinition(parseBodyMultiple(body, "Zones", Zone.class));
