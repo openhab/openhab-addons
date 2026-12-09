@@ -16,9 +16,13 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -31,7 +35,6 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.type.AutoUpdatePolicy;
-import org.openhab.core.types.UnDefType;
 
 /**
  * Tests for {@link Cover}
@@ -261,21 +264,22 @@ public class CoverTests extends AbstractComponentTests {
                   "tilt_optimistic": true,
                   "tilt_min": 200,
                   "tilt_max": 0,
-                  "open_tilt_position": 30,
-                  "closed_tilt_positions": [100],
+                  "open_tilt_position": 70,
+                  "closed_tilt_positions": [0, 100],
                   "payload_stop_tilt": null
                 }
                 """);
         assertThat(component.getChannel(Cover.TILT_CHANNEL_ID).getChannel().getAutoUpdatePolicy(),
-                is(AutoUpdatePolicy.RECOMMEND));
+                is(AutoUpdatePolicy.VETO));
         linkAllChannels(component);
         var tilt = component.getChannel(Cover.TILT_CHANNEL_ID).getState();
 
         tilt.publishValue(UpDownType.UP);
-        assertPublished("cover/tilt/set", "140");
+        assertPublished("cover/tilt/set", "60");
+        assertState(component, Cover.TILT_CHANNEL_ID, new PercentType(30));
         tilt.publishValue(UpDownType.DOWN);
         assertPublished("cover/tilt/set", "0");
-        assertState(component, Cover.TILT_CHANNEL_ID, UnDefType.NULL);
+        assertState(component, Cover.TILT_CHANNEL_ID, PercentType.ZERO);
         assertThrows(IllegalArgumentException.class, () -> tilt.publishValue(StopMoveType.STOP));
         assertNotPublished("cover/tilt/set", "STOP");
     }
@@ -293,15 +297,16 @@ public class CoverTests extends AbstractComponentTests {
                 }
                 """);
         assertThat(component.getChannel(Cover.TILT_CHANNEL_ID).getChannel().getAutoUpdatePolicy(),
-                is(AutoUpdatePolicy.RECOMMEND));
+                is(AutoUpdatePolicy.VETO));
         linkAllChannels(component);
         var tilt = component.getChannel(Cover.TILT_CHANNEL_ID).getState();
 
         tilt.publishValue(UpDownType.UP);
         assertPublished("cover/tilt/set", "160");
+        assertState(component, Cover.TILT_CHANNEL_ID, new PercentType(25));
         tilt.publishValue(UpDownType.DOWN);
         assertPublished("cover/tilt/set", "30");
-        assertState(component, Cover.TILT_CHANNEL_ID, UnDefType.NULL);
+        assertState(component, Cover.TILT_CHANNEL_ID, new PercentType(90));
         tilt.publishValue(StopMoveType.STOP);
         assertPublished("cover/tilt/set", "STOP");
         assertThrows(IllegalArgumentException.class, () -> tilt.publishValue(StopMoveType.MOVE));
@@ -326,7 +331,7 @@ public class CoverTests extends AbstractComponentTests {
         linkAllChannels(component);
         var angle = component.getChannel(Cover.TILT_ANGLE_CHANNEL_ID);
         assertThat(angle.getChannel().getAcceptedItemType(), is("Number:Angle"));
-        assertThat(angle.getChannel().getAutoUpdatePolicy(), is(AutoUpdatePolicy.RECOMMEND));
+        assertThat(angle.getChannel().getAutoUpdatePolicy(), is(AutoUpdatePolicy.VETO));
         assertThat(angle.getStateDescription().getMinimum(), is(BigDecimal.valueOf(-20)));
         assertThat(angle.getStateDescription().getMaximum(), is(BigDecimal.valueOf(80)));
 
@@ -335,8 +340,6 @@ public class CoverTests extends AbstractComponentTests {
 
         angle.getState().publishValue(new QuantityType<>(42.5, Units.DEGREE_ANGLE));
         assertPublished("cover/tilt/set", "125");
-        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(5, Units.DEGREE_ANGLE));
-        publishMessage("cover/tilt", "125");
         assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(42.5, Units.DEGREE_ANGLE));
         var tiltPosition = new PercentType(new BigDecimal("62.5"));
         assertState(component, Cover.TILT_CHANNEL_ID, tiltPosition);
@@ -345,10 +348,22 @@ public class CoverTests extends AbstractComponentTests {
 
         assertThat(angle.getState().publishValue(new QuantityType<>(90, Units.DEGREE_ANGLE)).getNow(true), is(false));
         assertNotPublished("cover/tilt/set", "220");
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(42.5, Units.DEGREE_ANGLE));
 
         component.getChannel(Cover.TILT_CHANNEL_ID).getState().publishValue(PercentType.HUNDRED);
         assertPublished("cover/tilt/set", "200");
-        publishMessage("cover/tilt", "200");
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(80, Units.DEGREE_ANGLE));
+        publishMessage("cover/tilt", "50");
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(5, Units.DEGREE_ANGLE));
+
+        var failedPublish = new CompletableFuture<Boolean>();
+        when(bridgeConnection.publish(eq("cover/tilt/set"), eq("200".getBytes(StandardCharsets.UTF_8)), anyInt(),
+                anyBoolean())).thenReturn(failedPublish);
+        var result = angle.getState().publishValue(new QuantityType<>(80, Units.DEGREE_ANGLE));
+        assertThat(result.isDone(), is(false));
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(80, Units.DEGREE_ANGLE));
+        failedPublish.complete(false);
+        assertThat(result.getNow(true), is(false));
         assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(80, Units.DEGREE_ANGLE));
     }
 

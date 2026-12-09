@@ -28,6 +28,7 @@ import org.openhab.binding.mqtt.generic.IgnoreType;
 import org.openhab.binding.mqtt.generic.values.NumberValue;
 import org.openhab.binding.mqtt.generic.values.RollershutterValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StopMoveType;
@@ -46,6 +47,7 @@ import org.openhab.core.types.Type;
  * @author David Graeff - Initial contribution
  * @author Cody Cutrer - Add support for position and discrete state strings
  * @author Cody Cutrer - Add cover tilt support
+ * @author Cody Cutrer - Publish optimistic cover tilt state
  */
 @NonNullByDefault
 public class Cover extends AbstractComponent<Cover.Configuration> {
@@ -253,17 +255,44 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
         Integer endAngle = config.getOptionalInt("tilt_end_angle");
         TiltAngleValue angle = startAngle != null && endAngle != null ? new TiltAngleValue(tilt, startAngle, endAngle)
                 : null;
-        boolean optimistic = statusTopic == null || config.getBoolean("tilt_optimistic");
+        boolean optimistic = commandTopic != null && (statusTopic == null || config.getBoolean("tilt_optimistic"));
+        AutoUpdatePolicy autoUpdatePolicy = optimistic ? AutoUpdatePolicy.VETO : null;
 
         Value statusTemplate = config.getOptionalValue("tilt_status_template");
         buildChannel(TILT_CHANNEL_ID, ComponentChannelType.ROLLERSHUTTER, tilt, "Tilt", context.getUpdateListener())
                 .stateTopic(statusTopic, tilt.variables, statusTemplate)
-                .commandTopic(commandTopic, config.isRetain(), config.getQos()).inferOptimistic(optimistic).build();
+                .commandTopic(commandTopic, config.isRetain(), config.getQos()).withAutoUpdatePolicy(autoUpdatePolicy)
+                .commandFilter(command -> {
+                    if (optimistic && (command instanceof PercentType || command instanceof UpDownType)) {
+                        autoUpdateTilt(tilt, angle, tilt.optimisticTarget(command));
+                    }
+                    return true;
+                }).build();
         if (angle != null) {
             buildChannel(TILT_ANGLE_CHANNEL_ID, ComponentChannelType.NUMBER, angle, "Tilt Angle",
                     context.getUpdateListener()).stateTopic(statusTopic, tilt.variables, statusTemplate)
                     .commandTopic(commandTopic, config.isRetain(), config.getQos()).withUnitHint(Units.DEGREE_ANGLE)
-                    .inferOptimistic(optimistic).build();
+                    .withAutoUpdatePolicy(autoUpdatePolicy).commandFilter(command -> {
+                        if (optimistic && (command instanceof DecimalType || command instanceof QuantityType<?>)) {
+                            Double target = angle.target(command);
+                            if (target != null) {
+                                autoUpdateTilt(tilt, angle, target);
+                            }
+                        }
+                        return true;
+                    }).build();
+        }
+    }
+
+    private void autoUpdateTilt(TiltValue tilt, @Nullable TiltAngleValue angle, double target) {
+        var listener = componentContext.getUpdateListener();
+        var position = new PercentType(BigDecimal.valueOf(Math.clamp(100 - target, 0, 100)));
+        tilt.update(position);
+        listener.updateChannelState(buildChannelUID(TILT_CHANNEL_ID), position);
+        if (angle != null) {
+            var angleState = angle.toAngle(position);
+            angle.update(angleState);
+            listener.updateChannelState(buildChannelUID(TILT_ANGLE_CHANNEL_ID), angleState);
         }
     }
 
@@ -288,14 +317,24 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
         @Override
         public Type parseMessage(Command command) {
             if (tilt.parseMessage(command) instanceof PercentType position) {
-                return new QuantityType<>(startAngle + angleSpan * (100 - position.doubleValue()) / 100,
-                        Units.DEGREE_ANGLE);
+                return toAngle(position);
             }
             return IgnoreType.SENTINEL;
         }
 
+        QuantityType<?> toAngle(PercentType position) {
+            return new QuantityType<>(startAngle + angleSpan * (100 - position.doubleValue()) / 100,
+                    Units.DEGREE_ANGLE);
+        }
+
         @Override
         public @Nullable Command parseCommand(Command command) {
+            Double target = target(command);
+            return target == null ? null : tilt.positionCommand(command, target);
+        }
+
+        @Nullable
+        Double target(Command command) {
             // NumberValue converts compatible quantities to degrees and checks the configured range.
             if (command instanceof QuantityType<?> quantity && !quantity.getUnit().isCompatible(Units.DEGREE_ANGLE)) {
                 return null;
@@ -307,7 +346,7 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
                 return null;
             }
             if (parsed instanceof QuantityType<?> degrees) {
-                return tilt.positionCommand(command, (degrees.doubleValue() - startAngle) * 100 / angleSpan);
+                return (degrees.doubleValue() - startAngle) * 100 / angleSpan;
             }
             return null;
         }
@@ -382,6 +421,15 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
             return super.parseCommand(command);
         }
 
+        double optimisticTarget(Command command) {
+            Integer rawTarget = legacyTarget(command);
+            return rawTarget == null ? target(command) : span == 0 ? 0 : 100 * (rawTarget - (double) min) / span;
+        }
+
+        private @Nullable Integer legacyTarget(Command command) {
+            return command == UpDownType.UP ? legacyOpen : command == UpDownType.DOWN ? legacyClosed : null;
+        }
+
         @Override
         public String getMQTTpublishValue(Command command, @Nullable String pattern) {
             return command instanceof StringType ? command.toString() : super.getMQTTpublishValue(command, pattern);
@@ -414,8 +462,7 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
             int value = (int) Math.rint(min + span * target / 100);
             Object templatePosition = target == (int) target ? (Object) Integer.valueOf((int) target)
                     : Double.valueOf(target);
-            Integer rawTarget = command == UpDownType.UP ? legacyOpen
-                    : command == UpDownType.DOWN ? legacyClosed : null;
+            Integer rawTarget = legacyTarget(command);
             if (rawTarget != null) {
                 value = rawTarget;
                 templatePosition = rawTarget;
