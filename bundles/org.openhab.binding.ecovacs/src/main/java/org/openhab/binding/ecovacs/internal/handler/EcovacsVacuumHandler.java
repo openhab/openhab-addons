@@ -730,15 +730,19 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                     && (mapLinked || isLinked(CHANNEL_ID_CURRENT_MAP_ROOMS));
             if (refreshMap) {
                 try {
-                    currentMap.refreshLayout(device);
-                    String rooms = currentMap.describeRooms();
-                    if (rooms != null) {
-                        updateState(CHANNEL_ID_CURRENT_MAP_ROOMS, new StringType(rooms));
-                    }
-                    // the rooms don't depend on the positions and the trace, which are only needed for the image
-                    if (mapLinked) {
-                        currentMap.refreshPositions(device);
-                        updateCurrentMapChannel();
+                    if (!currentMap.refreshLayout(device)) {
+                        updateState(CHANNEL_ID_CURRENT_MAP_ROOMS, UnDefType.UNDEF);
+                        updateState(CHANNEL_ID_CURRENT_MAP, UnDefType.UNDEF);
+                    } else {
+                        String rooms = currentMap.describeRooms();
+                        if (rooms != null) {
+                            updateState(CHANNEL_ID_CURRENT_MAP_ROOMS, new StringType(rooms));
+                        }
+                        // the rooms don't depend on the positions and the trace, which are only needed for the image
+                        if (mapLinked) {
+                            currentMap.refreshPositions(device);
+                            updateCurrentMapChannel();
+                        }
                     }
                 } catch (EcovacsApiException e) {
                     if (e.isAuthFailure) {
@@ -749,20 +753,17 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             }
 
             // these channels only remain on devices supporting the settings, see removeUnsupportedChannels()
-            if (getThing().getChannel(CHANNEL_ID_ACTIVE_MAP) != null) {
+            pollOptionalSetting(CHANNEL_ID_ACTIVE_MAP, () -> {
                 // the map refresh already fetched the saved maps
                 updateSavedMaps(refreshMap ? currentMap.savedMaps()
                         : Objects.requireNonNull(device.sendCommand(new GetSavedMapsCommand()).orElse(List.of())));
-            }
-            if (getThing().getChannel(CHANNEL_ID_WORK_MODE) != null) {
-                device.sendCommand(new GetWorkModeCommand()).ifPresent(mode -> updateState(CHANNEL_ID_WORK_MODE,
-                        stringToState(WORK_MODE_MAPPING.getMappedValue(mode))));
-            }
-            if (getThing().getChannel(CHANNEL_ID_CLEANING_INTENSITY) != null) {
-                device.sendCommand(new GetCleaningIntensityCommand())
-                        .ifPresent(intensity -> updateState(CHANNEL_ID_CLEANING_INTENSITY,
-                                stringToState(CLEANING_INTENSITY_MAPPING.getMappedValue(intensity))));
-            }
+            });
+            pollOptionalSetting(CHANNEL_ID_WORK_MODE, () -> device.sendCommand(new GetWorkModeCommand()).ifPresent(
+                    mode -> updateState(CHANNEL_ID_WORK_MODE, stringToState(WORK_MODE_MAPPING.getMappedValue(mode)))));
+            pollOptionalSetting(CHANNEL_ID_CLEANING_INTENSITY,
+                    () -> device.sendCommand(new GetCleaningIntensityCommand())
+                            .ifPresent(intensity -> updateState(CHANNEL_ID_CLEANING_INTENSITY,
+                                    stringToState(CLEANING_INTENSITY_MAPPING.getMappedValue(intensity)))));
 
             if (device.hasCapability(DeviceCapability.CLEAN_SPEED_CONTROL)) {
                 SuctionPower power = device.sendCommand(new GetSuctionPowerCommand());
@@ -844,9 +845,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         }
         try {
             byte[] image = currentMap.render();
-            if (image != null) {
-                updateState(CHANNEL_ID_CURRENT_MAP, new RawType(image, "image/png"));
-            }
+            updateState(CHANNEL_ID_CURRENT_MAP, image != null ? new RawType(image, "image/png") : UnDefType.UNDEF);
         } catch (IOException e) {
             logger.debug("{}: Rendering the map failed", serialNumber, e);
         }
@@ -976,6 +975,29 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         }
 
         return null;
+    }
+
+    private interface OptionalSettingQuery {
+        void run() throws EcovacsApiException, InterruptedException;
+    }
+
+    /**
+     * Polls a setting not every device supports. As for the map, a failure only affects the setting's channel, unless
+     * the account needs to log in again.
+     */
+    private void pollOptionalSetting(String channelId, OptionalSettingQuery query)
+            throws EcovacsApiException, InterruptedException {
+        if (getThing().getChannel(channelId) == null) {
+            return;
+        }
+        try {
+            query.run();
+        } catch (EcovacsApiException e) {
+            if (e.isAuthFailure) {
+                throw e;
+            }
+            logger.debug("{}: Fetching channel {} failed", serialNumber, channelId, e);
+        }
     }
 
     private interface WithDeviceAction {

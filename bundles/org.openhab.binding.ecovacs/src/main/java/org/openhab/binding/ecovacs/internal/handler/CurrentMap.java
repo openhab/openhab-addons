@@ -58,9 +58,12 @@ class CurrentMap {
     }
 
     /**
-     * Fetches the outlines, rooms and virtual walls of the active map from the device.
+     * Fetches the outlines, rooms and virtual walls of the active map from the device. Without an active map, the data
+     * of the previous one is dropped.
+     *
+     * @return whether the device has an active map
      */
-    void refreshLayout(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
+    boolean refreshLayout(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
         List<SavedMap> savedMaps = Objects
                 .requireNonNull(device.sendCommand(new GetSavedMapsCommand()).orElse(List.of()));
         synchronized (this) {
@@ -68,7 +71,15 @@ class CurrentMap {
         }
         SavedMap activeMap = savedMaps.stream().filter(SavedMap::active).findFirst().orElse(null);
         if (activeMap == null) {
-            return;
+            synchronized (this) {
+                renderer = null;
+                rooms = List.of();
+                virtualWalls = List.of();
+                positions = new MapPositions(null, null);
+                traceId = "";
+                trace.clear();
+            }
+            return false;
         }
         String mapId = activeMap.id();
         MapRenderer renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)), activeMap.angle());
@@ -79,6 +90,7 @@ class CurrentMap {
             this.rooms = rooms;
             this.virtualWalls = virtualWalls;
         }
+        return true;
     }
 
     /**
