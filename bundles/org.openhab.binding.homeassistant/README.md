@@ -178,7 +178,7 @@ By default, an infrared receiver entity expects a JSON payload that includes req
 The timings attribute must hold a list of integers representing the on and off timings in microseconds the infrared emitter was on (positive) or off (negative).
 The modulation of the infrared signal in Hz, typical 38 kHz.
 
-To send an infrared signal, use the **Send Infrared** Thing action (`sendInfrared`, scope `homeassistant`).
+To send an infrared signal, use the **Send Infrared** Thing action (`sendInfrared`, scope `homeassistant-infrared`).
 Enter `timings` as a JSON array, such as `[9000,-4500,560]`.
 Optionally supply `modulation` in Hz and `repeat_count` for additional repeats, which defaults to `0`.
 Supply the emitter's component ID as `id` when the Thing has more than one emitter.

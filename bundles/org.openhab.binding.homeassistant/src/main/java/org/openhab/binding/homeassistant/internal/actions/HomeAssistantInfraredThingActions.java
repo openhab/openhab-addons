@@ -36,7 +36,7 @@ import com.google.gson.JsonParser;
  * @author Cody Cutrer - Initial contribution
  */
 @Component(scope = ServiceScope.PROTOTYPE, service = HomeAssistantInfraredThingActions.class)
-@ThingActionsScope(name = "homeassistant")
+@ThingActionsScope(name = "homeassistant-infrared")
 @NonNullByDefault
 public class HomeAssistantInfraredThingActions implements ThingActions {
     private static final String INVALID_TIMINGS = "Timings must contain a non-empty sequence of non-zero 32-bit integers";
