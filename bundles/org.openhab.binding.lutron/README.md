@@ -177,6 +177,10 @@ After detecting a dropped connection, the binding attempts to reconnect immediat
 The optional advanced parameter `delay` can be used to set a delay (in milliseconds) between transmission of LEAP commands to the bridge device.
 It should not normally need to be changed.
 
+On a Caseta Smart Bridge, the `smartAway` channel shows and sets Smart Away mode.
+While Smart Away is on, the bridge turns lights on and off at random so that the home looks occupied.
+On processor-based systems, the binding does not read or set Smart Away, so the channel stays undefined and ignores commands.
+
 Thing configuration file example:
 
 ```java
@@ -391,6 +395,12 @@ It accepts the same `integrationId` and `model` parameters and creates the same 
 The only difference is that no LED channels will be created, since Pico keypads have no indicator LEDs.
 Note that Pico keypads only report `PRESSED` and `RELEASED` events; they do not support hold or double-tap reporting.
 See the discussion above for a full discussion of configuration and use.
+
+On a leapbridge, a pico Thing also has a `lowBattery` channel.
+It is ON when the bridge reports a low battery, OFF when it reports a good battery, and undefined when the bridge does not know the battery level.
+The bridge reports the levels when the binding connects, and the binding reads them again once a day.
+Only a Caseta Smart Bridge updates this channel.
+A pico Thing on an ipbridge has no `lowBattery` channel, because the Lutron Integration Protocol does not report battery levels.
 
 Component numbering: For button layouts and numbering, see the Lutron Integration Protocol Guide (rev. AA) p.113 (<https://www.lutron.com/TechnicalDocumentLibrary/040249.pdf>).
 If you are having problems determining which channels have been created for a given keypad model, select the appropriate pico Thing under Settings/Things in the Administration UI and click on the Channels tab.
@@ -703,6 +713,7 @@ The following is a summary of channels for all RadioRA 2 binding things:
 | cco                 | switchstatus      | Switch        | On/off status of the CCO                     |
 | keypads (physical)  | button*           | Trigger       | Keypad button events (PRESSED/RELEASED/LONG_PRESSED/DOUBLE_PRESSED) |
 | virtualkeypad       | button*           | Switch        | Virtual keypad button                        |
+| pico (leapbridge)   | lowBattery        | Switch        | ON when the battery is low                   |
 | keypads(except pico)| led*              | Switch        | LED indicator for the associated button      |
 | vcrx                | cci*              | Contact       | Contact closure input on/off status          |
 | shade               | shadelevel        | Rollershutter | Level of the shade (100% = full open)        |
@@ -716,6 +727,7 @@ The following is a summary of channels for all RadioRA 2 binding things:
 | timeclock           | enableevent       | Number        | Enable event or monitor events enabled       |
 | timeclock           | disableevent      | Number        | Disable event or monitor events disabled     |
 | sysvar              | varstate          | Number        | Get/set system state variable value          |
+| leapbridge          | smartAway         | Switch        | Smart Away mode (Caseta Smart Bridge only)   |
 
 The channels available on each keypad device (i.e. keypad, ttkeypad, intlkeypad, grafikeyekeypad, pico, vcrx, and virtualkeypad) will vary with keypad type and model.
 Appropriate channels will be created automatically by the keypad, ttkeypad, intlkeypad, grafikeyekeypad, and pico Thing handlers based on the setting of the `model` parameter for those Thing types.
@@ -733,6 +745,7 @@ Appropriate channels will be created automatically by the keypad, ttkeypad, intl
 |cco        |switchstatus   |OnOffType     |OnOffType, RefreshType                                 |
 |keypads (physical)|button* |n/a           |(_none - trigger channels do not accept commands_)     |
 |virtualkeypad|button*      |OnOffType     |OnOffType                                              |
+|pico       |lowBattery     |OnOffType     |RefreshType (_readonly_)                               |
 |keypads    |led*           |OnOffType     |OnOffType, RefreshType                                 |
 |           |cci*           |OpenClosedType|(_readonly_)                                           |
 |shade      |shadelevel     |PercentType   |PercentType, UpDownType, StopMoveType.STOP, RefreshType|
@@ -746,6 +759,7 @@ Appropriate channels will be created automatically by the keypad, ttkeypad, intl
 |           |enableevent    |DecimalType   |DecimalType                                            |
 |           |disableevent   |DecimalType   |DecimalType                                            |
 |sysvar     |varstate       |DecimalType   |DecimalType (rounded/truncated to integer)             |
+|leapbridge |smartAway      |OnOffType     |OnOffType, RefreshType                                 |
 
 Most channels receive immediate notifications of device state changes from the Lutron control system.
 The only exceptions are **greenmode** _step_, which is periodically polled and accepts REFRESH commands to initiate immediate polling, and **timeclock** _sunrise_ and _sunset_, which must be polled daily using REFRESH commands to retrieve current values.

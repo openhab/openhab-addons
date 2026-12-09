@@ -70,14 +70,17 @@ import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParserCallbacks;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Project;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneStatus;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -88,6 +91,9 @@ import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -97,6 +103,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Bob Adair - Initial contribution
  * @author Cody Cutrer - Automatic connection recovery
+ * @author Christopher Smith - Smart Away and battery status
  */
 @NonNullByDefault
 public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessageParserCallbacks {
@@ -105,6 +112,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private static final int DEFAULT_HEARTBEAT_MINUTES = 1;
     private static final int CONNECTION_TIMEOUT_MILLIS = 30_000;
     private static final long KEEPALIVE_TIMEOUT_SECONDS = 30;
+    // Battery levels change slowly, and it is not known whether the bridge reports a change to subscribers
+    private static final long BATTERY_READ_HOURS = 24;
 
     private static final String STATUS_INITIALIZING = "Initializing";
     // Processor-based systems describe their loads by area and zone, unlike the Caseta Smart Bridge
@@ -138,6 +147,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private @Nullable Thread readerThread;
 
     private @Nullable ScheduledFuture<?> keepAliveJob;
+    private @Nullable ScheduledFuture<?> batteryReadJob;
     private @Nullable ScheduledFuture<?> keepAliveReconnectJob;
     private @Nullable ScheduledFuture<?> connectRetryJob;
     private long keepAliveSequence;
@@ -159,6 +169,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private volatile boolean buttonDataLoaded = false;
 
     private final Map<Integer, LutronHandler> childHandlerMap = new ConcurrentHashMap<>();
+    // Last battery level reported for each device, for handlers that initialize after the report
+    private final Map<Integer, String> batteryLevels = new ConcurrentHashMap<>();
     private final Map<Integer, OGroupHandler> groupHandlerMap = new ConcurrentHashMap<>();
 
     private @Nullable LeapDeviceDiscoveryService discoveryService;
@@ -191,6 +203,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
         childHandlerMap.clear();
         groupHandlerMap.clear();
+        batteryLevels.clear();
 
         config = getConfigAs(LeapBridgeConfig.class);
         String keystorePassword = (config.keystorePassword == null) ? "" : config.keystorePassword;
@@ -392,6 +405,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
         keepAliveJob = connectionScheduler.scheduleWithFixedDelay(() -> sendKeepAlive(generation), heartbeatInterval,
                 heartbeatInterval, TimeUnit.MINUTES);
+        batteryReadJob = connectionScheduler.scheduleWithFixedDelay(() -> readBatteryLevels(generation),
+                BATTERY_READ_HOURS, BATTERY_READ_HOURS, TimeUnit.HOURS);
         readerThread.start();
         senderThread.start();
         updateStatus(ThingStatus.OFFLINE, STATUS_INITIALIZING);
@@ -423,6 +438,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         if (keepAliveJob != null) {
             keepAliveJob.cancel(false);
             this.keepAliveJob = null;
+        }
+        ScheduledFuture<?> batteryReadJob = this.batteryReadJob;
+        if (batteryReadJob != null) {
+            batteryReadJob.cancel(false);
+            this.batteryReadJob = null;
         }
         cancelKeepAliveTimeout();
 
@@ -784,6 +804,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
         if (!isProcessor) {
             logger.debug("Caseta Bridge Detected: {}", project.productType);
+            // Smart Away and device status are read the way pylutron-caseta reads them, on Caseta bridges only
+            sendCommand(new LeapCommand(Request.subscribeAwayStatus()));
+            sendCommand(new LeapCommand(Request.subscribeDeviceStatus()));
         } else {
             logger.debug("Detected a processor-based system: {}", project.productType);
             sendCommand(new LeapCommand(Request.subscribeZoneStatus()));
@@ -835,6 +858,48 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             }
         } else {
             logger.debug("No thing configured for integration ID {}", integrationId);
+        }
+    }
+
+    @Override
+    public void handleAwayStatus(AwayStatus awayStatus) {
+        State state;
+        if ("Enabled".equals(awayStatus.enabledState)) {
+            state = OnOffType.ON;
+        } else if ("Disabled".equals(awayStatus.enabledState)) {
+            state = OnOffType.OFF;
+        } else {
+            logger.debug("Unknown Smart Away state {}", awayStatus.enabledState);
+            state = UnDefType.UNDEF;
+        }
+        updateState(CHANNEL_SMART_AWAY, state);
+    }
+
+    @Override
+    public void handleDeviceStatus(DeviceStatus deviceStatus) {
+        int deviceId = deviceStatus.getDevice();
+        DeviceStatus.BatteryStatus batteryStatus = deviceStatus.batteryStatus;
+        String level = batteryStatus == null ? null : batteryStatus.levelState;
+        if (deviceId <= 0 || level == null) {
+            return;
+        }
+        batteryLevels.put(deviceId, level);
+        if (findThingHandler(deviceId) instanceof PicoKeypadHandler pico) {
+            pico.handleBatteryLevel(level);
+        }
+    }
+
+    /**
+     * Returns the last battery level the bridge reported for a device, such as Good, Low or Unknown.
+     */
+    @Nullable
+    String getBatteryLevel(int deviceId) {
+        return batteryLevels.get(deviceId);
+    }
+
+    private synchronized void readBatteryLevels(long generation) {
+        if (generation == connectionGeneration && !isProcessor) {
+            sendCommand(new LeapCommand(Request.getDeviceStatuses()));
         }
     }
 
@@ -985,6 +1050,12 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         if (channelUID.getId().equals(CHANNEL_COMMAND)) {
             if (command instanceof StringType) {
                 sendCommand(new LeapCommand(command.toString()));
+            }
+        } else if (channelUID.getId().equals(CHANNEL_SMART_AWAY) && !isProcessor) {
+            if (command instanceof OnOffType onOff) {
+                sendCommand(new LeapCommand(Request.setAwayStatus(onOff == OnOffType.ON)));
+            } else if (command instanceof RefreshType) {
+                sendCommand(new LeapCommand(Request.getAwayStatus()));
             }
         }
     }

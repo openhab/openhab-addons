@@ -27,12 +27,14 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Tests how {@link LeapMessageParser} collects paged responses.
+ * Tests how {@link LeapMessageParser} collects paged responses and dispatches status messages.
  *
  * @author Christopher Smith - Initial contribution
  */
@@ -61,6 +63,46 @@ class LeapMessageParserTest {
         public Instant instant() {
             return now;
         }
+    }
+
+    @Test
+    void awayStatusIsDispatched() {
+        parser.handleMessage("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneAwayStatus",\
+                "StatusCode":"200 OK","Url":"/system/away/1/status"},"Body":{"AwayStatus":\
+                {"href":"/system/away/1/status","EnabledState":"Enabled","ActiveState":"Active"}}}""");
+
+        ArgumentCaptor<AwayStatus> captor = ArgumentCaptor.forClass(AwayStatus.class);
+        verify(callback).handleAwayStatus(captor.capture());
+        assertEquals("Enabled", captor.getValue().enabledState);
+    }
+
+    @Test
+    void everyDeviceStatusOfAListIsDispatched() {
+        parser.handleMessage("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/1/status","Device":{"href":"/device/1"},"FailedTransfers":{"Count":0}},\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Good"}}]}}""");
+
+        ArgumentCaptor<DeviceStatus> captor = ArgumentCaptor.forClass(DeviceStatus.class);
+        verify(callback, times(2)).handleDeviceStatus(captor.capture());
+        assertEquals(1, captor.getAllValues().get(0).getDevice());
+        assertNull(captor.getAllValues().get(0).batteryStatus);
+        assertEquals(3, captor.getAllValues().get(1).getDevice());
+        assertEquals("Good", captor.getAllValues().get(1).batteryStatus.levelState);
+    }
+
+    @Test
+    void singleDeviceStatusIsDispatched() {
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/3/status"},"Body":{"DeviceStatus":\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Low"}}}}""");
+
+        ArgumentCaptor<DeviceStatus> captor = ArgumentCaptor.forClass(DeviceStatus.class);
+        verify(callback).handleDeviceStatus(captor.capture());
+        assertEquals("Low", captor.getValue().batteryStatus.levelState);
     }
 
     @Test

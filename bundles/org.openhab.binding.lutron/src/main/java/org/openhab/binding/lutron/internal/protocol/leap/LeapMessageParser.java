@@ -27,9 +27,11 @@ import java.util.UUID;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ExceptionDetail;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Header;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
@@ -285,6 +287,15 @@ public class LeapMessageParser {
             case "OneButtonStatusEvent":
                 parseOneButtonStatusEvent(body);
                 break;
+            case "OneAwayStatus":
+                parseOneAwayStatus(body);
+                break;
+            case "OneDeviceStatus":
+                parseOneDeviceStatus(body);
+                break;
+            case "MultipleDeviceStatus":
+                parseMultipleDeviceStatus(body);
+                break;
             case "MultipleAreaDefinition":
                 parseMultipleAreaDefinition(body);
                 break;
@@ -453,6 +464,27 @@ public class LeapMessageParser {
         ButtonStatus buttonStatus = parseBodySingle(messageBody, "ButtonStatus", ButtonStatus.class);
         if (buttonStatus != null) {
             callback.handleButtonStatus(buttonStatus);
+        }
+    }
+
+    private void parseOneAwayStatus(JsonObject messageBody) {
+        AwayStatus awayStatus = parseBodySingle(messageBody, "AwayStatus", AwayStatus.class);
+        if (awayStatus != null) {
+            callback.handleAwayStatus(awayStatus);
+        }
+    }
+
+    private void parseOneDeviceStatus(JsonObject messageBody) {
+        DeviceStatus deviceStatus = parseBodySingle(messageBody, "DeviceStatus", DeviceStatus.class);
+        if (deviceStatus != null) {
+            callback.handleDeviceStatus(deviceStatus);
+        }
+    }
+
+    private void parseMultipleDeviceStatus(JsonObject messageBody) {
+        List<DeviceStatus> statusList = parseBodyMultiple(messageBody, "DeviceStatuses", DeviceStatus.class);
+        for (DeviceStatus status : statusList) {
+            callback.handleDeviceStatus(status);
         }
     }
 

@@ -15,17 +15,23 @@ package org.openhab.binding.lutron.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Channel;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.UnDefType;
 
 /**
  * Tests the LEAP button mapping of {@link PicoKeypadHandler}.
@@ -36,6 +42,8 @@ import org.openhab.core.thing.binding.builder.ThingBuilder;
 public class PicoKeypadHandlerTest {
 
     private static final ThingUID BRIDGE_UID = new ThingUID("lutron", "bridge", "test");
+    private static final ThingUID PICO_UID = new ThingUID("lutron", "pico", "test");
+    private static final ChannelUID LOW_BATTERY = new ChannelUID(PICO_UID, "lowBattery");
 
     @Test
     public void leapButtonMapIsClearedWhenThePicoMovesToAnIpBridge() {
@@ -54,5 +62,58 @@ public class PicoKeypadHandlerTest {
         when(bridge.getHandler()).thenReturn(mock(IPBridgeHandler.class));
         handler.configureComponents("3BRL");
         assertNull(handler.leapButtonInverseMap);
+    }
+
+    @Test
+    public void lowBatteryChannelExistsOnlyOnALeapBridge() {
+        Bridge bridge = mock(Bridge.class);
+        PicoKeypadHandler handler = createHandler(bridge, mock(ThingHandlerCallback.class));
+
+        when(bridge.getHandler()).thenReturn(mock(LeapBridgeHandler.class));
+        List<Channel> channels = handler.extraChannels();
+        assertEquals(1, channels.size());
+        assertEquals(LOW_BATTERY, channels.get(0).getUID());
+        assertEquals("system:low-battery", String.valueOf(channels.get(0).getChannelTypeUID()));
+
+        when(bridge.getHandler()).thenReturn(mock(IPBridgeHandler.class));
+        assertTrue(handler.extraChannels().isEmpty());
+    }
+
+    @Test
+    public void batteryLevelSetsLowBatteryChannel() {
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        PicoKeypadHandler handler = createHandler(mock(Bridge.class), callback);
+
+        handler.handleBatteryLevel("Low");
+        verify(callback).stateUpdated(LOW_BATTERY, OnOffType.ON);
+        handler.handleBatteryLevel("Good");
+        verify(callback).stateUpdated(LOW_BATTERY, OnOffType.OFF);
+        handler.handleBatteryLevel("Unknown");
+        verify(callback).stateUpdated(LOW_BATTERY, UnDefType.UNDEF);
+    }
+
+    @Test
+    public void refreshUsesTheLevelTheBridgeLastReported() {
+        Bridge bridge = mock(Bridge.class);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        PicoKeypadHandler handler = createHandler(bridge, callback);
+        LeapBridgeHandler leapBridge = mock(LeapBridgeHandler.class);
+        when(leapBridge.getBatteryLevel(anyInt())).thenReturn("Low");
+        when(bridge.getHandler()).thenReturn(leapBridge);
+
+        handler.handleCommand(LOW_BATTERY, RefreshType.REFRESH);
+        verify(callback).stateUpdated(LOW_BATTERY, OnOffType.ON);
+
+        handler.channelLinked(LOW_BATTERY);
+        verify(callback, times(2)).stateUpdated(LOW_BATTERY, OnOffType.ON);
+    }
+
+    private static PicoKeypadHandler createHandler(Bridge bridge, ThingHandlerCallback callback) {
+        Thing thing = ThingBuilder.create(new ThingTypeUID("lutron", "pico"), PICO_UID).withBridge(BRIDGE_UID)
+                .withConfiguration(new Configuration(Map.of("integrationId", 2))).build();
+        when(callback.getBridge(BRIDGE_UID)).thenReturn(bridge);
+        PicoKeypadHandler handler = new PicoKeypadHandler(thing);
+        handler.setCallback(callback);
+        return handler;
     }
 }
