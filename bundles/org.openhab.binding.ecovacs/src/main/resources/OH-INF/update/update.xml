@@ -26,8 +26,8 @@
 			<add-channel id="work-mode" groupIds="settings">
 				<type>ecovacs:work-mode</type>
 			</add-channel>
-			<add-channel id="cleaning-speed" groupIds="settings">
-				<type>ecovacs:cleaning-speed</type>
+			<add-channel id="cleaning-intensity" groupIds="settings">
+				<type>ecovacs:cleaning-intensity</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>

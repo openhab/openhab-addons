@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.ecovacs.internal.api.commands;
 
+import java.util.Optional;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.ecovacs.internal.api.impl.ProtocolVersion;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.AbstractPortalIotCommandResponse;
@@ -24,27 +26,30 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
+ * Gets the work mode. The result is empty if the device doesn't support it.
+ *
  * @author Andreas Rothstein - Initial contribution
  */
 @NonNullByDefault
-public class GetWorkModeCommand extends IotDeviceCommand<WorkMode> {
+public class GetWorkModeCommand extends IotDeviceCommand<Optional<WorkMode>> {
     @Override
     public String getName(ProtocolVersion version) {
         return "getWorkMode";
     }
 
     @Override
-    public WorkMode convertResponse(AbstractPortalIotCommandResponse response, ProtocolVersion version, Gson gson)
-            throws DataParsingException {
-        if (!(response instanceof PortalIotCommandJsonResponse jsonResponse)) {
-            throw new DataParsingException("Work mode requires a JSON response");
+    public Optional<WorkMode> convertResponse(AbstractPortalIotCommandResponse response, ProtocolVersion version,
+            Gson gson) throws DataParsingException {
+        if (!(response instanceof PortalIotCommandJsonResponse jsonResponse)
+                || jsonResponse.getResponseCode(gson) != 0) {
+            return Optional.empty();
         }
-        JsonElement mode = jsonResponse.getResponsePayloadAs(gson, JsonObject.class).get("mode");
-        if (mode == null || !mode.isJsonPrimitive() || !mode.getAsJsonPrimitive().isNumber()) {
+        JsonElement value = jsonResponse.getResponsePayloadAs(gson, JsonObject.class).get("mode");
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
             throw new DataParsingException("Work mode is missing in response");
         }
         try {
-            return WorkMode.fromJsonValue(mode.getAsInt());
+            return Optional.of(WorkMode.fromJsonValue(value.getAsInt()));
         } catch (IllegalArgumentException e) {
             throw new DataParsingException(e);
         }

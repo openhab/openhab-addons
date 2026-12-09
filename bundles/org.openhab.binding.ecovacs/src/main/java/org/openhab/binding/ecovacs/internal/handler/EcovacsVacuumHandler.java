@@ -39,7 +39,7 @@ import org.openhab.binding.ecovacs.internal.api.commands.EmptyDustbinCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetBatteryInfoCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetChargeStateCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetCleanStateCommand;
-import org.openhab.binding.ecovacs.internal.api.commands.GetCleaningSpeedCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetCleaningIntensityCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetComponentLifeSpanCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetContinuousCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetCustomMoppingWaterAmountCommand;
@@ -57,12 +57,13 @@ import org.openhab.binding.ecovacs.internal.api.commands.GetVolumeCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetWaterSystemPresentCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetWorkModeCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GoChargingCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.IotDeviceCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.PauseCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.PlaySoundCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.ResumeCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SceneCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetActiveMapCommand;
-import org.openhab.binding.ecovacs.internal.api.commands.SetCleaningSpeedCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.SetCleaningIntensityCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetContinuousCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetCustomMoppingWaterAmountCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetDefaultCleanPassesCommand;
@@ -78,7 +79,7 @@ import org.openhab.binding.ecovacs.internal.api.commands.StopCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.model.ChargeMode;
 import org.openhab.binding.ecovacs.internal.api.model.CleanLogRecord;
 import org.openhab.binding.ecovacs.internal.api.model.CleanMode;
-import org.openhab.binding.ecovacs.internal.api.model.CleaningSpeed;
+import org.openhab.binding.ecovacs.internal.api.model.CleaningIntensity;
 import org.openhab.binding.ecovacs.internal.api.model.Component;
 import org.openhab.binding.ecovacs.internal.api.model.DeviceCapability;
 import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
@@ -234,10 +235,11 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                     device.sendCommand(new SetWorkModeCommand(mode.get()));
                     return;
                 }
-            } else if (channel.equals(CHANNEL_ID_CLEANING_SPEED) && command instanceof StringType) {
-                Optional<CleaningSpeed> speed = CLEANING_SPEED_MAPPING.findMappedEnumValue(command.toString());
-                if (speed.isPresent()) {
-                    device.sendCommand(new SetCleaningSpeedCommand(speed.get()));
+            } else if (channel.equals(CHANNEL_ID_CLEANING_INTENSITY) && command instanceof StringType) {
+                Optional<CleaningIntensity> intensity = CLEANING_INTENSITY_MAPPING
+                        .findMappedEnumValue(command.toString());
+                if (intensity.isPresent()) {
+                    device.sendCommand(new SetCleaningIntensityCommand(intensity.get()));
                     return;
                 }
             } else if (channel.equals(CHANNEL_ID_CLEANING_PASSES) && command instanceof DecimalType type) {
@@ -468,7 +470,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         }
     }
 
-    private void removeUnsupportedChannels(EcovacsDevice device) {
+    private void removeUnsupportedChannels(EcovacsDevice device) throws InterruptedException {
         ThingBuilder builder = editThing();
         boolean hasChanges = false;
 
@@ -501,14 +503,16 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP);
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP_ROOMS);
         }
-        if (!device.hasCapability(DeviceCapability.MULTIPLE_MAPS)) {
+        if (!device.hasCapability(DeviceCapability.MAPPING)
+                || isRejectedByDevice(device, CHANNEL_ID_ACTIVE_MAP, new GetSavedMapsCommand())) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_ACTIVE_MAP);
         }
-        if (!device.hasCapability(DeviceCapability.WORK_MODE)) {
+        if (!device.hasCapability(DeviceCapability.MOPPING_SYSTEM)
+                || isRejectedByDevice(device, CHANNEL_ID_WORK_MODE, new GetWorkModeCommand())) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_WORK_MODE);
         }
-        if (!device.hasCapability(DeviceCapability.CLEANING_SPEED)) {
-            hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CLEANING_SPEED);
+        if (isRejectedByDevice(device, CHANNEL_ID_CLEANING_INTENSITY, new GetCleaningIntensityCommand())) {
+            hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CLEANING_INTENSITY);
         }
         if (!device.hasCapability(DeviceCapability.READ_NETWORK_INFO)) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_WIFI_RSSI);
@@ -531,6 +535,23 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
 
         if (hasChanges) {
             updateThing(builder.build());
+        }
+    }
+
+    /**
+     * Checks a setting no device capability tells about by querying it, as long as its channel still exists.
+     * Only an answer of the device rejecting the query counts as missing support; failing to get an answer doesn't.
+     */
+    private boolean isRejectedByDevice(EcovacsDevice device, String channelId,
+            IotDeviceCommand<? extends Optional<?>> query) throws InterruptedException {
+        if (getThing().getChannel(channelId) == null) {
+            return false;
+        }
+        try {
+            return device.sendCommand(query).isEmpty();
+        } catch (EcovacsApiException e) {
+            logger.debug("{}: Checking support for channel {} failed", serialNumber, channelId, e);
+            return false;
         }
     }
 
@@ -727,17 +748,20 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 }
             }
 
-            if (device.hasCapability(DeviceCapability.MULTIPLE_MAPS)) {
+            // these channels only remain on devices supporting the settings, see removeUnsupportedChannels()
+            if (getThing().getChannel(CHANNEL_ID_ACTIVE_MAP) != null) {
                 // the map refresh already fetched the saved maps
-                updateSavedMaps(refreshMap ? currentMap.savedMaps() : device.sendCommand(new GetSavedMapsCommand()));
+                updateSavedMaps(refreshMap ? currentMap.savedMaps()
+                        : Objects.requireNonNull(device.sendCommand(new GetSavedMapsCommand()).orElse(List.of())));
             }
-            if (device.hasCapability(DeviceCapability.WORK_MODE)) {
-                WorkMode mode = device.sendCommand(new GetWorkModeCommand());
-                updateState(CHANNEL_ID_WORK_MODE, stringToState(WORK_MODE_MAPPING.getMappedValue(mode)));
+            if (getThing().getChannel(CHANNEL_ID_WORK_MODE) != null) {
+                device.sendCommand(new GetWorkModeCommand()).ifPresent(mode -> updateState(CHANNEL_ID_WORK_MODE,
+                        stringToState(WORK_MODE_MAPPING.getMappedValue(mode))));
             }
-            if (device.hasCapability(DeviceCapability.CLEANING_SPEED)) {
-                CleaningSpeed speed = device.sendCommand(new GetCleaningSpeedCommand());
-                updateState(CHANNEL_ID_CLEANING_SPEED, stringToState(CLEANING_SPEED_MAPPING.getMappedValue(speed)));
+            if (getThing().getChannel(CHANNEL_ID_CLEANING_INTENSITY) != null) {
+                device.sendCommand(new GetCleaningIntensityCommand())
+                        .ifPresent(intensity -> updateState(CHANNEL_ID_CLEANING_INTENSITY,
+                                stringToState(CLEANING_INTENSITY_MAPPING.getMappedValue(intensity))));
             }
 
             if (device.hasCapability(DeviceCapability.CLEAN_SPEED_CONTROL)) {

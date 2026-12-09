@@ -12,11 +12,13 @@
  */
 package org.openhab.binding.ecovacs.internal.api.commands;
 
+import java.util.Optional;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.ecovacs.internal.api.impl.ProtocolVersion;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.AbstractPortalIotCommandResponse;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.PortalIotCommandJsonResponse;
-import org.openhab.binding.ecovacs.internal.api.model.CleaningSpeed;
+import org.openhab.binding.ecovacs.internal.api.model.CleaningIntensity;
 import org.openhab.binding.ecovacs.internal.api.util.DataParsingException;
 
 import com.google.gson.Gson;
@@ -24,27 +26,30 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
+ * Gets the cleaning intensity. The result is empty if the device doesn't support it.
+ *
  * @author Andreas Rothstein - Initial contribution
  */
 @NonNullByDefault
-public class GetCleaningSpeedCommand extends IotDeviceCommand<CleaningSpeed> {
+public class GetCleaningIntensityCommand extends IotDeviceCommand<Optional<CleaningIntensity>> {
     @Override
     public String getName(ProtocolVersion version) {
         return "getCustomAreaMode";
     }
 
     @Override
-    public CleaningSpeed convertResponse(AbstractPortalIotCommandResponse response, ProtocolVersion version, Gson gson)
-            throws DataParsingException {
-        if (!(response instanceof PortalIotCommandJsonResponse jsonResponse)) {
-            throw new DataParsingException("Cleaning speed requires a JSON response");
+    public Optional<CleaningIntensity> convertResponse(AbstractPortalIotCommandResponse response,
+            ProtocolVersion version, Gson gson) throws DataParsingException {
+        if (!(response instanceof PortalIotCommandJsonResponse jsonResponse)
+                || jsonResponse.getResponseCode(gson) != 0) {
+            return Optional.empty();
         }
-        JsonElement speed = jsonResponse.getResponsePayloadAs(gson, JsonObject.class).get("sweepMode");
-        if (speed == null || !speed.isJsonPrimitive() || !speed.getAsJsonPrimitive().isNumber()) {
-            throw new DataParsingException("Cleaning speed is missing in response");
+        JsonElement value = jsonResponse.getResponsePayloadAs(gson, JsonObject.class).get("sweepMode");
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+            throw new DataParsingException("Cleaning intensity is missing in response");
         }
         try {
-            return CleaningSpeed.fromJsonValue(speed.getAsInt());
+            return Optional.of(CleaningIntensity.fromJsonValue(value.getAsInt()));
         } catch (IllegalArgumentException e) {
             throw new DataParsingException(e);
         }

@@ -15,6 +15,7 @@ package org.openhab.binding.ecovacs.internal.handler;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -60,7 +61,8 @@ class CurrentMap {
      * Fetches the outlines, rooms and virtual walls of the active map from the device.
      */
     void refreshLayout(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
-        List<SavedMap> savedMaps = device.sendCommand(new GetSavedMapsCommand());
+        List<SavedMap> savedMaps = Objects
+                .requireNonNull(device.sendCommand(new GetSavedMapsCommand()).orElse(List.of()));
         synchronized (this) {
             this.savedMaps = savedMaps;
         }

@@ -13,6 +13,7 @@
 package org.openhab.binding.ecovacs.internal.api.commands;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.ecovacs.internal.api.impl.ProtocolVersion;
@@ -25,23 +26,25 @@ import org.openhab.binding.ecovacs.internal.api.util.DataParsingException;
 import com.google.gson.Gson;
 
 /**
- * Gets the maps saved on the device. Unused map slots are skipped.
+ * Gets the maps saved on the device. Unused map slots are skipped. The result is empty if the device doesn't
+ * support saving maps.
  *
  * @author Andreas Rothstein - Initial contribution
  */
 @NonNullByDefault
-public class GetSavedMapsCommand extends IotDeviceCommand<List<SavedMap>> {
+public class GetSavedMapsCommand extends IotDeviceCommand<Optional<List<SavedMap>>> {
     @Override
     public String getName(ProtocolVersion version) {
         return "getCachedMapInfo";
     }
 
     @Override
-    public List<SavedMap> convertResponse(AbstractPortalIotCommandResponse response, ProtocolVersion version, Gson gson)
-            throws DataParsingException {
-        if (!(response instanceof PortalIotCommandJsonResponse jsonResponse)) {
-            throw new DataParsingException("Saved maps require a JSON response");
+    public Optional<List<SavedMap>> convertResponse(AbstractPortalIotCommandResponse response, ProtocolVersion version,
+            Gson gson) throws DataParsingException {
+        if (!(response instanceof PortalIotCommandJsonResponse jsonResponse)
+                || jsonResponse.getResponseCode(gson) != 0) {
+            return Optional.empty();
         }
-        return jsonResponse.getResponsePayloadAs(gson, CachedMapInfoReport.class).toSavedMaps();
+        return Optional.of(jsonResponse.getResponsePayloadAs(gson, CachedMapInfoReport.class).toSavedMaps());
     }
 }

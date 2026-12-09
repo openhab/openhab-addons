@@ -15,7 +15,7 @@ package org.openhab.binding.ecovacs.internal.api.commands;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.ecovacs.internal.api.impl.ProtocolVersion;
-import org.openhab.binding.ecovacs.internal.api.model.CleaningSpeed;
+import org.openhab.binding.ecovacs.internal.api.model.CleaningIntensity;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -24,11 +24,11 @@ import com.google.gson.JsonObject;
  * @author Andreas Rothstein - Initial contribution
  */
 @NonNullByDefault
-public class SetCleaningSpeedCommand extends AbstractNoResponseCommand {
-    private final CleaningSpeed speed;
+public class SetCleaningIntensityCommand extends AbstractNoResponseCommand {
+    private final CleaningIntensity intensity;
 
-    public SetCleaningSpeedCommand(CleaningSpeed speed) {
-        this.speed = speed;
+    public SetCleaningIntensityCommand(CleaningIntensity intensity) {
+        this.intensity = intensity;
     }
 
     @Override
@@ -39,7 +39,7 @@ public class SetCleaningSpeedCommand extends AbstractNoResponseCommand {
     @Override
     protected @Nullable JsonElement getJsonPayloadArgs(ProtocolVersion version) {
         JsonObject args = new JsonObject();
-        args.addProperty("sweepMode", speed.toJsonValue());
+        args.addProperty("sweepMode", intensity.toJsonValue());
         return args;
     }
 }
