@@ -15,19 +15,19 @@ package org.openhab.binding.ecovacs.internal.api.model;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * How fast or thoroughly the device cleans.
+ * How thoroughly the device cleans: in the standard way, quickly or deeply.
  *
  * @author Andreas Rothstein - Initial contribution
  */
 @NonNullByDefault
-public enum CleaningSpeed {
+public enum CleaningIntensity {
     STANDARD(0),
     DEEP(1),
-    FAST(2);
+    QUICK(2);
 
     private final int jsonValue;
 
-    CleaningSpeed(int jsonValue) {
+    CleaningIntensity(int jsonValue) {
         this.jsonValue = jsonValue;
     }
 
@@ -35,12 +35,12 @@ public enum CleaningSpeed {
         return jsonValue;
     }
 
-    public static CleaningSpeed fromJsonValue(int value) throws IllegalArgumentException {
-        for (CleaningSpeed speed : values()) {
-            if (speed.jsonValue == value) {
-                return speed;
+    public static CleaningIntensity fromJsonValue(int value) throws IllegalArgumentException {
+        for (CleaningIntensity intensity : values()) {
+            if (intensity.jsonValue == value) {
+                return intensity;
             }
         }
-        throw new IllegalArgumentException("Unknown cleaning speed " + value);
+        throw new IllegalArgumentException("Unknown cleaning intensity " + value);
     }
 }

@@ -15,7 +15,7 @@ package org.openhab.binding.ecovacs.internal;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.ecovacs.internal.api.commands.PlaySoundCommand.SoundType;
 import org.openhab.binding.ecovacs.internal.api.model.CleanMode;
-import org.openhab.binding.ecovacs.internal.api.model.CleaningSpeed;
+import org.openhab.binding.ecovacs.internal.api.model.CleaningIntensity;
 import org.openhab.binding.ecovacs.internal.api.model.DeviceCapability;
 import org.openhab.binding.ecovacs.internal.api.model.MoppingWaterAmount;
 import org.openhab.binding.ecovacs.internal.api.model.SuctionPower;
@@ -53,7 +53,7 @@ public class EcovacsBindingConstants {
     public static final String CHANNEL_ID_CLEANING_TIME = "status#current-cleaning-time";
     public static final String CHANNEL_ID_CLEANED_AREA = "status#current-cleaned-area";
     public static final String CHANNEL_ID_CLEANING_PASSES = "settings#cleaning-passes";
-    public static final String CHANNEL_ID_CLEANING_SPEED = "settings#cleaning-speed";
+    public static final String CHANNEL_ID_CLEANING_INTENSITY = "settings#cleaning-intensity";
     public static final String CHANNEL_ID_CLEANING_SPOT_DEFINITION = "status#current-cleaning-spot-definition";
     public static final String CHANNEL_ID_CURRENT_MAP = "status#current-map";
     public static final String CHANNEL_ID_CURRENT_MAP_ROOMS = "status#current-map-rooms";
@@ -122,9 +122,10 @@ public class EcovacsBindingConstants {
             new StateOptionEntry<>(SuctionPower.NORMAL, "normal"), new StateOptionEntry<>(SuctionPower.HIGH, "high"),
             new StateOptionEntry<>(SuctionPower.HIGHER, "higher", DeviceCapability.EXTENDED_CLEAN_SPEED_CONTROL));
 
-    public static final StateOptionMapping<CleaningSpeed> CLEANING_SPEED_MAPPING = StateOptionMapping.of(
-            new StateOptionEntry<>(CleaningSpeed.STANDARD, "standard"),
-            new StateOptionEntry<>(CleaningSpeed.FAST, "fast"), new StateOptionEntry<>(CleaningSpeed.DEEP, "deep"));
+    public static final StateOptionMapping<CleaningIntensity> CLEANING_INTENSITY_MAPPING = StateOptionMapping.of(
+            new StateOptionEntry<>(CleaningIntensity.STANDARD, "standard"),
+            new StateOptionEntry<>(CleaningIntensity.QUICK, "quick"),
+            new StateOptionEntry<>(CleaningIntensity.DEEP, "deep"));
 
     public static final StateOptionMapping<WorkMode> WORK_MODE_MAPPING = StateOptionMapping.of(
             new StateOptionEntry<>(WorkMode.VACUUM_AND_MOP, "vacuum-and-mop"),

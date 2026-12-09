@@ -109,7 +109,7 @@
 			<channel id="true-detect-3d" typeId="true-detect-3d"/>
 			<channel id="active-map" typeId="active-map"/>
 			<channel id="work-mode" typeId="work-mode"/>
-			<channel id="cleaning-speed" typeId="cleaning-speed"/>
+			<channel id="cleaning-intensity" typeId="cleaning-intensity"/>
 		</channels>
 	</channel-group-type>
 
@@ -341,10 +341,10 @@
 		</state>
 	</channel-type>
 
-	<channel-type id="cleaning-speed">
+	<channel-type id="cleaning-intensity">
 		<item-type>String</item-type>
-		<label>Cleaning Speed</label>
-		<description>How fast or thoroughly the device cleans</description>
+		<label>Cleaning Intensity</label>
+		<description>How thoroughly the device cleans</description>
 		<tags>
 			<point>Control</point>
 			<property>Mode</property>
@@ -352,7 +352,7 @@
 		<state>
 			<options>
 				<option value="standard">Standard</option>
-				<option value="fast">Fast</option>
+				<option value="quick">Quick</option>
 				<option value="deep">Deep</option>
 			</options>
 		</state>

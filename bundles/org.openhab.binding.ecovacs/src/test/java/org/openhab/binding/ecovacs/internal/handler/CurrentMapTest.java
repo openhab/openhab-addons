@@ -18,6 +18,7 @@ import static org.mockito.Mockito.*;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -49,7 +50,7 @@ class CurrentMapTest {
                 new MapPoint(0, 1000));
         EcovacsDevice device = mock(EcovacsDevice.class);
         when(device.sendCommand(any(GetSavedMapsCommand.class)))
-                .thenReturn(List.of(new SavedMap("1", "Ground floor", true, 0)));
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", true, 0))));
         when(device.sendCommand(any(GetMapLayoutCommand.class)))
                 .thenReturn(new MapLayout(List.of(new MapLayout.Area("0", outline)), List.of(), List.of(outline)));
         when(device.sendCommand(any(GetMapRoomsCommand.class)))

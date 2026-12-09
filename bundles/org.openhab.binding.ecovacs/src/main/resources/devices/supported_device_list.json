@@ -1030,10 +1030,7 @@
             "uses_clean_results_log_api",
             "custom_water_amount",
             "uses_work_state_query",
-            "map_outlines",
-            "multiple_maps",
-            "work_mode",
-            "cleaning_speed"
+            "map_outlines"
         ]
     }
 ]
