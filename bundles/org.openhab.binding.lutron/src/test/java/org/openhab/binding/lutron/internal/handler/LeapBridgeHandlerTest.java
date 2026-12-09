@@ -522,6 +522,29 @@ class LeapBridgeHandlerTest {
         verify(cco).handleUpdate(LutronCommandType.OUTPUT, "1", "0");
     }
 
+    @Test
+    void blindLevelAndTiltAreSentAsOutputUpdates() {
+        LutronHandler blind = mock(LutronHandler.class);
+        when(blind.getIntegrationId()).thenReturn(1361);
+        handler.childHandlerInitialized(blind, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(PROCESSOR_ZONES);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/1361/status","Level":60,"Tilt":25,"Zone":{"href":"/zone/1361"}}}}\
+                """);
+        verify(blind).handleUpdate(LutronCommandType.OUTPUT, "1", "60");
+        verify(blind).handleUpdate(LutronCommandType.OUTPUT, "9", "25");
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/1361/status","Tilt":50,"Zone":{"href":"/zone/1361"}}}}\
+                """);
+        verify(blind).handleUpdate(LutronCommandType.OUTPUT, "9", "50");
+        verify(blind, times(1)).handleUpdate(eq(LutronCommandType.OUTPUT), eq("1"), any());
+    }
+
     private static String ccoLevel(String level) {
         return """
                 {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\

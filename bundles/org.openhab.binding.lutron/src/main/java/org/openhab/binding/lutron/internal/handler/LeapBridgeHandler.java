@@ -634,10 +634,18 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                     logger.warn("Runtime exception while processing update");
                 }
             } else {
-                // handle switch/dimmer/shade
+                // handle switch/dimmer/shade/blind
                 try {
-                    handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(),
-                            Integer.valueOf(zoneStatus.level).toString());
+                    Integer level = zoneStatus.level;
+                    if (level != null) {
+                        handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(),
+                                level.toString());
+                    }
+                    Integer tilt = zoneStatus.tilt;
+                    if (tilt != null) {
+                        handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_TILTLEVEL.toString(),
+                                tilt.toString());
+                    }
                 } catch (NumberFormatException e) {
                     logger.warn("Number format exception parsing update");
                 } catch (RuntimeException e) {

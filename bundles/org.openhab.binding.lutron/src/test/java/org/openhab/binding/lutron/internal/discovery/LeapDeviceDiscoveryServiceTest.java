@@ -105,6 +105,16 @@ class LeapDeviceDiscoveryServiceTest {
     }
 
     @ParameterizedTest
+    @CsvSource({ "QsWirelessHorizontalSheerBlind, Sheer", "QsWirelessWoodBlind, Venetian",
+            "SerenaTiltOnlyWoodBlind, Venetian", "TriathlonTiltOnlyWoodBlind, Venetian" })
+    void blindDeviceTypeIsDiscoveredWithItsType(String deviceType, String blindType) {
+        DiscoveryResult result = discover(deviceType);
+
+        assertEquals("blind", result.getThingTypeUID().getId());
+        assertEquals(blindType, result.getProperties().get("type"));
+    }
+
+    @ParameterizedTest
     @CsvSource({ "Dimmed, dimmer", "Switched, switch", "FanSpeed, fan", "Shade, shade", "OpenCloseStop, shade" })
     void zoneIsDiscoveredByControlType(String controlType, String thingType) {
         service.processZoneDefinitions(List.of(zone(1361, controlType)), Map.of(547, "Primary Bath"));
@@ -125,6 +135,16 @@ class LeapDeviceDiscoveryServiceTest {
         verify(listener, timeout(5_000)).thingDiscovered(any(), result.capture());
         assertEquals("cco", result.getValue().getThingTypeUID().getId());
         assertEquals("Maintained", result.getValue().getProperties().get("outputType"));
+    }
+
+    @Test
+    void tiltZoneIsDiscoveredAsVenetianBlind() {
+        service.processZoneDefinitions(List.of(zone(1393, "Tilt")), Map.of());
+
+        ArgumentCaptor<DiscoveryResult> result = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(5_000)).thingDiscovered(any(), result.capture());
+        assertEquals("blind", result.getValue().getThingTypeUID().getId());
+        assertEquals("Venetian", result.getValue().getProperties().get("type"));
     }
 
     @Test
