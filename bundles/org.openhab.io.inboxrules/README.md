@@ -8,18 +8,19 @@ Matching discovery results are automatically approved by the core inbox processo
 
 ## Configuration
 
-Configure the add-on through Main UI under **Settings → Add-on Settings → Inbox Rules**, or set `rules` in ConfigAdmin. Each entry is one rule:
+Configure the add-on through Main UI under **Settings → Add-on Settings → Inbox Rules**, or set `rules` in ConfigAdmin.
+Set `enabled` to `false` to disable all rules; it defaults to `true`.
 
-Set `rulesEnabled` to `false` to disable all rules; it defaults to `true`.
+Each entry is one rule:
 
 ```sh
 criteriaKey=value; actionKey=value
 ```
 
-Rules are evaluated in order; the first matching rule approves the result.
-A rule without action keys only approves it.
-Lines beginning with `#` or `//` are comments.
-Invalid rules are ignored.
+- Rules are evaluated in order; the first matching rule approves the result.
+- A rule without action keys only approves it.
+- Lines beginning with `#` or `//` are comments.
+- Invalid rules are ignored.
 
 ### Criteria
 
