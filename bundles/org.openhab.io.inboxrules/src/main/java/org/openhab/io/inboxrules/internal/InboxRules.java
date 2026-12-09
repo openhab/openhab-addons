@@ -53,8 +53,24 @@ import org.slf4j.LoggerFactory;
 @ConfigurableService(category = "misc", label = "Inbox Rules", description_uri = "io:inboxrules")
 public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeListener<Thing> {
 
-    private static final Set<String> RULE_KEYS = Set.of("thingUid", "bridgeUid", "label", "representationProperty",
-            "propertyMatch", "configMatch", "setLabel", "setLocation", "setProperties", "setConfig");
+    private static final String CONFIG_ENABLED = "enabled";
+    private static final String CONFIG_RULES = "rules";
+    private static final String POOL_NAME = "inboxrules";
+    private static final String THING_UID = "thingUID";
+    private static final String BRIDGE_UID = "bridgeUID";
+    private static final String LABEL = "label";
+    private static final String REPRESENTATION_PROPERTY = "representationProperty";
+    private static final String PROPERTY_MATCH = "propertyMatch";
+    private static final String CONFIG_MATCH = "configMatch";
+    private static final String SET_LABEL = "setLabel";
+    private static final String SET_LOCATION = "setLocation";
+    private static final String SET_PROPERTIES = "setProperties";
+    private static final String SET_CONFIG = "setConfig";
+    private static final String SET_PREFIX = "set";
+    private static final String PROPERTIES_PREFIX = "properties.";
+
+    private static final Set<String> RULE_KEYS = Set.of(THING_UID, BRIDGE_UID, LABEL, REPRESENTATION_PROPERTY,
+            PROPERTY_MATCH, CONFIG_MATCH, SET_LABEL, SET_LOCATION, SET_PROPERTIES, SET_CONFIG);
 
     private static final Pattern INTERPOLATION_PATTERN = Pattern.compile("\\$\\{([^}]+)}");
 
@@ -80,8 +96,9 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
 
     @Modified
     protected void modified(@Nullable Map<String, Object> properties) {
-        rulesEnabled = properties == null || Boolean.parseBoolean(Objects.toString(properties.get("enabled"), "true"));
-        rules = parseRules(properties == null ? null : properties.get("rules"));
+        rulesEnabled = properties == null
+                || Boolean.parseBoolean(Objects.toString(properties.get(CONFIG_ENABLED), "true"));
+        rules = parseRules(properties == null ? null : properties.get(CONFIG_RULES));
         pendingRules.clear();
     }
 
@@ -119,7 +136,7 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
             return;
         }
 
-        ThreadPoolManager.getScheduledPool("inboxrules").schedule(() -> {
+        ThreadPoolManager.getScheduledPool(POOL_NAME).schedule(() -> {
             Thing latestThing = registry.get(thing.getUID());
             if (latestThing == null) {
                 return;
@@ -128,21 +145,21 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
             Map<String, String> rule = pending.rule();
             DiscoveryResult result = pending.result();
             ThingBuilder builder = ThingBuilder.create(latestThing);
-            String setLabel = rule.get("setLabel");
+            String setLabel = rule.get(SET_LABEL);
             if (setLabel != null) {
                 builder.withLabel(interpolate(setLabel, result));
             }
-            String setLocation = rule.get("setLocation");
+            String setLocation = rule.get(SET_LOCATION);
             if (setLocation != null) {
                 builder.withLocation(interpolate(setLocation, result));
             }
-            String setProperties = rule.get("setProperties");
+            String setProperties = rule.get(SET_PROPERTIES);
             if (setProperties != null) {
                 Map<String, String> properties = new HashMap<>(latestThing.getProperties());
                 applyStringValues(setProperties, properties, result);
                 builder.withProperties(properties);
             }
-            String setConfig = rule.get("setConfig");
+            String setConfig = rule.get(SET_CONFIG);
             if (setConfig != null) {
                 Configuration configuration = new Configuration(latestThing.getConfiguration());
                 applyConfigurationValues(setConfig, configuration, result);
@@ -168,17 +185,17 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
 
     private boolean ruleMatches(Map<String, String> rule, DiscoveryResult result) {
         var bridgeUID = result.getBridgeUID();
-        if (!matchesIfConfigured(rule, "thingUid", result.getThingUID().getAsString())
-                || !matchesIfConfigured(rule, "bridgeUid", bridgeUID == null ? null : bridgeUID.getAsString())
-                || !matchesIfConfigured(rule, "label", result.getLabel())) {
+        if (!matchesIfConfigured(rule, THING_UID, result.getThingUID().getAsString())
+                || !matchesIfConfigured(rule, BRIDGE_UID, bridgeUID == null ? null : bridgeUID.getAsString())
+                || !matchesIfConfigured(rule, LABEL, result.getLabel())) {
             return false;
         }
         String representationProperty = result.getRepresentationProperty();
         String representationValue = representationProperty == null ? null
                 : Objects.toString(result.getProperties().get(representationProperty), null);
-        return matchesIfConfigured(rule, "representationProperty", representationValue)
-                && matchesProperties(rule.get("propertyMatch"), result.getProperties())
-                && matchesProperties(rule.get("configMatch"), result.getProperties());
+        return matchesIfConfigured(rule, REPRESENTATION_PROPERTY, representationValue)
+                && matchesProperties(rule.get(PROPERTY_MATCH), result.getProperties())
+                && matchesProperties(rule.get(CONFIG_MATCH), result.getProperties());
     }
 
     private boolean matchesIfConfigured(Map<String, String> rule, String key, @Nullable String value) {
@@ -230,11 +247,12 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
         while (matcher.find()) {
             String variable = matcher.group(1);
             String replacement = switch (variable) {
-                case "label" -> result.getLabel();
-                case "thingUID" -> result.getThingUID().getAsString();
-                case "bridgeUID" -> Objects.toString(result.getBridgeUID(), "");
-                default -> variable.startsWith("properties.")
-                        ? Objects.toString(result.getProperties().get(variable.substring("properties.".length())), "")
+                case LABEL -> result.getLabel();
+                case THING_UID -> result.getThingUID().getAsString();
+                case BRIDGE_UID -> Objects.toString(result.getBridgeUID(), "");
+                default -> variable.startsWith(PROPERTIES_PREFIX)
+                        ? Objects.toString(result.getProperties().get(variable.substring(PROPERTIES_PREFIX.length())),
+                                "")
                         : "";
             };
             matcher.appendReplacement(interpolated, Matcher.quoteReplacement(replacement));
@@ -265,7 +283,7 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
     }
 
     private boolean hasActions(Map<String, String> rule) {
-        return rule.keySet().stream().anyMatch(key -> key.startsWith("set"));
+        return rule.keySet().stream().anyMatch(key -> key.startsWith(SET_PREFIX));
     }
 
     private List<Map<String, String>> parseRules(@Nullable Object configuredRules) {

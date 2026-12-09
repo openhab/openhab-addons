@@ -51,7 +51,7 @@ class InboxRulesTest {
     void testMatchesConfiguredCriteriaAndIgnoresComments() {
         InboxRules rules = new InboxRules();
         rules.modified(Map.of("rules",
-                "# ignored comment\n// another comment\nthingUid=demo:thing:*; bridgeUid=demo:bridge:main; label=Door ?ensor; representationProperty=ABC-*; propertyMatch=model=WX-*,firmware:1.?; configMatch=mode=discovery"));
+                "# ignored comment\n// another comment\nthingUID=demo:thing:*; bridgeUID=demo:bridge:main; label=Door ?ensor; representationProperty=ABC-*; propertyMatch=model=WX-*,firmware:1.?; configMatch=mode=discovery"));
 
         assertTrue(rules.test(discoveryResult(
                 Map.of("serialNumber", "ABC-123", "model", "WX-2", "firmware", "1.4", "mode", "discovery"))));
@@ -60,11 +60,21 @@ class InboxRulesTest {
     }
 
     @Test
+    void testPropertyMatchDoesNotMatchMissingProperty() {
+        InboxRules rules = new InboxRules();
+        rules.modified(Map.of("rules", "propertyMatch=serial=*"));
+        DiscoveryResult result = DiscoveryResultBuilder.create(THING_UID).withThingType(THING_TYPE_UID)
+                .withBridge(BRIDGE_UID).withLabel("Door Sensor").withProperties(Map.of()).build();
+
+        assertFalse(rules.test(result));
+    }
+
+    @Test
     void testRulesCanBeDisabledGlobally() {
         ThingRegistry registry = mock(ThingRegistry.class);
         InboxRules rules = new InboxRules();
         rules.setThingRegistry(registry);
-        rules.modified(Map.of("enabled", false, "rules", "thingUid=demo:thing:device; setLabel=Approved"));
+        rules.modified(Map.of("enabled", false, "rules", "thingUID=demo:thing:device; setLabel=Approved"));
         Thing thing = ThingBuilder.create(THING_TYPE_UID, THING_UID).build();
 
         assertFalse(rules.test(discoveryResult(Map.of("serialNumber", "ABC-123"))));
@@ -79,7 +89,7 @@ class InboxRulesTest {
         InboxRules rules = new InboxRules();
         rules.setThingRegistry(registry);
         rules.modified(Map.of("rules",
-                "thingUid=demo:thing:device; setLabel=${label} (approved); setLocation=${properties.room}; setProperties=source=${properties.serialNumber}; setConfig=mode=automatic"));
+                "thingUID=demo:thing:device; setLabel=${label} (approved); setLocation=${properties.room}; setProperties=source=${properties.serialNumber}; setConfig=mode=automatic"));
         DiscoveryResult result = discoveryResult(Map.of("serialNumber", "ABC-123", "room", "Kitchen"));
         Thing approvedThing = ThingBuilder.create(THING_TYPE_UID, THING_UID).withLabel(result.getLabel())
                 .withProperties(Map.of("serialNumber", "ABC-123"))

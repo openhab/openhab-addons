@@ -29,7 +29,7 @@ criteriaKey=value; actionKey=value
 
 ### Criteria
 
-- `thingUid`, `bridgeUid`, and `label` match the corresponding discovery result values.
+- `thingUID`, `bridgeUID`, and `label` match the corresponding discovery result values.
 - `representationProperty` matches the value stored at the result's representation property.
 - `propertyMatch` and `configMatch` accept comma-separated `key=value` or `key:value` comparisons against discovery properties.
 - Criteria support `*` (zero or more characters) and `?` (one character).
