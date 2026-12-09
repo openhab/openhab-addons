@@ -59,6 +59,7 @@ import org.mockito.ArgumentCaptor;
 import org.openhab.binding.lutron.internal.config.LeapBridgeConfig;
 import org.openhab.binding.lutron.internal.discovery.LeapDeviceDiscoveryService;
 import org.openhab.binding.lutron.internal.protocol.DeviceCommand;
+import org.openhab.binding.lutron.internal.protocol.GroupCommand;
 import org.openhab.binding.lutron.internal.protocol.OutputCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
@@ -647,6 +648,62 @@ class LeapBridgeHandlerTest {
 
         awaitRequest(requests, Request.getExpandedButtonGroups(1409));
         awaitRequest(requests, Request.getExpandedButtonGroups(1488));
+    }
+
+    @Test
+    void areaOccupancyIsSentToTheGroupOfTheArea() {
+        OGroupHandler group = mock(OGroupHandler.class);
+        when(group.getIntegrationId()).thenReturn(547);
+        handler.childHandlerInitialized(group, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaStatus",\
+                "StatusCode":"200 OK","Url":"/area/status"},"Body":{"AreaStatuses":[\
+                {"href":"/area/3/status","CurrentScene":null},\
+                {"href":"/area/547/status","OccupancyStatus":"Occupied","CurrentScene":null}]}}\
+                """);
+
+        verify(group).handleUpdate(LutronCommandType.GROUP, "3", "3");
+        verify(group, times(1)).handleUpdate(any(), any(String[].class));
+    }
+
+    @Test
+    void areaThatReportsUnknownOccupancyReachesOnlyItsOwnGroup() {
+        // Shape of an Athena /area/status reply, where areas without sensors report Unknown
+        OGroupHandler group = mock(OGroupHandler.class);
+        when(group.getIntegrationId()).thenReturn(547);
+        handler.childHandlerInitialized(group, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"MultipleAreaStatus",\
+                "StatusCode":"200 OK","Url":"/area/status"},"Body":{"AreaStatuses":[\
+                {"href":"/area/3/status","Level":0,"OccupancyStatus":"Unknown"},\
+                {"href":"/area/547/status","Level":0,"OccupancyStatus":"Unknown"}]}}\
+                """);
+
+        verify(group).handleUpdate(LutronCommandType.GROUP, "3", "255");
+        verify(group, times(1)).handleUpdate(any(), any(String[].class));
+    }
+
+    @Test
+    void processorSubscribesToAreaStatus() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron RadioRA 3 Project")
+                .getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.subscribeAreaStatus());
+        assertTrue(handler.isProcessor());
+        assertEquals(Request.getAreaStatuses(),
+                String.valueOf(new GroupCommand(LutronOperation.QUERY, 547, GroupCommand.ACTION_GROUPSTATE, null)
+                        .leapCommand(handler, null)));
     }
 
     private static String ccoLevel(String level) {
