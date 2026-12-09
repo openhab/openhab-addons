@@ -73,23 +73,30 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
 
     HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component, Value template,
             String defaultValue, Map<String, @Nullable Object> variables) {
-        this(python, component, template, false, defaultValue, false, null, variables);
+        this(python, component, template, false, defaultValue, false, null,
+                component.getConfig().getEncoding().isEmpty(), variables);
+    }
+
+    public HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
+            Value template, String defaultValue, boolean rawInput) {
+        this(python, component, template, false, defaultValue, false, null, rawInput, Map.of());
     }
 
     private HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, boolean command, String defaultValue, boolean parseValueAsInteger,
             @Nullable String temporalValueType) {
-        this(python, component, template, command, defaultValue, parseValueAsInteger, temporalValueType, Map.of());
+        this(python, component, template, command, defaultValue, parseValueAsInteger, temporalValueType,
+                component.getConfig().getEncoding().isEmpty(), Map.of());
     }
 
     private HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, boolean command, String defaultValue, boolean parseValueAsInteger,
-            @Nullable String temporalValueType, Map<String, @Nullable Object> variables) {
+            @Nullable String temporalValueType, boolean raw, Map<String, @Nullable Object> variables) {
         super((String) null);
         this.python = python;
         this.component = component;
         this.command = command;
-        this.raw = component.getConfig().getEncoding().isEmpty();
+        this.raw = raw;
         this.template = command ? python.newCommandTemplate(template) : python.newValueTemplate(template);
         this.defaultValue = defaultValue;
         this.parseValueAsInteger = parseValueAsInteger;

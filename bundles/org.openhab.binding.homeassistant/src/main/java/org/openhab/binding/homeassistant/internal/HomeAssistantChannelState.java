@@ -88,6 +88,9 @@ public class HomeAssistantChannelState extends ChannelState {
         }
         if (!readOnly && outgoingTransformation instanceof HomeAssistantChannelTransformation transformation) {
             Command value = cachedValue.parseCommand(command);
+            if (value == null) {
+                return CompletableFuture.completedFuture(false);
+            }
             if (value instanceof QuantityType<?> quantity) {
                 value = new DecimalType(quantity.toBigDecimal());
             }
