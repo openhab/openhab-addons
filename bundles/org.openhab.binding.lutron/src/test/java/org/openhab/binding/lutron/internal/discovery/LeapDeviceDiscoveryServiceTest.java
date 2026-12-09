@@ -118,6 +118,16 @@ class LeapDeviceDiscoveryServiceTest {
     }
 
     @Test
+    void ccoZoneIsDiscoveredAsMaintainedOutput() {
+        service.processZoneDefinitions(List.of(zone(1393, "CCO")), Map.of());
+
+        ArgumentCaptor<DiscoveryResult> result = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(5_000)).thingDiscovered(any(), result.capture());
+        assertEquals("cco", result.getValue().getThingTypeUID().getId());
+        assertEquals("Maintained", result.getValue().getProperties().get("outputType"));
+    }
+
+    @Test
     void zoneOfUnknownControlTypeIsNotDiscovered() {
         service.processZoneDefinitions(List.of(zone(1393, "Unknown"), zone(1361, "Dimmed")), Map.of());
 

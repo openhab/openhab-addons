@@ -202,6 +202,16 @@ public class Request {
         return request(CommuniqueType.SUBSCRIBEREQUEST, "/area/status");
     }
 
+    public static String goToCCOLevel(int zone, boolean closed) {
+        String request = """
+                {"CommuniqueType": "CreateRequest",\
+                "Header": {"Url": "/zone/%d/commandprocessor"},\
+                "Body": {"Command": {"CommandType": "GoToCCOLevel",\
+                "CCOLevelParameters": {"CCOLevel": "%s"}}}}\
+                """;
+        return String.format(request, zone, closed ? "Closed" : "Open");
+    }
+
     public static String getAssociatedZones(int area) {
         return request(CommuniqueType.READREQUEST, String.format("/area/%d/associatedzone", area));
     }

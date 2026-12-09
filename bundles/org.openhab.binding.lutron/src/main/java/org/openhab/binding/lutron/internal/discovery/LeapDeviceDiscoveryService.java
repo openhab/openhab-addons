@@ -225,6 +225,10 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                 case "OpenCloseStop":
                     notifyDiscovery(THING_TYPE_SHADE, zoneId, label);
                     break;
+                case "CCO":
+                    // LEAP reports the state of a CCO zone, so it is discovered as a maintained output
+                    notifyDiscovery(THING_TYPE_CCO, zoneId, label, CCO_TYPE, CCO_TYPE_MAINTAINED);
+                    break;
                 default:
                     logger.info("Unrecognized zone control type: {} id: {}", controlType, zoneId);
                     break;
