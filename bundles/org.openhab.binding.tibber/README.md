@@ -644,10 +644,12 @@ The steps can differ by firmware.
 1. Enter a name, for example `openhab`.
 1. Select only the scope `stream` (live meter data over `/ws`).
    Do not select `auth` or `full`: a `full` token opens the whole web interface, like the password.
-1. Select "Create" and copy the token that the page shows.
+1. Select "Create" and copy the token right away, because the page may not show it again.
 1. Enter the token as `password` in the `pulse-bridge` Thing.
 
 Tokens can be removed again on the same page.
+According to the page of the bridge, a token keeps working when the web server is switched off in the configuration of the bridge.
+This was not tested with the Binding.
 
 ### Discovery
 
@@ -738,8 +740,9 @@ A `pulse-bridge` Thing that was approved without a password stays UNINITIALIZED 
 
 - Only Pulse models that read the meter in the SML format are supported, which depends on the model you own.
   Models for other meter types, such as impulse counters, are not supported.
-- The bridge serves only one client at a time.
+- Older bridge firmware serves only one client at a time.
   If you open the live page of the bridge, a browser tab or a Home Assistant integration while the Binding is connected, one of them loses the data.
+  A bridge with firmware 2064-53d0a38b served a second client next to the Binding in a test, but other firmware versions can behave differently.
 - Newer bridge firmware needs a standard websocket handshake to start the stream, while older firmware only answers a plain request.
   The Binding starts with the handshake.
   If the bridge closes the connection or stays silent before the first reading, the next attempt uses the plain request, and the Binding keeps the variant that delivers readings.
