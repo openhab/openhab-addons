@@ -132,7 +132,6 @@ public class HueBridgeNupnpDiscovery extends AbstractDiscoveryService {
     private boolean isReachableAndValidHueBridge(BridgeJsonParameters bridge) {
         String host = bridge.getInternalIpAddress();
         String id = bridge.getId();
-        @Nullable
         String description;
         if (host == null) {
             logger.debug("Bridge not discovered: ip is null");
