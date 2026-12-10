@@ -21,6 +21,7 @@ import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -157,20 +158,20 @@ class HomekitAccessoryHandlerMultiServiceTest {
             Object... args) throws Exception {
         Method method = HomekitAccessoryHandler.class.getDeclaredMethod(name, types);
         method.setAccessible(true);
-        return method.invoke(handler, args);
+        return Objects.requireNonNull(method.invoke(handler, args));
     }
 
     private static Object field(HomekitAccessoryHandler handler, String name) throws Exception {
         Field field = HomekitAccessoryHandler.class.getDeclaredField(name);
         field.setAccessible(true);
-        return field.get(handler);
+        return Objects.requireNonNull(field.get(handler));
     }
 
     /** Invokes a no-argument accessor of a private record, e.g. {@code hsbChannelUID()}. */
     private static Object accessor(Object record, String name) throws Exception {
         Method method = record.getClass().getDeclaredMethod(name);
         method.setAccessible(true);
-        return method.invoke(record);
+        return Objects.requireNonNull(method.invoke(record));
     }
 
     private static Map<Long, LightModel> lightModelsByService(HomekitAccessoryHandler handler, Accessory accessory)
