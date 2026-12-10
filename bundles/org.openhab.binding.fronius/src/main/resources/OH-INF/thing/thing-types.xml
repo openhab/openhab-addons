@@ -716,8 +716,8 @@
 			entry. Writing sets an all-time CHARGE_MIN entry and is refused while other CHARGE_MIN entries exist (writable,
 			requires battery control)</description>
 		<tags>
-			<tag>Setpoint</tag>
-			<tag>Power</tag>
+			<point>Setpoint</point>
+			<property>Power</property>
 		</tags>
 		<state pattern="%.0f W"/>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
@@ -729,8 +729,8 @@
 			entry. Writing sets an all-time CHARGE_MAX entry and is refused while other CHARGE_MAX entries exist (writable,
 			requires battery control)</description>
 		<tags>
-			<tag>Setpoint</tag>
-			<tag>Power</tag>
+			<point>Setpoint</point>
+			<property>Power</property>
 		</tags>
 		<state pattern="%.0f W"/>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
@@ -742,8 +742,8 @@
 			use entry. Writing sets an all-time DISCHARGE_MIN entry and is refused while other DISCHARGE_MIN entries exist
 			(writable, requires battery control)</description>
 		<tags>
-			<tag>Setpoint</tag>
-			<tag>Power</tag>
+			<point>Setpoint</point>
+			<property>Power</property>
 		</tags>
 		<state pattern="%.0f W"/>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
@@ -755,8 +755,8 @@
 			use entry. Writing sets an all-time DISCHARGE_MAX entry and is refused while other DISCHARGE_MAX entries exist
 			(writable, requires battery control)</description>
 		<tags>
-			<tag>Setpoint</tag>
-			<tag>Power</tag>
+			<point>Setpoint</point>
+			<property>Power</property>
 		</tags>
 		<state pattern="%.0f W"/>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
