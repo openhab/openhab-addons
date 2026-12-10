@@ -41,7 +41,7 @@ import com.google.gson.JsonParser;
 public class HomeAssistantInfraredThingActions implements ThingActions {
     private static final String INVALID_TIMINGS = "Timings must contain a non-empty sequence of non-zero 32-bit integers";
 
-    private volatile @Nullable HomeAssistantThingHandler handler;
+    private @Nullable HomeAssistantThingHandler handler;
 
     @Override
     public void setThingHandler(@Nullable ThingHandler handler) {
