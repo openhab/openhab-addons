@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.const import (
     CONCENTRATION_GRAMS_PER_CUBIC_METER,
@@ -481,7 +481,7 @@ class SensorDeviceClass(StrEnum):
     """
 
 
-DEVICE_CLASSES_SCHEMA: Final = vol.All(vol.Lower, vol.Coerce(SensorDeviceClass))
+DEVICE_CLASSES_SCHEMA: Final = probatio.All(probatio.Lower, probatio.Coerce(SensorDeviceClass))
 
 
 class SensorStateClass(StrEnum):
@@ -504,7 +504,7 @@ class SensorStateClass(StrEnum):
     For example: an amount of consumed gas"""
 
 
-STATE_CLASSES_SCHEMA: Final = vol.All(vol.Lower, vol.Coerce(SensorStateClass))
+STATE_CLASSES_SCHEMA: Final = probatio.All(probatio.Lower, probatio.Coerce(SensorStateClass))
 
 
 DEVICE_CLASS_UNITS: dict[SensorDeviceClass, set[type[StrEnum] | str | None]] = {

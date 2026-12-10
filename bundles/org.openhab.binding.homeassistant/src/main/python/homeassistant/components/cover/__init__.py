@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-import voluptuous as vol
+import probatio
 
 
 class CoverDeviceClass(StrEnum):
@@ -23,4 +23,4 @@ class CoverDeviceClass(StrEnum):
     WINDOW = "window"
 
 
-DEVICE_CLASSES_SCHEMA = vol.All(vol.Lower, vol.Coerce(CoverDeviceClass))
+DEVICE_CLASSES_SCHEMA = probatio.All(probatio.Lower, probatio.Coerce(CoverDeviceClass))

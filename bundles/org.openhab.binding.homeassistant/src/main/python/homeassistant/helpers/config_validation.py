@@ -1,4 +1,4 @@
-"""Helpers for config validation using voluptuous."""
+"""Helpers for config validation using Probatio."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import re
 from typing import TYPE_CHECKING, Any, cast, overload
 from urllib.parse import urlparse
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.const import (
     UnitOfTemperature,
@@ -39,8 +39,8 @@ CONFIGURATION_URL_PROTOCOL_SCHEMA_LIST = frozenset(
 )
 
 # Home Assistant types
-positive_int = vol.All(vol.Coerce(int), vol.Range(min=0))
-positive_float = vol.All(vol.Coerce(float), vol.Range(min=0))
+positive_int = probatio.All(probatio.Coerce(int), probatio.Range(min=0))
+positive_float = probatio.All(probatio.Coerce(float), probatio.Range(min=0))
 
 def has_at_most_one_key(*keys: Any) -> Callable[[dict], dict]:
     """Validate that zero keys exist or one key exists."""
@@ -48,11 +48,11 @@ def has_at_most_one_key(*keys: Any) -> Callable[[dict], dict]:
     def validate(obj: dict) -> dict:
         """Test zero keys exist or one key exists in dict."""
         if not isinstance(obj, dict):
-            raise vol.Invalid("expected dictionary")
+            raise probatio.Invalid("expected dictionary")
 
         if len(set(keys) & set(obj)) > 1:
             expected = ", ".join(str(k) for k in keys)
-            raise vol.Invalid(f"must contain at most one of {expected}.")
+            raise probatio.Invalid(f"must contain at most one of {expected}.")
         return obj
 
     return validate
@@ -71,7 +71,7 @@ def boolean(value: Any) -> bool:
     elif isinstance(value, Number):
         # type ignore: https://github.com/python/mypy/issues/3186
         return value != 0  # type: ignore[comparison-overlap]
-    raise vol.Invalid(f"invalid boolean value {value}")
+    raise probatio.Invalid(f"invalid boolean value {value}")
 
 
 def is_regex(value: Any) -> re.Pattern[Any]:
@@ -79,11 +79,11 @@ def is_regex(value: Any) -> re.Pattern[Any]:
     try:
         r = re.compile(value)
     except TypeError as err:
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"value {value} is of the wrong type for a regular expression"
         ) from err
     except re.error as err:
-        raise vol.Invalid(f"value {value} is not a valid regular expression") from err
+        raise probatio.Invalid(f"value {value} is not a valid regular expression") from err
     return r
 
 
@@ -122,13 +122,13 @@ def icon(value: Any) -> str:
     if ":" in str_value and not _WHITESPACE.search(str_value):
         return str_value
 
-    raise vol.Invalid('Icons should be specified in the form "prefix:name"')
+    raise probatio.Invalid('Icons should be specified in the form "prefix:name"')
 
 
 def string(value: Any) -> str:
     """Coerce value to string, except for None."""
     if value is None:
-        raise vol.Invalid("string value is None")
+        raise probatio.Invalid("string value is None")
 
     # This is expected to be the most common case, so check it first.
     if type(value) is str or type(value) is NodeStrClass or isinstance(value, str):
@@ -138,7 +138,7 @@ def string(value: Any) -> str:
         value = value.render_result
 
     elif isinstance(value, (list, dict)):
-        raise vol.Invalid("value should be a string")
+        raise probatio.Invalid("value should be a string")
 
     return str(value)
 
@@ -154,18 +154,18 @@ def url(
     url_in = str(value).strip()
     # urlparse silently drops embedded tabs and newlines.
     if _URL_CONTROL_CHARS.search(url_in):
-        raise vol.Invalid("invalid url")
+        raise probatio.Invalid("invalid url")
     try:
         parsed = urlparse(url_in)
         _port = parsed.port
     except ValueError as err:
-        raise vol.Invalid("invalid url") from err
+        raise probatio.Invalid("invalid url") from err
 
     # HTTP clients encode spaces in the userinfo, path and query, but not the host
     if parsed.scheme not in _schema_list or _WHITESPACE.search(parsed.hostname or ""):
-        raise vol.Invalid("invalid url")
+        raise probatio.Invalid("invalid url")
 
-    return cast(str, vol.Schema(vol.Url())(url_in))
+    return cast(str, probatio.Schema(probatio.Url())(url_in))
 
 
 def configuration_url(value: Any) -> str:
@@ -173,9 +173,9 @@ def configuration_url(value: Any) -> str:
     return url(value, CONFIGURATION_URL_PROTOCOL_SCHEMA_LIST)
 
 
-_TIME_PERIOD_DICT_SCHEMA = vol.Schema(
+_TIME_PERIOD_DICT_SCHEMA = probatio.Schema(
     {
-        unit: vol.Coerce(float)
+        unit: probatio.Coerce(float)
         for unit in ("days", "hours", "minutes", "seconds", "milliseconds")
     }
 )
@@ -185,13 +185,13 @@ def positive_time_period_dict(value: Any) -> timedelta:
     """Validate a mapping of time units and convert it to a non-negative duration."""
     period = _TIME_PERIOD_DICT_SCHEMA(value)
     if not period:
-        raise vol.Invalid("At least one time period unit is required")
+        raise probatio.Invalid("At least one time period unit is required")
     try:
         duration = timedelta(**period)
     except (OverflowError, ValueError) as err:
-        raise vol.Invalid("Time period is out of range") from err
+        raise probatio.Invalid("Time period is out of range") from err
     if duration < timedelta(0):
-        raise vol.Invalid("Time period should be positive")
+        raise probatio.Invalid("Time period should be positive")
     return duration
 
 
@@ -202,22 +202,22 @@ def temperature_unit(value: Any) -> UnitOfTemperature:
         return UnitOfTemperature.CELSIUS
     if value == "F":
         return UnitOfTemperature.FAHRENHEIT
-    raise vol.Invalid("invalid temperature unit (expected C or F)")
+    raise probatio.Invalid("invalid temperature unit (expected C or F)")
 
 
 def template(value: Any | None) -> template_helper.Template:
     """Validate a jinja2 template."""
     if value is None:
-        raise vol.Invalid("template value is None")
+        raise probatio.Invalid("template value is None")
     if isinstance(value, (list, dict, template_helper.Template)):
-        raise vol.Invalid("template value should be a string")
+        raise probatio.Invalid("template value should be a string")
 
     template_value = template_helper.Template(str(value))
 
     try:
         template_value.ensure_valid()
     except TemplateError as ex:
-        raise vol.Invalid(f"invalid template ({ex})") from ex
+        raise probatio.Invalid(f"invalid template ({ex})") from ex
     return template_value
 
 
@@ -269,7 +269,7 @@ def _deprecated_or_removed(
                 arguments = (key, near, option_status)
 
             if raise_if_present:
-                raise vol.Invalid(warning % arguments)
+                raise probatio.Invalid(warning % arguments)
 
             get_integration_logger(__name__).log(level, warning, *arguments)
             value = config[key]

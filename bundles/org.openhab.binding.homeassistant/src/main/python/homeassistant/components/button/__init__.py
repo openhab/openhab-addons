@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-import voluptuous as vol
+import probatio
 
 
 class ButtonDeviceClass(StrEnum):
@@ -15,4 +15,4 @@ class ButtonDeviceClass(StrEnum):
     UPDATE = "update"
 
 
-DEVICE_CLASSES_SCHEMA = vol.All(vol.Lower, vol.Coerce(ButtonDeviceClass))
+DEVICE_CLASSES_SCHEMA = probatio.All(probatio.Lower, probatio.Coerce(ButtonDeviceClass))

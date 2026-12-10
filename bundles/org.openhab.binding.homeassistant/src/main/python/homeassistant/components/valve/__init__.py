@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-import voluptuous as vol
+import probatio
 
 from .const import ValveState
 
@@ -17,4 +17,4 @@ class ValveDeviceClass(StrEnum):
     GAS = "gas"
 
 
-DEVICE_CLASSES_SCHEMA = vol.All(vol.Lower, vol.Coerce(ValveDeviceClass))
+DEVICE_CLASSES_SCHEMA = probatio.All(probatio.Lower, probatio.Coerce(ValveDeviceClass))
