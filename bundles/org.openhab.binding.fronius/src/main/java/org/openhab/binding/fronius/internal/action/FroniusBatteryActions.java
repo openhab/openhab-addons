@@ -262,12 +262,12 @@ public class FroniusBatteryActions implements ThingActions {
         return toFroniusBatteryActions(actions).setBackupReservedBatteryCapacity(percent);
     }
 
-    public static TimeOfUseRecord[] getTimeOfUseSchedules(ThingActions actions) {
+    public static TimeOfUseRecord @Nullable [] getTimeOfUseSchedules(ThingActions actions) {
         return toFroniusBatteryActions(actions).getTimeOfUseSchedules();
     }
 
     @RuleAction(label = "@text/actions.get-time-of-use-schedules.label", description = "@text/actions.get-time-of-use-schedules.description")
-    public @ActionOutput(type = "org.openhab.binding.fronius.internal.api.dto.inverter.batterycontrol.TimeOfUseRecord[]", label = "Schedules") TimeOfUseRecord[] getTimeOfUseSchedules() {
+    public @ActionOutput(type = "org.openhab.binding.fronius.internal.api.dto.inverter.batterycontrol.TimeOfUseRecord[]", label = "Schedules") TimeOfUseRecord @Nullable [] getTimeOfUseSchedules() {
         FroniusBatteryControl batteryControl = getBatteryControl();
         if (batteryControl != null) {
             try {
@@ -278,7 +278,7 @@ public class FroniusBatteryActions implements ThingActions {
                 logger.warn("Failed to read time of use schedules: Invalid username or password");
             }
         }
-        return new TimeOfUseRecord[0];
+        return null;
     }
 
     @Override

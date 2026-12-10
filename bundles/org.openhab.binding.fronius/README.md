@@ -269,7 +269,7 @@ Once the actions instance has been retrieved, you can invoke the following metho
 - `addBatteryChargingLimitSchedule(ZonedDateTime from, ZonedDateTime until, QuantityType<Power> power)`: Add a schedule to limit the battery charging power to at most the specified power in the specified time range.
 - `addBatteryDischargingLimitSchedule(LocalTime from, LocalTime until, QuantityType<Power> power)`: Add a schedule to limit the battery discharging power to at most the specified power in the specified time range.
 - `addBatteryDischargingLimitSchedule(ZonedDateTime from, ZonedDateTime until, QuantityType<Power> power)`: Add a schedule to limit the battery discharging power to at most the specified power in the specified time range.
-- `getTimeOfUseSchedules()`: Returns the current time of use schedule entries of the battery management.
+- `getTimeOfUseSchedules()`: Returns the current time of use schedule entries of the battery management, or `null` if they could not be read.
 - `setBackupReservedBatteryCapacity(int percent)`: Set the reserved battery capacity for backup power.
 - `setBackupReservedBatteryCapacity(PercentType percent)`: Set the reserved battery capacity for backup power.
 
@@ -286,7 +286,7 @@ The `ScheduleType` enum has the following members:
 Its full class name is `org.openhab.binding.fronius.internal.api.dto.inverter.batterycontrol.ScheduleType`.
 You can also provide the name of the enum member as string and the binding will parse the enum member from it.
 
-All methods return a boolean value indicating whether the action was successful.
+All other methods return a boolean value indicating whether the action was successful.
 
 ### Examples
 
