@@ -178,8 +178,8 @@ class HomekitAccessoryHandlerMultiServiceTest {
     private static Map<Long, LightModel> lightModelsByService(HomekitAccessoryHandler handler, Accessory accessory)
             throws Exception {
         @SuppressWarnings("unchecked")
-        Map<Long, LightModel> models = (Map<Long, LightModel>) Objects
-                .requireNonNull(invokePrivate(handler, "lightModelInitialize", new Class<?>[] { Accessory.class }, accessory));
+        Map<Long, LightModel> models = (Map<Long, LightModel>) Objects.requireNonNull(
+                invokePrivate(handler, "lightModelInitialize", new Class<?>[] { Accessory.class }, accessory));
         return models;
     }
 
