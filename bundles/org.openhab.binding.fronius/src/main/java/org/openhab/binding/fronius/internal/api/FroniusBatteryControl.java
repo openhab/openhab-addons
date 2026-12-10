@@ -53,7 +53,7 @@ import com.google.gson.JsonSyntaxException;
  *
  * @author Florian Hotze - Initial contribution
  * @author Christian Jonak-Möchel - Add limit battery (dis)charging power methods, Extend battery settings, Add night
- *         preservation limit getter
+ *         preservation limit getter, Add all-time schedules, Verify and serialize time of use modifications
  */
 @NonNullByDefault
 public class FroniusBatteryControl {
