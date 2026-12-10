@@ -611,6 +611,7 @@ Both are offered in the Inbox, see [Discovery](#discovery).
 - The bridge must be reachable from openHAB in your local network.
   Give it a fixed IP address, for example with a DHCP reservation in your router.
 - The password is the code on the QR label of the bridge.
+  Newer firmware can also create an API token that opens only the live meter data, see [API Token](#api-token).
 - The web interface of the bridge must stay enabled permanently, see the next section.
 - Only Pulse models that read the meter in the SML format are supported, which depends on the model you own.
   Pulse models for other meter types, such as impulse counters, are not supported.
@@ -629,6 +630,24 @@ The steps below follow the guide of the Home Assistant project `marq24/ha-tibber
 1. Restart the bridge so that it returns to your home network.
 
 See the [preparation guide](https://github.com/marq24/ha-tibber-pulse-local/blob/main/preparation.md) for details, screenshots and troubleshooting.
+
+### API Token
+
+Newer bridge firmware can create API tokens.
+A token with the scope `stream` opens only the live meter data, so the Binding does not need the password of the bridge web interface.
+Use it in the `password` parameter of the `pulse-bridge` Thing instead of the password.
+The steps can differ by firmware.
+
+1. Open the web interface of the bridge in a browser and log in with the code on the label.
+1. Select "API tokens" in the menu.
+1. Select "Create token".
+1. Enter a name, for example `openhab`.
+1. Select only the scope `stream` (live meter data over `/ws`).
+   Do not select `auth` or `full`: a `full` token opens the whole web interface, like the password.
+1. Select "Create" and copy the token that the page shows.
+1. Enter the token as `password` in the `pulse-bridge` Thing.
+
+Tokens can be removed again on the same page.
 
 ### Discovery
 
@@ -649,10 +668,10 @@ A manual scan offers the meters again, for example after you removed a `pulse-me
 
 #### `pulse-bridge` Thing Configuration
 
-| Name       | Type | Description                                                                  | Default | Required | Advanced |
-|------------|------|------------------------------------------------------------------------------|---------|----------|----------|
-| `hostname` | text | Host name or IP address of the bridge, without scheme, port, or path.        | N/A     | yes      | no       |
-| `password` | text | Password of the bridge web interface, printed as a code on the bridge label. | N/A     | yes      | no       |
+| Name       | Type | Description                                                                                                   | Default | Required | Advanced |
+|------------|------|---------------------------------------------------------------------------------------------------------------|---------|----------|----------|
+| `hostname` | text | Host name or IP address of the bridge, without scheme, port, or path.                                         | N/A     | yes      | no       |
+| `password` | text | Password of the bridge web interface (the code on the bridge label), or an API token with the scope `stream`. | N/A     | yes      | no       |
 
 Do not configure two `pulse-bridge` Things for the same bridge.
 
@@ -727,9 +746,10 @@ A `pulse-bridge` Thing that was approved without a password stays UNINITIALIZED 
   After a restart of the Thing the first attempt can therefore fail once on older firmware.
 - The communication with the bridge is not encrypted, so the password can be read by anyone who can listen on your local network.
 - The Binding was tested with a Tibber Pulse IR on a bridge with firmware ESP 1811-97099eed / EFR 835-942ac28e.
+  The websocket handshake and an API token with the scope `stream` were also tried on a bridge with firmware 2064-53d0a38b.
   Other firmware versions, other meters and several Pulses on one bridge may behave differently.
 - Meters that report no power leave the power Channels `UNDEF`.
-- Bridges that announce themselves differently from the tested firmware are not discovered, the API token of newer firmware is not supported, and neither are readings that newer firmware decodes itself.
+- Bridges that announce themselves differently from the tested firmware are not discovered, and readings that newer firmware decodes itself are not supported.
 
 ### Pulse Full Example
 
@@ -742,7 +762,7 @@ Bridge tibber:pulse-bridge:home "Tibber Pulse Bridge" [ hostname="192.0.2.20", p
 ```
 
 Replace the host name and the password with the values of your bridge.
-The password is the code on its label.
+The password is the code on its label, or an API token.
 
 #### `pulse.items` Example
 
