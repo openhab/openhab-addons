@@ -755,8 +755,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      */
     private @Nullable LightModelInstance lightModelRefresh(Characteristic cxx) {
         for (LightModelInstance instance : lightModelInstances) {
-            Optional<LightModelLink> link = instance.links().stream().filter(e -> e.cxxIid.equals(cxx.iid))
-                    .findFirst();
+            Optional<LightModelLink> link = instance.links().stream().filter(e -> e.cxxIid.equals(cxx.iid)).findFirst();
             if (link.isPresent() && cxx.value instanceof JsonPrimitive primitiveValue) {
                 LightModel lightModel = instance.lightModel();
                 boolean changed = false;
@@ -984,7 +983,8 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             if (checkChannelLinkByIID) {
                 if (channel.getProperties().get(PROPERTY_IID) instanceof String iidProperty) {
                     try {
-                        channelIID = Long.parseLong(iidProperty);                    } catch (NumberFormatException e) {
+                        channelIID = Long.parseLong(iidProperty);
+                    } catch (NumberFormatException e) {
                         continue; // error will already have been logged elsewhere
                     }
                 } else {
