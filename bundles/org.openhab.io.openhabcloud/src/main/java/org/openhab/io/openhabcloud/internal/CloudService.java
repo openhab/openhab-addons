@@ -15,6 +15,11 @@ package org.openhab.io.openhabcloud.internal;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.ProxySelector;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
@@ -26,6 +31,10 @@ import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.HttpProxy;
+import org.eclipse.jetty.client.ProxyConfiguration;
+import org.eclipse.jetty.client.Socks5Proxy;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.core.OpenHAB;
 import org.openhab.core.config.core.ConfigurableService;
 import org.openhab.core.events.AbstractEvent;
@@ -35,6 +44,7 @@ import org.openhab.core.events.EventPublisher;
 import org.openhab.core.events.EventSubscriber;
 import org.openhab.core.id.InstanceUUID;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.io.rest.Webhook;
 import org.openhab.core.io.rest.WebhookService;
 import org.openhab.core.items.Item;
@@ -93,6 +103,7 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
     private CloudClient cloudClient;
     private String cloudBaseUrl = null;
     private final HttpClient httpClient;
+    private final WebSocketClient webSocketClient;
     protected final ItemRegistry itemRegistry;
     protected final EventPublisher eventPublisher;
 
@@ -102,11 +113,13 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
 
     @Activate
     public CloudService(final @Reference HttpClientFactory httpClientFactory,
-            final @Reference ItemRegistry itemRegistry, final @Reference EventPublisher eventPublisher) {
+            final @Reference WebSocketFactory webSocketFactory, final @Reference ItemRegistry itemRegistry,
+            final @Reference EventPublisher eventPublisher) {
         this.httpClient = httpClientFactory.createHttpClient(HTTPCLIENT_NAME);
         this.httpClient.setMaxConnectionsPerDestination(DEFAULT_LOCAL_OPENHAB_MAX_CONCURRENT_REQUESTS);
         this.httpClient.setConnectTimeout(DEFAULT_LOCAL_OPENHAB_REQUEST_TIMEOUT);
         this.httpClient.setFollowRedirects(false);
+        this.webSocketClient = webSocketFactory.createWebSocketClient(HTTPCLIENT_NAME);
 
         this.itemRegistry = itemRegistry;
         this.eventPublisher = eventPublisher;
@@ -269,6 +282,11 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
         } catch (Exception e) {
             logger.debug("Could not stop Jetty http client", e);
         }
+        try {
+            webSocketClient.stop();
+        } catch (Exception e) {
+            logger.debug("Could not stop Jetty web socket client", e);
+        }
     }
 
     @Modified
@@ -319,12 +337,55 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
             }
         }
 
+        configureProxy(cloudBaseUrl, ProxySelector.getDefault());
+        if (!webSocketClient.isRunning()) {
+            try {
+                webSocketClient.start();
+            } catch (Exception e) {
+                logger.error("Could not start Jetty web socket client", e);
+            }
+        }
+
         String localBaseUrl = "http://localhost:" + localPort;
-        cloudClient = new CloudClient(httpClient, InstanceUUID.get(), getSecret(), OpenHAB.getVersion(), cloudBaseUrl,
-                localBaseUrl, remoteAccessEnabled, exposedItems);
+        cloudClient = new CloudClient(httpClient, webSocketClient, InstanceUUID.get(), getSecret(),
+                OpenHAB.getVersion(), cloudBaseUrl, localBaseUrl, remoteAccessEnabled, exposedItems);
         cloudClient.connect();
         cloudClient.setListener(this);
         NotificationAction.setCloudService(this);
+    }
+
+    /**
+     * Makes the connection to the openHAB Cloud use the proxy that the JVM is configured with for the given URL, e.g.
+     * by the system properties {@code https.proxyHost} or {@code socksProxyHost}. Jetty clients do not evaluate this
+     * configuration themselves.
+     */
+    void configureProxy(String baseUrl, @Nullable ProxySelector proxySelector) {
+        ProxyConfiguration proxyConfiguration = webSocketClient.getHttpClient().getProxyConfiguration();
+        List.copyOf(proxyConfiguration.getProxies()).forEach(proxyConfiguration::removeProxy);
+        if (proxySelector == null) {
+            return;
+        }
+        try {
+            List<Proxy> proxies = proxySelector.select(new URI(baseUrl));
+            // the first entry is the preferred way to connect, which may be a direct connection
+            if (proxies == null || proxies.isEmpty()
+                    || !(proxies.get(0).address() instanceof InetSocketAddress address)) {
+                return;
+            }
+            Proxy.Type type = proxies.get(0).type();
+            String host = address.getHostString();
+            int port = address.getPort();
+            if (type == Proxy.Type.HTTP) {
+                proxyConfiguration.addProxy(new HttpProxy(host, port));
+            } else if (type == Proxy.Type.SOCKS) {
+                proxyConfiguration.addProxy(new Socks5Proxy(host, port));
+            } else {
+                return;
+            }
+            logger.debug("Connecting to the openHAB Cloud through the {} proxy {}:{}", type, host, port);
+        } catch (URISyntaxException | IllegalArgumentException e) {
+            logger.debug("Cannot determine the proxy for the openHAB Cloud URL: {}", e.getMessage());
+        }
     }
 
     @Override

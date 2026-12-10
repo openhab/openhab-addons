@@ -26,18 +26,15 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -67,28 +64,16 @@ import org.eclipse.jetty.util.BufferUtil;
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.URIUtil;
 import org.eclipse.jetty.util.thread.AutoLock;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.events.AbstractEvent;
 import org.openhab.core.io.rest.Webhook;
+import org.openhab.io.openhabcloud.internal.socketio.SocketIoClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import io.socket.backo.Backoff;
-import io.socket.client.IO;
-import io.socket.client.IO.Options;
-import io.socket.client.Manager;
-import io.socket.client.Socket;
-import io.socket.emitter.Emitter;
-import io.socket.engineio.client.Transport;
-import io.socket.engineio.client.transports.WebSocket;
-import io.socket.parser.Packet;
-import io.socket.parser.Parser;
-import okhttp3.OkHttpClient.Builder;
-import okhttp3.logging.HttpLoggingInterceptor;
-import okhttp3.logging.HttpLoggingInterceptor.Level;
 
 /**
  * This class provides communication between openHAB and the openHAB Cloud service.
@@ -101,16 +86,9 @@ import okhttp3.logging.HttpLoggingInterceptor.Level;
  * @author Kai Kreuzer - migrated code to new Jetty client and ESH APIs
  * @author Dan Cunningham - Extended notification enhancements
  * @author Miguel Álvarez Díez - Proxy upgraded WebSocket connections
+ * @author Holger Friedrich - Replaced the Socket.IO library by a client based on Jetty
  */
 public class CloudClient {
-
-    private static final long RECONNECT_MIN = 2_000;
-
-    private static final long RECONNECT_MAX = 60_000;
-
-    private static final double RECONNECT_JITTER = 0.75;
-
-    private static final long READ_TIMEOUT = 60_0000;
 
     /*
      * Logger for this class
@@ -148,6 +126,11 @@ public class CloudClient {
     private final HttpClient jettyClient;
 
     /*
+     * This variable holds instance of Jetty WebSocket client to connect to the openHAB Cloud
+     */
+    private final WebSocketClient webSocketClient;
+
+    /*
      * This map holds HTTP requests to local openHAB which are currently running
      */
     private final Map<Integer, Request> runningRequests = new ConcurrentHashMap<>();
@@ -160,11 +143,6 @@ public class CloudClient {
      */
     private final Map<HttpRequest, OpenHABWebSocketConnection> websocketConnections = Collections
             .synchronizedMap(new WeakHashMap<>());
-
-    /*
-     * This variable indicates if connection to the openHAB Cloud is currently in an established state
-     */
-    private boolean isConnected;
 
     /*
      * Webhook emit operations queued while disconnected; drained on next onConnect()
@@ -184,7 +162,7 @@ public class CloudClient {
      * This variable holds instance of Socket.IO client class which provides communication
      * with the openHAB Cloud
      */
-    private Socket socket;
+    private volatile SocketIoClient socket;
 
     /*
      * The protocol of the openHAB-cloud URL.
@@ -199,33 +177,26 @@ public class CloudClient {
     private boolean remoteAccessEnabled;
     private Set<String> exposedItems;
 
-    /**
-     * Back-off strategy for reconnecting when manual reconnection is needed
-     */
-    private final Backoff reconnectBackoff = new Backoff();
-
     /*
-     * Delay reconnect scheduler pool
-     *
+     * Scheduler for the heartbeat and the reconnects of the openHAB Cloud connection, and for webhook timeouts
      */
     protected final ScheduledExecutorService scheduler = ThreadPoolManager
             .getScheduledPool(ThreadPoolManager.THREAD_POOL_NAME_COMMON);
 
-    @SuppressWarnings("null")
-    private final AtomicReference<Optional<ScheduledFuture<?>>> reconnectFuture = new AtomicReference<>(
-            Optional.empty());
-
     /**
      * Constructor of CloudClient
      *
+     * @param httpClient started HTTP client for the requests to the local openHAB
+     * @param webSocketClient started WebSocket client for the connection to the openHAB Cloud
      * @param uuid openHAB's UUID to connect to the openHAB Cloud
      * @param secret openHAB's Secret to connect to the openHAB Cloud
      * @param openhabVersion openHAB version reported to the openHAB Cloud
      * @param remoteAccessEnabled Allow the openHAB Cloud to be used as a remote proxy
      * @param exposedItems Items that are made available to apps connected to the openHAB Cloud
      */
-    public CloudClient(HttpClient httpClient, String uuid, String secret, String openhabVersion, String baseURL,
-            String localBaseUrl, boolean remoteAccessEnabled, Set<String> exposedItems) {
+    public CloudClient(HttpClient httpClient, WebSocketClient webSocketClient, String uuid, String secret,
+            String openhabVersion, String baseURL, String localBaseUrl, boolean remoteAccessEnabled,
+            Set<String> exposedItems) {
         this.uuid = uuid;
         this.secret = secret;
         this.openhabVersion = openhabVersion;
@@ -234,12 +205,10 @@ public class CloudClient {
         this.remoteAccessEnabled = remoteAccessEnabled;
         this.exposedItems = exposedItems;
         this.jettyClient = httpClient;
+        this.webSocketClient = webSocketClient;
         // configure websocket upgrade handler
         jettyClient.getProtocolHandlers()
                 .put(new WebSocketProxyUpgrade(() -> socket, requestIds, websocketConnections, httpClient));
-        reconnectBackoff.setMin(RECONNECT_MIN);
-        reconnectBackoff.setMax(RECONNECT_MAX);
-        reconnectBackoff.setJitter(RECONNECT_JITTER);
     }
 
     /**
@@ -247,179 +216,45 @@ public class CloudClient {
      */
 
     public void connect() {
+        SocketIoClient socket;
         try {
-            Options options = new Options();
-            options.transports = new String[] { WebSocket.NAME };
-            options.reconnection = true;
-            options.reconnectionAttempts = Integer.MAX_VALUE;
-            options.reconnectionDelay = RECONNECT_MIN;
-            options.reconnectionDelayMax = RECONNECT_MAX;
-            options.randomizationFactor = RECONNECT_JITTER;
-            options.timeout = READ_TIMEOUT;
-            Builder okHttpBuilder = new Builder();
-            okHttpBuilder.readTimeout(READ_TIMEOUT, TimeUnit.MILLISECONDS);
-            if (logger.isTraceEnabled()) {
-                // When trace level logging is enabled, we activate further logging of HTTP calls
-                // of the Socket.IO library
-                HttpLoggingInterceptor loggingInterceptor = new HttpLoggingInterceptor();
-                loggingInterceptor.setLevel(Level.BASIC);
-                okHttpBuilder.addInterceptor(loggingInterceptor);
-                okHttpBuilder.addNetworkInterceptor(loggingInterceptor);
-            }
-            options.callFactory = okHttpBuilder.build();
-            options.webSocketFactory = okHttpBuilder.build();
-            socket = IO.socket(baseURL, options);
-            URL parsed = URI.create(baseURL).toURL();
-            protocol = parsed.getProtocol();
-        } catch (URISyntaxException e) {
-            logger.error("Error creating Socket.IO: {}", e.getMessage());
-            return;
-        } catch (MalformedURLException e) {
-            logger.error("Error parsing baseURL to get protocol, assuming https. Error: {}", e.getMessage());
-            return;
-        }
-        //
-        // socket manager events
-        //
-        socket.io()//
-                .on(Manager.EVENT_TRANSPORT, args -> {
-                    logger.trace("Manager.EVENT_TRANSPORT");
-                    Transport transport = (Transport) args[0];
-                    transport.on(Transport.EVENT_REQUEST_HEADERS, new Emitter.Listener() {
+            URI baseUri = new URI(baseURL);
+            protocol = baseUri.toURL().getProtocol();
+            Map<String, String> headers = Map.of( //
+                    "uuid", uuid, //
+                    "secret", secret, //
+                    "openhabversion", openhabVersion, //
+                    "clientversion", CloudService.clientVersion, //
+                    "remoteaccess", Boolean.toString(remoteAccessEnabled));
+            socket = new SocketIoClient(webSocketClient, scheduler, baseUri, headers,
+                    new SocketIoClient.ConnectionListener() {
                         @Override
-                        public void call(Object... args) {
-                            logger.trace("Transport.EVENT_REQUEST_HEADERS");
-                            @SuppressWarnings("unchecked")
-                            Map<String, List<String>> headers = (Map<String, List<String>>) args[0];
-                            headers.put("uuid", List.of(uuid));
-                            headers.put("secret", List.of(secret));
-                            headers.put("openhabversion", List.of(openhabVersion));
-                            headers.put("clientversion", List.of(CloudService.clientVersion));
-                            headers.put("remoteaccess", List.of(((Boolean) remoteAccessEnabled).toString()));
+                        public void onConnect() {
+                            logger.debug("Socket.IO connected");
+                            CloudClient.this.onConnect();
+                        }
+
+                        @Override
+                        public void onDisconnect(String reason) {
+                            logger.warn("Socket.IO disconnected: {}", reason);
+                            CloudClient.this.onDisconnect();
+                        }
+
+                        @Override
+                        public void onConnectError(String message, long retryDelay) {
+                            logger.warn("Error connecting to the openHAB Cloud instance: {}. Reconnecting after {} ms.",
+                                    message, retryDelay);
                         }
                     });
-                })//
-                .on(Manager.EVENT_CONNECT_ERROR, args -> {
-                    if (args.length > 0) {
-                        if (args[0] instanceof Exception e) {
-                            logger.debug(
-                                    "Error connecting to the openHAB Cloud instance: {} {}. Should reconnect automatically.",
-                                    e.getClass().getSimpleName(), e.getMessage());
-                        } else {
-                            logger.debug(
-                                    "Error connecting to the openHAB Cloud instance: {}. Should reconnect automatically.",
-                                    args[0]);
-                        }
-                    } else {
-                        logger.debug("Error connecting to the openHAB Cloud instance. Should reconnect automatically.");
-                    }
-                })//
-                .on(Manager.EVENT_OPEN, args -> logger.debug("Socket.IO OPEN"))//
-                .on(Manager.EVENT_CLOSE, args -> logger.debug("Socket.IO CLOSE: {}", args[0]))//
-                .on(Manager.EVENT_PACKET, args -> {
-                    int packetTypeIndex = -1;
-                    String type = "<unexpected packet type>";
-                    if (args.length == 1 && args[0] instanceof Packet<?> packet) {
-                        packetTypeIndex = packet.type;
-
-                        if (packetTypeIndex < Parser.types.length) {
-                            type = Parser.types[packetTypeIndex];
-                        } else {
-                            type = "<unknown type>";
-                        }
-                    }
-                    logger.trace("Socket.IO Packet: {} ({})", type, packetTypeIndex);
-                })//
-        ;
-
-        //
-        // socket events
-        //
-        socket.on(Socket.EVENT_CONNECT, args -> {
-            logger.debug("Socket.IO connected");
-            isConnected = true;
-            onConnect();
-        })//
-                .on(Socket.EVENT_CONNECTING, args -> logger.debug("Socket.IO connecting"))//
-                .on(Socket.EVENT_RECONNECTING, args -> logger.debug("Socket.IO re-connecting (attempt {})", args[0]))//
-                .on(Socket.EVENT_RECONNECT,
-                        args -> logger.debug("Socket.IO re-connected successfully (attempt {})", args[0]))//
-                .on(Socket.EVENT_RECONNECT_ERROR, args -> {
-                    if (args[0] instanceof Exception e) {
-                        logger.debug("Socket.IO re-connect attempt error: {} {}", e.getClass().getSimpleName(),
-                                e.getMessage());
-                    } else {
-                        logger.debug("Socket.IO re-connect attempt error: {}", args[0]);
-                    }
-                })//
-                .on(Socket.EVENT_RECONNECT_FAILED,
-                        args -> logger.debug("Socket.IO re-connect attempts failed. Stopping reconnection."))//
-                .on(Socket.EVENT_DISCONNECT, args -> {
-                    String message = args.length > 0 ? args[0].toString() : "";
-                    logger.warn("Socket.IO disconnected: {}", message);
-                    isConnected = false;
-                    onDisconnect();
-                    // https://github.com/socketio/socket.io-client/commit/afb952d854e1d8728ce07b7c3a9f0dee2a61ef4e
-                    if ("io server disconnect".equals(message)) {
-                        socket.close();
-                        long delay = reconnectBackoff.duration();
-                        logger.warn("Reconnecting after {} ms.", delay);
-                        scheduleReconnect(delay);
-                    }
-                })//
-                .on(Socket.EVENT_ERROR, args -> {
-                    if (CloudClient.this.socket.connected()) {
-                        if (args.length > 0) {
-                            if (args[0] instanceof Exception e) {
-                                logger.warn("Error during communication: {} {}", e.getClass().getSimpleName(),
-                                        e.getMessage());
-                            } else {
-                                logger.warn("Error during communication: {}", args[0]);
-                            }
-                        } else {
-                            logger.warn("Error during communication");
-                        }
-                    } else {
-                        // We are not connected currently, manual reconnection is needed to keep trying to
-                        // (re-)establish
-                        // connection.
-                        //
-                        // Socket.IO 1.x java client: 'error' event is emitted from Socket on connection errors that
-                        // are not
-                        // retried, but also with error that are automatically retried. If we
-                        //
-                        // Note how this is different in Socket.IO 2.x java client, Socket emits 'connect_error'
-                        // event.
-                        // OBS: Don't get confused with Socket IO 2.x docs online, in 1.x connect_error is emitted
-                        // also on
-                        // errors that are retried by the library automatically!
-                        long delay = reconnectBackoff.duration();
-                        // Try reconnecting on connection errors
-                        if (args.length > 0) {
-                            if (args[0] instanceof Exception e) {
-                                logger.warn(
-                                        "Error connecting to the openHAB Cloud instance: {} {}. Reconnecting after {} ms.",
-                                        e.getClass().getSimpleName(), e.getMessage(), delay);
-                            } else {
-                                logger.warn(
-                                        "Error connecting to the openHAB Cloud instance: {}. Reconnecting after {} ms.",
-                                        args[0], delay);
-                            }
-                        } else {
-                            logger.warn("Error connecting to the openHAB Cloud instance. Reconnecting.");
-                        }
-                        socket.close();
-                        scheduleReconnect(delay);
-                    }
-                })//
-
-                .on(Socket.EVENT_PING, args -> logger.debug("Socket.IO ping"))//
-                .on(Socket.EVENT_PONG, args -> logger.debug("Socket.IO pong: {} ms", args[0]))//
-                .on("request", args -> onEvent("request", (JSONObject) args[0]))//
-                .on("websocket", args -> onWSEvent((Integer) args[0], (byte[]) args[1]))//
-                .on("cancel", args -> onEvent("cancel", (JSONObject) args[0]))//
-                .on("command", args -> onEvent("command", (JSONObject) args[0]))//
-        ;
+        } catch (URISyntaxException | MalformedURLException | IllegalArgumentException e) {
+            logger.error("Error creating Socket.IO: {}", e.getMessage());
+            return;
+        }
+        socket.on("request", args -> onEvent("request", (JSONObject) args[0]));
+        socket.on("websocket", args -> onWSEvent((Integer) args[0], (byte[]) args[1]));
+        socket.on("cancel", args -> onEvent("cancel", (JSONObject) args[0]));
+        socket.on("command", args -> onEvent("command", (JSONObject) args[0]));
+        this.socket = socket;
         socket.connect();
     }
 
@@ -430,8 +265,6 @@ public class CloudClient {
     public void onConnect() {
         logger.info("Connected to the openHAB Cloud service (UUID = {}, base URL = {})", censored(this.uuid),
                 this.localBaseUrl);
-        reconnectBackoff.reset();
-        isConnected = true;
         drainPendingWebhookEmits();
     }
 
@@ -470,7 +303,6 @@ public class CloudClient {
     public void onDisconnect() {
         logger.info("Disconnected from the openHAB Cloud service (UUID = {}, base URL = {})", censored(this.uuid),
                 this.localBaseUrl);
-        isConnected = false;
         // And clean up the list of running requests
         runningRequests.clear();
     }
@@ -980,9 +812,9 @@ public class CloudClient {
             JSONObject data = new JSONObject();
             data.put("localPath", localPath);
             logger.debug("Emitting {} for localPath {}", eventName, localPath);
-            socket.emit(eventName, data, (io.socket.client.Ack) args -> {
+            boolean sent = socket.emitWithAck(eventName, args -> {
                 try {
-                    if (args == null || args.length == 0 || !(args[0] instanceof JSONObject)) {
+                    if (args.length == 0 || !(args[0] instanceof JSONObject)) {
                         future.completeExceptionally(new IOException("Missing or invalid response from openHAB Cloud"));
                         return;
                     }
@@ -999,7 +831,11 @@ public class CloudClient {
                     logger.debug("Failed to parse {} response for {}", eventName, localPath, e);
                     future.completeExceptionally(new IOException("Invalid response from cloud", e));
                 }
-            });
+            }, data);
+            if (!sent) {
+                future.completeExceptionally(new IOException("Not connected to the openHAB Cloud"));
+                return;
+            }
             scheduler.schedule(() -> {
                 if (!future.isDone()) {
                     future.completeExceptionally(new IOException(timeoutMessage));
@@ -1014,7 +850,8 @@ public class CloudClient {
      * Returns true if openHAB Cloud connection is active
      */
     public boolean isConnected() {
-        return isConnected;
+        SocketIoClient socket = this.socket;
+        return socket != null && socket.isConnected();
     }
 
     /**
@@ -1022,22 +859,15 @@ public class CloudClient {
      */
     public void shutdown() {
         logger.info("Shutting down openHAB Cloud service connection");
-        reconnectFuture.get().ifPresent(future -> future.cancel(true));
         failPendingWebhookEmits("Cloud connector shut down");
-        socket.disconnect();
+        SocketIoClient socket = this.socket;
+        if (socket != null) {
+            socket.close();
+        }
     }
 
     public void setListener(CloudClientListener listener) {
         this.listener = listener;
-    }
-
-    private void scheduleReconnect(long delay) {
-        reconnectFuture.getAndSet(Optional.of(scheduler.schedule(new Runnable() {
-            @Override
-            public void run() {
-                socket.connect();
-            }
-        }, delay, TimeUnit.MILLISECONDS))).ifPresent(future -> future.cancel(true));
     }
 
     private JSONObject getJSONHeaders(HttpFields httpFields) {
@@ -1087,12 +917,12 @@ public class CloudClient {
         private final Logger logger = LoggerFactory.getLogger(WebSocketProxyUpgrade.class);
         private final String name = "upgrade";
         private final List<String> protocols = List.of("websocket");
-        private final Supplier<Socket> ioSocketSupplier;
+        private final Supplier<SocketIoClient> ioSocketSupplier;
         private final Map<Request, Integer> requestIds;
         private final Map<HttpRequest, OpenHABWebSocketConnection> websocketConnections;
         private final HttpClient client;
 
-        public WebSocketProxyUpgrade(Supplier<Socket> ioSocketSupplier, Map<Request, Integer> requestIds,
+        public WebSocketProxyUpgrade(Supplier<SocketIoClient> ioSocketSupplier, Map<Request, Integer> requestIds,
                 Map<HttpRequest, OpenHABWebSocketConnection> websocketConnections, HttpClient httpClient) {
             this.ioSocketSupplier = ioSocketSupplier;
             this.requestIds = requestIds;
@@ -1173,7 +1003,7 @@ public class CloudClient {
         private final int requestId;
         private final EndPoint endPoint;
         private final HttpResponse upgradeResponse;
-        private final Supplier<Socket> socketIOSupplier;
+        private final Supplier<SocketIoClient> socketIOSupplier;
         private final AutoLock lock;
         private final ByteBufferPool byteBufferPool;
         private final AtomicBoolean isFilling = new AtomicBoolean(false);
@@ -1182,7 +1012,7 @@ public class CloudClient {
         private @Nullable RetainableByteBuffer networkBuffer;
 
         public OpenHABWebSocketConnection(int requestId, EndPoint endPoint, HttpResponse upgradeResponse,
-                Supplier<Socket> socketIOSupplier, HttpClient client) {
+                Supplier<SocketIoClient> socketIOSupplier, HttpClient client) {
             super(endPoint, client.getExecutor());
             this.requestId = requestId;
             this.endPoint = endPoint;
@@ -1212,7 +1042,7 @@ public class CloudClient {
                 return;
             }
             var socketIO = socketIOSupplier.get();
-            if (socketIO == null || !socketIO.connected()) {
+            if (socketIO == null || !socketIO.isConnected()) {
                 logger.warn("Missing socket");
                 close();
                 return;
@@ -1328,7 +1158,7 @@ public class CloudClient {
             try {
                 responseJson.put("id", requestId);
                 var socketIO = socketIOSupplier.get();
-                if (socketIO != null && socketIO.connected()) {
+                if (socketIO != null && socketIO.isConnected()) {
                     socketIO.emit("websocketClose", responseJson);
                 }
             } catch (JSONException e) {
