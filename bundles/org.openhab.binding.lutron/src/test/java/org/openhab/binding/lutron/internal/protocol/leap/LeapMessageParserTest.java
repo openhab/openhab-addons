@@ -16,6 +16,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -37,7 +41,27 @@ class LeapMessageParserTest {
     private static final String TOKEN = "eyJPYmplY3RJRCI6MzIwNTcsIk9iamVjdFR5cGUiOjJ9";
 
     private final LeapMessageParserCallbacks callback = mock(LeapMessageParserCallbacks.class);
-    private final LeapMessageParser parser = new LeapMessageParser(callback);
+    private final MutableClock clock = new MutableClock();
+    private final LeapMessageParser parser = new LeapMessageParser(callback, clock);
+
+    private static class MutableClock extends Clock {
+        private Instant now = Instant.parse("2026-12-10T00:00:00Z");
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(@Nullable ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
 
     @Test
     void pagesAreMergedBeforeDispatch() {
@@ -85,6 +109,29 @@ class LeapMessageParserTest {
                 "ClientTag":"%s"}}""".formatted(tag));
         assertEquals(List.of("/area/1"), dispatchedAreas());
     }
+
+    @Test
+    void unansweredPageRequestDispatchesEarlierPagesAfterTimeout() {
+        parser.handleMessage(areas(null, TOKEN, 1));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        clock.now = clock.now.plus(LeapMessageParser.PAGE_TIMEOUT);
+        parser.handleMessage(PING_RESPONSE);
+        verify(callback, never()).handleMultipleAreaDefinition(any());
+
+        clock.now = clock.now.plusSeconds(1);
+        parser.handleMessage(PING_RESPONSE);
+        assertEquals(List.of("/area/1"), dispatchedAreas());
+
+        // A page that arrives after the timeout is ignored
+        clearInvocations(callback);
+        parser.handleMessage(areas(tag, null, 2));
+        verify(callback, never()).handleMultipleAreaDefinition(any());
+    }
+
+    private static final String PING_RESPONSE = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OnePingResponse","StatusCode":"200 OK",\
+            "Url":"/server/1/status/ping"},"Body":{"PingResponse":{"LEAPVersion":1.115}}}""";
 
     @Test
     void resetDiscardsPagesOfPreviousConnection() {

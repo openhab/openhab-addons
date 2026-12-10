@@ -12,7 +12,11 @@
  */
 package org.openhab.binding.lutron.internal.protocol.leap;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -64,9 +68,13 @@ public class LeapMessageParser {
     static final int MAX_PAGED_OBJECTS = 10_000;
     // Lists being paged at the same time; more means replies are not matched to their page requests
     static final int MAX_PAGED_LISTS = 16;
+    // Dispatch the pages received so far if the next page has not arrived by then. Expiry is checked whenever a
+    // message arrives, so a bridge that answers keepalives but not a page request cannot stall discovery.
+    static final Duration PAGE_TIMEOUT = Duration.ofSeconds(30);
 
     private final Gson gson;
     private final LeapMessageParserCallbacks callback;
+    private final Clock clock;
 
     // Pages collected so far, keyed by the ClientTag of the request for the next page
     private final Map<String, PagedBody> pagedBodies = new HashMap<>();
@@ -77,8 +85,13 @@ public class LeapMessageParser {
      * @param callback Object implementing the LeapMessageParserCallbacks interface
      */
     public LeapMessageParser(LeapMessageParserCallbacks callback) {
+        this(callback, Clock.systemUTC());
+    }
+
+    LeapMessageParser(LeapMessageParserCallbacks callback, Clock clock) {
         gson = new GsonBuilder().create();
         this.callback = callback;
+        this.clock = clock;
     }
 
     /**
@@ -98,6 +111,7 @@ public class LeapMessageParser {
             return; // Ignore empty lines
         }
         logger.trace("Received message: {}", msg);
+        dispatchExpiredPages();
 
         try {
             JsonObject message = (JsonObject) JsonParser.parseString(msg);
@@ -324,10 +338,25 @@ public class LeapMessageParser {
         }
 
         String nextTag = UUID.randomUUID().toString();
-        pagedBodies.put(nextTag, new PagedBody(messageBodyType, list.getKey(), items));
+        pagedBodies.put(nextTag,
+                new PagedBody(messageBodyType, list.getKey(), items, clock.instant().plus(PAGE_TIMEOUT)));
         logger.trace("Requesting next page of {} after {} objects", url, items.size());
         callback.sendRequest(Request.nextPage(url, paging.getAsJsonObject(), nextTag));
         return null;
+    }
+
+    private void dispatchExpiredPages() {
+        Instant now = clock.instant();
+        Iterator<PagedBody> iterator = pagedBodies.values().iterator();
+        while (iterator.hasNext()) {
+            PagedBody pages = iterator.next();
+            if (now.isAfter(pages.deadline())) {
+                iterator.remove();
+                logger.debug("No reply to the request for the next page; using the {} objects received",
+                        pages.items().size());
+                dispatchPages(pages);
+            }
+        }
     }
 
     private void dispatchPages(PagedBody pages) {
@@ -336,7 +365,7 @@ public class LeapMessageParser {
         dispatchBody(pages.messageBodyType(), body);
     }
 
-    private record PagedBody(String messageBodyType, String member, JsonArray items) {
+    private record PagedBody(String messageBodyType, String member, JsonArray items, Instant deadline) {
     }
 
     private @Nullable <T extends AbstractMessageBody> T parseBodySingle(JsonObject messageBody, String memberName,
