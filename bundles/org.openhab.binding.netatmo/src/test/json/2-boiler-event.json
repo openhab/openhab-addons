@@ -1,0 +1,13 @@
+{
+   "extra_params": {
+      "boiler_status": "boiler_on",
+      "device_type": "NAPlug",
+      "event_type": "boiler_event",
+      "ts": 1794125778
+   },
+   "push_type": "device_event",
+   "user_id": "51c55ddddd0035",
+   "device_id": "70:ee:55:99:cc:99",
+   "home_id": "5995959959599595995959959",
+   "home_name": "Orgeval Chauffage"
+}

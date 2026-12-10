@@ -67,7 +67,7 @@ public class PersonCapability extends HomeSecurityThingCapability {
     @Override
     public List<NAObject> updateReadings() {
         List<NAObject> result = new ArrayList<>();
-        if (pullMode()) {
+        if (!handler.pushMode()) {
             getSecurityCapability().ifPresent(cap -> {
                 HomeEvent event = cap.getLastPersonEvent(handler.getId());
                 if (event != null) {

@@ -19,8 +19,8 @@
 		<label>Push Mode</label>
 		<description>This thing receives push events via Netatmo Webhooks</description>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Mode</tag>
+			<point>Switch</point>
+			<property>Mode</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -359,10 +359,44 @@
 		<state readOnly="true" pattern="%d %unit%"/>
 	</channel-type>
 
+	<channel-type id="co2-calibrating" advanced="true">
+		<item-type>Switch</item-type>
+		<label>CO2 Calibration</label>
+		<description>Indicates whether the CO2 sensor is calibrating.</description>
+		<tags>
+			<point>Status</point>
+			<property>CO2</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="usb-status" advanced="true">
+		<item-type>Switch</item-type>
+		<label>USB Status</label>
+		<description>USB status reported by the Thing.</description>
+		<tags>
+			<point>Status</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
 	<channel-type id="noise">
 		<item-type unitHint="dB">Number:Dimensionless</item-type>
 		<label>Noise</label>
 		<description>Current Noise Level.</description>
+		<category>SoundVolume</category>
+		<tags>
+			<point>Measurement</point>
+			<property>Noise</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="noise-average" advanced="true">
+		<item-type unitHint="dB">Number:Dimensionless</item-type>
+		<label>Average Noise</label>
+		<description>Average noise level reported by the Thing.</description>
 		<category>SoundVolume</category>
 		<tags>
 			<point>Measurement</point>

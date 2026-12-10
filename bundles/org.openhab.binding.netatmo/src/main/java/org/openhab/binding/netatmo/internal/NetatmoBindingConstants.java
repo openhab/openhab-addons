@@ -35,6 +35,9 @@ public class NetatmoBindingConstants {
     public static final String PROPERTY_FEATURE = "feature";
     public static final String PROPERTY_THING_TYPE_VERSION = "thingTypeVersion";
     public static final String PROPERTY_PROBING = "probing";
+    public static final String PROPERTY_HOMEKIT_MIGRATED = "homekitMigrated";
+    public static final String PROPERTY_HOMEKIT_PAIRED = "homekitPaired";
+    public static final String PROPERTY_WIND_GAUGE_FACTORY_CALIBRATED = "windGaugeFactoryCalibrated";
 
     // Channel group ids
     public static final String GROUP_LAST_EVENT = "last-event";
@@ -74,6 +77,7 @@ public class NetatmoBindingConstants {
     public static final Set<String> GROUP_VARIATIONS = Set.of(OPTION_EXTENDED, OPTION_OUTSIDE, OPTION_DOORBELL,
             OPTION_PERSON, OPTION_ROOM, OPTION_THERMOSTAT, OPTION_ALARM);
 
+    public static final String GROUP_TYPE_SIGNAL_EXTENDED = GROUP_SIGNAL + OPTION_EXTENDED;
     public static final String GROUP_TYPE_TIMESTAMP_EXTENDED = GROUP_TIMESTAMP + OPTION_EXTENDED;
     public static final String GROUP_TYPE_BATTERY_EXTENDED = GROUP_BATTERY + OPTION_EXTENDED;
     public static final String GROUP_TYPE_PRESSURE_EXTENDED = GROUP_PRESSURE + OPTION_EXTENDED;
@@ -92,6 +96,9 @@ public class NetatmoBindingConstants {
 
     // Channel ids
     public static final String CHANNEL_VALUE = "value";
+    public static final String CHANNEL_AVERAGE = "average";
+    public static final String CHANNEL_CALIBRATING = "calibrating";
+    public static final String CHANNEL_AMBIENT = "ambient";
     public static final String CHANNEL_TREND = "trend";
     public static final String CHANNEL_MAX_TIME = "max-time";
     public static final String CHANNEL_MIN_TIME = "min-time";
@@ -99,6 +106,7 @@ public class NetatmoBindingConstants {
     public static final String CHANNEL_MIN_VALUE = "min-today";
     public static final String CHANNEL_HUMIDEX = "humidex";
     public static final String CHANNEL_CO2 = "co2";
+    public static final String CHANNEL_USB_STATUS = "usb-status";
     public static final String CHANNEL_HEALTH_INDEX = "health-index";
     public static final String CHANNEL_HUMIDEX_SCALE = "humidex-scale";
     public static final String CHANNEL_DEWPOINT = "dewpoint";

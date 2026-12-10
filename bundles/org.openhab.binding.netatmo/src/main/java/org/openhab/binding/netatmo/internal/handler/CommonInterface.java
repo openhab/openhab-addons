@@ -38,6 +38,7 @@ import org.openhab.binding.netatmo.internal.handler.capability.HomeCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.ParentUpdateCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.RefreshCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.RestCapability;
+import org.openhab.binding.netatmo.internal.handler.capability.WebhookListenerCapability;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
@@ -176,6 +177,11 @@ public interface CommonInterface {
     default <T extends RestCapability<?>> Optional<T> getHomeCapability(Class<T> clazz) {
         return Objects.requireNonNull(recurseUpToHomeHandler(this).map(handler -> handler.getCapabilities().get(clazz))
                 .orElse(Optional.empty()));
+    }
+
+    default boolean pushMode() {
+        Optional<WebhookListenerCapability> capability = getCapabilities().get(WebhookListenerCapability.class);
+        return capability.isPresent() && capability.get().inPushMode();
     }
 
     default void setNewData(Object newData) {

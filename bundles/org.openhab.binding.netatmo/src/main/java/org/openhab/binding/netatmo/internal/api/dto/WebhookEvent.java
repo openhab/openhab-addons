@@ -38,6 +38,7 @@ public class WebhookEvent extends Event {
     private String homeId = "";
     private String roomId = "";
     private String deviceId = "";
+    private @Nullable ExtraParams extraParams;
     private @Nullable String snapshotUrl;
     private @Nullable String vignetteUrl;
     private TopologyChange change = TopologyChange.UNKNOWN;
@@ -55,6 +56,12 @@ public class WebhookEvent extends Event {
 
     @Override
     public EventType getEventType() {
+        if (extraParams instanceof ExtraParams params) {
+            EventType event = params.eventType;
+            if (!EventType.UNKNOWN.equals(event)) {
+                return event;
+            }
+        }
         return pushType.event();
     }
 
@@ -84,8 +91,15 @@ public class WebhookEvent extends Event {
         result.add(roomId);
         result.add(getCameraId());
         result.addAll(getPersons().keySet());
+        if (extraParams instanceof ExtraParams params) {
+            result.addAll(params.getNAObjects());
+        }
         return result.stream().filter(Predicate.not(String::isBlank))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    public @Nullable Dashboard getDashboard(String id) {
+        return extraParams instanceof ExtraParams params ? params.getDashboard(id) : null;
     }
 
     public TopologyChange getChange() {

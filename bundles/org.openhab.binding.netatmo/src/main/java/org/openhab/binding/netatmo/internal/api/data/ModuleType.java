@@ -33,7 +33,6 @@ import org.openhab.binding.netatmo.internal.handler.capability.ChannelHelperCapa
 import org.openhab.binding.netatmo.internal.handler.capability.DeviceCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.DoorbellCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.HomeCapability;
-import org.openhab.binding.netatmo.internal.handler.capability.HomeSecurityThingCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.MeasureCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.ParentUpdateCapability;
 import org.openhab.binding.netatmo.internal.handler.capability.PersonCapability;
@@ -108,10 +107,10 @@ public enum ModuleType {
                     GROUP_DOORBELL_LIVE),
             new ChannelGroup(EventCameraChannelHelper.class, GROUP_DOORBELL_LAST_EVENT, GROUP_DOORBELL_SUB_EVENT)),
 
-    WEATHER_STATION(FeatureArea.WEATHER, "NAMain", 1, "weather", ACCOUNT,
+    WEATHER_STATION(FeatureArea.WEATHER, "NAMain", 2, "weather", ACCOUNT,
             Set.of(DeviceCapability.class, WeatherCapability.class, MeasureCapability.class,
                     ChannelHelperCapability.class, RefreshAutoCapability.class),
-            ChannelGroup.SIGNAL, ChannelGroup.HUMIDITY, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE,
+            ChannelGroup.SIGNAL_EXT, ChannelGroup.HUMIDITY, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE,
             ChannelGroup.AIR_QUALITY, ChannelGroup.LOCATION, ChannelGroup.NOISE, ChannelGroup.TEMP_INSIDE_EXT,
             new ChannelGroup(PressureChannelHelper.class, MeasureClass.PRESSURE, GROUP_TYPE_PRESSURE_EXTENDED)),
 
@@ -129,12 +128,12 @@ public enum ModuleType {
             ChannelGroup.SIGNAL, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE, ChannelGroup.BATTERY,
             new ChannelGroup(RainChannelHelper.class, MeasureClass.RAIN_QUANTITY, GROUP_RAIN)),
 
-    INDOOR(FeatureArea.WEATHER, "NAModule4", 1, "device", WEATHER_STATION,
+    INDOOR(FeatureArea.WEATHER, "NAModule4", 2, "device", WEATHER_STATION,
             Set.of(MeasureCapability.class, ChannelHelperCapability.class, ParentUpdateCapability.class),
             ChannelGroup.SIGNAL, ChannelGroup.TSTAMP_EXT, ChannelGroup.MEASURE, ChannelGroup.BATTERY,
             ChannelGroup.HUMIDITY, ChannelGroup.TEMP_INSIDE_EXT, ChannelGroup.AIR_QUALITY),
 
-    HOME_COACH(FeatureArea.AIR_CARE, "NHC", 1, "weather", ACCOUNT,
+    HOME_COACH(FeatureArea.AIR_CARE, "NHC", 2, "weather", ACCOUNT,
             Set.of(DeviceCapability.class, AirCareCapability.class, MeasureCapability.class,
                     ChannelHelperCapability.class, RefreshAutoCapability.class),
             ChannelGroup.LOCATION, ChannelGroup.SIGNAL, ChannelGroup.NOISE, ChannelGroup.HUMIDITY,
@@ -190,11 +189,15 @@ public enum ModuleType {
     }
 
     public boolean isLogical() {
-        return !channelGroups.contains(ChannelGroup.SIGNAL);
+        return !(channelGroups.contains(ChannelGroup.SIGNAL) || channelGroups.contains(ChannelGroup.SIGNAL_EXT));
     }
 
     public boolean supportsPushMode() {
-        return capabilities.stream().anyMatch(HomeSecurityThingCapability.class::isAssignableFrom);
+        return EventType.DEVICE_EVENT.validFor(this);
+    }
+
+    public boolean supportsUsbStatus() {
+        return FeatureArea.AIR_CARE.equals(feature) || (!batteryPowered() && FeatureArea.WEATHER.equals(feature));
     }
 
     public boolean isABridge() { // I am a bridge if any module references me as being so
@@ -209,11 +212,13 @@ public enum ModuleType {
         return channelGroups.stream().map(cg -> cg.groupTypes).flatMap(Set::stream).toList();
     }
 
+    public boolean batteryPowered() {
+        return (channelGroups.contains(ChannelGroup.BATTERY) || channelGroups.contains(ChannelGroup.BATTERY_EXT));
+    }
+
     public int[] getSignalLevels() {
         if (!isLogical()) {
-            return (channelGroups.contains(ChannelGroup.BATTERY) || channelGroups.contains(ChannelGroup.BATTERY_EXT))
-                    ? RADIO_SIGNAL_LEVELS
-                    : WIFI_SIGNAL_LEVELS;
+            return batteryPowered() ? RADIO_SIGNAL_LEVELS : WIFI_SIGNAL_LEVELS;
         }
         throw new IllegalArgumentException(
                 "getSignalLevels should not be called for module type: '%s', please file a bug report."
