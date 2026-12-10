@@ -273,6 +273,20 @@ public class SensorTests extends AbstractComponentTests {
         assertThat(channelTypeProvider.getChannelType(type.getUID(), null).getUnitHint(), is(type.getUnitHint()));
     }
 
+    @Test
+    public void testScaledVolumeUnit() {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {"name":"Gas meter", "state_topic":"test/state", "device_class":"gas", "unit_of_measurement":"CCF"}
+                """);
+        var type = component.getChannel(Sensor.SENSOR_CHANNEL_ID).getChannelType();
+        assertThat(type.getItemType(), is("Number:Volume"));
+        assertThat(type.getUnitHint(), is("ft³*100"));
+
+        linkAllChannels(component);
+        publishMessage("test/state", "2");
+        assertState(component, Sensor.SENSOR_CHANNEL_ID, QuantityType.valueOf("2 ft³*100"));
+    }
+
     @ParameterizedTest
     @CsvSource({ "widgets", "''" })
     public void testUnknownUnit(String unit) {
