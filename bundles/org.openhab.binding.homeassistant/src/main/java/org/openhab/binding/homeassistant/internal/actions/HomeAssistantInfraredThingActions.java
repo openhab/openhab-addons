@@ -58,7 +58,7 @@ public class HomeAssistantInfraredThingActions implements ThingActions {
             @ActionInput(name = "timings", type = "java.lang.String", label = "@text/sendInfraredTimingsLabel", description = "@text/sendInfraredTimingsDesc", required = true) @Nullable String timings,
             @ActionInput(name = "modulation", type = "java.lang.Integer", label = "@text/sendInfraredModulationLabel", description = "@text/sendInfraredModulationDesc") @Nullable Integer modulation,
             @ActionInput(name = "repeat_count", type = "java.lang.Integer", label = "@text/sendInfraredRepeatCountLabel", description = "@text/sendInfraredRepeatCountDesc") @Nullable Integer repeatCount,
-            @ActionInput(name = "id", type = "java.lang.String", label = "@text/sendInfraredIdLabel", description = "@text/sendInfraredIdDesc") @Nullable String id) {
+            @ActionInput(name = "id", type = "java.lang.String", label = "@text/componentIdLabel", description = "@text/componentIdDesc") @Nullable String id) {
         sendValidatedTimings(parseTimings(timings), modulation, repeatCount, id);
     }
 
