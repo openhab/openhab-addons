@@ -15,6 +15,10 @@ package org.openhab.binding.hue.internal.handler;
 import static org.openhab.binding.hue.internal.HueBindingConstants.*;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -87,6 +91,7 @@ import org.slf4j.LoggerFactory;
  * V2 resource objects. It also subscribes to the server's SSE event stream, and receives SSE events from it.
  *
  * @author Andrew Fiddian-Green - Initial contribution.
+ * @author Arne Seime - Recognise the bridge's own software update when it closes the connection
  */
 @NonNullByDefault
 public class Clip2BridgeHandler extends BaseBridgeHandler {
@@ -100,6 +105,8 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     private static final int POLL_INTERVAL_LOW = 5;
     private static final int POLL_INTERVAL_HIGH = 60;
     private static final int UPDATE_DURATION_SECONDS = 60;
+    // a self update normally takes a few minutes; if the bridge is not back by then something else is wrong
+    private static final Duration UPDATE_MAX_DURATION = Duration.ofMinutes(15);
 
     private static final ResourceReference DEVICE = new ResourceReference().setType(ResourceType.DEVICE);
     private static final ResourceReference ROOM = new ResourceReference().setType(ResourceType.ROOM);
@@ -165,6 +172,9 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     private volatile boolean softwareUpdateReadyNotificationSent;
     private int applKeyRetriesRemaining;
     private int connectRetriesRemaining;
+    private volatile @Nullable Instant ownFirmwareUpdateStarted;
+    // package-private so that tests can let time pass
+    Clock clock = Clock.systemUTC();
 
     /**
      * The generation of the bridge model, as returned by the DEVICE resource, used to determine if certain
@@ -215,7 +225,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * If the connection attempt throws an ApiException then set the thing status to offline. This method is called on a
      * scheduler thread, which reschedules itself repeatedly until the thing is shutdown.
      */
-    private synchronized void checkConnection() {
+    synchronized void checkConnection() {
         logger.debug("checkConnection()");
 
         boolean retryApplicationKey = false;
@@ -254,7 +264,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
                 updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.api2.conf-error.not-authorized");
             }
         } catch (ApiException e) {
-            if (isUpdatingOwnFirmware()) {
+            if (isUpdatingOwnFirmware() && !isOwnFirmwareUpdateOverdue()) {
                 // suppress stack trace and thing error status if offline due to a firmware update
                 logger.debug("checkConnection() {}", e.getMessage());
             } else {
@@ -380,6 +390,14 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * @return the Clip2Bridge.
      * @throws AssetNotLoadedException if the Clip2Bridge is null.
      */
+    /**
+     * Use the given Clip2Bridge instead of creating one from the configuration. Only for tests.
+     */
+    void setClip2Bridge(Clip2Bridge clip2Bridge) {
+        this.clip2Bridge = clip2Bridge;
+        assetsLoaded = true;
+    }
+
     private Clip2Bridge getClip2Bridge() throws AssetNotLoadedException {
         Clip2Bridge clip2Bridge = this.clip2Bridge;
         if (Objects.nonNull(clip2Bridge)) {
@@ -589,8 +607,9 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         pollSoftwareStatusTask = null;
         if (assetsLoaded) {
             cancelTask(checkConnectionTask, false);
-            checkConnectionTask = scheduler.schedule(() -> checkConnection(), RECONNECT_DELAY_SECONDS,
-                    TimeUnit.SECONDS);
+            // a bridge that updates itself is not reachable for a few minutes, so do not retry right away
+            int delay = isUpdatingOwnFirmware() ? UPDATE_DURATION_SECONDS : RECONNECT_DELAY_SECONDS;
+            checkConnectionTask = scheduler.schedule(() -> checkConnection(), delay, TimeUnit.SECONDS);
         }
     }
 
@@ -697,6 +716,11 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         if (assetsLoaded && (thing.getStatus() != ThingStatus.ONLINE)) {
             logger.debug("updateOnlineState()");
             connectRetriesRemaining = RECONNECT_MAX_TRIES;
+            if (softwareStatusMap.get(BridgeConfig.V1_BRIDGE) == UpdateStatusV2.INSTALLING) {
+                // the bridge is reachable again, so its own update has finished; the next poll reads the new state
+                putSoftwareStatus(BridgeConfig.V1_BRIDGE, null);
+            }
+            ownFirmwareUpdateStarted = null;
             updateStatus(ThingStatus.ONLINE);
             loadAutomationScriptIds();
             loadOffTransitionWorkaroundIds();
@@ -771,8 +795,13 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             updateProperties();
             getClip2Bridge().open();
         } catch (ApiException e) {
-            logger.trace("updateSelf() {}", e.getMessage(), e);
-            setStatusOfflineWithCommunicationError(e);
+            if (isUpdatingOwnFirmware() && !isOwnFirmwareUpdateOverdue()) {
+                // a bridge that is still starting up after its update may answer before it serves everything
+                logger.debug("updateSelf() {}", e.getMessage());
+            } else {
+                logger.trace("updateSelf() {}", e.getMessage(), e);
+                setStatusOfflineWithCommunicationError(e);
+            }
             onConnectionOffline();
         } catch (AssetNotLoadedException e) {
             logger.trace("updateSelf() {}", e.getMessage(), e);
@@ -915,12 +944,17 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * Add or remove the given device software update status entry to/from the map of all device software
      * update statuses.
      */
-    private void putSoftwareStatus(String id, @Nullable UpdateStatusV2 status) {
+    void putSoftwareStatus(String id, @Nullable UpdateStatusV2 status) {
         if (status == null || status == UpdateStatusV2.NO_UPDATE) {
             softwareStatusMap.remove(id);
         } else {
             softwareStatusMap.put(id, status);
         }
+    }
+
+    private static boolean isSoftwareStatusDescription(@Nullable String description) {
+        return description != null
+                && Arrays.stream(UpdateStatusV2.values()).anyMatch(status -> status.i18nKey().equals(description));
     }
 
     /**
@@ -940,16 +974,24 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             boolean newSentFlagValue = false;
             switch (status) {
                 case INSTALLING:
-                    updateStatus(ThingStatusDetail.FIRMWARE_UPDATING, status.i18nKey());
+                    if (softwareStatusMap.get(BridgeConfig.V1_BRIDGE) == UpdateStatusV2.INSTALLING) {
+                        // the bridge goes offline while it updates itself
+                        startOwnFirmwareUpdate();
+                        scheduleCheckAfterOwnFirmwareUpdate();
+                    } else {
+                        // the bridge stays online while only its devices update
+                        updateStatus(ThingStatus.ONLINE, status.i18nKey());
+                    }
                     break;
                 case NO_UPDATE, UPDATE_AVAILABLE, UPDATE_PENDING:
                     /*
-                     * Set the thing status to ThingStatus.ONLINE + ThingStatusDetail.NONE and if the status detail
-                     * had previously been FIRMWARE_UPDATING then clear its respective prior status description now,
-                     * or otherwise keep any status description that may have been set elsewhere.
+                     * Set the thing status to ThingStatus.ONLINE + ThingStatusDetail.NONE and clear a description
+                     * that an earlier update status or a FIRMWARE_UPDATING status detail set, or otherwise keep any
+                     * status description that may have been set elsewhere.
                      */
-                    String description = (statusInfo.getStatusDetail() == ThingStatusDetail.FIRMWARE_UPDATING) ? null
-                            : statusInfo.getDescription();
+                    String description = statusInfo.getStatusDetail() == ThingStatusDetail.FIRMWARE_UPDATING
+                            || isSoftwareStatusDescription(statusInfo.getDescription()) ? null
+                                    : statusInfo.getDescription();
                     updateStatus(ThingStatus.ONLINE, description);
                     break;
                 case READY_TO_INSTALL:
@@ -1142,14 +1184,14 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         boolean doBridge = softwareStatusMap.get(BridgeConfig.V1_BRIDGE) == UpdateStatusV2.READY_TO_INSTALL;
         if (doBridge) {
             putSoftwareStatus(BridgeConfig.V1_BRIDGE, installingStatus);
-            updateStatus(ThingStatusDetail.FIRMWARE_UPDATING, installingKey);
+            startOwnFirmwareUpdate();
         }
 
         boolean doDevices = softwareStatusMap.get(BridgeConfig.V1_ANY_DEVICE) == UpdateStatusV2.READY_TO_INSTALL;
         if (doDevices) {
             putSoftwareStatus(BridgeConfig.V1_ANY_DEVICE, installingStatus);
             if (!doBridge) {
-                updateStatus(ThingStatusDetail.FIRMWARE_UPDATING, installingKey);
+                updateStatus(ThingStatus.ONLINE, installingKey);
             }
         }
 
@@ -1206,6 +1248,53 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     public boolean isUpdatingOwnFirmware() {
         return thing.getStatus() == ThingStatus.OFFLINE
                 && thing.getStatusInfo().getStatusDetail() == ThingStatusDetail.FIRMWARE_UPDATING;
+    }
+
+    /**
+     * Called when the bridge closes the event stream or the session. A bridge that installs its own software update
+     * closes the connection without announcing the installation itself; the only advance notice is the update
+     * status of the bridge being 'ready to install'. In that case the bridge is set OFFLINE with FIRMWARE_UPDATING
+     * and the connection is checked again after the typical update duration, instead of being reported as a
+     * communication error and retried right away.
+     *
+     * @return true if the connection was closed because the bridge is updating itself.
+     */
+    public boolean isClosedForOwnFirmwareUpdate() {
+        if (isUpdatingOwnFirmware()) {
+            return true;
+        }
+        UpdateStatusV2 ownStatus = softwareStatusMap.get(BridgeConfig.V1_BRIDGE);
+        logger.debug("isClosedForOwnFirmwareUpdate() bridge update status {}, all update statuses {}", ownStatus,
+                softwareStatusMap);
+        if (ownStatus != UpdateStatusV2.READY_TO_INSTALL && ownStatus != UpdateStatusV2.INSTALLING) {
+            return false;
+        }
+        putSoftwareStatus(BridgeConfig.V1_BRIDGE, UpdateStatusV2.INSTALLING);
+        startOwnFirmwareUpdate();
+        scheduleCheckAfterOwnFirmwareUpdate();
+        return true;
+    }
+
+    private void startOwnFirmwareUpdate() {
+        ownFirmwareUpdateStarted = Instant.now(clock);
+        updateStatus(ThingStatusDetail.FIRMWARE_UPDATING, UpdateStatusV2.INSTALLING.i18nKey());
+    }
+
+    private void scheduleCheckAfterOwnFirmwareUpdate() {
+        cancelTask(checkConnectionTask, false);
+        checkConnectionTask = scheduler.schedule(() -> checkConnection(), UPDATE_DURATION_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private boolean isOwnFirmwareUpdateOverdue() {
+        Instant started = ownFirmwareUpdateStarted;
+        boolean overdue = started != null && Instant.now(clock).isAfter(started.plus(UPDATE_MAX_DURATION));
+        if (overdue) {
+            logger.debug("isOwnFirmwareUpdateOverdue() the bridge is not back {} after its update started",
+                    UPDATE_MAX_DURATION);
+            putSoftwareStatus(BridgeConfig.V1_BRIDGE, null);
+            ownFirmwareUpdateStarted = null;
+        }
+        return overdue;
     }
 
     /**
