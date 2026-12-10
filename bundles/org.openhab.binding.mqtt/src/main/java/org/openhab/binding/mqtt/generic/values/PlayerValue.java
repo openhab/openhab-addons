@@ -14,6 +14,7 @@ package org.openhab.binding.mqtt.generic.values;
 
 import java.util.List;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.CoreItemFactory;
@@ -78,7 +79,7 @@ public class PlayerValue extends Value {
     }
 
     @Override
-    public Command parseCommand(Command command) throws IllegalArgumentException {
+    public @NonNull Command parseCommand(Command command) throws IllegalArgumentException {
         if (command instanceof PlayPauseType || command instanceof RewindFastforwardType
                 || command instanceof NextPreviousType) {
             return command;

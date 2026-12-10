@@ -47,6 +47,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
     private final String defaultValue;
     private final boolean parseValueAsInteger;
     private final @Nullable String temporalValueType;
+    private final Map<String, @Nullable Object> variables;
 
     public HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, boolean command) {
@@ -68,9 +69,20 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
         this(python, component, template, false, defaultValue, false, null);
     }
 
+    HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component, Value template,
+            String defaultValue, Map<String, @Nullable Object> variables) {
+        this(python, component, template, false, defaultValue, false, null, variables);
+    }
+
     private HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, boolean command, String defaultValue, boolean parseValueAsInteger,
             @Nullable String temporalValueType) {
+        this(python, component, template, command, defaultValue, parseValueAsInteger, temporalValueType, Map.of());
+    }
+
+    private HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
+            Value template, boolean command, String defaultValue, boolean parseValueAsInteger,
+            @Nullable String temporalValueType, Map<String, @Nullable Object> variables) {
         super((String) null);
         this.python = python;
         this.component = component;
@@ -79,6 +91,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
         this.defaultValue = defaultValue;
         this.parseValueAsInteger = parseValueAsInteger;
         this.temporalValueType = temporalValueType;
+        this.variables = variables;
     }
 
     @Override
@@ -97,7 +110,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
                 return Optional.empty();
             }
         }
-        Object result = transform(objValue);
+        Object result = variables.isEmpty() ? transform(objValue) : transform(objValue, variables);
         if (result == null) {
             return Optional.empty();
         }
