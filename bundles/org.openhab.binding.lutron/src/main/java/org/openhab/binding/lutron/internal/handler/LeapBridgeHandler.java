@@ -762,7 +762,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     @Override
     public void handleProjectDefinition(Project project) {
-        isProcessor = PROCESSOR_PROJECTS.contains(project.productType);
+        isProcessor = project.productType != null && PROCESSOR_PROJECTS.contains(project.productType);
 
         if (project.masterDeviceList.devices.length > 0 && project.masterDeviceList.devices[0].href != null) {
             sendCommand(new LeapCommand(Request.getDevices(true)));
