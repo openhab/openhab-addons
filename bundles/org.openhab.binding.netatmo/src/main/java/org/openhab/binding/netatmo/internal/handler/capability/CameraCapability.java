@@ -145,7 +145,7 @@ public class CameraCapability extends HomeSecurityThingCapability {
                             apiLocalUri = builder.host(provided).build();
                             logger.info("Using {} as local url for '{}'", apiLocalUri, thingUID);
                         } else {
-                            logger.debug("No alternative ip Address provided, keeping API answer");
+                            logger.debug("No alternative IP address provided, keeping API answer");
                         }
                     }
                 } catch (UriBuilderException e) { // Crashed at first URI build

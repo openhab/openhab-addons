@@ -261,7 +261,7 @@ public class ApiBridgeHandler extends BaseBridgeHandler implements NetatmoHandle
         connectApi.dispose();
         freeConnectJob();
         connectJob = scheduler.schedule(() -> openConnection(code, redirectUri), delay.toSeconds(), TimeUnit.SECONDS);
-        logger.debug("Reconnection scheduled in {} seconds", delay);
+        logger.debug("Reconnection scheduled in {}", delay);
     }
 
     private void freeConnectJob() {
@@ -325,7 +325,7 @@ public class ApiBridgeHandler extends BaseBridgeHandler implements NetatmoHandle
             throw new NetatmoException("Connection pending, no other request accepted in the meantime.");
         }
 
-        logger.debug("executeUri {}  {} ", method.toString(), uri);
+        logger.debug("executeUri {}  {}", method.toString(), uri);
 
         Request request = httpClient.newRequest(uri).method(method).timeout(TIMEOUT_S, TimeUnit.SECONDS);
 
@@ -340,8 +340,10 @@ public class ApiBridgeHandler extends BaseBridgeHandler implements NetatmoHandle
             handlePayload(method, payload, contentType, request);
             handleRequestCounter();
 
-            logger.trace(" -with headers: {} ",
-                    String.join(", ", request.getHeaders().stream().map(HttpField::toString).toList()));
+            if (logger.isTraceEnabled()) {
+                logger.trace(" -with headers: {}",
+                        String.join(", ", request.getHeaders().stream().map(HttpField::toString).toList()));
+            }
 
             throttleApiRequestRate();
             ContentResponse response = request.send();
@@ -452,7 +454,7 @@ public class ApiBridgeHandler extends BaseBridgeHandler implements NetatmoHandle
 
         request.body(new BytesRequestContent(contentType, payload.getBytes(StandardCharsets.UTF_8)));
         request.headers(h -> h.add(HttpHeader.ACCEPT, MediaType.APPLICATION_JSON));
-        logger.trace(" -with payload: {} ", payload);
+        logger.trace(" -with payload: {}", payload);
     }
 
     private void throttleApiRequestRate() throws InterruptedException {
@@ -471,8 +473,7 @@ public class ApiBridgeHandler extends BaseBridgeHandler implements NetatmoHandle
 
             long waitNanos = requestsWindowInNanos.getFirst() + ONE_SECOND_IN_NANOS - now;
             if (waitNanos > 0) {
-                logger.trace("Rate limit reached ({} req/s), waiting {} ms", MAX_REQUESTS_PER_SECOND,
-                        TimeUnit.NANOSECONDS.toMillis(waitNanos));
+                logger.trace("Rate limit reached ({} req/s), waiting {} ns", MAX_REQUESTS_PER_SECOND, waitNanos);
                 TimeUnit.NANOSECONDS.sleep(waitNanos);
             }
         }
