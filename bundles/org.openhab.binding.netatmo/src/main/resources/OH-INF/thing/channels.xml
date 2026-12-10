@@ -19,8 +19,8 @@
 		<label>Push Mode</label>
 		<description>This thing receives push events via Netatmo Webhooks</description>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Mode</tag>
+			<point>Switch</point>
+			<property>Mode</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
