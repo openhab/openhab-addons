@@ -268,7 +268,7 @@ public class FroniusBatteryControl {
                             + scheduleType + ", please manage them through the battery control actions instead");
                 }
             }
-            warnAboutConflicts(records.toArray(TimeOfUseRecord[]::new), allTimeEntry);
+            FroniusTimeOfUseValidationUtil.warnAboutConflicts(records.toArray(TimeOfUseRecord[]::new), allTimeEntry);
             records.add(allTimeEntry);
             setTimeOfUse(new TimeOfUseRecords(records.toArray(TimeOfUseRecord[]::new)));
         });
@@ -331,93 +331,9 @@ public class FroniusBatteryControl {
             TimeOfUseRecord[] timeOfUse = new TimeOfUseRecord[currentTimeOfUse.records().length + 1];
             System.arraycopy(currentTimeOfUse.records(), 0, timeOfUse, 0, currentTimeOfUse.records().length);
             timeOfUse[timeOfUse.length - 1] = holdCharge;
-            warnAboutConflicts(currentTimeOfUse.records(), holdCharge);
+            FroniusTimeOfUseValidationUtil.warnAboutConflicts(currentTimeOfUse.records(), holdCharge);
             setTimeOfUse(new TimeOfUseRecords(timeOfUse));
         });
-    }
-
-    /**
-     * Warns when the new schedule entry conflicts with existing entries. The inverter accepts such entries through
-     * its config API, but its web UI marks them as invalid and refuses to save the settings: entries of the same type
-     * must not overlap, charging entries must not overlap discharging entries unless both are maximum power limits,
-     * and where a minimum and a maximum entry of charging or discharging overlap, the minimum power must not exceed
-     * the maximum power (equal values specify a fixed power). Entries that only touch (one ends exactly when the other
-     * starts) do not count as overlapping.
-     *
-     * @param existing the existing time of use entries
-     * @param added the entry being added
-     */
-    private void warnAboutConflicts(TimeOfUseRecord[] existing, TimeOfUseRecord added) {
-        for (TimeOfUseRecord record : existing) {
-            if (!record.active() || !overlaps(record, added)) {
-                continue;
-            }
-            if (record.scheduleType() == added.scheduleType()) {
-                logger.warn(
-                        "The new schedule ({} {}-{}) overlaps an existing schedule of the same type ({}-{}). The inverter web UI will report the time of use settings as invalid.",
-                        added.scheduleType(), added.timeTable().start(), added.timeTable().end(),
-                        record.timeTable().start(), record.timeTable().end());
-            } else if (isChargeRule(record.scheduleType()) != isChargeRule(added.scheduleType())
-                    && !(isMaximumLimit(record.scheduleType()) && isMaximumLimit(added.scheduleType()))) {
-                logger.warn(
-                        "The new schedule ({} {}-{}) overlaps an existing {} schedule ({}-{}): discharge rules must not overlap with charge rules unless both are maximum power limits. The inverter web UI will report the time of use settings as invalid.",
-                        added.scheduleType(), added.timeTable().start(), added.timeTable().end(), record.scheduleType(),
-                        record.timeTable().start(), record.timeTable().end());
-            } else if (isContradiction(record, added)) {
-                logger.warn(
-                        "The new schedule ({} {} W {}-{}) contradicts an existing {} schedule ({} W {}-{}): the minimum power must not exceed the maximum power. The inverter web UI will report the time of use settings as invalid.",
-                        added.scheduleType(), added.power(), added.timeTable().start(), added.timeTable().end(),
-                        record.scheduleType(), record.power(), record.timeTable().start(), record.timeTable().end());
-            }
-        }
-    }
-
-    private static boolean overlaps(TimeOfUseRecord a, TimeOfUseRecord b) {
-        WeekdaysRecord wa = a.weekdays();
-        WeekdaysRecord wb = b.weekdays();
-        boolean sharedWeekday = (wa.monday() && wb.monday()) || (wa.tuesday() && wb.tuesday())
-                || (wa.wednesday() && wb.wednesday()) || (wa.thursday() && wb.thursday())
-                || (wa.friday() && wb.friday()) || (wa.saturday() && wb.saturday()) || (wa.sunday() && wb.sunday());
-        if (!sharedWeekday) {
-            return false;
-        }
-        LocalTime aStart = a.timeTable().startTime();
-        LocalTime aEnd = a.timeTable().endTime();
-        LocalTime bStart = b.timeTable().startTime();
-        LocalTime bEnd = b.timeTable().endTime();
-        if (aStart == null || aEnd == null || bStart == null || bEnd == null) {
-            // the inverter does not apply entries with an invalid time, so they cannot conflict
-            return false;
-        }
-        // schedules that only touch (one ends exactly when the other starts) are valid in the inverter web UI
-        return aEnd.isAfter(bStart) && bEnd.isAfter(aStart);
-    }
-
-    private static boolean isChargeRule(ScheduleType type) {
-        return type == ScheduleType.CHARGE_MIN || type == ScheduleType.CHARGE_MAX;
-    }
-
-    private static boolean isMaximumLimit(ScheduleType type) {
-        return type == ScheduleType.CHARGE_MAX || type == ScheduleType.DISCHARGE_MAX;
-    }
-
-    private static boolean isContradiction(TimeOfUseRecord a, TimeOfUseRecord b) {
-        TimeOfUseRecord min = null;
-        TimeOfUseRecord max = null;
-        for (TimeOfUseRecord record : new TimeOfUseRecord[] { a, b }) {
-            switch (record.scheduleType()) {
-                case CHARGE_MIN, DISCHARGE_MIN -> min = record;
-                case CHARGE_MAX, DISCHARGE_MAX -> max = record;
-            }
-        }
-        if (min == null || max == null) {
-            return false;
-        }
-        boolean charging = min.scheduleType() == ScheduleType.CHARGE_MIN
-                && max.scheduleType() == ScheduleType.CHARGE_MAX;
-        boolean discharging = min.scheduleType() == ScheduleType.DISCHARGE_MIN
-                && max.scheduleType() == ScheduleType.DISCHARGE_MAX;
-        return (charging || discharging) && min.power() > max.power();
     }
 
     /**
