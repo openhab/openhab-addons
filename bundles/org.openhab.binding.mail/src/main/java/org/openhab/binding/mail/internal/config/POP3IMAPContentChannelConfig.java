@@ -16,6 +16,7 @@ import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.mail.internal.MailContentFormat;
 
 /**
  * The {@link POP3IMAPContentChannelConfig} class contains fields mapping thing configuration parameters.
@@ -28,6 +29,7 @@ public class POP3IMAPContentChannelConfig {
     public String subject = "";
     public String sender = "";
     public @Nullable List<String> transformation;
+    public MailContentFormat contentFormat = MailContentFormat.RAW;
 
     public boolean markAsRead = false;
 }

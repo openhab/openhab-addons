@@ -1,0 +1,260 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.mail.internal;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import javax.mail.Flags;
+import javax.mail.Folder;
+import javax.mail.Message;
+import javax.mail.MessagingException;
+import javax.mail.Session;
+import javax.mail.Store;
+import javax.mail.UIDFolder;
+import javax.mail.internet.InternetAddress;
+import javax.mail.internet.MimeMessage;
+import javax.mail.search.SearchTerm;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.openhab.core.config.core.Configuration;
+import org.openhab.core.i18n.TimeZoneProvider;
+import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.Channel;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.mail.imap.IMAPFolder;
+import com.sun.mail.imap.IMAPStore;
+
+/**
+ * Unit tests for {@link POP3IMAPHandler}.
+ *
+ * @author Pauli Anttila - Initial contribution
+ */
+@NonNullByDefault
+public class POP3IMAPHandlerTest {
+
+    private final TimeZoneProvider timeZoneProvider = () -> ZoneId.of("UTC");
+    private final Session session = Session.getInstance(new Properties());
+
+    @Test
+    public void pollingRefreshUpdatesJsonContentAndMailCount() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "test");
+        ChannelUID contentUid = new ChannelUID(thingUid, "alerts");
+        ChannelUID countUid = new ChannelUID(thingUid, "total");
+
+        Channel contentChannel = ChannelBuilder.create(contentUid, "String")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_MAIL_CONTENT)
+                .withConfiguration(new Configuration(
+                        Map.of("folder", "INBOX", "subject", "Alert.*", "contentFormat", "JSON", "markAsRead", true)))
+                .build();
+        Channel countChannel = ChannelBuilder.create(countUid, "Number")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_FOLDER_MAILCOUNT)
+                .withConfiguration(new Configuration(Map.of("folder", "INBOX", "type", "TOTAL"))).build();
+
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL",
+                        "username", "user", "password", "pass", "refresh", 3600)))
+                .withChannels(List.of(contentChannel, countChannel)).build();
+
+        MimeMessage matchingMsg = new MimeMessage(session);
+        matchingMsg.setFrom(new InternetAddress("alarm@example.com"));
+        matchingMsg.setSubject("Alert: Door opened", StandardCharsets.UTF_8.name());
+        matchingMsg.setText("Front door opened", StandardCharsets.UTF_8.name());
+
+        MimeMessage nullSubjectMsg = new MimeMessage(session);
+        nullSubjectMsg.setFrom(new InternetAddress("other@example.com"));
+        nullSubjectMsg.setText("No subject", StandardCharsets.UTF_8.name());
+
+        IMAPStore store = mock(IMAPStore.class);
+        IMAPFolder folder = mock(IMAPFolder.class);
+        when(store.getFolder("INBOX")).thenReturn(folder);
+        when(folder.search(any(SearchTerm.class))).thenReturn(new Message[] { nullSubjectMsg, matchingMsg });
+        when(folder.getMessageCount()).thenReturn(2);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) {
+                return store;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        try {
+            // Wait briefly for initial scheduled refresh to run
+            verify(callback, timeout(2000).atLeastOnce()).stateUpdated(eq(countUid), eq(new DecimalType(2)));
+
+            ArgumentCaptor<StringType> contentCaptor = ArgumentCaptor.forClass(StringType.class);
+            verify(callback, timeout(2000).atLeastOnce()).stateUpdated(eq(contentUid), contentCaptor.capture());
+
+            JsonObject json = JsonParser.parseString(contentCaptor.getValue().toString()).getAsJsonObject();
+            assertEquals("alarm@example.com", json.get("from").getAsString());
+            assertEquals("Alert: Door opened", json.get("subject").getAsString());
+            assertEquals("Front door opened", json.get("text").getAsString());
+            assertEquals("", json.get("html").getAsString());
+
+            assertTrue(matchingMsg.isSet(Flags.Flag.SEEN));
+            assertFalse(nullSubjectMsg.isSet(Flags.Flag.SEEN));
+            verify(folder, atLeastOnce()).open(Folder.READ_WRITE);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void connectionErrorSetsThingOffline() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "offline");
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL",
+                        "username", "user", "password", "pass", "refresh", 3600)))
+                .build();
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) throws MessagingException {
+                throw new MessagingException("Auth failed");
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        try {
+            ArgumentCaptor<ThingStatusInfo> statusCaptor = ArgumentCaptor.forClass(ThingStatusInfo.class);
+            verify(callback, timeout(2000).atLeast(2)).statusUpdated(eq(thing), statusCaptor.capture());
+            ThingStatusInfo last = statusCaptor.getAllValues().get(statusCaptor.getAllValues().size() - 1);
+            assertEquals(ThingStatus.OFFLINE, last.getStatus());
+            assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, last.getStatusDetail());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void idleModeProcessesNewEmailAndStopsCleanly() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "idle");
+        ChannelUID contentUid = new ChannelUID(thingUid, "inbox");
+
+        Channel contentChannel = ChannelBuilder.create(contentUid, "String")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_MAIL_CONTENT)
+                .withConfiguration(
+                        new Configuration(Map.of("folder", "INBOX", "contentFormat", "PLAIN_TEXT", "markAsRead", true)))
+                .build();
+
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(
+                        new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL", "username", "user",
+                                "password", "pass", "useIdle", true, "skipUnread", true, "idleTimeout", 60)))
+                .withChannels(List.of(contentChannel)).build();
+
+        MimeMessage arrivedMsg = new MimeMessage(session);
+        arrivedMsg.setFrom(new InternetAddress("bot@example.com"));
+        arrivedMsg.setSubject("Push");
+        arrivedMsg.setText("Instant payload", StandardCharsets.UTF_8.name());
+
+        IMAPStore store = mock(IMAPStore.class);
+        IMAPFolder folder = mock(IMAPFolder.class);
+        when(store.hasCapability("IDLE")).thenReturn(true);
+        when(store.isConnected()).thenReturn(true);
+        when(store.getFolder("INBOX")).thenReturn(folder);
+        when(folder.getFullName()).thenReturn("INBOX");
+        when(folder.isOpen()).thenReturn(true);
+        when(folder.getUIDValidity()).thenReturn(1L);
+        when(folder.getUIDNext()).thenReturn(10L);
+        when(folder.getMessageCount()).thenReturn(10);
+        when(folder.getMessagesByUID(10L, UIDFolder.LASTUID)).thenReturn(new Message[] { arrivedMsg });
+        when(folder.getUID(arrivedMsg)).thenReturn(10L);
+
+        CountDownLatch secondIdleEntered = new CountDownLatch(1);
+        doAnswer(invocation -> null).doAnswer(invocation -> {
+            secondIdleEntered.countDown();
+            Thread.sleep(5000);
+            return null;
+        }).when(folder).idle(true);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) {
+                return store;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        try {
+            verify(callback, timeout(3000)).stateUpdated(eq(contentUid), eq(new StringType("Instant payload")));
+            assertTrue(arrivedMsg.isSet(Flags.Flag.SEEN));
+            assertTrue(secondIdleEntered.await(2, TimeUnit.SECONDS));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void idleUnsupportedFallsBackToPolling() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "fallback");
+        ChannelUID countUid = new ChannelUID(thingUid, "total");
+
+        Channel countChannel = ChannelBuilder.create(countUid, "Number")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_FOLDER_MAILCOUNT)
+                .withConfiguration(new Configuration(Map.of("folder", "INBOX", "type", "TOTAL"))).build();
+
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL",
+                        "username", "user", "password", "pass", "useIdle", true, "refresh", 3600)))
+                .withChannels(List.of(countChannel)).build();
+
+        IMAPStore store = mock(IMAPStore.class);
+        IMAPFolder folder = mock(IMAPFolder.class);
+        when(store.hasCapability("IDLE")).thenReturn(false);
+        when(store.getFolder("INBOX")).thenReturn(folder);
+        when(folder.getMessageCount()).thenReturn(7);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) {
+                return store;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        try {
+            verify(callback, timeout(3000)).stateUpdated(eq(countUid), eq(new DecimalType(7)));
+        } finally {
+            handler.dispose();
+        }
+    }
+}
