@@ -66,6 +66,7 @@ public class Capability {
 
     protected void beforeNewData() {
         properties = new HashMap<>(getThing().getProperties());
+        propertiesModified = false;
         statusReason = null;
     }
 
@@ -110,6 +111,10 @@ public class Capability {
 
     public List<NAObject> updateReadings() {
         return List.of();
+    }
+
+    public boolean inPushMode() {
+        return false;
     }
 
     protected Thing getThing() {
