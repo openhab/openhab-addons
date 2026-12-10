@@ -78,6 +78,29 @@
 				<description>Distance until the next service</description>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="4">
+			<add-channel id="temp-front-left" groupIds="hvac">
+				<type>mercedesme:temperature-front-left-hvac</type>
+				<label>AC Setpoint Front Left</label>
+			</add-channel>
+			<add-channel id="temp-front-right" groupIds="hvac">
+				<type>mercedesme:temperature-front-right-hvac</type>
+				<label>AC Setpoint Front Right</label>
+			</add-channel>
+			<add-channel id="temp-rear-left" groupIds="hvac">
+				<type>mercedesme:temperature-rear-left-hvac</type>
+				<label>AC Setpoint Rear Left</label>
+			</add-channel>
+			<add-channel id="temp-rear-right" groupIds="hvac">
+				<type>mercedesme:temperature-rear-right-hvac</type>
+				<label>AC Setpoint Rear Right</label>
+			</add-channel>
+			<add-channel id="temp-vehicle" groupIds="hvac">
+				<type>mercedesme:temperature-vehicle-hvac</type>
+				<label>AC Setpoint Vehicle</label>
+				<description>Setpoint temperature of all climate zones</description>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 
 	<thing-type uid="mercedesme:hybrid">
@@ -164,6 +187,29 @@
 				<type>mercedesme:service-distance</type>
 				<label>Service in Distance</label>
 				<description>Distance until the next service</description>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="6">
+			<add-channel id="temp-front-left" groupIds="hvac">
+				<type>mercedesme:temperature-front-left-hvac</type>
+				<label>AC Setpoint Front Left</label>
+			</add-channel>
+			<add-channel id="temp-front-right" groupIds="hvac">
+				<type>mercedesme:temperature-front-right-hvac</type>
+				<label>AC Setpoint Front Right</label>
+			</add-channel>
+			<add-channel id="temp-rear-left" groupIds="hvac">
+				<type>mercedesme:temperature-rear-left-hvac</type>
+				<label>AC Setpoint Rear Left</label>
+			</add-channel>
+			<add-channel id="temp-rear-right" groupIds="hvac">
+				<type>mercedesme:temperature-rear-right-hvac</type>
+				<label>AC Setpoint Rear Right</label>
+			</add-channel>
+			<add-channel id="temp-vehicle" groupIds="hvac">
+				<type>mercedesme:temperature-vehicle-hvac</type>
+				<label>AC Setpoint Vehicle</label>
+				<description>Setpoint temperature of all climate zones</description>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -260,6 +306,29 @@
 				<type>mercedesme:service-distance</type>
 				<label>Service in Distance</label>
 				<description>Distance until the next service</description>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="5">
+			<add-channel id="temp-front-left" groupIds="hvac">
+				<type>mercedesme:temperature-front-left-hvac</type>
+				<label>AC Setpoint Front Left</label>
+			</add-channel>
+			<add-channel id="temp-front-right" groupIds="hvac">
+				<type>mercedesme:temperature-front-right-hvac</type>
+				<label>AC Setpoint Front Right</label>
+			</add-channel>
+			<add-channel id="temp-rear-left" groupIds="hvac">
+				<type>mercedesme:temperature-rear-left-hvac</type>
+				<label>AC Setpoint Rear Left</label>
+			</add-channel>
+			<add-channel id="temp-rear-right" groupIds="hvac">
+				<type>mercedesme:temperature-rear-right-hvac</type>
+				<label>AC Setpoint Rear Right</label>
+			</add-channel>
+			<add-channel id="temp-vehicle" groupIds="hvac">
+				<type>mercedesme:temperature-vehicle-hvac</type>
+				<label>AC Setpoint Vehicle</label>
+				<description>Setpoint temperature of all climate zones</description>
 			</add-channel>
 		</instruction-set>
 	</thing-type>

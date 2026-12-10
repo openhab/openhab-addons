@@ -18,7 +18,10 @@ import static org.openhab.binding.mercedesme.internal.Constants.*;
 
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+
+import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,11 +31,13 @@ import org.openhab.binding.mercedesme.internal.Constants;
 import org.openhab.binding.mercedesme.internal.MercedesMeCommandOptionProvider;
 import org.openhab.binding.mercedesme.internal.MercedesMeStateOptionProvider;
 import org.openhab.binding.mercedesme.internal.config.VehicleConfiguration;
+import org.openhab.binding.mercedesme.internal.utils.ChannelStateMap;
 import org.openhab.binding.mercedesme.internal.utils.Mapper;
 import org.openhab.binding.mercedesme.internal.utils.Utils;
 import org.openhab.core.events.EventPublisher;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -40,8 +45,17 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.i18n.ChannelTypeI18nLocalizationService;
 import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
+import com.daimler.mbcarkit.proto.Client.ClientMessage;
+import com.daimler.mbcarkit.proto.VehicleCommands.CommandRequest;
+import com.daimler.mbcarkit.proto.VehicleCommands.TemperatureConfigure;
+import com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats;
+import com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningType;
 import com.daimler.mbcarkit.proto.VehicleEvents.AttributeStatus;
 import com.daimler.mbcarkit.proto.VehicleEvents.ChargingErrorDetails;
 import com.daimler.mbcarkit.proto.VehicleEvents.ChargingErrorDetailsEnumAttribute;
@@ -56,7 +70,12 @@ import com.daimler.mbcarkit.proto.VehicleEvents.DoubleTemperatureAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.Int64ClockHourAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.Int64DistanceAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.Int64RatioAttribute;
+import com.daimler.mbcarkit.proto.VehicleEvents.PrecondNow;
+import com.daimler.mbcarkit.proto.VehicleEvents.PrecondNowEnumAttribute;
+import com.daimler.mbcarkit.proto.VehicleEvents.PrecondSeat;
+import com.daimler.mbcarkit.proto.VehicleEvents.PrecondSeatEnumAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.TemperaturePointsArrayAttribute;
+import com.daimler.mbcarkit.proto.VehicleEvents.TemperaturePointsArrayAttribute.TemperaturePoint.Zone;
 import com.daimler.mbcarkit.proto.VehicleEvents.VSUMetadata;
 import com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus;
 import com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate;
@@ -64,6 +83,7 @@ import com.daimler.mbcarkit.proto.VehicleEvents.Weekday;
 import com.daimler.mbcarkit.proto.VehicleEvents.WeekdayEnumAttribute;
 import com.daimler.mbcarkit.proto.Vehicleapi.AppTwinCommandStatus;
 import com.daimler.mbcarkit.proto.Vehicleapi.AppTwinCommandStatusUpdatesByPID;
+import com.google.protobuf.BoolValue;
 import com.google.protobuf.Timestamp;
 
 /**
@@ -71,13 +91,14 @@ import com.google.protobuf.Timestamp;
  *
  * @author Bernd Weymann - Initial contribution
  * @author Bernd Weymann - Additional test for https://github.com/openhab/openhab-addons/issues/16932
+ * @author Simon Spielmann - Tests for zone temperature channels, whole-vehicle temperature and seat action
  */
 @NonNullByDefault
 class VehicleHandlerTest {
     public static final int GROUP_COUNT = 12;
 
     public static final int ECOSCORE_UPDATE_COUNT = 4;
-    public static final int HVAC_UPDATE_COUNT = 9;
+    public static final int HVAC_UPDATE_COUNT = 14;
     public static final int POSITIONING_UPDATE_COUNT = 3;
 
     // 78 instead of 77: the full update also clears the service-distance channel because this vehicle reports days
@@ -160,6 +181,88 @@ class VehicleHandlerTest {
         VehicleStatusUpdate vsu = VehicleStatusUpdate.newBuilder().setFinOrVin("UNIT_TEST_VIN").setFullUpdate(true)
                 .setTemperaturePoints(temperaturePoints).build();
         return new VehicleStatusAttributes(true, Mapper.fromVehicleStatusUpdate(vsu));
+    }
+
+    private record ZonePoint(Zone zone, double celsius) {
+    }
+
+    /**
+     * Update with the given temperature zones, all in Celsius. Without zones the update has no temperature points.
+     */
+    private static VehicleStatusAttributes buildTemperatureUpdate(boolean fullUpdate, ZonePoint... points) {
+        VSUMetadata metadata = VSUMetadata.newBuilder().setStatus(AttributeStatus.VALUE_VALID).build();
+        VehicleStatusUpdate.Builder vsu = VehicleStatusUpdate.newBuilder().setFinOrVin("UNIT_TEST_VIN")
+                .setFullUpdate(fullUpdate);
+        if (points.length > 0) {
+            TemperaturePointsArrayAttribute.Builder temperaturePoints = TemperaturePointsArrayAttribute.newBuilder()
+                    .setMetadata(metadata);
+            for (ZonePoint point : points) {
+                temperaturePoints.addValue(TemperaturePointsArrayAttribute.TemperaturePoint.newBuilder()
+                        .setZone(point.zone())
+                        .setTemperature(DoubleTemperatureAttribute.newBuilder().setValue(point.celsius())
+                                .setUnit(VehicleAttributeStatus.TemperatureUnit.CELSIUS)
+                                .setDisplayValue(Double.toString(point.celsius())).build())
+                        .setActive(true).build());
+            }
+            vsu.setTemperaturePoints(temperaturePoints.build());
+        }
+        return new VehicleStatusAttributes(fullUpdate, Mapper.fromVehicleStatusUpdate(vsu.build()));
+    }
+
+    private record HvacFixture(VehicleHandler handler, AccountHandlerMock account, ThingCallbackListener listener,
+            ThingUID thingUid) {
+        ChannelUID channel(String channelId) {
+            return new ChannelUID(thingUid, GROUP_HVAC, channelId);
+        }
+
+        State state(String channelId) {
+            return listener.getResponse(thingUid + ":" + GROUP_HVAC + "#" + channelId);
+        }
+
+        List<ClientMessage> sent() {
+            return account.getSentMessages();
+        }
+
+        CommandRequest onlyRequest() {
+            assertEquals(1, sent().size(), "Number of requests sent");
+            return sent().get(0).getCommandRequest();
+        }
+    }
+
+    private static HvacFixture createHvacFixture(Map<String, String> properties) {
+        Thing thingMock = mock(Thing.class);
+        when(thingMock.getThingTypeUID()).thenReturn(Constants.THING_TYPE_BEV);
+        when(thingMock.getUID()).thenReturn(new ThingUID("test", Constants.BEV));
+        when(thingMock.getProperties()).thenReturn(properties);
+        AccountHandlerMock ahm = new AccountHandlerMock();
+        VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
+                mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
+        vh.accountHandler = ahm;
+        vh.config = new VehicleConfiguration();
+        ThingCallbackListener updateListener = new ThingCallbackListener();
+        vh.setCallback(updateListener);
+        return new HvacFixture(vh, ahm, updateListener, thingMock.getUID());
+    }
+
+    private static HvacFixture createConfigurableFixture() {
+        return createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "true"));
+    }
+
+    private static HvacFixture createSeatFixture() {
+        return createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE_SEATS, "true"));
+    }
+
+    private static TemperatureConfigure temperatureRequest(CommandRequest request) {
+        assertTrue(request.hasTemperatureConfigure(), "Request is a temperature configuration");
+        return request.getTemperatureConfigure();
+    }
+
+    private static void assertSeat(boolean expectedSet, boolean expectedValue, BoolValue seat, boolean present,
+            String seatName) {
+        assertEquals(expectedSet, present, seatName + " present");
+        if (expectedSet) {
+            assertEquals(expectedValue, seat.getValue(), seatName + " value");
+        }
     }
 
     @Test
@@ -741,7 +844,7 @@ class VehicleHandlerTest {
         assertEquals(18, ahm.getCommand().getDouble("temperature_in_celsius"), "Temperature Selection");
         vh.handleCommand(cuid, QuantityType.valueOf("80 °F"));
         assertEquals("frontLeft", ahm.getCommand().get("zone").toString(), "Zone Selection");
-        assertEquals(26, ahm.getCommand().getDouble("temperature_in_celsius"), "Temperature Selection");
+        assertEquals(26.5, ahm.getCommand().getDouble("temperature_in_celsius"), "Temperature Selection");
     }
 
     @Test
@@ -1033,6 +1136,527 @@ class VehicleHandlerTest {
 
         // no exception means the missing account is ignored instead of breaking the rule
         vHandler.forceUpdate();
+    }
+
+    // ---- Setpoint temperature keeps half degrees
+
+    @Test
+    void whenHalfDegreeIsCommandedThenRequestContainsHalfDegree() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel("temperature"), QuantityType.valueOf("22.5 °C"));
+
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(1, tc.getTemperaturePointsCount(), "Zones in request");
+        assertEquals(1, tc.getTemperaturePoints(0).getZoneValue(), "Selected zone");
+        assertEquals(22.5, tc.getTemperaturePoints(0).getTemperatureInCelsius(), "Temperature");
+    }
+
+    @Test
+    void whenValueBetweenStepsIsCommandedThenRequestIsRoundedToNearestHalfDegree() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel("temperature"), QuantityType.valueOf("22.2 °C"));
+        f.handler().handleCommand(f.channel("temperature"), QuantityType.valueOf("22.25 °C"));
+
+        assertEquals(2, f.sent().size(), "Number of requests sent");
+        assertEquals(22.0, temperatureRequest(f.sent().get(0).getCommandRequest()).getTemperaturePoints(0)
+                .getTemperatureInCelsius(), "22.2 °C");
+        assertEquals(22.5, temperatureRequest(f.sent().get(1).getCommandRequest()).getTemperaturePoints(0)
+                .getTemperatureInCelsius(), "22.25 °C is a tie and rounds up");
+    }
+
+    @Test
+    void whenFahrenheitIsCommandedThenRequestContainsRoundedCelsius() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel("temperature"), QuantityType.valueOf("72 °F"));
+
+        assertEquals(22.0, temperatureRequest(f.onlyRequest()).getTemperaturePoints(0).getTemperatureInCelsius(),
+                "72 °F is 22.22 °C");
+    }
+
+    @Test
+    void whenTemperatureCommandIsNotSupportedThenNothingIsSent() {
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "false"));
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel("temperature"), QuantityType.valueOf("22.5 °C"));
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    // ---- Zone selection is local
+
+    @Test
+    void whenExistingZoneIsSelectedThenNothingIsSent() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel("zone"), new DecimalType(2));
+
+        assertEquals("2", f.state("zone").toFullString(), "Selected zone");
+        assertEquals("19 °C", f.state("temperature").toFullString(), "Setpoint of selected zone");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenUnknownZoneIsSelectedThenSelectionStaysAndNothingIsSent() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().handleCommand(f.channel("zone"), new DecimalType(2));
+
+        f.handler().handleCommand(f.channel("zone"), new DecimalType(5));
+
+        assertEquals("2", f.state("zone").toFullString(), "Selected zone");
+        assertEquals("19 °C", f.state("temperature").toFullString(), "Setpoint of selected zone");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    // ---- Zone temperatures are readable
+
+    @Test
+    void whenCarReportsTwoZonesThenFrontChannelsShowSetpointsAndRearChannelsAreUndef() {
+        HvacFixture f = createConfigurableFixture();
+
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        assertEquals("22 °C", f.state(OH_CHANNEL_TEMPERATURE_FRONT_LEFT).toFullString(), "Front left");
+        assertEquals("19 °C", f.state(OH_CHANNEL_TEMPERATURE_FRONT_RIGHT).toFullString(), "Front right");
+        assertEquals(UnDefType.UNDEF, f.state(OH_CHANNEL_TEMPERATURE_REAR_LEFT), "Rear left");
+        assertEquals(UnDefType.UNDEF, f.state(OH_CHANNEL_TEMPERATURE_REAR_RIGHT), "Rear right");
+        assertTrue(f.listener().updatesReceived.containsKey("test::bev:hvac#" + OH_CHANNEL_TEMPERATURE_REAR_LEFT),
+                "Rear left explicitly set");
+    }
+
+    @Test
+    void whenCarReportsFourZonesThenEachChannelShowsItsOwnSetpoint() {
+        HvacFixture f = createConfigurableFixture();
+
+        f.handler()
+                .handleUpdate(buildTemperatureUpdate(true, new ZonePoint(Zone.FRONT_LEFT, 21.0),
+                        new ZonePoint(Zone.FRONT_RIGHT, 22.0), new ZonePoint(Zone.REAR_LEFT, 23.0),
+                        new ZonePoint(Zone.REAR_RIGHT, 24.5)));
+
+        assertEquals("21 °C", f.state(OH_CHANNEL_TEMPERATURE_FRONT_LEFT).toFullString(), "Front left");
+        assertEquals("22 °C", f.state(OH_CHANNEL_TEMPERATURE_FRONT_RIGHT).toFullString(), "Front right");
+        assertEquals("23 °C", f.state(OH_CHANNEL_TEMPERATURE_REAR_LEFT).toFullString(), "Rear left");
+        assertEquals("24.5 °C", f.state(OH_CHANNEL_TEMPERATURE_REAR_RIGHT).toFullString(), "Rear right");
+    }
+
+    @Test
+    void whenPartialUpdateHasNoTemperaturePointsThenZoneChannelsAreNotTouched() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        ThingCallbackListener afterPartial = new ThingCallbackListener();
+        f.handler().setCallback(afterPartial);
+
+        f.handler().handleUpdate(buildTemperatureUpdate(false));
+
+        assertNull(afterPartial.updatesReceived.get("test::bev:hvac#" + OH_CHANNEL_TEMPERATURE_FRONT_LEFT),
+                "Front left untouched");
+        assertNull(afterPartial.updatesReceived.get("test::bev:hvac#" + OH_CHANNEL_TEMPERATURE_FRONT_RIGHT),
+                "Front right untouched");
+        assertNull(afterPartial.updatesReceived.get("test::bev:hvac#" + OH_CHANNEL_TEMPERATURE_VEHICLE),
+                "Vehicle untouched");
+        assertEquals("22 °C", f.state(OH_CHANNEL_TEMPERATURE_FRONT_LEFT).toFullString(), "Value kept");
+    }
+
+    @Test
+    void whenFullUpdateHasNoTemperaturePointsThenAllZoneChannelsAreUndef() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleUpdate(buildTemperatureUpdate(true));
+
+        for (String channel : List.of(OH_CHANNEL_TEMPERATURE_FRONT_LEFT, OH_CHANNEL_TEMPERATURE_FRONT_RIGHT,
+                OH_CHANNEL_TEMPERATURE_REAR_LEFT, OH_CHANNEL_TEMPERATURE_REAR_RIGHT, OH_CHANNEL_TEMPERATURE_VEHICLE)) {
+            assertEquals(UnDefType.UNDEF, f.state(channel), channel);
+        }
+    }
+
+    @Test
+    void whenZoneSetpointChangesThenSelectedZoneTemperatureStaysUnchanged() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().handleCommand(f.channel("zone"), new DecimalType(2));
+        ThingCallbackListener afterChange = new ThingCallbackListener();
+        f.handler().setCallback(afterChange);
+
+        f.handler().handleUpdate(buildTemperatureUpdate(false, new ZonePoint(Zone.FRONT_LEFT, 24.0)));
+
+        assertEquals("24 °C",
+                afterChange.getResponse("test::bev:hvac#" + OH_CHANNEL_TEMPERATURE_FRONT_LEFT).toFullString(),
+                "New front left setpoint");
+        assertNull(afterChange.updatesReceived.get("test::bev:hvac#temperature"), "Selected zone temperature");
+        assertNull(afterChange.updatesReceived.get("test::bev:hvac#zone"), "Selected zone");
+        assertEquals("19 °C", f.state("temperature").toFullString(), "Temperature of zone 2 kept");
+    }
+
+    // ---- Whole-vehicle temperature
+
+    @Test
+    void whenVehicleTemperatureIsSetOnTwoZoneCarThenOneRequestCarriesBothZones() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), QuantityType.valueOf("22.5 °C"));
+
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(2, tc.getTemperaturePointsCount(), "Zones in request");
+        assertEquals(1, tc.getTemperaturePoints(0).getZoneValue(), "First zone");
+        assertEquals(22.5, tc.getTemperaturePoints(0).getTemperatureInCelsius(), "First temperature");
+        assertEquals(2, tc.getTemperaturePoints(1).getZoneValue(), "Second zone");
+        assertEquals(22.5, tc.getTemperaturePoints(1).getTemperatureInCelsius(), "Second temperature");
+    }
+
+    @Test
+    void whenVehicleTemperatureIsSetOnFourZoneCarThenZonesAreInVehicleOrder() {
+        HvacFixture f = createConfigurableFixture();
+        // reported in a different order than the vehicle demands for a request
+        f.handler()
+                .handleUpdate(buildTemperatureUpdate(true, new ZonePoint(Zone.REAR_RIGHT, 20.0),
+                        new ZonePoint(Zone.FRONT_LEFT, 22.0), new ZonePoint(Zone.REAR_LEFT, 20.0),
+                        new ZonePoint(Zone.FRONT_RIGHT, 22.0)));
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), QuantityType.valueOf("21 °C"));
+
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(4, tc.getTemperaturePointsCount(), "Zones in request");
+        // frontLeft = 1, frontRight = 2, rearLeft = 4, rearRight = 5
+        int[] expectedZones = { 1, 2, 4, 5 };
+        for (int i = 0; i < expectedZones.length; i++) {
+            assertEquals(expectedZones[i], tc.getTemperaturePoints(i).getZoneValue(), "Zone at position " + i);
+            assertEquals(21.0, tc.getTemperaturePoints(i).getTemperatureInCelsius(), "Temperature at position " + i);
+        }
+    }
+
+    @Test
+    void whenVehicleTemperatureIsBetweenStepsThenItIsRoundedToHalfDegree() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), QuantityType.valueOf("72 °F"));
+
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(22.0, tc.getTemperaturePoints(0).getTemperatureInCelsius(), "First zone");
+        assertEquals(22.0, tc.getTemperaturePoints(1).getTemperatureInCelsius(), "Second zone");
+    }
+
+    @Test
+    void whenNoZoneIsReportedThenVehicleTemperatureSendsNothing() {
+        HvacFixture f = createConfigurableFixture();
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), QuantityType.valueOf("22 °C"));
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenTemperatureCommandIsNotSupportedThenVehicleTemperatureSendsNothing() {
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "false"));
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), QuantityType.valueOf("22 °C"));
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenZonesHaveSameSetpointThenVehicleChannelShowsIt() {
+        HvacFixture f = createConfigurableFixture();
+
+        f.handler().handleUpdate(buildTemperatureUpdate(true, new ZonePoint(Zone.FRONT_LEFT, 22.0),
+                new ZonePoint(Zone.FRONT_RIGHT, 22.0)));
+
+        assertEquals("22 °C", f.state(OH_CHANNEL_TEMPERATURE_VEHICLE).toFullString(), "Vehicle setpoint");
+    }
+
+    @Test
+    void whenZonesHaveDifferentSetpointsThenVehicleChannelIsUndef() {
+        HvacFixture f = createConfigurableFixture();
+
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        assertEquals(UnDefType.UNDEF, f.state(OH_CHANNEL_TEMPERATURE_VEHICLE), "Vehicle setpoint");
+        assertTrue(f.listener().updatesReceived.containsKey("test::bev:hvac#" + OH_CHANNEL_TEMPERATURE_VEHICLE),
+                "Vehicle channel explicitly set");
+    }
+
+    @Test
+    void whenVehicleTemperatureIsSetThenSelectedZoneIsNotChanged() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().handleCommand(f.channel("zone"), new DecimalType(2));
+        ThingCallbackListener afterCommand = new ThingCallbackListener();
+        f.handler().setCallback(afterCommand);
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), QuantityType.valueOf("21 °C"));
+
+        assertNull(afterCommand.updatesReceived.get("test::bev:hvac#zone"), "Zone not touched");
+        assertEquals("2", f.state("zone").toFullString(), "Selected zone");
+    }
+
+    // ---- Seats
+
+    @Test
+    void whenSeatsAreGivenThenOneRequestCarriesExactlyThoseValues() {
+        HvacFixture f = createSeatFixture();
+
+        boolean sent = f.handler().setSeats(true, false, false, false);
+
+        assertTrue(sent, "Result");
+        CommandRequest request = f.onlyRequest();
+        assertTrue(request.hasZevPreconditionConfigureSeats(), "Request is a seat configuration");
+        ZEVPreconditioningConfigureSeats seats = request.getZevPreconditionConfigureSeats();
+        assertSeat(true, true, seats.getFrontLeft(), seats.hasFrontLeft(), "Front left");
+        assertSeat(true, false, seats.getFrontRight(), seats.hasFrontRight(), "Front right");
+        assertSeat(true, false, seats.getRearLeft(), seats.hasRearLeft(), "Rear left");
+        assertSeat(true, false, seats.getRearRight(), seats.hasRearRight(), "Rear right");
+    }
+
+    @Test
+    void whenSeatValueIsNullThenSeatIsLeftOutOfRequest() {
+        HvacFixture f = createSeatFixture();
+
+        boolean sent = f.handler().setSeats(true, null, false, false);
+
+        assertTrue(sent, "Result");
+        ZEVPreconditioningConfigureSeats seats = f.onlyRequest().getZevPreconditionConfigureSeats();
+        assertSeat(true, true, seats.getFrontLeft(), seats.hasFrontLeft(), "Front left");
+        assertSeat(false, false, seats.getFrontRight(), seats.hasFrontRight(), "Front right");
+        assertSeat(true, false, seats.getRearLeft(), seats.hasRearLeft(), "Rear left");
+        assertSeat(true, false, seats.getRearRight(), seats.hasRearRight(), "Rear right");
+    }
+
+    @Test
+    void whenAllSeatValuesAreNullThenNothingIsSentAndResultIsFalse() {
+        HvacFixture f = createSeatFixture();
+
+        boolean sent = f.handler().setSeats(null, null, null, null);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenSeatCommandIsNotSupportedThenNothingIsSentAndResultIsFalse() {
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE_SEATS, "false"));
+
+        boolean sent = f.handler().setSeats(true, true, true, true);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenNoAccountIsAvailableThenSetSeatsReturnsFalse() {
+        HvacFixture f = createSeatFixture();
+        f.handler().accountHandler = null;
+
+        boolean sent = f.handler().setSeats(true, true, true, true);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenSeatsAreSetTwiceInQuickSuccessionThenEachRequestCarriesItsOwnValues() {
+        HvacFixture f = createSeatFixture();
+
+        f.handler().setSeats(true, null, null, null);
+        f.handler().setSeats(true, true, null, null);
+
+        assertEquals(2, f.sent().size(), "Number of requests sent");
+        ZEVPreconditioningConfigureSeats first = f.sent().get(0).getCommandRequest().getZevPreconditionConfigureSeats();
+        assertTrue(first.hasFrontLeft() && first.getFrontLeft().getValue(), "First call front left");
+        assertFalse(first.hasFrontRight(), "First call front right");
+        ZEVPreconditioningConfigureSeats second = f.sent().get(1).getCommandRequest()
+                .getZevPreconditionConfigureSeats();
+        assertTrue(second.hasFrontLeft() && second.getFrontLeft().getValue(), "Second call front left");
+        assertTrue(second.hasFrontRight() && second.getFrontRight().getValue(), "Second call front right");
+    }
+
+    @Test
+    void whenVehicleReportsSeatOnThenActionStillSendsTheGivenValue() {
+        HvacFixture f = createSeatFixture();
+        f.handler().eventStorage.put("hvac#front-right",
+                new ChannelStateMap(OH_CHANNEL_FRONT_RIGHT, GROUP_HVAC, OnOffType.ON));
+
+        f.handler().setSeats(null, false, null, null);
+
+        ZEVPreconditioningConfigureSeats seats = f.onlyRequest().getZevPreconditionConfigureSeats();
+        assertSeat(true, false, seats.getFrontRight(), seats.hasFrontRight(), "Front right");
+        assertFalse(seats.hasFrontLeft(), "Front left not taken from reported state");
+    }
+
+    @Test
+    void whenCommandIsSentOnSeatChannelThenNothingIsSent() {
+        HvacFixture f = createSeatFixture();
+
+        f.handler().handleCommand(f.channel("front-left"), OnOffType.ON);
+        f.handler().handleCommand(f.channel("rear-right"), OnOffType.OFF);
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenCommandIsSentOnZoneTemperatureChannelThenNothingIsSent() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_FRONT_LEFT), QuantityType.valueOf("23 °C"));
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    // ---- Start and stop preconditioning now
+
+    @Test
+    void whenActiveIsOnThenOneImmediateStartWithoutDepartureTimeIsSent() {
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITIONING_START, "true"));
+
+        f.handler().handleCommand(f.channel("active"), OnOffType.ON);
+
+        CommandRequest request = f.onlyRequest();
+        assertTrue(request.hasZevPreconditioningStart(), "Request is a start");
+        assertEquals(ZEVPreconditioningType.NOW, request.getZevPreconditioningStart().getType(), "Start type");
+        assertEquals(0, request.getZevPreconditioningStart().getDepartureTime(), "Departure time");
+        assertFalse(request.hasTemperatureConfigure(), "No temperature setting");
+        assertFalse(request.hasZevPreconditionConfigureSeats(), "No seat setting");
+    }
+
+    @Test
+    void whenActiveIsOffThenOneImmediateStopIsSent() {
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITIONING_START, "true"));
+
+        f.handler().handleCommand(f.channel("active"), OnOffType.OFF);
+
+        CommandRequest request = f.onlyRequest();
+        assertTrue(request.hasZevPreconditioningStop(), "Request is a stop");
+        assertEquals(ZEVPreconditioningType.NOW, request.getZevPreconditioningStop().getType(), "Stop type");
+    }
+
+    @Test
+    void whenStartIsNotSupportedThenNothingIsSent() {
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITIONING_START, "false"));
+
+        f.handler().handleCommand(f.channel("active"), OnOffType.ON);
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    // ---- Scenarios of the delta spec without a test before the QA review
+
+    private static VehicleStatusAttributes buildPrecondUpdate(PrecondNow now, PrecondSeat frontLeft,
+            PrecondSeat others) {
+        VSUMetadata metadata = VSUMetadata.newBuilder().setStatus(AttributeStatus.VALUE_VALID).build();
+        VehicleStatusUpdate vsu = VehicleStatusUpdate.newBuilder().setFinOrVin("UNIT_TEST_VIN").setFullUpdate(false)
+                .setPrecondNow(PrecondNowEnumAttribute.newBuilder().setValue(now).setMetadata(metadata).build())
+                .setPrecondSeatFrontLeft(
+                        PrecondSeatEnumAttribute.newBuilder().setValue(frontLeft).setMetadata(metadata).build())
+                .setPrecondSeatFrontRight(
+                        PrecondSeatEnumAttribute.newBuilder().setValue(others).setMetadata(metadata).build())
+                .setPrecondSeatRearLeft(
+                        PrecondSeatEnumAttribute.newBuilder().setValue(others).setMetadata(metadata).build())
+                .setPrecondSeatRearRight(
+                        PrecondSeatEnumAttribute.newBuilder().setValue(others).setMetadata(metadata).build())
+                .build();
+        return new VehicleStatusAttributes(false, Mapper.fromVehicleStatusUpdate(vsu));
+    }
+
+    @Test
+    void whenVehicleReportsPreconditioningActiveThenActiveChannelIsOnAndOffWhenInactive() {
+        HvacFixture f = createConfigurableFixture();
+
+        f.handler().handleUpdate(buildPrecondUpdate(PrecondNow.PRECOND_NOW_ACTIVE, PrecondSeat.PRECOND_SEAT_OFF,
+                PrecondSeat.PRECOND_SEAT_OFF));
+        assertEquals(OnOffType.ON, f.state("active"), "Active while running");
+        f.handler().handleUpdate(buildPrecondUpdate(PrecondNow.PRECOND_NOW_INACTIVE, PrecondSeat.PRECOND_SEAT_OFF,
+                PrecondSeat.PRECOND_SEAT_OFF));
+
+        assertEquals(OnOffType.OFF, f.state("active"), "Active after stop");
+    }
+
+    @Test
+    void whenVehicleReportsFrontLeftSeatOnThenOnlyThatSeatChannelIsOn() {
+        HvacFixture f = createConfigurableFixture();
+
+        f.handler().handleUpdate(buildPrecondUpdate(PrecondNow.PRECOND_NOW_INACTIVE, PrecondSeat.PRECOND_SEAT_ON,
+                PrecondSeat.PRECOND_SEAT_OFF));
+
+        assertEquals(OnOffType.ON, f.state("front-left"), "Front left");
+        assertEquals(OnOffType.OFF, f.state("front-right"), "Front right");
+        assertEquals(OnOffType.OFF, f.state("rear-left"), "Rear left");
+        assertEquals(OnOffType.OFF, f.state("rear-right"), "Rear right");
+    }
+
+    @Test
+    void whenRefreshIsSentOnZoneTemperatureChannelsThenStoredStatesAreDelivered() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        ThingCallbackListener afterUpdate = new ThingCallbackListener();
+        f.handler().setCallback(afterUpdate);
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_FRONT_LEFT), RefreshType.REFRESH);
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_REAR_LEFT), RefreshType.REFRESH);
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), RefreshType.REFRESH);
+
+        assertEquals("22 °C",
+                afterUpdate.getResponse("test::bev:hvac#" + OH_CHANNEL_TEMPERATURE_FRONT_LEFT).toFullString(),
+                "Front left");
+        assertEquals(UnDefType.UNDEF, afterUpdate.getResponse("test::bev:hvac#" + OH_CHANNEL_TEMPERATURE_REAR_LEFT),
+                "Rear left");
+        assertEquals(UnDefType.UNDEF, afterUpdate.getResponse("test::bev:hvac#" + OH_CHANNEL_TEMPERATURE_VEHICLE),
+                "Vehicle");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenZonesAreStoredInDifferentUnitsWithSameSetpointThenVehicleChannelShowsIt() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTemperatureUpdate(true, new ZonePoint(Zone.FRONT_LEFT, 20.0)));
+        VSUMetadata metadata = VSUMetadata.newBuilder().setStatus(AttributeStatus.VALUE_VALID).build();
+        TemperaturePointsArrayAttribute fahrenheit = TemperaturePointsArrayAttribute.newBuilder().setMetadata(metadata)
+                .addValue(TemperaturePointsArrayAttribute.TemperaturePoint.newBuilder().setZone(Zone.FRONT_RIGHT)
+                        .setTemperature(DoubleTemperatureAttribute.newBuilder().setValue(68.0)
+                                .setUnit(VehicleAttributeStatus.TemperatureUnit.FAHRENHEIT).setDisplayValue("68")
+                                .build())
+                        .setActive(true).build())
+                .build();
+        VehicleStatusUpdate vsu = VehicleStatusUpdate.newBuilder().setFinOrVin("UNIT_TEST_VIN").setFullUpdate(false)
+                .setTemperaturePoints(fahrenheit).build();
+
+        f.handler().handleUpdate(new VehicleStatusAttributes(false, Mapper.fromVehicleStatusUpdate(vsu)));
+
+        assertEquals("20 °C", f.state(OH_CHANNEL_TEMPERATURE_FRONT_LEFT).toFullString(), "Front left");
+        assertEquals("68 °F", f.state(OH_CHANNEL_TEMPERATURE_FRONT_RIGHT).toFullString(), "Front right");
+        assertEquals("20 °C", f.state(OH_CHANNEL_TEMPERATURE_VEHICLE).toFullString(), "Vehicle");
+    }
+
+    @Test
+    void whenSeatAndZoneTemperatureChannelTypesAreReadThenTheyAreReadOnlyAndVehicleChannelIsWritable()
+            throws Exception {
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new java.io.File("src/main/resources/OH-INF/thing/hvac-channel-types.xml"));
+        Map<String, Boolean> readOnly = new HashMap<>();
+        NodeList types = doc.getElementsByTagName("channel-type");
+        for (int i = 0; i < types.getLength(); i++) {
+            Element type = (Element) types.item(i);
+            NodeList states = type.getElementsByTagName("state");
+            readOnly.put(type.getAttribute("id"),
+                    states.getLength() > 0 && "true".equals(((Element) states.item(0)).getAttribute("readOnly")));
+        }
+
+        for (String id : List.of("front-left-hvac", "front-right-hvac", "rear-left-hvac", "rear-right-hvac",
+                "temperature-front-left-hvac", "temperature-front-right-hvac", "temperature-rear-left-hvac",
+                "temperature-rear-right-hvac")) {
+            assertEquals(Boolean.TRUE, readOnly.get(id), id + " read-only");
+        }
+        assertEquals(Boolean.FALSE, readOnly.get("temperature-vehicle-hvac"), "Vehicle channel writable");
     }
 
     private void assertChargeFlapAndCoupler(String fixture, String flap, String coupler, String lock) {
