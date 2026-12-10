@@ -181,7 +181,7 @@ It will auto-adapt to stick as closely as possible to the last data availability
 | pressure      | absolute            | Number:Pressure      | Pressure at sea level                            |
 | pressure      | trend               | String               | Pressure evolution trend over time               |
 | noise         | value               | Number:Dimensionless | Current noise level                              |
-| noise         | average             | Number:Dimensionless | Average noise level reported by the Thing (*)    |
+| noise         | average             | Number:Dimensionless | Average noise level reported by the station (*)  |
 | humidity      | value               | Number:Dimensionless | Current humidity                                 |
 | humidity      | humidex             | Number               | Computed Humidex index                           |
 | humidity      | humidex-scale       | Number               | Humidex index appreciation                       |
@@ -202,7 +202,8 @@ It will auto-adapt to stick as closely as possible to the last data availability
 | signal        | strength            | Number               | Signal strength (0 for no signal, 1 for weak...) |
 | signal        | value               | Number:Power         | Signal strength in dBm                           |
 | signal        | ambient             | Number:Power         | RF ambient status reported by the station (*)    |
-|               | usb-status          | Switch               | USB status reported by the Thing (*)             |
+|               | usb-status          | Switch               | USB status reported by the station (*)           |
+|               | push-mode           | Switch               | The thing receives push events via webhooks      |
 
 (*) Provided only in push mode
 
@@ -285,6 +286,7 @@ All these channels are read only.
 | signal        | value               | Number:Power         | Signal strength in dBm                           |
 | battery       | value               | Number               | Battery level                                    |
 | battery       | low-battery         | Switch               | Low battery                                      |
+|               | push-mode           | Switch               | The thing receives push events via webhooks      |
 
 (*) Provided only in push mode
 
@@ -378,6 +380,7 @@ It will auto-adapt to stick as closely as possible to the last data availability
 | signal        | strength            | Number               | Signal strength (0 for no signal, 1 for weak...) |
 | signal        | value               | Number:Power         | Signal strength in dBm                           |
 |               | usb-status          | Switch               | USB status reported by the Thing (*)             |
+|               | push-mode           | Switch               | The thing receives push events via webhooks      |
 
 (*) Provided only in push mode
 (**) Health index values:
