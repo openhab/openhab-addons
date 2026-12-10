@@ -206,15 +206,15 @@ public class ValueTests {
         NumberValue v = new NumberValue(null, null, new BigDecimal(10), Units.WATT);
 
         // Test with command with units
-        Command command = v.parseCommand(new QuantityType<>(20, Units.WATT));
+        Command command = Objects.requireNonNull(v.parseCommand(new QuantityType<>(20, Units.WATT)));
         assertThat(command, is(new QuantityType<>(20, Units.WATT)));
         assertThat(v.getMQTTpublishValue(command, null), is("20"));
-        command = v.parseCommand(new QuantityType<>(20, MetricPrefix.KILO(Units.WATT)));
+        command = Objects.requireNonNull(v.parseCommand(new QuantityType<>(20, MetricPrefix.KILO(Units.WATT))));
         assertThat(command, is(new QuantityType<>(20, MetricPrefix.KILO(Units.WATT))));
         assertThat(v.getMQTTpublishValue(command, null), is("20000"));
 
         // Test with command without units
-        command = v.parseCommand(new QuantityType<>("20"));
+        command = Objects.requireNonNull(v.parseCommand(new QuantityType<>("20")));
         assertThat(command, is(new QuantityType<>(20, Units.WATT)));
         assertThat(v.getMQTTpublishValue(command, null), is("20"));
 
@@ -230,7 +230,7 @@ public class ValueTests {
     public void numberUpdateMireds() {
         NumberValue v = new NumberValue(null, null, new BigDecimal(10), Units.MIRED);
 
-        Command command = v.parseCommand(new QuantityType<>(2700, Units.KELVIN));
+        Command command = Objects.requireNonNull(v.parseCommand(new QuantityType<>(2700, Units.KELVIN)));
         assertThat(v.getMQTTpublishValue(command, "%.0f"), is("370"));
     }
 
@@ -239,17 +239,17 @@ public class ValueTests {
         NumberValue v = new NumberValue(null, null, new BigDecimal(10), Units.PERCENT);
 
         // Test with command with units
-        Command command = v.parseCommand(new QuantityType<>(20, Units.PERCENT));
+        Command command = Objects.requireNonNull(v.parseCommand(new QuantityType<>(20, Units.PERCENT)));
         assertThat(command, is(new QuantityType<>(20, Units.PERCENT)));
         assertThat(v.getMQTTpublishValue(command, null), is("20"));
 
         // Test with command with units.ONE
-        command = v.parseCommand(new QuantityType<>("0.2"));
+        command = Objects.requireNonNull(v.parseCommand(new QuantityType<>("0.2")));
         assertThat(command, is(new QuantityType<>(20, Units.PERCENT)));
         assertThat(v.getMQTTpublishValue(command, null), is("20"));
 
         // Test with command with DecimalType
-        command = v.parseCommand(new DecimalType(20));
+        command = Objects.requireNonNull(v.parseCommand(new DecimalType(20)));
         assertThat(command, is(new QuantityType<>(20, Units.PERCENT)));
         assertThat(v.getMQTTpublishValue(command, null), is("20"));
     }

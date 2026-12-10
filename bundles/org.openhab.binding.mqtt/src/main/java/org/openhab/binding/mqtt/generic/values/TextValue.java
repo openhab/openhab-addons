@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.mqtt.generic.IgnoreType;
@@ -154,7 +155,7 @@ public class TextValue extends Value {
     }
 
     @Override
-    public StringType parseCommand(Command command) throws IllegalArgumentException {
+    public @NonNull StringType parseCommand(Command command) throws IllegalArgumentException {
         final Map<String, String> commands = this.commands;
         String valueStr = command.toString();
         if (commands != null) {
