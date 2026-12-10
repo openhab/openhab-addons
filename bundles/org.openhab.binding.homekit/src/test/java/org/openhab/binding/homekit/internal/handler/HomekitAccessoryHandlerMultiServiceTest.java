@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.homekit.internal.camera.go2rtc.Go2RtcCameraServlet;
 import org.openhab.binding.homekit.internal.discovery.HomekitMdnsDiscoveryParticipant;
@@ -154,11 +155,11 @@ class HomekitAccessoryHandlerMultiServiceTest {
         return channels;
     }
 
-    private static Object invokePrivate(HomekitAccessoryHandler handler, String name, Class<?>[] types,
+    private static @Nullable Object invokePrivate(HomekitAccessoryHandler handler, String name, Class<?>[] types,
             Object... args) throws Exception {
         Method method = HomekitAccessoryHandler.class.getDeclaredMethod(name, types);
         method.setAccessible(true);
-        return Objects.requireNonNull(method.invoke(handler, args));
+        return method.invoke(handler, args);
     }
 
     private static Object field(HomekitAccessoryHandler handler, String name) throws Exception {
@@ -177,8 +178,8 @@ class HomekitAccessoryHandlerMultiServiceTest {
     private static Map<Long, LightModel> lightModelsByService(HomekitAccessoryHandler handler, Accessory accessory)
             throws Exception {
         @SuppressWarnings("unchecked")
-        Map<Long, LightModel> models = (Map<Long, LightModel>) invokePrivate(handler, "lightModelInitialize",
-                new Class<?>[] { Accessory.class }, accessory);
+        Map<Long, LightModel> models = (Map<Long, LightModel>) Objects
+                .requireNonNull(invokePrivate(handler, "lightModelInitialize", new Class<?>[] { Accessory.class }, accessory));
         return models;
     }
 
@@ -253,9 +254,9 @@ class HomekitAccessoryHandlerMultiServiceTest {
             Characteristic hue = new Gson().fromJson("{\"iid\":22,\"value\":300}", Characteristic.class);
             assertNotNull(hue);
 
-            Object changed = invokePrivate(handler, "lightModelRefresh", new Class<?>[] { Characteristic.class },
-                    hue);
-            assertNotNull(changed);
+            Object changed = Objects.requireNonNull(
+                    invokePrivate(handler, "lightModelRefresh", new Class<?>[] { Characteristic.class }, hue),
+                    "lightModelRefresh did not update a light model");
             assertEquals("hsb-combined-channel-20", ((ChannelUID) accessor(changed, "hsbChannelUID")).getId());
 
             List<?> instances = lightModelInstances(handler);
