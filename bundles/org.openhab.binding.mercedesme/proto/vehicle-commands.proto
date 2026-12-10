@@ -366,13 +366,16 @@ message ZEVPreconditioningConfigure {
   int32 departure_time = 3 [ json_name = "departuretime" ];
 }
 
-// Configure which seats should be preconditioned.
-// Currently, the only available options are to precondition all seats or only the front-left seat
+// Configure which seats take part in preconditioning.
+// A seat that is not set is left unchanged by the vehicle.
 message ZEVPreconditioningConfigureSeats {
-  bool front_left = 1 [ json_name = "precondSeatFrontLeft" ];
-  bool front_right = 2 [ json_name = "precondSeatFrontRight" ];
-  bool rear_left = 3 [ json_name = "precondSeatRearLeft" ];
-  bool rear_right = 4 [ json_name = "precondSeatRearRight" ];
+  // Fields 1 to 4 were the old layout with plain bool fields
+  reserved 1 to 4;
+
+  google.protobuf.BoolValue front_left = 5 [ json_name = "precondSeatFrontLeft" ];
+  google.protobuf.BoolValue front_right = 6 [ json_name = "precondSeatFrontRight" ];
+  google.protobuf.BoolValue rear_left = 7 [ json_name = "precondSeatRearLeft" ];
+  google.protobuf.BoolValue rear_right = 8 [ json_name = "precondSeatRearRight" ];
 }
 
 // Configure the charge program

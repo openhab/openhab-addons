@@ -18,6 +18,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.openhab.binding.mercedesme.internal.handler.VehicleHandler;
 import org.openhab.core.automation.annotation.ActionInput;
+import org.openhab.core.automation.annotation.ActionOutput;
 import org.openhab.core.automation.annotation.RuleAction;
 import org.openhab.core.thing.binding.ThingActions;
 import org.openhab.core.thing.binding.ThingActionsScope;
@@ -28,6 +29,7 @@ import org.openhab.core.thing.binding.ThingHandler;
  *
  * @author Bernd Weymann - Initial contribution
  * @author Bernd Weymann - Added forceUpdate action
+ * @author Simon Spielmann - Added setSeats action
  */
 @ThingActionsScope(name = "mercedesme")
 @NonNullByDefault
@@ -96,6 +98,30 @@ public class VehicleActions implements ThingActions {
 
     public static void forceUpdate(ThingActions actions) {
         ((VehicleActions) actions).forceUpdate();
+    }
+
+    /**
+     * Sets the seats that take part in preconditioning. A seat given as null stays unchanged.
+     *
+     * @return true if the request was sent to the vehicle
+     */
+    @RuleAction(label = "@text/actionSetSeatsLabel", description = "@text/actionSetSeatsDescription")
+    @ActionOutput(type = "boolean")
+    public boolean setSeats(
+            @ActionInput(name = "frontLeft", label = "@text/seatFrontLeftLabel", description = "@text/seatFrontLeftDescription") @Nullable Boolean frontLeft,
+            @ActionInput(name = "frontRight", label = "@text/seatFrontRightLabel", description = "@text/seatFrontRightDescription") @Nullable Boolean frontRight,
+            @ActionInput(name = "rearLeft", label = "@text/seatRearLeftLabel", description = "@text/seatRearLeftDescription") @Nullable Boolean rearLeft,
+            @ActionInput(name = "rearRight", label = "@text/seatRearRightLabel", description = "@text/seatRearRightDescription") @Nullable Boolean rearRight) {
+        VehicleHandler localVehicleHandler = thingHandler;
+        if (localVehicleHandler == null) {
+            return false;
+        }
+        return localVehicleHandler.setSeats(frontLeft, frontRight, rearLeft, rearRight);
+    }
+
+    public static boolean setSeats(ThingActions actions, @Nullable Boolean frontLeft, @Nullable Boolean frontRight,
+            @Nullable Boolean rearLeft, @Nullable Boolean rearRight) {
+        return ((VehicleActions) actions).setSeats(frontLeft, frontRight, rearLeft, rearRight);
     }
 
     @Override

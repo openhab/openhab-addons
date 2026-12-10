@@ -34390,33 +34390,69 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
       com.google.protobuf.MessageOrBuilder {
 
     /**
-     * <code>bool front_left = 1 [json_name = "precondSeatFrontLeft"];</code>
+     * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+     * @return Whether the frontLeft field is set.
+     */
+    boolean hasFrontLeft();
+    /**
+     * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
      * @return The frontLeft.
      */
-    boolean getFrontLeft();
+    com.google.protobuf.BoolValue getFrontLeft();
+    /**
+     * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+     */
+    com.google.protobuf.BoolValueOrBuilder getFrontLeftOrBuilder();
 
     /**
-     * <code>bool front_right = 2 [json_name = "precondSeatFrontRight"];</code>
+     * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+     * @return Whether the frontRight field is set.
+     */
+    boolean hasFrontRight();
+    /**
+     * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
      * @return The frontRight.
      */
-    boolean getFrontRight();
+    com.google.protobuf.BoolValue getFrontRight();
+    /**
+     * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+     */
+    com.google.protobuf.BoolValueOrBuilder getFrontRightOrBuilder();
 
     /**
-     * <code>bool rear_left = 3 [json_name = "precondSeatRearLeft"];</code>
+     * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+     * @return Whether the rearLeft field is set.
+     */
+    boolean hasRearLeft();
+    /**
+     * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
      * @return The rearLeft.
      */
-    boolean getRearLeft();
+    com.google.protobuf.BoolValue getRearLeft();
+    /**
+     * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+     */
+    com.google.protobuf.BoolValueOrBuilder getRearLeftOrBuilder();
 
     /**
-     * <code>bool rear_right = 4 [json_name = "precondSeatRearRight"];</code>
+     * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+     * @return Whether the rearRight field is set.
+     */
+    boolean hasRearRight();
+    /**
+     * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
      * @return The rearRight.
      */
-    boolean getRearRight();
+    com.google.protobuf.BoolValue getRearRight();
+    /**
+     * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+     */
+    com.google.protobuf.BoolValueOrBuilder getRearRightOrBuilder();
   }
   /**
    * <pre>
-   * Configure which seats should be preconditioned.
-   * Currently, the only available options are to precondition all seats or only the front-left seat
+   * Configure which seats take part in preconditioning.
+   * A seat that is not set is left unchanged by the vehicle.
    * </pre>
    *
    * Protobuf type {@code proto.ZEVPreconditioningConfigureSeats}
@@ -34460,48 +34496,109 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
               com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats.class, com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats.Builder.class);
     }
 
-    public static final int FRONT_LEFT_FIELD_NUMBER = 1;
-    private boolean frontLeft_ = false;
+    private int bitField0_;
+    public static final int FRONT_LEFT_FIELD_NUMBER = 5;
+    private com.google.protobuf.BoolValue frontLeft_;
     /**
-     * <code>bool front_left = 1 [json_name = "precondSeatFrontLeft"];</code>
+     * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+     * @return Whether the frontLeft field is set.
+     */
+    @java.lang.Override
+    public boolean hasFrontLeft() {
+      return ((bitField0_ & 0x00000001) != 0);
+    }
+    /**
+     * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
      * @return The frontLeft.
      */
     @java.lang.Override
-    public boolean getFrontLeft() {
-      return frontLeft_;
+    public com.google.protobuf.BoolValue getFrontLeft() {
+      return frontLeft_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : frontLeft_;
+    }
+    /**
+     * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+     */
+    @java.lang.Override
+    public com.google.protobuf.BoolValueOrBuilder getFrontLeftOrBuilder() {
+      return frontLeft_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : frontLeft_;
     }
 
-    public static final int FRONT_RIGHT_FIELD_NUMBER = 2;
-    private boolean frontRight_ = false;
+    public static final int FRONT_RIGHT_FIELD_NUMBER = 6;
+    private com.google.protobuf.BoolValue frontRight_;
     /**
-     * <code>bool front_right = 2 [json_name = "precondSeatFrontRight"];</code>
+     * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+     * @return Whether the frontRight field is set.
+     */
+    @java.lang.Override
+    public boolean hasFrontRight() {
+      return ((bitField0_ & 0x00000002) != 0);
+    }
+    /**
+     * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
      * @return The frontRight.
      */
     @java.lang.Override
-    public boolean getFrontRight() {
-      return frontRight_;
+    public com.google.protobuf.BoolValue getFrontRight() {
+      return frontRight_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : frontRight_;
+    }
+    /**
+     * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+     */
+    @java.lang.Override
+    public com.google.protobuf.BoolValueOrBuilder getFrontRightOrBuilder() {
+      return frontRight_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : frontRight_;
     }
 
-    public static final int REAR_LEFT_FIELD_NUMBER = 3;
-    private boolean rearLeft_ = false;
+    public static final int REAR_LEFT_FIELD_NUMBER = 7;
+    private com.google.protobuf.BoolValue rearLeft_;
     /**
-     * <code>bool rear_left = 3 [json_name = "precondSeatRearLeft"];</code>
+     * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+     * @return Whether the rearLeft field is set.
+     */
+    @java.lang.Override
+    public boolean hasRearLeft() {
+      return ((bitField0_ & 0x00000004) != 0);
+    }
+    /**
+     * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
      * @return The rearLeft.
      */
     @java.lang.Override
-    public boolean getRearLeft() {
-      return rearLeft_;
+    public com.google.protobuf.BoolValue getRearLeft() {
+      return rearLeft_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : rearLeft_;
+    }
+    /**
+     * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+     */
+    @java.lang.Override
+    public com.google.protobuf.BoolValueOrBuilder getRearLeftOrBuilder() {
+      return rearLeft_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : rearLeft_;
     }
 
-    public static final int REAR_RIGHT_FIELD_NUMBER = 4;
-    private boolean rearRight_ = false;
+    public static final int REAR_RIGHT_FIELD_NUMBER = 8;
+    private com.google.protobuf.BoolValue rearRight_;
     /**
-     * <code>bool rear_right = 4 [json_name = "precondSeatRearRight"];</code>
+     * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+     * @return Whether the rearRight field is set.
+     */
+    @java.lang.Override
+    public boolean hasRearRight() {
+      return ((bitField0_ & 0x00000008) != 0);
+    }
+    /**
+     * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
      * @return The rearRight.
      */
     @java.lang.Override
-    public boolean getRearRight() {
-      return rearRight_;
+    public com.google.protobuf.BoolValue getRearRight() {
+      return rearRight_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : rearRight_;
+    }
+    /**
+     * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+     */
+    @java.lang.Override
+    public com.google.protobuf.BoolValueOrBuilder getRearRightOrBuilder() {
+      return rearRight_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : rearRight_;
     }
 
     private byte memoizedIsInitialized = -1;
@@ -34518,37 +34615,37 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
     @java.lang.Override
     public void writeTo(com.google.protobuf.CodedOutputStream output)
                         throws java.io.IOException {
-      if (frontLeft_ != false) {
-        output.writeBool(1, frontLeft_);
+      if (((bitField0_ & 0x00000001) != 0)) {
+        output.writeMessage(5, getFrontLeft());
       }
-      if (frontRight_ != false) {
-        output.writeBool(2, frontRight_);
+      if (((bitField0_ & 0x00000002) != 0)) {
+        output.writeMessage(6, getFrontRight());
       }
-      if (rearLeft_ != false) {
-        output.writeBool(3, rearLeft_);
+      if (((bitField0_ & 0x00000004) != 0)) {
+        output.writeMessage(7, getRearLeft());
       }
-      if (rearRight_ != false) {
-        output.writeBool(4, rearRight_);
+      if (((bitField0_ & 0x00000008) != 0)) {
+        output.writeMessage(8, getRearRight());
       }
       getUnknownFields().writeTo(output);
     }
     private int computeSerializedSize_0() {
       int size = 0;
-      if (frontLeft_ != false) {
+      if (((bitField0_ & 0x00000001) != 0)) {
         size += com.google.protobuf.CodedOutputStream
-          .computeBoolSize(1, frontLeft_);
+          .computeMessageSize(5, getFrontLeft());
       }
-      if (frontRight_ != false) {
+      if (((bitField0_ & 0x00000002) != 0)) {
         size += com.google.protobuf.CodedOutputStream
-          .computeBoolSize(2, frontRight_);
+          .computeMessageSize(6, getFrontRight());
       }
-      if (rearLeft_ != false) {
+      if (((bitField0_ & 0x00000004) != 0)) {
         size += com.google.protobuf.CodedOutputStream
-          .computeBoolSize(3, rearLeft_);
+          .computeMessageSize(7, getRearLeft());
       }
-      if (rearRight_ != false) {
+      if (((bitField0_ & 0x00000008) != 0)) {
         size += com.google.protobuf.CodedOutputStream
-          .computeBoolSize(4, rearRight_);
+          .computeMessageSize(8, getRearRight());
       }
       return size;
     }
@@ -34574,14 +34671,26 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
       }
       com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats other = (com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats) obj;
 
-      if (getFrontLeft()
-          != other.getFrontLeft()) return false;
-      if (getFrontRight()
-          != other.getFrontRight()) return false;
-      if (getRearLeft()
-          != other.getRearLeft()) return false;
-      if (getRearRight()
-          != other.getRearRight()) return false;
+      if (hasFrontLeft() != other.hasFrontLeft()) return false;
+      if (hasFrontLeft()) {
+        if (!getFrontLeft()
+            .equals(other.getFrontLeft())) return false;
+      }
+      if (hasFrontRight() != other.hasFrontRight()) return false;
+      if (hasFrontRight()) {
+        if (!getFrontRight()
+            .equals(other.getFrontRight())) return false;
+      }
+      if (hasRearLeft() != other.hasRearLeft()) return false;
+      if (hasRearLeft()) {
+        if (!getRearLeft()
+            .equals(other.getRearLeft())) return false;
+      }
+      if (hasRearRight() != other.hasRearRight()) return false;
+      if (hasRearRight()) {
+        if (!getRearRight()
+            .equals(other.getRearRight())) return false;
+      }
       if (!getUnknownFields().equals(other.getUnknownFields())) return false;
       return true;
     }
@@ -34593,18 +34702,22 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
       }
       int hash = 41;
       hash = (19 * hash) + getDescriptor().hashCode();
-      hash = (37 * hash) + FRONT_LEFT_FIELD_NUMBER;
-      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
-          getFrontLeft());
-      hash = (37 * hash) + FRONT_RIGHT_FIELD_NUMBER;
-      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
-          getFrontRight());
-      hash = (37 * hash) + REAR_LEFT_FIELD_NUMBER;
-      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
-          getRearLeft());
-      hash = (37 * hash) + REAR_RIGHT_FIELD_NUMBER;
-      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
-          getRearRight());
+      if (hasFrontLeft()) {
+        hash = (37 * hash) + FRONT_LEFT_FIELD_NUMBER;
+        hash = (53 * hash) + getFrontLeft().hashCode();
+      }
+      if (hasFrontRight()) {
+        hash = (37 * hash) + FRONT_RIGHT_FIELD_NUMBER;
+        hash = (53 * hash) + getFrontRight().hashCode();
+      }
+      if (hasRearLeft()) {
+        hash = (37 * hash) + REAR_LEFT_FIELD_NUMBER;
+        hash = (53 * hash) + getRearLeft().hashCode();
+      }
+      if (hasRearRight()) {
+        hash = (37 * hash) + REAR_RIGHT_FIELD_NUMBER;
+        hash = (53 * hash) + getRearRight().hashCode();
+      }
       hash = (29 * hash) + getUnknownFields().hashCode();
       memoizedHashCode = hash;
       return hash;
@@ -34704,8 +34817,8 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
     }
     /**
      * <pre>
-     * Configure which seats should be preconditioned.
-     * Currently, the only available options are to precondition all seats or only the front-left seat
+     * Configure which seats take part in preconditioning.
+     * A seat that is not set is left unchanged by the vehicle.
      * </pre>
      *
      * Protobuf type {@code proto.ZEVPreconditioningConfigureSeats}
@@ -34729,22 +34842,47 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
 
       // Construct using com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats.newBuilder()
       private Builder() {
-
+        maybeForceBuilderInitialization();
       }
 
       private Builder(
           com.google.protobuf.GeneratedMessage.BuilderParent parent) {
         super(parent);
-
+        maybeForceBuilderInitialization();
+      }
+      private void maybeForceBuilderInitialization() {
+        if (com.google.protobuf.GeneratedMessage
+                .alwaysUseFieldBuilders) {
+          internalGetFrontLeftFieldBuilder();
+          internalGetFrontRightFieldBuilder();
+          internalGetRearLeftFieldBuilder();
+          internalGetRearRightFieldBuilder();
+        }
       }
       @java.lang.Override
       public Builder clear() {
         super.clear();
         bitField0_ = 0;
-        frontLeft_ = false;
-        frontRight_ = false;
-        rearLeft_ = false;
-        rearRight_ = false;
+        frontLeft_ = null;
+        if (frontLeftBuilder_ != null) {
+          frontLeftBuilder_.dispose();
+          frontLeftBuilder_ = null;
+        }
+        frontRight_ = null;
+        if (frontRightBuilder_ != null) {
+          frontRightBuilder_.dispose();
+          frontRightBuilder_ = null;
+        }
+        rearLeft_ = null;
+        if (rearLeftBuilder_ != null) {
+          rearLeftBuilder_.dispose();
+          rearLeftBuilder_ = null;
+        }
+        rearRight_ = null;
+        if (rearRightBuilder_ != null) {
+          rearRightBuilder_.dispose();
+          rearRightBuilder_ = null;
+        }
         return this;
       }
 
@@ -34778,18 +34916,32 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
 
       private void buildPartial0(com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats result) {
         int from_bitField0_ = bitField0_;
+        int to_bitField0_ = 0;
         if (((from_bitField0_ & 0x00000001) != 0)) {
-          result.frontLeft_ = frontLeft_;
+          result.frontLeft_ = frontLeftBuilder_ == null
+              ? frontLeft_
+              : frontLeftBuilder_.build();
+          to_bitField0_ |= 0x00000001;
         }
         if (((from_bitField0_ & 0x00000002) != 0)) {
-          result.frontRight_ = frontRight_;
+          result.frontRight_ = frontRightBuilder_ == null
+              ? frontRight_
+              : frontRightBuilder_.build();
+          to_bitField0_ |= 0x00000002;
         }
         if (((from_bitField0_ & 0x00000004) != 0)) {
-          result.rearLeft_ = rearLeft_;
+          result.rearLeft_ = rearLeftBuilder_ == null
+              ? rearLeft_
+              : rearLeftBuilder_.build();
+          to_bitField0_ |= 0x00000004;
         }
         if (((from_bitField0_ & 0x00000008) != 0)) {
-          result.rearRight_ = rearRight_;
+          result.rearRight_ = rearRightBuilder_ == null
+              ? rearRight_
+              : rearRightBuilder_.build();
+          to_bitField0_ |= 0x00000008;
         }
+        result.bitField0_ |= to_bitField0_;
       }
 
       @java.lang.Override
@@ -34804,17 +34956,17 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
 
       public Builder mergeFrom(com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats other) {
         if (other == com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats.getDefaultInstance()) return this;
-        if (other.getFrontLeft() != false) {
-          setFrontLeft(other.getFrontLeft());
+        if (other.hasFrontLeft()) {
+          mergeFrontLeft(other.getFrontLeft());
         }
-        if (other.getFrontRight() != false) {
-          setFrontRight(other.getFrontRight());
+        if (other.hasFrontRight()) {
+          mergeFrontRight(other.getFrontRight());
         }
-        if (other.getRearLeft() != false) {
-          setRearLeft(other.getRearLeft());
+        if (other.hasRearLeft()) {
+          mergeRearLeft(other.getRearLeft());
         }
-        if (other.getRearRight() != false) {
-          setRearRight(other.getRearRight());
+        if (other.hasRearRight()) {
+          mergeRearRight(other.getRearRight());
         }
         this.mergeUnknownFields(other.getUnknownFields());
         onChanged();
@@ -34842,26 +34994,34 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
               case 0:
                 done = true;
                 break;
-              case 8: {
-                frontLeft_ = input.readBool();
+              case 42: {
+                input.readMessage(
+                    internalGetFrontLeftFieldBuilder().getBuilder(),
+                    extensionRegistry);
                 bitField0_ |= 0x00000001;
                 break;
-              } // case 8
-              case 16: {
-                frontRight_ = input.readBool();
+              } // case 42
+              case 50: {
+                input.readMessage(
+                    internalGetFrontRightFieldBuilder().getBuilder(),
+                    extensionRegistry);
                 bitField0_ |= 0x00000002;
                 break;
-              } // case 16
-              case 24: {
-                rearLeft_ = input.readBool();
+              } // case 50
+              case 58: {
+                input.readMessage(
+                    internalGetRearLeftFieldBuilder().getBuilder(),
+                    extensionRegistry);
                 bitField0_ |= 0x00000004;
                 break;
-              } // case 24
-              case 32: {
-                rearRight_ = input.readBool();
+              } // case 58
+              case 66: {
+                input.readMessage(
+                    internalGetRearRightFieldBuilder().getBuilder(),
+                    extensionRegistry);
                 bitField0_ |= 0x00000008;
                 break;
-              } // case 32
+              } // case 66
               default: {
                 if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                   done = true; // was an endgroup tag
@@ -34879,132 +35039,488 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
       }
       private int bitField0_;
 
-      private boolean frontLeft_ ;
+      private com.google.protobuf.BoolValue frontLeft_;
+      private com.google.protobuf.SingleFieldBuilder<
+          com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder> frontLeftBuilder_;
       /**
-       * <code>bool front_left = 1 [json_name = "precondSeatFrontLeft"];</code>
-       * @return The frontLeft.
+       * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+       * @return Whether the frontLeft field is set.
        */
-      @java.lang.Override
-      public boolean getFrontLeft() {
-        return frontLeft_;
+      public boolean hasFrontLeft() {
+        return ((bitField0_ & 0x00000001) != 0);
       }
       /**
-       * <code>bool front_left = 1 [json_name = "precondSeatFrontLeft"];</code>
-       * @param value The frontLeft to set.
-       * @return This builder for chaining.
+       * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+       * @return The frontLeft.
        */
-      public Builder setFrontLeft(boolean value) {
-
-        frontLeft_ = value;
+      public com.google.protobuf.BoolValue getFrontLeft() {
+        if (frontLeftBuilder_ == null) {
+          return frontLeft_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : frontLeft_;
+        } else {
+          return frontLeftBuilder_.getMessage();
+        }
+      }
+      /**
+       * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+       */
+      public Builder setFrontLeft(com.google.protobuf.BoolValue value) {
+        if (frontLeftBuilder_ == null) {
+          if (value == null) {
+            throw new NullPointerException();
+          }
+          frontLeft_ = value;
+        } else {
+          frontLeftBuilder_.setMessage(value);
+        }
         bitField0_ |= 0x00000001;
         onChanged();
         return this;
       }
       /**
-       * <code>bool front_left = 1 [json_name = "precondSeatFrontLeft"];</code>
-       * @return This builder for chaining.
+       * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
        */
-      public Builder clearFrontLeft() {
-        bitField0_ = (bitField0_ & ~0x00000001);
-        frontLeft_ = false;
+      public Builder setFrontLeft(
+          com.google.protobuf.BoolValue.Builder builderForValue) {
+        if (frontLeftBuilder_ == null) {
+          frontLeft_ = builderForValue.build();
+        } else {
+          frontLeftBuilder_.setMessage(builderForValue.build());
+        }
+        bitField0_ |= 0x00000001;
         onChanged();
         return this;
       }
-
-      private boolean frontRight_ ;
       /**
-       * <code>bool front_right = 2 [json_name = "precondSeatFrontRight"];</code>
-       * @return The frontRight.
+       * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
        */
-      @java.lang.Override
-      public boolean getFrontRight() {
-        return frontRight_;
+      public Builder mergeFrontLeft(com.google.protobuf.BoolValue value) {
+        if (frontLeftBuilder_ == null) {
+          if (((bitField0_ & 0x00000001) != 0) &&
+            frontLeft_ != null &&
+            frontLeft_ != com.google.protobuf.BoolValue.getDefaultInstance()) {
+            getFrontLeftBuilder().mergeFrom(value);
+          } else {
+            frontLeft_ = value;
+          }
+        } else {
+          frontLeftBuilder_.mergeFrom(value);
+        }
+        if (frontLeft_ != null) {
+          bitField0_ |= 0x00000001;
+          onChanged();
+        }
+        return this;
       }
       /**
-       * <code>bool front_right = 2 [json_name = "precondSeatFrontRight"];</code>
-       * @param value The frontRight to set.
-       * @return This builder for chaining.
+       * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
        */
-      public Builder setFrontRight(boolean value) {
+      public Builder clearFrontLeft() {
+        bitField0_ = (bitField0_ & ~0x00000001);
+        frontLeft_ = null;
+        if (frontLeftBuilder_ != null) {
+          frontLeftBuilder_.dispose();
+          frontLeftBuilder_ = null;
+        }
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+       */
+      public com.google.protobuf.BoolValue.Builder getFrontLeftBuilder() {
+        bitField0_ |= 0x00000001;
+        onChanged();
+        return internalGetFrontLeftFieldBuilder().getBuilder();
+      }
+      /**
+       * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+       */
+      public com.google.protobuf.BoolValueOrBuilder getFrontLeftOrBuilder() {
+        if (frontLeftBuilder_ != null) {
+          return frontLeftBuilder_.getMessageOrBuilder();
+        } else {
+          return frontLeft_ == null ?
+              com.google.protobuf.BoolValue.getDefaultInstance() : frontLeft_;
+        }
+      }
+      /**
+       * <code>.google.protobuf.BoolValue front_left = 5 [json_name = "precondSeatFrontLeft"];</code>
+       */
+      private com.google.protobuf.SingleFieldBuilder<
+          com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder> 
+          internalGetFrontLeftFieldBuilder() {
+        if (frontLeftBuilder_ == null) {
+          frontLeftBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+              com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder>(
+                  getFrontLeft(),
+                  getParentForChildren(),
+                  isClean());
+          frontLeft_ = null;
+        }
+        return frontLeftBuilder_;
+      }
 
-        frontRight_ = value;
+      private com.google.protobuf.BoolValue frontRight_;
+      private com.google.protobuf.SingleFieldBuilder<
+          com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder> frontRightBuilder_;
+      /**
+       * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+       * @return Whether the frontRight field is set.
+       */
+      public boolean hasFrontRight() {
+        return ((bitField0_ & 0x00000002) != 0);
+      }
+      /**
+       * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+       * @return The frontRight.
+       */
+      public com.google.protobuf.BoolValue getFrontRight() {
+        if (frontRightBuilder_ == null) {
+          return frontRight_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : frontRight_;
+        } else {
+          return frontRightBuilder_.getMessage();
+        }
+      }
+      /**
+       * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+       */
+      public Builder setFrontRight(com.google.protobuf.BoolValue value) {
+        if (frontRightBuilder_ == null) {
+          if (value == null) {
+            throw new NullPointerException();
+          }
+          frontRight_ = value;
+        } else {
+          frontRightBuilder_.setMessage(value);
+        }
         bitField0_ |= 0x00000002;
         onChanged();
         return this;
       }
       /**
-       * <code>bool front_right = 2 [json_name = "precondSeatFrontRight"];</code>
-       * @return This builder for chaining.
+       * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
        */
-      public Builder clearFrontRight() {
-        bitField0_ = (bitField0_ & ~0x00000002);
-        frontRight_ = false;
+      public Builder setFrontRight(
+          com.google.protobuf.BoolValue.Builder builderForValue) {
+        if (frontRightBuilder_ == null) {
+          frontRight_ = builderForValue.build();
+        } else {
+          frontRightBuilder_.setMessage(builderForValue.build());
+        }
+        bitField0_ |= 0x00000002;
         onChanged();
         return this;
       }
-
-      private boolean rearLeft_ ;
       /**
-       * <code>bool rear_left = 3 [json_name = "precondSeatRearLeft"];</code>
-       * @return The rearLeft.
+       * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
        */
-      @java.lang.Override
-      public boolean getRearLeft() {
-        return rearLeft_;
+      public Builder mergeFrontRight(com.google.protobuf.BoolValue value) {
+        if (frontRightBuilder_ == null) {
+          if (((bitField0_ & 0x00000002) != 0) &&
+            frontRight_ != null &&
+            frontRight_ != com.google.protobuf.BoolValue.getDefaultInstance()) {
+            getFrontRightBuilder().mergeFrom(value);
+          } else {
+            frontRight_ = value;
+          }
+        } else {
+          frontRightBuilder_.mergeFrom(value);
+        }
+        if (frontRight_ != null) {
+          bitField0_ |= 0x00000002;
+          onChanged();
+        }
+        return this;
       }
       /**
-       * <code>bool rear_left = 3 [json_name = "precondSeatRearLeft"];</code>
-       * @param value The rearLeft to set.
-       * @return This builder for chaining.
+       * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
        */
-      public Builder setRearLeft(boolean value) {
+      public Builder clearFrontRight() {
+        bitField0_ = (bitField0_ & ~0x00000002);
+        frontRight_ = null;
+        if (frontRightBuilder_ != null) {
+          frontRightBuilder_.dispose();
+          frontRightBuilder_ = null;
+        }
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+       */
+      public com.google.protobuf.BoolValue.Builder getFrontRightBuilder() {
+        bitField0_ |= 0x00000002;
+        onChanged();
+        return internalGetFrontRightFieldBuilder().getBuilder();
+      }
+      /**
+       * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+       */
+      public com.google.protobuf.BoolValueOrBuilder getFrontRightOrBuilder() {
+        if (frontRightBuilder_ != null) {
+          return frontRightBuilder_.getMessageOrBuilder();
+        } else {
+          return frontRight_ == null ?
+              com.google.protobuf.BoolValue.getDefaultInstance() : frontRight_;
+        }
+      }
+      /**
+       * <code>.google.protobuf.BoolValue front_right = 6 [json_name = "precondSeatFrontRight"];</code>
+       */
+      private com.google.protobuf.SingleFieldBuilder<
+          com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder> 
+          internalGetFrontRightFieldBuilder() {
+        if (frontRightBuilder_ == null) {
+          frontRightBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+              com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder>(
+                  getFrontRight(),
+                  getParentForChildren(),
+                  isClean());
+          frontRight_ = null;
+        }
+        return frontRightBuilder_;
+      }
 
-        rearLeft_ = value;
+      private com.google.protobuf.BoolValue rearLeft_;
+      private com.google.protobuf.SingleFieldBuilder<
+          com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder> rearLeftBuilder_;
+      /**
+       * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+       * @return Whether the rearLeft field is set.
+       */
+      public boolean hasRearLeft() {
+        return ((bitField0_ & 0x00000004) != 0);
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+       * @return The rearLeft.
+       */
+      public com.google.protobuf.BoolValue getRearLeft() {
+        if (rearLeftBuilder_ == null) {
+          return rearLeft_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : rearLeft_;
+        } else {
+          return rearLeftBuilder_.getMessage();
+        }
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+       */
+      public Builder setRearLeft(com.google.protobuf.BoolValue value) {
+        if (rearLeftBuilder_ == null) {
+          if (value == null) {
+            throw new NullPointerException();
+          }
+          rearLeft_ = value;
+        } else {
+          rearLeftBuilder_.setMessage(value);
+        }
         bitField0_ |= 0x00000004;
         onChanged();
         return this;
       }
       /**
-       * <code>bool rear_left = 3 [json_name = "precondSeatRearLeft"];</code>
-       * @return This builder for chaining.
+       * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
        */
-      public Builder clearRearLeft() {
-        bitField0_ = (bitField0_ & ~0x00000004);
-        rearLeft_ = false;
+      public Builder setRearLeft(
+          com.google.protobuf.BoolValue.Builder builderForValue) {
+        if (rearLeftBuilder_ == null) {
+          rearLeft_ = builderForValue.build();
+        } else {
+          rearLeftBuilder_.setMessage(builderForValue.build());
+        }
+        bitField0_ |= 0x00000004;
         onChanged();
         return this;
       }
-
-      private boolean rearRight_ ;
       /**
-       * <code>bool rear_right = 4 [json_name = "precondSeatRearRight"];</code>
-       * @return The rearRight.
+       * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
        */
-      @java.lang.Override
-      public boolean getRearRight() {
-        return rearRight_;
+      public Builder mergeRearLeft(com.google.protobuf.BoolValue value) {
+        if (rearLeftBuilder_ == null) {
+          if (((bitField0_ & 0x00000004) != 0) &&
+            rearLeft_ != null &&
+            rearLeft_ != com.google.protobuf.BoolValue.getDefaultInstance()) {
+            getRearLeftBuilder().mergeFrom(value);
+          } else {
+            rearLeft_ = value;
+          }
+        } else {
+          rearLeftBuilder_.mergeFrom(value);
+        }
+        if (rearLeft_ != null) {
+          bitField0_ |= 0x00000004;
+          onChanged();
+        }
+        return this;
       }
       /**
-       * <code>bool rear_right = 4 [json_name = "precondSeatRearRight"];</code>
-       * @param value The rearRight to set.
-       * @return This builder for chaining.
+       * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
        */
-      public Builder setRearRight(boolean value) {
+      public Builder clearRearLeft() {
+        bitField0_ = (bitField0_ & ~0x00000004);
+        rearLeft_ = null;
+        if (rearLeftBuilder_ != null) {
+          rearLeftBuilder_.dispose();
+          rearLeftBuilder_ = null;
+        }
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+       */
+      public com.google.protobuf.BoolValue.Builder getRearLeftBuilder() {
+        bitField0_ |= 0x00000004;
+        onChanged();
+        return internalGetRearLeftFieldBuilder().getBuilder();
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+       */
+      public com.google.protobuf.BoolValueOrBuilder getRearLeftOrBuilder() {
+        if (rearLeftBuilder_ != null) {
+          return rearLeftBuilder_.getMessageOrBuilder();
+        } else {
+          return rearLeft_ == null ?
+              com.google.protobuf.BoolValue.getDefaultInstance() : rearLeft_;
+        }
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_left = 7 [json_name = "precondSeatRearLeft"];</code>
+       */
+      private com.google.protobuf.SingleFieldBuilder<
+          com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder> 
+          internalGetRearLeftFieldBuilder() {
+        if (rearLeftBuilder_ == null) {
+          rearLeftBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+              com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder>(
+                  getRearLeft(),
+                  getParentForChildren(),
+                  isClean());
+          rearLeft_ = null;
+        }
+        return rearLeftBuilder_;
+      }
 
-        rearRight_ = value;
+      private com.google.protobuf.BoolValue rearRight_;
+      private com.google.protobuf.SingleFieldBuilder<
+          com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder> rearRightBuilder_;
+      /**
+       * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+       * @return Whether the rearRight field is set.
+       */
+      public boolean hasRearRight() {
+        return ((bitField0_ & 0x00000008) != 0);
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+       * @return The rearRight.
+       */
+      public com.google.protobuf.BoolValue getRearRight() {
+        if (rearRightBuilder_ == null) {
+          return rearRight_ == null ? com.google.protobuf.BoolValue.getDefaultInstance() : rearRight_;
+        } else {
+          return rearRightBuilder_.getMessage();
+        }
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+       */
+      public Builder setRearRight(com.google.protobuf.BoolValue value) {
+        if (rearRightBuilder_ == null) {
+          if (value == null) {
+            throw new NullPointerException();
+          }
+          rearRight_ = value;
+        } else {
+          rearRightBuilder_.setMessage(value);
+        }
         bitField0_ |= 0x00000008;
         onChanged();
         return this;
       }
       /**
-       * <code>bool rear_right = 4 [json_name = "precondSeatRearRight"];</code>
-       * @return This builder for chaining.
+       * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+       */
+      public Builder setRearRight(
+          com.google.protobuf.BoolValue.Builder builderForValue) {
+        if (rearRightBuilder_ == null) {
+          rearRight_ = builderForValue.build();
+        } else {
+          rearRightBuilder_.setMessage(builderForValue.build());
+        }
+        bitField0_ |= 0x00000008;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+       */
+      public Builder mergeRearRight(com.google.protobuf.BoolValue value) {
+        if (rearRightBuilder_ == null) {
+          if (((bitField0_ & 0x00000008) != 0) &&
+            rearRight_ != null &&
+            rearRight_ != com.google.protobuf.BoolValue.getDefaultInstance()) {
+            getRearRightBuilder().mergeFrom(value);
+          } else {
+            rearRight_ = value;
+          }
+        } else {
+          rearRightBuilder_.mergeFrom(value);
+        }
+        if (rearRight_ != null) {
+          bitField0_ |= 0x00000008;
+          onChanged();
+        }
+        return this;
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
        */
       public Builder clearRearRight() {
         bitField0_ = (bitField0_ & ~0x00000008);
-        rearRight_ = false;
+        rearRight_ = null;
+        if (rearRightBuilder_ != null) {
+          rearRightBuilder_.dispose();
+          rearRightBuilder_ = null;
+        }
         onChanged();
         return this;
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+       */
+      public com.google.protobuf.BoolValue.Builder getRearRightBuilder() {
+        bitField0_ |= 0x00000008;
+        onChanged();
+        return internalGetRearRightFieldBuilder().getBuilder();
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+       */
+      public com.google.protobuf.BoolValueOrBuilder getRearRightOrBuilder() {
+        if (rearRightBuilder_ != null) {
+          return rearRightBuilder_.getMessageOrBuilder();
+        } else {
+          return rearRight_ == null ?
+              com.google.protobuf.BoolValue.getDefaultInstance() : rearRight_;
+        }
+      }
+      /**
+       * <code>.google.protobuf.BoolValue rear_right = 8 [json_name = "precondSeatRearRight"];</code>
+       */
+      private com.google.protobuf.SingleFieldBuilder<
+          com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder> 
+          internalGetRearRightFieldBuilder() {
+        if (rearRightBuilder_ == null) {
+          rearRightBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+              com.google.protobuf.BoolValue, com.google.protobuf.BoolValue.Builder, com.google.protobuf.BoolValueOrBuilder>(
+                  getRearRight(),
+                  getParentForChildren(),
+                  isClean());
+          rearRight_ = null;
+        }
+        return rearRightBuilder_;
       }
 
       // @@protoc_insertion_point(builder_scope:proto.ZEVPreconditioningConfigureSeats)
@@ -65585,164 +66101,167 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
       "departureTimeMode\022%\n\016departure_time\030\003 \001(" +
       "\005R\rdeparturetime\"M\n\021DepartureTimeMode\022\014\n" +
       "\010DISABLED\020\000\022\024\n\020SINGLE_DEPARTURE\020\001\022\024\n\020WEE" +
-      "KLY_DEPARTURE\020\002\"\312\001\n ZEVPreconditioningCo" +
-      "nfigureSeats\022(\n\nfront_left\030\001 \001(\010R\024precon" +
-      "dSeatFrontLeft\022*\n\013front_right\030\002 \001(\010R\025pre" +
-      "condSeatFrontRight\022&\n\trear_left\030\003 \001(\010R\023p" +
-      "recondSeatRearLeft\022(\n\nrear_right\030\004 \001(\010R\024" +
-      "precondSeatRearRight\"\245\001\n\035BatteryChargePr" +
-      "ogramConfigure\022Y\n\016charge_program\030\001 \001(\01622" +
-      ".proto.BatteryChargeProgramConfigure.Cha" +
-      "rgeProgramR\rchargeprogram\")\n\rChargeProgr" +
-      "am\022\013\n\007DEFAULT\020\000\022\013\n\007INSTANT\020\001\"1\n\026BatteryM" +
-      "axSocConfigure\022\027\n\007max_soc\030\001 \001(\005R\006maxsoc\"" +
-      "\216\004\n\026ChargeProgramConfigure\022R\n\016charge_pro" +
-      "gram\030\001 \001(\0162+.proto.ChargeProgramConfigur" +
-      "e.ChargeProgramR\rchargeprogram\0224\n\007max_so" +
-      "c\030\002 \001(\0132\033.google.protobuf.Int32ValueR\006ma" +
-      "xsoc\022;\n\013auto_unlock\030\003 \001(\0132\032.google.proto" +
-      "buf.BoolValueR\nautounlock\022R\n\027location_ba" +
-      "sed_charging\030\004 \001(\0132\032.google.protobuf.Boo" +
-      "lValueR\025locationbasedcharging\022;\n\013clock_t" +
-      "imer\030\006 \001(\0132\032.google.protobuf.BoolValueR\n" +
-      "clocktimer\022=\n\014eco_charging\030\007 \001(\0132\032.googl" +
-      "e.protobuf.BoolValueR\013ecocharging\"]\n\rCha" +
-      "rgeProgram\022\032\n\026DEFAULT_CHARGE_PROGRAM\020\000\022\027" +
-      "\n\023HOME_CHARGE_PROGRAM\020\002\022\027\n\023WORK_CHARGE_P" +
-      "ROGRAM\020\003\"\340\001\n\026ChargeControlConfigure\022L\n\023b" +
-      "i_charging_enabled\030\001 \001(\0132\032.google.protob" +
-      "uf.BoolValueR\023bidichargingenabled\022B\n\016cha" +
-      "rging_power\030\002 \001(\0132\033.google.protobuf.Floa" +
-      "tValueR\rchargingpower\0224\n\007min_soc\030\003 \001(\0132\033" +
-      ".google.protobuf.Int32ValueR\006minsoc\"\314\002\n\022" +
-      "ChargeOptConfigure\022G\n\016weekday_tariff\030\001 \003" +
-      "(\0132 .proto.ChargeOptConfigure.TariffR\rwe" +
-      "ekdaytariff\022G\n\016weekend_tariff\030\002 \003(\0132 .pr" +
-      "oto.ChargeOptConfigure.TariffR\rweekendta" +
-      "riff\032\243\001\n\006Tariff\0229\n\004rate\030\001 \001(\0162%.proto.Ch" +
-      "argeOptConfigure.Tariff.RateR\004rate\022\022\n\004ti" +
-      "me\030\002 \001(\005R\004time\"J\n\004Rate\022\021\n\rINVALID_PRICE\020" +
-      "\000\022\r\n\tLOW_PRICE\020!\022\020\n\014NORMAL_PRICE\020,\022\016\n\nHI" +
-      "GH_PRICE\020B\"\020\n\016ChargeOptStart\"\017\n\rChargeOp" +
-      "tStop\"\315\004\n\024TemperatureConfigure\022[\n\022temper" +
-      "ature_points\030\001 \003(\0132,.proto.TemperatureCo" +
-      "nfigure.TemperaturePointR\021temperaturePoi" +
-      "nts\032\327\003\n\020TemperaturePoint\022E\n\004zone\030\001 \001(\01621" +
-      ".proto.TemperatureConfigure.TemperatureP" +
-      "oint.ZoneR\004zone\022$\n\026temperature_in_celsiu" +
-      "s\030\003 \001(\001R\004temp\"\317\002\n\004Zone\022\013\n\007unknown\020\000\022\r\n\tf" +
-      "rontLeft\020\001\022\016\n\nfrontRight\020\002\022\017\n\013frontCente" +
-      "r\020\003\022\014\n\010rearLeft\020\004\022\r\n\trearRight\020\005\022\016\n\nrear" +
-      "Center\020\006\022\r\n\trear2Left\020\007\022\016\n\nrear2Right\020\010\022" +
-      "\017\n\013rear2Center\020\t\022\020\n\014UNKNOWN_ZONE\020\000\022\016\n\nFR" +
-      "ONT_LEFT\020\001\022\017\n\013FRONT_RIGHT\020\002\022\020\n\014FRONT_CEN" +
-      "TER\020\003\022\r\n\tREAR_LEFT\020\004\022\016\n\nREAR_RIGHT\020\005\022\017\n\013" +
-      "REAR_CENTER\020\006\022\017\n\013REAR_2_LEFT\020\007\022\020\n\014REAR_2" +
-      "_RIGHT\020\010\022\021\n\rREAR_2_CENTER\020\t\032\002\020\001J\004\010\002\020\003\"\251\002" +
-      "\n\024WeekProfileConfigure\022K\n\rweekly_set_hu\030" +
-      "\001 \003(\0132\'.proto.WeekProfileConfigure.Weekl" +
-      "ySetHUR\013weeklySetHU\032\303\001\n\013WeeklySetHU\022=\n\003d" +
-      "ay\030\001 \001(\0162+.proto.WeekProfileConfigure.We" +
-      "eklySetHU.DayR\003day\022\022\n\004time\030\002 \001(\005R\004time\"a" +
-      "\n\003Day\022\n\n\006MONDAY\020\000\022\013\n\007TUESDAY\020\001\022\r\n\tWEDNES" +
-      "DAY\020\002\022\014\n\010THURSDAY\020\003\022\n\n\006FRIDAY\020\004\022\014\n\010SATUR" +
-      "DAY\020\005\022\n\n\006SUNDAY\020\006\"Q\n\026WeekProfileConfigur" +
-      "eV2\0227\n\rtime_profiles\030\001 \003(\0132\022.proto.TimeP" +
-      "rofileR\014timeprofiles\"\262\002\n\013TimeProfile\0223\n\n" +
-      "identifier\030\001 \001(\0132\033.google.protobuf.Int32" +
-      "ValueR\002id\022/\n\004hour\030\002 \001(\0132\033.google.protobu" +
-      "f.Int32ValueR\004hour\0220\n\006minute\030\003 \001(\0132\033.goo" +
-      "gle.protobuf.Int32ValueR\003min\022(\n\004days\030\004 \003" +
-      "(\0162\025.proto.TimeProfileDayR\003day\0222\n\006active" +
-      "\030\005 \001(\0132\032.google.protobuf.BoolValueR\006acti" +
-      "ve\022-\n\026application_identifier\030\006 \001(\005R\rappl" +
-      "icationId\"\353\003\n\013SigPosStart\022\037\n\013horn_repeat" +
-      "\030\001 \001(\005R\nhornRepeat\0228\n\thorn_type\030\002 \001(\0162\033." +
-      "proto.SigPosStart.HornTypeR\010hornType\022;\n\n" +
-      "light_type\030\003 \001(\0162\034.proto.SigPosStart.Lig" +
-      "htTypeR\tlightType\022\'\n\017sigpos_duration\030\004 \001" +
-      "(\005R\016sigposDuration\022>\n\013sigpos_type\030\005 \001(\0162" +
-      "\035.proto.SigPosStart.SigposTypeR\nsigposTy" +
-      "pe\"C\n\010HornType\022\014\n\010HORN_OFF\020\000\022\023\n\017HORN_LOW" +
-      "_VOLUME\020\001\022\024\n\020HORN_HIGH_VOLUME\020\002\"D\n\tLight" +
-      "Type\022\r\n\tLIGHT_OFF\020\000\022\025\n\021DIPPED_HEAD_LIGHT" +
-      "\020\001\022\021\n\rWARNING_LIGHT\020\002\"P\n\nSigposType\022\016\n\nL" +
-      "IGHT_ONLY\020\000\022\r\n\tHORN_ONLY\020\001\022\022\n\016LIGHT_AND_" +
-      "HORN\020\002\022\017\n\013PANIC_ALARM\020\003\"\"\n TheftalarmCon" +
-      "firmDamagedetection\"#\n!TheftalarmDeselec" +
-      "tDamagedetection\"\034\n\032TheftalarmDeselectIn" +
-      "terior\"\027\n\025TheftalarmDeselectTow\"!\n\037Theft" +
-      "alarmSelectDamagedetection\"\032\n\030Theftalarm" +
-      "SelectInterior\"\025\n\023TheftalarmSelectTow\"C\n" +
-      "\017TheftalarmStart\0220\n\031alarm_duration_in_se" +
-      "conds\030\001 \001(\005R\ralarmduration\"\020\n\016Theftalarm" +
-      "Stop\"o\n\035AutomaticValetParkingActivate\022\035\n" +
-      "\nbooking_id\030\001 \001(\tR\tbookingId\022/\n\ndrive_ty" +
-      "pe\030\002 \001(\0162\020.proto.DriveTypeR\tdriveType\"\037\n" +
-      "\020ChargeFlapUnlock\022\013\n\003pin\030\001 \001(\t\"\025\n\023Charge" +
-      "CouplerUnlock\"\202\001\n ChargingBreakClocktime" +
-      "rConfigure\022^\n(chargingbreak_clocktimer_c" +
-      "onfigure_entry\030\001 \003(\0132,.proto.ChargingBre" +
-      "akClockTimerConfigureEntry\"\317\001\n%ChargingB" +
-      "reakClockTimerConfigureEntry\0229\n\006action\030\001" +
-      " \001(\0162).proto.ChargingBreakClockTimerEntr" +
-      "yStatus\022\023\n\013endTimeHour\030\002 \001(\005\022\025\n\rendTimeM" +
-      "inute\030\003 \001(\005\022\025\n\rstartTimeHour\030\004 \001(\005\022\027\n\017st" +
-      "artTimeMinute\030\005 \001(\005\022\017\n\007timerId\030\006 \001(\005\"\022\n\020" +
-      "WiperHealthReset\"\'\n\030SelectiveKeyDeactiva" +
-      "tion\022\013\n\003pin\030\001 \001(\t\"\206\001\n\021SunroofBlindsMove\022" +
-      "8\n\023sunroof_blind_front\030\001 \001(\0132\033.google.pr" +
-      "otobuf.Int32Value\0227\n\022sunroof_blind_rear\030" +
-      "\002 \001(\0132\033.google.protobuf.Int32Value\"\260\001\n\020W" +
-      "indowBlindsMove\022/\n\nrear_blind\030\001 \001(\0132\033.go" +
-      "ogle.protobuf.Int32Value\0224\n\017rear_left_bl" +
-      "ind\030\002 \001(\0132\033.google.protobuf.Int32Value\0225" +
-      "\n\020rear_right_blind\030\003 \001(\0132\033.google.protob" +
-      "uf.Int32Value\"\'\n%ChildPresenceDetectionD" +
-      "eactivateAlarm\"#\n!ChildPresenceDetection" +
-      "TakePicture\"\037\n\035InteriorMonitoringTakePic" +
-      "ture\"\037\n\035ExteriorMonitoringTakePicture\";\n" +
-      "\021RemoteUpdateStart\022\016\n\006pkg_id\030\001 \001(\t\022\026\n\016re" +
-      "lease_pkg_id\030\002 \001(\t\"\037\n\035TheftAlarmSelectPi" +
-      "ctureTaking\"!\n\037TheftAlarmDeselectPicture" +
-      "Taking\"\020\n\016StagemodeStart\"\017\n\rStagemodeSto" +
-      "p\"[\n\023ClockTimerConfigure\022D\n\033clock_timer_" +
-      "configure_entry\030\001 \003(\0132\037.proto.ClockTimer" +
-      "ConfigureEntry\"\214\003\n\030ClockTimerConfigureEn" +
-      "try\0226\n\006action\030\001 \001(\0162&.proto.ClockTimerCo" +
-      "nfigureEntry.Action\022\025\n\rend_time_hour\030\002 \001" +
-      "(\003\022\024\n\014end_time_min\030\003 \001(\003\022\027\n\017start_time_h" +
-      "our\030\004 \001(\003\022\026\n\016start_time_min\030\005 \001(\003\022\020\n\010tim" +
-      "er_id\030\006 \001(\003\0221\n\004days\030\007 \003(\0162#.proto.ClockT" +
-      "imerConfigureEntry.Day\"2\n\006Action\022\n\n\006DELE" +
-      "TE\020\000\022\016\n\nDEACTIVATE\020\001\022\014\n\010ACTIVATE\020\002\"a\n\003Da" +
-      "y\022\n\n\006MONDAY\020\000\022\013\n\007TUESDAY\020\001\022\r\n\tWEDNESDAY\020" +
-      "\002\022\014\n\010THURSDAY\020\003\022\n\n\006FRIDAY\020\004\022\014\n\010SATURDAY\020" +
-      "\005\022\n\n\006SUNDAY\020\006\"\035\n\016ChargeFlapOpen\022\013\n\003pin\030\001" +
-      " \001(\t\" \n\021ChargeCouplerStop\022\013\n\003pin\030\001 \001(\t*\245" +
-      "\002\n\004Door\022\020\n\014unknown_door\020\000\022\r\n\tfrontleft\020\001" +
-      "\022\016\n\nfrontright\020\002\022\014\n\010rearleft\020\003\022\r\n\trearri" +
-      "ght\020\004\022\t\n\005trunk\020\005\022\014\n\010fuelflap\020\006\022\016\n\ncharge" +
-      "flap\020\007\022\021\n\rchargecoupler\020\010\022\020\n\014UNKNOWN_DOO" +
-      "R\020\000\022\016\n\nFRONT_LEFT\020\001\022\017\n\013FRONT_RIGHT\020\002\022\r\n\t" +
-      "REAR_LEFT\020\003\022\016\n\nREAR_RIGHT\020\004\022\t\n\005TRUNK\020\005\022\r" +
-      "\n\tFUEL_FLAP\020\006\022\017\n\013CHARGE_FLAP\020\007\022\022\n\016CHARGE" +
-      "_COUPLER\020\010\032\002\020\001*\361\001\n\026ZEVPreconditioningTyp" +
-      "e\022,\n(unknown_zev_preconditioning_command" +
-      "_type\020\000\022\r\n\timmediate\020\001\022\r\n\tdeparture\020\002\022\007\n" +
-      "\003now\020\003\022\023\n\017departureWeekly\020\004\022,\n(UNKNOWN_Z" +
-      "EV_PRECONDITIONING_COMMAND_TYPE\020\000\022\r\n\tIMM" +
-      "EDIATE\020\001\022\r\n\tDEPARTURE\020\002\022\007\n\003NOW\020\003\022\024\n\020DEPA" +
-      "RTURE_WEEKLY\020\004\032\002\020\001*\250\001\n\016TimeProfileDay\022\006\n" +
-      "\002Mo\020\000\022\006\n\002Tu\020\001\022\006\n\002We\020\002\022\006\n\002Th\020\003\022\006\n\002Fr\020\004\022\006\n" +
-      "\002Sa\020\005\022\006\n\002Su\020\006\022\n\n\006MONDAY\020\000\022\013\n\007TUESDAY\020\001\022\r" +
-      "\n\tWEDNESDAY\020\002\022\014\n\010THURSDAY\020\003\022\n\n\006FRIDAY\020\004\022" +
-      "\014\n\010SATURDAY\020\005\022\n\n\006SUNDAY\020\006\032\002\020\001*>\n\tDriveTy" +
-      "pe\022\026\n\022UNKNOWN_DRIVE_TYPE\020\000\022\013\n\007PICK_UP\020\001\022" +
-      "\014\n\010DROP_OFF\020\002*J\n\"ChargingBreakClockTimer" +
-      "EntryStatus\022\n\n\006DELETE\020\000\022\014\n\010INACTIVE\020\001\022\n\n" +
-      "\006ACTIVE\020\002B \n\032com.daimler.mbcarkit.proto\320" +
-      "\341\036\001b\006proto3"
+      "KLY_DEPARTURE\020\002\"\300\002\n ZEVPreconditioningCo" +
+      "nfigureSeats\022D\n\nfront_left\030\005 \001(\0132\032.googl" +
+      "e.protobuf.BoolValueR\024precondSeatFrontLe" +
+      "ft\022F\n\013front_right\030\006 \001(\0132\032.google.protobu" +
+      "f.BoolValueR\025precondSeatFrontRight\022B\n\tre" +
+      "ar_left\030\007 \001(\0132\032.google.protobuf.BoolValu" +
+      "eR\023precondSeatRearLeft\022D\n\nrear_right\030\010 \001" +
+      "(\0132\032.google.protobuf.BoolValueR\024precondS" +
+      "eatRearRightJ\004\010\001\020\005\"\245\001\n\035BatteryChargeProg" +
+      "ramConfigure\022Y\n\016charge_program\030\001 \001(\01622.p" +
+      "roto.BatteryChargeProgramConfigure.Charg" +
+      "eProgramR\rchargeprogram\")\n\rChargeProgram" +
+      "\022\013\n\007DEFAULT\020\000\022\013\n\007INSTANT\020\001\"1\n\026BatteryMax" +
+      "SocConfigure\022\027\n\007max_soc\030\001 \001(\005R\006maxsoc\"\216\004" +
+      "\n\026ChargeProgramConfigure\022R\n\016charge_progr" +
+      "am\030\001 \001(\0162+.proto.ChargeProgramConfigure." +
+      "ChargeProgramR\rchargeprogram\0224\n\007max_soc\030" +
+      "\002 \001(\0132\033.google.protobuf.Int32ValueR\006maxs" +
+      "oc\022;\n\013auto_unlock\030\003 \001(\0132\032.google.protobu" +
+      "f.BoolValueR\nautounlock\022R\n\027location_base" +
+      "d_charging\030\004 \001(\0132\032.google.protobuf.BoolV" +
+      "alueR\025locationbasedcharging\022;\n\013clock_tim" +
+      "er\030\006 \001(\0132\032.google.protobuf.BoolValueR\ncl" +
+      "ocktimer\022=\n\014eco_charging\030\007 \001(\0132\032.google." +
+      "protobuf.BoolValueR\013ecocharging\"]\n\rCharg" +
+      "eProgram\022\032\n\026DEFAULT_CHARGE_PROGRAM\020\000\022\027\n\023" +
+      "HOME_CHARGE_PROGRAM\020\002\022\027\n\023WORK_CHARGE_PRO" +
+      "GRAM\020\003\"\340\001\n\026ChargeControlConfigure\022L\n\023bi_" +
+      "charging_enabled\030\001 \001(\0132\032.google.protobuf" +
+      ".BoolValueR\023bidichargingenabled\022B\n\016charg" +
+      "ing_power\030\002 \001(\0132\033.google.protobuf.FloatV" +
+      "alueR\rchargingpower\0224\n\007min_soc\030\003 \001(\0132\033.g" +
+      "oogle.protobuf.Int32ValueR\006minsoc\"\314\002\n\022Ch" +
+      "argeOptConfigure\022G\n\016weekday_tariff\030\001 \003(\013" +
+      "2 .proto.ChargeOptConfigure.TariffR\rweek" +
+      "daytariff\022G\n\016weekend_tariff\030\002 \003(\0132 .prot" +
+      "o.ChargeOptConfigure.TariffR\rweekendtari" +
+      "ff\032\243\001\n\006Tariff\0229\n\004rate\030\001 \001(\0162%.proto.Char" +
+      "geOptConfigure.Tariff.RateR\004rate\022\022\n\004time" +
+      "\030\002 \001(\005R\004time\"J\n\004Rate\022\021\n\rINVALID_PRICE\020\000\022" +
+      "\r\n\tLOW_PRICE\020!\022\020\n\014NORMAL_PRICE\020,\022\016\n\nHIGH" +
+      "_PRICE\020B\"\020\n\016ChargeOptStart\"\017\n\rChargeOptS" +
+      "top\"\315\004\n\024TemperatureConfigure\022[\n\022temperat" +
+      "ure_points\030\001 \003(\0132,.proto.TemperatureConf" +
+      "igure.TemperaturePointR\021temperaturePoint" +
+      "s\032\327\003\n\020TemperaturePoint\022E\n\004zone\030\001 \001(\01621.p" +
+      "roto.TemperatureConfigure.TemperaturePoi" +
+      "nt.ZoneR\004zone\022$\n\026temperature_in_celsius\030" +
+      "\003 \001(\001R\004temp\"\317\002\n\004Zone\022\013\n\007unknown\020\000\022\r\n\tfro" +
+      "ntLeft\020\001\022\016\n\nfrontRight\020\002\022\017\n\013frontCenter\020" +
+      "\003\022\014\n\010rearLeft\020\004\022\r\n\trearRight\020\005\022\016\n\nrearCe" +
+      "nter\020\006\022\r\n\trear2Left\020\007\022\016\n\nrear2Right\020\010\022\017\n" +
+      "\013rear2Center\020\t\022\020\n\014UNKNOWN_ZONE\020\000\022\016\n\nFRON" +
+      "T_LEFT\020\001\022\017\n\013FRONT_RIGHT\020\002\022\020\n\014FRONT_CENTE" +
+      "R\020\003\022\r\n\tREAR_LEFT\020\004\022\016\n\nREAR_RIGHT\020\005\022\017\n\013RE" +
+      "AR_CENTER\020\006\022\017\n\013REAR_2_LEFT\020\007\022\020\n\014REAR_2_R" +
+      "IGHT\020\010\022\021\n\rREAR_2_CENTER\020\t\032\002\020\001J\004\010\002\020\003\"\251\002\n\024" +
+      "WeekProfileConfigure\022K\n\rweekly_set_hu\030\001 " +
+      "\003(\0132\'.proto.WeekProfileConfigure.WeeklyS" +
+      "etHUR\013weeklySetHU\032\303\001\n\013WeeklySetHU\022=\n\003day" +
+      "\030\001 \001(\0162+.proto.WeekProfileConfigure.Week" +
+      "lySetHU.DayR\003day\022\022\n\004time\030\002 \001(\005R\004time\"a\n\003" +
+      "Day\022\n\n\006MONDAY\020\000\022\013\n\007TUESDAY\020\001\022\r\n\tWEDNESDA" +
+      "Y\020\002\022\014\n\010THURSDAY\020\003\022\n\n\006FRIDAY\020\004\022\014\n\010SATURDA" +
+      "Y\020\005\022\n\n\006SUNDAY\020\006\"Q\n\026WeekProfileConfigureV" +
+      "2\0227\n\rtime_profiles\030\001 \003(\0132\022.proto.TimePro" +
+      "fileR\014timeprofiles\"\262\002\n\013TimeProfile\0223\n\nid" +
+      "entifier\030\001 \001(\0132\033.google.protobuf.Int32Va" +
+      "lueR\002id\022/\n\004hour\030\002 \001(\0132\033.google.protobuf." +
+      "Int32ValueR\004hour\0220\n\006minute\030\003 \001(\0132\033.googl" +
+      "e.protobuf.Int32ValueR\003min\022(\n\004days\030\004 \003(\016" +
+      "2\025.proto.TimeProfileDayR\003day\0222\n\006active\030\005" +
+      " \001(\0132\032.google.protobuf.BoolValueR\006active" +
+      "\022-\n\026application_identifier\030\006 \001(\005R\rapplic" +
+      "ationId\"\353\003\n\013SigPosStart\022\037\n\013horn_repeat\030\001" +
+      " \001(\005R\nhornRepeat\0228\n\thorn_type\030\002 \001(\0162\033.pr" +
+      "oto.SigPosStart.HornTypeR\010hornType\022;\n\nli" +
+      "ght_type\030\003 \001(\0162\034.proto.SigPosStart.Light" +
+      "TypeR\tlightType\022\'\n\017sigpos_duration\030\004 \001(\005" +
+      "R\016sigposDuration\022>\n\013sigpos_type\030\005 \001(\0162\035." +
+      "proto.SigPosStart.SigposTypeR\nsigposType" +
+      "\"C\n\010HornType\022\014\n\010HORN_OFF\020\000\022\023\n\017HORN_LOW_V" +
+      "OLUME\020\001\022\024\n\020HORN_HIGH_VOLUME\020\002\"D\n\tLightTy" +
+      "pe\022\r\n\tLIGHT_OFF\020\000\022\025\n\021DIPPED_HEAD_LIGHT\020\001" +
+      "\022\021\n\rWARNING_LIGHT\020\002\"P\n\nSigposType\022\016\n\nLIG" +
+      "HT_ONLY\020\000\022\r\n\tHORN_ONLY\020\001\022\022\n\016LIGHT_AND_HO" +
+      "RN\020\002\022\017\n\013PANIC_ALARM\020\003\"\"\n TheftalarmConfi" +
+      "rmDamagedetection\"#\n!TheftalarmDeselectD" +
+      "amagedetection\"\034\n\032TheftalarmDeselectInte" +
+      "rior\"\027\n\025TheftalarmDeselectTow\"!\n\037Theftal" +
+      "armSelectDamagedetection\"\032\n\030TheftalarmSe" +
+      "lectInterior\"\025\n\023TheftalarmSelectTow\"C\n\017T" +
+      "heftalarmStart\0220\n\031alarm_duration_in_seco" +
+      "nds\030\001 \001(\005R\ralarmduration\"\020\n\016TheftalarmSt" +
+      "op\"o\n\035AutomaticValetParkingActivate\022\035\n\nb" +
+      "ooking_id\030\001 \001(\tR\tbookingId\022/\n\ndrive_type" +
+      "\030\002 \001(\0162\020.proto.DriveTypeR\tdriveType\"\037\n\020C" +
+      "hargeFlapUnlock\022\013\n\003pin\030\001 \001(\t\"\025\n\023ChargeCo" +
+      "uplerUnlock\"\202\001\n ChargingBreakClocktimerC" +
+      "onfigure\022^\n(chargingbreak_clocktimer_con" +
+      "figure_entry\030\001 \003(\0132,.proto.ChargingBreak" +
+      "ClockTimerConfigureEntry\"\317\001\n%ChargingBre" +
+      "akClockTimerConfigureEntry\0229\n\006action\030\001 \001" +
+      "(\0162).proto.ChargingBreakClockTimerEntryS" +
+      "tatus\022\023\n\013endTimeHour\030\002 \001(\005\022\025\n\rendTimeMin" +
+      "ute\030\003 \001(\005\022\025\n\rstartTimeHour\030\004 \001(\005\022\027\n\017star" +
+      "tTimeMinute\030\005 \001(\005\022\017\n\007timerId\030\006 \001(\005\"\022\n\020Wi" +
+      "perHealthReset\"\'\n\030SelectiveKeyDeactivati" +
+      "on\022\013\n\003pin\030\001 \001(\t\"\206\001\n\021SunroofBlindsMove\0228\n" +
+      "\023sunroof_blind_front\030\001 \001(\0132\033.google.prot" +
+      "obuf.Int32Value\0227\n\022sunroof_blind_rear\030\002 " +
+      "\001(\0132\033.google.protobuf.Int32Value\"\260\001\n\020Win" +
+      "dowBlindsMove\022/\n\nrear_blind\030\001 \001(\0132\033.goog" +
+      "le.protobuf.Int32Value\0224\n\017rear_left_blin" +
+      "d\030\002 \001(\0132\033.google.protobuf.Int32Value\0225\n\020" +
+      "rear_right_blind\030\003 \001(\0132\033.google.protobuf" +
+      ".Int32Value\"\'\n%ChildPresenceDetectionDea" +
+      "ctivateAlarm\"#\n!ChildPresenceDetectionTa" +
+      "kePicture\"\037\n\035InteriorMonitoringTakePictu" +
+      "re\"\037\n\035ExteriorMonitoringTakePicture\";\n\021R" +
+      "emoteUpdateStart\022\016\n\006pkg_id\030\001 \001(\t\022\026\n\016rele" +
+      "ase_pkg_id\030\002 \001(\t\"\037\n\035TheftAlarmSelectPict" +
+      "ureTaking\"!\n\037TheftAlarmDeselectPictureTa" +
+      "king\"\020\n\016StagemodeStart\"\017\n\rStagemodeStop\"" +
+      "[\n\023ClockTimerConfigure\022D\n\033clock_timer_co" +
+      "nfigure_entry\030\001 \003(\0132\037.proto.ClockTimerCo" +
+      "nfigureEntry\"\214\003\n\030ClockTimerConfigureEntr" +
+      "y\0226\n\006action\030\001 \001(\0162&.proto.ClockTimerConf" +
+      "igureEntry.Action\022\025\n\rend_time_hour\030\002 \001(\003" +
+      "\022\024\n\014end_time_min\030\003 \001(\003\022\027\n\017start_time_hou" +
+      "r\030\004 \001(\003\022\026\n\016start_time_min\030\005 \001(\003\022\020\n\010timer" +
+      "_id\030\006 \001(\003\0221\n\004days\030\007 \003(\0162#.proto.ClockTim" +
+      "erConfigureEntry.Day\"2\n\006Action\022\n\n\006DELETE" +
+      "\020\000\022\016\n\nDEACTIVATE\020\001\022\014\n\010ACTIVATE\020\002\"a\n\003Day\022" +
+      "\n\n\006MONDAY\020\000\022\013\n\007TUESDAY\020\001\022\r\n\tWEDNESDAY\020\002\022" +
+      "\014\n\010THURSDAY\020\003\022\n\n\006FRIDAY\020\004\022\014\n\010SATURDAY\020\005\022" +
+      "\n\n\006SUNDAY\020\006\"\035\n\016ChargeFlapOpen\022\013\n\003pin\030\001 \001" +
+      "(\t\" \n\021ChargeCouplerStop\022\013\n\003pin\030\001 \001(\t*\245\002\n" +
+      "\004Door\022\020\n\014unknown_door\020\000\022\r\n\tfrontleft\020\001\022\016" +
+      "\n\nfrontright\020\002\022\014\n\010rearleft\020\003\022\r\n\trearrigh" +
+      "t\020\004\022\t\n\005trunk\020\005\022\014\n\010fuelflap\020\006\022\016\n\nchargefl" +
+      "ap\020\007\022\021\n\rchargecoupler\020\010\022\020\n\014UNKNOWN_DOOR\020" +
+      "\000\022\016\n\nFRONT_LEFT\020\001\022\017\n\013FRONT_RIGHT\020\002\022\r\n\tRE" +
+      "AR_LEFT\020\003\022\016\n\nREAR_RIGHT\020\004\022\t\n\005TRUNK\020\005\022\r\n\t" +
+      "FUEL_FLAP\020\006\022\017\n\013CHARGE_FLAP\020\007\022\022\n\016CHARGE_C" +
+      "OUPLER\020\010\032\002\020\001*\361\001\n\026ZEVPreconditioningType\022" +
+      ",\n(unknown_zev_preconditioning_command_t" +
+      "ype\020\000\022\r\n\timmediate\020\001\022\r\n\tdeparture\020\002\022\007\n\003n" +
+      "ow\020\003\022\023\n\017departureWeekly\020\004\022,\n(UNKNOWN_ZEV" +
+      "_PRECONDITIONING_COMMAND_TYPE\020\000\022\r\n\tIMMED" +
+      "IATE\020\001\022\r\n\tDEPARTURE\020\002\022\007\n\003NOW\020\003\022\024\n\020DEPART" +
+      "URE_WEEKLY\020\004\032\002\020\001*\250\001\n\016TimeProfileDay\022\006\n\002M" +
+      "o\020\000\022\006\n\002Tu\020\001\022\006\n\002We\020\002\022\006\n\002Th\020\003\022\006\n\002Fr\020\004\022\006\n\002S" +
+      "a\020\005\022\006\n\002Su\020\006\022\n\n\006MONDAY\020\000\022\013\n\007TUESDAY\020\001\022\r\n\t" +
+      "WEDNESDAY\020\002\022\014\n\010THURSDAY\020\003\022\n\n\006FRIDAY\020\004\022\014\n" +
+      "\010SATURDAY\020\005\022\n\n\006SUNDAY\020\006\032\002\020\001*>\n\tDriveType" +
+      "\022\026\n\022UNKNOWN_DRIVE_TYPE\020\000\022\013\n\007PICK_UP\020\001\022\014\n" +
+      "\010DROP_OFF\020\002*J\n\"ChargingBreakClockTimerEn" +
+      "tryStatus\022\n\n\006DELETE\020\000\022\014\n\010INACTIVE\020\001\022\n\n\006A" +
+      "CTIVE\020\002B \n\032com.daimler.mbcarkit.proto\320\341\036" +
+      "\001b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,

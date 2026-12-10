@@ -12,8 +12,11 @@
  */
 package org.openhab.binding.mercedesme.internal.actions;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -44,5 +47,51 @@ public class VehicleActionsTest {
 
         // no exception means the missing handler is ignored instead of breaking the rule
         actions.forceUpdate();
+    }
+
+    @Test
+    void setSeatsIsHandedOverToVehicleHandler() {
+        VehicleActions actions = new VehicleActions();
+        VehicleHandler handler = mock(VehicleHandler.class);
+        when(handler.setSeats(true, false, false, false)).thenReturn(true);
+        actions.setThingHandler(handler);
+
+        boolean result = actions.setSeats(true, false, false, false);
+
+        assertTrue(result);
+        verify(handler).setSeats(true, false, false, false);
+    }
+
+    @Test
+    void setSeatsWithNullValuesIsHandedOverToVehicleHandler() {
+        VehicleActions actions = new VehicleActions();
+        VehicleHandler handler = mock(VehicleHandler.class);
+        when(handler.setSeats(true, null, null, false)).thenReturn(true);
+        actions.setThingHandler(handler);
+
+        boolean result = actions.setSeats(true, null, null, false);
+
+        assertTrue(result);
+        verify(handler).setSeats(true, null, null, false);
+    }
+
+    @Test
+    void setSeatsWithoutThingHandlerReturnsFalse() {
+        VehicleActions actions = new VehicleActions();
+
+        assertFalse(actions.setSeats(true, true, true, true));
+    }
+
+    @Test
+    void setSeatsDslHelperIsHandedOverToVehicleHandler() {
+        VehicleActions actions = new VehicleActions();
+        VehicleHandler handler = mock(VehicleHandler.class);
+        when(handler.setSeats(false, null, null, null)).thenReturn(true);
+        actions.setThingHandler(handler);
+
+        boolean result = VehicleActions.setSeats(actions, false, null, null, null);
+
+        assertTrue(result);
+        verify(handler).setSeats(false, null, null, null);
     }
 }

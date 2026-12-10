@@ -21,6 +21,52 @@
 		</tags>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
+	<channel-type id="temperature-front-left-hvac">
+		<item-type>Number:Temperature</item-type>
+		<label>AC Setpoint Front Left</label>
+		<tags>
+			<point>Setpoint</point>
+			<property>Temperature</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="temperature-front-right-hvac">
+		<item-type>Number:Temperature</item-type>
+		<label>AC Setpoint Front Right</label>
+		<tags>
+			<point>Setpoint</point>
+			<property>Temperature</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="temperature-rear-left-hvac" advanced="true">
+		<item-type>Number:Temperature</item-type>
+		<label>AC Setpoint Rear Left</label>
+		<tags>
+			<point>Setpoint</point>
+			<property>Temperature</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="temperature-rear-right-hvac" advanced="true">
+		<item-type>Number:Temperature</item-type>
+		<label>AC Setpoint Rear Right</label>
+		<tags>
+			<point>Setpoint</point>
+			<property>Temperature</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="temperature-vehicle-hvac">
+		<item-type>Number:Temperature</item-type>
+		<label>AC Setpoint Vehicle</label>
+		<description>Setpoint temperature of all climate zones</description>
+		<tags>
+			<point>Setpoint</point>
+			<property>Temperature</property>
+		</tags>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
 	<channel-type id="active-hvac">
 		<item-type>Switch</item-type>
 		<label>AC Precondition Control</label>
