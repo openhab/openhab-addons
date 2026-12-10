@@ -164,31 +164,32 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     private final Bundle bundle;
 
     /*
-     * Light model to manage combined light characteristics (hue, saturation, brightness, color temperature).
-     * Used to create a combined HSB channel and handle commands accordingly.
-     * This is only initialized if the accessory has relevant light characteristics.
-     */
-    private volatile @Nullable LightModel lightModel = null;
-    private volatile @Nullable ChannelUID lightModelClientHSBTypeChannel = null; // special HSB combined channel
-
-    /*
-     * Channel for the stop button (rollershutters)
-     */
-    private volatile @Nullable Channel stopMoveChannel = null;
-
-    /*
-     * Channel for the current position (rollershutters)
-     */
-    private volatile @Nullable Channel positionCurrentChannel = null;
-
-    /*
      * Internal record representing a link between an OH channel and a HomeKit characteristic type & iid.
      * Used for light model management.
      */
     private record LightModelLink(Channel channel, CharacteristicType cxxType, Long cxxIid) {
     }
 
-    private final List<LightModelLink> lightModelLinks = new ArrayList<>();
+    /*
+     * Light model of one light service (hue, saturation, brightness, color temperature), together with its
+     * combined HSB channel and the channels linked to its characteristics. An accessory may host several light
+     * services, each of which has its own light model. This is only populated if the accessory has light services
+     * with color characteristics.
+     */
+    private record LightModelInstance(LightModel lightModel, ChannelUID hsbChannelUID, List<LightModelLink> links) {
+    }
+
+    private volatile List<LightModelInstance> lightModelInstances = List.of();
+
+    /*
+     * Channels for the stop/move and current position of a rollershutter service. Each channel of the service
+     * is linked to the stop and current position channels of that same service, so that a STOP command on one
+     * service is never applied using the position of another service.
+     */
+    private record StopMoveLink(@Nullable Channel stopMoveChannel, @Nullable Channel positionCurrentChannel) {
+    }
+
+    private volatile Map<ChannelUID, StopMoveLink> stopMoveLinks = Map.of();
 
     /*
      * Assets used for migrating a Thing to a Bridge
