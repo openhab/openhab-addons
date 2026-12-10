@@ -132,6 +132,7 @@ public class HueBridgeNupnpDiscovery extends AbstractDiscoveryService {
     private boolean isReachableAndValidHueBridge(BridgeJsonParameters bridge) {
         String host = bridge.getInternalIpAddress();
         String id = bridge.getId();
+        @Nullable
         String description;
         if (host == null) {
             logger.debug("Bridge not discovered: ip is null");
@@ -154,10 +155,14 @@ public class HueBridgeNupnpDiscovery extends AbstractDiscoveryService {
         try {
             description = doGetRequest(String.format(CONFIG_URL_PATTERN, host));
         } catch (IOException e) {
-            logger.debug("Bridge not discovered: Failure accessing description file for ip: {}", host);
-            return false;
+            logger.debug("Failure accessing description file for ip: {}", host);
+            description = null;
         }
-        if (description == null || !Arrays.stream(MODEL_NAME_PHILIPS_HUE).anyMatch(description::contains)) {
+        if (description == null) {
+            // a bridge in TLS-only mode rejects plain HTTP, so verify CLIP 2 support via HTTPS instead
+            return isClip2Supported(host);
+        }
+        if (!Arrays.stream(MODEL_NAME_PHILIPS_HUE).anyMatch(description::contains)) {
             logger.debug("Bridge not discovered: Description does not contain the model name: {}", description);
             return false;
         }
