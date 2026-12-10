@@ -167,17 +167,51 @@ public class ChannelStateTests {
     }
 
     @Test
-    public void receiveStopOnSharedCommandTopicIsIgnoredTest() throws Exception {
+    public void receiveOwnStopOnSharedTopicIsNotPostedTest() throws Exception {
         // state and command topic are identical: the broker echoes our own STOP back to us
         ChannelConfig config = ChannelConfigBuilder.create("shutter", "shutter").build();
-        config.stop = "STOP";
         RollershutterValue value = new RollershutterValue("UP", "DOWN", "STOP", null, null, false, false);
         ChannelState c = spy(new ChannelState(config, channelUIDMock, value, channelStateUpdateListenerMock));
         c.start(connectionMock, mock(ScheduledExecutorService.class), 100);
 
+        c.publishValue(StopMoveType.STOP).get();
+        c.processMessage("shutter", "STOP".getBytes(StandardCharsets.UTF_8));
+        verify(channelStateUpdateListenerMock, never()).postChannelCommand(any(), any());
+
+        // the echo is consumed: the same payload from another client is a real command
+        c.processMessage("shutter", "STOP".getBytes(StandardCharsets.UTF_8));
+        verify(channelStateUpdateListenerMock).postChannelCommand(eq(channelUIDMock), eq(StopMoveType.STOP));
+    }
+
+    @Test
+    public void receiveForeignStopOnSharedTopicIsPostedTest() throws Exception {
+        ChannelConfig config = ChannelConfigBuilder.create("shutter", "shutter").build();
+        RollershutterValue value = new RollershutterValue("UP", "DOWN", "STOP", null, null, false, false);
+        ChannelState c = spy(new ChannelState(config, channelUIDMock, value, channelStateUpdateListenerMock));
+        c.start(connectionMock, mock(ScheduledExecutorService.class), 100);
+
+        // we sent something else, so a STOP on the same topic comes from somebody else
+        c.publishValue(UpDownType.UP).get();
         c.processMessage("shutter", "STOP".getBytes(StandardCharsets.UTF_8));
 
+        verify(channelStateUpdateListenerMock).postChannelCommand(eq(channelUIDMock), eq(StopMoveType.STOP));
+    }
+
+    @Test
+    public void receiveOwnMessageIsNotPostedAsCommandTest() throws Exception {
+        // not specific to rollershutters: any echo of our own message must not be posted as a command
+        ChannelConfig config = ChannelConfigBuilder.create("topic", "topic").build();
+        config.postCommand = true;
+        ChannelState c = spy(new ChannelState(config, channelUIDMock, new TextValue(), channelStateUpdateListenerMock));
+        c.start(connectionMock, mock(ScheduledExecutorService.class), 100);
+
+        c.publishValue(new StringType("hello")).get();
+        c.processMessage("topic", "hello".getBytes(StandardCharsets.UTF_8));
         verify(channelStateUpdateListenerMock, never()).postChannelCommand(any(), any());
+        verify(channelStateUpdateListenerMock).updateChannelState(eq(channelUIDMock), eq(new StringType("hello")));
+
+        c.processMessage("topic", "hello".getBytes(StandardCharsets.UTF_8));
+        verify(channelStateUpdateListenerMock).postChannelCommand(eq(channelUIDMock), eq(new StringType("hello")));
     }
 
     @Test

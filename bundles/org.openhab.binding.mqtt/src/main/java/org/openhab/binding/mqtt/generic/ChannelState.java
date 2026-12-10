@@ -13,6 +13,7 @@
 package org.openhab.binding.mqtt.generic;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.IllegalFormatException;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -68,6 +69,19 @@ public class ChannelState implements MqttMessageSubscriber {
     private @Nullable ScheduledFuture<?> scheduledFuture;
     private CompletableFuture<@Nullable Void> future = CompletableFuture.completedFuture(null);
     private final Object futureLock = new Object();
+
+    /**
+     * How long the last message we published is remembered for recognizing its echo.
+     */
+    private static final long ECHO_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(5);
+
+    /**
+     * A message we published ourselves, remembered to recognize its echo on a topic we are also subscribed to.
+     */
+    private record PublishedMessage(String topic, byte[] payload, long timeNanos) {
+    }
+
+    private volatile @Nullable PublishedMessage lastPublished;
 
     /**
      * Creates a new channel state.
@@ -153,6 +167,10 @@ public class ChannelState implements MqttMessageSubscriber {
             return;
         }
 
+        // A message that we published ourselves and that the broker delivers back to us (same topic used for
+        // commands and state). It still updates the state, but must never be posted as a command again.
+        final boolean ownMessage = consumeOwnMessage(topic, payload);
+
         if (cachedValue.isBinary()) {
             cachedValue.update(payload);
             channelStateUpdateListener.updateChannelState(channelUID, cachedValue.getChannelState());
@@ -213,12 +231,9 @@ public class ChannelState implements MqttMessageSubscriber {
         } else if (parsedType instanceof State parsedState) {
             cachedValue.update(parsedState);
         } else {
-            // things that are only Commands _must_ be posted as a command (like STOP),
-            // except when this is just the echo of our own command on a shared topic:
-            // posting it would make the item send it again, which loops forever
-            if (topic.equals(config.commandTopic) || topic.equals(config.stopCommandTopic)
-                    || topic.equals(config.upDownCommandTopic)) {
-                logger.debug("Ignoring echo of command '{}' received on command topic '{}' of channel {}", parsedType,
+            // things that are only Commands _must_ be posted as a command (like STOP)
+            if (ownMessage) {
+                logger.debug("Not posting command '{}' received on '{}' of channel {}: it was sent by us", parsedType,
                         topic, channelUID);
                 receivedOrTimeout();
                 return;
@@ -232,13 +247,34 @@ public class ChannelState implements MqttMessageSubscriber {
         // If the user explicitly wants a command sent, not an update, do that. But
         // we have to check that the state is even possible to send as a command
         // (i.e. not UNDEF)
-        if (config.postCommand && !CoreItemFactory.CONTACT.equals(cachedValue.getItemType())
+        if (config.postCommand && !ownMessage && !CoreItemFactory.CONTACT.equals(cachedValue.getItemType())
                 && newState instanceof Command newCommand) {
             channelStateUpdateListener.postChannelCommand(channelUID, newCommand);
         } else {
             channelStateUpdateListener.updateChannelState(channelUID, newState);
         }
         receivedOrTimeout();
+    }
+
+    /**
+     * Checks whether an incoming message is the echo of the message we published last, and forgets it if so.
+     * A message is only remembered for a short time, so that a later identical message from another client is not
+     * mistaken for an echo if the broker did not deliver our own message back (e.g. MQTT 5 "no local").
+     */
+    private boolean consumeOwnMessage(String topic, byte[] payload) {
+        final PublishedMessage published = lastPublished;
+        if (published == null) {
+            return false;
+        }
+        if (System.nanoTime() - published.timeNanos() > ECHO_WINDOW_NANOS) {
+            lastPublished = null;
+            return false;
+        }
+        if (published.topic().equals(topic) && Arrays.equals(published.payload(), payload)) {
+            lastPublished = null;
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -436,7 +472,9 @@ public class ChannelState implements MqttMessageSubscriber {
         } else {
             commandTopic = config.commandTopic;
         }
-        return connection.publish(commandTopic, commandString.getBytes(StandardCharsets.UTF_8), qos, config.retained);
+        final byte[] payload = commandString.getBytes(StandardCharsets.UTF_8);
+        lastPublished = new PublishedMessage(commandTopic, payload, System.nanoTime());
+        return connection.publish(commandTopic, payload, qos, config.retained);
     }
 
     /**
