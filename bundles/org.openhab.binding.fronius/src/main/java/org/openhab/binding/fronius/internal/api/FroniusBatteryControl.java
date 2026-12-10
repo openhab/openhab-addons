@@ -223,7 +223,7 @@ public class FroniusBatteryControl {
      */
     private void modifyTimeOfUse(TimeOfUseModification modification)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        configApiClient.executeExclusively(() -> {
+        configApiClient.<@Nullable Void> executeExclusively(() -> {
             modification.execute();
             return null;
         });
