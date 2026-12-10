@@ -157,15 +157,11 @@ public class HueBridgeNupnpDiscovery extends AbstractDiscoveryService {
             logger.debug("Failure accessing description file for ip: {}", host);
             description = null;
         }
-        if (description == null) {
-            // a bridge in TLS-only mode rejects plain HTTP, so verify CLIP 2 support via HTTPS instead
-            return isClip2Supported(host);
+        if (description != null && Arrays.stream(MODEL_NAME_PHILIPS_HUE).anyMatch(description::contains)) {
+            return true;
         }
-        if (!Arrays.stream(MODEL_NAME_PHILIPS_HUE).anyMatch(description::contains)) {
-            logger.debug("Bridge not discovered: Description does not contain the model name: {}", description);
-            return false;
-        }
-        return true;
+        logger.debug("Bridge description does not contain the model name, checking CLIP 2 via HTTPS: {}", description);
+        return isClip2Supported(host);
     }
 
     /**

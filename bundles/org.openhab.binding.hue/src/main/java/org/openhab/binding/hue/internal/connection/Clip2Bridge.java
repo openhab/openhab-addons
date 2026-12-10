@@ -700,8 +700,8 @@ public class Clip2Bridge implements Closeable {
      * @return a JSON string response
      * @throws IOException if both the HTTPS and the HTTP request fail
      */
-    private static String doHTTPSWithFallbackHTTP(String method, String httpsUrl, String httpUrl, @Nullable String request,
-            SSLContext sslContext) throws IOException {
+    private static String doHTTPSWithFallbackHTTP(String method, String httpsUrl, String httpUrl,
+            @Nullable String request, SSLContext sslContext) throws IOException {
         try {
             return doHTTP(HttpProtocol.HTTPS, method, httpsUrl, request, sslContext);
         } catch (IOException e) {
