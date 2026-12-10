@@ -25,6 +25,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -438,7 +440,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             return;
         }
 
-        lightModelInitialize(accessory);
+        Map<Long, LightModel> lightModelsByService = lightModelInitialize(accessory);
 
         // create the channels
         Map<String, Channel> uniqueChannelsMap = new HashMap<>(); // use map to prevent duplicate Channel ID
@@ -494,7 +496,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             }
         });
 
-        lightModelFinalize(accessory, uniqueChannelsMap);
+        lightModelFinalize(accessory, lightModelsByService, uniqueChannelsMap);
         stopMoveFinalize(accessory, uniqueChannelsMap);
         eventingPollingFinalize(accessory, uniqueChannelsMap);
 
@@ -594,42 +596,43 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
         }
         try {
             if (command instanceof StopMoveType stopMoveType && StopMoveType.STOP == stopMoveType) {
-                if (stopMoveChannel instanceof Channel stopMoveChannel) {
+                StopMoveLink stopMoveLink = stopMoveLinks.get(channelUID);
+                if (stopMoveLink != null && stopMoveLink.stopMoveChannel() instanceof Channel stopMoveChannel) {
                     writeChannel(stopMoveChannel, OnOffType.ON);
-                } else if (positionCurrentChannel instanceof Channel positionChannel
+                } else if (stopMoveLink != null
+                        && stopMoveLink.positionCurrentChannel() instanceof Channel positionChannel
                         && readChannel(positionChannel) instanceof Command currentPosition) {
                     writeChannel(channel, currentPosition);
                 } else {
                     logger.debug("{} not able to execute stop command", thing.getUID());
                 }
-            } else if (channelUID.equals(lightModelClientHSBTypeChannel)) {
-                lightModelHandleCommand(command);
-                if (lightModel instanceof LightModel lightModel) {
-                    lightModelLinks.forEach(link -> {
-                        switch (link.cxxType) {
-                            case HUE -> {
-                                QuantityType<Angle> hue = QuantityType.valueOf(lightModel.getHue(), Units.DEGREE_ANGLE);
-                                updateState(link.channel.getUID(), hue);
-                            }
-                            case SATURATION -> {
-                                PercentType sat = new PercentType(BigDecimal.valueOf(lightModel.getSaturation()));
-                                updateState(link.channel.getUID(), sat);
-                            }
-                            case BRIGHTNESS -> {
-                                if (lightModel.getBrightness(true) instanceof PercentType bri) {
-                                    updateState(link.channel.getUID(), bri);
-                                }
-                            }
-                            case ON -> {
-                                if (lightModel.getOnOff(true) instanceof OnOffType onOff) {
-                                    updateState(link.channel.getUID(), onOff);
-                                }
-                            }
-                            default -> {
+            } else if (getLightModelInstance(channelUID) instanceof LightModelInstance instance) {
+                lightModelHandleCommand(instance, command);
+                LightModel lightModel = instance.lightModel();
+                instance.links().forEach(link -> {
+                    switch (link.cxxType) {
+                        case HUE -> {
+                            QuantityType<Angle> hue = QuantityType.valueOf(lightModel.getHue(), Units.DEGREE_ANGLE);
+                            updateState(link.channel.getUID(), hue);
+                        }
+                        case SATURATION -> {
+                            PercentType sat = new PercentType(BigDecimal.valueOf(lightModel.getSaturation()));
+                            updateState(link.channel.getUID(), sat);
+                        }
+                        case BRIGHTNESS -> {
+                            if (lightModel.getBrightness(true) instanceof PercentType bri) {
+                                updateState(link.channel.getUID(), bri);
                             }
                         }
-                    });
-                }
+                        case ON -> {
+                            if (lightModel.getOnOff(true) instanceof OnOffType onOff) {
+                                updateState(link.channel.getUID(), onOff);
+                            }
+                        }
+                        default -> {
+                        }
+                    }
+                });
             } else {
                 writeChannel(channel, command);
             }
@@ -675,12 +678,9 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
         synchronized (this) {
             go2rtcLifecycle++;
         }
-        lightModel = null;
-        lightModelLinks.clear();
-        lightModelClientHSBTypeChannel = null;
-        stopMoveChannel = null;
+        lightModelInstances = List.of();
+        stopMoveLinks = Map.of();
         stopGo2rtc();
-        positionCurrentChannel = null;
         super.dispose();
     }
 
@@ -701,18 +701,23 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
-     * Determines if a light model is required for the accessory based on its characteristics.
-     * If the accessory has color or color temperature characteristics, a LightModel is created and configured.
+     * Creates a LightModel for each service of the accessory that has color characteristics (hue or saturation).
+     * If that same service has a color temperature characteristic, the model is configured with its mirek range.
      *
      * @param accessory the accessory to check
+     * @return the light models keyed by the iid of their service; empty if the accessory has no color lights
      */
-    private void lightModelInitialize(Accessory accessory) {
-        boolean isColor = false;
-        boolean isColorTemp = false;
-        Double minMirek = null;
-        Double maxMirek = null;
-
+    private Map<Long, LightModel> lightModelInitialize(Accessory accessory) {
+        Map<Long, LightModel> lightModelsByService = new LinkedHashMap<>();
         for (Service service : accessory.services) {
+            if (!(service.iid instanceof Long serviceIid)) {
+                continue;
+            }
+            boolean isColor = false;
+            boolean isColorTemp = false;
+            Double minMirek = null;
+            Double maxMirek = null;
+
             for (Characteristic cxx : service.characteristics) {
                 CharacteristicType cxxType = cxx.getCharacteristicType();
                 if (CharacteristicType.HUE == cxxType || CharacteristicType.SATURATION == cxxType) {
@@ -723,64 +728,66 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
                     minMirek = cxx.minValue;
                 }
             }
-        }
 
-        if (!isColor) {
-            return;
-        }
+            if (!isColor) {
+                continue;
+            }
 
-        LightCapabilities caps = isColorTemp ? LightCapabilities.COLOR_WITH_COLOR_TEMPERATURE : LightCapabilities.COLOR;
-        LightModel lightModel = new LightModel(caps, RgbDataType.DEFAULT, null, null, null, null, null, null);
-        if (minMirek != null) {
-            lightModel.configSetMirekControlCoolest(minMirek);
+            LightCapabilities caps = isColorTemp ? LightCapabilities.COLOR_WITH_COLOR_TEMPERATURE
+                    : LightCapabilities.COLOR;
+            LightModel lightModel = new LightModel(caps, RgbDataType.DEFAULT, null, null, null, null, null, null);
+            if (minMirek != null) {
+                lightModel.configSetMirekControlCoolest(minMirek);
+            }
+            if (maxMirek != null) {
+                lightModel.configSetMirekControlWarmest(maxMirek);
+            }
+            lightModelsByService.put(serviceIid, lightModel);
         }
-        if (maxMirek != null) {
-            lightModel.configSetMirekControlWarmest(maxMirek);
-        }
-        this.lightModel = lightModel;
+        return lightModelsByService;
     }
 
     /**
-     * Refreshes the light model state based on the updated characteristic value.
+     * Refreshes the state of the light model instance that contains the given characteristic.
      *
      * @param cxx the characteristic containing the updated value
-     * @return true if the light model was updated, false otherwise
-     * @throws IllegalStateException if the light model is not initialized
+     * @return the light model instance if its state was updated, otherwise null
      */
-    private boolean lightModelRefresh(Characteristic cxx) throws IllegalStateException {
-        LightModel lightModel = this.lightModel;
-        if (lightModel == null) {
-            throw new IllegalStateException("Light model is not initialized");
-        }
-        boolean changed = false;
-        Optional<LightModelLink> link = lightModelLinks.stream().filter(e -> e.cxxIid.equals(cxx.iid)).findFirst();
-        if (link.isPresent() && cxx.value instanceof JsonPrimitive primitiveValue) {
-            CharacteristicType cxxType = link.get().cxxType;
-            if (primitiveValue.isNumber()) {
-                changed = true;
-                switch (cxxType) {
-                    case ON -> lightModel.setOnOff(primitiveValue.getAsInt() != 0); // number
-                    case HUE -> lightModel.setHue(primitiveValue.getAsDouble());
-                    case SATURATION -> lightModel.setSaturation(primitiveValue.getAsDouble());
-                    case BRIGHTNESS -> lightModel.setBrightness(primitiveValue.getAsDouble());
-                    case COLOR_TEMPERATURE -> lightModel.setMirek(primitiveValue.getAsDouble());
-                    default -> changed = false;
+    private @Nullable LightModelInstance lightModelRefresh(Characteristic cxx) {
+        for (LightModelInstance instance : lightModelInstances) {
+            Optional<LightModelLink> link = instance.links().stream().filter(e -> e.cxxIid.equals(cxx.iid))
+                    .findFirst();
+            if (link.isPresent() && cxx.value instanceof JsonPrimitive primitiveValue) {
+                LightModel lightModel = instance.lightModel();
+                boolean changed = false;
+                CharacteristicType cxxType = link.get().cxxType;
+                if (primitiveValue.isNumber()) {
+                    changed = true;
+                    switch (cxxType) {
+                        case ON -> lightModel.setOnOff(primitiveValue.getAsInt() != 0); // number
+                        case HUE -> lightModel.setHue(primitiveValue.getAsDouble());
+                        case SATURATION -> lightModel.setSaturation(primitiveValue.getAsDouble());
+                        case BRIGHTNESS -> lightModel.setBrightness(primitiveValue.getAsDouble());
+                        case COLOR_TEMPERATURE -> lightModel.setMirek(primitiveValue.getAsDouble());
+                        default -> changed = false;
+                    }
+                } else {
+                    switch (cxxType) {
+                        case ON -> lightModel.setOnOff(primitiveValue.getAsBoolean()); // string, boolean
+                        default -> changed = false;
+                    }
                 }
-            } else {
-                switch (cxxType) {
-                    case ON -> lightModel.setOnOff(primitiveValue.getAsBoolean()); // string, boolean
-                    default -> changed = false;
-                }
+                return changed ? instance : null;
             }
         }
-        return changed;
+        return null;
     }
 
     /**
      * Sends a command to update the light model based on an HSBType command.
      *
-     * @param hsbCommand the HSBType command containing hue, saturation, and brightness
-     * @param writer the CharacteristicReadWriteClient to send the command
+     * @param instance the light model instance that owns the combined HSB channel
+     * @param command the command to apply
      * @throws Exception compiler requires us to handle any exception; but actually will be one of the following:
      * @throws TimeoutException if the operation times out
      * @throws InterruptedException if the operation is interrupted
@@ -788,28 +795,26 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      * @throws java.util.concurrent.ExecutionException if there is an execution error
      * @throws java.io.IOException if there is a communication error
      */
-    private void lightModelHandleCommand(Command command) throws Exception {
-        LightModel lightModel = this.lightModel;
-        if (lightModel == null) {
-            throw new IllegalStateException("Light model is not initialized");
-        }
+    private void lightModelHandleCommand(LightModelInstance instance, Command command) throws Exception {
+        LightModel lightModel = instance.lightModel();
+        List<LightModelLink> links = instance.links();
         lightModel.handleCommand(command);
         Optional<LightModelLink> link;
-        link = lightModelLinks.stream().filter(e -> CharacteristicType.HUE == e.cxxType).findFirst();
+        link = links.stream().filter(e -> CharacteristicType.HUE == e.cxxType).findFirst();
         if (link.isPresent()) {
             QuantityType<Angle> hue = QuantityType.valueOf(lightModel.getHue(), Units.DEGREE_ANGLE);
             writeChannel(link.get().channel, hue);
         }
-        link = lightModelLinks.stream().filter(e -> CharacteristicType.SATURATION == e.cxxType).findFirst();
+        link = links.stream().filter(e -> CharacteristicType.SATURATION == e.cxxType).findFirst();
         if (link.isPresent()) {
             PercentType saturation = new PercentType(BigDecimal.valueOf(lightModel.getSaturation()));
             writeChannel(link.get().channel, saturation);
         }
-        link = lightModelLinks.stream().filter(e -> CharacteristicType.BRIGHTNESS == e.cxxType).findFirst();
+        link = links.stream().filter(e -> CharacteristicType.BRIGHTNESS == e.cxxType).findFirst();
         if (link.isPresent() && lightModel.getBrightness(true) instanceof PercentType brightness) {
             writeChannel(link.get().channel, brightness);
         }
-        link = lightModelLinks.stream().filter(e -> CharacteristicType.ON == e.cxxType).findFirst();
+        link = links.stream().filter(e -> CharacteristicType.ON == e.cxxType).findFirst();
         if (link.isPresent() && lightModel.getOnOff(true) instanceof OnOffType onOff) {
             writeChannel(link.get().channel, onOff);
         }
@@ -822,33 +827,66 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      * @param accessory the accessory containing the characteristics
      * @param channels the list of channels to finalize
      */
-    private void lightModelFinalize(Accessory accessory, Map<String, Channel> channels) {
-        if (lightModel == null) {
-            return;
-        }
-        // link channels to characteristic types & iids for the light model
-        lightModelLinks.clear();
-        for (Channel channel : channels.values()) {
-            if (channel.getProperties().get(PROPERTY_IID) instanceof String iid) {
-                for (Service service : accessory.services) {
-                    for (Characteristic cxx : service.characteristics) {
-                        if (iid.equals(String.valueOf(cxx.iid))) {
-                            CharacteristicType cxxType = cxx.getCharacteristicType();
-                            if (LIGHT_MODEL_RELEVANT_TYPES.contains(cxxType)) {
-                                lightModelLinks.add(new LightModelLink(channel, cxxType, cxx.iid));
-                            }
-                        }
-                    }
+    /**
+     * Creates a LightModelInstance for each light model, linking it to the channels of the characteristics of its own
+     * service, and creates its combined HSB channel. The first light model uses the original HSB channel ID; further
+     * light models include their service iid in the channel ID so that channel IDs remain unique.
+     *
+     * @param accessory the accessory containing the characteristics
+     * @param lightModelsByService the light models created by lightModelInitialize, keyed by service iid
+     * @param channels the list of channels to finalize
+     */
+    private void lightModelFinalize(Accessory accessory, Map<Long, LightModel> lightModelsByService,
+            Map<String, Channel> channels) {
+        Map<String, Channel> channelsByIid = mapChannelsByIid(channels);
+        List<LightModelInstance> instances = new ArrayList<>();
+        for (Service service : accessory.services) {
+            if (!(service.iid instanceof Long serviceIid)
+                    || !(lightModelsByService.get(serviceIid) instanceof LightModel lightModel)) {
+                continue;
+            }
+            List<LightModelLink> links = new ArrayList<>();
+            for (Characteristic cxx : service.characteristics) {
+                CharacteristicType cxxType = cxx.getCharacteristicType();
+                if (LIGHT_MODEL_RELEVANT_TYPES.contains(cxxType)
+                        && channelsByIid.get(String.valueOf(cxx.iid)) instanceof Channel channel) {
+                    links.add(new LightModelLink(channel, cxxType, cxx.iid));
                 }
             }
+            String hsbChannelId = instances.isEmpty() ? "hsb-combined-channel" : "hsb-combined-channel-" + serviceIid;
+            ChannelUID uid = new ChannelUID(thing.getUID(), hsbChannelId);
+            Channel hsbChannel = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
+                    .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR).build();
+            channels.put(uid.getId(), hsbChannel); // add to channels map
+            logChannelInformation(hsbChannel);
+            instances.add(new LightModelInstance(lightModel, uid, List.copyOf(links)));
         }
-        // create combined HSB channel
-        ChannelUID uid = new ChannelUID(thing.getUID(), "hsb-combined-channel");
-        Channel channel = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
-                .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR).build();
-        channels.put(uid.getId(), channel); // add to channels map
-        logChannelInformation(channel);
-        lightModelClientHSBTypeChannel = uid;
+        lightModelInstances = List.copyOf(instances);
+    }
+
+    /**
+     * Returns the light model instance whose combined HSB channel has the given UID, or null if there is none.
+     */
+    private @Nullable LightModelInstance getLightModelInstance(ChannelUID hsbChannelUID) {
+        for (LightModelInstance instance : lightModelInstances) {
+            if (instance.hsbChannelUID().equals(hsbChannelUID)) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the channels that have a characteristic IID property, keyed by that IID.
+     */
+    private static Map<String, Channel> mapChannelsByIid(Map<String, Channel> channels) {
+        Map<String, Channel> channelsByIid = new HashMap<>();
+        for (Channel channel : channels.values()) {
+            if (channel.getProperties().get(PROPERTY_IID) instanceof String iid) {
+                channelsByIid.put(iid, channel);
+            }
+        }
+        return channelsByIid;
     }
 
     /**
@@ -859,24 +897,31 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      * @param channels the list of channels to search
      */
     private void stopMoveFinalize(Accessory accessory, Map<String, Channel> channels) {
-        stopMoveChannel = null;
-        positionCurrentChannel = null;
-        for (Channel channel : channels.values()) {
-            if (channel.getProperties().get(PROPERTY_IID) instanceof String iid) {
-                for (Service service : accessory.services) {
-                    for (Characteristic cxx : service.characteristics) {
-                        if (iid.equals(String.valueOf(cxx.iid))) {
-                            CharacteristicType cxxType = cxx.getCharacteristicType();
-                            if (CharacteristicType.POSITION_HOLD == cxxType) {
-                                stopMoveChannel = channel;
-                            } else if (CharacteristicType.POSITION_CURRENT == cxxType) {
-                                positionCurrentChannel = channel;
-                            }
-                        }
+        Map<String, Channel> channelsByIid = mapChannelsByIid(channels);
+        Map<ChannelUID, StopMoveLink> links = new HashMap<>();
+        for (Service service : accessory.services) {
+            Channel stopMoveChannel = null;
+            Channel positionCurrentChannel = null;
+            List<Channel> serviceChannels = new ArrayList<>();
+            for (Characteristic cxx : service.characteristics) {
+                if (channelsByIid.get(String.valueOf(cxx.iid)) instanceof Channel channel) {
+                    serviceChannels.add(channel);
+                    CharacteristicType cxxType = cxx.getCharacteristicType();
+                    if (CharacteristicType.POSITION_HOLD == cxxType) {
+                        stopMoveChannel = channel;
+                    } else if (CharacteristicType.POSITION_CURRENT == cxxType) {
+                        positionCurrentChannel = channel;
                     }
                 }
             }
+            if (stopMoveChannel != null || positionCurrentChannel != null) {
+                StopMoveLink link = new StopMoveLink(stopMoveChannel, positionCurrentChannel);
+                for (Channel channel : serviceChannels) {
+                    links.put(channel.getUID(), link);
+                }
+            }
         }
+        stopMoveLinks = Map.copyOf(links);
     }
 
     /**
@@ -935,12 +980,11 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
                 continue; // skip non-linked channels
             }
             Long channelIID = null;
-            boolean checkChannelLinkByIID = !channelUID.equals(lightModelClientHSBTypeChannel);
+            boolean checkChannelLinkByIID = getLightModelInstance(channelUID) == null;
             if (checkChannelLinkByIID) {
                 if (channel.getProperties().get(PROPERTY_IID) instanceof String iidProperty) {
                     try {
-                        channelIID = Long.parseLong(iidProperty);
-                    } catch (NumberFormatException e) {
+                        channelIID = Long.parseLong(iidProperty);                    } catch (NumberFormatException e) {
                         continue; // error will already have been logged elsewhere
                     }
                 } else {
@@ -1069,20 +1113,19 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      */
     private void updateChannelsFromJson(String json) {
         Long aid = getAccessoryId();
-        ChannelUID hsbChannelUID = null;
+        Set<LightModelInstance> changedLightModels = new HashSet<>();
         Service service = GSON.fromJson(json, Service.class);
         boolean snapshotChannelExists = thing.getChannel(CHANNEL_SNAPSHOT) != null;
         boolean snapshotChannelRefresh = false;
         if (service != null && service.characteristics instanceof List<Characteristic> characteristics) {
+            for (Characteristic cxx : characteristics) {
+                if (Objects.equals(cxx.aid, aid) && lightModelRefresh(cxx) instanceof LightModelInstance changed) {
+                    changedLightModels.add(changed);
+                }
+            }
             for (Channel channel : thing.getChannels()) {
                 ChannelUID channelUID = channel.getUID();
-                if (channelUID.equals(lightModelClientHSBTypeChannel)) {
-                    for (Characteristic cxx : characteristics) {
-                        if (Objects.equals(cxx.aid, aid) && lightModelRefresh(cxx)) {
-                            hsbChannelUID = channelUID;
-                        }
-                    }
-                } else if (channel.getProperties().get(PROPERTY_IID) instanceof String iid) {
+                if (channel.getProperties().get(PROPERTY_IID) instanceof String iid) {
                     for (Characteristic cxx : characteristics) {
                         if (Objects.equals(cxx.aid, aid) && iid.equals(String.valueOf(cxx.iid))
                                 && cxx.value instanceof JsonElement element) {
@@ -1114,8 +1157,8 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
         if (thing.getStatus() != ThingStatus.ONLINE) {
             updateStatus(ThingStatus.ONLINE);
         }
-        if (hsbChannelUID != null) {
-            updateState(hsbChannelUID, Objects.requireNonNull(lightModel).getHsb());
+        for (LightModelInstance changed : changedLightModels) {
+            updateState(changed.hsbChannelUID(), changed.lightModel().getHsb());
         }
     }
 
@@ -1179,7 +1222,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             }
 
             Long iid = 0L;
-            boolean checkChannelLinkByIID = !channelUID.equals(lightModelClientHSBTypeChannel);
+            boolean checkChannelLinkByIID = getLightModelInstance(channelUID) == null;
             if (checkChannelLinkByIID) {
                 final String iidProperty = channel.getProperties().get(PROPERTY_IID);
                 if (iidProperty == null) {
