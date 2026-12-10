@@ -155,7 +155,7 @@ public abstract class WebhookServlet extends NetatmoServlet {
 
     @Override
     @NonNullByDefault({})
-    protected void service(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         byte[] payload = req.getInputStream().readAllBytes();
         String signature = req.getHeader(HEADER_NETATMO_SIGNATURE);
 
