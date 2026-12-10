@@ -197,13 +197,14 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
                 }
                 QuantityType<Power> power;
                 if (command instanceof QuantityType<?> quantity) {
-                    power = new QuantityType<>(quantity.intValue(), Units.WATT);
                     QuantityType<?> inWatt = quantity.toUnit(Units.WATT);
-                    if (inWatt != null) {
-                        power = new QuantityType<>(inWatt.intValue(), Units.WATT);
+                    if (inWatt == null) {
+                        logger.warn("Unsupported command {} for channel {}", command, channelId);
+                        return;
                     }
+                    power = new QuantityType<>(inWatt.toBigDecimal(), Units.WATT);
                 } else if (command instanceof DecimalType decimal) {
-                    power = new QuantityType<>(decimal.intValue(), Units.WATT);
+                    power = new QuantityType<>(decimal.toBigDecimal(), Units.WATT);
                 } else {
                     logger.warn("Unsupported command {} for channel {}", command, channelId);
                     return;
