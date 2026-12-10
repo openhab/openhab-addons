@@ -53,6 +53,7 @@ import org.openhab.binding.mqtt.generic.values.NumberValue;
 import org.openhab.binding.mqtt.generic.values.OnOffValue;
 import org.openhab.binding.mqtt.generic.values.OpenCloseValue;
 import org.openhab.binding.mqtt.generic.values.PercentageValue;
+import org.openhab.binding.mqtt.generic.values.RollershutterValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
 import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
 import org.openhab.core.library.types.HSBType;
@@ -61,6 +62,7 @@ import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.RawType;
 import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.transform.TransformationException;
@@ -165,6 +167,67 @@ public class ChannelStateTests {
     }
 
     @Test
+    public void receiveOwnStopOnSharedTopicIsNotPostedTest() throws Exception {
+        // state and command topic are identical: the broker echoes our own STOP back to us
+        ChannelConfig config = ChannelConfigBuilder.create("shutter", "shutter").build();
+        RollershutterValue value = new RollershutterValue("UP", "DOWN", "STOP", null, null, false, false);
+        ChannelState c = spy(new ChannelState(config, channelUIDMock, value, channelStateUpdateListenerMock));
+        c.start(connectionMock, mock(ScheduledExecutorService.class), 100);
+
+        c.publishValue(StopMoveType.STOP).get();
+        c.processMessage("shutter", "STOP".getBytes(StandardCharsets.UTF_8));
+        verify(channelStateUpdateListenerMock, never()).postChannelCommand(any(), any());
+
+        // the echo is consumed: the same payload from another client is a real command
+        c.processMessage("shutter", "STOP".getBytes(StandardCharsets.UTF_8));
+        verify(channelStateUpdateListenerMock).postChannelCommand(eq(channelUIDMock), eq(StopMoveType.STOP));
+    }
+
+    @Test
+    public void receiveForeignStopOnSharedTopicIsPostedTest() throws Exception {
+        ChannelConfig config = ChannelConfigBuilder.create("shutter", "shutter").build();
+        RollershutterValue value = new RollershutterValue("UP", "DOWN", "STOP", null, null, false, false);
+        ChannelState c = spy(new ChannelState(config, channelUIDMock, value, channelStateUpdateListenerMock));
+        c.start(connectionMock, mock(ScheduledExecutorService.class), 100);
+
+        // we sent something else, so a STOP on the same topic comes from somebody else
+        c.publishValue(UpDownType.UP).get();
+        c.processMessage("shutter", "STOP".getBytes(StandardCharsets.UTF_8));
+
+        verify(channelStateUpdateListenerMock).postChannelCommand(eq(channelUIDMock), eq(StopMoveType.STOP));
+    }
+
+    @Test
+    public void receiveOwnMessageIsNotPostedAsCommandTest() throws Exception {
+        // not specific to rollershutters: any echo of our own message must not be posted as a command
+        ChannelConfig config = ChannelConfigBuilder.create("topic", "topic").build();
+        config.postCommand = true;
+        ChannelState c = spy(new ChannelState(config, channelUIDMock, new TextValue(), channelStateUpdateListenerMock));
+        c.start(connectionMock, mock(ScheduledExecutorService.class), 100);
+
+        c.publishValue(new StringType("hello")).get();
+        c.processMessage("topic", "hello".getBytes(StandardCharsets.UTF_8));
+        verify(channelStateUpdateListenerMock, never()).postChannelCommand(any(), any());
+        verify(channelStateUpdateListenerMock).updateChannelState(eq(channelUIDMock), eq(new StringType("hello")));
+
+        c.processMessage("topic", "hello".getBytes(StandardCharsets.UTF_8));
+        verify(channelStateUpdateListenerMock).postChannelCommand(eq(channelUIDMock), eq(new StringType("hello")));
+    }
+
+    @Test
+    public void receiveStopOnSeparateStateTopicIsPostedTest() throws Exception {
+        ChannelConfig config = ChannelConfigBuilder.create("state", "command").build();
+        config.stop = "STOP";
+        RollershutterValue value = new RollershutterValue("UP", "DOWN", "STOP", null, null, false, false);
+        ChannelState c = spy(new ChannelState(config, channelUIDMock, value, channelStateUpdateListenerMock));
+        c.start(connectionMock, mock(ScheduledExecutorService.class), 100);
+
+        c.processMessage("state", "STOP".getBytes(StandardCharsets.UTF_8));
+
+        verify(channelStateUpdateListenerMock).postChannelCommand(eq(channelUIDMock), eq(StopMoveType.STOP));
+    }
+
+    @Test
     public void publishStopSeparateTopicTest() throws Exception {
         ChannelConfig config = ChannelConfigBuilder.create("state", "command").withStopCommandTopic("stopCommand")
                 .build();
@@ -180,6 +243,30 @@ public class ChannelStateTests {
 
         c.stop().get();
         verify(connectionMock).unsubscribe(eq("state"), eq(c));
+    }
+
+    @Test
+    public void publishUpDownSeparateTopicTest() throws Exception {
+        ChannelConfig config = ChannelConfigBuilder.create("state", "position").withUpDownCommandTopic("upDown")
+                .withStopCommandTopic("stopCommand").build();
+        RollershutterValue value = new RollershutterValue("UP", "DOWN", "STOP");
+        ChannelState c = spy(new ChannelState(config, channelUIDMock, value, channelStateUpdateListenerMock));
+
+        c.start(connectionMock, scheduler, 0).get(50, TimeUnit.MILLISECONDS);
+
+        c.publishValue(UpDownType.UP).get();
+        verify(connectionMock).publish(eq("upDown"),
+                argThat(p -> Arrays.equals(p, "UP".getBytes(StandardCharsets.UTF_8))), anyInt(), eq(false));
+
+        c.publishValue(new PercentType(42)).get();
+        verify(connectionMock).publish(eq("position"),
+                argThat(p -> Arrays.equals(p, "42".getBytes(StandardCharsets.UTF_8))), anyInt(), eq(false));
+
+        c.publishValue(StopMoveType.STOP).get();
+        verify(connectionMock).publish(eq("stopCommand"),
+                argThat(p -> Arrays.equals(p, "STOP".getBytes(StandardCharsets.UTF_8))), anyInt(), eq(false));
+
+        c.stop().get();
     }
 
     @Test
