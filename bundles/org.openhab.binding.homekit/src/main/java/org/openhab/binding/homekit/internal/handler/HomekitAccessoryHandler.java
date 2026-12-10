@@ -820,7 +820,6 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
-     * Finalizes the light model channels and creates a combined HSB channel.
      * Creates a LightModelInstance for each light model, linking it to the channels of the characteristics of its own
      * service, and creates its combined HSB channel. The first light model uses the original HSB channel ID; further
      * light models include their service iid in the channel ID so that channel IDs remain unique.

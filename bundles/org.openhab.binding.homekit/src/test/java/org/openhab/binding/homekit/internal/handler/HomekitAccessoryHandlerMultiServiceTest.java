@@ -189,8 +189,13 @@ class HomekitAccessoryHandlerMultiServiceTest {
                 accessory, lightModelsByService(handler, accessory), channels);
     }
 
-    private static List<?> lightModelInstances(HomekitAccessoryHandler handler) throws Exception {
-        return (List<?>) field(handler, "lightModelInstances");
+    @SuppressWarnings("unchecked")
+    private static List<Object> asList(Object value) {
+        return (List<Object>) value;
+    }
+
+    private static List<Object> lightModelInstances(HomekitAccessoryHandler handler) throws Exception {
+        return asList(field(handler, "lightModelInstances"));
     }
 
     @Test
@@ -211,13 +216,13 @@ class HomekitAccessoryHandlerMultiServiceTest {
             Map<String, Channel> channels = channels(11, 12, 13, 14, 21, 22, 23, 31, 32);
             finalizeLights(handler, parseAccessory(TWO_LIGHTS_JSON), channels);
 
-            List<?> instances = lightModelInstances(handler);
+            List<Object> instances = lightModelInstances(handler);
             assertEquals(2, instances.size());
             assertEquals("hsb-combined-channel", ((ChannelUID) accessor(instances.get(0), "hsbChannelUID")).getId());
             assertEquals("hsb-combined-channel-20", ((ChannelUID) accessor(instances.get(1), "hsbChannelUID")).getId());
             assertTrue(channels.containsKey("hsb-combined-channel-20"));
 
-            List<Long> secondIids = ((List<?>) accessor(instances.get(1), "links")).stream().map(link -> {
+            List<Long> secondIids = asList(accessor(instances.get(1), "links")).stream().map(link -> {
                 try {
                     return (Long) accessor(link, "cxxIid");
                 } catch (Exception e) {
@@ -236,7 +241,7 @@ class HomekitAccessoryHandlerMultiServiceTest {
         try {
             finalizeLights(handler, parseAccessory(SINGLE_LIGHT_JSON), channels(11, 12));
 
-            List<?> instances = lightModelInstances(handler);
+            List<Object> instances = lightModelInstances(handler);
             assertEquals(1, instances.size());
             assertEquals("hsb-combined-channel", ((ChannelUID) accessor(instances.get(0), "hsbChannelUID")).getId());
         } finally {
@@ -257,7 +262,7 @@ class HomekitAccessoryHandlerMultiServiceTest {
                     "lightModelRefresh did not update a light model");
             assertEquals("hsb-combined-channel-20", ((ChannelUID) accessor(changed, "hsbChannelUID")).getId());
 
-            List<?> instances = lightModelInstances(handler);
+            List<Object> instances = lightModelInstances(handler);
             LightModel first = (LightModel) accessor(instances.get(0), "lightModel");
             LightModel second = (LightModel) accessor(instances.get(1), "lightModel");
             assertEquals(300.0, second.getHue(), 0.0001);
