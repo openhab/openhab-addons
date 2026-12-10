@@ -22,6 +22,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
@@ -41,10 +42,16 @@ import org.slf4j.LoggerFactory;
 /**
  * Keeps one stream to a Tibber bridge open and delivers its messages to a {@link StreamListener}.
  *
- * The bridge does not perform the websocket handshake. After a plain {@code GET /ws} request with Basic
- * authentication it pushes websocket frames on the raw connection and sends no HTTP response, so the stream is read
- * from a plain socket. The approach follows the Home Assistant integration
+ * Two request styles exist because the firmware changed its behaviour. Newer firmware (2064 observed) closes a plain
+ * request at once and needs a standard websocket handshake on {@code /ws?kind=raw}; it answers {@code 101} and then
+ * sends websocket frames. Older firmware (1811 observed) answers a handshake with {@code 101} and then stays silent,
+ * but pushes frames without any HTTP response after a plain {@code GET /ws} request with Basic authentication. The
+ * stream is read from a plain socket in both cases, because the frames follow the HTTP head directly. The plain
+ * request follows the Home Assistant integration
  * <a href="https://github.com/marq24/ha-tibber-pulse-local">marq24/ha-tibber-pulse-local</a>; no code was copied.
+ *
+ * The handshake style is tried first. When an attempt ends with {@link Kind#CLOSED_BY_BRIDGE} or {@link Kind#SILENT}
+ * before any valid reading, the next attempt uses the other style. A style that delivered a reading is kept.
  *
  * A client is single-use: {@link #start()} once, {@link #stop()} once, and a new instance for the next start. This
  * removes every restart race, and the handler can guarantee that at most one stream of its bridge exists.
@@ -65,6 +72,16 @@ import org.slf4j.LoggerFactory;
  */
 @NonNullByDefault
 public final class StreamClient {
+
+    /** How the stream is requested, see the class description. */
+    enum RequestStyle {
+        WEBSOCKET,
+        PLAIN;
+
+        RequestStyle other() {
+            return this == WEBSOCKET ? PLAIN : WEBSOCKET;
+        }
+    }
 
     static final int PORT = 80;
 
@@ -94,6 +111,7 @@ public final class StreamClient {
     static final long DEFECT_RELOG_NANOS = TimeUnit.HOURS.toNanos(1);
     private static final int MAX_TRACKED_DEFECTS = 16;
 
+    private static final SecureRandom RANDOM = new SecureRandom();
     private static final Pattern STATUS_LINE = Pattern.compile("HTTP/1\\.[01] (\\d{3})(?: .*)?");
 
     private final Logger logger = LoggerFactory.getLogger(StreamClient.class);
@@ -116,6 +134,7 @@ public final class StreamClient {
     private @Nullable Socket socket;
 
     // Used by the reader thread only.
+    private RequestStyle style = RequestStyle.WEBSOCKET;
     private boolean activeSignalled;
     private long firstValidNanos;
     private boolean hasValid;
@@ -216,6 +235,11 @@ public final class StreamClient {
             }
             StreamFailure failure = result.failure();
             logger.debug("Stream attempt ended: {}", failure.getMessage());
+            if (!result.delivered()
+                    && (failure.getKind() == Kind.CLOSED_BY_BRIDGE || failure.getKind() == Kind.SILENT)) {
+                style = style.other();
+                logger.debug("The next stream attempt uses the {} request", style);
+            }
             notifyLost(failure);
             if (failure.isFinal()) {
                 return;
@@ -245,7 +269,7 @@ public final class StreamClient {
         return Math.min(BACKOFF_MAX_SECONDS, BACKOFF_FIRST_SECONDS << Math.min(Math.max(failures - 1, 0), 5));
     }
 
-    private record AttemptResult(StreamFailure failure, boolean stable) {
+    private record AttemptResult(StreamFailure failure, boolean stable, boolean delivered) {
     }
 
     /**
@@ -260,7 +284,7 @@ public final class StreamClient {
         try {
             synchronized (lock) {
                 if (stopped) {
-                    return new AttemptResult(new StreamFailure(Kind.CLOSED_BY_BRIDGE), false);
+                    return new AttemptResult(new StreamFailure(Kind.CLOSED_BY_BRIDGE), false, false);
                 }
                 socket = s;
             }
@@ -275,7 +299,7 @@ public final class StreamClient {
             closeQuietly(s);
         }
         boolean stable = hasValid && clock.getAsLong() - firstValidNanos >= STABLE_AFTER.toNanos();
-        return new AttemptResult(failure, stable);
+        return new AttemptResult(failure, stable, hasValid);
     }
 
     private StreamFailure connectAndStream(Socket s) {
@@ -289,7 +313,7 @@ public final class StreamClient {
             s.setTcpNoDelay(true);
             s.setSoTimeout((int) timing.liveness().toMillis());
             out = s.getOutputStream();
-            out.write(buildRequest(host, password));
+            out.write(buildRequest(host, password, style));
             out.flush();
         } catch (IOException e) {
             return new StreamFailure(Kind.UNREACHABLE, e);
@@ -434,11 +458,21 @@ public final class StreamClient {
     /**
      * Builds the stream request. The result contains the credential and must not be logged.
      */
-    static byte[] buildRequest(String host, String password) {
+    static byte[] buildRequest(String host, String password, RequestStyle style) {
         String hostHeader = host.indexOf(':') >= 0 && !host.startsWith("[") ? "[" + host + "]" : host;
         String credential = Base64.getEncoder().encodeToString(("admin:" + password).getBytes(StandardCharsets.UTF_8));
-        return ("GET /ws HTTP/1.1\r\nHost: " + hostHeader + "\r\nAuthorization: Basic " + credential + "\r\n\r\n")
-                .getBytes(StandardCharsets.US_ASCII);
+        String common = "Host: " + hostHeader + "\r\nAuthorization: Basic " + credential + "\r\n";
+        String request;
+        if (style == RequestStyle.WEBSOCKET) {
+            byte[] nonce = new byte[16];
+            RANDOM.nextBytes(nonce);
+            request = "GET /ws?kind=raw HTTP/1.1\r\n" + common
+                    + "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: "
+                    + Base64.getEncoder().encodeToString(nonce) + "\r\nSec-WebSocket-Version: 13\r\n\r\n";
+        } else {
+            request = "GET /ws HTTP/1.1\r\n" + common + "\r\n";
+        }
+        return request.getBytes(StandardCharsets.US_ASCII);
     }
 
     private static void closeQuietly(@Nullable Socket s) {

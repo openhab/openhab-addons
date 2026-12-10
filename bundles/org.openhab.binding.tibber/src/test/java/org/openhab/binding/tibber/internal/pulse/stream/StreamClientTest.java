@@ -30,6 +30,7 @@ import org.openhab.binding.tibber.internal.pulse.Fixtures;
 import org.openhab.binding.tibber.internal.pulse.stream.RecordingListener.Active;
 import org.openhab.binding.tibber.internal.pulse.stream.RecordingListener.Lost;
 import org.openhab.binding.tibber.internal.pulse.stream.RecordingListener.Message;
+import org.openhab.binding.tibber.internal.pulse.stream.StreamClient.RequestStyle;
 import org.openhab.binding.tibber.internal.pulse.stream.StreamClient.Timing;
 import org.openhab.binding.tibber.internal.pulse.stream.StreamFailure.Kind;
 
@@ -50,12 +51,41 @@ class StreamClientTest extends StreamTestSupport {
     }
 
     @Test
-    void whenTheStreamIsOpenedThenTheRequestBytesAreExactlyThePlainRequest() throws Exception {
+    void whenTheStreamIsOpenedThenTheFirstRequestIsTheWebsocketHandshake() throws Exception {
         FakeBridge bridge = bridge(FakeBridge.silent());
         client(bridge, threadName(), LONG_TIMING, new RecordingWaiter(1), new RecordingListener()).start();
 
         String request = bridge.nextRequest(WAIT_MILLIS);
         assertNotNull(request);
+
+        String credential = Base64.getEncoder().encodeToString("admin:p4ss:word".getBytes(StandardCharsets.UTF_8));
+        String[] lines = request.split("\r\n", -1);
+        assertEquals("GET /ws?kind=raw HTTP/1.1", lines[0]);
+        assertEquals(
+                List.of("Host: 127.0.0.1", "Authorization: Basic " + credential, "Upgrade: websocket",
+                        "Connection: Upgrade", "Sec-WebSocket-Version: 13"),
+                List.of(lines).subList(1, lines.length).stream().filter(l -> !l.startsWith("Sec-WebSocket-Key"))
+                        .filter(l -> !l.isEmpty()).toList());
+        assertTrue(request.endsWith("\r\n\r\n"));
+    }
+
+    @Test
+    void whenTheHandshakeRequestIsBuiltThenTheKeyIsSixteenRandomBytesAndChangesEveryTime() {
+        String first = new String(StreamClient.buildRequest("h", "x", RequestStyle.WEBSOCKET),
+                StandardCharsets.US_ASCII);
+        String second = new String(StreamClient.buildRequest("h", "x", RequestStyle.WEBSOCKET),
+                StandardCharsets.US_ASCII);
+
+        String key1 = headerValue(first, "Sec-WebSocket-Key");
+        String key2 = headerValue(second, "Sec-WebSocket-Key");
+        assertEquals(16, Base64.getDecoder().decode(key1).length);
+        assertNotEquals(key1, key2);
+    }
+
+    @Test
+    void whenThePlainRequestIsBuiltThenItIsExactlyTheRequestOfOlderFirmware() {
+        String request = new String(StreamClient.buildRequest("127.0.0.1", "p4ss:word", RequestStyle.PLAIN),
+                StandardCharsets.US_ASCII);
 
         String credential = Base64.getEncoder().encodeToString("admin:p4ss:word".getBytes(StandardCharsets.UTF_8));
         assertEquals("GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Basic " + credential + "\r\n\r\n", request);
@@ -67,19 +97,104 @@ class StreamClientTest extends StreamTestSupport {
 
     @Test
     void whenIpv6HostIsGivenThenTheHostHeaderIsBracketed() {
-        String request = new String(StreamClient.buildRequest("2001:db8::1", "x"), StandardCharsets.US_ASCII);
+        for (RequestStyle style : RequestStyle.values()) {
+            String request = new String(StreamClient.buildRequest("2001:db8::1", "x", style),
+                    StandardCharsets.US_ASCII);
 
-        assertTrue(request.contains("\r\nHost: [2001:db8::1]\r\n"));
-        assertTrue(new String(StreamClient.buildRequest("[2001:db8::1]", "x"), StandardCharsets.US_ASCII)
-                .contains("\r\nHost: [2001:db8::1]\r\n"));
+            assertTrue(request.contains("\r\nHost: [2001:db8::1]\r\n"));
+            assertTrue(new String(StreamClient.buildRequest("[2001:db8::1]", "x", style), StandardCharsets.US_ASCII)
+                    .contains("\r\nHost: [2001:db8::1]\r\n"));
+        }
     }
 
     @Test
     void whenPasswordHasNonAsciiCharactersThenItIsSentAsUtf8() {
-        String request = new String(StreamClient.buildRequest("bridge.example", "päss"), StandardCharsets.US_ASCII);
-
         String expected = Base64.getEncoder().encodeToString("admin:päss".getBytes(StandardCharsets.UTF_8));
-        assertTrue(request.contains("Authorization: Basic " + expected + "\r\n"));
+        for (RequestStyle style : RequestStyle.values()) {
+            String request = new String(StreamClient.buildRequest("bridge.example", "päss", style),
+                    StandardCharsets.US_ASCII);
+
+            assertTrue(request.contains("Authorization: Basic " + expected + "\r\n"));
+        }
+    }
+
+    private static String headerValue(String request, String name) {
+        for (String line : request.split("\r\n")) {
+            if (line.startsWith(name + ": ")) {
+                return line.substring(name.length() + 2);
+            }
+        }
+        return fail("header " + name + " missing");
+    }
+
+    private static boolean isHandshake(String request) {
+        return request.contains("Upgrade: websocket");
+    }
+
+    private static final String HTTP_101 = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n";
+
+    @Test
+    void whenBridgeClosesTheHandshakeAtOnceThenTheNextAttemptIsThePlainRequest() throws Exception {
+        // Older firmware, as observed: the plain request is answered with frames, the handshake with 101 and silence.
+        FakeBridge bridge = bridge(connection -> {
+            if (isHandshake(connection.request())) {
+                connection.send(HTTP_101.getBytes(StandardCharsets.ISO_8859_1));
+                connection.readUntilClosed();
+            } else {
+                FakeBridge.sending(validWire()).serve(connection);
+            }
+        });
+        Timing shortLiveness = new Timing(Duration.ofSeconds(5), Duration.ofMillis(200), Duration.ofSeconds(2));
+        RecordingListener listener = new RecordingListener();
+        client(bridge, threadName(), shortLiveness, new RecordingWaiter(5), listener).start();
+
+        assertEquals(Kind.SILENT, awaitLost(listener).failure().getKind());
+        listener.await(Message.class, WAIT_MILLIS);
+
+        String first = bridge.nextRequest(WAIT_MILLIS);
+        String second = bridge.nextRequest(WAIT_MILLIS);
+        assertNotNull(first);
+        assertNotNull(second);
+        assertTrue(isHandshake(first));
+        assertFalse(isHandshake(second));
+        assertTrue(second.startsWith("GET /ws HTTP/1.1\r\n"));
+    }
+
+    @Test
+    void whenTheBridgeClosesThePlainRequestAtOnceThenTheHandshakeIsUsed() throws Exception {
+        // Newer firmware, as observed: the handshake is answered with 101 and frames, anything else is closed at once.
+        FakeBridge bridge = bridge(connection -> {
+            if (isHandshake(connection.request())) {
+                FakeBridge.answering(HTTP_101, validWire()).serve(connection);
+            }
+        });
+        RecordingListener listener = new RecordingListener();
+        client(bridge, threadName(), LONG_TIMING, new RecordingWaiter(5), listener).start();
+
+        Message message = listener.await(Message.class, WAIT_MILLIS);
+
+        assertEquals(37 + 712, message.bytes().length);
+        String request = bridge.nextRequest(WAIT_MILLIS);
+        assertNotNull(request);
+        assertTrue(isHandshake(request));
+    }
+
+    @Test
+    void whenAStyleDeliveredAReadingThenItIsKeptAfterTheStreamEnds() throws Exception {
+        FakeBridge bridge = bridge(connection -> {
+            connection.send(HTTP_101.getBytes(StandardCharsets.ISO_8859_1));
+            connection.send(validWire());
+        });
+        RecordingWaiter waiter = new RecordingWaiter(3);
+        client(bridge, threadName(), LONG_TIMING, waiter, new RecordingListener()).start();
+
+        assertTrue(waiter.awaitFinished(WAIT_MILLIS));
+
+        for (int i = 0; i < 3; i++) {
+            String request = bridge.nextRequest(WAIT_MILLIS);
+            assertNotNull(request);
+            assertTrue(isHandshake(request), "attempt " + i);
+        }
     }
 
     @Test

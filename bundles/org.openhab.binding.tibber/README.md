@@ -721,6 +721,10 @@ A `pulse-bridge` Thing that was approved without a password stays UNINITIALIZED 
   Models for other meter types, such as impulse counters, are not supported.
 - The bridge serves only one client at a time.
   If you open the live page of the bridge, a browser tab or a Home Assistant integration while the Binding is connected, one of them loses the data.
+- Newer bridge firmware needs a standard websocket handshake to start the stream, while older firmware only answers a plain request.
+  The Binding starts with the handshake.
+  If the bridge closes the connection or stays silent before the first reading, the next attempt uses the plain request, and the Binding keeps the variant that delivers readings.
+  After a restart of the Thing the first attempt can therefore fail once on older firmware.
 - The communication with the bridge is not encrypted, so the password can be read by anyone who can listen on your local network.
 - The Binding was tested with a Tibber Pulse IR on a bridge with firmware ESP 1811-97099eed / EFR 835-942ac28e.
   Other firmware versions, other meters and several Pulses on one bridge may behave differently.
