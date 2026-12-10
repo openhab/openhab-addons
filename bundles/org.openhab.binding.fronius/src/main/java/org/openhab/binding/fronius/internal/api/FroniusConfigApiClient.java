@@ -23,10 +23,10 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.util.StringContentProvider;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
@@ -132,11 +132,12 @@ public class FroniusConfigApiClient {
         for (int attempt = 1; true; attempt++) {
             // The authentication header must be created freshly for every attempt, as the inverter expects the nonce
             // counts of a session to arrive in ascending order
+            String authHeader = session.createAuthHeader(method, uri.getPath());
             Request request = httpClient.newRequest(uri).method(method)
-                    .header(HttpHeader.AUTHORIZATION, session.createAuthHeader(method, uri.getPath()))
+                    .headers(headers -> headers.add(HttpHeader.AUTHORIZATION, authHeader))
                     .timeout(API_TIMEOUT, TimeUnit.MILLISECONDS);
             if (body != null) {
-                request.content(new StringContentProvider("application/json", body, StandardCharsets.UTF_8));
+                request.body(new StringRequestContent("application/json", body, StandardCharsets.UTF_8));
             }
             ContentResponse response;
             try {
