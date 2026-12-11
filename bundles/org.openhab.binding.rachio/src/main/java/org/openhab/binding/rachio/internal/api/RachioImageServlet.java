@@ -31,6 +31,7 @@ import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.core.auth.AuthenticationException;
+import org.openhab.core.auth.Role;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.io.rest.auth.AnonymousUserSecurityContext;
 import org.openhab.core.io.rest.auth.AuthFilter;
@@ -261,8 +262,15 @@ public class RachioImageServlet extends HttpServlet {
             context = null;
         }
         boolean anonymous = context instanceof AnonymousUserSecurityContext;
-        if (anonymous ? !credentialsPresented : context != null && secure) {
+        if (anonymous && !credentialsPresented) {
             return true;
+        }
+        if (context != null && !anonymous) {
+            if (secure && (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN))) {
+                return true;
+            }
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
         }
 
         if (secure) {
