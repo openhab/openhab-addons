@@ -35,7 +35,9 @@ import org.openhab.core.storage.Storage;
 import org.openhab.core.storage.StorageService;
 import org.openhab.io.eebus.EEBus;
 import org.openhab.io.eebus.internal.cert.EEBusCertificateStorage;
+import org.openmuc.jeebus.ship.api.AutoConnectPolicy;
 import org.openmuc.jeebus.ship.api.ConfigBuilder;
+import org.openmuc.jeebus.ship.api.ShipConfig;
 import org.openmuc.jeebus.shipspine.ShipCommunication;
 import org.openmuc.jeebus.shipspine.ShipCommunication.ConnectClientsTo;
 import org.openmuc.jeebus.spine.api.Device;
@@ -143,14 +145,16 @@ public class EEBusImpl implements EEBus, ReadyService.ReadyTracker {
             // host name or the service instance name as TLS SNI, which the JDK rejects unless it is
             // LDH-only. A SPINE device address such as "d:_i:..." contains an underscore, so the SHIP
             // ID is a sanitized copy of it; the SPINE device below keeps the configured address.
-            ShipCommunication communication = new ShipCommunication(ConfigBuilder.aShipConfig()
+            ShipConfig shipConfig = ConfigBuilder.aShipConfig()
                     .withServerBindAddresses(Set.of(new InetSocketAddress(settings.bindAddress, settings.port)))
                     .withWssPath(settings.wssPath).withId(ServiceNameSanitizer.sanitize(settings.deviceId))
                     .withMDnsDomain(settings.serviceDomain)
                     .withMDnsServiceInstance(ServiceNameSanitizer.sanitize(settings.friendlyName))
                     .withCertificateStorage(certificateStorage).withCertificateDistinguishedName("CN=openhab-eebus")
                     .withCertificateValidity(CERTIFICATE_VALIDITY_DAYS)
-                    .withTrustedSkis(parseTrustedSkis(settings.trustedSkis)).build())
+                    .withTrustedSkis(parseTrustedSkis(settings.trustedSkis))
+                    .withAutoConnectPolicy(AutoConnectPolicy.NONE).build();
+            ShipCommunication communication = new ShipCommunication(toSpineShipConfig(shipConfig))
                     .withConnectClientsTo(ConnectClientsTo.valueOf(settings.connectPolicy));
             this.shipCommunication = communication;
 
@@ -200,6 +204,20 @@ public class EEBusImpl implements EEBus, ReadyService.ReadyTracker {
             }
         }
         this.shipCommunication = null;
+    }
+
+    // SPINE 4.2.0 still needs the old config type and handles outgoing connections itself.
+    @SuppressWarnings("removal")
+    private static org.openmuc.jeebus.ship.node.ShipConfig toSpineShipConfig(ShipConfig config) {
+        return new org.openmuc.jeebus.ship.node.ShipConfig(config.getId(), config.getServerEnabled(),
+                config.getServerBindAddresses(), config.getAnyAddressEnabled(), config.getAutoAcceptEnabled(),
+                config.getTrustedSkis(), config.getNetworkInterfaceScanInitialDelay(),
+                config.getNetworkInterfaceScanInterval(), config.getmDnsServiceInstance(), config.getmDnsDomain(),
+                config.getBrand(), config.getType(), config.getModel(), config.getCertificateStorage(),
+                config.getCertificateValidity(), config.getCertificateDistinguishedName(), config.getWssPath(),
+                config.isKeepAlive(), config.getAutoConnectPolicy(), config.getReconnectInitialDelay(),
+                config.getReconnectMaxDelay(), config.getReconnectBackoffFactor(),
+                config.getReconnectDelayAfterRegularClose());
     }
 
     static Set<String> parseTrustedSkis(String trustedSkis) {
