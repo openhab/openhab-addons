@@ -83,10 +83,7 @@ public class VolvoCarsAuthServlet extends HttpServlet {
         String authorize = request.getParameter("authorize");
 
         if (error != null) {
-            String description = request.getParameter("error_description");
-            writePage(response, "Authorization failed",
-                    "<p>Volvo ID returned: " + escape(error) + (description != null ? " - " + escape(description) : "")
-                            + "</p><p><a href=\"" + SERVLET_PATH + "\">Back</a></p>");
+            writeOAuthFailurePage(response);
         } else if (code != null && state != null) {
             handleCallback(response, code, state);
         } else if (authorize != null) {
@@ -99,7 +96,8 @@ public class VolvoCarsAuthServlet extends HttpServlet {
             try {
                 response.sendRedirect(account.get().createAuthorizationUrl());
             } catch (VolvoCarsException e) {
-                response.sendError(HttpServletResponse.SC_CONFLICT, e.getMessage());
+                response.sendError(HttpServletResponse.SC_CONFLICT,
+                        "The Volvo Cars account is not configured for authorization.");
             }
         } else {
             writeIndexPage(response);
@@ -113,6 +111,10 @@ public class VolvoCarsAuthServlet extends HttpServlet {
             return;
         }
         Map<String, String> parameters = parseQuery(request.getParameter("redirectedUrl"));
+        if (parameters.containsKey("error")) {
+            writeOAuthFailurePage(response);
+            return;
+        }
         String code = parameters.get("code");
         String state = parameters.get("state");
         if (code == null || state == null) {
@@ -141,11 +143,16 @@ public class VolvoCarsAuthServlet extends HttpServlet {
                             + escape(String.valueOf(handler.getThing().getLabel()))
                             + "</b>. You can close this window.</p>");
         } catch (VolvoCarsException e) {
-            logger.debug("Authorization of {} failed (HTTP status {})", handler.getThing().getUID(), e.getHttpStatus());
-            writePage(response, "Authorization failed",
-                    "<p>Volvo ID authorization failed. Please start again.</p><p><a href=\"" + SERVLET_PATH
-                            + "\">Back</a></p>");
+            logger.debug("Authorization of {} failed: {}", handler.getThing().getUID(), e.getMessage());
+            writeOAuthFailurePage(response);
         }
+    }
+
+    private void writeOAuthFailurePage(HttpServletResponse response) throws IOException {
+        writePage(response, "Authorization failed",
+                "<p>Volvo ID authorization failed. Check the client ID, client secret, and redirect URI in the account "
+                        + "configuration. See the openHAB log for details.</p><p><a href=\"" + SERVLET_PATH
+                        + "\">Back</a></p>");
     }
 
     private void writeIndexPage(HttpServletResponse response) throws IOException {

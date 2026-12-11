@@ -25,9 +25,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.volvocars.internal.config.AccountConfiguration;
@@ -176,10 +178,35 @@ class VolvoCarsOAuthClientTest {
 
         VolvoCarsException e = assertThrows(VolvoCarsException.class, () -> client.authorize("code", state));
 
-        assertEquals(
-                "Volvo ID token endpoint returned HTTP 400: invalid_grant (Authorization code is invalid or expired.)",
-                e.getMessage());
+        assertEquals("Volvo ID token endpoint returned HTTP 400: invalid_grant", e.getMessage());
         assertFalse(client.isAuthorized());
+    }
+
+    @Test
+    void failedAuthorizationWithUnknownErrorReportsOnlyStatus() {
+        VolvoCarsOAuthClient client = createClient();
+        String state = stateOf(client.createAuthorizationUrl());
+        http.respond(TOKEN_URL, 400, """
+                {"error":"provider-specific-error","error_description":"Upstream diagnostic"}
+                """);
+
+        VolvoCarsException e = assertThrows(VolvoCarsException.class, () -> client.authorize("code", state));
+
+        assertEquals("Volvo ID token endpoint returned HTTP 400", e.getMessage());
+    }
+
+    @Test
+    void authorizationTimeoutReportsFailureWithoutHttpResponse() throws Exception {
+        Request request = mock(Request.class, RETURNS_SELF);
+        doReturn(request).when(http.httpClient).newRequest(TOKEN_URL);
+        when(request.send()).thenThrow(new TimeoutException("Transport diagnostic"));
+        VolvoCarsOAuthClient client = createClient();
+        String state = stateOf(client.createAuthorizationUrl());
+
+        VolvoCarsException e = assertThrows(VolvoCarsException.class, () -> client.authorize("code", state));
+
+        assertEquals(0, e.getHttpStatus());
+        assertEquals("Volvo ID token request timed out", e.getMessage());
     }
 
     @Test

@@ -22,6 +22,8 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.volvocars.internal.api.VolvoCarsException;
 import org.openhab.binding.volvocars.internal.handler.AccountHandler;
 import org.openhab.core.thing.Bridge;
@@ -56,6 +58,52 @@ class VolvoCarsAuthServletTest {
         assertTrue(VolvoCarsAuthServlet.parseQuery("not a url").isEmpty());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void rejectedRedirectDoesNotExposeProviderDetails(boolean pastedUrl) throws Exception {
+        String error = "provider-error";
+        String description = "provider-description";
+        HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
+        HttpServletResponse response = requireNonNull(mock(HttpServletResponse.class));
+        StringWriter body = new StringWriter();
+        when(response.getWriter()).thenReturn(new PrintWriter(body));
+        VolvoCarsAuthServlet servlet = new VolvoCarsAuthServlet();
+
+        if (pastedUrl) {
+            when(request.getParameter("redirectedUrl"))
+                    .thenReturn("https://example.org/callback?error=" + error + "&error_description=" + description);
+            servlet.doPost(request, response);
+        } else {
+            when(request.getParameter("error")).thenReturn(error);
+            when(request.getParameter("error_description")).thenReturn(description);
+            servlet.doGet(request, response);
+        }
+
+        assertTrue(body.toString().contains("Volvo ID authorization failed."));
+        assertFalse(body.toString().contains(error));
+        assertFalse(body.toString().contains(description));
+    }
+
+    @Test
+    void authorizationStartFailureUsesFixedConflictMessage() throws Exception {
+        ThingUID uid = new ThingUID("volvocars:account:test");
+        Bridge thing = requireNonNull(mock(Bridge.class));
+        when(thing.getUID()).thenReturn(uid);
+        AccountHandler account = requireNonNull(mock(AccountHandler.class));
+        when(account.getThing()).thenReturn(thing);
+        when(account.createAuthorizationUrl()).thenThrow(new VolvoCarsException("Internal account details"));
+        HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
+        when(request.getParameter("authorize")).thenReturn(uid.getAsString());
+        HttpServletResponse response = requireNonNull(mock(HttpServletResponse.class));
+        VolvoCarsAuthServlet servlet = new VolvoCarsAuthServlet();
+        servlet.register(account);
+
+        servlet.doGet(request, response);
+
+        verify(response).sendError(HttpServletResponse.SC_CONFLICT,
+                "The Volvo Cars account is not configured for authorization.");
+    }
+
     @Test
     void authorizationFailureDoesNotExposeOAuthErrorDetails() throws Exception {
         String code = "authorization-code";
@@ -82,7 +130,8 @@ class VolvoCarsAuthServletTest {
         servlet.register(account);
         servlet.doGet(request, response);
 
-        assertTrue(body.toString().contains("Volvo ID authorization failed. Please start again."));
+        assertTrue(body.toString().contains("Check the client ID, client secret, and redirect URI"));
+        assertTrue(body.toString().contains("See the openHAB log for details."));
         assertFalse(body.toString().contains(diagnostic));
     }
 }
