@@ -216,21 +216,33 @@ public class PleosVehicleHandler extends BaseThingHandler {
             }
             pendingRefresh = null;
         }
+
+        PleosAccountHandler accountHandler = getAccountHandler();
+        if (accountHandler == null) {
+            if (generation == refreshGeneration.get()) {
+                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            }
+            return;
+        }
+
+        PleosApiClient apiClient = accountHandler.getApiClient();
+        if (apiClient == null) {
+            if (generation == refreshGeneration.get()) {
+                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            }
+            return;
+        }
+
         try {
             synchronized (refreshLock) {
                 if (generation != refreshGeneration.get()) {
                     return;
                 }
-                doRefreshVehicleData(generation);
+                doRefreshVehicleData(accountHandler, apiClient, generation);
             }
         } catch (PleosApiException e) {
             if (generation == refreshGeneration.get()) {
-                PleosAccountHandler handler = getAccountHandler();
-                if (handler != null) {
-                    handleApiException(handler, e);
-                } else {
-                    logger.warn("API error but account handler is gone: {}", e.getMessage());
-                }
+                handleApiException(accountHandler, apiClient, e);
             }
         } catch (Exception e) {
             if (generation == refreshGeneration.get()) {
@@ -243,23 +255,8 @@ public class PleosVehicleHandler extends BaseThingHandler {
     /**
      * Retrieves all relevant endpoints for this vehicle.
      */
-    private void doRefreshVehicleData(int generation) throws PleosApiException {
-        PleosAccountHandler accountHandler = getAccountHandler();
-        if (accountHandler == null) {
-            if (generation != refreshGeneration.get()) {
-                return;
-            }
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            return;
-        }
-        PleosApiClient apiClient = accountHandler.getApiClient();
-        if (apiClient == null) {
-            if (generation != refreshGeneration.get()) {
-                return;
-            }
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            return;
-        }
+    private void doRefreshVehicleData(PleosAccountHandler accountHandler, PleosApiClient apiClient, int generation)
+            throws PleosApiException {
 
         // If the car was added manually without using discovery, we determine the VehicleType on a one‑time basis.
         if (vehicleType == VehicleType.UNKNOWN) {
@@ -318,15 +315,20 @@ public class PleosVehicleHandler extends BaseThingHandler {
         }
     }
 
-    private void handleApiException(PleosAccountHandler accountHandler, PleosApiException e) {
+    private void handleApiException(PleosAccountHandler accountHandler, PleosApiClient apiClient, PleosApiException e) {
         if (e.isAuthError()) {
             String msg = e.getMessage();
             if (e.isPermissionDenied()) {
-                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "@text/account-handler.status.api-permission-denied");
-                accountHandler.handleFatalAuthError("@text/account-handler.status.api-permission-denied", true);
+                if (accountHandler.handleFatalAuthError(apiClient, "@text/account-handler.status.api-permission-denied",
+                        true)) {
+                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE,
+                            "@text/account-handler.status.api-permission-denied");
+                }
             } else {
-                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, msg);
-                accountHandler.handleFatalAuthError(msg != null ? msg : "Authentication failed", false);
+                if (accountHandler.handleFatalAuthError(apiClient, msg != null ? msg : "Authentication failed",
+                        false)) {
+                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, msg);
+                }
             }
         } else if (e.isPermissionDenied()) {
             logger.debug("Vehicle {} permission denied: {}", vin, e.getMessage());
@@ -391,8 +393,11 @@ public class PleosVehicleHandler extends BaseThingHandler {
             }
             if (e.isPermissionDenied()) {
                 logger.debug("Account consent missing while loading vehicle list: {}", e.getMessage());
-                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "@text/account-handler.status.missing-account-consent");
-                accountHandler.handleFatalAuthError("@text/account-handler.status.missing-account-consent", true);
+                if (accountHandler.handleFatalAuthError(apiClient,
+                        "@text/account-handler.status.missing-account-consent", true)) {
+                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE,
+                            "@text/account-handler.status.missing-account-consent");
+                }
                 return false;
             }
             logger.debug("Could not reload vehicle metadata for {}: {}", vin, e.getMessage());

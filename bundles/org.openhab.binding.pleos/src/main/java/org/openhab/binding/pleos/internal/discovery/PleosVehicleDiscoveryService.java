@@ -109,7 +109,7 @@ public class PleosVehicleDiscoveryService extends AbstractThingHandlerDiscoveryS
                     String msg = e.getMessage();
                     reason = msg != null ? msg : "Authentication failed";
                 }
-                thingHandler.handleFatalAuthError(reason, e.isPermissionDenied());
+                thingHandler.handleFatalAuthError(apiClient, reason, e.isPermissionDenied());
             }
             logger.warn("Error during Pleos vehicle scan: {}", e.getMessage());
         }

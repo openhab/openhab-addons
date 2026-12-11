@@ -90,12 +90,14 @@ public class PleosAccountHandler extends BaseBridgeHandler {
     public void initialize() {
         logger.debug("Initialize Pleos Account Handler...");
 
-        cancelJob(this.initJob);
-        this.initJob = null;
-        cancelJob(this.refreshJob);
-        this.refreshJob = null;
-        cancelJob(this.secretCheckJob);
-        this.secretCheckJob = null;
+        synchronized (this) {
+            cancelJob(this.initJob);
+            this.initJob = null;
+            cancelJob(this.refreshJob);
+            this.refreshJob = null;
+            cancelJob(this.secretCheckJob);
+            this.secretCheckJob = null;
+        }
 
         PleosAccountConfiguration config = getConfigAs(PleosAccountConfiguration.class);
 
@@ -153,50 +155,55 @@ public class PleosAccountHandler extends BaseBridgeHandler {
         }
 
         PleosApiClient client = new PleosApiClient(httpClient, clientId, clientSecret, brand);
-        this.apiClient = client;
-
-        updateStatus(ThingStatus.UNKNOWN);
-        scheduleAuthentication(0);
+        synchronized (this) {
+            this.apiClient = client;
+            updateStatus(ThingStatus.UNKNOWN);
+            scheduleAuthentication(0);
+        }
     }
 
-    private void scheduleAuthentication(int delaySeconds) {
-        ScheduledFuture<?> currentInitJob = this.initJob;
-        if (currentInitJob != null) {
-            currentInitJob.cancel(true);
-            this.initJob = null;
-        }
+    private synchronized void scheduleAuthentication(int delaySeconds) {
+        cancelJob(this.initJob);
+        this.initJob = null;
 
         PleosAccountConfiguration config = getConfigAs(PleosAccountConfiguration.class);
 
         this.initJob = scheduler.schedule(() -> {
-            PleosApiClient client = this.apiClient;
+            PleosApiClient client;
+            synchronized (this) {
+                client = this.apiClient;
+            }
             if (client == null) {
                 return;
             }
 
             try {
                 client.authenticate();
-                if (isStaleClient(client)) {
-                    return;
+                synchronized (this) {
+                    if (isStaleClient(client)) {
+                        return;
+                    }
+                    updateStatus(ThingStatus.ONLINE);
+                    startAutomaticRefresh(config.refreshInterval);
                 }
-                updateStatus(ThingStatus.ONLINE);
-                startAutomaticRefresh(config.refreshInterval);
             } catch (PleosApiException e) {
-                if (isStaleClient(client)) {
-                    return;
-                }
-                logger.debug("Authentication failed: {}", e.getMessage());
-                if (e.isPermissionDenied()) {
-                    String reason = "5006".equals(e.getErrorCode())
-                            ? "@text/account-handler.status.missing-account-consent"
-                            : "@text/account-handler.status.api-permission-denied";
-                    updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING, reason);
-                } else if (e.isAuthError()) {
-                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
-                } else {
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-                    logger.debug("Retrying authentication in {} seconds...", RETRY_INTERVAL_SECONDS);
-                    scheduleAuthentication(RETRY_INTERVAL_SECONDS);
+                synchronized (this) {
+                    if (isStaleClient(client)) {
+                        return;
+                    }
+                    logger.debug("Authentication failed: {}", e.getMessage());
+                    if (e.isPermissionDenied()) {
+                        String reason = "5006".equals(e.getErrorCode())
+                                ? "@text/account-handler.status.missing-account-consent"
+                                : "@text/account-handler.status.api-permission-denied";
+                        updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING, reason);
+                    } else if (e.isAuthError()) {
+                        updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
+                    } else {
+                        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                        logger.debug("Retrying authentication in {} seconds...", RETRY_INTERVAL_SECONDS);
+                        scheduleAuthentication(RETRY_INTERVAL_SECONDS);
+                    }
                 }
             }
         }, delaySeconds, TimeUnit.SECONDS);
@@ -208,8 +215,9 @@ public class PleosAccountHandler extends BaseBridgeHandler {
     }
 
     @Override
-    public void dispose() {
+    public synchronized void dispose() {
         logger.debug("Terminate Pleo's account handler (dispose).");
+        this.apiClient = null;
         cancelJob(this.initJob);
         this.initJob = null;
         cancelJob(this.refreshJob);
@@ -248,17 +256,21 @@ public class PleosAccountHandler extends BaseBridgeHandler {
     /**
      * Called by the Vehicle Handler if a permanent authentication error occurs.
      */
-    public void handleFatalAuthError(String reason, boolean permissionDenied) {
-        if (this.apiClient == null) {
-            return;
+    public boolean handleFatalAuthError(PleosApiClient failedClient, String reason, boolean permissionDenied) {
+        ThingStatusDetail detail;
+        synchronized (this) {
+            if (this.apiClient != failedClient) { // NOPMD - intentional reference comparison for thread safety
+                logger.debug("Ignoring fatal auth error from outdated API client");
+                return false;
+            }
+            cancelJob(this.initJob);
+            this.initJob = null;
+            cancelJob(this.refreshJob);
+            this.refreshJob = null;
+            detail = permissionDenied ? ThingStatusDetail.AUTHORIZATION_PENDING : ThingStatusDetail.CONFIGURATION_ERROR;
         }
-        cancelJob(this.initJob);
-        this.initJob = null;
-        cancelJob(this.refreshJob);
-        this.refreshJob = null;
-        ThingStatusDetail detail = permissionDenied ? ThingStatusDetail.AUTHORIZATION_PENDING
-                : ThingStatusDetail.CONFIGURATION_ERROR;
         updateStatus(detail, reason);
+        return true;
     }
 
     private void startAutomaticRefresh(int intervalMinutes) {
