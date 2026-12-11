@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.mercedesme.internal.Constants.*;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
@@ -92,6 +94,7 @@ import com.google.protobuf.Timestamp;
  * @author Bernd Weymann - Initial contribution
  * @author Bernd Weymann - Additional test for https://github.com/openhab/openhab-addons/issues/16932
  * @author Simon Spielmann - Tests for zone temperature channels, whole-vehicle temperature and seat action
+ * @author Simon Spielmann - Tests for the setTemperatures action
  */
 @NonNullByDefault
 class VehicleHandlerTest {
@@ -1398,6 +1401,338 @@ class VehicleHandlerTest {
 
         assertNull(afterCommand.updatesReceived.get("test::bev:hvac#zone"), "Zone not touched");
         assertEquals("2", f.state("zone").toFullString(), "Selected zone");
+    }
+
+    // ---- Temperature action
+
+    private static void assertPoint(TemperatureConfigure tc, int index, int expectedZone, double expectedCelsius) {
+        assertEquals(expectedZone, tc.getTemperaturePoints(index).getZoneValue(), "Zone at position " + index);
+        assertEquals(expectedCelsius, tc.getTemperaturePoints(index).getTemperatureInCelsius(),
+                "Temperature at position " + index);
+    }
+
+    private static HvacFixture createFourZoneFixture() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler()
+                .handleUpdate(buildTemperatureUpdate(true, new ZonePoint(Zone.FRONT_LEFT, 22.0),
+                        new ZonePoint(Zone.FRONT_RIGHT, 19.0), new ZonePoint(Zone.REAR_LEFT, 21.0),
+                        new ZonePoint(Zone.REAR_RIGHT, 20.0)));
+        return f;
+    }
+
+    @Test
+    void whenTemperaturesAreGivenOnTwoZoneCarThenOneRequestCarriesFrontLeftThenFrontRight() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        boolean sent = f.handler().setTemperatures(QuantityType.valueOf("22.5 °C"), 19, null, null);
+
+        assertTrue(sent, "Result");
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(2, tc.getTemperaturePointsCount(), "Zones in request");
+        assertPoint(tc, 0, 1, 22.5);
+        assertPoint(tc, 1, 2, 19.0);
+    }
+
+    @Test
+    void whenTemperaturesAreGivenOnFourZoneCarThenPointsAreInVehicleOrderWithOwnValues() {
+        HvacFixture f = createFourZoneFixture();
+
+        boolean sent = f.handler().setTemperatures(21, 22, 20, 19);
+
+        assertTrue(sent, "Result");
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(4, tc.getTemperaturePointsCount(), "Zones in request");
+        assertPoint(tc, 0, 1, 21.0);
+        assertPoint(tc, 1, 2, 22.0);
+        assertPoint(tc, 2, 4, 20.0);
+        assertPoint(tc, 3, 5, 19.0);
+    }
+
+    @Test
+    void whenPlainNumberIsGivenThenItIsReadAsCelsius() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().setTemperatures(22, null, null, null);
+
+        assertPoint(temperatureRequest(f.onlyRequest()), 0, 1, 22.0);
+    }
+
+    @Test
+    void whenQuantityInFahrenheitIsGivenThenRequestContainsRoundedCelsius() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().setTemperatures(QuantityType.valueOf("72 °F"), null, null, null);
+
+        assertPoint(temperatureRequest(f.onlyRequest()), 0, 1, 22.0);
+    }
+
+    @Test
+    void whenValueIsBetweenStepsThenActionRoundsToNearestHalfDegreeWithTiesUp() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().setTemperatures(QuantityType.valueOf("22.2 °C"), null, null, null);
+        f.handler().setTemperatures(QuantityType.valueOf("22.25 °C"), null, null, null);
+        f.handler().setTemperatures(QuantityType.valueOf("22.75 °C"), null, null, null);
+
+        assertEquals(3, f.sent().size(), "Number of requests sent");
+        assertPoint(temperatureRequest(f.sent().get(0).getCommandRequest()), 0, 1, 22.0);
+        assertPoint(temperatureRequest(f.sent().get(1).getCommandRequest()), 0, 1, 22.5);
+        assertPoint(temperatureRequest(f.sent().get(2).getCommandRequest()), 0, 1, 23.0);
+    }
+
+    @Test
+    void whenVehicleReportsOtherSetpointsThenActionStillSendsOnlyTheGivenValue() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().setTemperatures(null, 22, null, null);
+
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(1, tc.getTemperaturePointsCount(), "Zones in request");
+        assertPoint(tc, 0, 2, 22.0);
+    }
+
+    @Test
+    void whenTemperaturesAreSetTwiceInQuickSuccessionThenEachRequestCarriesItsOwnValues() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().setTemperatures(21, null, null, null);
+        f.handler().setTemperatures(23, 20, null, null);
+
+        assertEquals(2, f.sent().size(), "Number of requests sent");
+        TemperatureConfigure first = temperatureRequest(f.sent().get(0).getCommandRequest());
+        assertEquals(1, first.getTemperaturePointsCount(), "Zones in first request");
+        assertPoint(first, 0, 1, 21.0);
+        TemperatureConfigure second = temperatureRequest(f.sent().get(1).getCommandRequest());
+        assertEquals(2, second.getTemperaturePointsCount(), "Zones in second request");
+        assertPoint(second, 0, 1, 23.0);
+        assertPoint(second, 1, 2, 20.0);
+    }
+
+    @Test
+    void whenZonesAreGivenAsNullThenTheyAreLeftOutOfRequest() {
+        HvacFixture f = createFourZoneFixture();
+
+        f.handler().setTemperatures(22, null, 20, null);
+
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(2, tc.getTemperaturePointsCount(), "Zones in request");
+        assertPoint(tc, 0, 1, 22.0);
+        assertPoint(tc, 1, 4, 20.0);
+    }
+
+    @Test
+    void whenZoneIsNotReportedThenItIsSkippedAndTheOtherZonesAreSent() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        boolean sent = f.handler().setTemperatures(22, null, 20, null);
+
+        assertTrue(sent, "Result");
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(1, tc.getTemperaturePointsCount(), "Zones in request");
+        assertPoint(tc, 0, 1, 22.0);
+    }
+
+    @Test
+    void whenOnlyUnreportedZonesAreGivenThenNothingIsSentAndResultIsFalse() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        boolean sent = f.handler().setTemperatures(null, null, 20, null);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenNoZoneIsReportedYetThenSetTemperaturesSendsNothingAndReturnsFalse() {
+        HvacFixture f = createConfigurableFixture();
+
+        boolean sent = f.handler().setTemperatures(22, null, null, null);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenAllTemperatureValuesAreNullThenNothingIsSentAndResultIsFalse() {
+        HvacFixture f = createFourZoneFixture();
+
+        boolean sent = f.handler().setTemperatures(null, null, null, null);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenTemperatureCommandIsNotSupportedThenSetTemperaturesSendsNothingAndReturnsFalse() {
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "false"));
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        boolean sent = f.handler().setTemperatures(22, null, null, null);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenNoAccountIsAvailableThenSetTemperaturesReturnsFalse() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().accountHandler = null;
+
+        boolean sent = f.handler().setTemperatures(22, null, null, null);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenTemperaturesAreSetThenZoneSelectionAndChannelsAreNotChanged() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().handleCommand(f.channel("zone"), new DecimalType(2));
+        ThingCallbackListener afterAction = new ThingCallbackListener();
+        f.handler().setCallback(afterAction);
+
+        f.handler().setTemperatures(18, null, null, null);
+
+        assertEquals(1, f.sent().size(), "Number of requests sent");
+        assertTrue(afterAction.updatesReceived.isEmpty(), "No channel updated by the action");
+        assertEquals("2", f.state("zone").toFullString(), "Selected zone");
+        assertEquals("19 °C", f.state("temperature").toFullString(), "Setpoint of selected zone");
+        assertEquals("22 °C", f.state(OH_CHANNEL_TEMPERATURE_FRONT_LEFT).toFullString(), "Front left");
+        f.handler().handleCommand(f.channel("temperature"), QuantityType.valueOf("20 °C"));
+        assertEquals(2, f.sent().size(), "Number of requests sent");
+        TemperatureConfigure next = temperatureRequest(f.sent().get(1).getCommandRequest());
+        assertEquals(1, next.getTemperaturePointsCount(), "Zones in channel request");
+        assertPoint(next, 0, 2, 20.0);
+    }
+
+    @Test
+    void whenVehicleTemperatureIsSetAfterActionThenChannelRequestStillCarriesAllZones() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().setTemperatures(null, 20, null, null);
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), QuantityType.valueOf("22.5 °C"));
+
+        assertEquals(2, f.sent().size(), "Number of requests sent");
+        TemperatureConfigure tc = temperatureRequest(f.sent().get(1).getCommandRequest());
+        assertEquals(2, tc.getTemperaturePointsCount(), "Zones in channel request");
+        assertPoint(tc, 0, 1, 22.5);
+        assertPoint(tc, 1, 2, 22.5);
+    }
+
+    @Test
+    void whenGivenValueHasUnitWithoutCelsiusConversionThenNothingIsSentAndResultIsFalse() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        boolean sent = f.handler().setTemperatures(22, QuantityType.valueOf("5 kg"), null, null);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenGivenValueIsNotANumberThenNothingIsSentAndResultIsFalse() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        boolean sent = f.handler().setTemperatures(22, Double.NaN, null, null);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenUnconvertibleValueIsGivenForUnreportedZoneThenNothingIsSentAndResultIsFalse() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        boolean sent = f.handler().setTemperatures(22, null, QuantityType.valueOf("5 kg"), null);
+
+        assertFalse(sent, "Result");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    private static double celsiusSentFor(Number value) {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        boolean sent = f.handler().setTemperatures(value, null, null, null);
+
+        assertTrue(sent, "Result for " + value);
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(1, tc.getTemperaturePointsCount(), "Zones in request");
+        assertEquals(1, tc.getTemperaturePoints(0).getZoneValue(), "Zone");
+        return tc.getTemperaturePoints(0).getTemperatureInCelsius();
+    }
+
+    @Test
+    void whenPlainNumbersOfOtherNumberTypesAreGivenThenTheyAreReadAsCelsius() {
+        assertEquals(22.0, celsiusSentFor(Long.valueOf(22)), "Long");
+        assertEquals(22.5, celsiusSentFor(new BigDecimal("22.4")), "BigDecimal 22.4");
+        assertEquals(22.5, celsiusSentFor(new BigDecimal("22.25")), "BigDecimal tie");
+        assertEquals(21.5, celsiusSentFor(Float.valueOf(21.5f)), "Float");
+        assertEquals(22.0, celsiusSentFor(new BigInteger("22")), "BigInteger");
+    }
+
+    @Test
+    void whenZeroOrNegativeValuesAreGivenThenTheyAreRoundedTiesUp() {
+        assertEquals(0.0, celsiusSentFor(0), "Zero");
+        assertEquals(0.0, celsiusSentFor(-0.0), "Negative zero");
+        assertEquals(0.0, celsiusSentFor(-0.25), "-0.25 is a tie and goes up");
+        assertEquals(-0.5, celsiusSentFor(-0.3), "-0.3");
+        assertEquals(-22.5, celsiusSentFor(-22.75), "-22.75 is a tie and goes up");
+        assertEquals(-22.5, celsiusSentFor(QuantityType.valueOf("-22.6 °C")), "Quantity -22.6");
+    }
+
+    @Test
+    void whenQuantityInKelvinIsGivenThenRequestContainsRoundedCelsius() {
+        assertEquals(22.0, celsiusSentFor(QuantityType.valueOf("295.15 K")), "295.15 K");
+        assertEquals(0.0, celsiusSentFor(QuantityType.valueOf("273.15 K")), "273.15 K");
+        assertEquals(-0.5, celsiusSentFor(QuantityType.valueOf("272.65 K")), "272.65 K");
+    }
+
+    @Test
+    void whenGivenValueIsInfiniteThenNothingIsSentAndResultIsFalse() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        assertFalse(f.handler().setTemperatures(Double.POSITIVE_INFINITY, null, null, null), "Positive infinity");
+        assertFalse(f.handler().setTemperatures(22, Double.NEGATIVE_INFINITY, null, null), "Negative infinity");
+        assertFalse(f.handler().setTemperatures(Float.NaN, null, null, null), "Float NaN");
+        assertFalse(f.handler().setTemperatures(new BigDecimal("1e400"), null, null, null),
+                "BigDecimal beyond double range");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenPlainNumberIsCommandedOnTemperatureChannelThenNothingIsSent() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel("temperature"), new DecimalType(22));
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenPlainNumberIsCommandedOnVehicleTemperatureChannelThenNothingIsSent() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), new DecimalType(22));
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
     }
 
     // ---- Seats

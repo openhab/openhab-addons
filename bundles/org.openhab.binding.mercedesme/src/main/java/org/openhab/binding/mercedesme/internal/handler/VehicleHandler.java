@@ -23,6 +23,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -117,6 +119,7 @@ import com.google.protobuf.Int32Value;
  * @author Bernd Weymann - Bugfix https://github.com/openhab/openhab-addons/issues/16932
  * @author Bernd Weymann - Added adblue-channel https://community.openhab.org/t/mercedes-me-binding/136852/239
  * @author Simon Spielmann - Zone temperature channels, whole-vehicle temperature and seat action
+ * @author Simon Spielmann - Added setTemperatures action
  */
 @NonNullByDefault
 public class VehicleHandler extends BaseThingHandler {
@@ -342,20 +345,16 @@ public class VehicleHandler extends BaseThingHandler {
                         }
                         Double vehicleCelsius = roundToHalfDegreeCelsius(command);
                         if (vehicleCelsius != null) {
-                            // The vehicle rejects zones in any order other than ascending zone number
-                            TemperatureConfigure.Builder tcBuilder = TemperatureConfigure.newBuilder();
+                            SortedMap<Integer, Double> celsiusByZone = new TreeMap<>();
                             for (int zoneNumber = Zone.frontLeft_VALUE; zoneNumber <= Zone.rear2Center_VALUE; zoneNumber++) {
                                 if (temperaturePointsStorage.containsKey(zoneNumber)) {
-                                    tcBuilder.addTemperaturePoints(TemperaturePoint.newBuilder()
-                                            .setZoneValue(zoneNumber).setTemperatureInCelsius(vehicleCelsius).build());
+                                    celsiusByZone.put(zoneNumber, vehicleCelsius);
                                 }
                             }
-                            if (tcBuilder.getTemperaturePointsCount() == 0) {
+                            if (!sendTemperatures(localAccountHandler, celsiusByZone)) {
                                 logger.trace("No Temperature Zone known for {}", command);
                                 return;
                             }
-                            CommandRequest cr = crBuilder.setTemperatureConfigure(tcBuilder.build()).build();
-                            localAccountHandler.sendCommand(createCM(cr));
                         }
                         break;
                     case OH_CHANNEL_ACTIVE:
@@ -565,12 +564,93 @@ public class VehicleHandler extends BaseThingHandler {
             logger.trace("Temperature {} shall be QuantityType with degree Celsius or Fahrenheit", command);
             return null;
         }
-        QuantityType<?> celsius = quantityTypeCommand.toInvertibleUnit(SIUnits.CELSIUS);
-        if (celsius == null) {
-            logger.trace("Cannot handle temperature command {}", quantityTypeCommand);
-            return null;
+        return toHalfDegreeCelsius(quantityTypeCommand);
+    }
+
+    /** A plain number is read as degrees Celsius, a quantity is converted to it. */
+    private @Nullable Double toHalfDegreeCelsius(Number temperature) {
+        double celsius;
+        if (temperature instanceof QuantityType<?> quantity) {
+            QuantityType<?> converted = quantity.toInvertibleUnit(SIUnits.CELSIUS);
+            if (converted == null) {
+                logger.trace("Cannot handle temperature command {}", quantity);
+                return null;
+            }
+            celsius = converted.doubleValue();
+        } else {
+            celsius = temperature.doubleValue();
+            // Math.round(NaN) would turn an unknown value into 0.0 °C
+            if (!Double.isFinite(celsius)) {
+                logger.trace("Cannot handle temperature {}", temperature);
+                return null;
+            }
         }
-        return Math.round(celsius.doubleValue() * 2) / 2.0;
+        return Math.round(celsius * 2) / 2.0;
+    }
+
+    /** Sends one request with a point per map entry, in the iteration order of the map. */
+    private boolean sendTemperatures(AccountHandler localAccountHandler, SortedMap<Integer, Double> celsiusByZone) {
+        if (celsiusByZone.isEmpty()) {
+            return false;
+        }
+        // The vehicle rejects zones in any order other than ascending zone number
+        TemperatureConfigure.Builder tcBuilder = TemperatureConfigure.newBuilder();
+        celsiusByZone.forEach((zoneNumber, celsius) -> tcBuilder.addTemperaturePoints(
+                TemperaturePoint.newBuilder().setZoneValue(zoneNumber).setTemperatureInCelsius(celsius).build()));
+        CommandRequest cr = CommandRequest.newBuilder().setVin(config.vin).setRequestId(UUID.randomUUID().toString())
+                .setTemperatureConfigure(tcBuilder.build()).build();
+        localAccountHandler.sendCommand(createCM(cr));
+        return true;
+    }
+
+    /**
+     * Sets the temperature of the given zones in one request. A plain number is read as degrees Celsius, a zone given
+     * as null or not reported by the vehicle is left out.
+     *
+     * @return true if the request was sent
+     */
+    public boolean setTemperatures(@Nullable Number frontLeft, @Nullable Number frontRight, @Nullable Number rearLeft,
+            @Nullable Number rearRight) {
+        if (frontLeft == null && frontRight == null && rearLeft == null && rearRight == null) {
+            logger.trace("No temperature value given");
+            return false;
+        }
+        if (!supports(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE)) {
+            logger.trace("Air Conditioning Temperature Setting not supported");
+            return false;
+        }
+        AccountHandler localAccountHandler = accountHandler;
+        if (localAccountHandler == null) {
+            logger.trace("Setting temperatures not possible without active account");
+            return false;
+        }
+        SortedMap<Integer, Number> given = new TreeMap<>();
+        if (frontLeft != null) {
+            given.put(Zone.frontLeft_VALUE, frontLeft);
+        }
+        if (frontRight != null) {
+            given.put(Zone.frontRight_VALUE, frontRight);
+        }
+        if (rearLeft != null) {
+            given.put(Zone.rearLeft_VALUE, rearLeft);
+        }
+        if (rearRight != null) {
+            given.put(Zone.rearRight_VALUE, rearRight);
+        }
+        // Convert all values first: one unusable value stops the whole call, even for a zone the vehicle lacks
+        SortedMap<Integer, Double> celsiusByZone = new TreeMap<>();
+        for (Map.Entry<Integer, Number> entry : given.entrySet()) {
+            Double celsius = toHalfDegreeCelsius(entry.getValue());
+            if (celsius == null) {
+                return false;
+            }
+            if (temperaturePointsStorage.containsKey(entry.getKey())) {
+                celsiusByZone.put(entry.getKey(), celsius);
+            } else {
+                logger.debug("Temperature zone {} not reported by the vehicle, skipped", entry.getKey());
+            }
+        }
+        return sendTemperatures(localAccountHandler, celsiusByZone);
     }
 
     /**

@@ -21,11 +21,13 @@ import static org.mockito.Mockito.when;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.mercedesme.internal.handler.VehicleHandler;
+import org.openhab.core.library.types.QuantityType;
 
 /**
  * {@link VehicleActionsTest} checks the rule actions are handed over to the vehicle handler
  *
  * @author Bernd Weymann - Initial contribution
+ * @author Simon Spielmann - Tests for the setTemperatures action
  */
 @NonNullByDefault
 public class VehicleActionsTest {
@@ -93,5 +95,39 @@ public class VehicleActionsTest {
 
         assertTrue(result);
         verify(handler).setSeats(false, null, null, null);
+    }
+
+    @Test
+    void setTemperaturesIsHandedOverToVehicleHandler() {
+        VehicleActions actions = new VehicleActions();
+        VehicleHandler handler = mock(VehicleHandler.class);
+        when(handler.setTemperatures(22, 19.5, null, null)).thenReturn(true);
+        actions.setThingHandler(handler);
+
+        boolean result = actions.setTemperatures(22, 19.5, null, null);
+
+        assertTrue(result);
+        verify(handler).setTemperatures(22, 19.5, null, null);
+    }
+
+    @Test
+    void setTemperaturesWithoutThingHandlerReturnsFalse() {
+        VehicleActions actions = new VehicleActions();
+
+        assertFalse(actions.setTemperatures(22, 22, 22, 22));
+    }
+
+    @Test
+    void setTemperaturesDslHelperIsHandedOverToVehicleHandler() {
+        VehicleActions actions = new VehicleActions();
+        VehicleHandler handler = mock(VehicleHandler.class);
+        QuantityType<?> fahrenheit = QuantityType.valueOf("72 °F");
+        when(handler.setTemperatures(fahrenheit, null, null, 20)).thenReturn(true);
+        actions.setThingHandler(handler);
+
+        boolean result = VehicleActions.setTemperatures(actions, fahrenheit, null, null, 20);
+
+        assertTrue(result);
+        verify(handler).setTemperatures(fahrenheit, null, null, 20);
     }
 }
