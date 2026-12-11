@@ -155,6 +155,7 @@ public class Constants {
     public static final String MB_KEY_FEATURE_AUX_HEAT = "featureAuxHeat";
     public static final String MB_KEY_COMMAND_ZEV_PRECONDITIONING_START = "commandZevPreconditioningStart";
     public static final String MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE = "commandZevPreconditionConfigure";
+    public static final String MB_KEY_COMMAND_TEMPERATURE_CONFIGURE = "commandTemperatureConfigure";
     public static final String MB_KEY_COMMAND_DOORS_LOCK = "commandDoorsLock";
     public static final String MB_KEY_COMMAND_WINDOWS_OPEN = "commandWindowsOpen";
     public static final String MB_KEY_COMMAND_ENGINE_START = "commandEngineStart";
