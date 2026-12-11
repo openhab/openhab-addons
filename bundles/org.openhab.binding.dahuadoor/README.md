@@ -266,6 +266,8 @@ Note that you need to run openHAB behind an HTTPS reverse proxy; otherwise brows
 
 WebRTC signaling and SIP controls follow openHAB API Security, including Implicit User Role and Trusted Networks.
 When credentials are required, access the widget over HTTPS and use an openHAB API token if the browser prompts for credentials.
+Use these endpoints from the same origin as openHAB when calling them in a browser.
+Other clients that do not send browser origin headers can authenticate over HTTPS with an explicit Bearer token or `X-OPENHAB-TOKEN` header.
 
 ### Intercom notes
 
