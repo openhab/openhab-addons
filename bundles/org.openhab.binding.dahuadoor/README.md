@@ -264,6 +264,9 @@ When `enableWebRTC=true`, the binding starts go2rtc (and the ffmpeg backchannel 
 You can try Dahua's default password for initial testing, but do not use it in production. Consult your VTO manual for setup details.
 Note that you need to run openHAB behind an HTTPS reverse proxy; otherwise browsers will refuse WebRTC connections. See the [openHAB reverse proxy guide](/docs/installation/security.html#running-openhab-behind-a-reverse-proxy).
 
+WebRTC signaling and SIP controls follow openHAB API Security, including Implicit User Role and Trusted Networks.
+When credentials are required, access the widget over HTTPS and use an openHAB API token if the browser prompts for credentials.
+
 ### Intercom notes
 
 When `enableWebRTC=true` and `enableSip=true` with at least one `sipExtension`, the WebRTC video comes from the RTSP stream and the door audio from the SIP call.

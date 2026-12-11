@@ -22,6 +22,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.dahuadoor.internal.media.PlayStreamServlet;
 import org.openhab.binding.dahuadoor.internal.media.SipCallControlServlet;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
@@ -32,6 +33,7 @@ import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
+import org.osgi.service.component.annotations.Reference;
 
 /**
  * The {@link DahuaDoorHandlerFactory} is responsible for creating things and thing
@@ -49,9 +51,9 @@ public class DahuaDoorHandlerFactory extends BaseThingHandlerFactory {
     private final Map<ThingUID, DahuaDoorBaseHandler> handlersByThingUid = new ConcurrentHashMap<>();
 
     @Activate
-    public DahuaDoorHandlerFactory(BundleContext bundleContext) {
-        this.playStreamServlet = new PlayStreamServlet(bundleContext, this);
-        this.sipCallControlServlet = new SipCallControlServlet(bundleContext, this);
+    public DahuaDoorHandlerFactory(BundleContext bundleContext, @Reference AuthFilter authFilter) {
+        this.playStreamServlet = new PlayStreamServlet(bundleContext, this, authFilter);
+        this.sipCallControlServlet = new SipCallControlServlet(bundleContext, this, authFilter);
         this.sipCallControlServlet.activate();
     }
 
