@@ -30,6 +30,8 @@ import org.openhab.binding.verisure.internal.handler.VerisureSmartLockThingHandl
 import org.openhab.binding.verisure.internal.handler.VerisureSmartPlugThingHandler;
 import org.openhab.binding.verisure.internal.handler.VerisureUserPresenceThingHandler;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.storage.Storage;
+import org.openhab.core.storage.StorageService;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
@@ -71,12 +73,15 @@ public class VerisureHandlerFactory extends BaseThingHandlerFactory {
 
     private final Logger logger = LoggerFactory.getLogger(VerisureHandlerFactory.class);
     private final HttpClient httpClient;
+    private final Storage<String> storage;
 
     // Verisure's WAF and JWT session cookies exceed Jetty's default 4 kB request buffer
     private static final int REQUEST_BUFFER_SIZE = 16 * 1024;
 
     @Activate
-    public VerisureHandlerFactory(@Reference HttpClientFactory httpClientFactory) {
+    public VerisureHandlerFactory(@Reference HttpClientFactory httpClientFactory,
+            @Reference StorageService storageService) {
+        this.storage = storageService.getStorage(VerisureBindingConstants.BINDING_ID, String.class.getClassLoader());
         this.httpClient = httpClientFactory.createHttpClient(VerisureBindingConstants.BINDING_ID);
         this.httpClient.setRequestBufferSize(REQUEST_BUFFER_SIZE);
         this.httpClient.setHttpCookieStore(new VerisureSession.SwitchableCookieStore());
@@ -108,7 +113,7 @@ public class VerisureHandlerFactory extends BaseThingHandlerFactory {
         final ThingHandler thingHandler;
         if (VerisureBridgeHandler.SUPPORTED_THING_TYPES.contains(thing.getThingTypeUID())) {
             logger.debug("Create VerisureBridgeHandler");
-            thingHandler = new VerisureBridgeHandler((Bridge) thing, httpClient);
+            thingHandler = new VerisureBridgeHandler((Bridge) thing, httpClient, storage);
         } else if (VerisureAlarmThingHandler.SUPPORTED_THING_TYPES.contains(thing.getThingTypeUID())) {
             logger.debug("Create VerisureAlarmThingHandler {}", thing.getThingTypeUID());
             thingHandler = new VerisureAlarmThingHandler(thing);
