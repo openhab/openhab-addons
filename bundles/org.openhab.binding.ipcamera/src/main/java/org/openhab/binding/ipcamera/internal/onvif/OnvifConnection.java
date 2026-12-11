@@ -29,8 +29,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Random;
 import java.util.TimeZone;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
@@ -50,10 +48,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 import io.netty.bootstrap.Bootstrap;
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
-import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
@@ -119,10 +114,9 @@ public class OnvifConnection {
     }
 
     private final Logger logger = LoggerFactory.getLogger(getClass());
-    private ScheduledExecutorService threadPool = Executors.newScheduledThreadPool(2);
     private @Nullable Bootstrap bootstrap;
-    private EventLoopGroup mainEventLoopGroup = new NioEventLoopGroup(2);
-    private ReentrantLock connecting = new ReentrantLock();
+    private final ReentrantLock connecting = new ReentrantLock();
+    private volatile boolean disconnected;
     private String ipAddress = "";
     private String user = "";
     private String password = "";
@@ -315,6 +309,9 @@ public class OnvifConnection {
     }
 
     public void processReply(RequestType requestType, String message) {
+        if (disconnected) {
+            return;
+        }
         logger.trace("ONVIF {} reply is: {}", requestType, message);
         switch (requestType) {
             case CreatePullPointSubscription:
@@ -440,6 +437,9 @@ public class OnvifConnection {
     }
 
     public void processBadRequest(RequestType requestType) {
+        if (disconnected) {
+            return;
+        }
         logger.trace("ONVIF {} processing bad request for camera {}.", requestType, ipAddress);
         switch (requestType) {
             case CreatePullPointSubscription:
@@ -672,6 +672,24 @@ public class OnvifConnection {
     }
 
     public void sendOnvifRequest(RequestType requestType, String xAddr) {
+        Bootstrap currentBootstrap;
+        connecting.lock();
+        try {
+            if (disconnected) {
+                return;
+            }
+            currentBootstrap = bootstrap;
+            if (currentBootstrap == null) {
+                currentBootstrap = createBootstrap();
+                bootstrap = currentBootstrap;
+            }
+        } finally {
+            connecting.unlock();
+        }
+        sendOnvifRequest(currentBootstrap, requestType, xAddr);
+    }
+
+    private void sendOnvifRequest(Bootstrap currentBootstrap, RequestType requestType, String xAddr) {
         logger.trace("Sending ONVIF request: {} to {}", requestType, xAddr);
         int port = extractPortFromUrl(xAddr);
         String security = "";
@@ -705,89 +723,76 @@ public class OnvifConnection {
         } else {// GetSystemDateAndTime must not be password protected as per spec.
             headers = "";
         }
-        FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, new HttpMethod("POST"),
-                removeIPandPortFromUrl(xAddr));
-        String actionString = Helper.fetchXML(getXmlCache, requestType.toString(), "xmlns=\"");
-        request.headers().add("Content-Type",
-                "application/soap+xml; charset=utf-8; action=\"" + actionString + "/" + requestType + "\"");
-        request.headers().add("Charset", "utf-8");
-        // Tapo brand have different ports for the event xAddr to the other xAddr, can't use 1 port for all ONVIF calls.
-        request.headers().set("Host", ipAddress + ":" + port);
-        request.headers().set("Connection", HttpHeaderValues.CLOSE);
-        request.headers().set("Accept-Encoding", "gzip, deflate");
+        String requestUri = removeIPandPortFromUrl(xAddr);
+        String action = Helper.fetchXML(getXmlCache, requestType.toString(), "xmlns=\"") + "/" + requestType;
         String fullXml = "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\"" + extraEnvelope + ">"
                 + headers
                 + "<s:Body xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">"
                 + getXmlCache + "</s:Body></s:Envelope>";
-        request.headers().add("SOAPAction", "\"" + actionString + "/" + requestType + "\"");
-        ByteBuf bbuf = Unpooled.copiedBuffer(fullXml, StandardCharsets.UTF_8);
-        request.headers().set("Content-Length", bbuf.readableBytes());
-        request.content().clear().writeBytes(bbuf);
+        // Tapo cameras can use different ports for different ONVIF services.
+        currentBootstrap.connect(new InetSocketAddress(ipAddress, port)).addListener((ChannelFutureListener) future -> {
+            boolean unsubscribe = requestType == RequestType.Unsubscribe;
+            if (future.isSuccess() && (!disconnected || unsubscribe)) {
+                FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, new HttpMethod("POST"),
+                        requestUri);
+                request.headers().add("Content-Type", "application/soap+xml; charset=utf-8; action=\"" + action + "\"");
+                request.headers().add("Charset", "utf-8");
+                request.headers().set("Host", ipAddress + ":" + port);
+                request.headers().set("Connection", HttpHeaderValues.CLOSE);
+                request.headers().set("Accept-Encoding", "gzip, deflate");
+                request.headers().add("SOAPAction", "\"" + action + "\"");
+                int contentLength = request.content().writeCharSequence(fullXml, StandardCharsets.UTF_8);
+                request.headers().set("Content-Length", contentLength);
 
-        Bootstrap localBootstap = bootstrap;
-        if (localBootstap == null) {
-            mainEventLoopGroup = new NioEventLoopGroup(2);
-            localBootstap = new Bootstrap();
-            localBootstap.group(mainEventLoopGroup);
-            localBootstap.channel(NioSocketChannel.class);
-            localBootstap.option(ChannelOption.SO_KEEPALIVE, true);
-            localBootstap.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 10000);
-            localBootstap.option(ChannelOption.SO_SNDBUF, 1024 * 8);
-            localBootstap.option(ChannelOption.SO_RCVBUF, 1024 * 1024);
-            localBootstap.option(ChannelOption.TCP_NODELAY, true);
-            localBootstap.handler(new ChannelInitializer<SocketChannel>() {
+                Channel channel = future.channel();
+                OnvifCodec codec = (OnvifCodec) channel.pipeline().get(ONVIF_CODEC);
+                codec.setRequestType(requestType);
+                channel.writeAndFlush(request).addListener(ChannelFutureListener.CLOSE_ON_FAILURE);
+                return;
+            }
 
-                @Override
-                public void initChannel(SocketChannel socketChannel) throws Exception {
-                    socketChannel.pipeline().addLast("idleStateHandler", new IdleStateHandler(0, 0, 18));
-                    socketChannel.pipeline().addLast("HttpClientCodec", new HttpClientCodec());
-                    socketChannel.pipeline().addLast(ONVIF_CODEC, new OnvifCodec(getHandle()));
+            if (future.isSuccess()) {
+                future.channel().close();
+            } else if (!disconnected && !unsubscribe) {
+                Throwable cause = future.cause();
+                if (cause == null) {
+                    ipCameraHandler.cameraCommunicationError("Camera failed to connect due to being cancelled");
+                    return;
                 }
-            });
-            bootstrap = localBootstap;
-        }
-        if (!mainEventLoopGroup.isShuttingDown()) {
-            // Tapo brand have different ports for the event xAddr to the other xAddr, can't use 1 port for all calls.
-            localBootstap.connect(new InetSocketAddress(ipAddress, port)).addListener(new ChannelFutureListener() {
-
-                @Override
-                public void operationComplete(@Nullable ChannelFuture future) {
-                    if (future == null) {
-                        return;
-                    }
-                    if (future.isDone() && future.isSuccess()) {
-                        Channel ch = future.channel();
-                        OnvifCodec onvifCodec = (OnvifCodec) ch.pipeline().get(ONVIF_CODEC);
-                        onvifCodec.setRequestType(requestType);
-                        ch.writeAndFlush(request);
-                    } else { // an error occurred
-                        if (future.isDone() && !future.isCancelled()) {
-                            Throwable cause = future.cause();
-                            String msg = cause.getMessage();
-                            logger.debug("Connect failed - cause is: {}", cause.getMessage());
-                            if (cause instanceof ConnectTimeoutException) {
-                                usingEvents = false;// Prevent Unsubscribe from being sent
-                                ipCameraHandler.cameraCommunicationError(
-                                        "Camera timed out when trying to connect to the ONVIF port:" + port);
-                            } else if ((cause instanceof ConnectException) && msg != null
-                                    && msg.contains("Connection refused")) {
-                                usingEvents = false;// Prevent Unsubscribe from being sent
-                                ipCameraHandler.cameraCommunicationError(
-                                        "Camera refused to connect when using ONVIF to port:" + port);
-                            }
-                        } else {
-                            ipCameraHandler.cameraCommunicationError("Camera failed to connect due to being cancelled");
-                        }
-                    }
+                String message = cause.getMessage();
+                logger.debug("Connect failed - cause is: {}", message);
+                if (cause instanceof ConnectTimeoutException) {
+                    usingEvents = false;
+                    ipCameraHandler.cameraCommunicationError(
+                            "Camera timed out when trying to connect to the ONVIF port:" + port);
+                } else if (cause instanceof ConnectException && message != null
+                        && message.contains("Connection refused")) {
+                    usingEvents = false;
+                    ipCameraHandler
+                            .cameraCommunicationError("Camera refused to connect when using ONVIF to port:" + port);
                 }
-            });
-        } else {
-            logger.debug("ONVIF message not sent as connection is shutting down");
-        }
+            }
+        });
     }
 
-    OnvifConnection getHandle() {
-        return this;
+    private Bootstrap createBootstrap() {
+        Bootstrap newBootstrap = new Bootstrap();
+        newBootstrap.group(new NioEventLoopGroup(2));
+        newBootstrap.channel(NioSocketChannel.class);
+        newBootstrap.option(ChannelOption.SO_KEEPALIVE, true);
+        newBootstrap.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 10000);
+        newBootstrap.option(ChannelOption.SO_SNDBUF, 1024 * 8);
+        newBootstrap.option(ChannelOption.SO_RCVBUF, 1024 * 1024);
+        newBootstrap.option(ChannelOption.TCP_NODELAY, true);
+        newBootstrap.handler(new ChannelInitializer<SocketChannel>() {
+            @Override
+            public void initChannel(SocketChannel socketChannel) {
+                socketChannel.pipeline().addLast("idleStateHandler", new IdleStateHandler(0, 0, 18));
+                socketChannel.pipeline().addLast("HttpClientCodec", new HttpClientCodec());
+                socketChannel.pipeline().addLast(ONVIF_CODEC, new OnvifCodec(OnvifConnection.this));
+            }
+        });
+        return newBootstrap;
     }
 
     void getIPandPortFromUrl(String url) {
@@ -1172,11 +1177,10 @@ public class OnvifConnection {
     public void connect(boolean useEvents) {
         connecting.lock();
         try {
-            if (!isConnected) {
+            if (!disconnected && !isConnected) {
                 logger.debug("Connecting {} to ONVIF", ipAddress);
-                threadPool = Executors.newScheduledThreadPool(2);
-                sendOnvifRequest(RequestType.GetSystemDateAndTime, deviceXAddr);
                 usingEvents = useEvents;
+                sendOnvifRequest(RequestType.GetSystemDateAndTime, deviceXAddr);
                 sendOnvifRequest(RequestType.GetCapabilities, deviceXAddr);
             }
         } finally {
@@ -1231,44 +1235,37 @@ public class OnvifConnection {
     public void setIsConnected(boolean isConnected) {
         connecting.lock();
         try {
-            this.isConnected = isConnected;
+            if (!disconnected) {
+                this.isConnected = isConnected;
+            }
         } finally {
             connecting.unlock();
         }
     }
 
-    private void cleanup() {
-        if (!isConnected && !mainEventLoopGroup.isShuttingDown()) {
-            try {
-                mainEventLoopGroup.shutdownGracefully();
-                mainEventLoopGroup.awaitTermination(3, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-                logger.warn("ONVIF was not cleanly shutdown, due to being interrupted");
-            } finally {
-                logger.debug("Eventloop is shutdown: {}", mainEventLoopGroup.isShutdown());
-                bootstrap = null;
-                threadPool.shutdown();
-            }
-        }
-    }
-
     public void disconnect() {
-        connecting.lock();// Lock out multiple disconnect()/connect() attempts as we try to send Unsubscribe.
+        connecting.lock();
         try {
-            if (bootstrap != null) {
-                if (isConnected && usingEvents && !mainEventLoopGroup.isShuttingDown()
-                        && !subscriptionXAddr.isEmpty()) {
-                    // Only makes sense to send if connected
-                    // Some cameras may continue to send events even when they can't reach a server.
-                    sendOnvifRequest(RequestType.Unsubscribe, subscriptionXAddr);
-                }
-                // give time for the Unsubscribe request to be sent, shutdownGracefully will try to send it first.
-                threadPool.schedule(this::cleanup, 50, TimeUnit.MILLISECONDS);
-            } else {
-                cleanup();
+            disconnected = true;
+            boolean unsubscribe = isConnected && usingEvents && !subscriptionXAddr.isEmpty();
+            isConnected = false;
+            Bootstrap currentBootstrap = bootstrap;
+            bootstrap = null;
+            if (currentBootstrap == null) {
+                return;
             }
 
-            isConnected = false;// isConnected is not thread safe, connecting.lock() used as fix.
+            EventLoopGroup group = currentBootstrap.config().group();
+            if (unsubscribe) {
+                try {
+                    sendOnvifRequest(currentBootstrap, RequestType.Unsubscribe, subscriptionXAddr);
+                } finally {
+                    // Give Unsubscribe a chance to be sent before Netty closes the channels.
+                    group.schedule((Runnable) group::shutdownGracefully, 50, TimeUnit.MILLISECONDS);
+                }
+            } else {
+                group.shutdownGracefully();
+            }
         } finally {
             connecting.unlock();
         }
