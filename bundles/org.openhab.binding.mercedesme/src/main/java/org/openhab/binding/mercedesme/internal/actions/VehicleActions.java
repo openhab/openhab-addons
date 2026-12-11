@@ -102,7 +102,8 @@ public class VehicleActions implements ThingActions {
     }
 
     /**
-     * Sets the seats that take part in preconditioning. A seat given as null stays unchanged.
+     * Sets the seats that take part in preconditioning. A seat given as null is left out of the request; what the
+     * vehicle does with it is up to the vehicle.
      *
      * @return true if the request was sent to the vehicle
      */
