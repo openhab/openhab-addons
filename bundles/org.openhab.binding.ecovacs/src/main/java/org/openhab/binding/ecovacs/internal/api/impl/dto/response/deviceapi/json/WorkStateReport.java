@@ -55,7 +55,10 @@ public class WorkStateReport {
         if ("cleaning".equals(robotState.state) && robotState.cleanState != null) {
             modeValue = robotState.cleanState.type;
         } else if ("idle".equals(robotState.state)) {
-            modeValue = stationState.state;
+            // while the robot rests, the station may report states without a matching clean mode, e.g.
+            // dirtyTankHeating on the Deebot X12S; the robot is idle then
+            CleanMode stationMode = stationState != null ? gson.fromJson(stationState.state, CleanMode.class) : null;
+            return stationMode != null ? stationMode : CleanMode.IDLE;
         } else {
             modeValue = robotState.state;
         }

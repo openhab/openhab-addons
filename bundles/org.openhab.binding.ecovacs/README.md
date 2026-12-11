@@ -125,7 +125,7 @@ Remarks:
 - [13] Only present if device supports True Detect 3D
 - [14] Only present if device has voice reporting
 - [15] Only present if device has a mopping system. Possible values include `low`, `medium`, `high` and `veryhigh`
-- [16] Only present on Deebot X8 or newer.
+- [16] Only present on Deebot X8 or newer. The value is given in the scale of the device, which may end below 100; e.g. the Deebot X12S uses values up to 50, like its app.
 - [17] Only present on devices which report their map as outlines (e.g. Deebot X12S). Rooms are updated by polling, position and path of the robot as reported by the device.
 - [18] Only present on devices which report their map as outlines. Contains a JSON array with the ID, name, center and outline of each room. The ID is the letter to be used with the `spotArea` command, center and outline are given as `[x, y]` in percent of the width and height of the `current-map` image, e.g. `[{"id":"A","name":"Kitchen","center":[40.2,55.0],"outline":[[30.0,40.1],[50.5,40.1],[50.5,70.0],[30.0,70.0]]}]`.
 
