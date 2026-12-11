@@ -215,7 +215,7 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
         if (conditions == null) {
             return true;
         }
-        for (String entry : conditions.split(",")) {
+        for (String entry : conditions.split(",", -1)) {
             String pair = entry.trim();
             int separator = pair.indexOf('=');
             if (separator <= 0) {
