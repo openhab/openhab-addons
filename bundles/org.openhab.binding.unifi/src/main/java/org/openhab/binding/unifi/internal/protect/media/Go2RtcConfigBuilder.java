@@ -121,7 +121,7 @@ public class Go2RtcConfigBuilder {
 
         // rtsp
         sb.append("rtsp:\n");
-        sb.append("  listen: \"").append(":").append(rtspListenPort).append("\"\n\n");
+        sb.append("  listen: \"").append("127.0.0.1:").append(rtspListenPort).append("\"\n\n");
 
         // streams
         sb.append("streams:\n");
