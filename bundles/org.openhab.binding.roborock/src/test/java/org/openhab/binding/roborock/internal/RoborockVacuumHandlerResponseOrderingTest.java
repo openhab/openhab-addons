@@ -103,7 +103,7 @@ class RoborockVacuumHandlerResponseOrderingTest {
         verify(callback).stateUpdated(currentRoomUID, new StringType("Flur"));
     }
 
-@Test
+    @Test
     @Timeout(10)
     void overlappingMapRefreshAndExportHandleRepliesInReverseOrder(@TempDir Path directory) throws Exception {
         try (MockedStatic<ThreadPoolManager> threadPools = mockStatic(ThreadPoolManager.class)) {
@@ -173,7 +173,8 @@ class RoborockVacuumHandlerResponseOrderingTest {
                     assertArrayEquals(exportPayload, input.readAllBytes());
                 }
 
-                handler.handleMessage(mapResponse(packetBuilder, requests.getFirst(), mapPayloadWithRobotOnSegment(SEGMENT)));
+                handler.handleMessage(
+                        mapResponse(packetBuilder, requests.getFirst(), mapPayloadWithRobotOnSegment(SEGMENT)));
                 verify(callback).stateUpdated(currentRoomUID, new StringType("Hall"));
             } finally {
                 handler.dispose();
@@ -210,8 +211,7 @@ class RoborockVacuumHandlerResponseOrderingTest {
     private static byte[] mapRequestAcknowledgement(RoborockAccountHandler account, int requestId) {
         String reply = "{\"id\":%d,\"result\": [\"ok\"]}".formatted(requestId);
         String payload = new Gson().toJson(Map.of("dps", Map.of("102", reply)));
-        return account.build("", PROTOCOL_JSON, 12345,
-                payload.getBytes(StandardCharsets.UTF_8));
+        return account.build("", PROTOCOL_JSON, 12345, payload.getBytes(StandardCharsets.UTF_8));
     }
 
     /** A parseable map payload with the robot positioned inside the given segment. */
