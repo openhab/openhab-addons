@@ -33,7 +33,7 @@ Bouncy Castle (org.bouncycastle:bcprov-jdk18on, bcpkix-jdk18on, bcutil-jdk18on)
 
 The following libraries are installed as separate bundles by the add-on's Karaf feature.
 
-Netty (io.netty:netty-buffer, netty-codec-base, netty-codec-compression, netty-codec-http, netty-common, netty-handler, netty-resolver, netty-transport, netty-transport-native-unix-common)
+Netty (io.netty:netty-buffer, netty-codec, netty-codec-http, netty-common, netty-handler, netty-resolver, netty-transport, netty-transport-native-unix-common)
 * License: Apache 2.0 License
 * Project: https://netty.io/
 * Source:  https://github.com/netty/netty

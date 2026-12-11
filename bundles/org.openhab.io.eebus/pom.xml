@@ -15,20 +15,9 @@
   <name>openHAB Add-ons :: Bundles :: IO :: EEBus</name>
 
   <properties>
-    <!-- jEEBus.SHIP 3.x requires Netty 4.2.x at the OSGi Import-Package level
-         (io.netty.*;version="[4.2,5)"). This is intentionally NOT ${netty.version}
-         (which openhab-addons pins to the 4.1.x line elsewhere) - the two Netty
-         major versions are installed as separate OSGi bundles side by side, which
-         the framework resolves independently per importing bundle. -->
-    <eebus.netty.version>4.2.17.Final</eebus.netty.version>
-    <!-- jeebus.ship/spine and BouncyCastle are declared as direct compile deps below, so
-         bnd embeds them into this bundle's own jar (Private-Package) rather than treating
-         them as external Import-Package - see feature.xml for what actually stays external.
-         Netty itself loses its precise version constraint once ship's classes are embedded
-         rather than imported, so it's restated explicitly here to stop the OSGi resolver
-         from accidentally satisfying it against openhab-addons' own (incompatible) 4.1.x
-         Netty bundles. -->
-    <bnd.importpackage>io.netty.*;version="[4.2,5)"</bnd.importpackage>
+    <dep.noembedding>netty-codec-http</dep.noembedding>
+    <!-- Embedding SHIP drops its Netty import range from the generated OSGi manifest. -->
+    <bnd.importpackage>io.netty.*;version="[4.1,5)"</bnd.importpackage>
   </properties>
 
   <dependencies>
@@ -38,7 +27,14 @@
     <dependency>
       <groupId>org.openmuc.jeebus</groupId>
       <artifactId>ship</artifactId>
-      <version>3.2.1</version>
+      <version>3.3.1</version>
+      <exclusions>
+        <!-- The published Maven POM selects Netty 4.2, but SHIP supports Netty 4.1. -->
+        <exclusion>
+          <groupId>io.netty</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.openmuc.jeebus</groupId>
@@ -62,6 +58,14 @@
       <groupId>org.openmuc.jeebus.usecase.powerlimitation</groupId>
       <artifactId>lpp-controllablesystem</artifactId>
       <version>1.1.0</version>
+    </dependency>
+
+    <!-- Use the same Netty on the Maven test classpath and in the Karaf feature. -->
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-http</artifactId>
+      <version>${netty.version}</version>
+      <scope>runtime</scope>
     </dependency>
 
     <!-- Used directly by this add-on to provision the SHIP node's self-signed
