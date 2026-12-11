@@ -513,6 +513,12 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
         } else {
             newProperties = null;
         }
+        String legacyHsbOwnerRecord = legacyHsbOwnerRecord(lightModelsByService);
+        if (legacyHsbOwnerRecord != null
+                && !legacyHsbOwnerRecord.equals(oldProperties.get(PROPERTY_LEGACY_HSB_OWNER))) {
+            newProperties = newProperties != null ? newProperties : new HashMap<>(oldProperties);
+            newProperties.put(PROPERTY_LEGACY_HSB_OWNER, legacyHsbOwnerRecord);
+        }
 
         SemanticTag newEquipmentTag = accessory.getSemanticEquipmentTag();
         if (newEquipmentTag == null && oldProperties.get(PROPERTY_ACCESSORY_CATEGORY) instanceof String catProperty
@@ -856,7 +862,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             ChannelUID uid = new ChannelUID(thing.getUID(), hsbChannelId);
             Channel hsbChannel = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
                     .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR)
-                    .withProperties(Map.of(PROPERTY_LIGHT_SERVICE_IID, String.valueOf(serviceIid))).build();
+                    .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR).build();
             channels.put(uid.getId(), hsbChannel); // add to channels map
             logChannelInformation(hsbChannel);
             instances.add(new LightModelInstance(lightModel, uid, List.copyOf(links)));
@@ -865,30 +871,34 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
-     * Returns the iid of the light service that owns the legacy HSB channel ID, or null if no light service owns it.
-     * The owner is recorded as a property of the existing legacy channel, so that the channel ID stays with its
-     * service when the services are reordered. The legacy ID is only given to a new light service if there are no
-     * other combined HSB channels yet, and it is never transferred to another service when its owner is removed.
+     * Returns the iid of the light service that owns the legacy HSB channel ID, or null if the owner is currently
+     * absent. The owner is recorded in the thing properties (see legacyHsbOwnerRecord), so the legacy ID is not given
+     * to another light service while its owner is removed, and returns to its owner when it reappears.
      *
      * @param lightModelsByService the light models keyed by the iid of their service
      */
     private @Nullable Long legacyHsbOwner(Map<Long, LightModel> lightModelsByService) {
-        Set<Long> lightIids = lightModelsByService.keySet();
-        Long firstLightIid = lightIids.isEmpty() ? null : Collections.min(lightIids);
-        if (thing.getChannel(LEGACY_HSB_CHANNEL_ID) instanceof Channel legacyChannel) {
-            if (!(legacyChannel.getProperties().get(PROPERTY_LIGHT_SERVICE_IID) instanceof String ownerProperty)) {
-                return firstLightIid; // channel was created before its owner was recorded
+        String ownerRecord = legacyHsbOwnerRecord(lightModelsByService);
+        for (Long iid : lightModelsByService.keySet()) {
+            if (String.valueOf(iid).equals(ownerRecord)) {
+                return iid;
             }
-            for (Long iid : lightModelsByService.keySet()) {
-                if (String.valueOf(iid).equals(ownerProperty)) {
-                    return iid;
-                }
-            }
-            return null;
         }
-        boolean otherHsbChannelExists = thing.getChannels().stream()
-                .anyMatch(channel -> channel.getUID().getId().startsWith(LEGACY_HSB_CHANNEL_ID + "-"));
-        return otherHsbChannelExists ? null : firstLightIid;
+        return null;
+    }
+
+    /**
+     * Returns the iid of the legacy HSB channel owner as recorded in the thing properties. If nothing has been recorded
+     * yet, the first light service becomes the owner. The record is independent of the channels, so it survives the
+     * removal of the owner's channel and is only changed when it is first written.
+     *
+     * @param lightModelsByService the light models keyed by the iid of their service
+     */
+    private @Nullable String legacyHsbOwnerRecord(Map<Long, LightModel> lightModelsByService) {
+        if (thing.getProperties().get(PROPERTY_LEGACY_HSB_OWNER) instanceof String recorded) {
+            return recorded;
+        }
+        return lightModelsByService.isEmpty() ? null : String.valueOf(Collections.min(lightModelsByService.keySet()));
     }
 
     /**

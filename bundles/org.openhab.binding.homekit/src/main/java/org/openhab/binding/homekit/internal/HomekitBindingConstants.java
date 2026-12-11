@@ -86,10 +86,10 @@ public class HomekitBindingConstants {
     public static final String PROPERTY_ACCESSORY_CATEGORY = "accessoryCategory";
     public static final String PROPERTY_UNIQUE_ID = CONFIG_UNIQUE_ID;
     public static final String PROPERTY_CONVERTED_FROM_ACCESSORY = "convertedFromStandaloneAccessory";
+    public static final String PROPERTY_LEGACY_HSB_OWNER = "legacyHsbOwnerIid";
 
     // channel properties
     public static final String PROPERTY_IID = "iid";
-    public static final String PROPERTY_LIGHT_SERVICE_IID = "lightServiceIid";
     public static final String PROPERTY_FORMAT = "format";
     public static final String PROPERTY_DATA_TYPE = "dataType";
 
