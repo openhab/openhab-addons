@@ -1,0 +1,49 @@
+This content is produced and maintained by the openHAB project.
+
+* Project home: https://www.openhab.org
+
+== Declared Project Licenses
+
+This program and the accompanying materials are made available under the terms
+of the Eclipse Public License 2.0 which is available at
+https://www.eclipse.org/legal/epl-2.0/.
+
+== Source Code
+
+https://github.com/openhab/openhab-addons
+
+== Third-party Content
+
+The following libraries are embedded in this bundle.
+
+jEEBus SHIP and SPINE (org.openmuc.jeebus:ship, org.openmuc.jeebus:spine)
+* License: EPL 2.0 License
+* Project: https://www.openmuc.org/eebus/
+* Source:  https://github.com/openmuc/jeebus.ship, https://github.com/openmuc/jeebus.spine
+
+jEEBus power limitation use cases (org.openmuc.jeebus.usecase.powerlimitation:abstract-controllablesystem, lpc-controllablesystem, lpp-controllablesystem)
+* License: EPL 2.0 License
+* Project: https://www.openmuc.org/eebus/
+* Source:  https://github.com/openmuc/jeebus.usecase.powerlimitation.controllablesystem
+
+Bouncy Castle (org.bouncycastle:bcprov-jdk18on, bcpkix-jdk18on, bcutil-jdk18on)
+* License: MIT License (Bouncy Castle Licence)
+* Project: https://www.bouncycastle.org/
+* Source:  https://github.com/bcgit/bc-java
+
+The following libraries are installed as separate bundles by the add-on's Karaf feature.
+
+Jackson (com.fasterxml.jackson.core:jackson-core, jackson-databind, com.fasterxml.jackson.module:jackson-module-jakarta-xmlbind-annotations)
+* License: Apache 2.0 License
+* Project: https://github.com/FasterXML/jackson
+* Source:  https://github.com/FasterXML/jackson-databind
+
+JAXB Tools plugins runtime (org.jvnet.jaxb:jaxb-plugins-runtime)
+* License: BSD-style License
+* Project: https://github.com/highsource/jaxb-tools
+* Source:  https://github.com/highsource/jaxb-tools
+
+JSR-305 annotations (com.google.code.findbugs:jsr305)
+* License: Apache 2.0 License
+* Project: https://code.google.com/archive/p/jsr-305/
+* Source:  https://code.google.com/archive/p/jsr-305/
