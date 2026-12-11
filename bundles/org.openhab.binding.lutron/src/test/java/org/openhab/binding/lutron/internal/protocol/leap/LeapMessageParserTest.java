@@ -134,6 +134,14 @@ class LeapMessageParserTest {
             "Url":"/server/1/status/ping"},"Body":{"PingResponse":{"LEAPVersion":1.115}}}""";
 
     @Test
+    void responseWithAClientTagOfTheUserIsDispatched() {
+        // A raw request on the command channel may set its own ClientTag
+        parser.handleMessage(areas("my-tag", null, 4));
+
+        assertEquals(List.of("/area/4"), dispatchedAreas());
+    }
+
+    @Test
     void resetDiscardsPagesOfPreviousConnection() {
         parser.handleMessage(areas(null, TOKEN, 1));
         String tag = nextPageRequestHeader().get("ClientTag").getAsString();

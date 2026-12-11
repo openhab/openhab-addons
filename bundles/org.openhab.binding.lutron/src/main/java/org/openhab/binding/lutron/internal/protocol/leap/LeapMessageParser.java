@@ -76,6 +76,8 @@ public class LeapMessageParser {
     private final LeapMessageParserCallbacks callback;
     private final Clock clock;
 
+    static final String PAGE_TAG_PREFIX = "openhab-page-";
+
     // Pages collected so far, keyed by the ClientTag of the request for the next page
     private final Map<String, PagedBody> pagedBodies = new HashMap<>();
 
@@ -201,10 +203,10 @@ public class LeapMessageParser {
             JsonObject header = message.get("Header").getAsJsonObject();
             Header headerObj = gson.fromJson(header, Header.class);
 
-            // Only requests for a next page carry a ClientTag
+            // A request sent on the command channel may carry a ClientTag of its own, so only the binding's tags count
             PagedBody earlier = null;
             String clientTag = headerObj.clientTag;
-            if (clientTag != null) {
+            if (clientTag != null && clientTag.startsWith(PAGE_TAG_PREFIX)) {
                 earlier = pagedBodies.remove(clientTag);
                 if (earlier == null) {
                     logger.debug("Ignoring page of {} requested on an earlier connection", headerObj.url);
@@ -337,7 +339,7 @@ public class LeapMessageParser {
             return body;
         }
 
-        String nextTag = UUID.randomUUID().toString();
+        String nextTag = PAGE_TAG_PREFIX + UUID.randomUUID();
         pagedBodies.put(nextTag,
                 new PagedBody(messageBodyType, list.getKey(), items, clock.instant().plus(PAGE_TIMEOUT)));
         logger.trace("Requesting next page of {} after {} objects", url, items.size());
