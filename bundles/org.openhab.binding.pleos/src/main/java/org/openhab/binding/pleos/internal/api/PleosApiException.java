@@ -27,7 +27,7 @@ public class PleosApiException extends Exception {
 
     public static final Set<String> RETRYABLE_TOKEN_CODES = Set.of("40003", "40004", "4011");
     public static final Set<String> TEMPORARY_ERROR_CODES = Set.of("429", "50001", "5001", "50201");
-    public static final Set<String> FATAL_AUTH_CODES = Set.of("401", "403", "4009", "40404");
+    public static final Set<String> FATAL_AUTH_CODES = Set.of("401", "4009", "40404");
     public static final Set<String> INVALID_PARAMETER_CODES = Set.of("40001", "4002");
 
     private static final long serialVersionUID = 1L;

@@ -268,22 +268,39 @@ public class PleosVehicleHandler extends BaseThingHandler {
             }
         }
 
+        boolean anyEndpointAllowed = false;
+
         // --------------------------------------------------------------------
         // Each endpoint is called in its own try/catch so that a 4045
         // “no data available” does NOT abort the remaining updates.
         // --------------------------------------------------------------------
         if (vehicleType.supportsCharging()) {
-            fetchAndUpdate(generation, "Battery", () -> apiClient.getBatteryStatus(vin), this::updateBatteryStatus);
+            anyEndpointAllowed |= fetchAndUpdate(generation, "Battery", () -> apiClient.getBatteryStatus(vin),
+                    this::updateBatteryStatus);
         }
-        fetchAndUpdate(generation, "Powertrain", () -> apiClient.getPowertrainStatus(vin),
+        anyEndpointAllowed |= fetchAndUpdate(generation, "Powertrain", () -> apiClient.getPowertrainStatus(vin),
                 this::updatePowertrainStatus);
-        fetchAndUpdate(generation, "Location", () -> apiClient.getLocationInfo(vin), this::updateLocationStatus);
-        fetchAndUpdate(generation, "Driving", () -> apiClient.getOperationStatus(vin), this::updateDrivingStatus);
-        fetchAndUpdate(generation, "Vehicle-status", () -> apiClient.getVehicleStatus(vin), this::updateVehicleStatus);
+        anyEndpointAllowed |= fetchAndUpdate(generation, "Location", () -> apiClient.getLocationInfo(vin),
+                this::updateLocationStatus);
+        anyEndpointAllowed |= fetchAndUpdate(generation, "Driving", () -> apiClient.getOperationStatus(vin),
+                this::updateDrivingStatus);
+        anyEndpointAllowed |= fetchAndUpdate(generation, "Vehicle-status", () -> apiClient.getVehicleStatus(vin),
+                this::updateVehicleStatus);
         // Freezer is an optional feature; 4045 (no data) is expected if not equipped
-        fetchAndUpdate(generation, "Freezer", () -> apiClient.getFreezerStatus(vin), this::updateFreezerStatus);
+        anyEndpointAllowed |= fetchAndUpdate(generation, "Freezer", () -> apiClient.getFreezerStatus(vin),
+                this::updateFreezerStatus);
 
-        if (generation == refreshGeneration.get() && getThing().getStatus() != ThingStatus.ONLINE) {
+        if (generation != refreshGeneration.get()) {
+            return;
+        }
+
+        if (!anyEndpointAllowed) {
+            updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING,
+                    "@text/vehicle-handler.status.missing-vehicle-consent");
+            return;
+        }
+
+        if (getThing().getStatus() != ThingStatus.ONLINE) {
             updateStatus(ThingStatus.ONLINE);
         }
     }
@@ -293,44 +310,42 @@ public class PleosVehicleHandler extends BaseThingHandler {
         T get() throws PleosApiException;
     }
 
-    private <T> void fetchAndUpdate(int generation, String endpointName, EndpointSupplier<T> fetcher,
+    private <T> boolean fetchAndUpdate(int generation, String endpointName, EndpointSupplier<T> fetcher,
             Consumer<T> updater) throws PleosApiException {
         if (generation != refreshGeneration.get()) {
-            return;
+            return false;
         }
         try {
             T response = fetcher.get();
             if (generation != refreshGeneration.get()) {
-                return;
+                return false;
             }
             updater.accept(response);
+            return true;
         } catch (PleosApiException e) {
             if (generation != refreshGeneration.get()) {
-                return;
+                return false;
             }
             if (!e.isNoDataAvailable()) {
-                throw e;
+                logger.debug("{} endpoint for {} not available (4045): {}", endpointName, vin, e.getMessage());
+                return true;
             }
-            logger.debug("{} endpoint for {} not available (4045): {}", endpointName, vin, e.getMessage());
+            if (e.isPermissionDenied()) {
+                logger.debug("{} endpoint for {} permission denied (403): {}", endpointName, vin, e.getMessage());
+                return false;
+            }
+            throw e;
         }
     }
 
     private void handleApiException(PleosAccountHandler accountHandler, PleosApiClient apiClient, PleosApiException e) {
         if (e.isAuthError()) {
             String msg = e.getMessage();
-            if (e.isPermissionDenied()) {
-                if (accountHandler.handleFatalAuthError(apiClient, "@text/account-handler.status.api-permission-denied",
-                        true)) {
-                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE,
-                            "@text/account-handler.status.api-permission-denied");
-                }
-            } else {
-                if (accountHandler.handleFatalAuthError(apiClient, msg != null ? msg : "Authentication failed",
-                        false)) {
-                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, msg);
-                }
+            if (accountHandler.handleFatalAuthError(apiClient, msg != null ? msg : "Authentication failed", false)) {
+                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, msg);
             }
         } else if (e.isPermissionDenied()) {
+            // 403 / 5006 on vehicle-data endpoints affects ONLY this vehicle -> Account polling stays alive!
             logger.debug("Vehicle {} permission denied: {}", vin, e.getMessage());
             updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING,
                     "@text/vehicle-handler.status.missing-vehicle-consent");
