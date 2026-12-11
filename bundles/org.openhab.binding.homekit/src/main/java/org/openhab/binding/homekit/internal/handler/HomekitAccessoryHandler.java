@@ -836,7 +836,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     private void lightModelFinalize(Accessory accessory, Map<Long, LightModel> lightModelsByService,
             Map<String, Channel> channels) {
         Map<String, Channel> channelsByIid = mapChannelsByIid(channels);
-        @Nullable Long legacyOwner = legacyHsbOwner(lightModelsByService);
+        Long legacyOwner = legacyHsbOwner(lightModelsByService);
         List<LightModelInstance> instances = new ArrayList<>();
         for (Service service : accessory.services) {
             if (!(service.iid instanceof Long serviceIid)
@@ -874,7 +874,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      */
     private @Nullable Long legacyHsbOwner(Map<Long, LightModel> lightModelsByService) {
         Set<Long> lightIids = lightModelsByService.keySet();
-        @Nullable Long firstLightIid = lightIids.isEmpty() ? null : Collections.min(lightIids);
+        Long firstLightIid = lightIids.isEmpty() ? null : Collections.min(lightIids);
         if (thing.getChannel(LEGACY_HSB_CHANNEL_ID) instanceof Channel legacyChannel) {
             if (!(legacyChannel.getProperties().get(PROPERTY_LIGHT_SERVICE_IID) instanceof String ownerProperty)) {
                 return firstLightIid; // channel was created before its owner was recorded

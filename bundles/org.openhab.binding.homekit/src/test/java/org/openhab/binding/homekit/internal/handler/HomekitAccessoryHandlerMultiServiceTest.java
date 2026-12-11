@@ -326,7 +326,9 @@ class HomekitAccessoryHandlerMultiServiceTest {
             List<Object> instances = lightModelInstances(handler);
             assertEquals("hsb-combined-channel-10", ((ChannelUID) accessor(instances.get(0), "hsbChannelUID")).getId());
             assertEquals("hsb-combined-channel", ((ChannelUID) accessor(instances.get(1), "hsbChannelUID")).getId());
-            assertEquals("20", channels.get("hsb-combined-channel").getProperties().get(PROPERTY_LIGHT_SERVICE_IID));
+            Channel combinedChannel = channels.get("hsb-combined-channel");
+            assertNotNull(combinedChannel);
+            assertEquals("20", combinedChannel.getProperties().get(PROPERTY_LIGHT_SERVICE_IID));
         } finally {
             handler.dispose();
         }
