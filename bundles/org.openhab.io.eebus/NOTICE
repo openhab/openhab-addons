@@ -33,35 +33,15 @@ Bouncy Castle (org.bouncycastle:bcprov-jdk18on, bcpkix-jdk18on, bcutil-jdk18on)
 
 The following libraries are installed as separate bundles by the add-on's Karaf feature.
 
-Netty (io.netty:netty-buffer, netty-codec, netty-codec-http, netty-common, netty-handler, netty-resolver, netty-transport, netty-transport-native-unix-common)
-* License: Apache 2.0 License
-* Project: https://netty.io/
-* Source:  https://github.com/netty/netty
-
-Jackson (com.fasterxml.jackson.core:jackson-core, jackson-databind, jackson-annotations, com.fasterxml.jackson.module:jackson-module-jakarta-xmlbind-annotations)
+Jackson (com.fasterxml.jackson.core:jackson-core, jackson-databind, com.fasterxml.jackson.module:jackson-module-jakarta-xmlbind-annotations)
 * License: Apache 2.0 License
 * Project: https://github.com/FasterXML/jackson
 * Source:  https://github.com/FasterXML/jackson-databind
-
-Jakarta XML Binding and Activation (jakarta.xml.bind:jakarta.xml.bind-api, jakarta.activation:jakarta.activation-api, org.glassfish.jaxb:jaxb-core, txw2, org.eclipse.angus:angus-activation, com.sun.istack:istack-commons-runtime)
-* License: EDL 1.0 License (BSD-3-Clause)
-* Project: https://eclipse-ee4j.github.io/jaxb-ri/
-* Source:  https://github.com/eclipse-ee4j/jaxb-ri, https://github.com/jakartaee/jaxb-api, https://github.com/jakartaee/jaf-api, https://github.com/eclipse-ee4j/angus-activation, https://github.com/eclipse-ee4j/jaxb-istack-commons
 
 JAXB Tools plugins runtime (org.jvnet.jaxb:jaxb-plugins-runtime)
 * License: BSD-style License
 * Project: https://github.com/highsource/jaxb-tools
 * Source:  https://github.com/highsource/jaxb-tools
-
-Gson (com.google.code.gson:gson)
-* License: Apache 2.0 License
-* Project: https://github.com/google/gson
-* Source:  https://github.com/google/gson
-
-JmDNS (org.jmdns:jmdns)
-* License: Apache 2.0 License
-* Project: https://jmdns.org
-* Source:  https://github.com/jmdns/jmdns
 
 JSR-305 annotations (com.google.code.findbugs:jsr305)
 * License: Apache 2.0 License

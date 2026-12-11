@@ -4,42 +4,21 @@
 
 	<feature name="openhab-misc-eebus" description="EEBus Integration" version="${project.version}">
 		<feature>openhab-runtime-base</feature>
+		<feature>openhab.tp-gson</feature>
+		<feature>openhab.tp-jackson</feature>
+		<feature>openhab.tp-jaxb</feature>
+		<feature>openhab.tp-jmdns</feature>
 		<feature>openhab.tp-netty</feature>
-		<feature prerequisite="true">wrap</feature>
 
-		<!-- jEEBus.SHIP + jEEBus.SPINE, the LPC/LPP use-case actors, and BouncyCastle are all
-			declared as direct compile dependencies in pom.xml, so bnd embeds them straight into
-			this bundle's own jar (Private-Package) rather than as separate bundles here.
-			Everything below is what actually stays an
-			external OSGi Import-Package requirement after that embedding. -->
-
-		<!-- SHIP transitive deps: Gson (message framing), jmDNS (pairing discovery), and JSR-305
-			annotations. bcutil-jdk18on is declared as a direct pom.xml dependency alongside
-			bcprov/bcpkix (all three embedded, matching org.openhab.io.homekit) rather than left
-			here as an external bundle - it needs org.bouncycastle.asn1 packages that only exist
-			as embedded classes once bcprov/bcpkix stop being separate OSGi bundles, so leaving it
-			external here left that Import-Package unsatisfiable. -->
-		<bundle dependency="true">mvn:com.google.code.gson/gson/${gson.version}</bundle>
-		<bundle dependency="true">mvn:org.jmdns/jmdns/3.6.5</bundle>
 		<bundle dependency="true">mvn:com.google.code.findbugs/jsr305/3.0.2</bundle>
 
-		<!-- SPINE transitive deps: Jackson (SPINE XML/JSON datagram parsing) and the JAXB
-			runtime used to generate/validate the SPINE datagram classes. jaxb-core and its own
-			transitive deps (activation, istack, txw2) aren't reachable from static bytecode
-			analysis (JAXB loads them via SPI), so they don't show up in the generated
-			Import-Package, but are still needed at runtime - kept here defensively. -->
+		<!-- SPINE still uses Jackson 2. openHAB's Jackson 3 feature supplies the shared annotations. -->
 		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-databind/${jackson2.version}</bundle>
-		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-annotations/${jackson.annotations.version}</bundle>
 		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-core/${jackson2.version}</bundle>
 		<bundle dependency="true">mvn:com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/${jackson2.version}</bundle>
-		<bundle dependency="true">mvn:jakarta.xml.bind/jakarta.xml.bind-api/4.0.5</bundle>
-		<bundle dependency="true">mvn:jakarta.activation/jakarta.activation-api/2.1.0</bundle>
+
+		<!-- SPINE's generated classes also use JAXB Tools, which is separate from the JAXB runtime. -->
 		<bundle dependency="true">mvn:org.jvnet.jaxb/jaxb-plugins-runtime/4.0.16</bundle>
-		<bundle dependency="true">mvn:org.glassfish.jaxb/jaxb-core/4.0.6</bundle>
-		<bundle dependency="true">mvn:org.eclipse.angus/angus-activation/2.0.3</bundle>
-		<bundle dependency="true">mvn:com.sun.istack/istack-commons-runtime/4.1.2</bundle>
-		<!-- org.glassfish.jaxb:txw2 ships no OSGi manifest at all (plain jar) -->
-		<bundle dependency="true">wrap:mvn:org.glassfish.jaxb/txw2/4.0.6$Bundle-SymbolicName=org.glassfish.jaxb.txw2&amp;Bundle-Version=4.0.6</bundle>
 
 		<bundle start-level="80">mvn:org.openhab.addons.bundles/org.openhab.io.eebus/${project.version}</bundle>
 	</feature>
