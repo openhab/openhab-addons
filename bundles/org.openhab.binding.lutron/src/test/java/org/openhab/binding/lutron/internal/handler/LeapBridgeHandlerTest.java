@@ -396,7 +396,7 @@ class LeapBridgeHandlerTest {
     }
 
     @Test
-    void keepaliveIsSentEveryMinuteByDefault() throws Exception {
+    void keepaliveIsScheduledEveryMinuteByDefault() throws Exception {
         BlockingQueue<String> requests = new LinkedBlockingQueue<>();
         addConnection(false, recordRequests(requests));
         handler.initialize();

@@ -168,7 +168,8 @@ If this happens, the leapbridge status will be: "OFFLINE - COMMUNICATION_ERROR -
 
 The optional advanced parameter `heartbeat` can be used to set the interval between connection keepalive heartbeat messages, in minutes.
 It defaults to 1.
-A leapbridge Thing created with an older binding version keeps its configured interval, which was 5 by default.
+A leapbridge Thing created in the UI or by discovery with an older binding version keeps its stored interval, which was 5 by default.
+A leapbridge Thing defined in a `.things` file without `heartbeat` uses the new default.
 Note that the handler will wait up to 30 seconds for a heartbeat response before attempting to reconnect.
 The optional advanced parameter `reconnect` can be used to set the connection retry interval, in minutes.
 It also defaults to 5.
