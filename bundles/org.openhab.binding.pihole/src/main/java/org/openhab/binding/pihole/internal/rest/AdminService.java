@@ -147,7 +147,7 @@ public abstract class AdminService {
     /**
      * @return the message in Pi-hole's {"error":{"message":...}} or {"session":{"message":...}} answer, or null
      */
-    private static @Nullable String piHoleMessage(String content) {
+    private @Nullable String piHoleMessage(String content) {
         try {
             if (JsonParser.parseString(content) instanceof JsonObject root) {
                 for (String member : new String[] { "error", "session" }) {
@@ -158,7 +158,7 @@ public abstract class AdminService {
                 }
             }
         } catch (JsonParseException e) {
-            // the Content-Type promised JSON but the body is not: treat it as not coming from Pi-hole
+            logger.debug("Content-Type is JSON but the body is not, so this is probably not Pi-hole", e);
         }
         return null;
     }

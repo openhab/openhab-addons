@@ -219,6 +219,7 @@ public class JettyAdminServiceV6 extends AdminService {
         }
         var response = sendWithSession(sid -> getRequest(targetURI, sid, params));
 
+        @Nullable
         T answer = parse(response, clazz);
         if (answer != null) {
             return answer;
