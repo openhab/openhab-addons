@@ -68,7 +68,7 @@ public class IpCameraHandlerFactory extends BaseThingHandlerFactory {
             return new IpCameraHandler(thing, openhabIpAddress, groupTracker, stateDescriptionProvider, httpService,
                     authFilter);
         } else if (GROUP_SUPPORTED_THING_TYPES.contains(thingTypeUID)) {
-            return new IpCameraGroupHandler(thing, openhabIpAddress, groupTracker, httpService, authFilter);
+            return new IpCameraGroupHandler(thing, groupTracker, httpService, authFilter);
         }
         return null;
     }

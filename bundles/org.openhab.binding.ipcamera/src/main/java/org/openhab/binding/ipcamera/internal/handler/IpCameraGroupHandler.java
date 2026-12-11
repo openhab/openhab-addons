@@ -30,7 +30,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.ipcamera.internal.GroupConfig;
 import org.openhab.binding.ipcamera.internal.GroupTracker;
-import org.openhab.binding.ipcamera.internal.Helper;
 import org.openhab.binding.ipcamera.internal.servlet.GroupServlet;
 import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.library.types.OnOffType;
@@ -62,7 +61,6 @@ public class IpCameraGroupHandler extends BaseThingHandler {
     private final ScheduledExecutorService pollCameraGroup = Executors.newSingleThreadScheduledExecutor();
     private @Nullable ScheduledFuture<?> pollCameraGroupJob = null;
     private @Nullable GroupServlet servlet;
-    public String hostIp;
     private boolean motionChangesOrder = true;
     public int serverPort = 0;
     public String playList = "";
@@ -74,15 +72,10 @@ public class IpCameraGroupHandler extends BaseThingHandler {
     private int discontinuitySequence = 0;
     private GroupTracker groupTracker;
 
-    public IpCameraGroupHandler(Thing thing, @Nullable String openhabIpAddress, GroupTracker groupTracker,
-            HttpService httpService, AuthFilter authFilter) {
+    public IpCameraGroupHandler(Thing thing, GroupTracker groupTracker, HttpService httpService,
+            AuthFilter authFilter) {
         super(thing);
         groupConfig = getConfigAs(GroupConfig.class);
-        if (openhabIpAddress != null) {
-            hostIp = openhabIpAddress;
-        } else {
-            hostIp = Helper.getLocalIpAddress();
-        }
         this.groupTracker = groupTracker;
         this.httpService = httpService;
         this.authFilter = authFilter;
@@ -187,12 +180,10 @@ public class IpCameraGroupHandler extends BaseThingHandler {
 
     public void startStreamServer() {
         servlet = new GroupServlet(this, httpService, authFilter);
-        updateState(CHANNEL_MJPEG_URL, new StringType("http://" + hostIp + ":" + SERVLET_PORT + "/ipcamera/"
-                + getThing().getUID().getId() + "/snapshots.mjpeg"));
-        updateState(CHANNEL_HLS_URL, new StringType("http://" + hostIp + ":" + SERVLET_PORT + "/ipcamera/"
-                + getThing().getUID().getId() + "/ipcamera.m3u8"));
-        updateState(CHANNEL_IMAGE_URL, new StringType("http://" + hostIp + ":" + SERVLET_PORT + "/ipcamera/"
-                + getThing().getUID().getId() + "/ipcamera.jpg"));
+        String mediaPath = "/ipcamera/" + getThing().getUID().getId();
+        updateState(CHANNEL_MJPEG_URL, new StringType(mediaPath + "/snapshots.mjpeg"));
+        updateState(CHANNEL_HLS_URL, new StringType(mediaPath + "/ipcamera.m3u8"));
+        updateState(CHANNEL_IMAGE_URL, new StringType(mediaPath + "/ipcamera.jpg"));
     }
 
     void addCamera(String UniqueID) {

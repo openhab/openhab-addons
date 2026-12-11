@@ -16,6 +16,7 @@ import java.io.IOException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.auth.AuthenticationException;
+import org.openhab.core.auth.Role;
 import org.openhab.core.io.rest.auth.AnonymousUserSecurityContext;
 import org.openhab.core.io.rest.auth.AuthFilter;
 
@@ -51,8 +52,15 @@ final class MediaRequestAuthorization {
             context = null;
         }
         boolean anonymous = context instanceof AnonymousUserSecurityContext;
-        if (anonymous ? !credentialsPresented : context != null && secure) {
+        if (anonymous && !credentialsPresented) {
             return true;
+        }
+        if (context != null && !anonymous) {
+            if (secure && (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN))) {
+                return true;
+            }
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
         }
 
         if (secure) {

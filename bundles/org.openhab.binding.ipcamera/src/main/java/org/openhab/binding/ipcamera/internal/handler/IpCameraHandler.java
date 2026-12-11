@@ -717,7 +717,7 @@ public class IpCameraHandler extends BaseThingHandler {
     }
 
     public void startStreamServer() {
-        servlet = new CameraServlet(this, httpService, authFilter, ffmpegUploadToken);
+        servlet = new CameraServlet(this, httpService, authFilter, ffmpegUploadToken, cameraConfig.getIp());
         updateState(CHANNEL_HLS_URL, new StringType("/ipcamera/" + getThing().getUID().getId() + "/ipcamera.m3u8"));
         updateState(CHANNEL_IMAGE_URL, new StringType("/ipcamera/" + getThing().getUID().getId() + "/ipcamera.jpg"));
         updateState(CHANNEL_MJPEG_URL, new StringType("/ipcamera/" + getThing().getUID().getId() + "/ipcamera.mjpeg"));
@@ -1558,6 +1558,10 @@ public class IpCameraHandler extends BaseThingHandler {
      */
 
     void pollingCameraConnection() {
+        CameraServlet localServlet = servlet;
+        if (localServlet != null) {
+            localServlet.refreshCameraAddresses();
+        }
         keepMjpegRunning();
         if (thing.getThingTypeUID().getId().equals(GENERIC_THING)
                 || thing.getThingTypeUID().getId().equals(DOORBIRD_THING)) {

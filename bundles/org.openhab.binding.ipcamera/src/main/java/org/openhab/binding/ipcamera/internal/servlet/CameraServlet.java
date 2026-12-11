@@ -16,11 +16,14 @@ import static org.openhab.binding.ipcamera.internal.IpCameraBindingConstants.FFM
 import static org.openhab.binding.ipcamera.internal.IpCameraBindingConstants.HLS_STARTUP_DELAY_MS;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Dictionary;
 import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -33,6 +36,7 @@ import org.openhab.binding.ipcamera.internal.handler.IpCameraHandler;
 import org.openhab.core.io.rest.auth.AuthFilter;
 import org.ops4j.pax.web.service.http.HttpService;
 
+import io.netty.util.NetUtil;
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,16 +59,32 @@ public class CameraServlet extends IpCameraServlet {
 
     private final IpCameraHandler handler;
     private final String ffmpegUploadToken;
+    private final String cameraHost;
+    private volatile List<InetAddress> cameraAddresses = List.of();
     public OpenStreams openStreams = new OpenStreams();
     private OpenStreams openSnapshotStreams = new OpenStreams();
     private OpenStreams openAutoFpsStreams = new OpenStreams();
 
     public CameraServlet(IpCameraHandler handler, HttpService httpService, AuthFilter authFilter,
-            String ffmpegUploadToken) {
+            String ffmpegUploadToken, String cameraHost) {
         super(handler, httpService, authFilter, INIT_PARAMETERS);
         this.handler = handler;
         this.ffmpegUploadToken = ffmpegUploadToken;
+        this.cameraHost = cameraHost;
+        refreshCameraAddresses();
         startListening();
+    }
+
+    public void refreshCameraAddresses() {
+        if (cameraHost.isBlank()) {
+            return;
+        }
+        try {
+            cameraAddresses = List.of(InetAddress.getAllByName(cameraHost));
+        } catch (UnknownHostException e) {
+            cameraAddresses = List.of();
+            logger.debug("Could not resolve camera host {} for event callbacks", cameraHost);
+        }
     }
 
     @Override
@@ -330,8 +350,11 @@ public class CameraServlet extends IpCameraServlet {
 
     private boolean isCameraEventRequestAllowed(HttpServletRequest req) {
         String remoteAddress = req.getRemoteAddr();
-        return handler.cameraConfig.getIp().equals(remoteAddress)
-                || handler.getWhiteList().contains("(" + remoteAddress + ")");
+        if (handler.getWhiteList().contains("(" + remoteAddress + ")")) {
+            return true;
+        }
+        InetAddress address = NetUtil.createInetAddressFromIpAddressString(remoteAddress);
+        return address != null && cameraAddresses.contains(address);
     }
 
     @Override

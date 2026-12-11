@@ -465,7 +465,7 @@ sudo apt update && sudo apt install ffmpeg
 The binding serves snapshots, recordings and video streams through openHAB. These requests follow openHAB API Security, including Implicit User Role and Trusted Networks.
 When credentials are required, use HTTPS and an openHAB API token (use the token as the username and leave the password empty in a browser login dialog).
 If you configure an `ipWhitelist`, it additionally restricts media access to the listed addresses. Setting it to `DISABLE` removes that IP restriction.
-Incoming ONVIF and Instar notifications are accepted from the configured camera IP address or an explicitly listed IP address.
+Incoming ONVIF and Instar notifications are accepted from the configured camera IP address, an address resolved for the configured camera hostname, or an explicitly listed IP address.
 FFmpeg JPEG uploads use the image2 muxer protocol_opts option, available in FFmpeg 4.4 and later.
 
 There are multiple ways to get a moving picture, to use them just enter the URL into any browser using `http://openHAB:8080/ipcamera/{cameraUID}/name.format` replacing the name.format with one of the options that are listed below:
