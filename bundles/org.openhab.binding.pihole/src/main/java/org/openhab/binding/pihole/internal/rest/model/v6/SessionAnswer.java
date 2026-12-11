@@ -20,7 +20,8 @@ import org.eclipse.jdt.annotation.Nullable;
  */
 @NonNullByDefault
 public record SessionAnswer(@Nullable Session session, double took) {
-    public record Session(boolean valid, boolean totp, String sid, String csrf, int validity, String message) {
+    public record Session(boolean valid, boolean totp, @Nullable String sid, @Nullable String csrf, int validity,
+            @Nullable String message) {
         public int cautiousValidity() {
             return validity / 3 * 2;
         }

@@ -21,11 +21,11 @@ The Pi-hole Binding allows you to monitor Pi-hole statistics and control its fun
 
 ### `server` Thing Configuration
 
-| Name            | Type    | Description                                           | Default | Required | Advanced |
-| --------------- | ------- | ----------------------------------------------------- | ------- | -------- | -------- |
-| hostname        | text    | URL (hostname or IP address) of the pihole web server | N/A     | yes      | no       |
-| token           | text    | Token to access the device (see below)                | N/A     | yes      | no       |
-| refreshInterval | integer | Interval the device is polled in sec                  | 600     | no       | yes      |
+| Name            | Type    | Description                                              | Default | Required | Advanced |
+| --------------- | ------- | -------------------------------------------------------- | ------- | -------- | -------- |
+| hostname        | text    | URL of the Pi-hole web server, e.g. `http://192.168.1.2` | N/A     | yes      | no       |
+| token           | text    | Token to access the device (see below)                   | N/A     | yes      | no       |
+| refreshInterval | integer | Interval the device is polled in sec                     | 600     | no       | yes      |
 
 ### Generating a token
 
@@ -68,6 +68,40 @@ The procedure for generating a token in version 5 is different from generating o
 | disable-enable          | String               | RW         | Is blocking enabled/disabled                               |
 | gravity-last-update     | DateTime             | RO         | Last update of gravity                                     |
 | gravity-file-exists     | Switch               | RO         | Does gravity file exists                                   |
+
+## Troubleshooting
+
+When the Thing goes OFFLINE, its status text says what went wrong.
+
+### No Pi-hole API found, or the connection is refused
+
+Pi-hole v6 serves its web interface and API with its own web server (pihole-FTL), by default on port 80 (HTTP) and 443 (HTTPS).
+Some installations use other ports, for example when another web server already uses port 80.
+That can be a NAS web interface or a reverse proxy, but also the `lighttpd` web server left over from Pi-hole v5.
+`hostname` then points to that other web server, or to a port where nothing listens.
+
+Check which ports Pi-hole uses, on the Pi-hole machine:
+
+```shell
+sudo pihole-FTL --config webserver.port
+```
+
+The default answer is `80o,443os,[::]:80o,[::]:443os`; the [Pi-hole documentation](https://docs.pi-hole.net/ftldns/configfile/) explains the format (setting `webserver.port`).
+Either add Pi-hole's HTTP port to `hostname` (for example `http://192.168.1.2:8080`), or move Pi-hole back to port 80 if nothing else needs it:
+
+```shell
+sudo pihole-FTL --config webserver.port '80o,443os,[::]:80o,[::]:443os'
+```
+
+### openHAB does not trust the HTTPS certificate
+
+Pi-hole's HTTPS certificate is issued for the name `pi.hole` by a certificate authority that Pi-hole creates itself.
+openHAB does not trust that authority, and the name does not match an IP address, so `https://` fails.
+Use `http://`, or install a certificate that openHAB trusts for the name in `hostname`.
+
+### Pi-hole rejected the token
+
+Generate a new app password (v6) or copy the API token again (v5), see [Generating a token](#generating-a-token), and paste it into `token`.
 
 ## Full Example
 
