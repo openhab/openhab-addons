@@ -15,6 +15,7 @@ package org.openhab.binding.unifi.internal.protect.media;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketException;
@@ -98,7 +99,14 @@ public class TalkbackRelay {
      * @return the local RTP URL that the ffmpeg backchannel should send to
      */
     public URI getLocalUri() {
-        return URI.create("rtp://" + InetAddress.getLoopbackAddress().getHostAddress() + ":" + socket.getLocalPort());
+        return rtpUri(InetAddress.getLoopbackAddress(), socket.getLocalPort());
+    }
+
+    static URI rtpUri(InetAddress address, int port) {
+        String host = address.getHostAddress();
+        // IPv6 literals must be enclosed in brackets, otherwise host and port cannot be told apart
+        String authorityHost = address instanceof Inet6Address ? "[" + host + "]" : host;
+        return URI.create("rtp://" + authorityHost + ":" + port);
     }
 
     public void close() {

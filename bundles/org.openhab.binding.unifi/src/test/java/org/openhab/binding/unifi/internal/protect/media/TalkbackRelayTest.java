@@ -59,7 +59,7 @@ public class TalkbackRelayTest {
         DatagramSocket camera = new DatagramSocket(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
         this.camera = camera;
         sender = new DatagramSocket();
-        String sessionUrl = "rtp://" + InetAddress.getLoopbackAddress().getHostAddress() + ":" + camera.getLocalPort();
+        String sessionUrl = TalkbackRelay.rtpUri(InetAddress.getLoopbackAddress(), camera.getLocalPort()).toString();
         relay = new TalkbackRelay("test", () -> {
             sessions.incrementAndGet();
             if (failSession.get()) {
@@ -90,6 +90,22 @@ public class TalkbackRelayTest {
         relayed(); // relay created, nothing sent
         assertEquals(0, sessions.get());
         assertTrue(getRelay().getLocalUri().toString().startsWith("rtp://"));
+    }
+
+    @Test
+    public void rtpUriWithIpv4Address() throws IOException {
+        URI uri = TalkbackRelay.rtpUri(InetAddress.getByName("127.0.0.1"), 5004);
+        assertEquals("rtp://127.0.0.1:5004", uri.toString());
+        assertEquals("127.0.0.1", uri.getHost());
+        assertEquals(5004, uri.getPort());
+    }
+
+    @Test
+    public void rtpUriWithIpv6LoopbackAddress() throws IOException {
+        URI uri = TalkbackRelay.rtpUri(InetAddress.getByName("::1"), 5004);
+        assertEquals("rtp://[0:0:0:0:0:0:0:1]:5004", uri.toString());
+        assertEquals("[0:0:0:0:0:0:0:1]", uri.getHost());
+        assertEquals(5004, uri.getPort());
     }
 
     @Test
