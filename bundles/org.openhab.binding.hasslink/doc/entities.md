@@ -74,6 +74,19 @@ See also: [pressButton action](../README.md#pressbutton)
 
 ---
 
+## Input Button Entity (`input_button`)
+
+_Home Assistant Documentation:_ [`input_button`](https://www.home-assistant.io/integrations/input_button/)
+
+Home Assistant input buttons expose the time of their last press as state.
+HassLink exposes each input button as a trigger channel.
+
+| Channel     | Item Type | R   | Description                                                      |
+|:------------|:----------|:----|:-----------------------------------------------------------------|
+| **Primary** | `String`  | R   | Trigger channel; payload is the timestamp of the last press.     |
+
+---
+
 ## Calendar Entity (`calendar`)
 
 _Home Assistant Documentation:_ [`calendar`](https://www.home-assistant.io/integrations/calendar/)
