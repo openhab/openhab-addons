@@ -84,14 +84,18 @@ Two different bridges are now supported by the binding for current Lutron system
 The LIP protocol is supported by ipbridge while the LEAP protocol is supported by leapbridge.
 Current systems support one or both protocols as shown below.
 
-| Bridge Device            | LIP | LEAP |
-|--------------------------|-----|------|
-| HomeWorks QS Processor   |  X  |      |
-| RadioRA 2 Main Repeater  |  X  |      |
-| RA2 Select Main Repeater |  X  |  X   |
-| Caseta Smart Bridge Pro  |  X  |  X   |
-| Caseta Smart Bridge      |     |  X   |
-| RadioRA 3 Processor      |     |  X   |
+| Bridge Device             | LIP | LEAP |
+|---------------------------|-----|------|
+| HomeWorks QS Processor    |  X  |      |
+| RadioRA 2 Main Repeater   |  X  |      |
+| RA2 Select Main Repeater  |  X  |  X   |
+| Caseta Smart Bridge Pro   |  X  |  X   |
+| Caseta Smart Bridge       |     |  X   |
+| RadioRA 3 Processor       |     |  X   |
+| HomeWorks QSX Processor\* |     |  X   |
+| Athena Processor\*        |     |  X   |
+
+\* The leapbridge treats HomeWorks QSX and Athena processors like RadioRA 3 processors, but this has not been tested on these systems.
 
 If your system supports only one protocol, then the choice of bridge is easy.
 If you have a system that supports both protocols, you must decide which you wish to use.
@@ -146,7 +150,7 @@ Bridge lutron:ipbridge:radiora2 [ ipAddress="192.168.1.2", user="lutron", passwo
 
 #### leapbridge [**experimental**]
 
-The leapbridge is an experimental bridge which allows the binding to work with the Caseta Smart Hub (non-Pro version) and the RadioRA 3 Processor.
+The leapbridge is an experimental bridge which allows the binding to work with the Caseta Smart Hub (non-Pro version) and the RadioRA 3 Processor, and possibly with HomeWorks QSX and Athena processors (untested).
 It can also be used to provide additional features, such as support for occupancy groups and device discovery, when used with Caseta Smart Hub Pro or RA2 Select.
 It uses the LEAP protocol over SSL, which is an undocumented protocol supported by some of Lutron's newer systems.
 If you need this useful feature, you should use ipbridge instead.
