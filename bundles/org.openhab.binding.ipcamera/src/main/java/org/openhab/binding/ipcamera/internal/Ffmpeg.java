@@ -75,6 +75,33 @@ public class Ffmpeg {
                 command -> new ProcessBuilder(command).start());
     }
 
+    public Ffmpeg(IpCameraHandler handle, FFmpegFormat format, String ffmpegLocation, String inputArguments,
+            String input, String outArguments, String output, String username, String password, String uploadToken) {
+        this(handle, format, ffmpegLocation, inputArguments, input, outArguments, output, username, password);
+        addUploadHeader(outArguments, uploadToken);
+    }
+
+    private void addUploadHeader(String outArguments, String uploadToken) {
+        String header = FFMPEG_UPLOAD_HEADER + ": " + uploadToken + "\r\n";
+        int outputIndex = commandArrayList.size() - 1;
+        List<String> options = outArguments.isBlank() ? List.of() : List.of(outArguments.trim().split("\\s+"));
+        int formatIndex = options.lastIndexOf("-f");
+        if (formatIndex >= 0 && formatIndex + 1 < options.size() && !"image2".equals(options.get(formatIndex + 1))) {
+            commandArrayList.addAll(outputIndex, List.of("-headers", header));
+            return;
+        }
+
+        // The image2 muxer opens a separate HTTP connection for each image using its protocol options.
+        String protocolHeader = "headers='" + header + "'";
+        int protocolOptionsIndex = options.lastIndexOf("-protocol_opts");
+        if (protocolOptionsIndex >= 0 && protocolOptionsIndex + 1 < options.size()) {
+            int valueIndex = outputIndex - options.size() + protocolOptionsIndex + 1;
+            commandArrayList.set(valueIndex, commandArrayList.get(valueIndex) + ":" + protocolHeader);
+        } else {
+            commandArrayList.addAll(outputIndex, List.of("-protocol_opts", protocolHeader));
+        }
+    }
+
     Ffmpeg(IpCameraHandler handle, FFmpegFormat format, String ffmpegLocation, String inputArguments, String input,
             String outArguments, String output, String username, String password, ProcessStarter processStarter) {
         this.format = format;

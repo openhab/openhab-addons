@@ -32,6 +32,7 @@ import org.openhab.binding.ipcamera.internal.GroupConfig;
 import org.openhab.binding.ipcamera.internal.GroupTracker;
 import org.openhab.binding.ipcamera.internal.Helper;
 import org.openhab.binding.ipcamera.internal.servlet.GroupServlet;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ChannelUID;
@@ -54,6 +55,7 @@ import org.slf4j.LoggerFactory;
 public class IpCameraGroupHandler extends BaseThingHandler {
     private final Logger logger = LoggerFactory.getLogger(getClass());
     private final HttpService httpService;
+    private final AuthFilter authFilter;
     public GroupConfig groupConfig;
     private BigDecimal pollTimeInSeconds = new BigDecimal(2);
     public ArrayList<IpCameraHandler> cameraOrder = new ArrayList<>(2);
@@ -73,7 +75,7 @@ public class IpCameraGroupHandler extends BaseThingHandler {
     private GroupTracker groupTracker;
 
     public IpCameraGroupHandler(Thing thing, @Nullable String openhabIpAddress, GroupTracker groupTracker,
-            HttpService httpService) {
+            HttpService httpService, AuthFilter authFilter) {
         super(thing);
         groupConfig = getConfigAs(GroupConfig.class);
         if (openhabIpAddress != null) {
@@ -83,6 +85,7 @@ public class IpCameraGroupHandler extends BaseThingHandler {
         }
         this.groupTracker = groupTracker;
         this.httpService = httpService;
+        this.authFilter = authFilter;
     }
 
     public String getPlayList() {
@@ -183,7 +186,7 @@ public class IpCameraGroupHandler extends BaseThingHandler {
     }
 
     public void startStreamServer() {
-        servlet = new GroupServlet(this, httpService);
+        servlet = new GroupServlet(this, httpService, authFilter);
         updateState(CHANNEL_MJPEG_URL, new StringType("http://" + hostIp + ":" + SERVLET_PORT + "/ipcamera/"
                 + getThing().getUID().getId() + "/snapshots.mjpeg"));
         updateState(CHANNEL_HLS_URL, new StringType("http://" + hostIp + ":" + SERVLET_PORT + "/ipcamera/"

@@ -33,6 +33,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -67,6 +68,7 @@ import org.openhab.binding.ipcamera.internal.ReolinkStatus;
 import org.openhab.binding.ipcamera.internal.onvif.OnvifConnection;
 import org.openhab.binding.ipcamera.internal.servlet.CameraServlet;
 import org.openhab.core.OpenHAB;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
@@ -141,6 +143,8 @@ public class IpCameraHandler extends BaseThingHandler {
     // ChannelGroup is thread safe
     public final ChannelGroup openChannels = new DefaultChannelGroup(GlobalEventExecutor.INSTANCE);
     private final HttpService httpService;
+    private final AuthFilter authFilter;
+    private final String ffmpegUploadToken = UUID.randomUUID().toString();
     private @Nullable CameraServlet servlet;
     public String mjpegContentType = "";
     public @Nullable Ffmpeg ffmpegHLS = null;
@@ -403,7 +407,8 @@ public class IpCameraHandler extends BaseThingHandler {
     }
 
     public IpCameraHandler(Thing thing, @Nullable String ipAddress, GroupTracker groupTracker,
-            IpCameraDynamicStateDescriptionProvider stateDescriptionProvider, HttpService httpService) {
+            IpCameraDynamicStateDescriptionProvider stateDescriptionProvider, HttpService httpService,
+            AuthFilter authFilter) {
         super(thing);
         this.stateDescriptionProvider = stateDescriptionProvider;
         if (ipAddress != null) {
@@ -413,6 +418,7 @@ public class IpCameraHandler extends BaseThingHandler {
         }
         this.groupTracker = groupTracker;
         this.httpService = httpService;
+        this.authFilter = authFilter;
     }
 
     private IpCameraHandler getHandle() {
@@ -711,7 +717,7 @@ public class IpCameraHandler extends BaseThingHandler {
     }
 
     public void startStreamServer() {
-        servlet = new CameraServlet(this, httpService);
+        servlet = new CameraServlet(this, httpService, authFilter, ffmpegUploadToken);
         updateState(CHANNEL_HLS_URL, new StringType("/ipcamera/" + getThing().getUID().getId() + "/ipcamera.m3u8"));
         updateState(CHANNEL_IMAGE_URL, new StringType("/ipcamera/" + getThing().getUID().getId() + "/ipcamera.jpg"));
         updateState(CHANNEL_MJPEG_URL, new StringType("/ipcamera/" + getThing().getUID().getId() + "/ipcamera.mjpeg"));
@@ -949,14 +955,16 @@ public class IpCameraHandler extends BaseThingHandler {
                     }
                     if (mjpegUri.toLowerCase().startsWith("rtsp://")) {
                         ffmpegMjpeg = new Ffmpeg(this, format, cameraConfig.getFfmpegLocation(), inputOptions, mjpegUri,
-                                cameraConfig.getMjpegOptions(), "http://127.0.0.1:" + SERVLET_PORT + "/ipcamera/"
-                                        + getThing().getUID().getId() + "/ipcamera.jpg",
-                                cameraConfig.getUser(), cameraConfig.getPassword());
+                                cameraConfig.getMjpegOptions(),
+                                "http://127.0.0.1:" + SERVLET_PORT + "/ipcamera/" + getThing().getUID().getId()
+                                        + "/ipcamera.jpg",
+                                cameraConfig.getUser(), cameraConfig.getPassword(), ffmpegUploadToken);
                     } else {
                         ffmpegMjpeg = new Ffmpeg(this, format, cameraConfig.getFfmpegLocation(), inputOptions, rtspUri,
-                                cameraConfig.getMjpegOptions(), "http://127.0.0.1:" + SERVLET_PORT + "/ipcamera/"
-                                        + getThing().getUID().getId() + "/ipcamera.jpg",
-                                cameraConfig.getUser(), cameraConfig.getPassword());
+                                cameraConfig.getMjpegOptions(),
+                                "http://127.0.0.1:" + SERVLET_PORT + "/ipcamera/" + getThing().getUID().getId()
+                                        + "/ipcamera.jpg",
+                                cameraConfig.getUser(), cameraConfig.getPassword(), ffmpegUploadToken);
                     }
                 }
                 Ffmpeg localMjpeg = ffmpegMjpeg;
@@ -974,9 +982,10 @@ public class IpCameraHandler extends BaseThingHandler {
                         inputOptions += " -threads 1 -skip_frame nokey -hide_banner";
                     }
                     ffmpegSnapshot = new Ffmpeg(this, format, cameraConfig.getFfmpegLocation(), inputOptions, rtspUri,
-                            cameraConfig.getSnapshotOptions(), "http://127.0.0.1:" + SERVLET_PORT + "/ipcamera/"
-                                    + getThing().getUID().getId() + "/snapshot.jpg",
-                            cameraConfig.getUser(), cameraConfig.getPassword());
+                            cameraConfig.getSnapshotOptions(),
+                            "http://127.0.0.1:" + SERVLET_PORT + "/ipcamera/" + getThing().getUID().getId()
+                                    + "/snapshot.jpg",
+                            cameraConfig.getUser(), cameraConfig.getPassword(), ffmpegUploadToken);
                 }
                 Ffmpeg localSnaps = ffmpegSnapshot;
                 if (localSnaps != null) {
