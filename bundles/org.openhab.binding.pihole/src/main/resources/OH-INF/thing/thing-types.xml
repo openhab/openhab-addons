@@ -126,7 +126,7 @@
 			<parameter name="hostname" type="text" required="true">
 				<context>network-address</context>
 				<label>Server URL</label>
-				<description>URL (hostname or IP address) of the pihole web server</description>
+				<description>URL of the Pi-hole web server, for example http://192.168.1.2 or http://192.168.1.2:8080</description>
 			</parameter>
 			<parameter name="token" type="text" required="true">
 				<context>password</context>

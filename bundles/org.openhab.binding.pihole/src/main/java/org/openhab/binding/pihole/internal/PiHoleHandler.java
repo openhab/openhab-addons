@@ -98,7 +98,11 @@ public class PiHoleHandler extends BaseThingHandler {
         try {
             hostname = new URI(config.hostname);
         } catch (URISyntaxException e) {
-            updateStatus(CONFIGURATION_ERROR, "@text/handler.init.invalidHostname[\"" + config.hostname + "\"]");
+            updateStatus(CONFIGURATION_ERROR, "@text/handler.init.invalidHostname [\"" + config.hostname + "\"]");
+            return;
+        }
+        if (hostname.getScheme() == null || hostname.getHost() == null) {
+            updateStatus(CONFIGURATION_ERROR, "@text/handler.init.noUrl [\"" + config.hostname + "\"]");
             return;
         }
         if (config.token.isEmpty()) {
@@ -129,6 +133,9 @@ public class PiHoleHandler extends BaseThingHandler {
                 local.summary().ifPresent(statistics -> dnsStatistics = statistics);
                 refresh();
                 updateStatus(ONLINE);
+            } catch (PiHoleException e) {
+                logger.debug("Error occurred when refreshing DnsStatistics from Pi-hole", e);
+                updateStatus(COMMUNICATION_ERROR, e.statusDescription());
             } catch (Exception e) {
                 logger.debug("Error occurred when refreshing DnsStatistics from Pi-hole", e);
                 updateStatus(COMMUNICATION_ERROR, e.getLocalizedMessage());
@@ -156,7 +163,7 @@ public class PiHoleHandler extends BaseThingHandler {
                     }
                 } catch (PiHoleException ex) {
                     logger.debug("Cannot invoke {} on channel {}", value, channelUID, ex);
-                    updateStatus(COMMUNICATION_ERROR, ex.getLocalizedMessage());
+                    updateStatus(COMMUNICATION_ERROR, ex.statusDescription());
                 }
             }
         }
