@@ -28,6 +28,7 @@ This binding bridges that gap—allowing you to use Home Assistant as an integra
 ### 1. Home Assistant Instance
 
 You need a running Home Assistant instance on your local network. If you do not already have one, it can be run as a lightweight container alongside openHAB.
+The binding requires Home Assistant 2022.4 or newer to use the native `subscribe_entities` WebSocket command.
 
 For full installation options, see the official [Home Assistant Installation Guide](https://www.home-assistant.io/installation/).
 

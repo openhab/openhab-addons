@@ -18,11 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,12 +41,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.api.StatusCode;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.hasslink.internal.handler.HassLinkBridgeHandler;
 import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
@@ -54,6 +64,68 @@ import com.google.gson.JsonParser;
 class HomeAssistantWebSocketClientTest {
 
     private static final long TEST_TIMEOUT_SECONDS = 5;
+
+    private record ClientFixture(HomeAssistantWebSocketClient client, HomeAssistantConnectionListener listener,
+            ScheduledExecutorService scheduler, Session session, List<String> sentMessages) {
+    }
+
+    @Test
+    void unsupportedEntitySubscriptionDoesNotFetchFullState() {
+        ClientFixture fixture = createConnectedClient();
+        fixture.client().onWebSocketText("""
+                {"type":"auth_ok","ha_version":"2026.1"}
+                """);
+
+        assertFalse(hasCommand(fixture.sentMessages(), "get_states"));
+
+        fixture.client().updateEntitySubscriptions(Set.of("sensor.test"));
+        int subscriptionId = findLastCommand(fixture.sentMessages(), "subscribe_entities").get("id").getAsInt();
+        sendFailedResult(fixture.client(), subscriptionId, "unknown_command", "Unknown command");
+
+        assertFalse(hasCommand(fixture.sentMessages(), "get_states"));
+        assertFalse(hasEventSubscription(fixture.sentMessages(), "state_changed"));
+        verify(fixture.listener()).onUnsupportedVersion(
+                org.mockito.ArgumentMatchers.contains("Home Assistant 2022.4 or newer is required"));
+        verify(fixture.session(), never()).close(anyInt(), anyString(), any());
+        verify(fixture.scheduler(), never()).schedule(any(Runnable.class), anyLong(), eq(TimeUnit.SECONDS));
+    }
+
+    @Test
+    void otherEntitySubscriptionFailuresReconnectWithBackoff() {
+        ClientFixture fixture = createConnectedClient();
+        fixture.client().onWebSocketText("""
+                {"type":"auth_ok","ha_version":"2026.1"}
+                """);
+
+        fixture.client().updateEntitySubscriptions(Set.of("sensor.test"));
+        int subscriptionId = findLastCommand(fixture.sentMessages(), "subscribe_entities").get("id").getAsInt();
+        sendFailedResult(fixture.client(), subscriptionId, "unknown_error", "Temporary server error");
+
+        verify(fixture.listener(), never()).onUnsupportedVersion(anyString());
+        assertEquals(1, countCommands(fixture.sentMessages(), "subscribe_entities"));
+        verify(fixture.session()).close(eq(StatusCode.SERVER_ERROR), eq("Entity subscription failed"), any());
+        fixture.client().onWebSocketClose(StatusCode.SERVER_ERROR, "Entity subscription failed");
+        verify(fixture.listener()).onConnectionClosed("Entity subscription failed");
+        verify(fixture.scheduler()).schedule(any(Runnable.class), eq(5L), eq(TimeUnit.SECONDS));
+    }
+
+    @Test
+    void unsupportedEntitySubscriptionSetsBridgeOffline() {
+        Bridge bridge = mock(Bridge.class);
+        HassLinkBridgeHandler handler = new HassLinkBridgeHandler(bridge, mock(WebSocketFactory.class));
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        handler.setCallback(callback);
+        String message = "Home Assistant 2022.4 or newer is required to use subscribe_entities";
+
+        handler.onUnsupportedVersion(message);
+
+        ArgumentCaptor<ThingStatusInfo> statusCaptor = ArgumentCaptor.forClass(ThingStatusInfo.class);
+        verify(callback).statusUpdated(eq(bridge), statusCaptor.capture());
+        ThingStatusInfo status = statusCaptor.getValue();
+        assertEquals(ThingStatus.OFFLINE, status.getStatus());
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
+        assertEquals(message, status.getDescription());
+    }
 
     @Test
     void concurrentCommandsAreSentInIncreasingIdOrder() throws Exception {
@@ -210,5 +282,49 @@ class HomeAssistantWebSocketClientTest {
             Thread.yield();
         } while (System.nanoTime() < deadline);
         return state;
+    }
+
+    private boolean hasCommand(List<String> messages, String type) {
+        return messages.stream().map(message -> JsonParser.parseString(message).getAsJsonObject())
+                .anyMatch(command -> type.equals(command.get("type").getAsString()));
+    }
+
+    private boolean hasEventSubscription(List<String> messages, String eventType) {
+        return messages.stream().map(message -> JsonParser.parseString(message).getAsJsonObject())
+                .anyMatch(command -> "subscribe_events".equals(command.get("type").getAsString())
+                        && eventType.equals(command.get("event_type").getAsString()));
+    }
+
+    private long countCommands(List<String> messages, String type) {
+        return messages.stream().map(message -> JsonParser.parseString(message).getAsJsonObject())
+                .filter(command -> type.equals(command.get("type").getAsString())).count();
+    }
+
+    private JsonObject findLastCommand(List<String> messages, String type) {
+        return messages.stream().map(message -> JsonParser.parseString(message).getAsJsonObject())
+                .filter(command -> type.equals(command.get("type").getAsString())).reduce((first, second) -> second)
+                .orElseThrow();
+    }
+
+    private ClientFixture createConnectedClient() {
+        WebSocketClient wsClient = mock(WebSocketClient.class);
+        HomeAssistantConnectionListener listener = mock(HomeAssistantConnectionListener.class);
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        HomeAssistantWebSocketClient client = new HomeAssistantWebSocketClient(wsClient, "token", listener, scheduler);
+        Session session = mock(Session.class);
+        when(session.isOpen()).thenReturn(true);
+        client.onWebSocketOpen(session);
+        List<String> sentMessages = new CopyOnWriteArrayList<>();
+        doAnswer(invocation -> {
+            sentMessages.add(invocation.getArgument(0));
+            return null;
+        }).when(session).sendText(anyString(), any());
+        return new ClientFixture(client, listener, scheduler, session, sentMessages);
+    }
+
+    private void sendFailedResult(HomeAssistantWebSocketClient client, int id, String errorCode, String message) {
+        client.onWebSocketText("""
+                {"type":"result","id":%d,"success":false,"error":{"code":"%s","message":"%s"}}
+                """.formatted(id, errorCode, message));
     }
 }
