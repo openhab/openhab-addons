@@ -45,6 +45,8 @@ import org.mockito.MockedConstruction;
 import org.mockito.Mockito;
 import org.openhab.binding.rachio.internal.RachioHandlerFactory;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.io.rest.auth.AnonymousUserSecurityContext;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.ops4j.pax.web.service.http.HttpContext;
 import org.ops4j.pax.web.service.http.HttpService;
 
@@ -67,12 +69,28 @@ class RachioServletLifecycleTest {
         HttpClientFactory httpClientFactory = mock(HttpClientFactory.class);
         when(httpClientFactory.getCommonHttpClient()).thenReturn(httpClient);
 
-        RachioImageServlet servlet = new RachioImageServlet(httpClientFactory);
+        RachioImageServlet servlet = new RachioImageServlet(httpClientFactory, mock(AuthFilter.class));
 
         verify(httpClientFactory).getCommonHttpClient();
         Field field = RachioImageServlet.class.getDeclaredField("httpClient");
         field.setAccessible(true);
         assertSame(httpClient, field.get(servlet));
+    }
+
+    @Test
+    void imageServletDeniesAnonymousRequestsWhenApiSecurityRequiresLogin() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        AuthFilter authFilter = mock(AuthFilter.class);
+        RachioImageServlet servlet = new RachioImageServlet(httpClient, authFilter);
+        HttpServletRequest request = imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(request.isSecure()).thenReturn(true);
+
+        servlet.service(request, response);
+
+        verify(authFilter).getSecurityContext(request, false);
+        verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        Mockito.verifyNoInteractions(httpClient);
     }
 
     @Test
@@ -92,9 +110,12 @@ class RachioServletLifecycleTest {
                             .thenReturn(upstreamResponse);
                     when(listener.getInputStream()).thenReturn(new ByteArrayInputStream(image));
                 })) {
-            RachioImageServlet servlet = new RachioImageServlet(httpClient);
+            HttpServletRequest request = imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET");
+            AuthFilter authFilter = mock(AuthFilter.class);
+            when(authFilter.getSecurityContext(request, false)).thenReturn(new AnonymousUserSecurityContext());
+            RachioImageServlet servlet = new RachioImageServlet(httpClient, authFilter);
 
-            servlet.service(imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET"), response);
+            servlet.service(request, response);
 
             InputStreamResponseListener listener = listenerConstruction.constructed().getFirst();
             verify(upstreamRequest).send(listener);
@@ -115,9 +136,12 @@ class RachioServletLifecycleTest {
                 InputStreamResponseListener.class,
                 (listener, context) -> when(listener.get(Mockito.anyLong(), Mockito.eq(TimeUnit.MILLISECONDS)))
                         .thenReturn(upstreamResponse))) {
-            RachioImageServlet servlet = new RachioImageServlet(httpClient);
+            HttpServletRequest request = imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET");
+            AuthFilter authFilter = mock(AuthFilter.class);
+            when(authFilter.getSecurityContext(request, false)).thenReturn(new AnonymousUserSecurityContext());
+            RachioImageServlet servlet = new RachioImageServlet(httpClient, authFilter);
 
-            servlet.service(imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET"), response);
+            servlet.service(request, response);
         }
 
         verify(upstreamRequest).abort(any(IOException.class));
@@ -327,7 +351,7 @@ class RachioServletLifecycleTest {
     }
 
     private RachioImageServlet imageServlet() {
-        return new RachioImageServlet(mock(HttpClient.class));
+        return new RachioImageServlet(mock(HttpClient.class), mock(AuthFilter.class));
     }
 
     private HttpServletRequest imageRequest(String requestUri, String method) {
