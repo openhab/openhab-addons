@@ -39,6 +39,8 @@ import org.openhab.binding.homeassistant.internal.AbstractHomeAssistantTests;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
 import org.openhab.binding.homeassistant.internal.HaID;
 import org.openhab.binding.homeassistant.internal.HandlerConfiguration;
+import org.openhab.binding.homeassistant.internal.actions.HomeAssistantInfraredThingActions;
+import org.openhab.binding.homeassistant.internal.actions.HomeAssistantUpdateThingActions;
 import org.openhab.binding.homeassistant.internal.component.Climate;
 import org.openhab.binding.homeassistant.internal.component.Scene;
 import org.openhab.binding.homeassistant.internal.component.Sensor;
@@ -66,6 +68,7 @@ import com.google.gson.Gson;
  * @author Anton Kharuzhy - Initial contribution
  * @author Cody Cutrer - Test normalized component ID collisions
  * @author Cody Cutrer - Test discovery identity lifecycle
+ * @author Cody Cutrer - Test restoration of components without channels
  */
 @ExtendWith(MockitoExtension.class)
 @NonNullByDefault
@@ -105,9 +108,13 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
     }
 
     protected void setupThingHandler() {
+        setupThingHandler(ATTRIBUTE_RECEIVE_TIMEOUT);
+    }
+
+    private void setupThingHandler(int attributeReceiveTimeout) {
         thingHandler = new HomeAssistantThingHandler(haThing, thingHandlerFactory, channelTypeProvider,
                 stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider,
-                mock(HttpClientFactory.class), SUBSCRIBE_TIMEOUT, ATTRIBUTE_RECEIVE_TIMEOUT);
+                mock(HttpClientFactory.class), SUBSCRIBE_TIMEOUT, attributeReceiveTimeout);
         thingHandler.setConnection(bridgeConnection);
         thingHandler.setCallback(callbackMock);
         nonSpyThingHandler = thingHandler;
@@ -1046,6 +1053,102 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
         waitForAssert(() -> {
             assertThat(nonSpyThingHandler.getThing().getChannels().size(), is(1));
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "infrared", "update" })
+    public void testStandaloneComponentWithoutChannelsRestoredFromThingConfiguration(String platform) {
+        String topic = platform + "/my-device";
+        setupThingHandlerWithTopics(List.of(topic));
+        String configTopic = "homeassistant/" + topic + "/config";
+        boolean infrared = "infrared".equals(platform);
+        String payload = infrared ? """
+                {"schema":"emitter","command_topic":"infrared/send"}
+                """ : """
+                {"state_topic":"update/state","command_topic":"update/install","payload_install":"INSTALL"}
+                """;
+        var actionClass = infrared ? HomeAssistantInfraredThingActions.class : HomeAssistantUpdateThingActions.class;
+
+        nonSpyThingHandler.initialize();
+        nonSpyThingHandler.discoverComponents.processMessage(configTopic, payload.getBytes(StandardCharsets.UTF_8));
+        nonSpyThingHandler.delayedProcessing.forceProcessNow();
+
+        waitForAssert(() -> assertThat(nonSpyThingHandler.getThing().getConfiguration()
+                .containsKey(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS), is(true)));
+        assertThat(nonSpyThingHandler.getThing().getChannels().isEmpty(), is(true));
+        Configuration savedConfiguration = nonSpyThingHandler.getThing().getConfiguration();
+        nonSpyThingHandler.dispose();
+
+        haThing = ThingBuilder.create(HA_TYPE_UID, HA_UID).withBridge(BRIDGE_UID).withConfiguration(savedConfiguration)
+                .build();
+        setupThingHandler();
+        nonSpyThingHandler.initialize();
+        nonSpyThingHandler.delayedProcessing.forceProcessNow();
+
+        waitForAssert(() -> verify(thingHandlerFactory).registerService(nonSpyThingHandler, actionClass));
+        assertThat(nonSpyThingHandler.getThing().getChannels().isEmpty(), is(true));
+
+        nonSpyThingHandler.discoverComponents.processMessage(configTopic, new byte[0]);
+        nonSpyThingHandler.delayedProcessing.forceProcessNow();
+
+        waitForAssert(() -> assertThat(
+                nonSpyThingHandler.getThing().getConfiguration().get(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS),
+                is("")));
+        assertThat(nonSpyThingHandler.getComponents().isEmpty(), is(true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "infrared", "update" })
+    public void testReconnectRestoresComponentWithoutRegisteringActionAgain(String platform) {
+        String topic = platform + "/my-device";
+        setupThingHandlerWithTopics(List.of(topic, "sensor/temperature"));
+        boolean infrared = "infrared".equals(platform);
+        var actionClass = infrared ? HomeAssistantInfraredThingActions.class : HomeAssistantUpdateThingActions.class;
+
+        nonSpyThingHandler.initialize();
+        discoverConfig(topic, infrared ? """
+                {"schema":"emitter","command_topic":"infrared/send"}
+                """ : """
+                {"state_topic":"update/state","command_topic":"update/install","payload_install":"INSTALL"}
+                """);
+        Object savedCache = nonSpyThingHandler.getThing().getConfiguration()
+                .get(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS);
+        assertThat(savedCache instanceof String cache && !cache.isBlank(), is(true));
+
+        var offline = new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, "");
+        bridgeThing.setStatusInfo(offline);
+        nonSpyThingHandler.bridgeStatusChanged(offline);
+        var online = new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, "");
+        bridgeThing.setStatusInfo(online);
+        nonSpyThingHandler.bridgeStatusChanged(online);
+        discoverConfig("sensor/temperature", """
+                {"state_topic":"sensor/temperature/state"}
+                """);
+
+        assertThat(nonSpyThingHandler.getComponents().size(), is(2));
+        verify(thingHandlerFactory).registerService(nonSpyThingHandler, actionClass);
+        assertThat(
+                nonSpyThingHandler.getThing().getConfiguration().get(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS),
+                is(savedCache));
+    }
+
+    @Test
+    public void testDisposeCancelsOfflineComponentRestoration() {
+        setupThingHandlerWithTopics(List.of("infrared/emitter"));
+        setupThingHandler(Integer.MAX_VALUE);
+        nonSpyThingHandler.getThing().getConfiguration().put(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS,
+                gson.toJson(Map.of(configTopicToMqtt("infrared/emitter"), """
+                        {"schema":"emitter","command_topic":"infrared/send"}
+                        """)));
+        bridgeThing.setStatusInfo(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, ""));
+        nonSpyThingHandler.initialize();
+        assertThat(nonSpyThingHandler.delayedProcessing.isArmed(), is(true));
+        nonSpyThingHandler.dispose();
+        nonSpyThingHandler.delayedProcessing.forceProcessNow();
+
+        verify(thingHandlerFactory, never()).registerService(nonSpyThingHandler,
+                HomeAssistantInfraredThingActions.class);
+        assertThat(nonSpyThingHandler.getComponents().isEmpty(), is(true));
     }
 
     @Test
