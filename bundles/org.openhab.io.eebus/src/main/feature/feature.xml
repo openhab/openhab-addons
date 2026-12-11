@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<features name="org.openhab.io.eebus-${project.version}" xmlns="http://karaf.apache.org/xmlns/features/v1.4.0">
+	<repository>mvn:org.openhab.core.features.karaf/org.openhab.core.features.karaf.openhab-core/${ohc.version}/xml/features</repository>
+
+	<feature name="openhab-misc-eebus" description="EEBus Integration" version="${project.version}">
+		<feature>openhab-runtime-base</feature>
+		<feature>openhab.tp-gson</feature>
+		<feature>openhab.tp-jackson</feature>
+		<feature>openhab.tp-jaxb</feature>
+		<feature>openhab.tp-jmdns</feature>
+		<feature>openhab.tp-netty</feature>
+
+		<bundle dependency="true">mvn:com.google.code.findbugs/jsr305/3.0.2</bundle>
+
+		<!-- SPINE still uses Jackson 2. openHAB's Jackson 3 feature supplies the shared annotations. -->
+		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-databind/${jackson2.version}</bundle>
+		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-core/${jackson2.version}</bundle>
+		<bundle dependency="true">mvn:com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/${jackson2.version}</bundle>
+
+		<!-- SPINE's generated classes also use JAXB Tools, which is separate from the JAXB runtime. -->
+		<bundle dependency="true">mvn:org.jvnet.jaxb/jaxb-plugins-runtime/4.0.16</bundle>
+
+		<bundle start-level="80">mvn:org.openhab.addons.bundles/org.openhab.io.eebus/${project.version}</bundle>
+	</feature>
+</features>

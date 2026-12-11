@@ -10,19 +10,23 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.binding.hasslink.internal.api.dto.commands;
+package org.openhab.io.eebus;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * The {@link GetEntitiesCommand} requests the native Home Assistant state snapshot.
+ * EEBus integration API.
  *
- * @author Jimmy Tanagra - Initial contribution
+ * @author Stamate Viorel - Initial contribution
  */
 @NonNullByDefault
-public class GetEntitiesCommand extends BaseCommand {
+public interface EEBus {
 
-    public GetEntitiesCommand(int id) {
-        super(id, "get_states");
-    }
+    /**
+     * @return this node's own SHIP Subject Key Identifier, to give to a pairing partner's
+     *         installer to pre-trust it, or {@code null} if the node hasn't started yet.
+     */
+    @Nullable
+    String getOwnSki();
 }

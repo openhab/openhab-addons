@@ -28,6 +28,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.BlockingQueue;
@@ -50,6 +52,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.openhab.binding.lutron.internal.config.LeapBridgeConfig;
 import org.openhab.binding.lutron.internal.protocol.DeviceCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
@@ -68,7 +73,7 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
  * Tests connection recovery through the LEAP handler lifecycle.
  *
  * @author Cody Cutrer - Initial contribution
- * @author Christopher Smith - Button group mapping tests
+ * @author Christopher Smith - Button group mapping and processor detection tests
  */
 @NonNullByDefault
 @Timeout(20)
@@ -307,6 +312,49 @@ class LeapBridgeHandlerTest {
                 String.valueOf(DeviceCommand.ACTION_PRESS));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "Lutron RadioRA 3 Project", "Lutron HWQS Project", "Lutron Athena Project" })
+    void processorProjectSubscribesToZoneStatus(String productType) throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", productType).getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.getZoneStatuses());
+        awaitRequest(requests, Request.subscribeZoneStatus());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "\"ProductType\":\"Lutron Caseta Project\",", "" })
+    void casetaProjectReadsDevicesWithoutZoneSubscription(String productType) throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+
+        // A project without a product type is read like a Caseta project
+        hub.write(PROJECT_RESPONSE.replace("\"ProductType\":\"Lutron Caseta Project\",", productType)
+                .getBytes(StandardCharsets.UTF_8));
+
+        // The occupancy subscription is the last request sent for the project definition
+        List<String> sent = new ArrayList<>();
+        do {
+            String request = requests.poll(5, TimeUnit.SECONDS);
+            assertNotNull(request, "Missing occupancy group subscription");
+            sent.add(request);
+        } while (!Request.subscribeOccupancyGroupStatus().equals(sent.get(sent.size() - 1)));
+        assertTrue(sent.contains(Request.getDevices()));
+        assertFalse(sent.contains(Request.subscribeZoneStatus()));
+    }
+
     @Test
     void buttonsOfEveryButtonGroupAreMappedToTheirDevice() {
         LutronHandler keypad = mock(LutronHandler.class);
@@ -340,6 +388,11 @@ class LeapBridgeHandlerTest {
                 {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneButtonStatusEvent"},\
                 "Body":{"ButtonStatus":{"Button":{"href":"/button/%d"},"ButtonEvent":{"EventType":"Press"}}}}\
                 """.formatted(button);
+    }
+
+    @Test
+    void certificateValidationIsOnByDefault() {
+        assertTrue(new LeapBridgeConfig().certValidate);
     }
 
     @Test

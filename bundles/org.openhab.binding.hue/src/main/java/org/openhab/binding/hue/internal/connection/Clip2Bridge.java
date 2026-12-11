@@ -567,9 +567,9 @@ public class Clip2Bridge implements Closeable {
     private static final String APPLICATION_KEY = "hue-application-key";
 
     private static final String EVENT_STREAM_ID = "eventStream";
-    private static final String FORMAT_URL_CONFIG = "http://%s/api/%s/config";
+    private static final String FORMAT_URL_CONFIG = "%s://%s/api/%s/config";
     private static final String FORMAT_URL_RESOURCE = "https://%s/clip/v2/resource/";
-    private static final String FORMAT_URL_REGISTER = "http://%s/api";
+    private static final String FORMAT_URL_REGISTER = "%s://%s/api";
     private static final String FORMAT_URL_EVENTS = "https://%s/eventstream/clip/v2";
 
     private static final long CLIP2_MINIMUM_VERSION = 1948086000L;
@@ -688,17 +688,36 @@ public class Clip2Bridge implements Closeable {
     }
 
     /**
-     * GET the BridgeConfig.
+     * Execute an HTTP(S) request via HTTPS first, and only if that fails via plain HTTP. A Hue Bridge in TLS-only mode
+     * rejects plain HTTP requests, whereas a bridge without HTTPS support (older firmware) does not answer HTTPS.
      *
-     * @param hostName the bridge IP address.
-     * @param applicationKey the application key (it must be '0' when the bridge is not yet paired).
-     * @return the bridge configuration (with limited fields if application key is '0').
-     * @throws IOException if unable to communicate with the bridge.
+     * @param method e.g. GET, PUT, POST
+     * @param httpsUrl the target URL using the HTTPS scheme
+     * @param httpUrl the target URL using the HTTP scheme
+     * @param request the optional JSON content body to send
+     * @param sslContext the SSL context to use for the HTTPS request
+     *
+     * @return a JSON string response
+     * @throws IOException if both the HTTPS and the HTTP request fail
      */
-    private static @Nullable BridgeConfig getBridgeConfig(String hostName, String applicationKey, SSLContext sslContext)
-            throws IOException {
-        String url = FORMAT_URL_CONFIG.formatted(hostName, applicationKey);
-        String json = doHTTP("GET", url, null, sslContext);
+    private static String doHTTPSWithFallbackHTTP(String method, String httpsUrl, String httpUrl,
+            @Nullable String request, SSLContext sslContext) throws IOException {
+        try {
+            return doHTTP(HttpProtocol.HTTPS, method, httpsUrl, request, sslContext);
+        } catch (IOException e) {
+            LOGGER.debug("{} HTTPS request failed, retrying via HTTP: {}", method, e.getMessage());
+            return doHTTP(HttpProtocol.HTTP, method, httpUrl, request, sslContext);
+        }
+    }
+
+    /**
+     * Parse the BridgeConfig JSON.
+     *
+     * @param json the JSON string returned by the bridge.
+     * @return the bridge configuration (may be null if the JSON is empty).
+     * @throws IOException if the JSON cannot be parsed.
+     */
+    private static @Nullable BridgeConfig parseBridgeConfig(String json) throws IOException {
         try {
             return new Gson().fromJson(json, BridgeConfig.class);
         } catch (JsonParseException e) {
@@ -707,7 +726,21 @@ public class Clip2Bridge implements Closeable {
     }
 
     /**
-     * PUT the BridgeConfig.
+     * GET the BridgeConfig via HTTPS.
+     *
+     * @param hostName the bridge IP address.
+     * @param applicationKey the application key (it must be '0' when the bridge is not yet paired).
+     * @return the bridge configuration (with limited fields if application key is '0').
+     * @throws IOException if unable to communicate with the bridge.
+     */
+    private static @Nullable BridgeConfig getBridgeConfig(String hostName, String applicationKey, SSLContext sslContext)
+            throws IOException {
+        String url = FORMAT_URL_CONFIG.formatted("https", hostName, applicationKey);
+        return parseBridgeConfig(doHTTP("GET", url, null, sslContext));
+    }
+
+    /**
+     * PUT the BridgeConfig via HTTPS.
      * 
      * @param hostName the bridge IP address.
      * @param applicationKey the application key (it must be '0' when the bridge is not yet paired).
@@ -716,7 +749,7 @@ public class Clip2Bridge implements Closeable {
      */
     public static void putBridgeConfig(String hostName, String applicationKey, BridgeConfig bridgeConfig,
             SSLContext sslContext) throws IOException {
-        String url = FORMAT_URL_CONFIG.formatted(hostName, applicationKey);
+        String url = FORMAT_URL_CONFIG.formatted("https", hostName, applicationKey);
         String json = new Gson().toJson(bridgeConfig);
         doHTTP("PUT", url, json, sslContext);
     }
@@ -729,7 +762,9 @@ public class Clip2Bridge implements Closeable {
      * @throws IOException if unable to communicate with the bridge.
      */
     public static boolean isClip2Supported(String hostName) throws IOException {
-        BridgeConfig bridgeConfig = getBridgeConfig(hostName, "0", TRUST_ALL_CONTEXT);
+        String json = doHTTPSWithFallbackHTTP("GET", FORMAT_URL_CONFIG.formatted("https", hostName, "0"),
+                FORMAT_URL_CONFIG.formatted("http", hostName, "0"), null, TRUST_ALL_CONTEXT);
+        BridgeConfig bridgeConfig = parseBridgeConfig(json);
         if (Objects.nonNull(bridgeConfig)) {
             String swVersion = bridgeConfig.getSoftwareVersion();
             if (Objects.nonNull(swVersion)) {
@@ -749,7 +784,6 @@ public class Clip2Bridge implements Closeable {
     private final String hostName;
     private final String baseUrl;
     private final String eventUrl;
-    private final String registrationUrl;
     private final String applicationKey;
     private final Clip2BridgeHandler bridgeHandler;
     private final Gson jsonParser = new GsonBuilder().registerTypeAdapter(Instant.class, new InstantDeserializer())
@@ -830,7 +864,6 @@ public class Clip2Bridge implements Closeable {
         this.applicationKey = applicationKey;
         baseUrl = String.format(FORMAT_URL_RESOURCE, hostName);
         eventUrl = String.format(FORMAT_URL_EVENTS, hostName);
-        registrationUrl = String.format(FORMAT_URL_REGISTER, hostName);
     }
 
     /**
@@ -1423,7 +1456,8 @@ public class Clip2Bridge implements Closeable {
                 : new CreateUserRequest(oldApplicationKey, APPLICATION_ID));
         String responseJson = null;
         try {
-            responseJson = doHTTP("POST", registrationUrl, json, hueContext);
+            responseJson = doHTTPSWithFallbackHTTP("POST", FORMAT_URL_REGISTER.formatted("https", hostName),
+                    FORMAT_URL_REGISTER.formatted("http", hostName), json, hueContext);
             List<SuccessResponse> entries = jsonParser.fromJson(responseJson, SuccessResponse.GSON_TYPE);
             if (Objects.nonNull(entries) && !entries.isEmpty()) {
                 SuccessResponse response = entries.get(0);

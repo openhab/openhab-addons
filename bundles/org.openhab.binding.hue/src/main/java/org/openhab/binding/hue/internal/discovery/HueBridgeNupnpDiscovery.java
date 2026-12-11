@@ -154,14 +154,14 @@ public class HueBridgeNupnpDiscovery extends AbstractDiscoveryService {
         try {
             description = doGetRequest(String.format(CONFIG_URL_PATTERN, host));
         } catch (IOException e) {
-            logger.debug("Bridge not discovered: Failure accessing description file for ip: {}", host);
-            return false;
+            logger.debug("Failure accessing description file for ip: {}", host);
+            description = null;
         }
-        if (description == null || !Arrays.stream(MODEL_NAME_PHILIPS_HUE).anyMatch(description::contains)) {
-            logger.debug("Bridge not discovered: Description does not contain the model name: {}", description);
-            return false;
+        if (description != null && Arrays.stream(MODEL_NAME_PHILIPS_HUE).anyMatch(description::contains)) {
+            return true;
         }
-        return true;
+        logger.debug("Bridge description does not contain the model name, checking CLIP 2 via HTTPS: {}", description);
+        return isClip2Supported(host);
     }
 
     /**

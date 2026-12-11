@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.openhab.binding.hasslink.internal.api.dto.EntityState;
 import org.openhab.binding.hasslink.internal.api.dto.EntityStateCompressedEvent;
 import org.openhab.binding.hasslink.internal.api.dto.HomeAssistantConfig;
 
@@ -44,6 +43,13 @@ public interface HomeAssistantConnectionListener {
     void onAuthenticationFailed(String message);
 
     /**
+     * Called when Home Assistant does not support the {@code subscribe_entities} command.
+     *
+     * @param message the reason reported by Home Assistant
+     */
+    void onUnsupportedVersion(String message);
+
+    /**
      * Called when the WebSocket connection is closed, whether cleanly or unexpectedly.
      *
      * @param reason the close reason
@@ -66,14 +72,6 @@ public interface HomeAssistantConnectionListener {
     void onConfigSnapshot(HomeAssistantConfig config, JsonObject rawConfig);
 
     /**
-     * Called with the initial snapshot of exposed entities, in response to
-     * {@code openhab_bridge/get_entities}.
-     *
-     * @param entities the snapshot of entity states
-     */
-    void onEntitiesSnapshot(List<EntityState> entities);
-
-    /**
      * Called with a device registry snapshot.
      *
      * @param devices device registry entries as supplied by Home Assistant
@@ -86,13 +84,6 @@ public interface HomeAssistantConnectionListener {
      * @param entities entity registry entries as supplied by Home Assistant
      */
     void onEntityRegistrySnapshot(List<JsonObject> entities);
-
-    /**
-     * Called whenever a subscribed {@code state_changed} event is received.
-     *
-     * @param state the new entity state
-     */
-    void onEntityStateChanged(EntityState state);
 
     /**
      * Called when a compressed entity event is received from Home Assistant via the WebSocket
