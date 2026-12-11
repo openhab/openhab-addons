@@ -533,6 +533,7 @@ public class HassLinkBridgeHandler extends BaseBridgeHandler implements HomeAssi
 
     @Override
     public void onAuthenticated(String haVersion) {
+        lastKnownStates.clear();
         registry.clear();
         haConfig = null;
 
