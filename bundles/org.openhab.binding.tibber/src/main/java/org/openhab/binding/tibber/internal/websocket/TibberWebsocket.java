@@ -24,8 +24,10 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -53,7 +55,9 @@ import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 /**
  * The {@link TibberWebsocket} connects to Tibber and retreives live data for Tibber Pulse.
@@ -68,8 +72,11 @@ public class TibberWebsocket {
     private final TibberConfiguration config;
     private final HttpClient httpClient;
     private final TibberHandler handler;
-    private @Nullable WebSocketClient wsClient;
-    private @Nullable Session session;
+    private final AtomicReference<@Nullable Session> session = new AtomicReference<>();
+    private volatile @Nullable WebSocketClient wsClient;
+    private volatile @Nullable CompletableFuture<Session> connectAttempt;
+    private volatile boolean stopped;
+    private volatile boolean connectionLost;
     private @Nullable URI wsUrl;
 
     public TibberWebsocket(TibberHandler handler, TibberConfiguration config, HttpClient httpClient) {
@@ -79,14 +86,13 @@ public class TibberWebsocket {
     }
 
     public void start() {
-        if (isConnected()) {
+        CompletableFuture<Session> attempt = connectAttempt;
+        if (isConnected() || (attempt != null && !attempt.isDone())) {
             logger.trace("Tibber Websocket already running");
             return;
         }
+        stopped = false;
         pingPongMap.clear();
-        WebSocketClient client = new WebSocketClient(httpClient);
-        client.setIdleTimeout(Duration.ofMillis(30 * 1000));
-
         ClientUpgradeRequest newRequest = new ClientUpgradeRequest();
         newRequest.setHeader(HttpHeader.USER_AGENT.asString(), Utils.getUserAgent(this));
         newRequest.setHeader(HttpHeader.AUTHORIZATION.asString(), "Bearer " + config.token);
@@ -94,11 +100,20 @@ public class TibberWebsocket {
 
         logger.debug("Starting Websocket connection");
         try {
-            client.start();
-            client.connect(this, getSubscriptionUrl(), newRequest);
-            wsClient = client;
+            URI subscriptionUrl = getSubscriptionUrl();
+            if (subscriptionUrl == null || stopped) {
+                return;
+            }
+            WebSocketClient client = wsClient;
+            if (client == null) {
+                client = new WebSocketClient(httpClient);
+                client.setIdleTimeout(Duration.ofSeconds(30));
+                client.start();
+                wsClient = client;
+            }
+            connectAttempt = client.connect(this, subscriptionUrl, newRequest);
         } catch (Exception e) {
-            logger.warn("Exception ws connection {}", e.getMessage());
+            logger.debug("Could not connect Tibber WebSocket ({})", e.getClass().getSimpleName());
         }
     }
 
@@ -112,7 +127,7 @@ public class TibberWebsocket {
                 ContentResponse response = websocketUrlRequest.send();
                 int responseStatus = response.getStatus();
                 String jsonResponse = response.getContentAsString();
-                logger.trace("getSubscriptionUrl response {} - {}", responseStatus, jsonResponse);
+                logger.trace("Tibber WebSocket URL request returned HTTP {}", responseStatus);
                 if (response.getStatus() == HttpStatus.OK_200) {
                     JsonObject wsobject = (JsonObject) JsonParser.parseString(jsonResponse);
                     JsonObject dataObject = wsobject.getAsJsonObject("data");
@@ -128,60 +143,105 @@ public class TibberWebsocket {
                         }
                     }
                 }
-            } catch (InterruptedException | TimeoutException | ExecutionException | URISyntaxException e) {
-                logger.warn("Exception getting ws url {}", e.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (TimeoutException | ExecutionException | URISyntaxException e) {
+                logger.debug("Could not get Tibber WebSocket URL ({})", e.getClass().getSimpleName());
             }
         }
         return null;
     }
 
     public void stop() {
-        WebSocketClient wsClient = this.wsClient;
-        if (wsClient != null) {
+        stopped = true;
+        CompletableFuture<Session> attempt = connectAttempt;
+        connectAttempt = null;
+        if (attempt != null && !attempt.isDone()) {
+            attempt.cancel(true);
+        }
+        Session current = session.getAndSet(null);
+        WebSocketClient client = wsClient;
+        wsClient = null;
+        setConnectionLost(false);
+        if (client != null) {
             try {
-                Session session = this.session;
-                if (session != null) {
-                    sendMessage(DISCONNECT_MESSAGE);
-                    session.close();
+                if (current != null) {
+                    sendMessage(current, DISCONNECT_MESSAGE);
+                    current.close();
                 }
-                wsClient.stop();
-                wsClient.destroy();
+                client.stop();
+                client.destroy();
             } catch (Exception e) {
-                logger.warn("Exception stopping ws url {}", e.getMessage());
-            } finally {
-                this.wsClient = null;
+                logger.debug("Could not stop Tibber WebSocket ({})", e.getClass().getSimpleName());
             }
         }
-        this.session = null;
     }
 
     @OnWebSocketOpen
-    public void onConnect(Session wssession) {
-        session = wssession;
-        String connection = String.format(CONNECT_MESSAGE, config.token);
-        sendMessage(connection);
+    public void onConnect(Session connected) {
+        if (stopped || !session.compareAndSet(null, connected)) {
+            connected.close();
+            return;
+        }
+        if (stopped) {
+            if (session.compareAndSet(connected, null)) {
+                connected.close();
+            }
+            return;
+        }
+        sendMessage(connected, String.format(CONNECT_MESSAGE, config.token));
     }
 
     @OnWebSocketClose
-    public void onClose(int statusCode, String reason) {
-        session = null;
-        logger.debug("WebSocket closed - Status {} Reason {}", statusCode, reason);
+    public void onClose(Session closed, int statusCode, String reason) {
+        if (session.compareAndSet(closed, null)) {
+            logger.info("Tibber live WebSocket closed unexpectedly (status {})", statusCode);
+            setConnectionLost(true);
+        }
     }
 
     @OnWebSocketError
-    public void onWebSocketError(Throwable e) {
-        session = null;
-        logger.warn("Websocket error {}", e.getMessage());
+    public void onWebSocketError(@Nullable Session failed, Throwable error) {
+        if (failed != null && session.compareAndSet(failed, null)) {
+            logger.info("Tibber live WebSocket failed ({})", error.getClass().getSimpleName());
+            setConnectionLost(true);
+            failed.close();
+        }
     }
 
     @OnWebSocketMessage
-    public void onMessage(String message) {
-        if (message.contains("connection_ack")) {
-            logger.debug("WebSocket connected to Server");
-            String subScriptionMessage = String.format(SUBSCRIPTION_MESSAGE, config.homeid);
-            sendMessage(subScriptionMessage);
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    public void onMessage(Session source, String message) {
+        // Only the active session can change the connection status.
+        if (session.get() != source) {
+            return;
+        }
+        if (isConnectionAcknowledgement(message)) {
+            logger.debug("WebSocket connected to server");
+            sendMessage(source, String.format(SUBSCRIPTION_MESSAGE, config.homeid));
+            setConnectionLost(false);
         } else {
             handler.newMessage(message);
+        }
+    }
+
+    private static boolean isConnectionAcknowledgement(String message) {
+        try {
+            return JsonParser.parseString(message) instanceof JsonObject frame
+                    && frame.get("type") instanceof JsonPrimitive type && "connection_ack".equals(type.getAsString());
+        } catch (JsonParseException e) {
+            return false;
+        }
+    }
+
+    public boolean hasConnectionLoss() {
+        return connectionLost;
+    }
+
+    private void setConnectionLost(boolean lost) {
+        if (connectionLost != lost) {
+            connectionLost = lost;
+            handler.liveConnectionStatusChanged(this);
         }
     }
 
@@ -195,12 +255,12 @@ public class TibberWebsocket {
     }
 
     public boolean isConnected() {
-        Session session = this.session;
+        Session session = this.session.get();
         return session != null && session.isOpen();
     }
 
     public void ping() {
-        Session session = this.session;
+        Session session = this.session.get();
         if (session != null) {
             String pingId = UUID.randomUUID().toString();
             pingPongMap.put(pingId, Instant.now());
@@ -208,14 +268,8 @@ public class TibberWebsocket {
         }
     }
 
-    private void sendMessage(String message) {
-        Session session = this.session;
-        if (session != null) {
-            logger.trace("Websocket send message {}", message);
-            session.sendText(message, Callback.from(() -> {
-            }, e -> logger.warn("Websocket send message {} failed - reason {}", message, e.getMessage())));
-        } else {
-            logger.debug("Websocket send message {} rejected - websocket offline", message);
-        }
+    private void sendMessage(Session target, String message) {
+        target.sendText(message, Callback.from(() -> {
+        }, e -> logger.debug("Could not send Tibber WebSocket message ({})", e.getClass().getSimpleName())));
     }
 }
