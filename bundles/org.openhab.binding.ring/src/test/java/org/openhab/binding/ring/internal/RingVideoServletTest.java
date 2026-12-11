@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.ring.internal;
 
+import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.ring.RingBindingConstants.SERVLET_VIDEO_PATH;
@@ -26,6 +27,7 @@ import org.openhab.core.io.rest.auth.AuthFilter;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.SecurityContext;
 
 /**
  * Verifies openHAB API Security for the Ring video index and downloads.
@@ -44,6 +46,21 @@ class RingVideoServletTest {
         servlet.doGet(request, response);
 
         verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        verify(request, never()).getRequestURI();
+    }
+
+    @Test
+    void forbidsAuthenticatedRequestsWithoutARecordingRole() throws Exception {
+        AuthFilter authFilter = requireNonNull(mock(AuthFilter.class));
+        RingVideoServlet servlet = new RingVideoServlet(authFilter);
+        HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
+        HttpServletResponse response = requireNonNull(mock(HttpServletResponse.class));
+        when(request.isSecure()).thenReturn(true);
+        when(authFilter.getSecurityContext(request, false)).thenReturn(mock(SecurityContext.class));
+
+        servlet.doGet(request, response);
+
+        verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
         verify(request, never()).getRequestURI();
     }
 

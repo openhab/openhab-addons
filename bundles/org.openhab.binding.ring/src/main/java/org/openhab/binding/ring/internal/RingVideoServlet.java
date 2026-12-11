@@ -22,20 +22,25 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.OpenHAB;
 import org.openhab.core.auth.AuthenticationException;
+import org.openhab.core.auth.Role;
+import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.io.rest.auth.AnonymousUserSecurityContext;
 import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.thing.ThingUID;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.servlet.whiteboard.propertytypes.HttpWhiteboardServletName;
 import org.osgi.service.servlet.whiteboard.propertytypes.HttpWhiteboardServletPattern;
@@ -67,17 +72,43 @@ public class RingVideoServlet extends HttpServlet {
     private final AuthFilter authFilter;
 
     private final Map<ThingUID, Path> pathRegistrations = new ConcurrentHashMap<>();
-    private List<Path> videoPaths = List.of();
+    private final RingVideoStorage storage = new RingVideoStorage(Path.of(OpenHAB.getConfigFolder()),
+            Path.of(OpenHAB.getUserDataFolder()));
+    private volatile List<Path> videoPaths = List.of();
+    private @Nullable Future<?> migrationJob;
 
     @Activate
     public RingVideoServlet(@Reference AuthFilter authFilter) {
         this.authFilter = authFilter;
     }
 
-    public void addVideoStoragePath(ThingUID thingUID, String pathString) {
-        Path path = Paths.get(pathString);
+    @Activate
+    protected void migrateDefaultRecordings() {
+        migrationJob = ThreadPoolManager.getPool("ring").submit(() -> {
+            try {
+                storage.migrateDefaultRecordings();
+            } catch (IOException e) {
+                if (!Thread.currentThread().isInterrupted()) {
+                    logger.warn("Ring could not move existing recordings out of the public HTML folder: {}",
+                            e.getMessage());
+                }
+            }
+        });
+    }
+
+    @Deactivate
+    protected void deactivate() {
+        Future<?> job = migrationJob;
+        if (job != null) {
+            job.cancel(true);
+        }
+    }
+
+    public Path addVideoStoragePath(ThingUID thingUID, String configuredPath) throws IOException {
+        Path path = storage.resolve(configuredPath);
         pathRegistrations.put(thingUID, path);
         determineAllVideoPaths();
+        return path;
     }
 
     public void removeVideoStoragePath(ThingUID thingUID) {
@@ -190,8 +221,15 @@ public class RingVideoServlet extends HttpServlet {
             context = null;
         }
         boolean anonymous = context instanceof AnonymousUserSecurityContext;
-        if (anonymous ? !credentialsPresented : context != null && secure) {
+        if (anonymous && !credentialsPresented) {
             return true;
+        }
+        if (context != null && !anonymous) {
+            if (secure && (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN))) {
+                return true;
+            }
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
         }
 
         if (secure) {

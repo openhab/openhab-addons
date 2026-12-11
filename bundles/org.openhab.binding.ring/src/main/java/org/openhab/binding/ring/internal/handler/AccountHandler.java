@@ -18,7 +18,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Paths;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -81,6 +84,7 @@ import com.google.gson.JsonParser;
  * @author Wim Vissers - Initial contribution
  * @author Peter Mietlowski - oAuth upgrade and additional maintenance
  * @author Ben Rosenblum - Updated for OH4 / New Maintainer
+ * @author Leo Siepel - Publish secure recording links
  */
 
 @NonNullByDefault
@@ -139,19 +143,19 @@ public class AccountHandler extends BaseBridgeHandler implements RingAccount {
     /*
      * The path of where to save video files
      */
-    private String videoStoragePath = "";
+    private volatile @Nullable String videoStoragePath;
 
     private final NetworkAddressService networkAddressService;
 
-    private final int httpPort;
+    private final int httpsPort;
 
     private AccountConfiguration config = new AccountConfiguration();
     private long ownerId = 0;
 
     public AccountHandler(Bridge bridge, NetworkAddressService networkAddressService, RingVideoServlet ringVideoServlet,
-            int httpPort, HttpClient httpClient) {
+            int httpsPort, HttpClient httpClient) {
         super(bridge);
-        this.httpPort = httpPort;
+        this.httpsPort = httpsPort;
         this.networkAddressService = networkAddressService;
         this.registry = new RingDeviceRegistry();
         this.restClient = new RestClient(httpClient);
@@ -175,18 +179,7 @@ public class AccountHandler extends BaseBridgeHandler implements RingAccount {
         }
 
         switch (channelUID.getId()) {
-            case CHANNEL_EVENT_URL -> {
-                String videoFile = restClient.downloadEventVideo(lastEvents.get(eventIndex), tokens, videoStoragePath,
-                        videoRetentionCount);
-                String localIP = networkAddressService.getPrimaryIpv4HostAddress();
-
-                if (videoFile.endsWith(".mp4")) {
-                    updateState(channelUID,
-                            new StringType("http://" + localIP + ":" + httpPort + "/ring/video/" + videoFile));
-                } else {
-                    updateState(channelUID, new StringType(videoFile));
-                }
-            }
+            case CHANNEL_EVENT_URL -> updateVideo(channelUID, lastEvents.get(eventIndex));
             case CHANNEL_EVENT_CREATED_AT -> updateState(channelUID, lastEvents.get(eventIndex).getCreatedAt());
             case CHANNEL_EVENT_KIND -> updateState(channelUID, new StringType(lastEvents.get(eventIndex).kind));
             case CHANNEL_EVENT_DOORBOT_ID ->
@@ -403,12 +396,12 @@ public class AccountHandler extends BaseBridgeHandler implements RingAccount {
 
         String twofactorCode = config.twofactorCode;
         videoRetentionCount = config.videoRetentionCount;
-        videoStoragePath = !config.videoStoragePath.isEmpty() ? config.videoStoragePath
-                : OpenHAB.getConfigFolder() + "/html/ring/video";
-        servlet.addVideoStoragePath(thing.getUID(), videoStoragePath);
-
-        logger.debug("AccountHandler - initialize - VSP: {} OH: {}", config.videoStoragePath,
-                OpenHAB.getConfigFolder());
+        videoStoragePath = null;
+        try {
+            videoStoragePath = servlet.addVideoStoragePath(thing.getUID(), config.videoStoragePath).toString();
+        } catch (IOException | InvalidPathException e) {
+            logger.warn("Ring recording storage is unavailable: {}", e.getMessage());
+        }
 
         if ((!refreshToken.isEmpty()) || !(config.username.isEmpty() && config.password.isEmpty())) {
 
@@ -742,15 +735,24 @@ public class AccountHandler extends BaseBridgeHandler implements RingAccount {
     }
 
     protected void getVideo(RingEventTO event) {
-        String videoFile = restClient.downloadEventVideo(event, tokens, videoStoragePath, videoRetentionCount);
-        String localIP = networkAddressService.getPrimaryIpv4HostAddress();
+        updateVideo(new ChannelUID(getThing().getUID(), CHANNEL_EVENT_URL), event);
+    }
 
-        if (videoFile.endsWith(".mp4")) {
-            updateState(CHANNEL_EVENT_URL,
-                    new StringType("http://" + localIP + ":" + httpPort + "/ring/video/" + videoFile));
-        } else {
-            updateState(CHANNEL_EVENT_URL, new StringType(videoFile));
+    private void updateVideo(ChannelUID channelUID, RingEventTO event) {
+        String storagePath = videoStoragePath;
+        if (storagePath == null) {
+            updateState(channelUID, new StringType("Ring recording storage is unavailable"));
+            return;
         }
+        String videoFile = restClient.downloadEventVideo(event, tokens, storagePath, videoRetentionCount);
+        updateState(channelUID, new StringType(videoFile.endsWith(".mp4") ? getLocalVideoUrl(videoFile) : videoFile));
+    }
+
+    String getLocalVideoUrl(String filename) {
+        String path = SERVLET_VIDEO_PATH + "/" + URLEncoder.encode(filename, StandardCharsets.UTF_8);
+        String localIp = networkAddressService.getPrimaryIpv4HostAddress();
+        return httpsPort > 0 && localIp != null && !localIp.isBlank() ? "https://" + localIp + ":" + httpsPort + path
+                : path;
     }
 
     protected void eventTick() {
@@ -869,6 +871,7 @@ public class AccountHandler extends BaseBridgeHandler implements RingAccount {
     @Override
     public void dispose() {
         logger.debug("Disposing AccountHandler and shutting down connections...");
+        videoStoragePath = null;
         servlet.removeVideoStoragePath(thing.getUID());
 
         FcmClient clientToClose = fcmClient;

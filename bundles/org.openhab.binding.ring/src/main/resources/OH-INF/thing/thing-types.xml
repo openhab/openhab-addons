@@ -43,8 +43,8 @@
 			</parameter>
 			<parameter name="videoStoragePath" type="text">
 				<label>Video Download Path</label>
-				<description>The folder path to save video .mp4 files in when downloaded from ring.com. Note: the openhab user must
-					have rights to save to this location</description>
+				<description>The folder for video .mp4 files downloaded from ring.com. Use a directory outside openHAB's public HTML
+					folder that openHAB can write to. Leave empty to use the private default.</description>
 			</parameter>
 			<parameter name="videoRetentionCount" type="integer">
 				<label>Number of videos to keep</label>
