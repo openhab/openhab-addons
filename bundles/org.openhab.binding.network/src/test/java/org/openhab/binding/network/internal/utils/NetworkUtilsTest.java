@@ -14,8 +14,10 @@ package org.openhab.binding.network.internal.utils;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -106,6 +108,18 @@ public class NetworkUtilsTest {
         stopServer();
 
         assertNull(networkUtils.httpPing(httpClient, URI.create(baseUrl + "/ok"), TIMEOUT));
+    }
+
+    @Test
+    public void replyFromTargetIsAccepted() {
+        assertTrue(NetworkUtils.isReplyFromTarget("64 bytes from 192.168.1.1: icmp_seq=1 ttl=64 time=1.22 ms"));
+        assertTrue(NetworkUtils.isReplyFromTarget("Reply from 192.168.1.1: bytes=32 time=1ms TTL=64"));
+    }
+
+    @Test
+    public void replyFromOtherAddressIsIgnored() {
+        assertFalse(NetworkUtils.isReplyFromTarget(
+                "64 bytes from 203.0.113.40: icmp_seq=45330 ttl=58 time=22.5 ms (DIFFERENT ADDRESS!)"));
     }
 
     @Test
