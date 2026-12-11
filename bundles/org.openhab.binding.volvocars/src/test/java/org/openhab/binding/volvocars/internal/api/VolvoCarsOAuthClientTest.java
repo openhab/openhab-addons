@@ -183,7 +183,7 @@ class VolvoCarsOAuthClientTest {
     }
 
     @Test
-    void failedAuthorizationWithUnknownErrorReportsOnlyStatus() {
+    void failedAuthorizationIndicatesUnrecognizedOAuthError() {
         VolvoCarsOAuthClient client = createClient();
         String state = stateOf(client.createAuthorizationUrl());
         http.respond(TOKEN_URL, 400, """
@@ -192,7 +192,7 @@ class VolvoCarsOAuthClientTest {
 
         VolvoCarsException e = assertThrows(VolvoCarsException.class, () -> client.authorize("code", state));
 
-        assertEquals("Volvo ID token endpoint returned HTTP 400", e.getMessage());
+        assertEquals("Volvo ID token endpoint returned HTTP 400 (unrecognized OAuth error code)", e.getMessage());
     }
 
     @Test

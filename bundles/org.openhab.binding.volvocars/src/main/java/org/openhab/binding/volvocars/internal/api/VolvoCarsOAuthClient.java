@@ -271,9 +271,7 @@ public class VolvoCarsOAuthClient {
         } catch (TimeoutException e) {
             throw new VolvoCarsException("Volvo ID token request timed out", e);
         } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            String failureType = (cause == null ? e : cause).getClass().getSimpleName();
-            throw new VolvoCarsException("Volvo ID token request failed (" + failureType + ")", e);
+            throw new VolvoCarsException("Volvo ID token request failed", e);
         } catch (JsonSyntaxException e) {
             // A parser exception can contain part of the token response.
             throw new VolvoCarsException("Volvo ID returned an invalid token response");
@@ -285,9 +283,7 @@ public class VolvoCarsOAuthClient {
             if (JsonParser.parseString(content) instanceof JsonObject response
                     && response.get("error") instanceof JsonPrimitive error && error.isString()) {
                 String code = error.getAsString();
-                if (TOKEN_ERROR_CODES.contains(code)) {
-                    return ": " + code;
-                }
+                return TOKEN_ERROR_CODES.contains(code) ? ": " + code : " (unrecognized OAuth error code)";
             }
         } catch (JsonParseException e) {
             // no OAuth error response

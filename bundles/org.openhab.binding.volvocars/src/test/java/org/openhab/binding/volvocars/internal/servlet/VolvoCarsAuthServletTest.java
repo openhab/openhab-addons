@@ -18,16 +18,23 @@ import static org.mockito.Mockito.*;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.security.cert.CertificateExpiredException;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+
+import javax.net.ssl.SSLHandshakeException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.MockedStatic;
 import org.openhab.binding.volvocars.internal.api.VolvoCarsException;
 import org.openhab.binding.volvocars.internal.handler.AccountHandler;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ThingUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -59,15 +66,19 @@ class VolvoCarsAuthServletTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void rejectedRedirectDoesNotExposeProviderDetails(boolean pastedUrl) throws Exception {
-        String error = "provider-error";
+    @CsvSource({ "false, invalid_scope, invalid_scope, Check the client ID",
+            "true, unauthorized_client, unauthorized_client, Check the client ID",
+            "false, provider-error, unrecognized, Check the client ID",
+            "true, access_denied, access_denied, Volvo ID authorization was cancelled or denied." })
+    void rejectedRedirectUsesSafePageAndLog(boolean pastedUrl, String error, String loggedError, String pageHint)
+            throws Exception {
         String description = "provider-description";
         HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
         HttpServletResponse response = requireNonNull(mock(HttpServletResponse.class));
         StringWriter body = new StringWriter();
         when(response.getWriter()).thenReturn(new PrintWriter(body));
-        VolvoCarsAuthServlet servlet = new VolvoCarsAuthServlet();
+        Logger logger = requireNonNull(mock(Logger.class));
+        VolvoCarsAuthServlet servlet = createServlet(logger);
 
         if (pastedUrl) {
             when(request.getParameter("redirectedUrl"))
@@ -79,9 +90,12 @@ class VolvoCarsAuthServletTest {
             servlet.doGet(request, response);
         }
 
-        assertTrue(body.toString().contains("Volvo ID authorization failed."));
+        assertTrue(body.toString().contains(pageHint));
         assertFalse(body.toString().contains(error));
         assertFalse(body.toString().contains(description));
+        assertFalse(body.toString().contains("client secret"));
+        verify(logger).debug("Volvo ID authorization redirect error: {}", loggedError);
+        verifyNoMoreInteractions(logger);
     }
 
     @Test
@@ -133,5 +147,49 @@ class VolvoCarsAuthServletTest {
         assertTrue(body.toString().contains("Check the client ID, client secret, and redirect URI"));
         assertTrue(body.toString().contains("See the openHAB log for details."));
         assertFalse(body.toString().contains(diagnostic));
+    }
+
+    @Test
+    void callbackLogsTransportCauseTypesWithoutMessages() throws Exception {
+        String code = "authorization-code";
+        String state = "pending-state";
+        ThingUID uid = new ThingUID("volvocars:account:test");
+        Bridge thing = requireNonNull(mock(Bridge.class));
+        when(thing.getUID()).thenReturn(uid);
+        AccountHandler account = requireNonNull(mock(AccountHandler.class));
+        when(account.getThing()).thenReturn(thing);
+        when(account.isPendingAuthorization(state)).thenReturn(true);
+
+        SSLHandshakeException handshake = new SSLHandshakeException("Transport diagnostic");
+        handshake.initCause(new CertificateExpiredException("Certificate diagnostic"));
+        VolvoCarsException failure = new VolvoCarsException("Volvo ID token request failed",
+                new ExecutionException(handshake));
+        doThrow(failure).when(account).authorize(code, state);
+
+        HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
+        when(request.getParameter("code")).thenReturn(code);
+        when(request.getParameter("state")).thenReturn(state);
+        HttpServletResponse response = requireNonNull(mock(HttpServletResponse.class));
+        StringWriter body = new StringWriter();
+        when(response.getWriter()).thenReturn(new PrintWriter(body));
+        Logger logger = requireNonNull(mock(Logger.class));
+        when(logger.isDebugEnabled()).thenReturn(true);
+        VolvoCarsAuthServlet servlet = createServlet(logger);
+        servlet.register(account);
+
+        servlet.doGet(request, response);
+
+        assertFalse(body.toString().contains("CertificateExpiredException"));
+        verify(logger).isDebugEnabled();
+        verify(logger).debug("Authorization of {} failed: {}{}", uid, "Volvo ID token request failed",
+                " (caused by ExecutionException -> SSLHandshakeException -> CertificateExpiredException)");
+        verifyNoMoreInteractions(logger);
+    }
+
+    private static VolvoCarsAuthServlet createServlet(Logger logger) {
+        try (MockedStatic<LoggerFactory> factory = mockStatic(LoggerFactory.class)) {
+            factory.when(() -> LoggerFactory.getLogger(VolvoCarsAuthServlet.class)).thenReturn(logger);
+            return new VolvoCarsAuthServlet();
+        }
     }
 }
