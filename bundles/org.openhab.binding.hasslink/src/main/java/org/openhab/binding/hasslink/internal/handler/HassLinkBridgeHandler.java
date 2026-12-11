@@ -533,6 +533,7 @@ public class HassLinkBridgeHandler extends BaseBridgeHandler implements HomeAssi
 
     @Override
     public void onAuthenticated(String haVersion) {
+        lastKnownStates.clear();
         registry.clear();
         haConfig = null;
 
@@ -568,6 +569,14 @@ public class HassLinkBridgeHandler extends BaseBridgeHandler implements HomeAssi
     }
 
     @Override
+    public void onUnsupportedVersion(String message) {
+        // Stop registry polling but leave the connection intact
+        // so when HA is restarted due to an upgrade we will reconnect and retry
+        stopRegistryPolling();
+        updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, message);
+    }
+
+    @Override
     public void onConnectionClosed(String reason) {
         stopRegistryPolling();
         updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, reason);
@@ -583,14 +592,6 @@ public class HassLinkBridgeHandler extends BaseBridgeHandler implements HomeAssi
     public void onConfigSnapshot(HomeAssistantConfig config, JsonObject rawConfig) {
         this.haConfig = config;
         this.rawHaConfig = rawConfig;
-    }
-
-    @Override
-    public void onEntitiesSnapshot(List<EntityState> entities) {
-        lastKnownStates.clear();
-        for (EntityState state : entities) {
-            cacheAndDispatchSnapshot(state);
-        }
     }
 
     @Override
@@ -638,11 +639,6 @@ public class HassLinkBridgeHandler extends BaseBridgeHandler implements HomeAssi
 
     public EntityType getEntityTypeByDomain(String domain) {
         return entityTypeRegistry.getByType(domain);
-    }
-
-    @Override
-    public void onEntityStateChanged(EntityState state) {
-        dispatchState(state);
     }
 
     @Override

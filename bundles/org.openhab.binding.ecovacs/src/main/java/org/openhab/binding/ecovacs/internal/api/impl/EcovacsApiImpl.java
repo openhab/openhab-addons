@@ -533,7 +533,7 @@ public final class EcovacsApiImpl implements EcovacsApi {
         Request request = useSigning ? createSignedAppRequest(url) : httpClient.newRequest(url).method(HttpMethod.GET);
         ContentResponse response = executeRequest(request);
         if ("application/json".equals(response.getMediaType())) {
-            logger.warn("{}: Could not download map image {}: {}", device.getName(), url,
+            logger.debug("{}: Could not download map image {}: {}", device.getName(), url,
                     response.getContentAsString());
             return Optional.empty();
         }

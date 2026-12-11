@@ -10,20 +10,19 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.binding.hasslink.internal.api.dto;
+package org.openhab.io.eebus.internal.cert;
+
+import java.security.PrivateKey;
+import java.security.cert.X509Certificate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * The {@link StateChangedEventData} DTO represents the {@code data} field of a {@code state_changed} event.
+ * A private key paired with its self-signed certificate, independent of jEEBus's own
+ * {@code CertificateInfo} type so callers generating a certificate don't need that dependency.
  *
- * @author Jimmy Tanagra - Initial contribution
+ * @author Stamate Viorel - Initial contribution
  */
 @NonNullByDefault
-public class StateChangedEventData {
-
-    public @Nullable String entityId;
-    public @Nullable EntityState newState;
-    public @Nullable EntityState oldState;
+public record KeyAndCertificate(PrivateKey privateKey, X509Certificate certificate) {
 }

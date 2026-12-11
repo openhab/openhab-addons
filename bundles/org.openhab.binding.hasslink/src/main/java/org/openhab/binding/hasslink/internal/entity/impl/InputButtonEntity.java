@@ -10,19 +10,20 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.binding.hasslink.internal.api.dto;
+package org.openhab.binding.hasslink.internal.entity.impl;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * The {@link EventPayload} DTO represents the {@code event} field of an incoming {@code event} frame.
+ * The {@link InputButtonEntity} class exposes Home Assistant input buttons as openHAB trigger channels.
  *
  * @author Jimmy Tanagra - Initial contribution
  */
 @NonNullByDefault
-public class EventPayload {
+public class InputButtonEntity extends EventEntity {
 
-    public @Nullable String eventType;
-    public @Nullable StateChangedEventData data;
+    @Override
+    public String getType() {
+        return "input_button";
+    }
 }

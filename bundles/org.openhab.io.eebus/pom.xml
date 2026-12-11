@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.openhab.addons.bundles</groupId>
+    <artifactId>org.openhab.addons.reactor.bundles</artifactId>
+    <version>5.3.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>org.openhab.io.eebus</artifactId>
+
+  <name>openHAB Add-ons :: Bundles :: IO :: EEBus</name>
+
+  <properties>
+    <dep.noembedding>netty-codec-http</dep.noembedding>
+    <!-- Embedding SHIP drops its Netty import range from the generated OSGi manifest. -->
+    <bnd.importpackage>io.netty.*;version="[4.1,5)"</bnd.importpackage>
+  </properties>
+
+  <dependencies>
+    <!-- EEBus SHIP (transport: TLS, mDNS pairing) and SPINE (data model / use cases),
+         both EPL-2.0, from the OpenMUC / Fraunhofer ISE jEEBus project.
+         https://www.openmuc.org/eebus/ -->
+    <dependency>
+      <groupId>org.openmuc.jeebus</groupId>
+      <artifactId>ship</artifactId>
+      <version>3.3.1</version>
+      <exclusions>
+        <!-- The published Maven POM selects Netty 4.2, but SHIP supports Netty 4.1. -->
+        <exclusion>
+          <groupId>io.netty</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.openmuc.jeebus</groupId>
+      <artifactId>spine</artifactId>
+      <version>4.2.0</version>
+    </dependency>
+
+    <!-- LPC (Limitation of Power Consumption, §14a EnWG) and LPP (Limitation of Power
+         Production, §9 EEG) Controllable System use-case actors. Same project, EPL-2.0. -->
+    <dependency>
+      <groupId>org.openmuc.jeebus.usecase.powerlimitation</groupId>
+      <artifactId>abstract-controllablesystem</artifactId>
+      <version>1.1.0</version>
+    </dependency>
+    <dependency>
+      <groupId>org.openmuc.jeebus.usecase.powerlimitation</groupId>
+      <artifactId>lpc-controllablesystem</artifactId>
+      <version>1.1.0</version>
+    </dependency>
+    <dependency>
+      <groupId>org.openmuc.jeebus.usecase.powerlimitation</groupId>
+      <artifactId>lpp-controllablesystem</artifactId>
+      <version>1.1.0</version>
+    </dependency>
+
+    <!-- Use the same Netty on the Maven test classpath and in the Karaf feature. -->
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-http</artifactId>
+      <version>${netty.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+
+    <!-- Used directly by this add-on to provision the SHIP node's self-signed
+         identity certificate (see internal.cert.SelfSignedCertificateFactory). -->
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcprov-jdk18on</artifactId>
+      <version>${bouncycastle.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcpkix-jdk18on</artifactId>
+      <version>${bouncycastle.version}</version>
+    </dependency>
+    <!-- bcpkix references org.bouncycastle.asn1.cmc classes that live in bcutil, not bcprov/bcpkix
+         themselves - only reachable transitively before, which left it as an external
+         Import-Package requirement with nothing to satisfy it once bcprov/bcpkix were embedded
+         (see org.openhab.io.homekit's pom.xml, which embeds all three the same way). Declaring it
+         directly here embeds it too instead of leaving it as a dangling external feature.xml entry. -->
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcutil-jdk18on</artifactId>
+      <version>${bouncycastle.version}</version>
+    </dependency>
+  </dependencies>
+
+</project>

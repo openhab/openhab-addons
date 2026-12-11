@@ -39,6 +39,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -105,7 +106,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private static final long KEEPALIVE_TIMEOUT_SECONDS = 30;
 
     private static final String STATUS_INITIALIZING = "Initializing";
-    private static final String LUTRON_RADIORA_3_PROJECT = "Lutron RadioRA 3 Project";
+    // Processor-based systems describe their loads by area and zone, unlike the Caseta Smart Bridge
+    private static final Set<String> PROCESSOR_PROJECTS = Set.of("Lutron RadioRA 3 Project", "Lutron HWQS Project",
+            "Lutron Athena Project");
 
     private final Logger logger = LoggerFactory.getLogger(LeapBridgeHandler.class);
 
@@ -113,7 +116,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private int reconnectInterval;
     private int heartbeatInterval;
     private int sendDelay;
-    private boolean isRadioRA3 = false;
+    private volatile boolean isProcessor = false;
 
     private @NonNullByDefault({}) SSLSocketFactory sslsocketfactory;
     private @Nullable SSLSocket sslsocket;
@@ -398,7 +401,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     public void queryDiscoveryData() {
         sendCommand(new LeapCommand(Request.getAreas()));
 
-        if (!isRadioRA3) {
+        if (!isProcessor) {
             sendCommand(new LeapCommand(Request.getDevices()));
         } else {
             sendCommand(new LeapCommand(Request.getZoneStatuses()));
@@ -768,7 +771,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     @Override
     public void handleProjectDefinition(Project project) {
-        isRadioRA3 = LUTRON_RADIORA_3_PROJECT.equals(project.productType);
+        isProcessor = project.productType != null && PROCESSOR_PROJECTS.contains(project.productType);
 
         if (project.masterDeviceList.devices.length > 0 && project.masterDeviceList.devices[0].href != null) {
             sendCommand(new LeapCommand(Request.getDevices(true)));
@@ -777,10 +780,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         sendCommand(new LeapCommand(Request.getButtonGroups()));
         queryDiscoveryData();
 
-        if (!isRadioRA3) {
+        if (!isProcessor) {
             logger.debug("Caseta Bridge Detected: {}", project.productType);
         } else {
-            logger.debug("Detected a RadioRA 3 System: {}", project.productType);
+            logger.debug("Detected a processor-based system: {}", project.productType);
             sendCommand(new LeapCommand(Request.subscribeZoneStatus()));
         }
         sendCommand(new LeapCommand(Request.subscribeOccupancyGroupStatus()));
