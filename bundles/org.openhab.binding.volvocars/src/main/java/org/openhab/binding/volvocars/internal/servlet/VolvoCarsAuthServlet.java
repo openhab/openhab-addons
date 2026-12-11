@@ -141,9 +141,10 @@ public class VolvoCarsAuthServlet extends HttpServlet {
                             + escape(String.valueOf(handler.getThing().getLabel()))
                             + "</b>. You can close this window.</p>");
         } catch (VolvoCarsException e) {
-            logger.debug("Authorization of {} failed: {}", handler.getThing().getUID(), e.getMessage());
-            writePage(response, "Authorization failed", "<p>" + escape(String.valueOf(e.getMessage()))
-                    + "</p><p><a href=\"" + SERVLET_PATH + "\">Back</a></p>");
+            logger.debug("Authorization of {} failed (HTTP status {})", handler.getThing().getUID(), e.getHttpStatus());
+            writePage(response, "Authorization failed",
+                    "<p>Volvo ID authorization failed. Please start again.</p><p><a href=\"" + SERVLET_PATH
+                            + "\">Back</a></p>");
         }
     }
 
