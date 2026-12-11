@@ -654,7 +654,8 @@ public class VehicleHandler extends BaseThingHandler {
     }
 
     /**
-     * Sets the seats of the preconditioning. A seat given as null is left out and stays unchanged in the vehicle.
+     * Sets the seats of the preconditioning. A seat given as null is left out of the request; what the vehicle does
+     * with it is up to the vehicle.
      *
      * @return true if the request was sent
      */

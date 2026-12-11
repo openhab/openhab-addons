@@ -809,7 +809,8 @@ mercedesmeActions.forceUpdate()
 Sets the seat selection of the vehicle in one request.
 The binding sends exactly the values given and does not use the seat state which the vehicle reported last.
 All four parameters have to be passed.
-A value of `null` leaves the seat out of the request, so it stays unchanged.
+A value of `null` leaves the seat out of the request.
+What the vehicle does with a seat that is left out is up to the vehicle: in one test with the front seats on, a request that set only the rear seats was followed by the front seats off.
 `false` is sent as off.
 
 The action returns `true` if a request was sent.
@@ -819,14 +820,14 @@ The seat channels `front-left`, `front-right`, `rear-left` and `rear-right` of t
 
 | Parameter   | Type          | Description                                  | Mandatory |
 |-------------|---------------|----------------------------------------------|-----------|
-| frontLeft   | Boolean       | seat front left, `null` for unchanged        |     X     |
-| frontRight  | Boolean       | seat front right, `null` for unchanged       |     X     |
-| rearLeft    | Boolean       | seat rear left, `null` for unchanged         |     X     |
-| rearRight   | Boolean       | seat rear right, `null` for unchanged        |     X     |
+| frontLeft   | Boolean       | seat front left, `null` to leave it out      |     X     |
+| frontRight  | Boolean       | seat front right, `null` to leave it out     |     X     |
+| rearLeft    | Boolean       | seat rear left, `null` to leave it out       |     X     |
+| rearRight   | Boolean       | seat rear right, `null` to leave it out      |     X     |
 
 #### Example Front Left Seat
 
-Switch the front left seat on and leave the other seats unchanged
+Switch the front left seat on and leave the other seats out of the request
 
 ```java
 val mercedesmeActions = getActions("mercedesme","mercedesme:bev:4711:eqa")
