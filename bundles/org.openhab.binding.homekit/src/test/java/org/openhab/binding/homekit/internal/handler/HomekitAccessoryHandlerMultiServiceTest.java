@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -30,6 +31,7 @@ import org.openhab.binding.homekit.internal.camera.go2rtc.Go2RtcCameraServlet;
 import org.openhab.binding.homekit.internal.discovery.HomekitMdnsDiscoveryParticipant;
 import org.openhab.binding.homekit.internal.dto.Accessory;
 import org.openhab.binding.homekit.internal.dto.Characteristic;
+import org.openhab.binding.homekit.internal.dto.Service;
 import org.openhab.binding.homekit.internal.persistence.HomekitKeyStore;
 import org.openhab.binding.homekit.internal.persistence.HomekitTypeProvider;
 import org.openhab.core.config.core.Configuration;
@@ -112,6 +114,17 @@ class HomekitAccessoryHandlerMultiServiceTest {
             ]}
             """.formatted(LIGHT_BULB, ON, HUE);
 
+    /** Only the second colored light service (iid 20) of {@link #TWO_LIGHTS_JSON}, i.e. the first one was removed. */
+    private static final String SECOND_LIGHT_ONLY_JSON = """
+            {"aid":1,"services":[
+              {"type":"%1$s","iid":20,"characteristics":[
+                {"type":"%2$s","iid":21,"value":false},
+                {"type":"%3$s","iid":22,"value":200},
+                {"type":"%4$s","iid":23,"value":30}
+              ]}
+            ]}
+            """.formatted(LIGHT_BULB, ON, HUE, BRIGHTNESS);
+
     private static class TestHandler extends HomekitAccessoryHandler {
         TestHandler(Thing thing, Go2RtcCameraServlet servlet) {
             super(thing, mock(HomekitTypeProvider.class), mock(ChannelTypeRegistry.class),
@@ -126,7 +139,10 @@ class HomekitAccessoryHandlerMultiServiceTest {
     }
 
     private TestHandler newHandler() {
-        Thing thing = mock(Thing.class);
+        return newHandler(mock(Thing.class));
+    }
+
+    private TestHandler newHandler(Thing thing) {
         Configuration config = new Configuration();
         config.put(CONFIG_UNIQUE_ID, "AA:BB:CC:DD:EE");
         when(thing.getConfiguration()).thenReturn(config);
@@ -134,6 +150,17 @@ class HomekitAccessoryHandlerMultiServiceTest {
         TestHandler handler = new TestHandler(thing, mock(Go2RtcCameraServlet.class));
         handler.setCallback(mock(ThingHandlerCallback.class));
         return handler;
+    }
+
+    /** Returns a thing whose existing legacy combined HSB channel is owned by the light service with the given iid. */
+    private static Thing thingWithLegacyHsbOwner(long ownerIid) {
+        Thing thing = mock(Thing.class);
+        ChannelUID uid = new ChannelUID(THING_UID, "hsb-combined-channel");
+        Channel legacy = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
+                .withProperties(Map.of(PROPERTY_LIGHT_SERVICE_IID, String.valueOf(ownerIid))).build();
+        when(thing.getChannel("hsb-combined-channel")).thenReturn(legacy);
+        when(thing.getChannels()).thenReturn(List.of(legacy));
+        return thing;
     }
 
     private static Accessory parseAccessory(String json) {
@@ -163,9 +190,26 @@ class HomekitAccessoryHandlerMultiServiceTest {
     }
 
     private static Object field(HomekitAccessoryHandler handler, String name) throws Exception {
-        Field field = HomekitAccessoryHandler.class.getDeclaredField(name);
+        Field field;
+        try {
+            field = HomekitAccessoryHandler.class.getDeclaredField(name);
+        } catch (NoSuchFieldException e) {
+            field = HomekitBaseAccessoryHandler.class.getDeclaredField(name);
+        }
         field.setAccessible(true);
         return Objects.requireNonNull(field.get(handler));
+    }
+
+    /** Invokes a private method by name, for methods whose parameter types are private records. */
+    private static @Nullable Object invokeByName(HomekitAccessoryHandler handler, String name, Object... args)
+            throws Exception {
+        for (Method method : HomekitAccessoryHandler.class.getDeclaredMethods()) {
+            if (method.getName().equals(name) && method.getParameterCount() == args.length) {
+                method.setAccessible(true);
+                return method.invoke(handler, args);
+            }
+        }
+        throw new NoSuchMethodException(name);
     }
 
     /** Invokes a no-argument accessor of a private record, e.g. {@code hsbChannelUID()}. */
@@ -267,6 +311,66 @@ class HomekitAccessoryHandlerMultiServiceTest {
             LightModel second = (LightModel) accessor(instances.get(1), "lightModel");
             assertEquals(300.0, second.getHue(), 0.0001);
             assertNotEquals(300.0, first.getHue(), 0.0001);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void legacyHsbChannelStaysWithItsOwnerWhenServiceOrderChanges() throws Exception {
+        TestHandler handler = newHandler(thingWithLegacyHsbOwner(20));
+        try {
+            Map<String, Channel> channels = channels(11, 12, 13, 14, 21, 22, 23);
+            finalizeLights(handler, parseAccessory(TWO_LIGHTS_JSON), channels);
+
+            List<Object> instances = lightModelInstances(handler);
+            assertEquals("hsb-combined-channel-10", ((ChannelUID) accessor(instances.get(0), "hsbChannelUID")).getId());
+            assertEquals("hsb-combined-channel", ((ChannelUID) accessor(instances.get(1), "hsbChannelUID")).getId());
+            assertEquals("20", channels.get("hsb-combined-channel").getProperties().get(PROPERTY_LIGHT_SERVICE_IID));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void legacyHsbChannelIsNotTransferredWhenItsOwnerIsRemoved() throws Exception {
+        TestHandler handler = newHandler(thingWithLegacyHsbOwner(10));
+        try {
+            finalizeLights(handler, parseAccessory(SECOND_LIGHT_ONLY_JSON), channels(21, 22, 23));
+
+            List<Object> instances = lightModelInstances(handler);
+            assertEquals(1, instances.size());
+            assertEquals("hsb-combined-channel-20", ((ChannelUID) accessor(instances.get(0), "hsbChannelUID")).getId());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void linkedLightInstanceRegistersOnlyItsOwnCharacteristics() throws Exception {
+        TestHandler handler = newHandler();
+        try {
+            Accessory accessory = parseAccessory(TWO_LIGHTS_JSON);
+            for (Service service : accessory.services) {
+                for (Characteristic cxx : service.characteristics) {
+                    if (cxx.iid == 21L) {
+                        cxx.perms = List.of("pr", "ev");
+                    }
+                }
+            }
+            finalizeLights(handler, accessory, channels(11, 12, 13, 14, 21, 22, 23));
+
+            Object secondInstance = lightModelInstances(handler).get(1);
+            invokeByName(handler, "addLightModelCharacteristics", secondInstance, 1L);
+
+            Map<?, ?> polled = (Map<?, ?>) field(handler, "polledCharacteristics");
+            Map<?, ?> evented = (Map<?, ?>) field(handler, "eventedCharacteristics");
+            assertEquals(Set.of("1,21", "1,22", "1,23"), polled.keySet());
+            assertEquals(Set.of("1,21"), evented.keySet());
+            Characteristic entry = (Characteristic) polled.get("1,22");
+            assertNotNull(entry);
+            assertEquals(Long.valueOf(22L), entry.iid);
+            assertEquals(Long.valueOf(1L), entry.aid);
         } finally {
             handler.dispose();
         }

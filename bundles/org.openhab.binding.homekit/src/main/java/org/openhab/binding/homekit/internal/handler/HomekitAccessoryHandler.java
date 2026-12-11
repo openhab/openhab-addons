@@ -24,6 +24,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -152,6 +153,9 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             CharacteristicType.SATURATION, CharacteristicType.BRIGHTNESS, CharacteristicType.COLOR_TEMPERATURE,
             CharacteristicType.ON);
 
+    // Channel ID of the combined HSB channel of the light service that was originally the only light service
+    private static final String LEGACY_HSB_CHANNEL_ID = "hsb-combined-channel";
+
     // Accessory Categories relevant for snapshot channel
     private static final Set<AccessoryCategory> CAMERA_ACCESSORY_CATEGORIES = Set.of(AccessoryCategory.IP_CAMERA,
             AccessoryCategory.VIDEO_DOORBELL);
@@ -167,9 +171,9 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
 
     /*
      * Internal record representing a link between an OH channel and a HomeKit characteristic type & iid.
-     * Used for light model management.
+     * Used for light model management. The evented flag is true if the characteristic supports eventing.
      */
-    private record LightModelLink(Channel channel, CharacteristicType cxxType, Long cxxIid) {
+    private record LightModelLink(Channel channel, CharacteristicType cxxType, Long cxxIid, boolean evented) {
     }
 
     /*
@@ -821,8 +825,9 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
 
     /**
      * Creates a LightModelInstance for each light model, linking it to the channels of the characteristics of its own
-     * service, and creates its combined HSB channel. The first light model uses the original HSB channel ID; further
-     * light models include their service iid in the channel ID so that channel IDs remain unique.
+     * service, and creates its combined HSB channel. The legacy HSB channel ID is owned by one light service (see
+     * legacyHsbOwner), all other light models include their service iid in the channel ID so that channel IDs remain
+     * unique and independent of the order of the services.
      *
      * @param accessory the accessory containing the characteristics
      * @param lightModelsByService the light models created by lightModelInitialize, keyed by service iid
@@ -831,6 +836,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     private void lightModelFinalize(Accessory accessory, Map<Long, LightModel> lightModelsByService,
             Map<String, Channel> channels) {
         Map<String, Channel> channelsByIid = mapChannelsByIid(channels);
+        @Nullable Long legacyOwner = legacyHsbOwner(lightModelsByService);
         List<LightModelInstance> instances = new ArrayList<>();
         for (Service service : accessory.services) {
             if (!(service.iid instanceof Long serviceIid)
@@ -842,18 +848,47 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
                 CharacteristicType cxxType = cxx.getCharacteristicType();
                 if (LIGHT_MODEL_RELEVANT_TYPES.contains(cxxType)
                         && channelsByIid.get(String.valueOf(cxx.iid)) instanceof Channel channel) {
-                    links.add(new LightModelLink(channel, cxxType, cxx.iid));
+                    links.add(new LightModelLink(channel, cxxType, cxx.iid, isEvented(cxx)));
                 }
             }
-            String hsbChannelId = instances.isEmpty() ? "hsb-combined-channel" : "hsb-combined-channel-" + serviceIid;
+            String hsbChannelId = serviceIid.equals(legacyOwner) ? LEGACY_HSB_CHANNEL_ID
+                    : LEGACY_HSB_CHANNEL_ID + "-" + serviceIid;
             ChannelUID uid = new ChannelUID(thing.getUID(), hsbChannelId);
             Channel hsbChannel = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
-                    .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR).build();
+                    .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR)
+                    .withProperties(Map.of(PROPERTY_LIGHT_SERVICE_IID, String.valueOf(serviceIid))).build();
             channels.put(uid.getId(), hsbChannel); // add to channels map
             logChannelInformation(hsbChannel);
             instances.add(new LightModelInstance(lightModel, uid, List.copyOf(links)));
         }
         lightModelInstances = List.copyOf(instances);
+    }
+
+    /**
+     * Returns the iid of the light service that owns the legacy HSB channel ID, or null if no light service owns it.
+     * The owner is recorded as a property of the existing legacy channel, so that the channel ID stays with its
+     * service when the services are reordered. The legacy ID is only given to a new light service if there are no
+     * other combined HSB channels yet, and it is never transferred to another service when its owner is removed.
+     *
+     * @param lightModelsByService the light models keyed by the iid of their service
+     */
+    private @Nullable Long legacyHsbOwner(Map<Long, LightModel> lightModelsByService) {
+        Set<Long> lightIids = lightModelsByService.keySet();
+        @Nullable Long firstLightIid = lightIids.isEmpty() ? null : Collections.min(lightIids);
+        if (thing.getChannel(LEGACY_HSB_CHANNEL_ID) instanceof Channel legacyChannel) {
+            if (!(legacyChannel.getProperties().get(PROPERTY_LIGHT_SERVICE_IID) instanceof String ownerProperty)) {
+                return firstLightIid; // channel was created before its owner was recorded
+            }
+            for (Long iid : lightModelsByService.keySet()) {
+                if (String.valueOf(iid).equals(ownerProperty)) {
+                    return iid;
+                }
+            }
+            return null;
+        }
+        boolean otherHsbChannelExists = thing.getChannels().stream()
+                .anyMatch(channel -> channel.getUID().getId().startsWith(LEGACY_HSB_CHANNEL_ID + "-"));
+        return otherHsbChannelExists ? null : firstLightIid;
     }
 
     /**
@@ -941,9 +976,9 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     /**
      * Finalizes the polled and evented characteristics by identifying which characteristics are linked
      * and adding them to the polledCharacteristics list, and which subset of those are evented and adding
-     * them also to the eventedCharacteristics list. In case of the special light model HSB channel then we
-     * also add the component HUE, SATURATION, BRIGHTNESS, ON, and color temperature characteristics to
-     * the list of polled and evented characteristics. The camera snapshot channel is not included.
+     * them also to the eventedCharacteristics list. In case of a combined HSB channel then we add only the
+     * HUE, SATURATION, BRIGHTNESS, ON, and color temperature characteristics of its own light service. The
+     * camera snapshot channel is not included.
      *
      * @param accessory the accessory containing the characteristics
      * @param channels the list of channels to check for polled and evented characteristics
@@ -971,18 +1006,18 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             if (!isLinked(channelUID)) {
                 continue; // skip non-linked channels
             }
-            Long channelIID = null;
-            boolean checkChannelLinkByIID = getLightModelInstance(channelUID) == null;
-            if (checkChannelLinkByIID) {
-                if (channel.getProperties().get(PROPERTY_IID) instanceof String iidProperty) {
-                    try {
-                        channelIID = Long.parseLong(iidProperty);
-                    } catch (NumberFormatException e) {
-                        continue; // error will already have been logged elsewhere
-                    }
-                } else {
-                    continue; // error will already have been logged elsewhere
-                }
+            if (getLightModelInstance(channelUID) instanceof LightModelInstance instance) {
+                addLightModelCharacteristics(instance, aid);
+                continue;
+            }
+            if (!(channel.getProperties().get(PROPERTY_IID) instanceof String iidProperty)) {
+                continue; // error will already have been logged elsewhere
+            }
+            final long channelIID;
+            try {
+                channelIID = Long.parseLong(iidProperty);
+            } catch (NumberFormatException e) {
+                continue; // error will already have been logged elsewhere
             }
 
             boolean iidMatched = false;
@@ -992,26 +1027,10 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
                     continue;
                 }
                 for (Characteristic characteristic : characteristics) {
-                    if (characteristic.iid == null) {
-                        continue;
-                    }
-                    if (checkChannelLinkByIID ? characteristic.iid.equals(channelIID)
-                            : requiredByLightModel(characteristic)) {
-                        String key = AID_IID_FORMAT.formatted(aid, characteristic.iid);
-                        Characteristic entry = new Characteristic();
-                        entry.aid = aid;
-                        entry.iid = characteristic.iid;
-                        polledCharacteristics.put(key, entry);
-                        if (characteristic.perms instanceof List<String> perms && perms.contains("ev")) {
-                            entry = new Characteristic();
-                            entry.aid = aid;
-                            entry.iid = characteristic.iid;
-                            eventedCharacteristics.put(key, entry);
-                        }
-                        if (checkChannelLinkByIID) {
-                            iidMatched = true;
-                            break; // unique IID match found; break inner loop; continue to next channel
-                        }
+                    if (characteristic.iid != null && characteristic.iid.equals(channelIID)) {
+                        addPolledCharacteristic(aid, characteristic.iid, isEvented(characteristic));
+                        iidMatched = true;
+                        break; // unique IID match found; break inner loop; continue to next channel
                     }
                 }
                 if (iidMatched) {
@@ -1022,12 +1041,49 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
-     * Helper that returns true if the light model requires the given characteristic type.
+     * Adds the characteristics linked to the given light model instance, i.e. only those of its own light service,
+     * to the polled characteristics, and the evented ones also to the evented characteristics.
+     *
+     * @param instance the light model instance whose combined HSB channel is linked
+     * @param aid the accessory ID
+     * @return true if an evented characteristic was added to the evented characteristics
      */
-    private boolean requiredByLightModel(Characteristic characteristic) {
-        return characteristic.type instanceof String characteristicType
-                ? LIGHT_MODEL_RELEVANT_TYPES.contains(Characteristic.getCharacteristicType(characteristicType))
-                : false;
+    private boolean addLightModelCharacteristics(LightModelInstance instance, Long aid) {
+        boolean eventedAdded = false;
+        for (LightModelLink link : instance.links()) {
+            eventedAdded |= addPolledCharacteristic(aid, link.cxxIid(), link.evented());
+        }
+        return eventedAdded;
+    }
+
+    /**
+     * Adds the characteristic with the given aid and iid to the polled characteristics, and also to the evented
+     * characteristics if it supports eventing.
+     *
+     * @return true if the characteristic was added to the evented characteristics
+     */
+    private boolean addPolledCharacteristic(Long aid, Long iid, boolean evented) {
+        String key = AID_IID_FORMAT.formatted(aid, iid);
+        polledCharacteristics.put(key, newCharacteristic(aid, iid));
+        if (evented) {
+            eventedCharacteristics.put(key, newCharacteristic(aid, iid));
+            return true;
+        }
+        return false;
+    }
+
+    private static Characteristic newCharacteristic(Long aid, Long iid) {
+        Characteristic entry = new Characteristic();
+        entry.aid = aid;
+        entry.iid = iid;
+        return entry;
+    }
+
+    /**
+     * Helper that returns true if the characteristic supports eventing.
+     */
+    private static boolean isEvented(Characteristic characteristic) {
+        return characteristic.perms instanceof List<String> perms && perms.contains("ev");
     }
 
     /**
@@ -1191,7 +1247,8 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
 
     /**
      * When a channel is linked, check if it corresponds to a characteristic in this accessory.
-     * If so, add it to the polledCharacteristics and eventedCharacteristics maps as appropriate.
+     * If so, add it to the polledCharacteristics and eventedCharacteristics maps as appropriate. A linked combined HSB
+     * channel adds only the characteristics of its own light service.
      */
     @Override
     public void channelLinked(ChannelUID channelUID) {
@@ -1214,38 +1271,24 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
                 return; // error will already have been logged elsewhere
             }
 
-            Long iid = 0L;
-            boolean checkChannelLinkByIID = getLightModelInstance(channelUID) == null;
-            if (checkChannelLinkByIID) {
-                final String iidProperty = channel.getProperties().get(PROPERTY_IID);
-                if (iidProperty == null) {
-                    return; // error will already have been logged elsewhere
-                }
-                try {
-                    iid = Long.parseLong(iidProperty);
-                } catch (NumberFormatException e) {
-                    return; // error will already have been logged elsewhere
-                }
+            if (getLightModelInstance(channelUID) instanceof LightModelInstance instance) {
+                eventedCharacteristicsChanged = addLightModelCharacteristics(instance, aid);
+                return;
             }
-
+            if (!(channel.getProperties().get(PROPERTY_IID) instanceof String iidProperty)) {
+                return; // error will already have been logged elsewhere
+            }
+            final Long iid;
+            try {
+                iid = Long.parseLong(iidProperty);
+            } catch (NumberFormatException e) {
+                return; // error will already have been logged elsewhere
+            }
             for (Service service : accessory.services) {
                 for (Characteristic characteristic : service.characteristics) {
-                    if ((checkChannelLinkByIID && iid.equals(characteristic.iid))
-                            || LIGHT_MODEL_RELEVANT_TYPES.contains(characteristic.getCharacteristicType())) {
-                        Characteristic entry = new Characteristic();
-                        entry.aid = aid;
-                        entry.iid = iid;
-                        polledCharacteristics.put(AID_IID_FORMAT.formatted(entry.aid, entry.iid), entry);
-                        if (characteristic.perms instanceof List<String> perms && perms.contains("ev")) {
-                            entry = new Characteristic();
-                            entry.aid = aid;
-                            entry.iid = iid;
-                            eventedCharacteristics.put(AID_IID_FORMAT.formatted(entry.aid, entry.iid), entry);
-                            eventedCharacteristicsChanged = true;
-                        }
-                        if (checkChannelLinkByIID) {
-                            return; // unique match found; return directly
-                        }
+                    if (iid.equals(characteristic.iid)) {
+                        eventedCharacteristicsChanged = addPolledCharacteristic(aid, iid, isEvented(characteristic));
+                        return; // unique match found; return directly
                     }
                 }
             }
