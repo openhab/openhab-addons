@@ -35,6 +35,10 @@ If hardware ID is not specified, a random UUID is used.
 | videoRetentionCount | Number of videos to keep                                            | 10          |
 | limitToOwner        | Limit discovery to devices you own                                  | false       |
 
+When recordings are stored locally, openHAB serves the index and downloads under `/ring/video`.
+These endpoints follow openHAB API Security, including Implicit User Role and Trusted Networks.
+When credentials are required, use HTTPS and an openHAB API token (use the token as the username and leave the password empty in a browser login dialog).
+
 ## Channels
 
 ### Control group (all things):
