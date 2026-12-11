@@ -19,8 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -66,6 +68,44 @@ public class BiweeklyPresentableCalendarTest {
     private AbstractPresentableCalendar calendar_issueXXXXX;
     private AbstractPresentableCalendar calendar_location;
     private AbstractPresentableCalendar calendar_issue22598;
+
+    @Test
+    public void keepsRecurrenceOverrideWithUnchangedStart() throws IOException, CalendarException {
+        String data = """
+                BEGIN:VCALENDAR
+                VERSION:2.0
+                PRODID:-//openHAB//Calendar test//EN
+                BEGIN:VEVENT
+                UID:weekly-event
+                DTSTAMP:20261211T000000Z
+                DTSTART:20261212T100000Z
+                DTEND:20261212T110000Z
+                RRULE:FREQ=WEEKLY;COUNT=3
+                SUMMARY:Original
+                END:VEVENT
+                BEGIN:VEVENT
+                UID:weekly-event
+                DTSTAMP:20261211T000000Z
+                RECURRENCE-ID:20261219T100000Z
+                DTSTART:20261219T100000Z
+                DTEND:20261219T120000Z
+                SUMMARY:Edited
+                END:VEVENT
+                END:VCALENDAR
+                """;
+        var editedCalendar = new BiweeklyPresentableCalendar(
+                new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8)));
+        Instant before = Instant.parse("2026-12-19T09:00:00Z");
+        Instant during = Instant.parse("2026-12-19T11:30:00Z");
+        Event edited = new Event("Edited", Instant.parse("2026-12-19T10:00:00Z"), Instant.parse("2026-12-19T12:00:00Z"),
+                "", "");
+
+        assertEquals(edited, editedCalendar.getNextEvent(before));
+        assertEquals(edited, editedCalendar.getCurrentEvent(during));
+        assertTrue(editedCalendar.isEventPresent(during));
+        assertEquals(List.of(edited),
+                editedCalendar.getFilteredEventsBetween(before, Instant.parse("2026-12-19T13:00:00Z"), null, 2));
+    }
 
     @BeforeEach
     public void setUp() throws IOException, CalendarException {
