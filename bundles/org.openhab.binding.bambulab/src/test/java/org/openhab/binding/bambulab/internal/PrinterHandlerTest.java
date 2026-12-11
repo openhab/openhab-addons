@@ -14,6 +14,7 @@ package org.openhab.binding.bambulab.internal;
 
 import static java.util.Arrays.stream;
 import static java.util.function.Predicate.not;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,7 +26,9 @@ import static pl.grzeslowski.jbambuapi.mqtt.PrinterClient.Channel.LedControlComm
 import static pl.grzeslowski.jbambuapi.mqtt.PrinterClient.Channel.LedControlCommand.on;
 import static pl.grzeslowski.jbambuapi.mqtt.PrinterClient.Channel.PrintSpeedCommand.*;
 
+import java.math.BigDecimal;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -179,5 +182,57 @@ class PrinterHandlerTest {
         printerHandler.connectComplete(false);
 
         verify(printerHandler, timeout(3000)).refreshChannels();
+    }
+
+    private void minute(int reports) {
+        for (var i = 0; i < reports; i++) {
+            printerHandler.newState(null, null);
+        }
+        printerHandler.checkReportRate(30);
+    }
+
+    @Test
+    @DisplayName("a connection that crawls for five minutes is made anew")
+    void crawlingConnectionIsMadeAnew() {
+        // a P2S after a moment of very bad WiFi: 3-17 late reports a minute instead of 55, for hours
+        doNothing().when(printerHandler).reconnectNow();
+
+        IntStream.of(9, 17, 3, 12).forEach(this::minute);
+        verify(printerHandler, never()).reconnectNow();
+        minute(9);
+
+        verify(printerHandler).reconnectNow();
+    }
+
+    @Test
+    @DisplayName("a steady rate, or a few bad minutes, leave the connection alone")
+    void healthyConnectionIsLeftAlone() {
+        IntStream.of(55, 54, 0, 0, 5, 12, 55, 0, 0, 0, 0, 54, 55).forEach(this::minute);
+
+        verify(printerHandler, never()).reconnectNow();
+    }
+
+    @Test
+    @DisplayName("the report rate is watched from the connection is made until it is closed")
+    void reportRateIsWatchedWhileConnected() {
+        when(thing.getConfiguration()).thenReturn(
+                new Configuration(Map.of("pushAllOnConnect", false, "minReportsPerMinute", new BigDecimal(30))));
+        doNothing().when(printerHandler).initialize();
+
+        printerHandler.connectComplete(false);
+        assertTrue(printerHandler.isReportRateWatched());
+        printerHandler.reconnectNow();
+
+        assertFalse(printerHandler.isReportRateWatched());
+    }
+
+    @Test
+    @DisplayName("the report rate is not watched by default")
+    void reportRateIsNotWatchedByDefault() {
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("pushAllOnConnect", false)));
+
+        printerHandler.connectComplete(false);
+
+        assertFalse(printerHandler.isReportRateWatched());
     }
 }

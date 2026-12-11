@@ -44,6 +44,11 @@ public class PrinterConfiguration {
      * (e.g. P2S) shows "MQTT command verification failed" on its screen for it; it sends its full report by itself.
      */
     public boolean pushAllOnConnect = true;
+    /**
+     * Reconnect when fewer reports than this arrive per minute for five minutes in a row, 0 is off. Only for a printer
+     * that reports at a steady rate also when idle, not for one that reports only changes.
+     */
+    public int minReportsPerMinute = 0;
     // MQTT
     public String scheme = SCHEME;
     public int port = DEFAULT_PORT;
