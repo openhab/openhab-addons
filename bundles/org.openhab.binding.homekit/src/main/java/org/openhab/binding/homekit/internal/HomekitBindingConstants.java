@@ -89,6 +89,7 @@ public class HomekitBindingConstants {
 
     // channel properties
     public static final String PROPERTY_IID = "iid";
+    public static final String PROPERTY_LIGHT_SERVICE_IID = "lightServiceIid";
     public static final String PROPERTY_FORMAT = "format";
     public static final String PROPERTY_DATA_TYPE = "dataType";
 
