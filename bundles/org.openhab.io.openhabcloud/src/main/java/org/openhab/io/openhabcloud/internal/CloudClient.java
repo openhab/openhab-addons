@@ -368,6 +368,9 @@ public class CloudClient {
                     }
                 })//
                 .on(Socket.EVENT_ERROR, args -> {
+                    if (args.length > 0 && args[0] instanceof Exception e) {
+                        logger.debug("Socket.IO error", e);
+                    }
                     if (CloudClient.this.socket.connected()) {
                         if (args.length > 0) {
                             if (args[0] instanceof Exception e) {
