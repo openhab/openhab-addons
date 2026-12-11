@@ -13,6 +13,7 @@
 package org.openhab.binding.mail.internal;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import javax.mail.Flags;
@@ -27,13 +28,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Tracks IMAP {@link UIDFolder} state ({@code UIDVALIDITY} and highest seen UID) for a single folder so newly
- * arriving messages can be fetched incrementally and existing unread messages can be skipped on startup.
+ * Tracks IMAP {@link UIDFolder} state ({@code UIDVALIDITY} and highest processed UID) for a single folder so newly
+ * arriving unread messages can be fetched incrementally and existing unread messages can be skipped on startup.
  *
  * @author Pauli Anttila - Initial contribution
  */
 @NonNullByDefault
 public class ImapFolderUidState {
+    public static final long NO_UID = -1L;
+
     private final Logger logger = LoggerFactory.getLogger(ImapFolderUidState.class);
 
     private long uidValidity = -1;
@@ -41,15 +44,27 @@ public class ImapFolderUidState {
     private boolean initialized = false;
 
     /**
-     * Fetch new messages from the given open folder.
+     * Pairs a JavaMail {@link Message} with its IMAP UID ({@link #NO_UID} if the folder does not support UIDs).
+     */
+    public record UidMessage(long uid, Message message) {
+    }
+
+    /**
+     * Fetch new unread messages from the given open folder without advancing the UID checkpoint past unprocessed
+     * messages. Callers must call {@link #markProcessed(long)} after each returned message is processed successfully.
      *
      * @param folder open JavaMail folder
      * @param skipUnread whether to skip existing unread messages on initial sync
-     * @return messages to process
+     * @return unread messages to process in ascending UID order
      */
-    public synchronized Message[] fetchNewMessages(Folder folder, boolean skipUnread) throws MessagingException {
+    public synchronized List<UidMessage> fetchNewMessages(Folder folder, boolean skipUnread) throws MessagingException {
         if (!(folder instanceof UIDFolder uidFolder)) {
-            return folder.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false));
+            Message[] unread = folder.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false));
+            List<UidMessage> result = new ArrayList<>(unread.length);
+            for (Message message : unread) {
+                result.add(new UidMessage(NO_UID, message));
+            }
+            return result;
         }
 
         long currentValidity = uidFolder.getUIDValidity();
@@ -63,36 +78,67 @@ public class ImapFolderUidState {
             initialized = true;
 
             long uidNext = uidFolder.getUIDNext();
-            long baselineUid = uidNext > 0 ? uidNext - 1 : resolveHighestUid(folder, uidFolder);
-            lastSeenUid = Math.max(0, baselineUid);
+            long baselineUid = Math.max(0, uidNext > 0 ? uidNext - 1 : resolveHighestUid(folder, uidFolder));
 
             if (skipUnread) {
+                lastSeenUid = baselineUid;
                 logger.debug("Skipping existing unread messages in folder '{}' (baseline UID={})", folder.getFullName(),
                         lastSeenUid);
-                return new Message[0];
+                return List.of();
             }
 
             Message[] unread = folder.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false));
-            updateLastSeenUid(uidFolder, unread);
-            return unread;
+            if (unread.length == 0) {
+                lastSeenUid = baselineUid;
+                return List.of();
+            }
+
+            List<UidMessage> result = new ArrayList<>(unread.length);
+            long minUnreadUid = Long.MAX_VALUE;
+            for (Message message : unread) {
+                long uid = uidFolder.getUID(message);
+                result.add(new UidMessage(uid, message));
+                if (uid < minUnreadUid) {
+                    minUnreadUid = uid;
+                }
+            }
+            result.sort(Comparator.comparingLong(UidMessage::uid));
+            lastSeenUid = Math.max(0, minUnreadUid - 1);
+            return result;
         }
 
         if (folder.getMessageCount() == 0) {
-            return new Message[0];
+            return List.of();
         }
 
         long startUid = lastSeenUid + 1;
         Message[] candidates = uidFolder.getMessagesByUID(startUid, UIDFolder.LASTUID);
-        List<Message> newMessages = new ArrayList<>();
+        List<UidMessage> newMessages = new ArrayList<>();
         for (Message message : candidates) {
             long uid = uidFolder.getUID(message);
             // Per RFC 3501, UID FETCH start:* may still return the last message even if its UID < startUid
-            if (uid > lastSeenUid) {
-                newMessages.add(message);
-                lastSeenUid = uid;
+            if (uid <= lastSeenUid) {
+                continue;
             }
+            if (message.isSet(Flags.Flag.SEEN)) {
+                // Skip already-read messages; advance cursor only if no earlier unread message is still pending
+                if (newMessages.isEmpty()) {
+                    lastSeenUid = uid;
+                }
+                continue;
+            }
+            newMessages.add(new UidMessage(uid, message));
         }
-        return newMessages.toArray(new Message[0]);
+        return newMessages;
+    }
+
+    /**
+     * Advance the UID checkpoint after a message has been successfully processed.
+     */
+    public synchronized void markProcessed(long uid) {
+        if (uid > lastSeenUid) {
+            lastSeenUid = uid;
+        }
     }
 
     private long resolveHighestUid(Folder folder, UIDFolder uidFolder) throws MessagingException {
@@ -102,15 +148,6 @@ public class ImapFolderUidState {
         }
         Message lastMessage = folder.getMessage(count);
         return uidFolder.getUID(lastMessage);
-    }
-
-    private void updateLastSeenUid(UIDFolder uidFolder, Message[] messages) throws MessagingException {
-        for (Message message : messages) {
-            long uid = uidFolder.getUID(message);
-            if (uid > lastSeenUid) {
-                lastSeenUid = uid;
-            }
-        }
     }
 
     long getUidValidity() {

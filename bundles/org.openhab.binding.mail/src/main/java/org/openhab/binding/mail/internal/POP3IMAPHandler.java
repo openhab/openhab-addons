@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import javax.mail.Flags;
 import javax.mail.Folder;
@@ -37,6 +38,7 @@ import javax.mail.search.FlagTerm;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.mail.internal.ImapFolderUidState.UidMessage;
 import org.openhab.binding.mail.internal.config.POP3IMAPConfig;
 import org.openhab.binding.mail.internal.config.POP3IMAPContentChannelConfig;
 import org.openhab.binding.mail.internal.config.POP3IMAPMailCountChannelConfig;
@@ -71,13 +73,31 @@ public class POP3IMAPHandler extends BaseThingHandler {
     private final TimeZoneProvider timeZoneProvider;
     private final String baseProtocol;
     private final Map<String, ImapFolderUidState> folderUidStates = new ConcurrentHashMap<>();
+    private final Map<String, FolderHealth> folderHealthMap = new LinkedHashMap<>();
     private final List<ImapIdleFolderMonitor> idleMonitors = new ArrayList<>();
     private final AtomicBoolean fellBackToPolling = new AtomicBoolean(false);
+    private final AtomicLong lifecycleGeneration = new AtomicLong(0);
 
+    private volatile boolean disposed = false;
     private @NonNullByDefault({}) POP3IMAPConfig config;
     private @NonNullByDefault({}) MailMessageParser messageParser;
     private @Nullable ScheduledFuture<?> refreshTask;
     private String protocol = "imap";
+
+    private enum FolderState {
+        CONNECTING,
+        ONLINE,
+        ERROR
+    }
+
+    private record FolderHealth(FolderState state, @Nullable String errorMessage) {
+        static final FolderHealth CONNECTING = new FolderHealth(FolderState.CONNECTING, null);
+        static final FolderHealth ONLINE = new FolderHealth(FolderState.ONLINE, null);
+
+        static FolderHealth error(@Nullable String message) {
+            return new FolderHealth(FolderState.ERROR, message);
+        }
+    }
 
     public POP3IMAPHandler(Thing thing, TimeZoneProvider timeZoneProvider) {
         super(thing);
@@ -90,10 +110,13 @@ public class POP3IMAPHandler extends BaseThingHandler {
     }
 
     @Override
-    public void initialize() {
+    public synchronized void initialize() {
+        disposed = false;
+        long generation = lifecycleGeneration.incrementAndGet();
         config = getConfigAs(POP3IMAPConfig.class);
         messageParser = new MailMessageParser(timeZoneProvider.getTimeZone());
         folderUidStates.clear();
+        folderHealthMap.clear();
         fellBackToPolling.set(false);
 
         protocol = baseProtocol;
@@ -118,24 +141,39 @@ public class POP3IMAPHandler extends BaseThingHandler {
         updateStatus(ThingStatus.UNKNOWN);
 
         if ("imap".equals(baseProtocol) && config.useIdle) {
-            startIdleMonitors();
+            startIdleMonitors(generation);
         } else {
-            startPolling();
+            startPolling(generation);
         }
     }
 
     @Override
     public void dispose() {
-        stopIdleMonitors();
-        stopPolling();
+        List<ImapIdleFolderMonitor> monitorsToStop;
+        synchronized (this) {
+            disposed = true;
+            lifecycleGeneration.incrementAndGet();
+            monitorsToStop = new ArrayList<>(idleMonitors);
+            idleMonitors.clear();
+            stopPolling();
+            folderHealthMap.clear();
+        }
+        // Stop monitors outside the handler lock so network cleanup never blocks lifecycle callers
+        for (ImapIdleFolderMonitor monitor : monitorsToStop) {
+            monitor.stop();
+        }
         folderUidStates.clear();
     }
 
-    private synchronized void startPolling() {
-        if (refreshTask != null) {
+    private boolean isActiveGeneration(long generation) {
+        return !disposed && lifecycleGeneration.get() == generation;
+    }
+
+    private synchronized void startPolling(long generation) {
+        if (!isActiveGeneration(generation) || refreshTask != null) {
             return;
         }
-        refreshTask = scheduler.scheduleWithFixedDelay(this::refresh, 0, config.refresh, TimeUnit.SECONDS);
+        refreshTask = scheduler.scheduleWithFixedDelay(() -> refresh(generation), 0, config.refresh, TimeUnit.SECONDS);
     }
 
     private synchronized void stopPolling() {
@@ -146,12 +184,20 @@ public class POP3IMAPHandler extends BaseThingHandler {
         }
     }
 
-    private synchronized void startIdleMonitors() {
+    private synchronized void startIdleMonitors(long generation) {
+        if (!isActiveGeneration(generation)) {
+            return;
+        }
+
         Map<String, List<Channel>> channelsByFolder = groupChannelsByFolder();
         if (channelsByFolder.isEmpty()) {
             logger.debug("No folder channels configured for '{}', marking ONLINE", thing.getUID());
             updateStatus(ThingStatus.ONLINE);
             return;
+        }
+
+        for (String folderName : channelsByFolder.keySet()) {
+            folderHealthMap.put(folderName, FolderHealth.CONNECTING);
         }
 
         for (Map.Entry<String, List<Channel>> entry : channelsByFolder.entrySet()) {
@@ -163,25 +209,25 @@ public class POP3IMAPHandler extends BaseThingHandler {
                     config.idleTimeout, scheduler, () -> connectStore(true), new ImapIdleFolderMonitor.Listener() {
                         @Override
                         public void onConnected() {
-                            updateStatus(ThingStatus.ONLINE);
+                            updateFolderHealth(generation, folderName, FolderHealth.ONLINE);
                         }
 
                         @Override
                         public void onFolderSync(Folder folder) throws MessagingException, IOException {
-                            syncFolderChannels(folderName, folder, folderChannels, true);
+                            if (!isActiveGeneration(generation)) {
+                                return;
+                            }
+                            syncFolderChannels(generation, folderName, folder, folderChannels, true);
                         }
 
                         @Override
                         public void onIdleUnsupported() {
-                            if (fellBackToPolling.compareAndSet(false, true)) {
-                                stopIdleMonitors();
-                                startPolling();
-                            }
+                            handleIdleUnsupported(generation);
                         }
 
                         @Override
                         public void onConnectionError(@Nullable String message) {
-                            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, message);
+                            updateFolderHealth(generation, folderName, FolderHealth.error(message));
                         }
                     });
             idleMonitors.add(monitor);
@@ -189,11 +235,46 @@ public class POP3IMAPHandler extends BaseThingHandler {
         }
     }
 
-    private synchronized void stopIdleMonitors() {
-        for (ImapIdleFolderMonitor monitor : idleMonitors) {
+    private void handleIdleUnsupported(long generation) {
+        List<ImapIdleFolderMonitor> monitorsToStop;
+        synchronized (this) {
+            if (!isActiveGeneration(generation) || !fellBackToPolling.compareAndSet(false, true)) {
+                return;
+            }
+            monitorsToStop = new ArrayList<>(idleMonitors);
+            idleMonitors.clear();
+            folderHealthMap.clear();
+            startPolling(generation);
+        }
+        for (ImapIdleFolderMonitor monitor : monitorsToStop) {
             monitor.stop();
         }
-        idleMonitors.clear();
+    }
+
+    private synchronized void updateFolderHealth(long generation, String folderName, FolderHealth health) {
+        if (!isActiveGeneration(generation)) {
+            return;
+        }
+        folderHealthMap.put(folderName, health);
+
+        List<String> errors = new ArrayList<>();
+        boolean allOnline = !folderHealthMap.isEmpty();
+        for (Map.Entry<String, FolderHealth> entry : folderHealthMap.entrySet()) {
+            FolderHealth entryHealth = entry.getValue();
+            if (entryHealth.state() == FolderState.ERROR) {
+                allOnline = false;
+                String msg = entryHealth.errorMessage();
+                errors.add(msg != null && !msg.isBlank() ? entry.getKey() + ": " + msg : entry.getKey());
+            } else if (entryHealth.state() != FolderState.ONLINE) {
+                allOnline = false;
+            }
+        }
+
+        if (!errors.isEmpty()) {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, String.join("; ", errors));
+        } else if (allOnline) {
+            updateStatus(ThingStatus.ONLINE);
+        }
     }
 
     private Map<String, List<Channel>> groupChannelsByFolder() {
@@ -255,36 +336,48 @@ public class POP3IMAPHandler extends BaseThingHandler {
         return store;
     }
 
-    void refresh() {
-        if (Thread.currentThread().isInterrupted()) {
+    void refresh(long generation) {
+        if (!isActiveGeneration(generation) || Thread.currentThread().isInterrupted()) {
             return;
         }
 
         try (Store store = connectStore(false)) {
-            updateStatus(ThingStatus.ONLINE);
+            if (!isActiveGeneration(generation)) {
+                return;
+            }
 
             Map<String, List<Channel>> channelsByFolder = groupChannelsByFolder();
             boolean useUidTracking = "imap".equals(baseProtocol) && config.skipUnread;
 
             for (Map.Entry<String, List<Channel>> entry : channelsByFolder.entrySet()) {
+                if (!isActiveGeneration(generation)) {
+                    return;
+                }
                 String folderName = entry.getKey();
                 List<Channel> folderChannels = entry.getValue();
                 boolean readWrite = requiresReadWrite(folderChannels);
 
                 try (Folder mailbox = store.getFolder(folderName)) {
                     mailbox.open(readWrite ? Folder.READ_WRITE : Folder.READ_ONLY);
-                    syncFolderChannels(folderName, mailbox, folderChannels, useUidTracking);
+                    syncFolderChannels(generation, folderName, mailbox, folderChannels, useUidTracking);
                 }
             }
+
+            if (isActiveGeneration(generation)) {
+                updateStatus(ThingStatus.ONLINE);
+            }
         } catch (MessagingException | IOException e) {
+            if (!isActiveGeneration(generation)) {
+                return;
+            }
             logger.info("Failed refreshing {} for thing '{}': {}", baseProtocol.toUpperCase(Locale.ROOT),
                     thing.getUID(), e.getMessage());
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         }
     }
 
-    void syncFolderChannels(String folderName, Folder mailbox, List<Channel> folderChannels, boolean useUidTracking)
-            throws MessagingException, IOException {
+    void syncFolderChannels(long generation, String folderName, Folder mailbox, List<Channel> folderChannels,
+            boolean useUidTracking) throws MessagingException, IOException {
         List<Channel> contentChannels = new ArrayList<>();
         List<Channel> countChannels = new ArrayList<>();
         for (Channel channel : folderChannels) {
@@ -296,7 +389,6 @@ public class POP3IMAPHandler extends BaseThingHandler {
         }
 
         if (!contentChannels.isEmpty()) {
-            Message[] messages;
             if (useUidTracking) {
                 ImapFolderUidState uidState = folderUidStates.get(folderName);
                 if (uidState == null) {
@@ -306,17 +398,31 @@ public class POP3IMAPHandler extends BaseThingHandler {
                         uidState = existing;
                     }
                 }
-                messages = uidState.fetchNewMessages(mailbox, config.skipUnread);
+                List<UidMessage> messages = uidState.fetchNewMessages(mailbox, config.skipUnread);
+                for (UidMessage uidMessage : messages) {
+                    if (!isActiveGeneration(generation)) {
+                        return;
+                    }
+                    processMessageForChannels(uidMessage.message(), contentChannels);
+                    if (uidMessage.uid() != ImapFolderUidState.NO_UID) {
+                        uidState.markProcessed(uidMessage.uid());
+                    }
+                }
             } else {
-                messages = mailbox.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false));
-            }
-
-            for (Message message : messages) {
-                processMessageForChannels(message, contentChannels);
+                Message[] messages = mailbox.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false));
+                for (Message message : messages) {
+                    if (!isActiveGeneration(generation)) {
+                        return;
+                    }
+                    processMessageForChannels(message, contentChannels);
+                }
             }
         }
 
         for (Channel channel : countChannels) {
+            if (!isActiveGeneration(generation)) {
+                return;
+            }
             POP3IMAPMailCountChannelConfig channelConfig = channel.getConfiguration()
                     .as(POP3IMAPMailCountChannelConfig.class);
             if (channelConfig.type == MailCountChannelType.TOTAL) {

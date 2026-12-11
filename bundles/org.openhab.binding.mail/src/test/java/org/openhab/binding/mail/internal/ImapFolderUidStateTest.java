@@ -16,6 +16,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
+
+import javax.mail.Flags;
 import javax.mail.Folder;
 import javax.mail.Message;
 import javax.mail.MessagingException;
@@ -24,6 +27,7 @@ import javax.mail.search.SearchTerm;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.mail.internal.ImapFolderUidState.UidMessage;
 
 import com.sun.mail.imap.IMAPFolder;
 
@@ -36,7 +40,7 @@ import com.sun.mail.imap.IMAPFolder;
 public class ImapFolderUidStateTest {
 
     @Test
-    public void skipUnreadSkipsExistingMessagesAndFetchesOnlyNewOnes() throws MessagingException {
+    public void skipUnreadSkipsExistingMessagesAndCheckpointsPerMessage() throws MessagingException {
         IMAPFolder folder = mock(IMAPFolder.class);
         when(folder.getFullName()).thenReturn("INBOX");
         when(folder.getUIDValidity()).thenReturn(100L);
@@ -45,24 +49,75 @@ public class ImapFolderUidStateTest {
         ImapFolderUidState state = new ImapFolderUidState();
 
         // First sync skips existing unread (UIDs 1..10)
-        Message[] initial = state.fetchNewMessages(folder, true);
-        assertEquals(0, initial.length);
+        List<UidMessage> initial = state.fetchNewMessages(folder, true);
+        assertTrue(initial.isEmpty());
         assertTrue(state.isInitialized());
         assertEquals(10L, state.getLastSeenUid());
 
-        // New message arrives with UID 11 while getUIDNext() stays stale at 11 (as in JavaMail IMAPFolder during IDLE);
-        // also simulate RFC 3501 server returning UID 10 alongside UID 11
+        // Two new unread messages arrive (UIDs 11, 12) while getUIDNext() stays stale at 11;
+        // also simulate RFC 3501 server returning UID 10 alongside them
         Message oldMsg = mock(Message.class);
-        Message newMsg = mock(Message.class);
-        when(folder.getMessageCount()).thenReturn(11);
-        when(folder.getMessagesByUID(11L, UIDFolder.LASTUID)).thenReturn(new Message[] { oldMsg, newMsg });
+        Message newMsg1 = mock(Message.class);
+        Message newMsg2 = mock(Message.class);
+        when(folder.getMessageCount()).thenReturn(12);
+        when(folder.getMessagesByUID(11L, UIDFolder.LASTUID)).thenReturn(new Message[] { oldMsg, newMsg1, newMsg2 });
         when(folder.getUID(oldMsg)).thenReturn(10L);
-        when(folder.getUID(newMsg)).thenReturn(11L);
+        when(folder.getUID(newMsg1)).thenReturn(11L);
+        when(folder.getUID(newMsg2)).thenReturn(12L);
+        when(newMsg1.isSet(Flags.Flag.SEEN)).thenReturn(false);
+        when(newMsg2.isSet(Flags.Flag.SEEN)).thenReturn(false);
 
-        Message[] arrived = state.fetchNewMessages(folder, true);
-        assertEquals(1, arrived.length);
-        assertSame(newMsg, arrived[0]);
+        List<UidMessage> arrived = state.fetchNewMessages(folder, true);
+        assertEquals(2, arrived.size());
+        assertSame(newMsg1, arrived.get(0).message());
+        assertSame(newMsg2, arrived.get(1).message());
+
+        // Checkpoint must NOT advance before processing completes
+        assertEquals(10L, state.getLastSeenUid());
+
+        // Simulate processing first message succeeding and second message failing
+        state.markProcessed(arrived.get(0).uid());
         assertEquals(11L, state.getLastSeenUid());
+
+        // Next sync resumes at UID 12 so the failed message is retried
+        when(folder.getMessagesByUID(12L, UIDFolder.LASTUID)).thenReturn(new Message[] { newMsg2 });
+        List<UidMessage> retried = state.fetchNewMessages(folder, true);
+        assertEquals(1, retried.size());
+        assertSame(newMsg2, retried.get(0).message());
+
+        state.markProcessed(retried.get(0).uid());
+        assertEquals(12L, state.getLastSeenUid());
+    }
+
+    @Test
+    public void skipsAlreadySeenMessagesDuringIncrementalFetch() throws MessagingException {
+        IMAPFolder folder = mock(IMAPFolder.class);
+        when(folder.getFullName()).thenReturn("INBOX");
+        when(folder.getUIDValidity()).thenReturn(100L);
+        when(folder.getUIDNext()).thenReturn(11L);
+
+        ImapFolderUidState state = new ImapFolderUidState();
+        state.fetchNewMessages(folder, true);
+        assertEquals(10L, state.getLastSeenUid());
+
+        // UID 11 arrived already marked \Seen, UID 12 is unread
+        Message readMsg = mock(Message.class);
+        Message unreadMsg = mock(Message.class);
+        when(folder.getMessageCount()).thenReturn(12);
+        when(folder.getMessagesByUID(11L, UIDFolder.LASTUID)).thenReturn(new Message[] { readMsg, unreadMsg });
+        when(folder.getUID(readMsg)).thenReturn(11L);
+        when(folder.getUID(unreadMsg)).thenReturn(12L);
+        when(readMsg.isSet(Flags.Flag.SEEN)).thenReturn(true);
+        when(unreadMsg.isSet(Flags.Flag.SEEN)).thenReturn(false);
+
+        List<UidMessage> arrived = state.fetchNewMessages(folder, true);
+        assertEquals(1, arrived.size());
+        assertSame(unreadMsg, arrived.get(0).message());
+        // Cursor advanced past the skipped \Seen message (11), but not past unprocessed unread message (12)
+        assertEquals(11L, state.getLastSeenUid());
+
+        state.markProcessed(arrived.get(0).uid());
+        assertEquals(12L, state.getLastSeenUid());
     }
 
     @Test
@@ -77,9 +132,13 @@ public class ImapFolderUidStateTest {
         when(folder.getUID(existingUnread)).thenReturn(5L);
 
         ImapFolderUidState state = new ImapFolderUidState();
-        Message[] initial = state.fetchNewMessages(folder, false);
-        assertEquals(1, initial.length);
-        assertSame(existingUnread, initial[0]);
+        List<UidMessage> initial = state.fetchNewMessages(folder, false);
+        assertEquals(1, initial.size());
+        assertSame(existingUnread, initial.get(0).message());
+        // Checkpoint stays before UID 5 until marked processed
+        assertEquals(4L, state.getLastSeenUid());
+
+        state.markProcessed(initial.get(0).uid());
         assertEquals(5L, state.getLastSeenUid());
     }
 
@@ -98,8 +157,8 @@ public class ImapFolderUidStateTest {
         when(folder.getUIDValidity()).thenReturn(200L);
         when(folder.getUIDNext()).thenReturn(3L);
 
-        Message[] afterReset = state.fetchNewMessages(folder, true);
-        assertEquals(0, afterReset.length);
+        List<UidMessage> afterReset = state.fetchNewMessages(folder, true);
+        assertTrue(afterReset.isEmpty());
         assertEquals(200L, state.getUidValidity());
         assertEquals(2L, state.getLastSeenUid());
     }
@@ -111,8 +170,9 @@ public class ImapFolderUidStateTest {
         when(pop3Folder.search(any(SearchTerm.class))).thenReturn(new Message[] { msg });
 
         ImapFolderUidState state = new ImapFolderUidState();
-        Message[] result = state.fetchNewMessages(pop3Folder, true);
-        assertEquals(1, result.length);
-        assertSame(msg, result[0]);
+        List<UidMessage> result = state.fetchNewMessages(pop3Folder, true);
+        assertEquals(1, result.size());
+        assertEquals(ImapFolderUidState.NO_UID, result.get(0).uid());
+        assertSame(msg, result.get(0).message());
     }
 }

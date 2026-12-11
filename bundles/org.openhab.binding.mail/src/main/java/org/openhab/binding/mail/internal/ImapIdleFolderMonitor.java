@@ -36,8 +36,8 @@ import com.sun.mail.imap.IMAPFolder;
 import com.sun.mail.imap.IMAPStore;
 
 /**
- * Monitors a single IMAP folder using RFC 2177 {@code IDLE} push notifications with periodic {@code NOOP} keep-alives,
- * automatic reconnect backoff, and clean shutdown.
+ * Monitors a single IMAP folder using RFC 2177 {@code IDLE} push notifications with periodic keep-alives,
+ * automatic reconnect backoff, and non-blocking shutdown.
  *
  * @author Pauli Anttila - Initial contribution
  */
@@ -103,37 +103,52 @@ public class ImapIdleFolderMonitor {
         thread.start();
     }
 
+    /**
+     * Requests monitor shutdown without blocking the caller on network I/O.
+     */
     public void stop() {
         disposing = true;
         stopLatch.countDown();
         cancelKeepAlive();
-        closeQuietly(activeFolder, activeStore);
+
+        Folder folderToClose = activeFolder;
+        Store storeToClose = activeStore;
         Thread thread = monitorThread;
         if (thread != null) {
             thread.interrupt();
+        }
+        if (folderToClose != null || storeToClose != null) {
+            scheduler.execute(() -> closeQuietly(folderToClose, storeToClose, true));
         }
     }
 
     private void runLoop() {
         int backoffIndex = 0;
 
-        while (!disposing && !Thread.currentThread().isInterrupted()) {
+        while (!isStopped()) {
             Store store = null;
             Folder folder = null;
             try {
                 store = storeConnector.connect();
                 activeStore = store;
+                if (isStopped()) {
+                    break;
+                }
 
                 if (!(store instanceof IMAPStore imapStore)) {
                     logger.warn("Store is not an IMAPStore for folder '{}', falling back to polling", folderName);
-                    listener.onIdleUnsupported();
+                    if (!isStopped()) {
+                        listener.onIdleUnsupported();
+                    }
                     return;
                 }
 
                 if (!imapStore.hasCapability("IDLE")) {
                     logger.warn("IMAP server does not support IDLE capability for folder '{}', falling back to polling",
                             folderName);
-                    listener.onIdleUnsupported();
+                    if (!isStopped()) {
+                        listener.onIdleUnsupported();
+                    }
                     return;
                 }
 
@@ -141,13 +156,16 @@ public class ImapIdleFolderMonitor {
                 activeFolder = folder;
                 if (!(folder instanceof IMAPFolder imapFolder)) {
                     logger.warn("Folder '{}' is not an IMAPFolder, falling back to polling", folderName);
-                    listener.onIdleUnsupported();
+                    if (!isStopped()) {
+                        listener.onIdleUnsupported();
+                    }
                     return;
                 }
 
                 imapFolder.open(readWrite ? Folder.READ_WRITE : Folder.READ_ONLY);
-                backoffIndex = 0;
-                listener.onConnected();
+                if (isStopped()) {
+                    break;
+                }
 
                 imapFolder.addMessageCountListener(new MessageCountAdapter() {
                     @Override
@@ -170,11 +188,19 @@ public class ImapIdleFolderMonitor {
                     }
                 });
 
-                // Initial sync upon connect/reconnect
+                // Initial sync upon connect/reconnect; report ONLINE only after initial sync succeeds
                 syncRequested.set(false);
+                if (isStopped()) {
+                    break;
+                }
                 listener.onFolderSync(imapFolder);
+                if (isStopped()) {
+                    break;
+                }
+                backoffIndex = 0;
+                listener.onConnected();
 
-                while (!disposing && imapFolder.isOpen()) {
+                while (!isStopped() && imapFolder.isOpen()) {
                     if (!syncRequested.getAndSet(false)) {
                         wakeScheduled.set(false);
                         scheduleKeepAlive(imapFolder);
@@ -187,14 +213,14 @@ public class ImapIdleFolderMonitor {
                         }
                     }
 
-                    if (disposing || !imapFolder.isOpen()) {
+                    if (isStopped() || !imapFolder.isOpen()) {
                         break;
                     }
 
                     listener.onFolderSync(imapFolder);
                 }
             } catch (MessagingException | IOException | RuntimeException e) {
-                if (disposing) {
+                if (isStopped()) {
                     logger.debug("IMAP IDLE monitor for folder '{}' stopped during shutdown", folderName);
                     break;
                 }
@@ -202,12 +228,12 @@ public class ImapIdleFolderMonitor {
                 listener.onConnectionError(e.getMessage());
             } finally {
                 cancelKeepAlive();
-                closeQuietly(folder, store);
                 activeFolder = null;
                 activeStore = null;
+                closeQuietly(folder, store, disposing);
             }
 
-            if (disposing) {
+            if (isStopped()) {
                 break;
             }
 
@@ -223,6 +249,10 @@ public class ImapIdleFolderMonitor {
                 break;
             }
         }
+    }
+
+    private boolean isStopped() {
+        return disposing || Thread.currentThread().isInterrupted();
     }
 
     private void requestSyncAndWake(IMAPFolder imapFolder) {
@@ -263,11 +293,15 @@ public class ImapIdleFolderMonitor {
         }
     }
 
-    private void closeQuietly(@Nullable Folder folder, @Nullable Store store) {
+    private void closeQuietly(@Nullable Folder folder, @Nullable Store store, boolean force) {
         if (folder != null) {
             try {
                 if (folder.isOpen()) {
-                    folder.close(false);
+                    if (force && folder instanceof IMAPFolder imapFolder) {
+                        imapFolder.forceClose();
+                    } else {
+                        folder.close(false);
+                    }
                 }
             } catch (MessagingException e) {
                 logger.debug("Failed closing IMAP folder '{}': {}", folderName, e.getMessage());

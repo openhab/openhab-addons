@@ -23,6 +23,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.mail.Flags;
 import javax.mail.Folder;
@@ -114,7 +116,6 @@ public class POP3IMAPHandlerTest {
         handler.setCallback(callback);
         handler.initialize();
         try {
-            // Wait briefly for initial scheduled refresh to run
             verify(callback, timeout(2000).atLeastOnce()).stateUpdated(eq(countUid), eq(new DecimalType(2)));
 
             ArgumentCaptor<StringType> contentCaptor = ArgumentCaptor.forClass(StringType.class);
@@ -163,7 +164,43 @@ public class POP3IMAPHandlerTest {
     }
 
     @Test
-    public void idleModeProcessesNewEmailAndStopsCleanly() throws Exception {
+    public void pollingFolderSyncFailureDoesNotFlapOnline() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "missing-folder");
+        ChannelUID countUid = new ChannelUID(thingUid, "total");
+
+        Channel countChannel = ChannelBuilder.create(countUid, "Number")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_FOLDER_MAILCOUNT)
+                .withConfiguration(new Configuration(Map.of("folder", "MissingFolder", "type", "TOTAL"))).build();
+
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL",
+                        "username", "user", "password", "pass", "refresh", 3600)))
+                .withChannels(List.of(countChannel)).build();
+
+        IMAPStore store = mock(IMAPStore.class);
+        when(store.getFolder("MissingFolder")).thenThrow(new MessagingException("Folder not found"));
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) {
+                return store;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        try {
+            verify(callback, timeout(2000).atLeastOnce()).statusUpdated(eq(thing),
+                    argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                            && info.getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR));
+            verify(callback, never()).statusUpdated(eq(thing), argThat(info -> info.getStatus() == ThingStatus.ONLINE));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void idleModeProcessesNewEmailAndStopsWithoutBlocking() throws Exception {
         ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "idle");
         ChannelUID contentUid = new ChannelUID(thingUid, "inbox");
 
@@ -197,6 +234,12 @@ public class POP3IMAPHandlerTest {
         when(folder.getMessagesByUID(10L, UIDFolder.LASTUID)).thenReturn(new Message[] { arrivedMsg });
         when(folder.getUID(arrivedMsg)).thenReturn(10L);
 
+        // Simulate a slow/stalled forceClose() to verify dispose() does not block the caller
+        doAnswer(invocation -> {
+            Thread.sleep(3000);
+            return null;
+        }).when(folder).forceClose();
+
         CountDownLatch secondIdleEntered = new CountDownLatch(1);
         doAnswer(invocation -> null).doAnswer(invocation -> {
             secondIdleEntered.countDown();
@@ -217,6 +260,135 @@ public class POP3IMAPHandlerTest {
             verify(callback, timeout(3000)).stateUpdated(eq(contentUid), eq(new StringType("Instant payload")));
             assertTrue(arrivedMsg.isSet(Flags.Flag.SEEN));
             assertTrue(secondIdleEntered.await(2, TimeUnit.SECONDS));
+        } finally {
+            long startNanos = System.nanoTime();
+            handler.dispose();
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+            assertTrue(elapsedMs < 1000, "dispose() should not block on network close, took " + elapsedMs + "ms");
+        }
+    }
+
+    @Test
+    public void disposeDuringConnectPreventsOnlineStatusAndSync() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "dispose-connect");
+        ChannelUID contentUid = new ChannelUID(thingUid, "inbox");
+
+        Channel contentChannel = ChannelBuilder.create(contentUid, "String")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_MAIL_CONTENT)
+                .withConfiguration(new Configuration(Map.of("folder", "INBOX", "contentFormat", "PLAIN_TEXT"))).build();
+
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL",
+                        "username", "user", "password", "pass", "useIdle", true, "refresh", 3600)))
+                .withChannels(List.of(contentChannel)).build();
+
+        IMAPStore store = mock(IMAPStore.class);
+        when(store.hasCapability("IDLE")).thenReturn(false);
+
+        CountDownLatch connectEntered = new CountDownLatch(1);
+        CountDownLatch releaseConnect = new CountDownLatch(1);
+        AtomicBoolean pollingAttempted = new AtomicBoolean(false);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) {
+                if (!forIdle) {
+                    pollingAttempted.set(true);
+                    return store;
+                }
+                connectEntered.countDown();
+                try {
+                    releaseConnect.await(2, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    // Simulate slow connect completing just after dispose()
+                }
+                return store;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+
+        assertTrue(connectEntered.await(2, TimeUnit.SECONDS));
+        handler.dispose();
+        releaseConnect.countDown();
+
+        Thread.sleep(200);
+        verify(callback, never()).statusUpdated(eq(thing), argThat(info -> info.getStatus() == ThingStatus.ONLINE));
+        verify(callback, never()).stateUpdated(eq(contentUid), any());
+        assertFalse(pollingAttempted.get(), "Disposed handler must not fall back to polling");
+    }
+
+    @Test
+    public void multiFolderHealthStaysOfflineIfOneFolderErrors() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "multifolder");
+        ChannelUID inboxUid = new ChannelUID(thingUid, "inbox");
+        ChannelUID alertsUid = new ChannelUID(thingUid, "alerts");
+
+        Channel inboxChannel = ChannelBuilder.create(inboxUid, "Number")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_FOLDER_MAILCOUNT)
+                .withConfiguration(new Configuration(Map.of("folder", "INBOX", "type", "TOTAL"))).build();
+        Channel alertsChannel = ChannelBuilder.create(alertsUid, "Number")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_FOLDER_MAILCOUNT)
+                .withConfiguration(new Configuration(Map.of("folder", "Alerts", "type", "TOTAL"))).build();
+
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL",
+                        "username", "user", "password", "pass", "useIdle", true, "idleTimeout", 60)))
+                .withChannels(List.of(inboxChannel, alertsChannel)).build();
+
+        CountDownLatch alertsFailed = new CountDownLatch(1);
+        CountDownLatch inboxConnected = new CountDownLatch(1);
+
+        IMAPStore inboxStore = mock(IMAPStore.class);
+        IMAPFolder inboxFolder = mock(IMAPFolder.class);
+        when(inboxStore.hasCapability("IDLE")).thenReturn(true);
+        when(inboxStore.isConnected()).thenReturn(true);
+        when(inboxStore.getFolder("INBOX")).thenReturn(inboxFolder);
+        when(inboxFolder.isOpen()).thenReturn(true);
+        when(inboxFolder.getMessageCount()).thenReturn(3);
+        doAnswer(invocation -> {
+            inboxConnected.countDown();
+            Thread.sleep(5000);
+            return null;
+        }).when(inboxFolder).idle(true);
+
+        IMAPStore alertsStore = mock(IMAPStore.class);
+        when(alertsStore.hasCapability("IDLE")).thenReturn(true);
+        when(alertsStore.getFolder("Alerts")).thenAnswer(invocation -> {
+            alertsFailed.countDown();
+            throw new MessagingException("Folder Alerts missing");
+        });
+
+        AtomicInteger connectCount = new AtomicInteger(0);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) {
+                if (connectCount.getAndIncrement() == 0) {
+                    // Delay INBOX connect until Alerts has already reported its error
+                    try {
+                        alertsFailed.await(2, TimeUnit.SECONDS);
+                        Thread.sleep(100);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return inboxStore;
+                }
+                return alertsStore;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        try {
+            assertTrue(alertsFailed.await(2, TimeUnit.SECONDS));
+            assertTrue(inboxConnected.await(3, TimeUnit.SECONDS));
+
+            // Even after INBOX connects, Thing must stay OFFLINE because Alerts is in error
+            verify(callback, never()).statusUpdated(eq(thing), argThat(info -> info.getStatus() == ThingStatus.ONLINE));
+            verify(callback, atLeastOnce()).statusUpdated(eq(thing),
+                    argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                            && info.getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR));
         } finally {
             handler.dispose();
         }
