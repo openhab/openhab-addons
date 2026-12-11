@@ -21,7 +21,6 @@ import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceDisconnectSseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,15 +38,12 @@ class SseStreamParser {
 
     private final BufferedReader reader;
     private final Consumer<ServerSentEvent> onServerSentEventCallback;
-    private final Consumer<@Nullable Throwable> onStreamClosedCallback;
 
     private @Nullable String event;
 
-    SseStreamParser(InputStream inputStream, Consumer<ServerSentEvent> onServerSentEventCallback,
-            Consumer<@Nullable Throwable> onStreamClosedCallback) {
+    SseStreamParser(InputStream inputStream, Consumer<ServerSentEvent> onServerSentEventCallback) {
         this.reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
         this.onServerSentEventCallback = onServerSentEventCallback;
-        this.onStreamClosedCallback = onStreamClosedCallback;
     }
 
     void parseAndDispatchEvents() {
@@ -59,14 +55,9 @@ class SseStreamParser {
 
             silentlyCloseReader();
             logger.debug("SSE stream ended. Closing stream.");
-            onStreamClosedCallback.accept(null);
         } catch (IOException exception) {
+            // The cause of the failure is evaluated by SseConnection when the request completes.
             silentlyCloseReader();
-
-            if (!(exception.getCause() instanceof MieleWebserviceDisconnectSseException)) {
-                logger.warn("SSE connection failed unexpectedly: {}", exception.getMessage());
-                onStreamClosedCallback.accept(exception.getCause());
-            }
         }
         logger.debug("SSE stream closed.");
     }
