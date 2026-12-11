@@ -19,6 +19,7 @@ import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.e3dc.internal.E3DCBindingConstants;
 import org.openhab.binding.e3dc.internal.config.E3DCBatteryConfiguration;
 import org.openhab.binding.e3dc.internal.config.E3DCBatteryModuleConfiguration;
 import org.openhab.binding.e3dc.internal.config.E3DCPowerMeterConfiguration;
@@ -146,9 +147,9 @@ class E3DCDiscoveryTest {
                 .stream().map(field -> field.getName()).toList());
         assertEquals(List.of("deviceIndex"),
                 List.of(E3DCBatteryConfiguration.class.getFields()).stream().map(field -> field.getName()).toList());
-        assertEquals("batteryIndex", E3DCDiscovery.PROPERTY_BATTERY_INDEX);
-        assertEquals("moduleIndex", E3DCDiscovery.PROPERTY_MODULE_INDEX);
-        assertEquals("deviceIndex", E3DCDiscovery.PROPERTY_DEVICE_INDEX);
+        assertEquals("batteryIndex", E3DCBindingConstants.CONFIG_BATTERY_INDEX);
+        assertEquals("moduleIndex", E3DCBindingConstants.CONFIG_MODULE_INDEX);
+        assertEquals("deviceIndex", E3DCBindingConstants.CONFIG_DEVICE_INDEX);
     }
 
     private static RscpValue answer(int dataTag, int indexTag, RscpValue... values) {
@@ -201,12 +202,12 @@ class E3DCDiscoveryTest {
 
         DiscoveryResult meter = E3DCDiscovery.meter(BRIDGE, 2);
         assertEquals("e3dc:power-meter:device:meter-2", meter.getThingUID().getAsString());
-        assertEquals(2, meter.getProperties().get(E3DCDiscovery.PROPERTY_DEVICE_INDEX));
+        assertEquals(2, meter.getProperties().get(E3DCBindingConstants.CONFIG_DEVICE_INDEX));
         assertEquals("E3/DC Power Meter 3", meter.getLabel());
 
         DiscoveryResult wallbox = E3DCDiscovery.wallbox(BRIDGE, 0);
         assertEquals("e3dc:wallbox:device:wallbox-0", wallbox.getThingUID().getAsString());
-        assertEquals(0, wallbox.getProperties().get(E3DCDiscovery.PROPERTY_DEVICE_INDEX));
+        assertEquals(0, wallbox.getProperties().get(E3DCBindingConstants.CONFIG_DEVICE_INDEX));
         assertEquals("E3/DC Wallbox 1", wallbox.getLabel());
     }
 

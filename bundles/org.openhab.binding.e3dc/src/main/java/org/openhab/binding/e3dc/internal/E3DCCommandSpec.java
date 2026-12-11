@@ -94,7 +94,13 @@ public record E3DCCommandSpec(int tag, RscpType type, int container, boolean swi
             return null;
         }
         if (type == RscpType.FLOAT32) {
-            return RscpValue.of(tag, RscpType.FLOAT32, number.floatValue());
+            // the wire carries a Float32, so a value that overflows it would arrive as infinity; a value that only
+            // rounds to the largest Float32 is still written, because the device receives a finite number either way
+            float narrowed = number.floatValue();
+            if (Float.isInfinite(narrowed)) {
+                return null;
+            }
+            return RscpValue.of(tag, RscpType.FLOAT32, narrowed);
         }
         return RscpValue.of(tag, type, Math.round(number));
     }

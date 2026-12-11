@@ -19,7 +19,6 @@ The connection is a TCP socket on port 5033 by default and every frame is encryp
 ## Discovery
 
 The RSCP interface does not announce itself on the network, so the `device` bridge has to be added manually.
-Discovery works on a bridge, so the `device` bridge has to exist first and its connection has to be `ONLINE`: a bridge that is still `UNKNOWN` or `OFFLINE` (wrong host, username or RSCP password, device not reachable) is skipped and the scan ends without a result.
 
 What a scan proposes:
 
@@ -31,9 +30,7 @@ What a scan proposes:
 | `power-meter`    | The device reports no count. The indexes 0 to 7 are asked for, and each one that answers with values and at least one active phase is proposed. |
 | `wallbox`        | The device reports no count. The indexes 0 to 7 are asked for, and each one that answers with values is proposed.                               |
 
-Background discovery is switched off by default.
-When it is switched on in the discovery settings of the binding, a scan runs 5 seconds after the connection to the device came up (also after every reconnect), and after that once an hour.
-Things that are already added or ignored in the inbox are not proposed again.
+A background scan runs 5 seconds after the connection to the device came up (also after every reconnect), and after that once an hour.
 
 If a thing is missing, or one is proposed that does not exist, set the log level of the binding to `DEBUG`.
 The scan then logs, for every index it asked for, whether the device answered with values and the complete answer, including the answers for indexes that were not proposed.
@@ -74,9 +71,7 @@ The module index counts the cell modules inside one battery: a system with sever
 
 ### Thing Status
 
-The `device` bridge is `ONLINE` while the connection to the device exists.
 A child thing whose configured index the device does not answer for never becomes `ONLINE`; it goes `OFFLINE` with the detail `CONFIGURATION_ERROR`.
-A thing that starts asks the bridge for a refresh, so its channels show the current values without waiting for the next poll.
 
 #### Connection problems
 
@@ -676,7 +671,7 @@ To only block or release the battery, use the switches `idle-periods#block-charg
 
 ## Full Example
 
-The example sets up every thing type and links a broad selection of channels.
+The example sets up every thing type and links a few representative channels.
 Adapt the host, the credentials and the indexes to your installation.
 The thing ids `device`, `plant`, `wallbox0`, `meter0`, `battery0` and `module0` are free to choose; they appear in the channel ids of the items.
 
@@ -701,101 +696,25 @@ Link them from the UI or add them to the items file once they exist.
 
 ```java
 // power - the current power flows
-Number:Power         E3DC_SolarPower         "Solar Power [%.0f %unit%]"            { channel="e3dc:power-plant:device:plant:power#solar-power" }
-Number:Power         E3DC_BatteryPower       "Battery Power [%.0f %unit%]"          { channel="e3dc:power-plant:device:plant:power#battery-power" }
-Number:Power         E3DC_HousePower         "House Power [%.0f %unit%]"            { channel="e3dc:power-plant:device:plant:power#house-power" }
-Number:Power         E3DC_GridPower          "Grid Power [%.0f %unit%]"             { channel="e3dc:power-plant:device:plant:power#grid-power" }
-Number:Power         E3DC_AdditionalPower    "Additional Power [%.0f %unit%]"       { channel="e3dc:power-plant:device:plant:power#additional-power" }
-Number:Power         E3DC_WallboxPower       "Wallbox Power [%.0f %unit%]"          { channel="e3dc:power-plant:device:plant:power#wallbox-power" }
-Number:Power         E3DC_WallboxSolarPower  "Wallbox Solar Power [%.0f %unit%]"    { channel="e3dc:power-plant:device:plant:power#wallbox-solar-power" }
-Number:Dimensionless E3DC_Autarky            "Autarky [%.0f %%]"                    { channel="e3dc:power-plant:device:plant:power#autarky" }
-Number:Dimensionless E3DC_SelfConsumption    "Self Consumption [%.0f %%]"           { channel="e3dc:power-plant:device:plant:power#self-consumption" }
+Number:Power         E3DC_SolarPower      "Solar Power [%.0f %unit%]"            { channel="e3dc:power-plant:device:plant:power#solar-power" }
+Number:Power         E3DC_BatteryPower    "Battery Power [%.0f %unit%]"          { channel="e3dc:power-plant:device:plant:power#battery-power" }
+Number:Power         E3DC_HousePower      "House Power [%.0f %unit%]"            { channel="e3dc:power-plant:device:plant:power#house-power" }
+Number:Power         E3DC_GridPower       "Grid Power [%.0f %unit%]"             { channel="e3dc:power-plant:device:plant:power#grid-power" }
+Number:Dimensionless E3DC_BatterySoc      "Battery SOC [%.0f %%]"                { channel="e3dc:power-plant:device:plant:battery#soc" }
 
-// battery - state and the limits that can be changed
-Number:Dimensionless E3DC_BatterySoc         "Battery SOC [%.0f %%]"                { channel="e3dc:power-plant:device:plant:battery#soc" }
-Number:Dimensionless E3DC_BatteryRsoc        "Battery Real SOC [%.0f %%]"           { channel="e3dc:power-plant:device:plant:battery#rsoc" }
-Number:Power         E3DC_RemainingCharge    "Charge Power Left [%.0f %unit%]" { channel="e3dc:power-plant:device:plant:battery#remaining-charge-power" }
-Number:Power         E3DC_MaxChargePower     "Max Charge Power [%.0f %unit%]"       { channel="e3dc:power-plant:device:plant:battery-limits#max-charge-power" }
-Number:Power         E3DC_MaxDischargePower  "Max Discharge Power [%.0f %unit%]"    { channel="e3dc:power-plant:device:plant:battery-limits#max-discharge-power" }
-Number:Power         E3DC_DischargeStart     "Discharge Start Power [%.0f %unit%]"  { channel="e3dc:power-plant:device:plant:battery-limits#discharge-start-power" }
-Switch               E3DC_DischargeToCar     "Discharge Into Car [%s]"              { channel="e3dc:power-plant:device:plant:wallbox-priority#discharge-battery-to-car" }
-Number:Dimensionless E3DC_DischargeUntil     "Discharge Into Car Until [%.0f %%]"   { channel="e3dc:power-plant:device:plant:wallbox-priority#discharge-until" }
+// the command channels the rules below use
+String               E3DC_SetPowerMode    "Power Mode"                           { channel="e3dc:power-plant:device:plant:battery-mode#set-power-mode" }
+Number:Energy        E3DC_SetManualCharge "Manual Charge"                        { channel="e3dc:power-plant:device:plant:manual-battery-charge#set-manual-charge" }
+Switch               E3DC_BlockCharging   "Block Charging [%s]"                  { channel="e3dc:power-plant:device:plant:idle-periods#block-charging" }
+String               E3DC_ChargePeriods   "Charge Idle Periods [%s]"             { channel="e3dc:power-plant:device:plant:idle-periods#charge-periods" }
+Number:Dimensionless E3DC_EmergencyPercent "Emergency Reserve [%.0f %%]"         { channel="e3dc:power-plant:device:plant:emergency#percent" }
 
-// grid, inverter
-Number               E3DC_GridPhases         "Grid Phases [%d]"                     { channel="e3dc:power-plant:device:plant:grid#active-phases" }
-Switch               E3DC_OnGrid             "On Grid [%s]"                         { channel="e3dc:power-plant:device:plant:inverter#on-grid" }
-Number:Frequency     E3DC_AcFrequency        "AC Frequency [%.2f %unit%]"           { channel="e3dc:power-plant:device:plant:inverter#ac-frequency" }
-Number:Power         E3DC_AcPowerL1          "AC Power L1 [%.0f %unit%]"            { channel="e3dc:power-plant:device:plant:inverter#ac-power-l1" }
-Number:Energy        E3DC_EnergyTotalL1      "Energy Total L1 [%.1f %unit%]"        { channel="e3dc:power-plant:device:plant:inverter#energy-total-l1" }
-Number:Power         E3DC_Tracker1Power      "Tracker 1 Power [%.0f %unit%]"        { channel="e3dc:power-plant:device:plant:inverter#tracker-1-power" }
-Number:Temperature   E3DC_Temperature1       "Inverter Temperature [%.1f %unit%]"   { channel="e3dc:power-plant:device:plant:inverter#temperature-1" }
-
-// history - counters of the day, the week, the month and the year
-Number:Energy        E3DC_DaySolar           "Solar Day [%.1f %unit%]"              { channel="e3dc:power-plant:device:plant:history#day-solar" }
-Number:Energy        E3DC_DayHouse           "House Day [%.1f %unit%]"              { channel="e3dc:power-plant:device:plant:history#day-house" }
-Number:Energy        E3DC_DayGridIn          "Grid Supply Day [%.1f %unit%]"        { channel="e3dc:power-plant:device:plant:history#day-grid-in" }
-Number:Energy        E3DC_DayGridOut         "Grid Feed Day [%.1f %unit%]"          { channel="e3dc:power-plant:device:plant:history#day-grid-out" }
-Number:Dimensionless E3DC_DayAutarky         "Autarky Day [%.0f %%]"                { channel="e3dc:power-plant:device:plant:history#day-autarky" }
-Number:Energy        E3DC_WeekSolar          "Solar Week [%.1f %unit%]"             { channel="e3dc:power-plant:device:plant:history#week-solar" }
-Number:Energy        E3DC_MonthSolar         "Solar Month [%.1f %unit%]"            { channel="e3dc:power-plant:device:plant:history#month-solar" }
-Number:Energy        E3DC_YearSolar          "Solar Year [%.0f %unit%]"             { channel="e3dc:power-plant:device:plant:history#year-solar" }
-
-// emergency power
-Number:Dimensionless E3DC_EmergencyPercent   "Emergency Reserve [%.0f %%]"          { channel="e3dc:power-plant:device:plant:emergency#percent" }
-Number:Energy        E3DC_EmergencyEnergy    "Emergency Reserve [%.1f %unit%]"      { channel="e3dc:power-plant:device:plant:emergency#energy" }
-Number               E3DC_EmergencyStatus    "Emergency Power Status [%s]"          { channel="e3dc:power-plant:device:plant:emergency#power-status" }
-Switch               E3DC_EmergencyAvailable "Emergency Power Available [%s]"       { channel="e3dc:power-plant:device:plant:emergency#power-available" }
-
-// battery limits, battery mode and idle periods
-Switch               E3DC_ChargingLock       "Charging Lock [%s]"                   { channel="e3dc:power-plant:device:plant:battery#charging-lock" }
-Switch               E3DC_DischargingLock    "Discharging Lock [%s]"                { channel="e3dc:power-plant:device:plant:battery#discharging-lock" }
-Switch               E3DC_WeatherRegulated   "Weather Regulated Charge [%s]"        { channel="e3dc:power-plant:device:plant:battery-mode#weather-regulated-charge" }
-Switch               E3DC_PowerLimitsUsed    "Power Limits Used [%s]"               { channel="e3dc:power-plant:device:plant:battery-limits#power-limits-used" }
-Switch               E3DC_BlockCharging      "Block Charging [%s]"                  { channel="e3dc:power-plant:device:plant:idle-periods#block-charging" }
-Switch               E3DC_BlockDischarging   "Block Discharging [%s]"               { channel="e3dc:power-plant:device:plant:idle-periods#block-discharging" }
-Switch               E3DC_IdlePeriodsOn      "Idle Periods Enabled [%s]"            { channel="e3dc:power-plant:device:plant:idle-periods#enabled" }
-String               E3DC_ChargePeriods      "Charge Idle Periods [%s]"             { channel="e3dc:power-plant:device:plant:idle-periods#charge-periods" }
-String               E3DC_DischargePeriods   "Discharge Idle Periods [%s]"          { channel="e3dc:power-plant:device:plant:idle-periods#discharge-periods" }
-String               E3DC_SetPowerMode       "Power Mode"                           { channel="e3dc:power-plant:device:plant:battery-mode#set-power-mode" }
-
-// manual-battery-charge - start a manual charge and follow it
-Number:Energy        E3DC_SetManualCharge    "Manual Charge"                        { channel="e3dc:power-plant:device:plant:manual-battery-charge#set-manual-charge" }
-Switch               E3DC_ManualChargeActive "Manual Charge Active [%s]"            { channel="e3dc:power-plant:device:plant:manual-battery-charge#manual-charge-active" }
-Number:Energy        E3DC_ManualChargeEnergy "Manual Charge Energy [%.1f %unit%]"   { channel="e3dc:power-plant:device:plant:manual-battery-charge#manual-charge-energy" }
-Number:Energy        E3DC_ManualChargeTarget "Manual Charge Target [%.0f %unit%]"   { channel="e3dc:power-plant:device:plant:manual-battery-charge#manual-charge-target" }
-Number:Energy        E3DC_ManualChargeRemaining "Manual Charge Remaining [%.1f %unit%]" { channel="e3dc:power-plant:device:plant:manual-battery-charge#manual-charge-remaining" }
-DateTime             E3DC_ManualChargeStart  "Manual Charge Last Start [%1$td.%1$tm.%1$tY %1$tH:%1$tM]" { channel="e3dc:power-plant:device:plant:manual-battery-charge#manual-charge-last-start" }
-
-// wallbox
-Switch               E3DC_WallboxPlugged     "Wallbox Plugged [%s]"                 { channel="e3dc:wallbox:device:wallbox0:status-control#plugged" }
-Switch               E3DC_WallboxLocked      "Wallbox Locked [%s]"                  { channel="e3dc:wallbox:device:wallbox0:status-control#locked" }
-Switch               E3DC_WallboxCharging    "Wallbox Charging [%s]"                { channel="e3dc:wallbox:device:wallbox0:status-control#charging" }
-Switch               E3DC_WallboxSunMode     "Wallbox Sun Mode [%s]"                { channel="e3dc:wallbox:device:wallbox0:status-control#sun-mode" }
-Switch               E3DC_WallboxToggle      "Wallbox Suspend / Resume"             { channel="e3dc:wallbox:device:wallbox0:status-control#toggle" }
-Number:ElectricCurrent E3DC_WallboxMaxCurrent "Wallbox Max Current [%.0f %unit%]"   { channel="e3dc:wallbox:device:wallbox0:status-control#max-charge-current" }
-Number               E3DC_WallboxPhases      "Wallbox Phases [%d]"                  { channel="e3dc:wallbox:device:wallbox0:status-control#number-phases" }
-Number:Power         E3DC_WallboxPowerL1     "Wallbox Power L1 [%.0f %unit%]"       { channel="e3dc:wallbox:device:wallbox0:session#power-l1" }
-Number:Energy        E3DC_WallboxEnergyL1    "Wallbox Energy L1 [%.2f %unit%]"      { channel="e3dc:wallbox:device:wallbox0:session#energy-l1" }
-Number:Energy        E3DC_WallboxTotal       "Wallbox Total [%.1f %unit%]"          { channel="e3dc:wallbox:device:wallbox0:counters#total" }
-Number:Energy        E3DC_WallboxSolar       "Wallbox Solar Total [%.1f %unit%]"    { channel="e3dc:wallbox:device:wallbox0:counters#solar" }
-
-// power meter
-Number:Power         E3DC_MeterPowerL1       "Meter Power L1 [%.0f %unit%]"         { channel="e3dc:power-meter:device:meter0:meter#power-l1" }
-Number:ElectricPotential E3DC_MeterVoltageL1 "Meter Voltage L1 [%.1f %unit%]"       { channel="e3dc:power-meter:device:meter0:meter#voltage-l1" }
-Number:Energy        E3DC_MeterEnergyL1      "Meter Energy L1 [%.1f %unit%]"        { channel="e3dc:power-meter:device:meter0:meter#energy-l1" }
-
-// battery pack and battery module
-Number:ElectricPotential E3DC_PackVoltage    "Battery Voltage [%.1f %unit%]"        { channel="e3dc:battery:device:battery0:pack#voltage" }
-Number:ElectricCurrent E3DC_PackCurrent      "Battery Current [%.1f %unit%]"        { channel="e3dc:battery:device:battery0:pack#current" }
-Number               E3DC_PackCycles         "Battery Charge Cycles [%d]"           { channel="e3dc:battery:device:battery0:pack#charge-cycles" }
-Number:Dimensionless E3DC_PackSoh            "Battery SOH [%.0f %%]"                { channel="e3dc:battery:device:battery0:pack#soh" }
-Number:Dimensionless E3DC_ModuleSoc          "Module SOC [%.0f %%]"                 { channel="e3dc:battery-module:device:module0:module#soc" }
-Number:ElectricPotential E3DC_ModuleVoltage  "Module Voltage [%.1f %unit%]"         { channel="e3dc:battery-module:device:module0:module#voltage" }
-Number:Temperature   E3DC_ModuleChargeHigh   "Module Max Charge Temperature [%.0f %unit%]" { channel="e3dc:battery-module:device:module0:module#charge-high-temperature" }
-
-// load the binding puts on the device
-Number:Dimensionless E3DC_LoopRatio          "Loop Ratio [%.0f %%]"                 { channel="e3dc:device:device:statistics#loop-ratio" }
-Number:Time          E3DC_PollDuration       "Poll Duration [%.2f %unit%]"          { channel="e3dc:device:device:statistics#poll-duration" }
+// wallbox, power meter, battery and battery module
+Switch               E3DC_WallboxPlugged  "Wallbox Plugged [%s]"                 { channel="e3dc:wallbox:device:wallbox0:status-control#plugged" }
+Switch               E3DC_WallboxCharging "Wallbox Charging [%s]"                { channel="e3dc:wallbox:device:wallbox0:status-control#charging" }
+Number:Power         E3DC_MeterPowerL1    "Meter Power L1 [%.0f %unit%]"         { channel="e3dc:power-meter:device:meter0:meter#power-l1" }
+Number:ElectricPotential E3DC_PackVoltage "Battery Voltage [%.1f %unit%]"        { channel="e3dc:battery:device:battery0:pack#voltage" }
+Number:Dimensionless E3DC_ModuleSoc       "Module SOC [%.0f %%]"                 { channel="e3dc:battery-module:device:module0:module#soc" }
 ```
 
 ### Rules

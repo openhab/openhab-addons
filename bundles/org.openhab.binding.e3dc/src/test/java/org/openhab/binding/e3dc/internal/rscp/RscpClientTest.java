@@ -162,90 +162,37 @@ class RscpClientTest {
                 "the container must contain exactly the two credentials");
     }
 
+    /** The device rejects the login with an error item, which the client reports as a credentials problem. */
     @Test
     void rejectedCredentialsReportAnAuthenticationFailure() throws Exception {
-        DeviceScript script = new DeviceScript() {
-            @Override
-            void serve(Socket socket) throws Exception {
-                InputStream in = socket.getInputStream();
-                OutputStream out = socket.getOutputStream();
-                RscpCipher cipher = new RscpCipher(RSCP_PASSWORD.getBytes(StandardCharsets.UTF_8));
-                readEncryptedFrame(in, cipher);
+        int accessDenied = RscpError.ACCESS_DENIED.getCode();
+        byte[] errorPayload = item(RscpTag.RSCP_REQ_AUTHENTICATION, RscpType.ERROR.getCode(),
+                ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(accessDenied).array());
 
-                byte[] errorPayload = item(RscpTag.RSCP_REQ_AUTHENTICATION, RscpType.ERROR.getCode(),
-                        ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(2).array());
-                out.write(cipher.encrypt(frame(errorPayload)));
-                out.flush();
-            }
-        };
-        int port = startDevice(script);
+        FailedLogin failure = failedLogin(frame(errorPayload), "wrong");
 
-        RscpClient client = new RscpClient("127.0.0.1", port, USER, "wrong", RSCP_PASSWORD, 5000);
-        try {
-            RscpException exception = assertThrows(RscpException.class, client::connect);
-            String message = String.valueOf(exception.getMessage());
-            assertTrue(message.contains("credentials"), "the message must name the credentials: " + message);
-        } finally {
-            client.close();
-        }
-        script.await();
+        String message = String.valueOf(failure.exception().getMessage());
+        assertTrue(message.contains("credentials"), "the message must name the credentials: " + message);
     }
 
+    /** A wrong login is answered with an access level of zero rather than with an error item. */
     @Test
     void aLoginWithoutAccessLevelIsRejected() throws Exception {
-        DeviceScript script = new DeviceScript() {
-            @Override
-            void serve(Socket socket) throws Exception {
-                InputStream in = socket.getInputStream();
-                OutputStream out = socket.getOutputStream();
-                RscpCipher cipher = new RscpCipher(RSCP_PASSWORD.getBytes(StandardCharsets.UTF_8));
-                readEncryptedFrame(in, cipher);
+        byte[] zeroLevel = frame(item(RscpTag.RSCP_AUTHENTICATION, RscpType.UCHAR8.getCode(), new byte[] { 0 }));
 
-                // a wrong login is answered with an access level of zero, which is no error item
-                out.write(cipher.encrypt(
-                        frame(item(RscpTag.RSCP_AUTHENTICATION, RscpType.UCHAR8.getCode(), new byte[] { 0 }))));
-                out.flush();
-            }
-        };
-        int port = startDevice(script);
+        FailedLogin failure = failedLogin(zeroLevel, PASSWORD);
 
-        RscpClient client = new RscpClient("127.0.0.1", port, USER, PASSWORD, RSCP_PASSWORD, 5000);
-        try {
-            RscpException exception = assertThrows(RscpException.class, client::connect);
-            String message = String.valueOf(exception.getMessage());
-            assertTrue(message.contains("access level"), "the message must name the access level: " + message);
-            assertFalse(client.isConnected(), "a rejected login must not keep the connection open");
-        } finally {
-            client.close();
-        }
-        script.await();
+        String message = String.valueOf(failure.exception().getMessage());
+        assertTrue(message.contains("access level"), "the message must name the access level: " + message);
+        assertFalse(failure.connectionKept(), "a rejected login must not keep the connection open");
     }
 
+    /** Without the level item nothing proves that the login was accepted. */
     @Test
     void aResponseWithoutTheAuthenticationLevelIsRejected() throws Exception {
-        DeviceScript script = new DeviceScript() {
-            @Override
-            void serve(Socket socket) throws Exception {
-                InputStream in = socket.getInputStream();
-                OutputStream out = socket.getOutputStream();
-                RscpCipher cipher = new RscpCipher(RSCP_PASSWORD.getBytes(StandardCharsets.UTF_8));
-                readEncryptedFrame(in, cipher);
+        FailedLogin failure = failedLogin(okResponseWithoutLevel(), PASSWORD);
 
-                // without the level item nothing proves that the login was accepted
-                out.write(cipher.encrypt(okResponseWithoutLevel()));
-                out.flush();
-            }
-        };
-        int port = startDevice(script);
-
-        RscpClient client = new RscpClient("127.0.0.1", port, USER, PASSWORD, RSCP_PASSWORD, 5000);
-        try {
-            assertThrows(RscpException.class, client::connect);
-            assertFalse(client.isConnected());
-        } finally {
-            client.close();
-        }
-        script.await();
+        assertFalse(failure.connectionKept(), "a rejected login must not keep the connection open");
     }
 
     @Test
@@ -534,6 +481,39 @@ class RscpClientTest {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** Connects a client to a device answering the login with the given frame; the login must fail. */
+    private static FailedLogin failedLogin(byte[] reply, String password) throws Exception {
+        DeviceScript script = new DeviceScript() {
+            @Override
+            void serve(Socket socket) throws Exception {
+                InputStream in = socket.getInputStream();
+                OutputStream out = socket.getOutputStream();
+                RscpCipher cipher = new RscpCipher(RSCP_PASSWORD.getBytes(StandardCharsets.UTF_8));
+                // the login is the first frame, and the client stops after the answer to it
+                readEncryptedFrame(in, cipher);
+                out.write(cipher.encrypt(reply));
+                out.flush();
+            }
+        };
+        int port = startDevice(script);
+        RscpClient client = new RscpClient("127.0.0.1", port, USER, password, RSCP_PASSWORD, 5000);
+        RscpException exception;
+        boolean connectionKept;
+        // the client is closed after the attempt, so a caller only sees the state the failure left behind
+        try {
+            exception = assertThrows(RscpException.class, client::connect);
+            connectionKept = client.isConnected();
+        } finally {
+            client.close();
+        }
+        script.await();
+        return new FailedLogin(exception, connectionKept);
+    }
+
+    /** A login attempt that failed: the exception it threw and whether the client still claimed a connection. */
+    private record FailedLogin(RscpException exception, boolean connectionKept) {
+    }
 
     private static byte[] okResponse() {
         byte[] child = item(RscpTag.EMS_MAX_CHARGE_POWER, RscpType.INT32.getCode(),

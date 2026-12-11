@@ -239,6 +239,29 @@ class E3DCCommandHandlerTest {
     }
 
     /**
+     * The reserve is declared as {@code Float32}, so a value that overflows the type must not reach the device as
+     * infinity, which is no reserve anymore. Values that only round to the largest {@code Float32} stay writable,
+     * because the device receives a finite number for them.
+     */
+    @Test
+    void aValueBeyondTheFloat32RangeIsRejected() {
+        E3DCCommandHandler handler = handlerWithSettings();
+        E3DCCommandSpec spec = spec(E3DCBindingConstants.GROUP_EMERGENCY, "percent");
+
+        assertNull(handler.buildRequest(spec, new DecimalType(4e38), 0),
+                "a value that overflows a Float32 would be sent as infinity");
+        assertNotNull(handler.buildRequest(spec, new DecimalType(Float.MAX_VALUE), 0),
+                "the largest Float32 is still representable and must not be rejected");
+        assertNotNull(handler.buildRequest(spec, new DecimalType(3.4028235E38), 0),
+                "the decimal form of the largest Float32 rounds to it and is still finite on the wire");
+
+        RscpValue value = request(handler, spec, new DecimalType(1e38)).find(RscpTag.SE_PARAM_EP_RESERVE);
+        assertNotNull(value, "a value inside the Float32 range is written");
+        Object written = value.getValue();
+        assertEquals(1e38f, written, "the value is written as the Float32 it is");
+    }
+
+    /**
      * The share channels are written in percent, and a dimensionless quantity carries the same share as a
      * percentage: 0.5 of one is 50 %.
      */

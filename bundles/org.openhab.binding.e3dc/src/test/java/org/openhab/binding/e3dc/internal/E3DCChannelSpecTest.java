@@ -448,8 +448,9 @@ class E3DCChannelSpecTest {
      * not implement the data point, so the channel goes unnoticed and stays empty.
      *
      * <p>
-     * The extracted tag table is the reference for which ids exist, so the poll set is checked against it
-     * rather than against the derivation rule.
+     * The tag table in the test resources is the reference for which ids the interface declares, so the poll
+     * set is checked against it rather than against the derivation rule. Its header names the source and
+     * revision of the list, and a row is added only with an independently verified catalogue entry.
      */
     @Test
     void everyPolledIdIsDeclaredByTheInterface() throws IOException {
@@ -471,7 +472,10 @@ class E3DCChannelSpecTest {
                 "these channels are polled with an id the interface does not declare: " + fabricated);
     }
 
-    /** The ids of the extracted RSCP tag table kept in the test resources as the interface reference. */
+    /**
+     * The ids the interface declares for the data points the binding polls, read from the tag table kept in
+     * the test resources; its header names the source and revision of the list.
+     */
     private static Set<Integer> declaredTagIds() throws IOException {
         Set<Integer> ids = new HashSet<>();
         try (InputStream in = E3DCChannelSpecTest.class.getResourceAsStream("/rscp_tags.tsv")) {

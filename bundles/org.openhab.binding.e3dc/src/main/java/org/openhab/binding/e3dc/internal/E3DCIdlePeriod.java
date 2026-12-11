@@ -79,17 +79,13 @@ public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean activ
     }
 
     private static @Nullable E3DCIdlePeriod parseInternal(String text, @Nullable Type fixedType) {
-        // the time window carries two colons of its own, so the field separators are counted from the front
+        // the time window carries a colon of its own, so the split is bounded to the fields before it
         int fields = fixedType == null ? 4 : 3;
-        int windowStart = indexOfColon(text, fields);
-        if (windowStart < 0) {
+        String[] parts = text.split(":", fields + 1);
+        if (parts.length != fields + 1) {
             return null;
         }
-        String[] parts = text.substring(0, windowStart).split(":");
-        String window = text.substring(windowStart + 1).trim();
-        if (parts.length != fields) {
-            return null;
-        }
+        String window = parts[fields].trim();
         String name = parts[0].trim();
         if (name.isEmpty() || name.contains("#")) {
             return null;
@@ -132,17 +128,6 @@ public record E3DCIdlePeriod(String name, int weekdays, Type type, boolean activ
             return null;
         }
         return new E3DCIdlePeriod(name, weekdays, type, active, start, stop);
-    }
-
-    /** The colon that separates the given number of fields from what follows, or {@code -1} when there are fewer. */
-    private static int indexOfColon(String text, int count) {
-        int found = 0;
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == ':' && ++found == count) {
-                return i;
-            }
-        }
-        return -1;
     }
 
     private static @Nullable Integer parseDays(String text) {

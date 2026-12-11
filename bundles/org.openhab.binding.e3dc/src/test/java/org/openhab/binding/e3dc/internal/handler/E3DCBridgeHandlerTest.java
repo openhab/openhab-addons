@@ -230,6 +230,36 @@ class E3DCBridgeHandlerTest {
     }
 
     /**
+     * A connection attempt belongs to the initialization that started it. The configuration and the generation are
+     * captured together, so an attempt never carries the old configuration under the new generation and is no
+     * longer current after a re-initialization.
+     */
+    @Test
+    void aConnectionAttemptOfASupersededInitializationIsNotCurrent() throws Exception {
+        AtomicReference<@Nullable ThingStatusInfo> last = new AtomicReference<>();
+        CountDownLatch settled = new CountDownLatch(1);
+        try (FakeRscpDevice device = FakeRscpDevice
+                .start(() -> FakeRscpDevice.emptyContainer(RscpTag.EMS_GET_POWER_SETTINGS))) {
+            E3DCBridgeHandler bridgeHandler = createHandler(Map.of("host", "127.0.0.1", "port", device.port(),
+                    "rscpPassword", FakeRscpDevice.RSCP_PASSWORD, "refreshInterval", 60), last, settled);
+            bridgeHandler.initialize();
+            assertTrue(settled.await(WAIT_SECONDS, TimeUnit.SECONDS));
+
+            E3DCBridgeHandler.ConnectionSettings attempt = bridgeHandler.currentConnection();
+            assertNotNull(attempt, "an initialized handler publishes the settings of its initialization");
+
+            bridgeHandler.initialize();
+
+            E3DCBridgeHandler.ConnectionSettings current = bridgeHandler.currentConnection();
+            assertNotNull(current);
+            assertNotEquals(attempt.generation(), current.generation(), "a re-initialization is a new generation");
+            assertFalse(bridgeHandler.isCurrent(attempt),
+                    "the attempt of the previous initialization is no longer current");
+            assertTrue(bridgeHandler.isCurrent(current));
+        }
+    }
+
+    /**
      * Only an error that proves the device does not implement the data point stops the requests. A temporary
      * condition such as "not available" passes, for example while the inverter is switched off.
      */

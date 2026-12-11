@@ -117,6 +117,40 @@ class E3DCIdlePeriodTest {
         assertNull(E3DCIdlePeriod.parseAll("good:monday:charge:true:00:00-01:00\nbroken"));
     }
 
+    /** Without a window the text has fewer fields than the format has, so it is no period. */
+    @Test
+    void aLineWithoutAWindowIsRejected() {
+        assertNull(E3DCIdlePeriod.parse("x:monday:charge:true"));
+        assertNull(E3DCIdlePeriod.parse("x:monday:true", E3DCIdlePeriod.Type.CHARGE));
+    }
+
+    /** The flag between the mode and the window has to name a state; an empty field names none. */
+    @Test
+    void anEmptyFlagFieldIsRejected() {
+        assertNull(E3DCIdlePeriod.parse("x:monday:charge::08:00-18:00"));
+        assertNull(E3DCIdlePeriod.parse("x:monday::08:00-18:00", E3DCIdlePeriod.Type.CHARGE));
+    }
+
+    /** Every field and the window are trimmed, because a user writes the text by hand. */
+    @Test
+    void theFieldsAndTheWindowMayCarrySpaces() {
+        E3DCIdlePeriod period = E3DCIdlePeriod.parse("  weekend : saturday , sunday : charge : on : 08:00 - 18:00  ");
+
+        assertNotNull(period);
+        assertEquals("weekend", period.name());
+        assertEquals((1 << 5) | (1 << 6), period.weekdays());
+        assertTrue(period.active());
+        assertEquals(LocalTime.of(8, 0), period.start());
+        assertEquals(LocalTime.of(18, 0), period.stop());
+
+        E3DCIdlePeriod directional = E3DCIdlePeriod.parse(" weekend : saturday,sunday : false : 08:00-18:00 ",
+                E3DCIdlePeriod.Type.CHARGE);
+
+        assertNotNull(directional);
+        assertEquals("weekend", directional.name());
+        assertFalse(directional.active());
+    }
+
     @Test
     void aSingleDigitHourIsAccepted() {
         E3DCIdlePeriod period = E3DCIdlePeriod.parse("x:monday:charge:true:8:00-9:30");

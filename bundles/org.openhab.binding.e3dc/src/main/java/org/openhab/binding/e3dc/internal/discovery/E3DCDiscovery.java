@@ -45,10 +45,6 @@ final class E3DCDiscovery {
 
     static final int MAX_WALLBOXES = 8;
 
-    static final String PROPERTY_DEVICE_INDEX = "deviceIndex";
-    static final String PROPERTY_BATTERY_INDEX = "batteryIndex";
-    static final String PROPERTY_MODULE_INDEX = "moduleIndex";
-
     private E3DCDiscovery() {
     }
 
@@ -127,23 +123,25 @@ final class E3DCDiscovery {
     static DiscoveryResult meter(ThingUID bridge, int index) {
         return DiscoveryResultBuilder
                 .create(new ThingUID(E3DCBindingConstants.THING_TYPE_POWER_METER, bridge, "meter-" + index))
-                .withBridge(bridge).withProperty(PROPERTY_DEVICE_INDEX, index)
-                .withRepresentationProperty(PROPERTY_DEVICE_INDEX).withLabel("E3/DC Power Meter " + (index + 1))
-                .build();
+                .withBridge(bridge).withProperty(E3DCBindingConstants.CONFIG_DEVICE_INDEX, index)
+                .withRepresentationProperty(E3DCBindingConstants.CONFIG_DEVICE_INDEX)
+                .withLabel("E3/DC Power Meter " + (index + 1)).build();
     }
 
     static DiscoveryResult wallbox(ThingUID bridge, int index) {
         return DiscoveryResultBuilder
                 .create(new ThingUID(E3DCBindingConstants.THING_TYPE_WALLBOX, bridge, "wallbox-" + index))
-                .withBridge(bridge).withProperty(PROPERTY_DEVICE_INDEX, index)
-                .withRepresentationProperty(PROPERTY_DEVICE_INDEX).withLabel("E3/DC Wallbox " + (index + 1)).build();
+                .withBridge(bridge).withProperty(E3DCBindingConstants.CONFIG_DEVICE_INDEX, index)
+                .withRepresentationProperty(E3DCBindingConstants.CONFIG_DEVICE_INDEX)
+                .withLabel("E3/DC Wallbox " + (index + 1)).build();
     }
 
     static DiscoveryResult battery(ThingUID bridge, int index) {
         return DiscoveryResultBuilder
                 .create(new ThingUID(E3DCBindingConstants.THING_TYPE_BATTERY, bridge, "battery-" + index))
-                .withBridge(bridge).withProperty(PROPERTY_DEVICE_INDEX, index)
-                .withRepresentationProperty(PROPERTY_DEVICE_INDEX).withLabel("E3/DC Battery " + (index + 1)).build();
+                .withBridge(bridge).withProperty(E3DCBindingConstants.CONFIG_DEVICE_INDEX, index)
+                .withRepresentationProperty(E3DCBindingConstants.CONFIG_DEVICE_INDEX)
+                .withLabel("E3/DC Battery " + (index + 1)).build();
     }
 
     // A module index counts inside its battery, so both indexes identify it; no representation property.
@@ -151,8 +149,8 @@ final class E3DCDiscovery {
         return DiscoveryResultBuilder
                 .create(new ThingUID(E3DCBindingConstants.THING_TYPE_BATTERY_MODULE, bridge,
                         "module-" + battery + "-" + module))
-                .withBridge(bridge).withProperty(PROPERTY_BATTERY_INDEX, battery)
-                .withProperty(PROPERTY_MODULE_INDEX, module)
+                .withBridge(bridge).withProperty(E3DCBindingConstants.CONFIG_BATTERY_INDEX, battery)
+                .withProperty(E3DCBindingConstants.CONFIG_MODULE_INDEX, module)
                 .withLabel("E3/DC Battery " + (battery + 1) + " Module " + (module + 1)).build();
     }
 }

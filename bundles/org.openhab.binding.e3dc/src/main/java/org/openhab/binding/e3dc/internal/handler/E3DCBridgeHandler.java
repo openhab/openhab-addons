@@ -168,7 +168,18 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     /** The tags whose error answer was logged and that still answer with an error. */
     private final Set<Integer> loggedErrors = new HashSet<>();
 
-    private @Nullable E3DCBridgeConfiguration config;
+    private volatile @Nullable E3DCBridgeConfiguration config;
+
+    /**
+     * The configuration together with the initialization it belongs to: a connection attempt reads both in one
+     * step, so it cannot connect with a superseded configuration under a new generation.
+     */
+    record ConnectionSettings(E3DCBridgeConfiguration config, int generation) {
+    }
+
+    /** The settings of the current initialization, replaced as a whole when the handler is initialized again. */
+    private volatile @Nullable ConnectionSettings settings;
+
     // read by the command path and the dispose while the poll replaces it, so it has to be visible to all of them
     private volatile @Nullable RscpClient client;
 
@@ -214,12 +225,15 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     @Override
     public void initialize() {
         // a re-initialization starts over: no job and no connection of the previous initialization may outlive it
-        connectionGeneration.incrementAndGet();
+        int generation = connectionGeneration.incrementAndGet();
         cancelPollJob();
         closeClient();
-        config = getConfigAs(E3DCBridgeConfiguration.class);
+        E3DCBridgeConfiguration current = getConfigAs(E3DCBridgeConfiguration.class);
+        config = current;
+        // configuration and generation are published together: an attempt either sees both of this initialization
+        // or neither, so it cannot pair the old configuration with the new generation
+        settings = current == null ? null : new ConnectionSettings(current, generation);
 
-        E3DCBridgeConfiguration current = config;
         if (current == null) {
             return;
         }
@@ -237,6 +251,17 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         ioExecutor.execute(this::connectAndPoll);
     }
 
+    /** Whether a connection attempt still belongs to the initialization that is current now. */
+    boolean isCurrent(ConnectionSettings connection) {
+        return connection.generation() == connectionGeneration.get();
+    }
+
+    /** The settings of the current initialization; package private so a test can pin the pairing. */
+    @Nullable
+    ConnectionSettings currentConnection() {
+        return settings;
+    }
+
     private void connectAndPoll() {
         pollLock.lock();
         try {
@@ -247,12 +272,11 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     }
 
     private void connectAndPollLocked() {
-        E3DCBridgeConfiguration current = config;
-        if (current == null || !isActive()) {
+        ConnectionSettings attempt = settings;
+        if (attempt == null || !isActive()) {
             return;
         }
-
-        int generation = connectionGeneration.get();
+        E3DCBridgeConfiguration current = attempt.config();
         RscpClient newClient = new RscpClient(current.host, current.port, current.username, current.password,
                 current.rscpPassword, (int) TimeUnit.SECONDS.toMillis(current.timeoutSeconds()));
         // a dispose during the blocking connect has to be able to close the socket this attempt has opened
@@ -262,7 +286,7 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         } catch (RscpException e) {
             newClient.close();
             pendingClient = null;
-            if (!isActive() || generation != connectionGeneration.get()) {
+            if (!isActive() || !isCurrent(attempt)) {
                 // a dispose closed the socket of this attempt, which is no error of the device
                 return;
             }
@@ -278,7 +302,7 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
         pendingClient = null;
         closeClient();
         client = newClient;
-        if (!isActive() || generation != connectionGeneration.get()) {
+        if (!isActive() || !isCurrent(attempt)) {
             // the handler was disposed or initialized again while the connection was being established
             closeClient();
             return;
@@ -591,8 +615,10 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
     }
 
     private static boolean hasHistoryData(RscpValue response) {
+        // every windowed container the poll asks for counts as history data, the week one included
         return !response.findAll(RscpTag.DB_HISTORY_DATA_YEAR).isEmpty()
                 || !response.findAll(RscpTag.DB_HISTORY_DATA_MONTH).isEmpty()
+                || !response.findAll(RscpTag.DB_HISTORY_DATA_WEEK).isEmpty()
                 || !response.findAll(RscpTag.DB_HISTORY_DATA_DAY).isEmpty();
     }
 
@@ -711,11 +737,6 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
                         RscpValue.timestamp(RscpTag.DB_REQ_HISTORY_TIME_SPAN, Instant.ofEpochSecond(seconds))));
     }
 
-    public static RscpValue yearHistoryRequest(int year, ZoneId zone) {
-        LocalDate start = LocalDate.of(year, 1, 1);
-        return periodHistoryRequest(RscpTag.DB_HISTORY_DATA_YEAR, start, start.lengthOfYear(), zone);
-    }
-
     public static RscpValue periodHistoryRequest(int container, LocalDate start, int days, ZoneId zone) {
         Instant startTime = start.atStartOfDay(zone).toInstant();
         return historyPeriodRequest(RscpTag.pollTagFor(container), startTime, Duration.ofDays(days).toSeconds());
@@ -723,10 +744,11 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
 
     /** Counts error responses per tag and stops requesting tags the device does not implement. */
     private void reportTagSupport(RscpValue response) {
-        Set<Integer> errored = new HashSet<>();
-        collectErrors(response, errored);
-        for (int tag : errored) {
-            RscpError error = findErrorFor(response, tag);
+        // one depth-first pass gives the first error of every tag, so the answer is not walked again per tag
+        Map<Integer, RscpError> errors = collectErrors(response);
+        for (Map.Entry<Integer, RscpError> entry : errors.entrySet()) {
+            int tag = entry.getKey();
+            RscpError error = entry.getValue();
             // an error that stays is logged once, the repeats only at trace level
             if (loggedErrors.add(tag)) {
                 logger.debug("{} was answered with {}", RscpTag.nameOf(tag), error);
@@ -750,11 +772,24 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
                 tagFailures.remove(tag);
             }
         }
-        loggedErrors.retainAll(errored);
-        for (int tag : new HashSet<>(tagFailures.keySet())) {
-            if (!errored.contains(tag)) {
-                tagFailures.remove(tag);
-            }
+        loggedErrors.retainAll(errors.keySet());
+        tagFailures.keySet().retainAll(errors.keySet());
+    }
+
+    /** The first error of each tag, collected in one depth-first pass. */
+    private static Map<Integer, RscpError> collectErrors(RscpValue item) {
+        Map<Integer, RscpError> errors = new HashMap<>();
+        collectErrors(item, errors);
+        return errors;
+    }
+
+    private static void collectErrors(RscpValue item, Map<Integer, RscpError> errors) {
+        RscpError error = item.getError();
+        if (error != null) {
+            errors.putIfAbsent(item.getTag(), error);
+        }
+        for (RscpValue child : item.getChildren()) {
+            collectErrors(child, errors);
         }
     }
 
@@ -764,28 +799,6 @@ public class E3DCBridgeHandler extends BaseBridgeHandler {
      */
     static boolean isUnsupported(@Nullable RscpError error) {
         return error == RscpError.UNKNOWN_TAG || error == RscpError.NOT_HANDLED;
-    }
-
-    private void collectErrors(RscpValue item, Set<Integer> errored) {
-        if (item.isError()) {
-            errored.add(item.getTag());
-        }
-        for (RscpValue child : item.getChildren()) {
-            collectErrors(child, errored);
-        }
-    }
-
-    private @Nullable RscpError findErrorFor(RscpValue item, int tag) {
-        if (item.getTag() == tag && item.isError()) {
-            return item.getError();
-        }
-        for (RscpValue child : item.getChildren()) {
-            RscpError found = findErrorFor(child, tag);
-            if (found != null) {
-                return found;
-            }
-        }
-        return null;
     }
 
     private void handleCommunicationFailure(RscpException e) {
