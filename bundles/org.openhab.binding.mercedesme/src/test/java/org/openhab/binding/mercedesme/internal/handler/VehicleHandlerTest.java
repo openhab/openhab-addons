@@ -18,16 +18,29 @@ import static org.openhab.binding.mercedesme.internal.Constants.*;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.mercedesme.FileReader;
 import org.openhab.binding.mercedesme.internal.Constants;
 import org.openhab.binding.mercedesme.internal.MercedesMeCommandOptionProvider;
@@ -41,6 +54,7 @@ import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
@@ -49,10 +63,13 @@ import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
+import com.daimler.mbcarkit.proto.Acp.ACP.CommandType;
+import com.daimler.mbcarkit.proto.Acp.VehicleAPI.CommandState;
 import com.daimler.mbcarkit.proto.Client.ClientMessage;
 import com.daimler.mbcarkit.proto.VehicleCommands.CommandRequest;
 import com.daimler.mbcarkit.proto.VehicleCommands.TemperatureConfigure;
@@ -85,8 +102,15 @@ import com.daimler.mbcarkit.proto.VehicleEvents.Weekday;
 import com.daimler.mbcarkit.proto.VehicleEvents.WeekdayEnumAttribute;
 import com.daimler.mbcarkit.proto.Vehicleapi.AppTwinCommandStatus;
 import com.daimler.mbcarkit.proto.Vehicleapi.AppTwinCommandStatusUpdatesByPID;
+import com.daimler.mbcarkit.proto.Vehicleapi.VehicleAPIError;
 import com.google.protobuf.BoolValue;
 import com.google.protobuf.Timestamp;
+import com.google.protobuf.Value;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 /**
  * {@link VehicleHandlerTest} check state updates and command sending of vehicles
@@ -95,6 +119,7 @@ import com.google.protobuf.Timestamp;
  * @author Bernd Weymann - Additional test for https://github.com/openhab/openhab-addons/issues/16932
  * @author Simon Spielmann - Tests for zone temperature channels, whole-vehicle temperature and seat action
  * @author Simon Spielmann - Tests for the setTemperatures action
+ * @author Simon Spielmann - Tests for command tracking and the result channels
  */
 @NonNullByDefault
 class VehicleHandlerTest {
@@ -127,6 +152,7 @@ class VehicleHandlerTest {
                 mock(ChannelTypeI18nLocalizationService.class));
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(), commandOptionMock, patternMock);
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -148,6 +174,7 @@ class VehicleHandlerTest {
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -157,6 +184,12 @@ class VehicleHandlerTest {
         instances.put(VehicleHandler.class.getCanonicalName(), vh);
         instances.put(AccountHandlerMock.class.getCanonicalName(), ahm);
         return instances;
+    }
+
+    /** Keeps the 120 s and 600 s limits of recorded commands off the shared thread pool. */
+    private static void useManualTimers(VehicleHandler handler) {
+        ManualClock clock = new ManualClock(Instant.parse("2026-01-01T00:00:00Z"));
+        handler.setCommandTimers(new ManualScheduler(clock), clock);
     }
 
     private static String loadRaw(String filename) {
@@ -212,8 +245,8 @@ class VehicleHandlerTest {
         return new VehicleStatusAttributes(fullUpdate, Mapper.fromVehicleStatusUpdate(vsu.build()));
     }
 
-    private record HvacFixture(VehicleHandler handler, AccountHandlerMock account, ThingCallbackListener listener,
-            ThingUID thingUid) {
+    private record HvacFixture(VehicleHandler handler, AccountHandlerMock account, OrderedCallbackListener listener,
+            ThingUID thingUid, ManualScheduler scheduler, ManualClock clock) {
         ChannelUID channel(String channelId) {
             return new ChannelUID(thingUid, GROUP_HVAC, channelId);
         }
@@ -242,9 +275,12 @@ class VehicleHandlerTest {
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vh.accountHandler = ahm;
         vh.config = new VehicleConfiguration();
-        ThingCallbackListener updateListener = new ThingCallbackListener();
+        OrderedCallbackListener updateListener = new OrderedCallbackListener();
         vh.setCallback(updateListener);
-        return new HvacFixture(vh, ahm, updateListener, thingMock.getUID());
+        ManualClock clock = new ManualClock(Instant.parse("2026-01-01T00:00:00Z"));
+        ManualScheduler scheduler = new ManualScheduler(clock);
+        vh.setCommandTimers(scheduler, clock);
+        return new HvacFixture(vh, ahm, updateListener, thingMock.getUID(), scheduler, clock);
     }
 
     private static HvacFixture createConfigurableFixture() {
@@ -831,6 +867,7 @@ class VehicleHandlerTest {
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -877,6 +914,7 @@ class VehicleHandlerTest {
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -914,6 +952,7 @@ class VehicleHandlerTest {
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -955,6 +994,34 @@ class VehicleHandlerTest {
         } catch (IllegalArgumentException iae) {
             fail();
         }
+
+        // an undecodable status with the request id of the pending command is ignored: no channel changes and it
+        // neither links the process nor acknowledges the command
+        HvacFixture f = createTrackingFixture();
+        String requestId = sendCommand(f);
+        f.account().getWriteListeners().get(0).onWritten();
+        f.listener().clearUpdates();
+        handlerLogger.setLevel(Level.DEBUG);
+        logAppender.list.clear();
+        f.handler()
+                .distributeCommandStatus(AppTwinCommandStatusUpdatesByPID.newBuilder()
+                        .putUpdatesByPid(PROCESS, AppTwinCommandStatus.newBuilder().setRequestId(requestId)
+                                .setStateValue(-1).setTypeValue(-1).addErrors(error("E-1", "first message")).build())
+                        .build());
+        assertTrue(f.listener().updates().isEmpty(), "None of the six command channels changed");
+        assertTrue(logMessages(Level.DEBUG).isEmpty(), "Nothing logged at debug level for the undecodable status");
+        f.scheduler().advance(Duration.ofSeconds(30));
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("timeout")), commandUpdates(f),
+                "The undecodable status did not acknowledge the command");
+
+        // a decodable status keeps the values of the three existing command channels
+        HvacFixture g = createTrackingFixture();
+        link(g, sendCommand(g));
+        g.listener().clearUpdates();
+        deliver(g, PROCESS, "", CommandState.FAILED, error("E-1", "first message"));
+        assertEquals("350", commandState(g, CMD_NAME).toString(), "Command name");
+        assertEquals("6", commandState(g, CMD_STATE).toString(), "Command state");
+        assertEquals(Utils.getDateTimeType(STATUS_TIME_MS), commandState(g, CMD_LAST_UPDATE), "Command time");
     }
 
     @Test
@@ -1105,6 +1172,7 @@ class VehicleHandlerTest {
         VehicleHandler vHandler = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vHandler.accountHandler = ahm;
+        useManualTimers(vHandler);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vHandler.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -1621,7 +1689,10 @@ class VehicleHandlerTest {
         f.handler().setTemperatures(18, null, null, null);
 
         assertEquals(1, f.sent().size(), "Number of requests sent");
-        assertTrue(afterAction.updatesReceived.isEmpty(), "No channel updated by the action");
+        assertEquals(
+                Set.of(f.thingUid() + ":command#cmd-error", f.thingUid() + ":command#cmd-result",
+                        f.thingUid() + ":command#cmd-id"),
+                afterAction.updatesReceived.keySet(), "Only the command result channels are updated by the action");
         assertEquals("2", f.state("zone").toFullString(), "Selected zone");
         assertEquals("19 °C", f.state("temperature").toFullString(), "Setpoint of selected zone");
         assertEquals("22 °C", f.state(OH_CHANNEL_TEMPERATURE_FRONT_LEFT).toFullString(), "Front left");
@@ -2057,5 +2128,893 @@ class VehicleHandlerTest {
     public void testChargeFlapAndCouplerFromSingleAttributes() {
         // vsu-eqa-2.raw reports the single attributes: flap closed (1), not plugged (2), unlocked (1)
         assertChargeFlapAndCoupler("vsu-eqa-2.raw", "1", "2", "1");
+    }
+
+    // ---- Command tracking
+
+    private static final String CMD_NAME = "command#cmd-name";
+    private static final String CMD_STATE = "command#cmd-state";
+    private static final String CMD_LAST_UPDATE = "command#cmd-last-update";
+    private static final String CMD_RESULT = "command#cmd-result";
+    private static final String CMD_ID = "command#cmd-id";
+    private static final String CMD_ERROR = "command#cmd-error";
+    private static final String TEST_VIN = "WDD0000000A123456";
+    private static final long PROCESS = 100;
+    private static final long OTHER_PROCESS = 200;
+    private static final long STATUS_TIME_MS = 1_700_000_000_000L;
+    private static final String EXPECTED_ERROR = CMD_ERROR + "=UNDEF";
+    private static final String LOGGER_NAME = "org.openhab.binding.mercedesme.internal.handler";
+
+    private final Logger handlerLogger = (Logger) LoggerFactory.getLogger(LOGGER_NAME);
+    private final ListAppender<ILoggingEvent> logAppender = new ListAppender<>();
+    private @Nullable Level originalLogLevel;
+
+    @BeforeEach
+    void attachLogAppender() {
+        originalLogLevel = handlerLogger.getLevel();
+        logAppender.start();
+        handlerLogger.addAppender(logAppender);
+    }
+
+    @AfterEach
+    void detachLogAppender() {
+        handlerLogger.detachAppender(logAppender);
+        logAppender.stop();
+        logAppender.list.clear();
+        handlerLogger.setLevel(originalLogLevel);
+    }
+
+    private List<String> logMessages(Level level) {
+        return logAppender.list.stream().filter(event -> level.equals(event.getLevel()))
+                .map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
+    private static HvacFixture createTrackingFixture() {
+        return createHvacFixture(
+                Map.of(MB_KEY_COMMAND_ZEV_PRECONDITIONING_START, "true", MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE,
+                        "true", MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE_SEATS, "true"));
+    }
+
+    /** Sends one command through a writable channel and returns the request id of the sent message. */
+    private static String sendCommand(HvacFixture f) {
+        int before = f.sent().size();
+        f.handler().handleCommand(f.channel("active"), OnOffType.ON);
+        assertEquals(before + 1, f.sent().size(), "Number of requests sent");
+        return f.sent().get(before).getCommandRequest().getRequestId();
+    }
+
+    private static VehicleAPIError error(String code, String message) {
+        return VehicleAPIError.newBuilder().setCode(code).setMessage(message).build();
+    }
+
+    private static AppTwinCommandStatus status(String requestId, CommandState state, VehicleAPIError... errors) {
+        return AppTwinCommandStatus.newBuilder().setRequestId(requestId).setType(CommandType.TEMPERATURECONFIGURE)
+                .setState(state).setTimestampInMs(STATUS_TIME_MS).addAllErrors(List.of(errors)).build();
+    }
+
+    private static void deliver(HvacFixture f, long process, String requestId, CommandState state,
+            VehicleAPIError... errors) {
+        f.handler().distributeCommandStatus(AppTwinCommandStatusUpdatesByPID.newBuilder()
+                .putUpdatesByPid(process, status(requestId, state, errors)).build());
+    }
+
+    /** First status of a process: carries the request id. */
+    private static void link(HvacFixture f, String requestId) {
+        deliver(f, PROCESS, requestId, CommandState.ACKED_BY_APPTWIN);
+    }
+
+    private static List<String> commandUpdates(HvacFixture f) {
+        return f.listener().updates(CMD_ERROR, CMD_RESULT, CMD_ID);
+    }
+
+    private static String resultUpdate(String result) {
+        return CMD_RESULT + "=" + result;
+    }
+
+    private static State commandState(HvacFixture f, String channelWithGroup) {
+        return f.listener().getResponse(f.thingUid() + ":" + channelWithGroup);
+    }
+
+    private static boolean wasPublished(HvacFixture f, String channelWithGroup) {
+        return f.listener().updatesReceived.containsKey(f.thingUid() + ":" + channelWithGroup);
+    }
+
+    private static Thread startThread(String name, Runnable task) {
+        Thread thread = new Thread(task, name);
+        thread.setDaemon(true);
+        thread.start();
+        return thread;
+    }
+
+    private static void awaitBlocked(Thread thread) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread.getState() != Thread.State.BLOCKED) {
+            if (thread.getState() == Thread.State.TERMINATED || System.nanoTime() > deadline) {
+                fail("Thread " + thread.getName() + " is " + thread.getState() + " instead of BLOCKED");
+            }
+            LockSupport.parkNanos(1_000_000L);
+        }
+    }
+
+    private static void join(Thread thread) throws InterruptedException {
+        thread.join(TimeUnit.SECONDS.toMillis(10));
+        assertFalse(thread.isAlive(), "Thread " + thread.getName() + " did not finish");
+    }
+
+    /** Blocks the delivery of the next batch of results inside the callback, at its first update. */
+    private static final class DeliveryBlocker {
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        private final AtomicBoolean armed = new AtomicBoolean();
+
+        DeliveryBlocker(OrderedCallbackListener listener) {
+            listener.setHook((channel, state) -> {
+                if (CMD_ERROR.equals(channel) && armed.compareAndSet(true, false)) {
+                    entered.countDown();
+                    try {
+                        release.await(20, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            });
+        }
+
+        void arm() {
+            armed.set(true);
+        }
+    }
+
+    // Recording of commands and publication when a command is recorded
+
+    @Test
+    void whenChannelCommandIsSentThenItIsRecordedAndPublishedBeforeTheCallReturns() {
+        HvacFixture f = createTrackingFixture();
+
+        f.handler().handleCommand(f.channel("active"), OnOffType.ON);
+
+        String requestId = f.onlyRequest().getRequestId();
+        assertFalse(requestId.isEmpty(), "Request id of the message");
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("pending"), CMD_ID + "=" + requestId), commandUpdates(f));
+    }
+
+    @Test
+    void whenSeatsActionIsCalledThenItIsRecordedWithTheRequestIdOfTheMessage() {
+        HvacFixture f = createTrackingFixture();
+
+        assertTrue(f.handler().setSeats(null, null, true, true), "Request handed over");
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("pending"), CMD_ID + "=" + f.onlyRequest().getRequestId()),
+                commandUpdates(f));
+    }
+
+    @Test
+    void whenTemperaturesActionIsCalledThenCmdIdOfTheNewRequestIsPublishedBeforeItReturns() {
+        HvacFixture f = createTrackingFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        sendCommand(f);
+        f.listener().clearUpdates();
+
+        assertTrue(f.handler().setTemperatures(22, null, null, null), "Request handed over");
+
+        String requestId = f.sent().get(1).getCommandRequest().getRequestId();
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("pending"), CMD_ID + "=" + requestId), commandUpdates(f));
+    }
+
+    @Test
+    void whenActionIsRefusedThenNothingIsRecordedAndNothingIsPublished() {
+        HvacFixture f = createTrackingFixture();
+        sendCommand(f);
+        f.listener().clearUpdates();
+
+        assertFalse(f.handler().setTemperatures(null, null, null, null), "Temperatures refused");
+        assertFalse(f.handler().setSeats(null, null, null, null), "Seats refused");
+
+        assertEquals(1, f.sent().size(), "Only the earlier request was sent");
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    @Test
+    void whenCommandIsNotSupportedThenNothingIsRecordedAndNothingIsPublished() {
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITIONING_START, "false"));
+
+        f.handler().handleCommand(f.channel("active"), OnOffType.ON);
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals(0, f.scheduler().pendingTasks(), "No limit started");
+    }
+
+    @Test
+    void whenCommandIsSentToAResultChannelThenNothingIsSentOrRecorded() {
+        HvacFixture f = createTrackingFixture();
+
+        for (String channel : List.of("cmd-result", "cmd-id", "cmd-error")) {
+            f.handler().handleCommand(new ChannelUID(f.thingUid(), GROUP_COMMAND, channel), new StringType("x"));
+        }
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    @Test
+    void whenTwoCommandsAreSentThenTheRequestIdsDiffer() {
+        HvacFixture f = createTrackingFixture();
+
+        String first = sendCommand(f);
+        String second = sendCommand(f);
+
+        assertNotEquals(first, second);
+        assertEquals(second, commandState(f, CMD_ID).toString());
+    }
+
+    @Test
+    void whenNextCommandIsRecordedThenTheErrorOfTheEarlierCommandDoesNotStay() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        deliver(f, PROCESS, "", CommandState.FAILED, error("E-1", "first message"));
+        assertEquals("E-1: first message", commandState(f, CMD_ERROR).toString());
+        f.listener().clearUpdates();
+
+        String requestId = sendCommand(f);
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("pending"), CMD_ID + "=" + requestId), commandUpdates(f));
+    }
+
+    // Result of a command from its statuses
+
+    @Test
+    void whenNormalCommandRunsThenResultIsPublishedTwiceAndTheStatusChannelsShowEveryStatus() {
+        HvacFixture f = createTrackingFixture();
+        String requestId = sendCommand(f);
+
+        link(f, requestId);
+        for (CommandState state : List.of(CommandState.INITIATION, CommandState.ENQUEUED, CommandState.COMMAND_SENT,
+                CommandState.WAITING, CommandState.PROCESSING)) {
+            deliver(f, PROCESS, "", state);
+        }
+        assertEquals(List.of(resultUpdate("pending")), f.listener().updates(CMD_RESULT), "pending after six statuses");
+        f.listener().clearUpdates();
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+
+        assertEquals(List.of(CMD_NAME, CMD_STATE, CMD_LAST_UPDATE, CMD_ERROR, CMD_RESULT),
+                f.listener().updates().stream().map(OrderedCallbackListener.Update::channel).toList(),
+                "status channels before the result");
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("ok")), commandUpdates(f));
+        assertEquals("5", commandState(f, CMD_STATE).toString());
+    }
+
+    @Test
+    void whenCommandFailsWithoutErrorListThenResultIsFailedAndErrorIsUndef() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.FAILED);
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("failed")), commandUpdates(f));
+    }
+
+    @Test
+    void whenCommandFailsWithErrorListThenErrorIsPublishedBeforeResult() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.FAILED, error("E-1", "first message"));
+
+        assertEquals(List.of(CMD_ERROR + "=E-1: first message", resultUpdate("failed")), commandUpdates(f));
+    }
+
+    @Test
+    void whenEndStateIsFinishedWithErrorsThenResultIsOkAndErrorIsUndef() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.FINISHED, error("E-1", "first message"));
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("ok")), commandUpdates(f));
+    }
+
+    @Test
+    void whenNonFinalStatusHasErrorsThenCommandStaysPending() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.PROCESSING, error("E-1", "first message"));
+
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    @Test
+    void whenStatusOfAnotherAppArrivesThenResultIdAndErrorStayAndStatusChannelsShowIt() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+
+        deliver(f, OTHER_PROCESS, "req-X", CommandState.ACKED_BY_APPTWIN);
+        deliver(f, OTHER_PROCESS, "", CommandState.PROCESSING);
+        deliver(f, OTHER_PROCESS, "", CommandState.FAILED, error("E-9", "other message"));
+
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals("6", commandState(f, CMD_STATE).toString());
+        assertEquals("350", commandState(f, CMD_NAME).toString());
+    }
+
+    @Test
+    void whenNothingWasSentThenStatusOfAnotherProcessPublishesNoResultChannel() {
+        HvacFixture f = createTrackingFixture();
+
+        deliver(f, OTHER_PROCESS, "", CommandState.FINISHED);
+
+        assertFalse(wasPublished(f, CMD_RESULT), "cmd-result");
+        assertFalse(wasPublished(f, CMD_ID), "cmd-id");
+        assertFalse(wasPublished(f, CMD_ERROR), "cmd-error");
+        assertEquals("5", commandState(f, CMD_STATE).toString());
+    }
+
+    @Test
+    void whenNothingWasSentThenResultChannelsAreNullAfterStart() {
+        HvacFixture f = createTrackingFixture();
+
+        assertFalse(wasPublished(f, CMD_RESULT), "cmd-result");
+        assertFalse(wasPublished(f, CMD_ID), "cmd-id");
+        assertFalse(wasPublished(f, CMD_ERROR), "cmd-error");
+    }
+
+    @Test
+    void whenStatusCarriesTheRequestIdOfAReplacedCommandThenItIsIgnored() {
+        HvacFixture f = createTrackingFixture();
+        String older = sendCommand(f);
+        String newer = sendCommand(f);
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, older, CommandState.FINISHED);
+
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals(newer, commandState(f, CMD_ID).toString());
+        assertEquals("pending", commandState(f, CMD_RESULT).toString());
+    }
+
+    @Test
+    void whenEndStatusIsDeliveredTwiceThenNothingChangesTheSecondTime() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    @Test
+    void whenNonFinalStatusArrivesAfterTheEndThenResultStaysAndStateChannelShowsIt() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.PROCESSING);
+
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals("3", commandState(f, CMD_STATE).toString());
+        assertEquals("ok", commandState(f, CMD_RESULT).toString());
+    }
+
+    @Test
+    void whenSecondEndStateArrivesThenTheFirstResultAndErrorStay() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        deliver(f, PROCESS, "", CommandState.FAILED, error("E-1", "first message"));
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals("E-1: first message", commandState(f, CMD_ERROR).toString());
+        assertEquals("failed", commandState(f, CMD_RESULT).toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void whenOneDeliveryHasSeveralProcessesThenTheOrderDoesNotChangeTheLink(boolean ownProcessFirst) {
+        HvacFixture f = createTrackingFixture();
+        String requestId = sendCommand(f);
+        f.listener().clearUpdates();
+        AppTwinCommandStatus own = status(requestId, CommandState.ACKED_BY_APPTWIN);
+        AppTwinCommandStatus other = status("", CommandState.FINISHED);
+        AppTwinCommandStatusUpdatesByPID.Builder delivery = AppTwinCommandStatusUpdatesByPID.newBuilder();
+        if (ownProcessFirst) {
+            delivery.putUpdatesByPid(PROCESS, own).putUpdatesByPid(OTHER_PROCESS, other);
+        } else {
+            delivery.putUpdatesByPid(OTHER_PROCESS, other).putUpdatesByPid(PROCESS, own);
+        }
+
+        f.handler().distributeCommandStatus(delivery.build());
+
+        // the first published state tells which status was handled first, so the test cannot pass by accident
+        assertEquals(ownProcessFirst ? "7" : "5", f.listener().updates(CMD_STATE).get(0).split("=")[1],
+                "order of the statuses in the delivery");
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals("pending", commandState(f, CMD_RESULT).toString());
+    }
+
+    @Test
+    void whenCommandsEndFailedTimedOutAndUnconnectedThenTheThingStatusIsNotChanged() {
+        HvacFixture f = createTrackingFixture();
+
+        link(f, sendCommand(f));
+        deliver(f, PROCESS, "", CommandState.FAILED);
+        sendCommand(f);
+        f.account().getWriteListeners().get(1).onWritten();
+        f.scheduler().advance(Duration.ofSeconds(30));
+        sendCommand(f);
+        f.account().getWriteListeners().get(2).onNotWritten();
+
+        assertEquals(
+                List.of(resultUpdate("pending"), resultUpdate("failed"), resultUpdate("pending"),
+                        resultUpdate("timeout"), resultUpdate("pending"), resultUpdate("no-connection")),
+                f.listener().updates(CMD_RESULT), "results of the three commands");
+        assertThrows(IllegalStateException.class, f.listener()::getThingStatus,
+                "no status update was handed to the framework");
+    }
+
+    // Acknowledgement limit, overall limit and no connection through the handler
+
+    @Test
+    void whenNoStatusArrivesAfterTheWriteThenCommandTimesOutAfter30Seconds() {
+        HvacFixture f = createTrackingFixture();
+        sendCommand(f);
+        f.account().getWriteListeners().get(0).onWritten();
+        f.listener().clearUpdates();
+
+        f.scheduler().advance(Duration.ofSeconds(29));
+        assertEquals(List.of(), commandUpdates(f), "in time after 29 seconds");
+        f.scheduler().advance(Duration.ofSeconds(1));
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("timeout")), commandUpdates(f));
+        assertEquals(1, f.sent().size(), "The message is not sent again");
+    }
+
+    @Test
+    void whenProcessStopsEarlyThenCommandTimesOutAfter600SecondsAfterRecording() {
+        HvacFixture f = createTrackingFixture();
+        String requestId = sendCommand(f);
+        f.account().getWriteListeners().get(0).onWritten();
+        link(f, requestId);
+        deliver(f, PROCESS, "", CommandState.INITIATION);
+        deliver(f, PROCESS, "", CommandState.ENQUEUED);
+        f.listener().clearUpdates();
+
+        f.scheduler().advance(Duration.ofSeconds(599));
+        assertEquals(List.of(), commandUpdates(f), "still pending after 599 seconds");
+        f.scheduler().advance(Duration.ofSeconds(1));
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("timeout")), commandUpdates(f));
+        assertEquals(0, f.scheduler().pendingTasks());
+    }
+
+    @Test
+    void whenMessageCannotBeWrittenThenResultIsNoConnection() {
+        HvacFixture f = createTrackingFixture();
+        sendCommand(f);
+        f.listener().clearUpdates();
+
+        f.account().getWriteListeners().get(0).onNotWritten();
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("no-connection")), commandUpdates(f));
+        assertEquals(0, f.scheduler().pendingTasks(), "No limit left");
+    }
+
+    @Test
+    void whenConnectionOpensLateThenCommandContinuesLikeAnyOtherCommand() {
+        HvacFixture f = createTrackingFixture();
+        String requestId = sendCommand(f);
+        f.scheduler().advance(Duration.ofSeconds(5));
+        f.account().getWriteListeners().get(0).onWritten();
+
+        link(f, requestId);
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+
+        assertEquals(List.of(resultUpdate("pending"), resultUpdate("ok")), f.listener().updates(CMD_RESULT));
+    }
+
+    @Test
+    void whenConnectionNeverOpensThenResultIsNoConnectionAfter120Seconds() {
+        HvacFixture f = createTrackingFixture();
+        sendCommand(f);
+        f.listener().clearUpdates();
+
+        f.scheduler().advance(Duration.ofSeconds(119));
+        assertEquals(List.of(), commandUpdates(f));
+        f.scheduler().advance(Duration.ofSeconds(1));
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("no-connection")), commandUpdates(f));
+    }
+
+    @Test
+    void whenWriteErrorArrivesAfterTheEndThenResultStays() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+        f.listener().clearUpdates();
+
+        f.account().getWriteListeners().get(0).onNotWritten();
+
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    // Values before the first command and lifecycle
+
+    @Test
+    void whenHandlerIsDisposedThenLimitsAreCancelledAndNothingIsPublishedLater() {
+        HvacFixture f = createTrackingFixture();
+        sendCommand(f);
+        f.account().getWriteListeners().get(0).onWritten();
+        f.listener().clearUpdates();
+
+        f.handler().dispose();
+        f.scheduler().advance(Duration.ofSeconds(600));
+
+        assertEquals(0, f.scheduler().pendingTasks());
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    @Test
+    void whenStatusOrWriteResultArriveAfterDisposeThenNothingIsPublishedAndNoLimitStarts() {
+        HvacFixture f = createTrackingFixture();
+        String requestId = sendCommand(f);
+        f.handler().dispose();
+        f.listener().clearUpdates();
+
+        link(f, requestId);
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+        f.account().getWriteListeners().get(0).onNotWritten();
+        f.account().getWriteListeners().get(0).onWritten();
+
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals(0, f.scheduler().pendingTasks());
+    }
+
+    @Test
+    void whenHandlerIsUsedAgainAfterDisposeThenOnlyTheLimitsOfTheNewCommandRun() {
+        HvacFixture f = createTrackingFixture();
+        sendCommand(f);
+        f.handler().dispose();
+        f.listener().clearUpdates();
+
+        String requestId = sendCommand(f);
+        f.scheduler().advance(Duration.ofSeconds(120));
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("pending"), CMD_ID + "=" + requestId, EXPECTED_ERROR,
+                resultUpdate("no-connection")), commandUpdates(f));
+    }
+
+    @Test
+    void whenResultChannelsAreRefreshedThenTheCurrentStateIsPublishedAgain() {
+        HvacFixture f = createTrackingFixture();
+        String requestId = sendCommand(f);
+        link(f, requestId);
+        deliver(f, PROCESS, "", CommandState.FAILED, error("E-1", "first message"));
+        f.listener().clearUpdates();
+
+        for (String channel : List.of("cmd-result", "cmd-id", "cmd-error")) {
+            f.handler().handleCommand(new ChannelUID(f.thingUid(), GROUP_COMMAND, channel), RefreshType.REFRESH);
+        }
+
+        assertEquals(List.of(resultUpdate("failed"), CMD_ID + "=" + requestId, CMD_ERROR + "=E-1: first message"),
+                commandUpdates(f));
+    }
+
+    @Test
+    void whenResultChannelsAreRefreshedAfterDisposeThenNothingIsPublished() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+        f.handler().dispose();
+        f.listener().clearUpdates();
+
+        for (String channel : List.of("cmd-result", "cmd-id", "cmd-error")) {
+            f.handler().handleCommand(new ChannelUID(f.thingUid(), GROUP_COMMAND, channel), RefreshType.REFRESH);
+        }
+
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    // Concurrent events
+
+    @Test
+    @Timeout(60)
+    void whenDeliveryIsBlockedThenASecondCommandWaitsAndThePublicationOrderIsKept() throws InterruptedException {
+        HvacFixture f = createTrackingFixture();
+        DeliveryBlocker blocker = new DeliveryBlocker(f.listener());
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+        blocker.arm();
+        Thread ender = startThread("ender", () -> deliver(f, PROCESS, "", CommandState.FINISHED));
+        assertTrue(blocker.entered.await(10, TimeUnit.SECONDS), "delivery of the result started");
+        Thread recorder = startThread("recorder", () -> f.handler().handleCommand(f.channel("active"), OnOffType.OFF));
+
+        try {
+            awaitBlocked(recorder);
+        } finally {
+            blocker.release.countDown();
+        }
+        join(ender);
+        join(recorder);
+
+        String second = f.sent().get(1).getCommandRequest().getRequestId();
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("ok"), EXPECTED_ERROR, resultUpdate("pending"),
+                CMD_ID + "=" + second), commandUpdates(f));
+    }
+
+    @Test
+    void whenStatusEndsTheCommandBeforeTheOverallLimitThenTheLimitPublishesNothing() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        f.scheduler().advance(Duration.ofSeconds(599));
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+        f.scheduler().advance(Duration.ofSeconds(1));
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("ok")), commandUpdates(f));
+    }
+
+    @Test
+    void whenOverallLimitEndsTheCommandBeforeTheStatusThenTheStatusPublishesNothing() {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        f.scheduler().advance(Duration.ofSeconds(600));
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals("timeout", commandState(f, CMD_RESULT).toString());
+    }
+
+    @Test
+    @Timeout(60)
+    void whenListenerSendsTheNextCommandFromTheResultThenItIsPublishedDirectlyAfterwards() throws InterruptedException {
+        HvacFixture f = createTrackingFixture();
+        f.listener().setHook((channel, state) -> {
+            if (CMD_RESULT.equals(channel) && "ok".equals(state.toString())) {
+                f.handler().handleCommand(f.channel("active"), OnOffType.OFF);
+            }
+        });
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+
+        Thread ender = startThread("ender", () -> deliver(f, PROCESS, "", CommandState.FINISHED));
+        join(ender);
+
+        String second = f.sent().get(1).getCommandRequest().getRequestId();
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("ok"), EXPECTED_ERROR, resultUpdate("pending"),
+                CMD_ID + "=" + second), commandUpdates(f));
+        assertEquals(second, commandState(f, CMD_ID).toString());
+    }
+
+    @Test
+    @Timeout(60)
+    void whenListenerSendsTheNextCommandFromTheErrorThenTheResultOfTheEarlierCommandIsNotLeftNextToTheNewId() {
+        HvacFixture f = createTrackingFixture();
+        f.listener().setHook((channel, state) -> {
+            if (CMD_ERROR.equals(channel) && "E-1: first message".equals(state.toString())) {
+                f.handler().handleCommand(f.channel("active"), OnOffType.OFF);
+            }
+        });
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+
+        deliver(f, PROCESS, "", CommandState.FAILED, error("E-1", "first message"));
+
+        String second = f.sent().get(1).getCommandRequest().getRequestId();
+        assertEquals(
+                List.of(CMD_ERROR + "=E-1: first message", resultUpdate("failed"), EXPECTED_ERROR,
+                        resultUpdate("pending"), CMD_ID + "=" + second),
+                commandUpdates(f), "the nested batch follows the batch in progress");
+        assertEquals("pending", commandState(f, CMD_RESULT).toString());
+        assertEquals(second, commandState(f, CMD_ID).toString());
+    }
+
+    @Test
+    @Timeout(60)
+    void whenDisposeRunsWhileAResultIsDeliveredThenItWaitsAndNothingIsPublishedAfterwards()
+            throws InterruptedException {
+        HvacFixture f = createTrackingFixture();
+        DeliveryBlocker blocker = new DeliveryBlocker(f.listener());
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+        blocker.arm();
+        Thread ender = startThread("ender", () -> deliver(f, PROCESS, "", CommandState.FINISHED));
+        assertTrue(blocker.entered.await(10, TimeUnit.SECONDS), "delivery of the result started");
+        Thread disposer = startThread("disposer", f.handler()::dispose);
+
+        try {
+            awaitBlocked(disposer);
+        } finally {
+            blocker.release.countDown();
+        }
+        join(disposer);
+        List<String> afterDispose = commandUpdates(f);
+        join(ender);
+
+        assertEquals(List.of(EXPECTED_ERROR, resultUpdate("ok")), afterDispose,
+                "the result in delivery is published before dispose returns");
+        assertEquals(afterDispose, commandUpdates(f), "nothing is published after dispose returned");
+        assertFalse(f.handler().eventStorage.containsKey(CMD_RESULT), "stored state of cmd-result is removed");
+        assertFalse(f.handler().eventStorage.containsKey(CMD_ID), "stored state of cmd-id is removed");
+        assertFalse(f.handler().eventStorage.containsKey(CMD_ERROR), "stored state of cmd-error is removed");
+    }
+
+    // Logging
+
+    @Test
+    void whenStatusCarriesErrorsThenOneDebugEntryNamesProcessTypeStateAndText() {
+        HvacFixture f = createTrackingFixture();
+        handlerLogger.setLevel(Level.DEBUG);
+        link(f, sendCommand(f));
+        logAppender.list.clear();
+
+        deliver(f, PROCESS, "", CommandState.FAILED, error("E-1", "first message"));
+
+        List<String> reported = logMessages(Level.DEBUG).stream().filter(message -> message.contains("reported errors"))
+                .toList();
+        assertEquals(1, reported.size());
+        assertTrue(reported.get(0).contains(" process 100 type 350 state 6 "), reported.get(0));
+        assertTrue(reported.get(0).endsWith("E-1: first message"), reported.get(0));
+    }
+
+    @Test
+    void whenStatusOfAnotherAppCarriesErrorsThenItIsLoggedAndNothingElseChanges() {
+        HvacFixture f = createTrackingFixture();
+        handlerLogger.setLevel(Level.DEBUG);
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+        logAppender.list.clear();
+
+        deliver(f, OTHER_PROCESS, "req-X", CommandState.FAILED, error("E-9", "other message"));
+
+        List<String> reported = logMessages(Level.DEBUG).stream().filter(message -> message.contains("reported errors"))
+                .toList();
+        assertEquals(1, reported.size());
+        assertTrue(reported.get(0).contains(" process 200 "), reported.get(0));
+        assertTrue(reported.get(0).endsWith("E-9: other message"), reported.get(0));
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    @Test
+    void whenNonFinalStatusCarriesErrorsThenItIsLoggedWithItsState() {
+        HvacFixture f = createTrackingFixture();
+        handlerLogger.setLevel(Level.DEBUG);
+        link(f, sendCommand(f));
+        logAppender.list.clear();
+
+        deliver(f, PROCESS, "", CommandState.PROCESSING, error("E-1", "first message"));
+
+        List<String> reported = logMessages(Level.DEBUG).stream().filter(message -> message.contains("reported errors"))
+                .toList();
+        assertEquals(1, reported.size());
+        assertTrue(reported.get(0).contains(" state 3 "), reported.get(0));
+    }
+
+    @Test
+    void whenErrorTextIsLongThenTheLogHasItCompletelyAndTheChannelIsShortened() {
+        HvacFixture f = createTrackingFixture();
+        handlerLogger.setLevel(Level.DEBUG);
+        link(f, sendCommand(f));
+        logAppender.list.clear();
+        String message = "word ".repeat(60).trim();
+
+        deliver(f, PROCESS, "", CommandState.FAILED, error("E-1", message));
+
+        assertTrue(logMessages(Level.DEBUG).stream().anyMatch(line -> line.endsWith("E-1: " + message)),
+                "complete text in the log");
+        String published = commandState(f, CMD_ERROR).toString();
+        assertEquals(255, published.length());
+        assertTrue(published.endsWith("..."), published);
+    }
+
+    @Test
+    void whenErrorTextHasAVinThenLogAndChannelShowItMasked() {
+        HvacFixture f = createTrackingFixture();
+        f.handler().config.vin = TEST_VIN;
+        handlerLogger.setLevel(Level.DEBUG);
+        link(f, sendCommand(f));
+        logAppender.list.clear();
+
+        deliver(f, PROCESS, "", CommandState.FAILED, error("E-1", "vehicle " + TEST_VIN + " not reachable"));
+
+        assertEquals("E-1: vehicle *************3456 not reachable", commandState(f, CMD_ERROR).toString());
+        assertFalse(logMessages(Level.DEBUG).stream().anyMatch(line -> line.contains(TEST_VIN)), "VIN in log");
+        assertTrue(logMessages(Level.DEBUG).stream().anyMatch(line -> line.contains("*************3456 command")),
+                "vehicle id of the entry is masked");
+    }
+
+    @Test
+    void whenStatusHasAttributesAndForeignRequestIdThenNoLogEntryAtTraceContainsThem() {
+        HvacFixture f = createTrackingFixture();
+        handlerLogger.setLevel(Level.TRACE);
+        sendCommand(f);
+        logAppender.list.clear();
+        VehicleAPIError withAttributes = VehicleAPIError.newBuilder().setCode("E-1").setMessage("first message")
+                .putAttributes("detail", Value.newBuilder().setStringValue("secret-value").build()).build();
+
+        deliver(f, OTHER_PROCESS, "req-foreign", CommandState.FAILED, withAttributes);
+
+        for (ILoggingEvent event : logAppender.list) {
+            String message = event.getFormattedMessage();
+            assertFalse(message.contains("secret-value"), message);
+            assertFalse(message.contains("detail"), message);
+            assertFalse(message.contains("req-foreign"), message);
+        }
+    }
+
+    @Test
+    void whenCommandsEndFailedTimedOutOrUnconnectedThenNothingIsLoggedAboveDebug() {
+        HvacFixture f = createTrackingFixture();
+        handlerLogger.setLevel(Level.DEBUG);
+
+        link(f, sendCommand(f));
+        deliver(f, PROCESS, "", CommandState.FAILED, error("E-1", "first message"));
+        sendCommand(f);
+        f.account().getWriteListeners().get(1).onWritten();
+        f.scheduler().advance(Duration.ofSeconds(30));
+        sendCommand(f);
+        f.account().getWriteListeners().get(2).onNotWritten();
+
+        assertEquals(List.of(), logMessages(Level.WARN));
+        assertEquals(List.of(), logMessages(Level.ERROR));
+    }
+
+    @Test
+    void whenCommandIsRecordedLinkedAndEndedThenDebugEntriesHaveItsOwnIdAndNoVin() {
+        HvacFixture f = createTrackingFixture();
+        f.handler().config.vin = TEST_VIN;
+        handlerLogger.setLevel(Level.DEBUG);
+
+        String requestId = sendCommand(f);
+        link(f, requestId);
+        deliver(f, PROCESS, "", CommandState.FINISHED);
+
+        List<String> lines = logMessages(Level.DEBUG).stream().filter(line -> line.contains(requestId)).toList();
+        assertEquals(3, lines.size(), "recorded, linked, ended: " + lines);
+        assertTrue(lines.get(2).contains(" ended ok after "), lines.get(2));
+        assertFalse(logMessages(Level.DEBUG).stream().anyMatch(line -> line.contains(TEST_VIN)), "VIN in log");
+    }
+
+    @Test
+    void whenCommandReplacesAPendingOneThenDebugEntryNamesTheOlderIdAndItsResult() {
+        HvacFixture f = createTrackingFixture();
+        handlerLogger.setLevel(Level.DEBUG);
+        String older = sendCommand(f);
+        logAppender.list.clear();
+
+        sendCommand(f);
+
+        assertTrue(
+                logMessages(Level.DEBUG).stream().anyMatch(
+                        line -> line.contains(older) && line.contains("replaced") && line.endsWith("pending")),
+                logMessages(Level.DEBUG).toString());
+    }
+
+    @Test
+    void whenStatusDoesNotBelongToThePendingCommandThenDebugEntryHasProcessAndStateOnly() {
+        HvacFixture f = createTrackingFixture();
+        handlerLogger.setLevel(Level.DEBUG);
+        sendCommand(f);
+        logAppender.list.clear();
+
+        deliver(f, OTHER_PROCESS, "req-foreign", CommandState.PROCESSING);
+
+        List<String> lines = logMessages(Level.DEBUG).stream().filter(line -> line.contains("pending command"))
+                .toList();
+        assertEquals(1, lines.size());
+        assertTrue(lines.get(0).contains("process 200 state 3"), lines.get(0));
+        assertFalse(lines.get(0).contains("req-foreign"), lines.get(0));
     }
 }

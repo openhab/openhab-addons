@@ -108,7 +108,7 @@ public class Websocket extends RestApi {
     // package-private for WebsocketTest, which reads/seeds the watchdog state directly. Atomic because the
     // check-then-set in sendPing() and the clear in handlePong() run on different threads.
     final AtomicReference<@Nullable Instant> pingSentAt = new AtomicReference<>();
-    private final Queue<ClientMessage> commandQueue = new ConcurrentLinkedQueue<>();
+    private final Queue<QueuedCommand> commandQueue = new ConcurrentLinkedQueue<>();
     private volatile Instant runTill = Instant.now();
     volatile WebsocketState state = WebsocketState.STOPPED;
     private volatile boolean keepAlive = false;
@@ -120,6 +120,9 @@ public class Websocket extends RestApi {
     private volatile int reloginAttempts = 0;
     // consecutive 429 reconnect attempts, reset once vehicle data is received again
     private volatile int rateLimitRetryCounter = 0;
+
+    private record QueuedCommand(ClientMessage message, CommandWriteListener listener) {
+    }
 
     public enum WebsocketState {
         STOPPED,
@@ -168,9 +171,10 @@ public class Websocket extends RestApi {
      * possible.
      *
      * @param command to be sent
+     * @param listener informed once the command was written or dropped
      */
-    public void websocketAddCommand(ClientMessage command) {
-        commandQueue.add(command);
+    public void websocketAddCommand(ClientMessage command, CommandWriteListener listener) {
+        commandQueue.add(new QueuedCommand(command, listener));
         // add time to execute command and websocket can cover updates
         runTill = Instant.now().plusMillis(ADDON_MESSAGE_TIME_MS);
         scheduler.execute(this::doRefresh);
@@ -215,13 +219,16 @@ public class Websocket extends RestApi {
     }
 
     /**
-     * Send message to the server if there is a command available in the command queue.
+     * Send message to the server if there is a command available in the command queue. Package-private for
+     * WebsocketTest.
      *
      * @return true if command is successfully submitted, false otherwise
      */
-    private boolean sendMessage() {
-        ClientMessage message = commandQueue.poll();
-        if (message != null) {
+    boolean sendMessage() {
+        QueuedCommand queued = commandQueue.poll();
+        if (queued != null) {
+            ClientMessage message = queued.message();
+            CommandWriteListener listener = queued.listener();
             if (logger.isTraceEnabled()) {
                 logger.trace("Send Message {}", Utils.loggableText(message));
             }
@@ -230,18 +237,24 @@ public class Websocket extends RestApi {
                 message.writeTo(baos);
                 Session localSession = session;
                 if (localSession != null) {
-                    localSession.sendBinary(ByteBuffer.wrap(baos.toByteArray()), Callback.from(() -> {
-                    }, e -> logger.warn("Error sending message {} : {}", Utils.loggableText(message), e.getMessage())));
+                    localSession.sendBinary(ByteBuffer.wrap(baos.toByteArray()),
+                            Callback.from(listener::onWritten, e -> {
+                                logger.warn("Error sending message {} : {}", Utils.loggableText(message),
+                                        e.getMessage());
+                                listener.onNotWritten();
+                            }));
                     if (logger.isTraceEnabled()) {
                         logger.trace("Send Message {} done", Utils.loggableText(message));
                     }
                     return true;
                 } else {
                     logger.warn("Cannot send message {} - no session available", Utils.loggableText(message));
+                    listener.onNotWritten();
                     return false;
                 }
             } catch (IOException e) {
                 logger.warn("Error sending message {} : {}", Utils.loggableText(message), e.getMessage());
+                listener.onNotWritten();
             }
         }
         return false;

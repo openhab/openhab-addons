@@ -708,11 +708,48 @@ All channels `read-only`
 | cmd-name             | Number      |  Command Name which is handled     |
 | cmd-state            | Number      |  Current Command State             |
 | cmd-last-update      | DateTime    |  Timestamp of last update          |
+| cmd-result           | String      |  Result of the last command        |
+| cmd-id               | String      |  Request ID of the last command    |
+| cmd-error            | String      |  Error text of the last command    |
 
 Show state of the send command sent by above channels which are able to write values.
 **Don't flood the API with commands**.
 The Mercedes API cannot withstand _Monkey Testing_.
 Send lock/unlock or temperatures in a short period of time will result in failures.
+
+#### Command Result
+
+The channels `cmd-result`, `cmd-id` and `cmd-error` belong to the last command which the binding sent.
+This is a command from a channel or from the rule actions [`setSeats`](#setseats) and [`setTemperatures`](#settemperatures).
+When the binding sends a command, it publishes `cmd-error` as `UNDEF`, `cmd-result` as `pending` and `cmd-id` with the request ID of the command.
+This happens before a rule action returns, so a rule can read `cmd-id` right after the call.
+The item may show the new value a moment later.
+Before the first command after a start the three channels have no state.
+
+A newer command replaces the older one in these three channels.
+The older command is still executed.
+`cmd-name`, `cmd-state` and `cmd-last-update` still show every status, including those of commands sent by other apps.
+
+| Result        | Meaning                                                                          |
+|---------------|----------------------------------------------------------------------------------|
+| pending       | The command is sent or waiting to be sent, the Mercedes API has not ended it yet |
+| ok            | The Mercedes API reports the command as finished (state 5)                       |
+| failed        | The Mercedes API reports the command as failed (state 6)                         |
+| timeout       | No status within 30 seconds after the write, or no end within 600 seconds        |
+| no-connection | The command could not be written, or was not written within 120 seconds          |
+
+The times of `timeout` and `no-connection` are fixed.
+The 600 seconds count from the moment the binding accepted the command, the 30 seconds count from the write.
+
+`cmd-error` shows the text which the vehicle reports for a failed command.
+It is not translated and can be technical or in a language other than yours.
+VINs in the text are masked and the text is cut after 255 characters with `...` at the end.
+It is `UNDEF` if there is no text, for example after `ok`, `timeout` and `no-connection`.
+
+The result tells what the Mercedes API reports, not whether the vehicle applied the values.
+`ok` does not prove that the vehicle applied them.
+`timeout` and `no-connection` do not prove that the vehicle did nothing, a command which is still waiting for a connection can be sent later.
+A restart of the binding or a new initialization of the Thing loses a pending result, an item with persistence can keep an outdated `pending`.
 
 #### Command Name Mapping
 
@@ -936,6 +973,8 @@ During development the `proto-update` contains an entry with binding version inf
 Keep these 3 channels disconnected during normal operation.
 
 Log output is anonymized as well: a VIN is printed with its last 4 characters only and GPS positions are replaced by placeholders.
+
+Errors which the vehicle reports for a command are written to the log at `DEBUG` level, with the error code and message only.
 
 ## Full Example
 

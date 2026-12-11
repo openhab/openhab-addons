@@ -44,6 +44,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.mercedesme.internal.Constants;
+import org.openhab.binding.mercedesme.internal.api.CommandWriteListener;
 import org.openhab.binding.mercedesme.internal.api.Websocket;
 import org.openhab.binding.mercedesme.internal.api.WebsocketMock;
 import org.openhab.binding.mercedesme.internal.config.AccountConfiguration;
@@ -227,6 +228,20 @@ public class AccountHandlerTest {
         assertTrue(ah.processed.await(2, TimeUnit.SECONDS), "message was not processed in time");
         verify(handlerMock, times(1)).enqueueUpdate(any());
         assertEquals(1, ws.ackCount, "an update successfully delivered to an active handler must be acknowledged");
+    }
+
+    @Test
+    void sendCommandForwardsMessageAndListenerToTheWebsocket() {
+        LatchedAccountHandler ah = new LatchedAccountHandler(mock(Bridge.class), mock(MercedesMeDiscoveryService.class),
+                mock(HttpClient.class), mock(LocaleProvider.class));
+        Websocket ws = mock(Websocket.class);
+        ah.api = ws;
+        ClientMessage message = ClientMessage.getDefaultInstance();
+        CommandWriteListener listener = mock(CommandWriteListener.class);
+
+        ah.sendCommand(message, listener);
+
+        verify(ws, times(1)).websocketAddCommand(message, listener);
     }
 
     /**

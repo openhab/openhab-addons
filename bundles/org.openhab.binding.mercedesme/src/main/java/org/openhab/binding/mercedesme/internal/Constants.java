@@ -260,6 +260,9 @@ public class Constants {
     public static final String OH_CHANNEL_MAX_SOC = "max-soc";
     public static final String OH_CHANNEL_PROGRAM = "program";
     public static final String OH_CHANNEL_CMD_LAST_UPDATE = "cmd-last-update";
+    public static final String OH_CHANNEL_CMD_RESULT = "cmd-result";
+    public static final String OH_CHANNEL_CMD_ID = "cmd-id";
+    public static final String OH_CHANNEL_CMD_ERROR = "cmd-error";
     public static final String OH_CHANNEL_CMD_STATE = "cmd-state";
     public static final String OH_CHANNEL_CMD_NAME = "cmd-name";
     public static final String OH_CHANNEL_PROTO_UPDATE = "proto-update";

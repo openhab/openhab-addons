@@ -28,7 +28,7 @@
 		</channel-groups>
 
 		<properties>
-			<property name="thingTypeVersion">5</property>
+			<property name="thingTypeVersion">6</property>
 		</properties>
 
 		<config-description-ref uri="thing-type:mercedesme:conv"/>

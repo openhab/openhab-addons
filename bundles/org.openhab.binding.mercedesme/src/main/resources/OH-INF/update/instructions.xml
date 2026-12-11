@@ -101,6 +101,23 @@
 				<description>Setpoint temperature of all climate zones</description>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="5">
+			<add-channel id="cmd-result" groupIds="command">
+				<type>mercedesme:cmd-result</type>
+				<label>Command Result</label>
+				<description>Result of the last command sent by the binding</description>
+			</add-channel>
+			<add-channel id="cmd-id" groupIds="command">
+				<type>mercedesme:cmd-id</type>
+				<label>Command ID</label>
+				<description>Request ID of the last command sent by the binding</description>
+			</add-channel>
+			<add-channel id="cmd-error" groupIds="command">
+				<type>mercedesme:cmd-error</type>
+				<label>Command Error</label>
+				<description>Error text reported by the vehicle for the last failed command</description>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 
 	<thing-type uid="mercedesme:hybrid">
@@ -210,6 +227,23 @@
 				<type>mercedesme:temperature-vehicle-hvac</type>
 				<label>AC Setpoint Vehicle</label>
 				<description>Setpoint temperature of all climate zones</description>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="7">
+			<add-channel id="cmd-result" groupIds="command">
+				<type>mercedesme:cmd-result</type>
+				<label>Command Result</label>
+				<description>Result of the last command sent by the binding</description>
+			</add-channel>
+			<add-channel id="cmd-id" groupIds="command">
+				<type>mercedesme:cmd-id</type>
+				<label>Command ID</label>
+				<description>Request ID of the last command sent by the binding</description>
+			</add-channel>
+			<add-channel id="cmd-error" groupIds="command">
+				<type>mercedesme:cmd-error</type>
+				<label>Command Error</label>
+				<description>Error text reported by the vehicle for the last failed command</description>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -329,6 +363,23 @@
 				<type>mercedesme:temperature-vehicle-hvac</type>
 				<label>AC Setpoint Vehicle</label>
 				<description>Setpoint temperature of all climate zones</description>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="6">
+			<add-channel id="cmd-result" groupIds="command">
+				<type>mercedesme:cmd-result</type>
+				<label>Command Result</label>
+				<description>Result of the last command sent by the binding</description>
+			</add-channel>
+			<add-channel id="cmd-id" groupIds="command">
+				<type>mercedesme:cmd-id</type>
+				<label>Command ID</label>
+				<description>Request ID of the last command sent by the binding</description>
+			</add-channel>
+			<add-channel id="cmd-error" groupIds="command">
+				<type>mercedesme:cmd-error</type>
+				<label>Command Error</label>
+				<description>Error text reported by the vehicle for the last failed command</description>
 			</add-channel>
 		</instruction-set>
 	</thing-type>

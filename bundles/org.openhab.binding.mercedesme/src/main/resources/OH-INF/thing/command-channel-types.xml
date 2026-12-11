@@ -22,4 +22,22 @@
 		</tags>
 		<state pattern="%1$tA, %1$td.%1$tm. %1$tH:%1$tM" readOnly="true"/>
 	</channel-type>
+	<channel-type id="cmd-result">
+		<item-type>String</item-type>
+		<label>Command Result</label>
+		<description>Result of the last command sent by the binding</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="cmd-id">
+		<item-type>String</item-type>
+		<label>Command ID</label>
+		<description>Request ID of the last command sent by the binding</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="cmd-error">
+		<item-type>String</item-type>
+		<label>Command Error</label>
+		<description>Error text reported by the vehicle for the last failed command</description>
+		<state readOnly="true"/>
+	</channel-type>
 </thing:thing-descriptions>

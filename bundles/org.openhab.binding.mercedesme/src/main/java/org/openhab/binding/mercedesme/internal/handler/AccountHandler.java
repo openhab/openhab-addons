@@ -28,6 +28,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.json.JSONObject;
 import org.openhab.binding.mercedesme.internal.Constants;
+import org.openhab.binding.mercedesme.internal.api.CommandWriteListener;
 import org.openhab.binding.mercedesme.internal.api.Websocket;
 import org.openhab.binding.mercedesme.internal.config.AccountConfiguration;
 import org.openhab.binding.mercedesme.internal.discovery.MercedesMeDiscoveryService;
@@ -476,10 +477,8 @@ public class AccountHandler extends BaseBridgeHandler implements AccessTokenRefr
         return stringProps;
     }
 
-    public void sendCommand(@Nullable ClientMessage cm) {
-        if (cm != null) {
-            api.websocketAddCommand(cm);
-        }
+    public void sendCommand(ClientMessage cm, CommandWriteListener listener) {
+        api.websocketAddCommand(cm, listener);
     }
 
     public void keepAlive(String vin, boolean b) {
