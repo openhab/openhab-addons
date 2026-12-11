@@ -27,7 +27,9 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -168,7 +170,7 @@ public class SinopeDiscoveryAndPairingTest {
 
         try (ServerSocket server = new ServerSocket(0)) {
             Thread stalledGateway = new Thread(() -> {
-                try (Socket s = server.accept()) {
+                try (Socket ignored = server.accept()) {
                     acceptedLatch.countDown();
                     // Accept TCP but never respond to login until test releases
                     releaseServer.await(10, TimeUnit.SECONDS);
@@ -1510,6 +1512,171 @@ public class SinopeDiscoveryAndPairingTest {
                 assertEquals(ThingStatus.OFFLINE, thermoThing.getStatus(),
                         "No-op poll with no linked channels must not restore OFFLINE thermostat to ONLINE");
             } finally {
+                thermoHandler.dispose();
+                gatewayHandler.dispose();
+            }
+        }
+    }
+
+    @Test
+    @Timeout(15)
+    public void testNewerCommandSupersedesInFlightDeferredFlush() throws Exception {
+        AtomicReference<CountDownLatch> searchLoggedInRef = new AtomicReference<>(new CountDownLatch(1));
+        List<Short> receivedTemps = new CopyOnWriteArrayList<>();
+        List<Byte> receivedModes = new CopyOnWriteArrayList<>();
+
+        AtomicReference<@Nullable CountDownLatch> pauseOnFlushSeqEntered = new AtomicReference<>();
+        AtomicReference<@Nullable CountDownLatch> releaseFlushSeq = new AtomicReference<>();
+        CountDownLatch tempFlushRelease = new CountDownLatch(1);
+        CountDownLatch modeFlushRelease = new CountDownLatch(1);
+
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread mockGateway = new Thread(() -> {
+                while (!server.isClosed()) {
+                    try (Socket s = server.accept()) {
+                        InputStream in = s.getInputStream();
+                        OutputStream out = s.getOutputStream();
+                        byte[] firstFrame = readFrame(in);
+                        // Command is 2-byte little-endian at bytes 4..5: ping = 0x0012, login = 0x0110
+                        if (firstFrame[4] == 0x12 && firstFrame[5] == 0x00) {
+                            out.write(buildFrame((byte) 0x00, (byte) 0x13, new byte[0]));
+                            out.flush();
+                            readFrame(in); // login
+                            out.write(buildFrame((byte) 0x01, (byte) 0x11, new byte[10]));
+                            out.flush();
+                            searchLoggedInRef.get().countDown();
+                            in.read();
+                        } else {
+                            out.write(buildFrame((byte) 0x01, (byte) 0x11, new byte[10]));
+                            out.flush();
+                            while (true) {
+                                byte[] writeReq = readFrame(in);
+                                byte[] replyData = new byte[] { 0x01, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x01, 0x02,
+                                        0x03, 0x04, 0x04, 0x08, 0x02, 0x00, 0x00 };
+                                if (writeReq[22] == 0x08) {
+                                    short encodedTemp = ByteBuffer.wrap(writeReq, writeReq.length - 3, 2)
+                                            .order(ByteOrder.LITTLE_ENDIAN).getShort();
+                                    receivedTemps.add(encodedTemp);
+                                } else if (writeReq[22] == 0x11) {
+                                    receivedModes.add(writeReq[writeReq.length - 2]);
+                                }
+                                out.write(buildFrame((byte) 0x02, (byte) 0x45, replyData));
+                                out.flush();
+                            }
+                        }
+                    } catch (IOException ignored) {
+                    }
+                }
+            });
+            mockGateway.setDaemon(true);
+            mockGateway.start();
+
+            Bridge bridge = BridgeBuilder.create(SinopeBindingConstants.THING_TYPE_GATEWAY, "supersede")
+                    .withConfiguration(new Configuration(Map.of("hostname", "127.0.0.1", "port", server.getLocalPort(),
+                            "gatewayId", "002f-c2c2-dd88-aaaa", "apiKey", "0x12 0x57 0x55 0xD5 0xCD 0x4A 0xD5 0x33",
+                            "refresh", 60)))
+                    .build();
+            SinopeGatewayHandler gatewayHandler = new SinopeGatewayHandler(bridge) {
+                @Override
+                public byte[] newSeq() {
+                    byte[] seq = super.newSeq();
+                    if (Thread.currentThread().getName().endsWith("-io")) {
+                        CountDownLatch entered = pauseOnFlushSeqEntered.getAndSet(null);
+                        CountDownLatch release = releaseFlushSeq.get();
+                        if (entered != null && release != null) {
+                            entered.countDown();
+                            try {
+                                release.await(5, TimeUnit.SECONDS);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }
+                    }
+                    return seq;
+                }
+            };
+            gatewayHandler.setCallback(mock(ThingHandlerCallback.class));
+            bridge.setHandler(gatewayHandler);
+
+            Thing thermoThing = ThingBuilder.create(SinopeBindingConstants.THING_TYPE_THERMO, "tsupersede")
+                    .withBridge(bridge.getUID())
+                    .withConfiguration(new Configuration(Map.of("deviceId", "0x00 0x00 0x35 0x86"))).build();
+            SinopeThermostatHandler thermoHandler = new SinopeThermostatHandler(thermoThing) {
+                @Override
+                protected @Nullable Bridge getBridge() {
+                    return bridge;
+                }
+            };
+            thermoHandler.setCallback(mock(ThingHandlerCallback.class));
+
+            try {
+                thermoHandler.initialize();
+
+                // Phase 1: deferred setpoint temp is superseded after flush releases pendingCommandLock
+                gatewayHandler.startSearch(id -> {
+                });
+                assertTrue(searchLoggedInRef.get().await(5, TimeUnit.SECONDS), "Gateway should enter discovery (1)");
+
+                thermoHandler.handleCommand(
+                        new ChannelUID(thermoThing.getUID(), SinopeBindingConstants.CHANNEL_SETTEMP),
+                        new DecimalType("18.0"));
+
+                CountDownLatch tempFlushEntered = new CountDownLatch(1);
+                pauseOnFlushSeqEntered.set(tempFlushEntered);
+                releaseFlushSeq.set(tempFlushRelease);
+                gatewayHandler.stopSearch();
+
+                assertTrue(tempFlushEntered.await(5, TimeUnit.SECONDS),
+                        "Deferred temp flush should pause right before gateway write");
+
+                // Newer setpoint temp reaches the gateway first
+                thermoHandler.handleCommand(
+                        new ChannelUID(thermoThing.getUID(), SinopeBindingConstants.CHANNEL_SETTEMP),
+                        new DecimalType("22.0"));
+                assertEquals(List.of((short) 2200), receivedTemps);
+
+                // Resume the stale deferred flush; it must be skipped instead of overwriting 22.0 with 18.0
+                tempFlushRelease.countDown();
+
+                // Phase 2: starting a new scan on the single-threaded ioExecutor ensures Phase 1's flush completed
+                searchLoggedInRef.set(new CountDownLatch(1));
+                gatewayHandler.startSearch(id -> {
+                });
+                assertTrue(searchLoggedInRef.get().await(5, TimeUnit.SECONDS), "Gateway should enter discovery (2)");
+                assertEquals(List.of((short) 2200), receivedTemps,
+                        "Stale deferred setpoint temp flush must not overwrite newer command");
+
+                // Defer setpoint mode, then supersede it after flush releases pendingCommandLock
+                thermoHandler.handleCommand(
+                        new ChannelUID(thermoThing.getUID(), SinopeBindingConstants.CHANNEL_SETMODE),
+                        new DecimalType(1));
+
+                CountDownLatch modeFlushEntered = new CountDownLatch(1);
+                pauseOnFlushSeqEntered.set(modeFlushEntered);
+                releaseFlushSeq.set(modeFlushRelease);
+                gatewayHandler.stopSearch();
+
+                assertTrue(modeFlushEntered.await(5, TimeUnit.SECONDS),
+                        "Deferred mode flush should pause right before gateway write");
+
+                thermoHandler.handleCommand(
+                        new ChannelUID(thermoThing.getUID(), SinopeBindingConstants.CHANNEL_SETMODE),
+                        new DecimalType(3));
+                assertEquals(List.of((byte) 3), receivedModes);
+
+                modeFlushRelease.countDown();
+
+                // Barrier on the single-threaded ioExecutor to guarantee Phase 2's flush has completely finished
+                searchLoggedInRef.set(new CountDownLatch(1));
+                gatewayHandler.startSearch(id -> {
+                });
+                assertTrue(searchLoggedInRef.get().await(5, TimeUnit.SECONDS), "Gateway should enter discovery (3)");
+                assertEquals(List.of((byte) 3), receivedModes,
+                        "Stale deferred setpoint mode flush must not overwrite newer command");
+            } finally {
+                tempFlushRelease.countDown();
+                modeFlushRelease.countDown();
+                gatewayHandler.stopSearch();
                 thermoHandler.dispose();
                 gatewayHandler.dispose();
             }

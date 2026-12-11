@@ -920,9 +920,25 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
 
     SinopeAnswer execute(SinopeDataRequest command, @Nullable PollContext pollContext)
             throws UnknownHostException, IOException {
+        SinopeAnswer answer = executeIfValid(command, pollContext, () -> true);
+        if (answer == null) {
+            throw new IOException("Sinopé Gateway request was cancelled");
+        }
+        return answer;
+    }
+
+    @Nullable
+    SinopeAnswer executeIfValid(SinopeDataRequest command, @Nullable PollContext pollContext,
+            BooleanSupplier shouldExecute) throws UnknownHostException, IOException {
+        if (!shouldExecute.getAsBoolean()) {
+            return null;
+        }
         ClientConnection conn = acquireClientConnection(pollContext);
         try {
             synchronized (ioLock) {
+                if (!shouldExecute.getAsBoolean()) {
+                    return null;
+                }
                 if (!isActiveGeneration(conn.generation()) || searching || pairing
                         || searchGeneration.get() != conn.scanGen()) {
                     throw new IOException("Sinopé Gateway is not available for requests");
@@ -1163,6 +1179,10 @@ public class SinopeGatewayHandler extends ConfigStatusBridgeHandler {
             schedulePendingCommandsFlush(generation);
             schedulePoll(generation);
         }
+    }
+
+    void schedulePendingCommandsFlush() {
+        schedulePendingCommandsFlush(lifecycleGeneration.get());
     }
 
     private void schedulePendingCommandsFlush(long generation) {

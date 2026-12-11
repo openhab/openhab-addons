@@ -28,6 +28,7 @@ import org.openhab.binding.sinope.internal.core.appdata.SinopeOutTempData;
 import org.openhab.binding.sinope.internal.core.appdata.SinopeRoomTempData;
 import org.openhab.binding.sinope.internal.core.appdata.SinopeSetPointModeData;
 import org.openhab.binding.sinope.internal.core.appdata.SinopeSetPointTempData;
+import org.openhab.binding.sinope.internal.core.base.SinopeAnswer;
 import org.openhab.binding.sinope.internal.core.base.SinopeDataAnswer;
 import org.openhab.binding.sinope.internal.util.ByteUtil;
 import org.openhab.core.config.core.Configuration;
@@ -54,16 +55,24 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public class SinopeThermostatHandler extends BaseThingHandler {
 
+    private record PendingSetpointTemp(long configToken, long commandToken, double value) {
+    }
+
+    private record PendingSetpointMode(long configToken, long commandToken, int value) {
+    }
+
     private static final int DATA_ANSWER = 0x0A;
 
     private Logger logger = LoggerFactory.getLogger(SinopeThermostatHandler.class);
 
     private final Object pendingCommandLock = new Object();
     private final AtomicLong configGeneration = new AtomicLong();
+    private final AtomicLong setpointTempGeneration = new AtomicLong();
+    private final AtomicLong setpointModeGeneration = new AtomicLong();
     private volatile byte[] deviceId = new byte[0];
     private volatile boolean disposed;
-    private @Nullable Double pendingSetpointTemp;
-    private @Nullable Integer pendingSetpointMode;
+    private @Nullable PendingSetpointTemp pendingSetpointTemp;
+    private @Nullable PendingSetpointMode pendingSetpointMode;
 
     public SinopeThermostatHandler(Thing thing) {
         super(thing);
@@ -71,6 +80,14 @@ public class SinopeThermostatHandler extends BaseThingHandler {
 
     private boolean isCurrentConfig(long configToken) {
         return !disposed && configGeneration.get() == configToken;
+    }
+
+    private boolean isCurrentSetpointTemp(long configToken, long commandToken) {
+        return isCurrentConfig(configToken) && setpointTempGeneration.get() == commandToken;
+    }
+
+    private boolean isCurrentSetpointMode(long configToken, long commandToken) {
+        return isCurrentConfig(configToken) && setpointModeGeneration.get() == commandToken;
     }
 
     private boolean isPollValid(SinopeGatewayHandler gateway, SinopeGatewayHandler.@Nullable PollContext pollContext,
@@ -89,23 +106,14 @@ public class SinopeThermostatHandler extends BaseThingHandler {
                         && command instanceof QuantityType<?> quantityCommand) {
                     QuantityType<?> celsiusCommand = quantityCommand.toUnit(SIUnits.CELSIUS);
                     if (celsiusCommand != null) {
-                        synchronized (pendingCommandLock) {
-                            pendingSetpointTemp = null;
-                        }
-                        setSetpointTemp(gateway, celsiusCommand.doubleValue());
+                        handleSetpointTempCommand(gateway, celsiusCommand.doubleValue());
                     }
                 } else if (SinopeBindingConstants.CHANNEL_SETTEMP.equals(channelUID.getId())
                         && command instanceof DecimalType decimalCommand) {
-                    synchronized (pendingCommandLock) {
-                        pendingSetpointTemp = null;
-                    }
-                    setSetpointTemp(gateway, decimalCommand.doubleValue());
+                    handleSetpointTempCommand(gateway, decimalCommand.doubleValue());
                 } else if (SinopeBindingConstants.CHANNEL_SETMODE.equals(channelUID.getId())
                         && command instanceof DecimalType decimalCommand) {
-                    synchronized (pendingCommandLock) {
-                        pendingSetpointMode = null;
-                    }
-                    setSetpointMode(gateway, decimalCommand.intValue());
+                    handleSetpointModeCommand(gateway, decimalCommand.intValue());
                 }
             } catch (IOException e) {
                 logger.debug("Cannot handle command for channel {} because of {}", channelUID.getId(),
@@ -114,13 +122,37 @@ public class SinopeThermostatHandler extends BaseThingHandler {
         }
     }
 
+    private void handleSetpointTempCommand(SinopeGatewayHandler gateway, double temp)
+            throws UnknownHostException, IOException {
+        long configToken;
+        long commandToken;
+        synchronized (pendingCommandLock) {
+            configToken = configGeneration.get();
+            commandToken = setpointTempGeneration.incrementAndGet();
+            pendingSetpointTemp = null;
+        }
+        setSetpointTemp(gateway, configToken, commandToken, temp);
+    }
+
+    private void handleSetpointModeCommand(SinopeGatewayHandler gateway, int mode)
+            throws UnknownHostException, IOException {
+        long configToken;
+        long commandToken;
+        synchronized (pendingCommandLock) {
+            configToken = configGeneration.get();
+            commandToken = setpointModeGeneration.incrementAndGet();
+            pendingSetpointMode = null;
+        }
+        setSetpointMode(gateway, configToken, commandToken, mode);
+    }
+
     void flushPendingCommands() {
         SinopeGatewayHandler gateway = getSinopeGatewayHandler();
         if (gateway == null || disposed) {
             return;
         }
-        Double tempToSend;
-        Integer modeToSend;
+        PendingSetpointTemp tempToSend;
+        PendingSetpointMode modeToSend;
         synchronized (pendingCommandLock) {
             tempToSend = pendingSetpointTemp;
             pendingSetpointTemp = null;
@@ -129,46 +161,62 @@ public class SinopeThermostatHandler extends BaseThingHandler {
         }
         if (tempToSend != null) {
             try {
-                setSetpointTemp(gateway, tempToSend);
+                setSetpointTemp(gateway, tempToSend.configToken(), tempToSend.commandToken(), tempToSend.value());
             } catch (IOException e) {
                 logger.debug("Cannot flush deferred setpoint temp command because of {}", e.getLocalizedMessage());
             }
         }
         if (modeToSend != null) {
             try {
-                setSetpointMode(gateway, modeToSend);
+                setSetpointMode(gateway, modeToSend.configToken(), modeToSend.commandToken(), modeToSend.value());
             } catch (IOException e) {
                 logger.debug("Cannot flush deferred setpoint mode command because of {}", e.getLocalizedMessage());
             }
         }
     }
 
-    private void deferSetpointTemp(long configToken, double temp) {
+    private void deferSetpointTemp(SinopeGatewayHandler gateway, long configToken, long commandToken, double temp) {
+        boolean stored = false;
         synchronized (pendingCommandLock) {
-            if (isCurrentConfig(configToken)) {
-                pendingSetpointTemp = temp;
+            if (isCurrentSetpointTemp(configToken, commandToken)) {
+                pendingSetpointTemp = new PendingSetpointTemp(configToken, commandToken, temp);
+                stored = true;
             }
+        }
+        if (stored && !gateway.isBusy()) {
+            gateway.schedulePendingCommandsFlush();
         }
     }
 
-    private void deferSetpointMode(long configToken, int mode) {
+    private void deferSetpointMode(SinopeGatewayHandler gateway, long configToken, long commandToken, int mode) {
+        boolean stored = false;
         synchronized (pendingCommandLock) {
-            if (isCurrentConfig(configToken)) {
-                pendingSetpointMode = mode;
+            if (isCurrentSetpointMode(configToken, commandToken)) {
+                pendingSetpointMode = new PendingSetpointMode(configToken, commandToken, mode);
+                stored = true;
             }
+        }
+        if (stored && !gateway.isBusy()) {
+            gateway.schedulePendingCommandsFlush();
         }
     }
 
-    private void setSetpointTemp(SinopeGatewayHandler gateway, double temp) throws UnknownHostException, IOException {
-        long configToken = configGeneration.get();
+    private void setSetpointTemp(SinopeGatewayHandler gateway, long configToken, long commandToken, double temp)
+            throws UnknownHostException, IOException {
+        if (!isCurrentSetpointTemp(configToken, commandToken)) {
+            return;
+        }
         byte[] currentDeviceId = this.deviceId;
-        if (!isCurrentConfig(configToken) || currentDeviceId.length == 0) {
+        if (currentDeviceId.length == 0) {
             logger.debug("Device id is not configured; skipping setpoint temp command");
+            return;
+        }
+        if (!isCurrentSetpointTemp(configToken, commandToken)) {
             return;
         }
         if (gateway.isBusy()) {
             logger.debug("Sinopé Gateway is busy; deferring setpoint temp command ({} C)", temp);
-            deferSetpointTemp(configToken, temp);
+            deferSetpointTemp(gateway, configToken, commandToken, temp);
             return;
         }
 
@@ -178,7 +226,7 @@ public class SinopeThermostatHandler extends BaseThingHandler {
         try {
             SinopeGatewayHandler.ConnectionResult result = gateway.connectToBridgeForCommand();
             if (result == SinopeGatewayHandler.ConnectionResult.CONNECTED) {
-                if (!isCurrentConfig(configToken)) {
+                if (!isCurrentSetpointTemp(configToken, commandToken)) {
                     return;
                 }
                 logger.debug("Connected to bridge");
@@ -187,8 +235,10 @@ public class SinopeThermostatHandler extends BaseThingHandler {
                         new SinopeSetPointTempData());
                 ((SinopeSetPointTempData) req.getAppData()).setSetPointTemp(newTemp);
 
-                SinopeDataAnswer answ = (SinopeDataAnswer) gateway.execute(req);
-                if (!isCurrentConfig(configToken)) {
+                SinopeAnswer rawAnswer = gateway.executeIfValid(req, null,
+                        () -> isCurrentSetpointTemp(configToken, commandToken));
+                if (!(rawAnswer instanceof SinopeDataAnswer answ)
+                        || !isCurrentSetpointTemp(configToken, commandToken)) {
                     return;
                 }
 
@@ -202,10 +252,10 @@ public class SinopeThermostatHandler extends BaseThingHandler {
                 }
             } else if (result == SinopeGatewayHandler.ConnectionResult.BUSY) {
                 logger.debug("Sinopé Gateway became busy; deferring setpoint temp command ({} C)", temp);
-                deferSetpointTemp(configToken, temp);
+                deferSetpointTemp(gateway, configToken, commandToken, temp);
             } else if (result == SinopeGatewayHandler.ConnectionResult.INACTIVE) {
                 logger.debug("Sinopé Gateway is inactive; skipping setpoint temp command");
-            } else if (isCurrentConfig(configToken)) {
+            } else if (isCurrentSetpointTemp(configToken, commandToken)) {
                 logger.debug("Could not connect to bridge to update Setpoint Temp");
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Cannot connect to bridge");
             }
@@ -214,16 +264,22 @@ public class SinopeThermostatHandler extends BaseThingHandler {
         }
     }
 
-    private void setSetpointMode(SinopeGatewayHandler gateway, int mode) throws UnknownHostException, IOException {
-        long configToken = configGeneration.get();
+    private void setSetpointMode(SinopeGatewayHandler gateway, long configToken, long commandToken, int mode)
+            throws UnknownHostException, IOException {
+        if (!isCurrentSetpointMode(configToken, commandToken)) {
+            return;
+        }
         byte[] currentDeviceId = this.deviceId;
-        if (!isCurrentConfig(configToken) || currentDeviceId.length == 0) {
+        if (currentDeviceId.length == 0) {
             logger.debug("Device id is not configured; skipping setpoint mode command");
+            return;
+        }
+        if (!isCurrentSetpointMode(configToken, commandToken)) {
             return;
         }
         if (gateway.isBusy()) {
             logger.debug("Sinopé Gateway is busy; deferring setpoint mode command ({})", mode);
-            deferSetpointMode(configToken, mode);
+            deferSetpointMode(gateway, configToken, commandToken, mode);
             return;
         }
 
@@ -231,7 +287,7 @@ public class SinopeThermostatHandler extends BaseThingHandler {
         try {
             SinopeGatewayHandler.ConnectionResult result = gateway.connectToBridgeForCommand();
             if (result == SinopeGatewayHandler.ConnectionResult.CONNECTED) {
-                if (!isCurrentConfig(configToken)) {
+                if (!isCurrentSetpointMode(configToken, commandToken)) {
                     return;
                 }
                 logger.debug("Connected to bridge");
@@ -240,8 +296,10 @@ public class SinopeThermostatHandler extends BaseThingHandler {
                         new SinopeSetPointModeData());
                 ((SinopeSetPointModeData) req.getAppData()).setSetPointMode((byte) mode);
 
-                SinopeDataAnswer answ = (SinopeDataAnswer) gateway.execute(req);
-                if (!isCurrentConfig(configToken)) {
+                SinopeAnswer rawAnswer = gateway.executeIfValid(req, null,
+                        () -> isCurrentSetpointMode(configToken, commandToken));
+                if (!(rawAnswer instanceof SinopeDataAnswer answ)
+                        || !isCurrentSetpointMode(configToken, commandToken)) {
                     return;
                 }
 
@@ -255,10 +313,10 @@ public class SinopeThermostatHandler extends BaseThingHandler {
                 }
             } else if (result == SinopeGatewayHandler.ConnectionResult.BUSY) {
                 logger.debug("Sinopé Gateway became busy; deferring setpoint mode command ({})", mode);
-                deferSetpointMode(configToken, mode);
+                deferSetpointMode(gateway, configToken, commandToken, mode);
             } else if (result == SinopeGatewayHandler.ConnectionResult.INACTIVE) {
                 logger.debug("Sinopé Gateway is inactive; skipping setpoint mode command");
-            } else if (isCurrentConfig(configToken)) {
+            } else if (isCurrentSetpointMode(configToken, commandToken)) {
                 logger.debug("Could not connect to bridge to update Setpoint Mode");
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Cannot connect to bridge");
             }
@@ -285,6 +343,8 @@ public class SinopeThermostatHandler extends BaseThingHandler {
         disposed = true;
         configGeneration.incrementAndGet();
         synchronized (pendingCommandLock) {
+            setpointTempGeneration.incrementAndGet();
+            setpointModeGeneration.incrementAndGet();
             pendingSetpointTemp = null;
             pendingSetpointMode = null;
         }
@@ -473,6 +533,8 @@ public class SinopeThermostatHandler extends BaseThingHandler {
             this.deviceId = new byte[0];
             configGeneration.incrementAndGet();
             synchronized (pendingCommandLock) {
+                setpointTempGeneration.incrementAndGet();
+                setpointModeGeneration.incrementAndGet();
                 pendingSetpointTemp = null;
                 pendingSetpointMode = null;
             }
@@ -486,6 +548,8 @@ public class SinopeThermostatHandler extends BaseThingHandler {
             this.deviceId = converted;
             configGeneration.incrementAndGet();
             synchronized (pendingCommandLock) {
+                setpointTempGeneration.incrementAndGet();
+                setpointModeGeneration.incrementAndGet();
                 pendingSetpointTemp = null;
                 pendingSetpointMode = null;
             }
