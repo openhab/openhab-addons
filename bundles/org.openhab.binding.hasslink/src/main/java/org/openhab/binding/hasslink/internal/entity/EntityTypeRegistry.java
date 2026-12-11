@@ -33,6 +33,7 @@ import org.openhab.binding.hasslink.internal.entity.impl.GenericEntity;
 import org.openhab.binding.hasslink.internal.entity.impl.GeolocationEntity;
 import org.openhab.binding.hasslink.internal.entity.impl.HumidifierEntity;
 import org.openhab.binding.hasslink.internal.entity.impl.ImageEntity;
+import org.openhab.binding.hasslink.internal.entity.impl.InputButtonEntity;
 import org.openhab.binding.hasslink.internal.entity.impl.LawnMowerEntity;
 import org.openhab.binding.hasslink.internal.entity.impl.LightEntity;
 import org.openhab.binding.hasslink.internal.entity.impl.LockEntity;
@@ -84,6 +85,7 @@ public class EntityTypeRegistry {
         register(new GeolocationEntity());
         register(new HumidifierEntity());
         register(new ImageEntity());
+        register(new InputButtonEntity());
         register(new LawnMowerEntity());
         register(new LightEntity());
         register(new LockEntity());
