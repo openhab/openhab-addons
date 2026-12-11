@@ -31,6 +31,8 @@ import org.openhab.core.common.registry.RegistryChangeListener;
 import org.openhab.core.config.core.ConfigurableService;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.config.discovery.DiscoveryResult;
+import org.openhab.core.config.discovery.DiscoveryResultFlag;
+import org.openhab.core.config.discovery.inbox.Inbox;
 import org.openhab.core.config.discovery.inbox.InboxAutoApprovePredicate;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingRegistry;
@@ -80,7 +82,13 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
     private final AtomicLong actionGeneration = new AtomicLong();
     private volatile List<Map<String, String>> rules = List.of();
     private volatile boolean rulesEnabled = true;
+    private @Nullable Inbox inbox;
     private @Nullable ThingRegistry thingRegistry;
+
+    @Reference
+    protected void setInbox(Inbox inbox) {
+        this.inbox = inbox;
+    }
 
     @Reference
     protected void setThingRegistry(ThingRegistry thingRegistry) {
@@ -103,6 +111,15 @@ public class InboxRules implements InboxAutoApprovePredicate, RegistryChangeList
         rules = parseRules(properties == null ? null : properties.get(CONFIG_RULES));
         actionGeneration.incrementAndGet();
         pendingRules.clear();
+
+        Inbox inboxRef = inbox;
+        if (inboxRef != null) {
+            for (DiscoveryResult result : inboxRef.getAll()) {
+                if (DiscoveryResultFlag.NEW.equals(result.getFlag()) && test(result)) {
+                    inboxRef.approve(result.getThingUID(), result.getLabel(), null);
+                }
+            }
+        }
     }
 
     @Deactivate

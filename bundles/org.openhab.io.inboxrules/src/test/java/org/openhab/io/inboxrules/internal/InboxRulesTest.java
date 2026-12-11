@@ -18,11 +18,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -31,6 +33,8 @@ import org.mockito.ArgumentCaptor;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
+import org.openhab.core.config.discovery.DiscoveryResultFlag;
+import org.openhab.core.config.discovery.inbox.Inbox;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingRegistry;
 import org.openhab.core.thing.ThingTypeUID;
@@ -113,6 +117,24 @@ class InboxRulesTest {
         rules.added(thing);
 
         verifyNoInteractions(registry);
+    }
+
+    @Test
+    void testConfigurationChangeApprovesMatchingNewInboxEntries() {
+        Inbox inbox = mock(Inbox.class);
+        InboxRules rules = new InboxRules();
+        rules.setInbox(inbox);
+
+        DiscoveryResult result = discoveryResult(Map.of());
+        DiscoveryResult ignoredResult = mock(DiscoveryResult.class);
+        when(ignoredResult.getFlag()).thenReturn(DiscoveryResultFlag.IGNORED);
+        when(ignoredResult.getThingUID()).thenReturn(new ThingUID(THING_TYPE_UID, "ignored"));
+        when(inbox.getAll()).thenReturn(List.of(result, ignoredResult));
+
+        rules.modified(Map.of("rules", "thingUID=demo:thing:device"));
+
+        verify(inbox).approve(THING_UID, "Door Sensor", null);
+        verify(inbox, never()).approve(ignoredResult.getThingUID(), ignoredResult.getLabel(), null);
     }
 
     @Test
