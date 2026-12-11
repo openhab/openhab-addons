@@ -188,7 +188,7 @@ then
     val level = (Aqi_Level.state as Number).intValue
     var String hsb
 
-    if (level >= 300) {
+    if (level >= 301) {
         // HAZARDOUS
         hsb = "343,100,49"
     } else if (level >= 201) {
