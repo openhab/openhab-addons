@@ -31,7 +31,7 @@ on:
 # - checks:write to allow setting build status
 permissions:
   actions: write
-  checks: write
+  checks: read
   pull-requests: write
 env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
