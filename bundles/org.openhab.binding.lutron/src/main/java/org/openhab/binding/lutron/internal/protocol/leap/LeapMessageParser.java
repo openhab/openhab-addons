@@ -199,12 +199,13 @@ public class LeapMessageParser {
      * @param pageable true if the message answers a read request, which the bridge may split into pages
      */
     private void handleReadResponseMessage(JsonObject message, boolean pageable) {
+        // Pages taken from pagedBodies and not yet merged, so that a malformed page does not lose them
+        PagedBody earlier = null;
         try {
             JsonObject header = message.get("Header").getAsJsonObject();
             Header headerObj = gson.fromJson(header, Header.class);
 
             // A request sent on the command channel may carry a ClientTag of its own, so only the binding's tags count
-            PagedBody earlier = null;
             String clientTag = headerObj.clientTag;
             if (clientTag != null && clientTag.startsWith(PAGE_TAG_PREFIX)) {
                 earlier = pagedBodies.remove(clientTag);
@@ -237,7 +238,9 @@ public class LeapMessageParser {
             JsonObject body = message.get("Body").getAsJsonObject();
 
             if (pageable) {
-                JsonObject completeBody = collectPages(headerObj, messageBodyType, body, earlier);
+                PagedBody pages = earlier;
+                earlier = null;
+                JsonObject completeBody = collectPages(headerObj, messageBodyType, body, pages);
                 if (completeBody == null) {
                     return;
                 }
@@ -247,9 +250,13 @@ public class LeapMessageParser {
                         headerObj.url);
             }
             dispatchBody(messageBodyType, body);
-        } catch (JsonParseException | IllegalStateException e) {
+        } catch (JsonParseException | IllegalStateException | UnsupportedOperationException e) {
             logger.debug("Error parsing message: {}", e.getMessage());
-            return;
+            if (earlier != null) {
+                logger.debug("Using the {} objects received before the page that could not be read",
+                        earlier.items().size());
+                dispatchPages(earlier);
+            }
         }
     }
 

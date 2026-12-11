@@ -129,6 +129,31 @@ class LeapMessageParserTest {
         verify(callback, never()).handleMultipleAreaDefinition(any());
     }
 
+    @Test
+    void malformedPageDispatchesEarlierPages() {
+        for (String body : List.of("null", "[]", "\"Areas\"")) {
+            clearInvocations(callback);
+            parser.handleMessage(areas(null, TOKEN, 1));
+            String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+            parser.handleMessage("""
+                    {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaDefinition",\
+                    "StatusCode":"200 OK","Url":"/area","ClientTag":"%s"},"Body":%s}""".formatted(tag, body));
+            assertEquals(List.of("/area/1"), dispatchedAreas(), body);
+        }
+    }
+
+    @Test
+    void pageWithoutABodyTypeDispatchesEarlierPages() {
+        parser.handleMessage(areas(null, TOKEN, 1));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":null,"StatusCode":"200 OK",\
+                "Url":"/area","ClientTag":"%s"},"Body":{"Areas":[]}}""".formatted(tag));
+        assertEquals(List.of("/area/1"), dispatchedAreas());
+    }
+
     private static final String PING_RESPONSE = """
             {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OnePingResponse","StatusCode":"200 OK",\
             "Url":"/server/1/status/ping"},"Body":{"PingResponse":{"LEAPVersion":1.115}}}""";
