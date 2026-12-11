@@ -18,6 +18,7 @@ import static org.openhab.binding.homekit.internal.HomekitBindingConstants.*;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -152,15 +153,19 @@ class HomekitAccessoryHandlerMultiServiceTest {
         return handler;
     }
 
-    /** Returns a thing whose existing legacy combined HSB channel is owned by the light service with the given iid. */
-    private static Thing thingWithLegacyHsbOwner(long ownerIid) {
+    /** Returns a thing with the given thing properties, which may record the owner of the legacy HSB channel ID. */
+    private static Thing thingWithProperties(Map<String, String> properties) {
         Thing thing = mock(Thing.class);
-        ChannelUID uid = new ChannelUID(THING_UID, "hsb-combined-channel");
-        Channel legacy = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
-                .withProperties(Map.of(PROPERTY_LIGHT_SERVICE_IID, String.valueOf(ownerIid))).build();
-        when(thing.getChannel("hsb-combined-channel")).thenReturn(legacy);
-        when(thing.getChannels()).thenReturn(List.of(legacy));
+        when(thing.getProperties()).thenReturn(properties);
         return thing;
+    }
+
+    private static List<String> hsbChannelIds(HomekitAccessoryHandler handler) throws Exception {
+        List<String> ids = new ArrayList<>();
+        for (Object instance : lightModelInstances(handler)) {
+            ids.add(((ChannelUID) accessor(instance, "hsbChannelUID")).getId());
+        }
+        return ids;
     }
 
     private static Accessory parseAccessory(String json) {
@@ -318,17 +323,11 @@ class HomekitAccessoryHandlerMultiServiceTest {
 
     @Test
     void legacyHsbChannelStaysWithItsOwnerWhenServiceOrderChanges() throws Exception {
-        TestHandler handler = newHandler(thingWithLegacyHsbOwner(20));
+        TestHandler handler = newHandler(thingWithProperties(Map.of(PROPERTY_LEGACY_HSB_OWNER, "20")));
         try {
-            Map<String, Channel> channels = channels(11, 12, 13, 14, 21, 22, 23);
-            finalizeLights(handler, parseAccessory(TWO_LIGHTS_JSON), channels);
+            finalizeLights(handler, parseAccessory(TWO_LIGHTS_JSON), channels(11, 12, 13, 14, 21, 22, 23));
 
-            List<Object> instances = lightModelInstances(handler);
-            assertEquals("hsb-combined-channel-10", ((ChannelUID) accessor(instances.get(0), "hsbChannelUID")).getId());
-            assertEquals("hsb-combined-channel", ((ChannelUID) accessor(instances.get(1), "hsbChannelUID")).getId());
-            Channel combinedChannel = channels.get("hsb-combined-channel");
-            assertNotNull(combinedChannel);
-            assertEquals("20", combinedChannel.getProperties().get(PROPERTY_LIGHT_SERVICE_IID));
+            assertEquals(List.of("hsb-combined-channel-10", "hsb-combined-channel"), hsbChannelIds(handler));
         } finally {
             handler.dispose();
         }
@@ -336,13 +335,12 @@ class HomekitAccessoryHandlerMultiServiceTest {
 
     @Test
     void legacyHsbChannelIsNotTransferredWhenItsOwnerIsRemoved() throws Exception {
-        TestHandler handler = newHandler(thingWithLegacyHsbOwner(10));
+        Map<String, String> properties = Map.of(PROPERTY_LEGACY_HSB_OWNER, "10");
+        TestHandler handler = newHandler(thingWithProperties(properties));
         try {
             finalizeLights(handler, parseAccessory(SECOND_LIGHT_ONLY_JSON), channels(21, 22, 23));
 
-            List<Object> instances = lightModelInstances(handler);
-            assertEquals(1, instances.size());
-            assertEquals("hsb-combined-channel-20", ((ChannelUID) accessor(instances.get(0), "hsbChannelUID")).getId());
+            assertEquals(List.of("hsb-combined-channel-20"), hsbChannelIds(handler));
         } finally {
             handler.dispose();
         }
