@@ -414,6 +414,10 @@ Trigger channels (for rules):
 
 If enabled in the binding configuration, openHAB will proxy live media using WebRTC which is compatible with the MainUI video widget.
 
+The WebRTC signaling and snapshot endpoints follow openHAB API Security, including Implicit User Role and Trusted Networks.
+When credentials are required, use HTTPS.
+The local go2rtc RTSP listener is available only on the openHAB host. Camera RTSPS URLs provided by the NVR are separate from that listener.
+
 ### Stream URLs
 
 The URL for WebRTC streams can be found in 2 different ways
