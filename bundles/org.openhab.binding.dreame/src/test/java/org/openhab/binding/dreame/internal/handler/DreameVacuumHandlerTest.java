@@ -117,7 +117,7 @@ class DreameVacuumHandlerTest {
         doAnswer(invocation -> {
             f.handler.receiveProperties(1, 1, Map.of("3/1", 98));
             return new DreameVacuumProperties(Map.of("3/1", 99, "2/2", 0), Map.of());
-        }).when(f.account).getVacuumProperties(any(), any());
+        }).when(f.account).getVacuumProperties(any(), any(), any());
         f.handler.refreshProperties(f.account, device("dreame.vacuum.r9445d"), 1);
         verify(f.callback).stateUpdated(new ChannelUID(f.uid, "battery-level"), new DecimalType(98));
         verify(f.callback, never()).stateUpdated(new ChannelUID(f.uid, "battery-level"), new DecimalType(99));
@@ -130,7 +130,7 @@ class DreameVacuumHandlerTest {
     @Test
     void repeatedFailedQueriesGoOfflineAndSuccessfulQueriesRecover() throws Exception {
         SnapshotFixture f = new SnapshotFixture();
-        when(f.account.getVacuumProperties(any(), any())).thenThrow(new DreameCloudException("test"))
+        when(f.account.getVacuumProperties(any(), any(), any())).thenThrow(new DreameCloudException("test"))
                 .thenThrow(new DreameCloudException("test"))
                 .thenReturn(new DreameVacuumProperties(Map.of("2/1", 13), Map.of()));
         f.handler.refreshProperties(f.account, device("dreame.vacuum.r9445d"), 1);
@@ -151,17 +151,17 @@ class DreameVacuumHandlerTest {
         doAnswer(invocation -> {
             f.handler.receiveProperties(1, 1, Map.of("2/1", 22));
             throw new DreameCloudException("test");
-        }).when(f.account).getVacuumProperties(any(), any());
+        }).when(f.account).getVacuumProperties(any(), any(), any());
         f.handler.refreshProperties(f.account, device("dreame.vacuum.r9445d"), 1);
         verify(f.callback, never()).statusUpdated(any(), argThat(status -> status.getStatus() == ThingStatus.OFFLINE));
         doAnswer(invocation -> {
-            BooleanSupplier guard = invocation.getArgument(1);
+            BooleanSupplier guard = invocation.getArgument(2);
             assertTrue(guard.getAsBoolean());
             f.handler.dispose();
             assertFalse(guard.getAsBoolean());
             clearInvocations(f.callback);
             return new DreameVacuumProperties(Map.of("3/1", 99), Map.of());
-        }).when(f.account).getVacuumProperties(any(), any());
+        }).when(f.account).getVacuumProperties(any(), any(), any());
         f.handler.refreshProperties(f.account, device("dreame.vacuum.r9445d"), 1);
         verifyNoInteractions(f.callback);
     }

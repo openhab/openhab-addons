@@ -102,7 +102,7 @@
 	</channel-type>
 
 	<channel-type id="uv-index">
-		<item-type>Number:Dimensionless</item-type>
+		<item-type>Number</item-type>
 		<label>UV-Index</label>
 		<category>Sun</category>
 		<tags>
@@ -110,6 +110,57 @@
 			<property>Ultraviolet</property>
 		</tags>
 		<state pattern="%.0f" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="air-quality-index">
+		<item-type>Number</item-type>
+		<label>Air Quality Index</label>
+		<description>The air quality index (AQI) calculated by the gateway from the particulate matter concentration</description>
+		<tags>
+			<point>Measurement</point>
+			<property>AirQuality</property>
+		</tags>
+		<state pattern="%.0f" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="uptime" advanced="true">
+		<item-type unitHint="s">Number:Time</item-type>
+		<label>Uptime</label>
+		<description>The time since the gateway was started</description>
+		<tags>
+			<point>Status</point>
+			<property>Duration</property>
+		</tags>
+		<state pattern="%.0f %unit%" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="rain-gain" advanced="true">
+		<item-type>Number</item-type>
+		<label>Rain Gain</label>
+		<description>The calibration factor applied to the rain gauge readings</description>
+		<category>Rain</category>
+		<state pattern="%.2f" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="electric-conductivity">
+		<item-type unitHint="µS/cm">Number:ElectricConductivity</item-type>
+		<label>Electrical Conductivity</label>
+		<description>The electrical conductivity of the soil, an indicator of its salinity and nutrient content</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state pattern="%.0f %unit%" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="liquid-depth">
+		<item-type unitHint="mm,in">Number:Length</item-type>
+		<label>Liquid Depth</label>
+		<category>Water</category>
+		<tags>
+			<point>Measurement</point>
+			<property>Level</property>
+		</tags>
+		<state pattern="%.0f %unit%" readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="rain-rate">
@@ -194,6 +245,9 @@
 	<channel-type id="lightning-counter">
 		<item-type>Number</item-type>
 		<label>Lightning Counter</label>
+		<tags>
+			<point>Measurement</point>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 
@@ -201,12 +255,19 @@
 		<item-type>DateTime</item-type>
 		<label>Lightning Time</label>
 		<category>Time</category>
+		<tags>
+			<point>Status</point>
+			<property>Timestamp</property>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="lightning-distance">
 		<item-type unitHint="km,mi">Number:Length</item-type>
 		<label>Lightning Distance</label>
+		<tags>
+			<point>Measurement</point>
+		</tags>
 		<state pattern="%.0f %unit%" readOnly="true"/>
 	</channel-type>
 
@@ -218,7 +279,7 @@
 	</channel-type>
 
 	<channel-type id="solar-radiation">
-		<item-type>Number:Intensity</item-type>
+		<item-type unitHint="W/m²">Number:Intensity</item-type>
 		<label>Solar Radiation</label>
 		<category>Sun</category>
 		<tags>

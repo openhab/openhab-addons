@@ -19,10 +19,10 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.graalvm.polyglot.Value;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
+import org.openhab.binding.homeassistant.internal.HomeAssistantUnits;
 import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
 import org.openhab.binding.homeassistant.internal.config.dto.RWConfiguration;
 import org.openhab.binding.mqtt.generic.values.NumberValue;
-import org.openhab.core.types.util.UnitUtils;
 
 /**
  * A MQTT Number, following the https://www.home-assistant.io/components/number.mqtt/ specification.
@@ -73,12 +73,13 @@ public class Number extends AbstractComponent<Number.Configuration> {
     public Number(ComponentFactory.ComponentContext componentContext) {
         super(componentContext, Configuration.class);
 
+        var unit = HomeAssistantUnits.parseUnit(config.getUnitOfMeasurement());
         NumberValue value = new NumberValue(BigDecimal.valueOf(config.getMin()), BigDecimal.valueOf(config.getMax()),
-                BigDecimal.valueOf(config.getStep()), UnitUtils.parseUnit(config.getUnitOfMeasurement()));
+                BigDecimal.valueOf(config.getStep()), unit);
         value.setNullValue(config.getPayloadReset());
 
         buildChannel(NUMBER_CHANNEL_ID, ComponentChannelType.NUMBER, value, "Number",
-                componentContext.getUpdateListener()).withUnitHint(UnitUtils.parseUnit(config.getUnitOfMeasurement()))
+                componentContext.getUpdateListener()).withUnitHint(unit)
                 .stateTopic(config.getStateTopic(), config.getValueTemplate())
                 .commandTopic(config.getCommandTopic(), config.isRetain(), config.getQos(), config.getCommandTemplate())
                 .inferOptimistic(config.isOptimistic()).build();

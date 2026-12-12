@@ -12,9 +12,17 @@
  */
 package org.openhab.binding.lutron.internal.protocol.leap;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.UUID;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -49,13 +57,29 @@ import com.google.gson.JsonSyntaxException;
  * reference when first researching the LEAP protocol.
  *
  * @author Bob Adair - Initial contribution
+ * @author Christopher Smith - Paged responses
  */
 @NonNullByDefault
 public class LeapMessageParser {
     private final Logger logger = LoggerFactory.getLogger(LeapMessageParser.class);
 
+    // Stop requesting pages beyond this many objects, so a bridge that keeps returning continuation tokens
+    // cannot make the parser buffer without limit.
+    static final int MAX_PAGED_OBJECTS = 10_000;
+    // Lists being paged at the same time; more means replies are not matched to their page requests
+    static final int MAX_PAGED_LISTS = 16;
+    // Dispatch the pages received so far if the next page has not arrived by then. Expiry is checked whenever a
+    // message arrives, so a bridge that answers keepalives but not a page request cannot stall discovery.
+    static final Duration PAGE_TIMEOUT = Duration.ofSeconds(30);
+
     private final Gson gson;
     private final LeapMessageParserCallbacks callback;
+    private final Clock clock;
+
+    static final String PAGE_TAG_PREFIX = "openhab-page-";
+
+    // Pages collected so far, keyed by the ClientTag of the request for the next page
+    private final Map<String, PagedBody> pagedBodies = new HashMap<>();
 
     /**
      * LeapMessageParser Constructor
@@ -63,8 +87,20 @@ public class LeapMessageParser {
      * @param callback Object implementing the LeapMessageParserCallbacks interface
      */
     public LeapMessageParser(LeapMessageParserCallbacks callback) {
+        this(callback, Clock.systemUTC());
+    }
+
+    LeapMessageParser(LeapMessageParserCallbacks callback, Clock clock) {
         gson = new GsonBuilder().create();
         this.callback = callback;
+        this.clock = clock;
+    }
+
+    /**
+     * Discards pages collected for a previous connection.
+     */
+    public void reset() {
+        pagedBodies.clear();
     }
 
     /**
@@ -77,6 +113,7 @@ public class LeapMessageParser {
             return; // Ignore empty lines
         }
         logger.trace("Received message: {}", msg);
+        dispatchExpiredPages();
 
         try {
             JsonObject message = (JsonObject) JsonParser.parseString(msg);
@@ -95,14 +132,14 @@ public class LeapMessageParser {
                 case "CreateResponse":
                     return;
                 case "ReadResponse":
-                    handleReadResponseMessage(message);
+                    handleReadResponseMessage(message, true);
                     break;
                 case "UpdateResponse":
-                    handleReadResponseMessage(message);
+                    handleReadResponseMessage(message, false);
                     break;
                 case "SubscribeResponse":
                     // Subscribe responses can contain bodies with data
-                    handleReadResponseMessage(message);
+                    handleReadResponseMessage(message, false);
                     return;
                 case "UnsubscribeResponse":
                     return;
@@ -142,6 +179,13 @@ public class LeapMessageParser {
             logger.debug("Exception response received. Status: {} URL: {} Message: {}", headerObj.statusCode,
                     headerObj.url, detailMessage);
 
+            String clientTag = headerObj.clientTag;
+            PagedBody earlier = clientTag == null ? null : pagedBodies.remove(clientTag);
+            if (earlier != null) {
+                logger.debug("Request for the next page of {} failed; using the {} objects received", headerObj.url,
+                        earlier.items().size());
+                dispatchPages(earlier);
+            }
         } catch (JsonParseException | IllegalStateException e) {
             logger.debug("Exception response received. Error parsing exception message: {}", e.getMessage());
             return;
@@ -152,79 +196,185 @@ public class LeapMessageParser {
      * Method called by handleMessage() to handle all LEAP ReadResponse and SubscribeResponse messages.
      *
      * @param message LEAP message
+     * @param pageable true if the message answers a read request, which the bridge may split into pages
      */
-    private void handleReadResponseMessage(JsonObject message) {
+    private void handleReadResponseMessage(JsonObject message, boolean pageable) {
+        // Pages taken from pagedBodies and not yet merged, so that a malformed page does not lose them
+        PagedBody earlier = null;
         try {
             JsonObject header = message.get("Header").getAsJsonObject();
             Header headerObj = gson.fromJson(header, Header.class);
 
+            // A request sent on the command channel may carry a ClientTag of its own, so only the binding's tags count
+            String clientTag = headerObj.clientTag;
+            if (clientTag != null && clientTag.startsWith(PAGE_TAG_PREFIX)) {
+                earlier = pagedBodies.remove(clientTag);
+                if (earlier == null) {
+                    logger.debug("Ignoring page of {} requested on an earlier connection", headerObj.url);
+                    return;
+                }
+            }
+
             // if 204/NoContent response received for buttongroup request, create empty button map
             if (Request.BUTTON_GROUP_URL.equals(headerObj.url)
                     && Header.STATUS_NO_CONTENT.equalsIgnoreCase(headerObj.statusCode)) {
-                callback.handleEmptyButtonGroupDefinition();
+                if (earlier != null) {
+                    dispatchPages(earlier);
+                } else {
+                    callback.handleEmptyButtonGroupDefinition();
+                }
                 return;
             }
 
-            if (!header.has("MessageBodyType")) {
-                logger.trace("No MessageBodyType in header");
+            if (!header.has("MessageBodyType") || !message.has("Body")) {
+                logger.debug("No MessageBodyType or Body found in message");
+                if (earlier != null) {
+                    dispatchPages(earlier);
+                }
                 return;
             }
             String messageBodyType = header.get("MessageBodyType").getAsString();
             logger.trace("MessageBodyType: {}", messageBodyType);
-
-            if (!message.has("Body")) {
-                logger.debug("No Body found in message");
-                return;
-            }
             JsonObject body = message.get("Body").getAsJsonObject();
 
-            switch (messageBodyType) {
-                case "OnePingResponse":
-                    parseOnePingResponse(body);
-                    break;
-                case "OneZoneStatus":
-                    parseOneZoneStatus(body);
-                    break;
-                case "OneProjectDefinition":
-                    parseOneProjectDefinition(body);
-                    break;
-                case "OneDeviceDefinition":
-                    parseOneDeviceDefinition(body);
-                    break;
-                case "OneButtonStatusEvent":
-                    parseOneButtonStatusEvent(body);
-                    break;
-                case "MultipleAreaDefinition":
-                    parseMultipleAreaDefinition(body);
-                    break;
-                case "MultipleButtonGroupDefinition":
-                    parseMultipleButtonGroupDefinition(body);
-                    break;
-                case "MultipleDeviceDefinition":
-                    parseMultipleDeviceDefinition(body);
-                    break;
-                case "MultipleOccupancyGroupDefinition":
-                    parseMultipleOccupancyGroupDefinition(body);
-                    break;
-                case "MultipleOccupancyGroupStatus":
-                    parseMultipleOccupancyGroupStatus(body);
-                    break;
-                case "MultipleVirtualButtonDefinition":
-                    break;
-                case "MultipleZoneStatus":
-                    parseMultipleZoneStatus(body);
-                    break;
-                case "MultipleZoneExpandedStatus":
-                    parseMultipleZoneExpandedStatus(body);
-                    break;
-                default:
-                    logger.debug("Unknown MessageBodyType received: {}", messageBodyType);
-                    break;
+            if (pageable) {
+                PagedBody pages = earlier;
+                earlier = null;
+                JsonObject completeBody = collectPages(headerObj, messageBodyType, body, pages);
+                if (completeBody == null) {
+                    return;
+                }
+                body = completeBody;
+            } else if (headerObj.paging != null) {
+                logger.debug("Response for {} holds only the first page; further pages are not requested",
+                        headerObj.url);
             }
-        } catch (JsonParseException | IllegalStateException e) {
+            dispatchBody(messageBodyType, body);
+        } catch (JsonParseException | IllegalStateException | UnsupportedOperationException e) {
             logger.debug("Error parsing message: {}", e.getMessage());
-            return;
+            if (earlier != null) {
+                logger.debug("Using the {} objects received before the page that could not be read",
+                        earlier.items().size());
+                dispatchPages(earlier);
+            }
         }
+    }
+
+    private void dispatchBody(String messageBodyType, JsonObject body) {
+        switch (messageBodyType) {
+            case "OnePingResponse":
+                parseOnePingResponse(body);
+                break;
+            case "OneZoneStatus":
+                parseOneZoneStatus(body);
+                break;
+            case "OneProjectDefinition":
+                parseOneProjectDefinition(body);
+                break;
+            case "OneDeviceDefinition":
+                parseOneDeviceDefinition(body);
+                break;
+            case "OneButtonStatusEvent":
+                parseOneButtonStatusEvent(body);
+                break;
+            case "MultipleAreaDefinition":
+                parseMultipleAreaDefinition(body);
+                break;
+            case "MultipleButtonGroupDefinition":
+                parseMultipleButtonGroupDefinition(body);
+                break;
+            case "MultipleDeviceDefinition":
+                parseMultipleDeviceDefinition(body);
+                break;
+            case "MultipleOccupancyGroupDefinition":
+                parseMultipleOccupancyGroupDefinition(body);
+                break;
+            case "MultipleOccupancyGroupStatus":
+                parseMultipleOccupancyGroupStatus(body);
+                break;
+            case "MultipleVirtualButtonDefinition":
+                break;
+            case "MultipleZoneStatus":
+                parseMultipleZoneStatus(body);
+                break;
+            case "MultipleZoneExpandedStatus":
+                parseMultipleZoneExpandedStatus(body);
+                break;
+            default:
+                logger.debug("Unknown MessageBodyType received: {}", messageBodyType);
+                break;
+        }
+    }
+
+    /**
+     * A bridge may split a long list over several responses (seen with more than 99 areas on HomeWorks QSX). It then
+     * sets a Paging object in the header, and sending that object back in a new request returns the next page. The
+     * callbacks replace their state with each list they receive, so all pages are merged before the body is
+     * dispatched. If a later page cannot be read, the pages received so far are dispatched.
+     *
+     * @param earlier pages received before this one, or null if this is the first page
+     * @return the complete body, or null if more pages were requested or the pages were already dispatched
+     */
+    private @Nullable JsonObject collectPages(Header header, String messageBodyType, JsonObject body,
+            @Nullable PagedBody earlier) {
+        Entry<String, JsonElement> list = body.size() == 1 ? body.entrySet().iterator().next() : null;
+        if (earlier != null && (list == null || !list.getValue().isJsonArray()
+                || !earlier.member().equals(list.getKey()) || !earlier.messageBodyType().equals(messageBodyType))) {
+            logger.debug("Unexpected page of {}; using the {} objects received before it", header.url,
+                    earlier.items().size());
+            dispatchPages(earlier);
+            return null;
+        }
+        if (list == null || !list.getValue().isJsonArray()) {
+            return body;
+        }
+
+        JsonArray items = list.getValue().getAsJsonArray();
+        if (earlier != null) {
+            earlier.items().addAll(items);
+            items = earlier.items();
+            body.add(list.getKey(), items);
+        }
+
+        JsonElement paging = header.paging;
+        String url = header.url;
+        if (paging == null || !paging.isJsonObject() || paging.getAsJsonObject().size() == 0 || url == null) {
+            return body;
+        }
+        if (items.size() >= MAX_PAGED_OBJECTS || pagedBodies.size() >= MAX_PAGED_LISTS) {
+            logger.debug("Not requesting more pages of {} after {} objects", url, items.size());
+            return body;
+        }
+
+        String nextTag = PAGE_TAG_PREFIX + UUID.randomUUID();
+        pagedBodies.put(nextTag,
+                new PagedBody(messageBodyType, list.getKey(), items, clock.instant().plus(PAGE_TIMEOUT)));
+        logger.trace("Requesting next page of {} after {} objects", url, items.size());
+        callback.sendRequest(Request.nextPage(url, paging.getAsJsonObject(), nextTag));
+        return null;
+    }
+
+    private void dispatchExpiredPages() {
+        Instant now = clock.instant();
+        Iterator<PagedBody> iterator = pagedBodies.values().iterator();
+        while (iterator.hasNext()) {
+            PagedBody pages = iterator.next();
+            if (now.isAfter(pages.deadline())) {
+                iterator.remove();
+                logger.debug("No reply to the request for the next page; using the {} objects received",
+                        pages.items().size());
+                dispatchPages(pages);
+            }
+        }
+    }
+
+    private void dispatchPages(PagedBody pages) {
+        JsonObject body = new JsonObject();
+        body.add(pages.member(), pages.items());
+        dispatchBody(pages.messageBodyType(), body);
+    }
+
+    private record PagedBody(String messageBodyType, String member, JsonArray items, Instant deadline) {
     }
 
     private @Nullable <T extends AbstractMessageBody> T parseBodySingle(JsonObject messageBody, String memberName,

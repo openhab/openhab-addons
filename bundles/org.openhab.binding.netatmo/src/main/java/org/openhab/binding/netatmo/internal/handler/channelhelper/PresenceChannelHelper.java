@@ -46,14 +46,11 @@ public class PresenceChannelHelper extends CameraChannelHelper {
                 case CHANNEL_FLOODLIGHT:
                     return toStringType(presence.getFloodlight());
                 case CHANNEL_SIREN:
-                    switch (presence.getSirenStatus()) {
-                        case NO_SOUND:
-                            return OnOffType.OFF;
-                        case SOUND:
-                            return OnOffType.ON;
-                        case UNKNOWN:
-                            return UnDefType.NULL;
-                    }
+                    return switch (presence.getSirenStatus()) {
+                        case NO_SOUND -> OnOffType.OFF;
+                        case SOUND -> OnOffType.ON;
+                        default -> UnDefType.NULL;
+                    };
             }
         }
         return super.internalGetProperty(channelId, naThing, config);

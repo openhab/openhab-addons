@@ -14,6 +14,7 @@ package org.openhab.binding.mqtt.generic.values;
 
 import java.util.List;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.mqtt.generic.IgnoreType;
@@ -57,7 +58,7 @@ public class OpenCloseValue extends Value {
     }
 
     @Override
-    public Command parseCommand(Command command) throws IllegalArgumentException {
+    public @NonNull Command parseCommand(Command command) throws IllegalArgumentException {
         throw new IllegalArgumentException("Contact channels do not support commands");
     }
 

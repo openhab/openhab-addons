@@ -29,6 +29,13 @@ import com.google.gson.annotations.SerializedName;
 public enum EventType {
     UNKNOWN(ModuleType.UNKNOWN),
 
+    /** A generic event emitted by a device */
+    @SerializedName("device_event")
+    DEVICE_EVENT(ModuleType.HOME, ModuleType.PERSON, ModuleType.WELCOME, ModuleType.TAG, ModuleType.SIREN,
+            ModuleType.PRESENCE, ModuleType.DOORBELL, ModuleType.WEATHER_STATION, ModuleType.OUTDOOR, ModuleType.WIND,
+            ModuleType.RAIN, ModuleType.INDOOR, ModuleType.HOME_COACH, ModuleType.PLUG, ModuleType.VALVE,
+            ModuleType.THERMOSTAT, ModuleType.ROOM, ModuleType.SMOKE_DETECTOR, ModuleType.CO_DETECTOR),
+
     /** Module configuration changed */
     @SerializedName("topology_changed")
     TOPOLOGY_CHANGED(ModuleType.ACCOUNT),
@@ -219,7 +226,15 @@ public enum EventType {
 
     /** Manual setpoint ended */
     @SerializedName("cancel_set_point")
-    CANCEL_SET_POINT(ModuleType.THERMOSTAT);
+    CANCEL_SET_POINT(ModuleType.THERMOSTAT),
+
+    /** A temperature variation was detected for a room */
+    @SerializedName("temperature_variation_event")
+    TEMPERATURE_VARIATION_EVENT(ModuleType.ROOM),
+
+    /** A boiler state changed */
+    @SerializedName("boiler_event")
+    BOILER_EVENT(ModuleType.PLUG, ModuleType.THERMOSTAT);
 
     public static final EnumSet<EventType> AS_SET = EnumSet.allOf(EventType.class);
 

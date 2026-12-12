@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.mqtt.generic.mapping.ColorMode;
@@ -81,7 +82,7 @@ public class ColorValue extends Value {
      * Updates the color state.
      */
     @Override
-    public HSBType parseCommand(Command command) throws IllegalArgumentException {
+    public @NonNull HSBType parseCommand(Command command) throws IllegalArgumentException {
         HSBType oldvalue = (state instanceof UnDefType) ? new HSBType() : (HSBType) state;
         if (command instanceof HSBType hsbCommand) {
             return hsbCommand;

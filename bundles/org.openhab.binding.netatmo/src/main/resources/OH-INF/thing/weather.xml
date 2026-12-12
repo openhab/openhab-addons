@@ -63,6 +63,7 @@
 		<label>Air Quality</label>
 		<channels>
 			<channel id="co2" typeId="co2"/>
+			<channel id="calibrating" typeId="co2-calibrating"/>
 		</channels>
 	</channel-group-type>
 
@@ -70,6 +71,7 @@
 		<label>Noise</label>
 		<channels>
 			<channel id="value" typeId="noise"/>
+			<channel id="average" typeId="noise-average"/>
 		</channels>
 	</channel-group-type>
 

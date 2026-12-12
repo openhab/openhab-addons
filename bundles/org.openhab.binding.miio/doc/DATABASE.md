@@ -132,7 +132,7 @@ Format rules:
 | `category`                | string          | none       | Category (icon) of the generated channel type.                                                                                   |
 | `tags`                    | list of strings | none       | Semantic tags of the channel.                                                                                                    |
 | `actions`                 | list of actions | empty      | How to send commands, see [Action](#action). Use an empty list for read only channels.                                           |
-| `readmeComment`           | string          | none       | `Comment` column of the README channel list. A comment starting with `Value mapping` is regenerated from the `options`.          |
+| `readmeComment`           | string          | none       | README `Comment` column. One starting with `Value mapping` is replaced by the `options` mapping, text after it is lost.          |
 
 The fields `ChannelGroup`, `description` and `transformations` in older files are ignored, do not use them.
 
@@ -200,34 +200,44 @@ A channel with `customRefreshCommand` (and `"refresh": true`, linked) is read wi
 | `Number`             | number or numeric text                                           | Number                         |
 | `Number:<Dimension>` | number or numeric text                                           | Quantity with the channel unit |
 | `Dimmer`             | number from 0 to 100                                             | Percent                        |
-| `Switch`             | number > 0, or text/boolean `on`, `true`, `1`                    | ON, anything else OFF          |
-| `Contact`            | number > 0, or text/boolean `open`, `on`, `true`, `1`            | OPEN, anything else CLOSED     |
+| `Switch`             | number ≥ 1 (also as text), or text/boolean `on`, `true`          | ON, anything else OFF          |
+| `Contact`            | number ≥ 1 (also as text), or text/boolean `open`, `on`, `true`  | OPEN, anything else CLOSED     |
 | `String`             | text, number or boolean; JSON object or list as JSON text        | Text                           |
 | `Color`              | RGB integer (`0xRRGGBB`), or text `h,s,b` (with or without `[]`) | HSB color                      |
 
 Other item types are not updated.
 A `unit` makes every `Number` channel a quantity, whatever the dimension; always set it for `Number:<Dimension>`.
-Without a `unit` only `Temperature` (°C), `ElectricCurrent` (A), `Energy` (W, historical) and `Time` (hour) get a default unit.
+Without a `unit` only `Temperature` (°C), `ElectricCurrent` (A) and `Time` (hour) get a default unit.
 
 ### Transformations
 
 Applied to the value read, before the type conversion.
 The name is not case sensitive, only one per channel is possible, and an unknown name or unsuitable value leaves the value unchanged.
-There is no reverse conversion when writing.
+There is no reverse conversion when writing, except the `ReversePercent` condition for `reversePercent` and `HSBToHue` for `hueToHSB`.
 
-| Transformation          | Description                                                                                  | Example file                     |
-|-------------------------|----------------------------------------------------------------------------------------------|----------------------------------|
-| `/10`, `/100`           | Divide by 10 or 100                                                                          | `zhimi.airpurifier.m1.json`      |
-| `SecondsToHours`        | Divide by 3600                                                                               | `zhimi.airfresh.va4.json`        |
-| `tankLevel`             | Humidifier tank: 127 (no tank) gives -1, otherwise value / 1.2                               | `zhimi.humidifier.ca4.json`      |
-| `YeelightSceneId`       | Scene 1 to 6 to `color`, `hsv`, `ct`, `nightlight`, `cf`, `auto_delay_off`, others `unknown` | -                                |
-| `bRGBtoHSV`             | Integer with brightness in the highest byte and RGB in the lower bytes to HSB                | `lumi.gateway.mieu01.json`       |
-| `addBrightToHSV`        | RGB integer to HSB, with the last value of property `bright` (100 if unknown)                | -                                |
-| `addBrightToHSVPower`   | As `addBrightToHSV`, brightness 0 when the last value of property `power` is `off`           | `yeelink.light.color1.json`      |
-| `deviceDataTab`         | Cloud response of `/v2/user/getuserdevicedatatab` to a list of the `value` entries           | `lumi.lock.json`                 |
-| `getJsonElement-<name>` | Member `<name>` (case sensitive) of a JSON object, or a JSON path, see below                 | `chuangmi.plug.212a01-miot.json` |
-| `getDiDElement`         | Member of a JSON object named after the device id of the thing                               | `chuangmi.plug.212a01-miot.json` |
-| `decodeUnicode`         | Text with each character as `u` plus 4 hex digits, like `u0064u0065u006du006f`, to `demo`    | `careli.fryer.maf05a-miot.json`  |
+| Transformation               | Description                                                                                   | Example file                     |
+|------------------------------|-----------------------------------------------------------------------------------------------|----------------------------------|
+| `/10`, `/100`                | Divide by 10 or 100                                                                           | `zhimi.airpurifier.m1.json`      |
+| `SecondsToHours`             | Divide by 3600                                                                                | `zhimi.airfresh.va4.json`        |
+| `tankLevel`                  | Humidifier tank: 127 (no tank) gives -1, otherwise value / 1.2                                | `zhimi.humidifier.ca4.json`      |
+| `YeelightSceneId`            | Scene 1 to 6 to `color`, `hsv`, `ct`, `nightlight`, `cf`, `auto_delay_off`, others `unknown`  | -                                |
+| `bRGBtoHSV`                  | Integer with brightness in the highest byte and RGB in the lower bytes to HSB                 | `lumi.gateway.mieu01.json`       |
+| `addBrightToHSV`             | RGB integer to HSB, with the last value of property `bright` (100 if unknown), see below      | -                                |
+| `addBrightToHSVPower`        | As `addBrightToHSV`, brightness 0 when the last value of property `power` is `off` or `false` | `yeelink.light.color1.json`      |
+| `hueToHSB`                   | Hue (0-359) to HSB with full saturation, brightness as `addBrightToHSVPower`, see below       | `philips.light.cbulb.json`       |
+| `deviceDataTab`              | Cloud response of `/v2/user/getuserdevicedatatab` to a list of the `value` entries            | `lumi.lock.json`                 |
+| `getJsonElement-<name>`      | Member `<name>` (case sensitive) of a JSON object, or a JSON path, see below                  | `chuangmi.plug.212a01-miot.json` |
+| `getDiDElement`              | Member of a JSON object named after the device id of the thing                                | `chuangmi.plug.212a01-miot.json` |
+| `decodeUnicode`              | Text with each character as `u` plus 4 hex digits, like `u0064u0065u006du006f`, to `demo`     | `careli.fryer.maf05a-miot.json`  |
+| `reversePercent-<min>,<max>` | Device value from `<min>` (100 %) to `<max>` (0 %) to a percentage, see below                 | `philips.light.bulb.json`        |
+
+Other property names for `addBrightToHSV` and `addBrightToHSVPower` follow a `-`: `addBrightToHSV-<brightness>` and `addBrightToHSVPower-<brightness>,<power>`, for example `addBrightToHSVPower-brightness,on`.
+`hueToHSB` takes them the same way (`hueToHSB-<brightness>,<power>`); a value that is not a hue does not update the channel.
+An omitted name keeps its default (`bright`, `power`). The brightness is limited to 0 to 100.
+The properties used are polled together with the channel, also when their own channels are not linked; they need a channel with `refresh` and without a custom refresh command.
+
+`reversePercent` is for a percentage that runs the other way round, see [Color Temperature in Percent](#color-temperature-in-percent).
+Without a range it is 0 to 100. A value that is not a number does not update the channel.
 
 #### Selecting Parts of a JSON Response
 
@@ -307,9 +317,9 @@ For each action:
 | `ONOFFPARA`       | ON, OFF   | No value: `*` in `command` is replaced by `on`/`off`, parameter list empty.                                                                          |
 | `NUMBER`          | number    | The number.                                                                                                                                          |
 | `STRING`          | text      | The text as typed.                                                                                                                                   |
-| `COLOR`           | HSB color | RGB integer (`0xRRGGBB`). A number is passed as brightness, ON/OFF as 100/0.                                                                         |
-| `EMPTY`           | any       | Command ignored; the `parameters` (or the condition `returnValue`) are sent, for legacy as one nested element `command[[...]]`.                      |
-| `NONE`            | any       | Value only available for the `condition`, not placed in the `parameters`.                                                                            |
+| `COLOR`           | HSB color | RGB integer (`0xRRGGBB`), see [Dimmer and Color with On/Off](#dimmer-and-color-with-onoff). A number is passed as brightness, ON/OFF as 100/0.       |
+| `EMPTY`           | any       | Command ignored; the `parameters` list (or the condition `returnValue`) is the value, see below.                                                     |
+| `NONE`            | any       | Value only available for the `condition`, not placed in the `parameters`. Text and ON/OFF commands give no value.                                    |
 | `UNKNOWN`         | any       | No value for ON/OFF and text. Used by generated placeholder actions that never send.                                                                 |
 | `CUSTOMSTRING`    | text      | Replaces only the `$value$` token inside its entry (`"color,$value$"` gives `"color,red"`). Otherwise like `STRING`.                                 |
 | `JSON`            | text      | MIoT actions only: the text as JSON list of numbers, texts and booleans is the complete `in` list (`["C7795",11,180,true]`). Other text is not sent. |
@@ -319,6 +329,9 @@ For each action:
   Other commands (UP, DOWN, STOP, ...) are sent as lower case text.
 - Text is sent exactly as typed (`Auto` stays `Auto`); add the `LowerCase` condition for devices that only accept lower case.
 - A missing `parameterType` is `EMPTY`, which ignores the command value.
+- With two or more `EMPTY` parameters they are sent as written: `set_x["a",2]`, also on a MIoT property channel (write complete `{"did","siid","piid","value"}` objects).
+  With no or one entry the list is nested: `set_x[[]]`, `set_x[["a"]]`. For MIoT actions the list is the `in` list.
+  A condition `returnValue` replaces only the first parameter: `set_x[7,"b"]`.
 - `JSON` text containing `$` is not supported, as `$...$` is substituted with device variables when sending.
 
 ### Parameters and `$value$`
@@ -347,7 +360,7 @@ Quotes directly around it are removed; a variable without value stays as is.
 A command that sets the property of its own channel also stores the sent value:
 
 - MIoT: `set_properties` with the value not nested in a parameter, with any condition (the device reports the value that was written).
-- Legacy: parameter type `NUMBER`, `STRING`, `ONOFF`, `ONOFFBOOL`, `ONOFFBOOLSTRING` or `ONOFFNUMBER`, with no condition or one that does not change the value (`LowerCase`, `BrightnessExisting`, `FIRMWARE`, `matchValue` without `returnValue`).
+- Legacy: parameter type `NUMBER`, `STRING`, `ONOFF`, `ONOFFBOOL`, `ONOFFBOOLSTRING` or `ONOFFNUMBER`, with no condition, one that does not change the value (`LowerCase`, `BrightnessExisting`, `FIRMWARE`, `matchValue` without `returnValue`) or `ReversePercent`, which sends the value of the property.
   The value is at the top level, or nested under the property name (`{"<property>": "$value$"}`).
   An HSB command on a `NUMBER` action of a color channel only sends its brightness, so it is not stored.
 
@@ -361,8 +374,10 @@ Until the device answers that command (at most a minute), values read do not rep
 | `BrightnessExisting` | Passes numbers 1 to 100 (larger becomes 100), rejects 0 and negative. Other values pass.                                                                                                                                      |
 | `BrightnessOnOff`    | Number lower than 1 becomes `"off"`, otherwise `"on"`. Other values pass.                                                                                                                                                     |
 | `HSBOnly`            | Passes only HSB color commands.                                                                                                                                                                                               |
+| `HSBToHue`           | HSB color to its hue as integer (0-359). Rejects others and colors with a brightness or saturation below 1.                                                                                                                   |
 | `HSVTOBRGB`          | HSB color to integer with brightness in the highest byte and RGB in the lower bytes. Rejects others.                                                                                                                          |
 | `LowerCase`          | Converts text to lower case, see the `mode` channel of `zhimi.airpurifier.v6.json`.                                                                                                                                           |
+| `ReversePercent`     | Number to the device value of a percentage that runs the other way round, the reverse of the `reversePercent` transformation. `parameters` hold the same range, like `[1, 100]` (default 0 to 100). Rejects others.           |
 
 ## MIoT Devices
 
@@ -373,6 +388,7 @@ MIoT channels use the same fields plus `siid`/`piid` (property) or `siid`/`aiid`
   The `property` is freely chosen but must be unique and not empty.
   Generated files use `"maxProperties": 1`; more is faster, but a mismatched answer loses all values.
 - Writing a property: an action `"command": "set_properties"` without `parameters` sends `set_properties[{"did":"<channel>","siid":..,"piid":..,"value":<value>}]`.
+  Writes and actions use the channel id as `did`, reads the `property`; the device only echoes it.
   Use `ONOFFBOOL` for booleans, `NUMBER` for numbers and enumerations (with `options`) and `STRING` for text.
 - Actions are sent as `action{"did":"<channel>","siid":..,"aiid":..,"in":[..]}`.
   The usual pattern is a `String` channel without `siid`/`piid`, `property` or `refresh`, with `options` and one action per option selected by `matchValue`.
@@ -503,6 +519,7 @@ Sends the option value, for example `set_mode["auto"]`:
 
 `BrightnessExisting` passes only brightness 1 to 100 to `set_bright`; `BrightnessOnOff` turns 0/OFF into `off` and other values/ON into `on` for `set_power`.
 An HSB command is also a number, so all three actions receive it: `HSBOnly` lets only the color reach `set_rgb`, the other two get its brightness.
+When a channel has both an action with `BrightnessExisting` and an `addBrightToHSV` or `addBrightToHSVPower` transformation, `COLOR` sends the color at full brightness from 1% brightness on; otherwise the color is dimmed by the HSB brightness.
 A `Dimmer` channel uses only the last two actions.
 
 ```json
@@ -521,7 +538,30 @@ A `Dimmer` channel uses only the last two actions.
 }
 ```
 
+A light that only accepts a hue uses `HSBToHue` with `NUMBER` instead of `HSBOnly` with `COLOR`, and reads it with `hueToHSB` (see `philips.light.cbulb.json`).
 `HSVTOBRGB` (see `lumi.gateway.mieu01.json`) is for devices that want brightness and color in one number.
+
+### Color Temperature in Percent
+
+openHAB uses 0 for cold and 100 for warm (`system:color-temperature`).
+For a device that runs the other way round, read with `reversePercent` and write with the `ReversePercent` condition, both with the device range.
+A range smaller than 0 to 100 cannot hold every percentage: writing rounds down and reading rounds up, so both ends match and every device value reads as a percentage that is sent as the same value again.
+With `1,100`, 1 % is sent as 100 like 0 %, and reads as 0 %.
+
+```json
+{
+  "property": "cct",
+  "friendlyName": "Color Temperature",
+  "channel": "color_temperature",
+  "channelType": "system:color-temperature",
+  "type": "Dimmer",
+  "refresh": true,
+  "transformation": "reversePercent-1,100",
+  "actions": [
+    {"command": "set_cct", "parameterType": "NUMBER", "condition": {"name": "ReversePercent", "parameters": [1, 100]}}
+  ]
+}
+```
 
 ### A Fixed Parameter per Option
 

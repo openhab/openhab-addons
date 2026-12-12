@@ -148,6 +148,12 @@ public class BlueZBridgeHandler extends AbstractBluetoothBridgeHandler<BlueZBlue
     }
 
     private @Nullable BluetoothAdapter prepareAdapter(DeviceManagerWrapper deviceManager) {
+        if (!deviceManager.isBluezAvailable()) {
+            // a cached adapter is stale once bluetoothd is gone, so look it up again when it returns
+            adapter = null;
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "BlueZ is not running");
+            return null;
+        }
         // next lets check if we can find our adapter in the manager.
         BluetoothAdapter localAdapter = adapter;
         if (localAdapter == null) {

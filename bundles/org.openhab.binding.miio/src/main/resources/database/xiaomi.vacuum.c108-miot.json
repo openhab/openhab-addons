@@ -374,7 +374,7 @@
 				"tags": [
 					"Measurement"
 				],
-				"readmeComment": "The MIoT spec describes this value in units of 0.01 m², but the Mi Home app shows it unscaled as m². This channel follows the app."
+				"readmeComment": "The MIoT spec describes this value in units of 0.01 m2, but the Mi Home app shows it unscaled as m2. This channel follows the app."
 			},
 			{
 				"property": "cleaning-time",

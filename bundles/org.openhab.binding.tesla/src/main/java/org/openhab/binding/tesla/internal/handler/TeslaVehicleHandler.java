@@ -1298,6 +1298,8 @@ public class TeslaVehicleHandler extends BaseThingHandler {
                 } catch (InterruptedException e) {
                     logger.debug("Event : An exception occurred while putting the event thread to sleep: '{}'",
                             e.getMessage());
+                    // dispose() stops this thread by interrupting it, which is checked right below
+                    Thread.currentThread().interrupt();
                 }
 
                 if (Thread.interrupted()) {

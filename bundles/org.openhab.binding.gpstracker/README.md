@@ -8,7 +8,7 @@ Currently two applications are supported:
 - [GPSLogger](https://gpslogger.app/) - Android
 
 GPS location reports are sent to openHAB using HTTP.
-Please be aware that this communication uses the public network so make sure your openHAB installation is [secured](https://www.openhab.org/docs/installation/security.html#encrypted-communication) (but accessible from public internet through myopenhab.org or using a reverse proxy) and you configured HTTP**S** access in tracking applications.
+Please be aware that this communication uses the public network so make sure your openHAB installation is [secured](/docs/installation/security.html#encrypted-communication) (but accessible from public internet through myopenhab.org or using a reverse proxy) and you configured HTTP**S** access in tracking applications.
 The easiest way to achieve this is to use the [openHAB Cloud Connector](https://www.openhab.org/addons/integrations/openhabcloud/) in conjunction with [myopenHAB.org](https://www.myopenhab.org/).
 
 The binding can process two message types received from trackers:
@@ -168,7 +168,7 @@ sitemap gpstracker label="GPSTracker Binding" {
 ## Debug
 
 As the setup is not that simple here are some hints for debugging.
-In order to see detailed debug information [set TRACE debug level](https://www.openhab.org/docs/administration/logging.html) for `org.openhab.binding.gpstracker` package.
+In order to see detailed debug information [set TRACE debug level](/docs/administration/logging.html) for `org.openhab.binding.gpstracker` package.
 
 ### Binding Start
 

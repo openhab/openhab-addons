@@ -68,6 +68,9 @@ public class Websocket extends RestApi {
     // Jetty's idle timeout is bidirectional, so our own outgoing pings keep resetting it - it only acts as a
     // coarse backstop. Dead connections are detected by the missed-pong watchdog (isPongOverdue()) instead.
     private static final int WS_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+    // Jetty's handshake timeout is off by default; without it a handshake that never gets an answer keeps the
+    // state at STARTED forever because no endpoint callback fires
+    private static final long WS_HANDSHAKE_TIMEOUT_MS = 30 * 1000L;
     // randomized 1-3 minutes per connect - anti-bot pattern, same idea as AccountHandler.nextRefreshSeconds()
     private static final long WS_RUNTIME_MIN_MS = 60 * 1000L;
     private static final long WS_RUNTIME_MAX_MS = 3 * 60 * 1000L;
@@ -416,6 +419,7 @@ public class Websocket extends RestApi {
 
     private ClientUpgradeRequest getClientUpgradeRequest() {
         ClientUpgradeRequest request = new ClientUpgradeRequest();
+        request.setTimeout(WS_HANDSHAKE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
         request.setHeader("Authorization", getToken());
         request.setHeader("X-SessionId", UUID.randomUUID().toString());
         request.setHeader("X-TrackingId", UUID.randomUUID().toString());

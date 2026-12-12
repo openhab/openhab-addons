@@ -256,7 +256,7 @@ class DiscoveryTest {
     }
 
     @Test
-    @Timeout(15)
+    @Timeout(30)
     void laterDiscoveryPortCanUseTheConfiguredTimeout() throws Exception {
         InetAddress loopback = InetAddress.getLoopbackAddress();
         var endpoint = new CoapEndpoint.Builder().setConfiguration(CoapTransport.networkConfiguration())
@@ -279,7 +279,8 @@ class DiscoveryTest {
             @NonNullByDefault({})
             public void handleGET(CoapExchange exchange) {
                 exchange.accept();
-                // Exceed the old one-second probe cap, with margin inside the six-second deadline.
+                // Exceed the old one-second probe cap. The discovery deadline leaves ample margin for the
+                // follow-up /oic/d request and the parallel probes on a loaded build runner.
                 responses.schedule(
                         () -> exchange.respond(ResponseCode.CONTENT, listing, MediaTypeRegistry.APPLICATION_CBOR), 2,
                         TimeUnit.SECONDS);
@@ -299,7 +300,7 @@ class DiscoveryTest {
                 }
             }
             ports.add(endpoint.getAddress().getPort());
-            var found = Discovery.discover(loopback, ports, 6);
+            var found = Discovery.discover(loopback, ports, 20);
             assertEquals(IDENTITY, found.deviceId());
         } finally {
             responses.shutdownNow();

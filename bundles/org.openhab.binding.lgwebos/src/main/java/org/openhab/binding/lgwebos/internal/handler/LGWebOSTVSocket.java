@@ -91,6 +91,7 @@ import com.google.gson.reflect.TypeToken;
  * @author Hyun Kook Khang - Initial contribution
  * @author Sebastian Prehn - Web Socket implementation and adoption for openHAB
  * @author Jimmy Tanagra - Add media state subscription
+ * @author Cody Cutrer - Add webOS power state requests
  */
 @WebSocket()
 @NonNullByDefault
@@ -101,6 +102,7 @@ public class LGWebOSTVSocket {
     // private static final String APP_STATUS = "ssap://com.webos.service.appstatus/getAppStatus";
     // private static final String APP_STATE = "ssap://system.launcher/getAppState";
     private static final String VOLUME = "ssap://audio/getVolume";
+    private static final String POWER_STATE = "ssap://com.webos.service.tvpower/power/getPowerState";
     private static final String MUTE = "ssap://audio/getMute";
     // private static final String VOLUME_STATUS = "ssap://audio/getStatus";
     private static final String CHANNEL_LIST = "ssap://tv/getChannelList";
@@ -308,7 +310,7 @@ public class LGWebOSTVSocket {
                 "CONTROL_INPUT_MEDIA_PLAYBACK", "CONTROL_POWER", "READ_INSTALLED_APPS", "CONTROL_DISPLAY",
                 "CONTROL_INPUT_JOYSTICK", "CONTROL_INPUT_MEDIA_RECORDING", "CONTROL_INPUT_TV", "READ_INPUT_DEVICE_LIST",
                 "READ_NETWORK_STATE", "READ_TV_CHANNEL_LIST", "WRITE_NOTIFICATION_TOAST", "CONTROL_INPUT_TEXT",
-                "CONTROL_MOUSE_AND_KEYBOARD", "READ_CURRENT_CHANNEL", "READ_RUNNING_APPS" };
+                "CONTROL_MOUSE_AND_KEYBOARD", "READ_CURRENT_CHANNEL", "READ_RUNNING_APPS", "READ_POWER_STATE" };
 
         manifest.add("permissions", GSON.toJsonTree(permissions));
 
@@ -348,29 +350,25 @@ public class LGWebOSTVSocket {
     }
 
     public void sendCommand(ServiceCommand<?> command) {
-        switch (state) {
-            case REGISTERED:
-                int requestId = nextRequestId();
-                requests.put(requestId, command);
-                JsonObject packet = new JsonObject();
-                packet.addProperty("type", command.getType());
-                packet.addProperty("id", requestId);
-                packet.addProperty("uri", command.getTarget());
-                JsonElement payload = command.getPayload();
-                if (payload != null) {
-                    packet.add("payload", payload);
-                }
-                this.sendMessage(packet);
-
-                break;
-            case CONNECTING:
-            case REGISTERING:
-            case DISCONNECTING:
-            case DISCONNECTED:
-                logger.debug("Skipping {} command {} for {} in state {}", command.getType(), command,
-                        command.getTarget(), state);
-                break;
+        State currentState = state;
+        // A TV in standby can still report power over its registered WebSocket.
+        if (currentState != State.REGISTERED
+                && !(currentState == State.DISCONNECTING && POWER_STATE.equals(command.getTarget()))) {
+            logger.debug("Skipping {} command {} for {} in state {}", command.getType(), command, command.getTarget(),
+                    currentState);
+            return;
         }
+        int requestId = nextRequestId();
+        requests.put(requestId, command);
+        JsonObject packet = new JsonObject();
+        packet.addProperty("type", command.getType());
+        packet.addProperty("id", requestId);
+        packet.addProperty("uri", command.getTarget());
+        JsonElement payload = command.getPayload();
+        if (payload != null) {
+            packet.add("payload", payload);
+        }
+        sendMessage(packet);
     }
 
     public void unsubscribe(ServiceSubscription<?> subscription) {
@@ -475,12 +473,9 @@ public class LGWebOSTVSocket {
                     logger.warn("No matching request found for error message: {}", messageToLog);
                     break;
                 }
-                if (payload == null) {
-                    logger.warn("No payload in error message: {}", messageToLog);
-                    break;
-                }
+                String error = response.getError();
                 try {
-                    request.processError(response.getError());
+                    request.processError(error == null ? "Unknown webOS error" : error);
                 } catch (RuntimeException ex) {
                     // An uncaught runtime exception in @OnWebSocketMessage annotated method will cause the web socket
                     // implementation to call @OnWebSocketError callback in which we would reset the connection.
@@ -679,6 +674,28 @@ public class LGWebOSTVSocket {
     }
 
     // POWER
+    public void getPowerState(ResponseListener<String> listener) {
+        sendCommand(new ServiceCommand<>(POWER_STATE, null, LGWebOSTVSocket::powerStateFromResponse, listener));
+    }
+
+    public ServiceSubscription<String> subscribePowerState(ResponseListener<String> listener) {
+        ServiceSubscription<String> request = new ServiceSubscription<>(POWER_STATE, null,
+                LGWebOSTVSocket::powerStateFromResponse, listener);
+        sendCommand(request);
+        return request;
+    }
+
+    private static @Nullable String powerStateFromResponse(JsonObject response) {
+        JsonElement result = response.get("returnValue");
+        if (result != null && result.isJsonPrimitive() && !result.getAsBoolean()) {
+            return null;
+        }
+        JsonElement powerState = response.get("state");
+        return powerState != null && powerState.isJsonPrimitive() && powerState.getAsJsonPrimitive().isString()
+                ? powerState.getAsString()
+                : null;
+    }
+
     public void powerOff(ResponseListener<CommandConfirmation> listener) {
         String uri = "ssap://system/turnOff";
 

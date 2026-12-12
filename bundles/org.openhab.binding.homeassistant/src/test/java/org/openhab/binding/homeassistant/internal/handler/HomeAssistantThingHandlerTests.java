@@ -45,6 +45,7 @@ import org.openhab.binding.homeassistant.internal.component.Sensor;
 import org.openhab.binding.homeassistant.internal.component.Switch;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.UnitProvider;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.library.CoreItemFactory;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
@@ -105,8 +106,8 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
 
     protected void setupThingHandler() {
         thingHandler = new HomeAssistantThingHandler(haThing, thingHandlerFactory, channelTypeProvider,
-                stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider, SUBSCRIBE_TIMEOUT,
-                ATTRIBUTE_RECEIVE_TIMEOUT);
+                stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider,
+                mock(HttpClientFactory.class), SUBSCRIBE_TIMEOUT, ATTRIBUTE_RECEIVE_TIMEOUT);
         thingHandler.setConnection(bridgeConnection);
         thingHandler.setCallback(callbackMock);
         nonSpyThingHandler = thingHandler;
@@ -390,8 +391,8 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
     @Test
     public void testDuplicateChannelId() {
         thingHandler = new HomeAssistantThingHandler(haThing, thingHandlerFactory, channelTypeProvider,
-                stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider, SUBSCRIBE_TIMEOUT,
-                ATTRIBUTE_RECEIVE_TIMEOUT);
+                stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider,
+                mock(HttpClientFactory.class), SUBSCRIBE_TIMEOUT, ATTRIBUTE_RECEIVE_TIMEOUT);
         thingHandler.setConnection(bridgeConnection);
         thingHandler.setCallback(callbackMock);
         nonSpyThingHandler = thingHandler;
@@ -448,8 +449,8 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
     @Test
     public void testDuplicateChannelIdComplex() {
         thingHandler = new HomeAssistantThingHandler(haThing, thingHandlerFactory, channelTypeProvider,
-                stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider, SUBSCRIBE_TIMEOUT,
-                ATTRIBUTE_RECEIVE_TIMEOUT);
+                stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider,
+                mock(HttpClientFactory.class), SUBSCRIBE_TIMEOUT, ATTRIBUTE_RECEIVE_TIMEOUT);
         thingHandler.setConnection(bridgeConnection);
         thingHandler.setCallback(callbackMock);
         nonSpyThingHandler = thingHandler;
@@ -780,8 +781,11 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
                 .collect(Collectors.toSet());
 
         for (int reconnect = 0; reconnect < 2; reconnect++) {
+            // the framework reports the status after the bridge changed it
+            bridgeThing.setStatusInfo(offline);
             nonSpyThingHandler.bridgeStatusChanged(offline);
             assertThat(nonSpyThingHandler.getComponents().size(), is(0));
+            bridgeThing.setStatusInfo(online);
             nonSpyThingHandler.bridgeStatusChanged(online);
             discoverConfig("device/dev1", payload.formatted(survivor));
             assertThat(nonSpyThingHandler.getThing().getChannels().stream().map(Channel::getUID)

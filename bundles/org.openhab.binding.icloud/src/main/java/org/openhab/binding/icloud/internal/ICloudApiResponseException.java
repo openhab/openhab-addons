@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.icloud.internal;
 
+import java.util.List;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
@@ -34,14 +36,15 @@ public class ICloudApiResponseException extends Exception {
      * @param statusCode HTTP status code which was reported
      */
     public ICloudApiResponseException(String url, int statusCode, String body) {
-        super(String.format("Request %s failed with %s.", url, statusCode));
+        super(String.format("Request %s failed with %s.", LogSafe.url(url), statusCode));
         this.statusCode = statusCode;
         this.body = body;
     }
 
     @Override
     public String toString() {
-        return "ICloudApiResponseException [statusCode=" + statusCode + ", body=" + body + "]";
+        // The body is not printed, it may contain tokens. Use getBody() in code.
+        return "ICloudApiResponseException [statusCode=" + statusCode + "]";
     }
 
     /**
@@ -49,5 +52,19 @@ public class ICloudApiResponseException extends Exception {
      */
     public int getStatusCode() {
         return this.statusCode;
+    }
+
+    /**
+     * @return response body of the failed request. Never log it.
+     */
+    public String getBody() {
+        return this.body;
+    }
+
+    /**
+     * @return the numeric {@code serviceErrors[].code} values of the response body
+     */
+    public List<Integer> getServiceErrorCodes() {
+        return SessionResponse.parseServiceErrorCodes(body);
     }
 }

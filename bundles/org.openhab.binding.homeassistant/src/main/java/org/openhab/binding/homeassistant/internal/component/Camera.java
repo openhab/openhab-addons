@@ -18,12 +18,12 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
 import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
-import org.openhab.binding.mqtt.generic.values.ImageValue;
 
 /**
  * A MQTT camera, following the https://www.home-assistant.io/components/camera.mqtt/ specification.
  *
  * @author David Graeff - Initial contribution
+ * @author Cody Cutrer - Base64 image payload support
  */
 @NonNullByDefault
 public class Camera extends AbstractComponent<Camera.Configuration> {
@@ -42,7 +42,7 @@ public class Camera extends AbstractComponent<Camera.Configuration> {
     public Camera(ComponentFactory.ComponentContext componentContext) {
         super(componentContext, Configuration.class);
 
-        ImageValue value = new ImageValue();
+        ImagePayloadValue value = new ImagePayloadValue(config.getOptionalString("image_encoding"), null);
 
         buildChannel(CAMERA_CHANNEL_ID, ComponentChannelType.IMAGE, value, "Camera",
                 componentContext.getUpdateListener()).stateTopic(config.getTopic()).build();

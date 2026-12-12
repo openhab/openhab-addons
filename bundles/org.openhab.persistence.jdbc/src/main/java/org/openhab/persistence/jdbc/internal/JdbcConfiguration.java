@@ -422,11 +422,14 @@ public class JdbcConfiguration {
 
     public void setDbConnected(boolean dbConnected) {
         logger.debug("JDBC::setDbConnected {}", dbConnected);
-        // Initializing step, after db is connected.
-        // Initialize sqlTypes, depending on DB version for example
-        dBDAO.initAfterFirstDbConnection();
-        // Running once again to prior external configured SqlTypes!
-        setSqlTypes();
+        if (dbConnected) {
+            // Initializing step, after db is connected. It reads the database metadata, so it must not run after the
+            // connection pool was released.
+            // Initialize sqlTypes, depending on DB version for example
+            dBDAO.initAfterFirstDbConnection();
+            // Running once again to prior external configured SqlTypes!
+            setSqlTypes();
+        }
         this.dbConnected = dbConnected;
     }
 

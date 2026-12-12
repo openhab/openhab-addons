@@ -13,6 +13,7 @@
 package org.openhab.binding.miio.internal.basic;
 
 import java.awt.Color;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -22,6 +23,7 @@ import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.core.library.types.PercentType;
 import org.slf4j.Logger;
@@ -29,6 +31,7 @@ import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -40,10 +43,14 @@ import com.google.gson.JsonPrimitive;
  * @author Marcel Verpaalen - Initial contribution
  * @author Marcel Verpaalen - Add path and member selection to getJsonElement
  * @author Marcel Verpaalen - Add decodeUnicode
+ * @author Marcel Verpaalen - Add property names to addBrightToHSV
+ * @author Marcel Verpaalen - Add reversePercent
+ * @author Marcel Verpaalen - Add hueToHSB
  */
 @NonNullByDefault
 public class Conversions {
     private static final Logger LOGGER = LoggerFactory.getLogger(Conversions.class);
+    private static final BigDecimal FULL_CIRCLE = BigDecimal.valueOf(360);
     private static final Pattern PATH_SEGMENT = Pattern.compile("([^\\[\\]{}]*)(?:\\[(\\*|\\d{1,9})\\])?");
     private static final Pattern UNICODE_CHAR = Pattern.compile("[uU]([0-9a-fA-F]{4})");
 
@@ -66,27 +73,15 @@ public class Conversions {
 
     /**
      * Adds the brightness info (from separate channel) to a HSV value.
-     * *
      *
-     * @param RGB
-     * @param map with device variables containing the brightness info
-     * @param report brightness 0 on power off
+     * @param rgbValue RGB integer
+     * @param deviceVariables map with device variables containing the brightness and power info
+     * @param sources brightness property and, to report brightness 0 on power off, power property
      * @return HSV
      */
     private static JsonElement addBrightToHSV(JsonElement rgbValue, @Nullable Map<String, Object> deviceVariables,
-            boolean powerDependent) throws ClassCastException, IllegalStateException {
-        int bright = 100;
-        if (deviceVariables != null) {
-            JsonElement lastBright = (JsonElement) deviceVariables.getOrDefault("bright", new JsonPrimitive(100));
-            bright = lastBright.getAsInt();
-            if (powerDependent) {
-                String lastPower = ((JsonElement) deviceVariables.getOrDefault("power", new JsonPrimitive("on")))
-                        .getAsString();
-                if (lastPower.toLowerCase().contentEquals("off")) {
-                    bright = 0;
-                }
-            }
-        }
+            List<String> sources) throws ClassCastException, IllegalStateException {
+        int bright = getBrightness(deviceVariables, sources);
         if (rgbValue.isJsonPrimitive()
                 && (rgbValue.getAsJsonPrimitive().isNumber() || rgbValue.getAsString().matches("^[0-9]+$"))) {
             Color rgb = new Color(rgbValue.getAsInt());
@@ -95,6 +90,75 @@ public class Conversions {
             return new JsonPrimitive(hsb.toFullString());
         }
         return rgbValue;
+    }
+
+    /**
+     * Converts a hue to a HSB value with full saturation and the brightness info from separate channels.
+     *
+     * @param hue hue in degrees
+     * @param deviceVariables map with device variables containing the brightness and power info
+     * @param sources brightness and power property
+     * @return HSB, or a null element when the hue is not from 0 up to (not including) 360 or a value is not numeric
+     */
+    private static JsonElement hueToHSB(JsonElement hue, @Nullable Map<String, Object> deviceVariables,
+            List<String> sources) {
+        // a number returned as is would be read as RGB color
+        try {
+            BigDecimal degrees = hue.getAsBigDecimal();
+            if (degrees.signum() >= 0 && degrees.compareTo(FULL_CIRCLE) < 0) {
+                int bright = getBrightness(deviceVariables, sources);
+                HSBType hsb = new HSBType(new DecimalType(degrees), PercentType.HUNDRED, new PercentType(bright));
+                return new JsonPrimitive(hsb.toFullString());
+            }
+        } catch (ClassCastException | IllegalStateException | NumberFormatException | UnsupportedOperationException e) {
+            LOGGER.debug("No color for hue '{}': {}", hue, e.getMessage());
+        }
+        return JsonNull.INSTANCE;
+    }
+
+    /**
+     * Returns the last known brightness (100 if unknown), or 0 when the power property, if any, is off.
+     */
+    private static int getBrightness(@Nullable Map<String, Object> deviceVariables, List<String> sources) {
+        if (deviceVariables == null) {
+            return 100;
+        }
+        JsonElement lastBright = (JsonElement) deviceVariables.getOrDefault(sources.get(0), new JsonPrimitive(100));
+        int bright = Math.clamp(lastBright.getAsInt(), 0, 100);
+        if (sources.size() > 1) {
+            String lastPower = ((JsonElement) deviceVariables.getOrDefault(sources.get(1), new JsonPrimitive(true)))
+                    .getAsString();
+            // legacy devices report on/off, MIoT devices a boolean
+            if ("off".equalsIgnoreCase(lastPower) || "false".equalsIgnoreCase(lastPower)) {
+                return 0;
+            }
+        }
+        return bright;
+    }
+
+    /**
+     * Returns the properties an addBrightToHSV or hueToHSB transformation reads: the brightness and, except for
+     * addBrightToHSV, the power property. Empty for other transformations.
+     */
+    public static List<String> getSourceProperties(String transformation) {
+        int separator = transformation.indexOf('-');
+        String[] names = separator < 0 ? new String[0] : transformation.substring(separator + 1).split(",", -1);
+        String bright = propertyName(names, 0, "bright");
+        return switch (getName(transformation)) {
+            case "ADDBRIGHTTOHSV" -> List.of(bright);
+            case "ADDBRIGHTTOHSVPOWER", "HUETOHSB" -> List.of(bright, propertyName(names, 1, "power"));
+            default -> List.of();
+        };
+    }
+
+    private static String getName(String transformation) {
+        int separator = transformation.indexOf('-');
+        return (separator < 0 ? transformation : transformation.substring(0, separator)).toUpperCase(Locale.ROOT);
+    }
+
+    private static String propertyName(String[] names, int index, String defaultName) {
+        String name = index < names.length ? names[index].trim() : "";
+        return name.isEmpty() ? defaultName : name;
     }
 
     public static JsonElement deviceDataTab(JsonElement deviceLog, @Nullable Map<String, Object> deviceVariables)
@@ -157,6 +221,30 @@ public class Conversions {
     private static JsonElement divideHundred(JsonElement value10) throws ClassCastException, IllegalStateException {
         double value = value10.getAsDouble() / 100.0;
         return new JsonPrimitive(value);
+    }
+
+    /**
+     * Converts a device value on a scale that runs the other way round to a percentage, see
+     * {@link ReversedPercentRange}. The device range follows the name, e.g. {@code reversePercent-1,100}; the default
+     * is
+     * 0 to 100.
+     *
+     * @return the percentage, or a null element when the value is not a number
+     */
+    private static JsonElement reversePercent(String transformation, JsonElement value) {
+        int separator = transformation.indexOf('-');
+        ReversedPercentRange range = ReversedPercentRange
+                .parse(separator < 0 ? List.of() : List.of(transformation.substring(separator + 1).split(",", -1)));
+        if (range == null) {
+            LOGGER.debug("Transformation {} has no valid range", transformation);
+            return value;
+        }
+        try {
+            return new JsonPrimitive(range.toPercent(value.getAsBigDecimal()));
+        } catch (ClassCastException | IllegalStateException | NumberFormatException | UnsupportedOperationException e) {
+            LOGGER.debug("No percentage for '{}': {}", value, e.getMessage());
+            return JsonNull.INSTANCE;
+        }
     }
 
     private static JsonElement tankLevel(JsonElement value12) throws ClassCastException, IllegalStateException {
@@ -380,6 +468,14 @@ public class Conversions {
                     LOGGER.info("Transformation {} missing element. Returning '{}'", transformation, value.toString());
                 }
             }
+            if (transformation.toUpperCase(Locale.ROOT).matches("REVERSEPERCENT(-.*)?")) {
+                return reversePercent(transformation, value);
+            }
+            List<String> sources = getSourceProperties(transformation);
+            if (!sources.isEmpty()) {
+                return "HUETOHSB".equals(getName(transformation)) ? hueToHSB(value, deviceVariables, sources)
+                        : addBrightToHSV(value, deviceVariables, sources);
+            }
             switch (transformation.toUpperCase(Locale.ROOT)) {
                 case "YEELIGHTSCENEID":
                     return yeelightSceneConversion(value);
@@ -391,10 +487,6 @@ public class Conversions {
                     return divideHundred(value);
                 case "TANKLEVEL":
                     return tankLevel(value);
-                case "ADDBRIGHTTOHSV":
-                    return addBrightToHSV(value, deviceVariables, false);
-                case "ADDBRIGHTTOHSVPOWER":
-                    return addBrightToHSV(value, deviceVariables, true);
                 case "BRGBTOHSV":
                     return bRGBtoHSV(value);
                 case "DEVICEDATATAB":

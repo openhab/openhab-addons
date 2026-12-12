@@ -21,6 +21,10 @@ CONF_PAUSE_COMMAND_TEMPLATE = "pause_command_template"
 CONF_START_MOWING_COMMAND_TOPIC = "start_mowing_command_topic"
 CONF_START_MOWING_COMMAND_TEMPLATE = "start_mowing_command_template"
 
+CONF_STOP_COMMAND_TOPIC = "stop_command_topic"
+CONF_STOP_COMMAND_TEMPLATE = "stop_command_template"
+
+
 PLATFORM_SCHEMA_MODERN = MQTT_BASE_SCHEMA.extend(
     {
         vol.Optional(CONF_ACTIVITY_VALUE_TEMPLATE): cv.template,
@@ -34,6 +38,8 @@ PLATFORM_SCHEMA_MODERN = MQTT_BASE_SCHEMA.extend(
         vol.Optional(CONF_RETAIN, default=DEFAULT_RETAIN): cv.boolean,
         vol.Optional(CONF_START_MOWING_COMMAND_TEMPLATE): cv.template,
         vol.Optional(CONF_START_MOWING_COMMAND_TOPIC): valid_publish_topic,
+        vol.Optional(CONF_STOP_COMMAND_TEMPLATE): cv.template,
+        vol.Optional(CONF_STOP_COMMAND_TOPIC): valid_publish_topic,
     },
 ).extend(MQTT_ENTITY_COMMON_SCHEMA.schema)
 

@@ -37,13 +37,35 @@ public class EpsonProjectorBindingConstants {
     public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_PROJECTOR_SERIAL,
             THING_TYPE_PROJECTOR_TCP);
 
-    // Some Channel types
+    // All Channel types
+    public static final String CHANNEL_TYPE_ASPECTRATIO = "aspectratio";
+    public static final String CHANNEL_TYPE_AUTOKEYSTONE = "autokeystone";
+    public static final String CHANNEL_TYPE_BACKGROUND = "background";
+    public static final String CHANNEL_TYPE_BRIGHTNESS = "brightness";
+    public static final String CHANNEL_TYPE_COLORMODE = "colormode";
+    public static final String CHANNEL_TYPE_COLORTEMPERATURE = "colortemperature";
+    public static final String CHANNEL_TYPE_CONTRAST = "contrast";
+    public static final String CHANNEL_TYPE_DENSITY = "density";
+    public static final String CHANNEL_TYPE_ERRCODE = "errcode";
+    public static final String CHANNEL_TYPE_ERRMESSAGE = "errmessage";
+    public static final String CHANNEL_TYPE_FLESHTEMPERATURE = "fleshtemperature";
+    public static final String CHANNEL_TYPE_FREEZE = "freeze";
+    public static final String CHANNEL_TYPE_GAMMA = "gamma";
+    public static final String CHANNEL_TYPE_HORIZONTALKEYSTONE = "horizontalkeystone";
+    public static final String CHANNEL_TYPE_HORIZONTALPOSITION = "horizontalposition";
+    public static final String CHANNEL_TYPE_HORIZONTALREVERSE = "horizontalreverse";
+    public static final String CHANNEL_TYPE_KEYCODE = "keycode";
+    public static final String CHANNEL_TYPE_LAMPTIME = "lamptime";
+    public static final String CHANNEL_TYPE_LUMINANCE = "luminance";
+    public static final String CHANNEL_TYPE_MUTE = "mute";
     public static final String CHANNEL_TYPE_POWER = "power";
     public static final String CHANNEL_TYPE_POWERSTATE = "powerstate";
-    public static final String CHANNEL_TYPE_LAMPTIME = "lamptime";
     public static final String CHANNEL_TYPE_SOURCE = "source";
-    public static final String CHANNEL_TYPE_FREEZE = "freeze";
-    public static final String CHANNEL_TYPE_MUTE = "mute";
+    public static final String CHANNEL_TYPE_TINT = "tint";
+    public static final String CHANNEL_TYPE_VERTICALKEYSTONE = "verticalkeystone";
+    public static final String CHANNEL_TYPE_VERTICALPOSITION = "verticalposition";
+    public static final String CHANNEL_TYPE_VERTICALREVERSE = "verticalreverse";
+    public static final String CHANNEL_TYPE_VOLUME = "volume";
 
     // Config properties
     public static final String THING_PROPERTY_HOST = "host";

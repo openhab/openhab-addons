@@ -104,7 +104,7 @@ To refer to certain channel, use the normal convention `THING_ID:GROUP_ID#CHANNE
 
 ## Unit Conversion
 
-Please use the [Units Of Measurement](https://www.openhab.org/docs/concepts/units-of-measurement.html) concept of openHAB for unit conversion which is fully supported by this binding.
+Please use the [Units Of Measurement](/docs/concepts/units-of-measurement.html) concept of openHAB for unit conversion which is fully supported by this binding.
 
 ## Full Example
 

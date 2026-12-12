@@ -15,15 +15,18 @@ package org.openhab.binding.mielecloud.internal.webservice.sse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.client.InputStreamResponseListener;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.client.Result;
+import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.mielecloud.internal.webservice.ConnectionError;
 import org.openhab.binding.mielecloud.internal.webservice.HttpUtil;
 import org.openhab.binding.mielecloud.internal.webservice.exception.AuthorizationFailedException;
@@ -31,7 +34,6 @@ import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserv
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceTransientException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.TooManyRequestsException;
-import org.openhab.binding.mielecloud.internal.webservice.retry.AuthorizationFailedRetryStrategy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,10 +41,15 @@ import org.slf4j.LoggerFactory;
  * An active or inactive SSE connection emitting a stream of events.
  *
  * @author Björn Lange - Initial Contribution
+ * @author Christian Schreiner - Handle each connection attempt once and back off on server errors
  */
 @NonNullByDefault
 public final class SseConnection {
-    private static final long CONNECTION_TIMEOUT = 30;
+    /**
+     * The Miele cloud sends ping events in regular intervals (about every 20 seconds as observed by other clients), so
+     * a single delayed ping must not be treated as a dead connection.
+     */
+    private static final long CONNECTION_TIMEOUT = 60;
     private static final TimeUnit CONNECTION_TIMEOUT_UNIT = TimeUnit.SECONDS;
 
     private final Logger logger = LoggerFactory.getLogger(SseConnection.class);
@@ -58,8 +65,16 @@ public final class SseConnection {
 
     private int failedConnectionAttempts = 0;
 
+    /**
+     * Identifies the current connection attempt, so that callbacks of superseded attempts can be ignored.
+     */
+    private int connectionAttempt = 0;
+
     @Nullable
     private Request sseRequest;
+
+    @Nullable
+    private ScheduledFuture<?> reconnectFuture;
 
     /**
      * Creates a new {@link SseConnection} to the given endpoint.
@@ -107,6 +122,8 @@ public final class SseConnection {
             return;
         }
 
+        cancelReconnect();
+
         logger.debug("Opening SSE connection...");
         Request sseRequest = createRequest();
         if (sseRequest == null) {
@@ -115,15 +132,24 @@ public final class SseConnection {
         }
 
         final InputStreamResponseListener stream = new InputStreamResponseListener();
-        SseStreamParser eventStreamParser = new SseStreamParser(stream.getInputStream(), this::onServerSentEvent,
-                this::onSseStreamClosed);
+        SseStreamParser eventStreamParser = new SseStreamParser(stream.getInputStream(), this::onServerSentEvent);
 
-        sseRequest = sseRequest
-                .onResponseHeaders(
-                        response -> scheduler.schedule(eventStreamParser::parseAndDispatchEvents, 0, TimeUnit.SECONDS))
-                .onComplete(result -> onConnectionComplete(result));
-        sseRequest.send(stream);
+        int attempt = ++connectionAttempt;
+        sseRequest.onResponseHeaders(response -> onResponseHeaders(response, eventStreamParser))
+                .onComplete(result -> onConnectionComplete(attempt, result));
         this.sseRequest = sseRequest;
+        sseRequest.send(stream);
+    }
+
+    private void onResponseHeaders(Response response, SseStreamParser eventStreamParser) {
+        int status = response.getStatus();
+        if (HttpStatus.isSuccess(status)) {
+            scheduler.schedule(eventStreamParser::parseAndDispatchEvents, 0, TimeUnit.SECONDS);
+        } else {
+            // The body of an error response is not an event stream. The response is aborted instead of being read so
+            // that it completes immediately; the status is evaluated in onConnectionComplete.
+            response.abort(new HttpResponseException("SSE request failed with HTTP status " + status, response));
+        }
     }
 
     @Nullable
@@ -136,18 +162,15 @@ public final class SseConnection {
         return sseRequest.timeout(0, TimeUnit.SECONDS).idleTimeout(CONNECTION_TIMEOUT, CONNECTION_TIMEOUT_UNIT);
     }
 
-    private synchronized void onSseStreamClosed(@Nullable Throwable exception) {
-        if (exception != null && AuthorizationFailedRetryStrategy.JETTY_401_HEADER_BODY_MISMATCH_EXCEPTION_MESSAGE
-                .equals(exception.getMessage())) {
-            onConnectionError(ConnectionError.AUTHORIZATION_FAILED);
-        } else if (exception instanceof TimeoutException) {
-            onConnectionError(ConnectionError.TIMEOUT);
-        } else {
-            onConnectionError(ConnectionError.SSE_STREAM_ENDED);
+    /**
+     * Handles the end of an SSE request. This is the only place where the end of a connection attempt is evaluated, so
+     * each attempt schedules at most one reconnect.
+     */
+    private synchronized void onConnectionComplete(int attempt, @Nullable Result result) {
+        if (attempt != connectionAttempt || sseRequest == null) {
+            logger.debug("Ignoring completion of a superseded SSE request.");
+            return;
         }
-    }
-
-    private synchronized void onConnectionComplete(@Nullable Result result) {
         sseRequest = null;
 
         if (result == null) {
@@ -161,6 +184,15 @@ public final class SseConnection {
             logger.warn("SSE stream was closed without response.");
             onConnectionError(ConnectionError.SSE_STREAM_ENDED);
             return;
+        }
+
+        Throwable failure = result.getFailure();
+        if (failure != null) {
+            logger.debug("SSE connection failed: {}", failure.toString());
+            if (failure instanceof TimeoutException) {
+                onConnectionError(ConnectionError.TIMEOUT);
+                return;
+            }
         }
 
         onConnectionClosed(response);
@@ -180,7 +212,7 @@ public final class SseConnection {
                 onConnectionError(ConnectionError.TOO_MANY_RERQUESTS, secondsUntilRetry);
             }
         } catch (MieleWebserviceTransientException e) {
-            onConnectionError(e.getConnectionError(), 0);
+            onConnectionError(e.getConnectionError());
         } catch (MieleWebserviceException e) {
             onConnectionError(e.getConnectionError());
         }
@@ -206,12 +238,22 @@ public final class SseConnection {
     private void scheduleReconnect(long secondsUntilRetry) {
         long retryInSeconds = Math.max(backoffStrategy.getMinimumSecondsUntilRetry(),
                 Math.min(secondsUntilRetry, backoffStrategy.getMaximumSecondsUntilRetry()));
-        scheduler.schedule(this::connectInternal, retryInSeconds, TimeUnit.SECONDS);
+        cancelReconnect();
+        reconnectFuture = scheduler.schedule(this::connectInternal, retryInSeconds, TimeUnit.SECONDS);
         logger.debug("Scheduled reconnect attempt for Miele webservice to take place in {} seconds", retryInSeconds);
+    }
+
+    private void cancelReconnect() {
+        ScheduledFuture<?> reconnectFuture = this.reconnectFuture;
+        if (reconnectFuture != null) {
+            reconnectFuture.cancel(false);
+            this.reconnectFuture = null;
+        }
     }
 
     public synchronized void disconnect() {
         active = false;
+        cancelReconnect();
 
         Request runningRequest = sseRequest;
         if (runningRequest == null) {

@@ -299,11 +299,11 @@ class CoapTransportTest {
             assertEquals(0, request.get().getOptions().getObserve());
             assertEquals(MediaTypeRegistry.APPLICATION_CBOR, request.get().getOptions().getAccept());
             assertEquals(CoapTransport.resourceUri(host, 49155, "/power/0").toString(), request.get().getURI());
-            Response initial = notification(true, 0);
+            Response initial = notification(true, 1);
             initial.setToken(request.get().getToken());
             request.get().setResponse(initial);
             assertEquals(JsonParser.parseString("{\"value\":true}"), updates.poll(5, TimeUnit.SECONDS));
-            Response changed = notification(false, 1);
+            Response changed = notification(false, 2);
             changed.setToken(request.get().getToken());
             notifications.get().onNotification(request.get(), changed);
             assertEquals(JsonParser.parseString("{\"value\":false}"), updates.poll(5, TimeUnit.SECONDS));
@@ -319,7 +319,7 @@ class CoapTransportTest {
 
     @Test
     void unsupportedInvalidAndFailedObservationsSignalFallback() throws Exception {
-        Response malformed = notification(true, 0);
+        Response malformed = notification(true, 1);
         malformed.setPayload(new byte[] { (byte) 0xff });
         for (Response response : List.of(new Response(ResponseCode.UNAUTHORIZED), new Response(ResponseCode.CONTENT),
                 oversized(), malformed)) {
@@ -418,6 +418,10 @@ class CoapTransportTest {
         }
     }
 
+    /**
+     * Sequence numbers must start above 0: Californium's notification orderer starts at 0 and accepts an equal number
+     * only once {@code System.nanoTime()} exceeds 128 s, which is not yet the case on a freshly booted build runner.
+     */
     private static Response notification(boolean value, int sequence) throws IOException {
         Response response = new Response(ResponseCode.CONTENT);
         response.getOptions().setContentFormat(MediaTypeRegistry.APPLICATION_CBOR).setObserve(sequence);

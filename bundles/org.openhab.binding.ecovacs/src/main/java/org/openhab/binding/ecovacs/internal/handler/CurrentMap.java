@@ -1,0 +1,191 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.ecovacs.internal.handler;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
+import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
+import org.openhab.binding.ecovacs.internal.api.commands.GetActiveMapIdCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetMapLayoutCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetMapPositionsCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetMapRoomsCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetMapTraceCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetVirtualWallsCommand;
+import org.openhab.binding.ecovacs.internal.api.model.MapPoint;
+import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
+import org.openhab.binding.ecovacs.internal.api.model.MapRoom;
+import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
+import org.openhab.binding.ecovacs.internal.util.MapRenderer;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
+/**
+ * Keeps the data of the active map and renders it.
+ *
+ * @author Andreas Rothstein - Initial contribution
+ */
+@NonNullByDefault
+class CurrentMap {
+    private @Nullable MapRenderer renderer;
+    private List<MapRoom> rooms = List.of();
+    private List<List<MapPoint>> virtualWalls = List.of();
+    private MapPositions positions = new MapPositions(null, null);
+    private String traceId = "";
+    private final List<MapTrace.Point> trace = new ArrayList<>();
+
+    @FunctionalInterface
+    interface TraceSource {
+        MapTrace fetch(int start) throws EcovacsApiException, InterruptedException;
+    }
+
+    /**
+     * Fetches the outlines, rooms and virtual walls of the active map from the device.
+     */
+    void refreshLayout(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
+        String mapId = device.sendCommand(new GetActiveMapIdCommand());
+        MapRenderer renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)));
+        List<MapRoom> rooms = device.sendCommand(new GetMapRoomsCommand(mapId));
+        List<List<MapPoint>> virtualWalls = device.sendCommand(new GetVirtualWallsCommand(mapId));
+        synchronized (this) {
+            this.renderer = renderer;
+            this.rooms = rooms;
+            this.virtualWalls = virtualWalls;
+        }
+    }
+
+    /**
+     * Fetches the positions on the map and the trace of the cleaning run from the device.
+     */
+    void refreshPositions(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
+        setPositions(device.sendCommand(new GetMapPositionsCommand()));
+        fetchTrace(start -> device.sendCommand(new GetMapTraceCommand(start)));
+    }
+
+    /**
+     * Fetches the first part of the trace and the parts after the known points. A part is dropped if the device
+     * reported another cleaning run while it was requested.
+     */
+    void fetchTrace(TraceSource source) throws EcovacsApiException, InterruptedException {
+        String requestedId = traceId();
+        MapTrace first = source.fetch(0);
+        if (!first.traceId().equals(requestedId) || traceLength() < first.points().size()) {
+            addRequestedTrace(first, requestedId);
+        }
+        int length = traceLength();
+        while (length < first.total() && first.traceId().equals(traceId())) {
+            addRequestedTrace(source.fetch(length), first.traceId());
+            int newLength = traceLength();
+            if (newLength <= length) {
+                // the part didn't add new points, stop instead of requesting it again
+                break;
+            }
+            length = newLength;
+        }
+    }
+
+    synchronized void setPositions(MapPositions positions) {
+        this.positions = positions;
+    }
+
+    /**
+     * Adds a part of the trace. Points it overlaps are replaced, points after it are kept. A part from another cleaning
+     * run replaces the known trace.
+     *
+     * @return whether the part was added
+     */
+    synchronized boolean addTrace(MapTrace part) {
+        if (part.traceId().isEmpty() && part.points().isEmpty()) {
+            return false;
+        }
+        if (!part.traceId().equals(traceId)) {
+            traceId = part.traceId();
+            trace.clear();
+        }
+        if (part.start() > trace.size() || part.points().isEmpty()) {
+            return false;
+        }
+        int overlap = Math.min(trace.size() - part.start(), part.points().size());
+        trace.subList(part.start(), part.start() + overlap).clear();
+        trace.addAll(part.start(), part.points());
+        return true;
+    }
+
+    private synchronized void addRequestedTrace(MapTrace part, String requestedId) {
+        if (traceId.equals(requestedId)) {
+            addTrace(part);
+        }
+    }
+
+    /**
+     * Describes the rooms of the map as JSON array. Each room has the letter used by the spotArea command as ID, its
+     * name, and its center and outline in percent of the width and height of the rendered image.
+     */
+    synchronized @Nullable String describeRooms() {
+        MapRenderer renderer = this.renderer;
+        if (renderer == null) {
+            return null;
+        }
+        JsonArray result = new JsonArray();
+        for (MapRoom room : rooms) {
+            String letter = toRoomLetter(room.id());
+            if (letter == null) {
+                continue;
+            }
+            JsonArray outline = new JsonArray();
+            renderer.getLayout().rooms().stream().filter(area -> area.roomId().equals(room.id())).findFirst()
+                    .ifPresent(area -> area.points().forEach(p -> outline.add(toJson(renderer.toImagePercent(p)))));
+            JsonObject entry = new JsonObject();
+            entry.addProperty("id", letter);
+            entry.addProperty("name", room.name());
+            entry.add("center", toJson(renderer.toImagePercent(room.center())));
+            entry.add("outline", outline);
+            result.add(entry);
+        }
+        return result.toString();
+    }
+
+    private static @Nullable String toRoomLetter(String roomId) {
+        try {
+            int index = Integer.parseInt(roomId);
+            return index >= 0 && index < 26 ? String.valueOf((char) ('A' + index)) : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static JsonArray toJson(double[] point) {
+        JsonArray result = new JsonArray();
+        result.add(point[0]);
+        result.add(point[1]);
+        return result;
+    }
+
+    synchronized byte @Nullable [] render() throws IOException {
+        MapRenderer renderer = this.renderer;
+        return renderer != null ? renderer.render(rooms, virtualWalls, positions, trace) : null;
+    }
+
+    synchronized int traceLength() {
+        return trace.size();
+    }
+
+    synchronized String traceId() {
+        return traceId;
+    }
+}

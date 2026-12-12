@@ -313,6 +313,30 @@ public class MiIoBasicHandlerRefreshOnceTest {
     }
 
     @Test
+    public void sourcePropertiesOfALinkedColorChannelArePolled() throws IOException {
+        loadPropertiesFromDatabase("yeelink.light.color1.json");
+
+        linkOnly("rgbColor");
+        assertEquals(List.of("[\"power\",\"bright\",\"rgb\"]"), handler.pollProperties(device));
+        linkOnly("rgbColor", "brightness");
+        assertEquals(List.of("[\"power\",\"bright\",\"rgb\"]"), handler.pollProperties(device));
+        linkOnly("colorTemperature");
+        assertEquals(List.of("[\"ct\"]"), handler.pollProperties(device));
+    }
+
+    private void linkOnly(String... channels) {
+        when(callback.isChannelLinked(any(ChannelUID.class)))
+                .thenAnswer(invocation -> List.of(channels).contains(invocation.<ChannelUID> getArgument(0).getId()));
+    }
+
+    private void loadPropertiesFromDatabase(String fileName) throws IOException {
+        loadFromDatabase(fileName, "");
+        handler.refreshList.addAll(device.getDevice().getChannels().stream()
+                .filter(channel -> channel.getRefresh() && channel.getChannelCustomRefreshCommand().isBlank())
+                .toList());
+    }
+
+    @Test
     public void readOncePropertyIsLeftOutOfLaterRequests() {
         load(ONCE_PROPERTY, EVERY_PROPERTY);
 

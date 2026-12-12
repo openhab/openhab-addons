@@ -17,6 +17,7 @@ import java.net.SocketException;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -45,32 +46,47 @@ import com.google.gson.Gson;
  *
  * @author Markus Katter - Initial contribution
  * @author Jan Vybíral - Hashed token authentication
+ * @author Reto Hui - Bound bridge request time
  */
 @NonNullByDefault
 public class NukiHttpClient {
+
+    // Lock actions and direct state reads wait for Bluetooth.
+    private static final long REQUEST_TIMEOUT_MS = 45_000;
 
     private final Logger logger = LoggerFactory.getLogger(NukiHttpClient.class);
 
     private final HttpClient httpClient;
     private final Gson gson;
     private final NukiLinkBuilder linkBuilder;
+    private final long requestTimeoutMs;
 
     public NukiHttpClient(HttpClient httpClient, NukiLinkBuilder linkBuilder) {
+        this(httpClient, linkBuilder, REQUEST_TIMEOUT_MS);
+    }
+
+    NukiHttpClient(HttpClient httpClient, NukiLinkBuilder linkBuilder, long requestTimeoutMs) {
         logger.debug("Instantiating NukiHttpClient");
         this.httpClient = httpClient;
         this.linkBuilder = linkBuilder;
+        this.requestTimeoutMs = requestTimeoutMs;
         gson = new Gson();
     }
 
     private synchronized ContentResponse executeRequest(URI uri)
             throws InterruptedException, ExecutionException, TimeoutException {
         logger.debug("executeRequest({})", uri);
-        ContentResponse contentResponse = httpClient.GET(uri);
+        ContentResponse contentResponse = httpClient.newRequest(uri).timeout(requestTimeoutMs, TimeUnit.MILLISECONDS)
+                .send();
         logger.debug("contentResponseAsString[{}]", contentResponse.getContentAsString());
         return contentResponse;
     }
 
     private NukiBaseResponse handleException(Exception e) {
+        if (e instanceof TimeoutException) {
+            logger.debug("Nuki bridge request timed out: {}", e.getMessage());
+            return new NukiBaseResponse(HttpStatus.REQUEST_TIMEOUT_408, "Timeout while calling the Nuki bridge");
+        }
         if (e instanceof ExecutionException) {
             Throwable cause = e.getCause();
             if (cause instanceof HttpResponseException causeException) {

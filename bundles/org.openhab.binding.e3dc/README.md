@@ -1,0 +1,767 @@
+# E3/DC Binding
+
+This binding integrates [E3/DC](https://www.e3dc.com/) home power plants over the RSCP interface.
+RSCP is the manufacturer's own protocol, so the binding controls far more than the Modbus interface offers, including the battery power settings and the individual wallboxes.
+
+The connection is a TCP socket on port 5033 by default and every frame is encrypted, so the RSCP password configured on the device is required.
+
+## Supported Things
+
+| Thing Type       | ID               | Description                                                               |
+| ---------------- | ---------------- | ------------------------------------------------------------------------- |
+| E3/DC Connection | `device`         | The connection to one E3/DC device. All other things require this bridge. |
+| Power Plant      | `power-plant`    | Power flows, battery, inverter, energy counters and system information.   |
+| Wallbox          | `wallbox`        | Values of one wallbox attached to the power plant.                        |
+| Power Meter      | `power-meter`    | Phase values of one power meter attached to the power plant.              |
+| Battery          | `battery`        | Values of one battery, such as its voltage, current and state of health.  |
+| Battery Module   | `battery-module` | Values of one battery cell module, such as its state of health.           |
+
+## Discovery
+
+The RSCP interface does not announce itself on the network, so the `device` bridge has to be added manually.
+
+What a scan proposes:
+
+| Thing            | How it is found                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `power-plant`    | Always, one per bridge.                                                                                                                         |
+| `battery`        | The device is asked which batteries it has. Every battery that answers with values is proposed.                                                 |
+| `battery-module` | The cell modules that each battery reports, one thing per battery and module.                                                                   |
+| `power-meter`    | The device reports no count. The indexes 0 to 7 are asked for, and each one that answers with values and at least one active phase is proposed. |
+| `wallbox`        | The device reports no count. The indexes 0 to 7 are asked for, and each one that answers with values is proposed.                               |
+
+A background scan runs 5 seconds after the connection to the device came up (also after every reconnect), and after that once an hour.
+
+If a thing is missing, or one is proposed that does not exist, set the log level of the binding to `DEBUG`.
+The scan then logs, for every index it asked for, whether the device answered with values and the complete answer, including the answers for indexes that were not proposed.
+The lines start with "Discovery scan" and "Answer for" and show how the device answers for an index it does not have.
+
+## Thing Configuration
+
+### `device` Thing Configuration
+
+| Name            | Type    | Description                                                                                                       | Default | Required | Advanced |
+| --------------- | ------- | ----------------------------------------------------------------------------------------------------------------- | ------- | -------- | -------- |
+| host            | text    | Host name or IP address of the E3/DC device.                                                                      | N/A     | yes      | no       |
+| port            | integer | TCP port of the RSCP interface.                                                                                   | 5033    | no       | yes      |
+| username        | text    | User name of the E3/DC account, usually the e-mail address.                                                       | N/A     | yes      | no       |
+| password        | text    | Password of the E3/DC account.                                                                                    | N/A     | yes      | no       |
+| rscpPassword    | text    | Encryption key configured on the device.                                                                          | N/A     | yes      | no       |
+| refreshInterval | integer | Interval the device is polled in seconds, between 1 and 300.                                                      | 5       | no       | no       |
+| historyInterval | integer | Interval the history counters are requested in minutes, between 1 and 1440. Never shorter than `refreshInterval`. | 15      | no       | no       |
+| timeout         | integer | Timeout for a single request in seconds, between 1 and 60.                                                        | 10      | no       | yes      |
+
+#### The credentials
+
+The bridge needs two kinds of credentials: `username` and `password` are the E3/DC account credentials (usually an e-mail address), not a device-local account, while `rscpPassword` is the separate key that encrypts the connection, configured on the device under _Main Page → Personalize → User profile → RSCP password_.
+The RSCP key is not checked against a user, so a wrong key makes the device drop the connection instead of answering with an authentication error.
+The same three values are used by [rscp2mqtt](https://github.com/pvtom/rscp2mqtt).
+
+### `power-plant`, `wallbox`, `power-meter`, `battery` and `battery-module` Thing Configuration
+
+| Thing Type       | Name         | Type    | Description                                                            | Default | Required |
+| ---------------- | ------------ | ------- | ---------------------------------------------------------------------- | ------- | -------- |
+| `wallbox`        | deviceIndex  | integer | Zero based index of the wallbox on the device (0 to 7).                | 0       | yes      |
+| `power-meter`    | deviceIndex  | integer | Zero based index of the power meter on the device (0 to 7).            | 0       | yes      |
+| `battery`        | deviceIndex  | integer | Zero based index of the battery on the device (0 to 7).                | 0       | yes      |
+| `battery-module` | batteryIndex | integer | Zero based index of the battery that reports the cell module (0 to 7). | 0       | yes      |
+| `battery-module` | moduleIndex  | integer | Zero based index of the cell module inside its battery (0 to 31).      | N/A     | yes      |
+
+The module index counts the cell modules inside one battery: a system with several batteries reports module 0 once per battery, so a cell module is addressed by the pair of battery and module index.
+
+### Thing Status
+
+A child thing whose configured index the device does not answer for never becomes `ONLINE`; it goes `OFFLINE` with the detail `CONFIGURATION_ERROR`.
+
+#### Connection problems
+
+| Status detail                                           | Meaning                                                                                                                                                                      |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMMUNICATION_ERROR` with `closed after 0 of 32 bytes` | The device accepted the TCP connection and closed it without answering. Usually the `rscpPassword` does not match the key on the device, so the request cannot be decrypted. |
+| `COMMUNICATION_ERROR` with a timeout                    | Nothing arrived at all. The host or port is wrong, or a firewall drops the connection.                                                                                       |
+| `COMMUNICATION_ERROR` about the credentials             | The device answered with access denied, so `username` or `password` is wrong.                                                                                                |
+
+For a protocol level trace of the handshake, raise the log level for the RSCP client:
+
+```text
+log:set TRACE org.openhab.binding.e3dc.internal.rscp
+```
+
+At `DEBUG` the log names the host, the port, the account that is being authenticated and, on failure, whether the device stayed silent or closed the connection.
+Passwords and the RSCP key are never logged.
+
+## Thing Properties
+
+The binding reads these values once after the thing came online.
+
+| Thing Type       | Properties                                                                                                                                                                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `power-plant`    | `firmwareVersion`, `serialNumber`, `productionDate`, `timeZone`, `installedPeakPower`, `inverterCount`, `batteryCount`, `couplingMode`                                                                                                                                             |
+| `battery`        | `deviceName`, `moduleCount`                                                                                                                                                                                                                                                        |
+| `battery-module` | `deviceName`, `vendor`, `manufactureDate`, `serialNumber`, `serialCode`, `firmwareVersion`, `protocolVersion`, `tableVersion`, `pcbVersion`, `designVoltage`, `maxChargeVoltage`, `maxChargeCurrent`, `maxDischargeCurrent`, `sensorCount`, `seriesCellCount`, `parallelCellCount` |
+
+## Channels
+
+The channels are grouped per aspect.
+Power values are reported in `W`, energy counters in `kWh`.
+
+### Channel Group `power`
+
+| Channel             | Type                 | Description                                     |
+| ------------------- | -------------------- | ----------------------------------------------- |
+| solar-power         | Number:Power         | Photovoltaic power currently produced           |
+| battery-power       | Number:Power         | Power flowing into or out of the battery        |
+| house-power         | Number:Power         | Power currently consumed by the household       |
+| grid-power          | Number:Power         | Power drawn from or fed into the grid           |
+| additional-power    | Number:Power         | Power of an additional producer or consumer     |
+| wallbox-power       | Number:Power         | Power drawn by all wallboxes                    |
+| wallbox-solar-power | Number:Power         | Part of the wallbox power that comes from solar |
+| autarky             | Number:Dimensionless | Share of consumption covered by the power plant |
+| self-consumption    | Number:Dimensionless | Share of production used on site                |
+
+### Channel Group `battery`
+
+| Channel                   | Type                 | Description                                     |
+| ------------------------- | -------------------- | ----------------------------------------------- |
+| soc                       | Number:Dimensionless | Battery state of charge                         |
+| rsoc                      | Number:Dimensionless | State of charge the battery reports itself      |
+| remaining-charge-power    | Number:Power         | Charge power still available                    |
+| remaining-discharge-power | Number:Power         | Discharge power still available                 |
+| charging-lock             | Switch               | Battery charging is currently blocked           |
+| discharging-lock          | Switch               | Battery discharging is currently blocked        |
+| charging-throttled        | Switch               | Battery charging is currently limited           |
+| charging-time-lock        | Switch               | Battery charging is blocked by a time window    |
+| discharging-time-lock     | Switch               | Battery discharging is blocked by a time window |
+
+### Channel Group `grid`
+
+| Channel           | Type                 | Description                                                       |
+| ----------------- | -------------------- | ----------------------------------------------------------------- |
+| active-phases     | Number               | Number of phases in use (1 to 3)                                  |
+| limit-active      | Switch               | Grid consumption is currently limited                             |
+| derate-at-percent | Number:Dimensionless | Share of the installed peak power at which the feed in is reduced |
+| derate-at-power   | Number:Power         | Power at which the feed in is reduced                             |
+
+### Channel Group `inverter`
+
+| Channel           | Type                     | Description                                     |
+| ----------------- | ------------------------ | ----------------------------------------------- |
+| ac-power-l1       | Number:Power             | Alternating current power of phase L1           |
+| ac-power-l2       | Number:Power             | Alternating current power of phase L2           |
+| ac-power-l3       | Number:Power             | Alternating current power of phase L3           |
+| ac-voltage-l1     | Number:ElectricPotential | Alternating current voltage of phase L1         |
+| ac-voltage-l2     | Number:ElectricPotential | Alternating current voltage of phase L2         |
+| ac-voltage-l3     | Number:ElectricPotential | Alternating current voltage of phase L3         |
+| ac-current-l1     | Number:ElectricCurrent   | Alternating current of phase L1                 |
+| ac-current-l2     | Number:ElectricCurrent   | Alternating current of phase L2                 |
+| ac-current-l3     | Number:ElectricCurrent   | Alternating current of phase L3                 |
+| apparent-power-l1 | Number:Power             | Apparent power of phase L1                      |
+| apparent-power-l2 | Number:Power             | Apparent power of phase L2                      |
+| apparent-power-l3 | Number:Power             | Apparent power of phase L3                      |
+| reactive-power-l1 | Number:Power             | Reactive power of phase L1                      |
+| reactive-power-l2 | Number:Power             | Reactive power of phase L2                      |
+| reactive-power-l3 | Number:Power             | Reactive power of phase L3                      |
+| energy-total-l1   | Number:Energy            | Energy produced on phase L1 since commissioning |
+| energy-total-l2   | Number:Energy            | Energy produced on phase L2 since commissioning |
+| energy-total-l3   | Number:Energy            | Energy produced on phase L3 since commissioning |
+| energy-day-l1     | Number:Energy            | Energy produced on phase L1 today               |
+| energy-day-l2     | Number:Energy            | Energy produced on phase L2 today               |
+| energy-day-l3     | Number:Energy            | Energy produced on phase L3 today               |
+| ac-frequency      | Number:Frequency         | Grid frequency measured by the inverter         |
+| on-grid           | Switch                   | Whether the inverter is connected to the grid   |
+| string-count      | Number                   | Number of photovoltaic strings in use           |
+
+#### Trackers and temperature sensors
+
+The number of PV trackers and temperature sensors depends on the installation, and the device reports the number of used strings wrongly (an S10 with two connected strings reports one).
+The binding therefore does not rely on that number; on every poll it asks the inverter for the indexes 0 to 5 of the trackers and of the temperature sensors, each with its own request, and an index the inverter does not have is answered with an error, which does not stop the others.
+The `string-count` channel reports the number of strings the device says it uses.
+
+For every index that answers with a value the binding creates channels at runtime, numbered from 1:
+
+| Channel           | Type                     | Description                               |
+| ----------------- | ------------------------ | ----------------------------------------- |
+| tracker-N-power   | Number:Power             | Direct current power of tracker N         |
+| tracker-N-voltage | Number:ElectricPotential | Direct current voltage of tracker N       |
+| tracker-N-current | Number:ElectricCurrent   | Direct current of tracker N               |
+| temperature-N     | Number:Temperature       | Temperature of sensor N of the inverter   |
+
+- The channels appear with the first poll after the thing came online; a tracker that is connected later gets its channels as soon as the inverter answers for it.
+- Channels are only added, never removed, so the link of an item survives a poll the device fails to answer.
+  Delete a channel of a tracker that is gone for good by hand.
+- A tracker that is installed but not connected may answer with zeros, in which case it gets channels too.
+- Earlier versions declared `tracker-1`, `tracker-2` and `temperature-1` to `temperature-4` in the thing description.
+  Their channels keep their ids and are converted to the generic channel types, so existing links stay.
+
+#### The `on-grid` channel
+
+`on-grid` reports whether the PV inverter is connected to the grid.
+The inverter is a unit of its own and disconnects when it stops producing, in its night mode and while the PV power is below the power it needs to start, so the channel switches at dawn and dusk and may also switch during the day when the inverter restarts.
+It says nothing about the connection of the house to the grid: the energy manager stays on the grid and the battery supplies the loads while the inverter is off.
+A rule can read the channel to tell whether the photovoltaic system is producing; the `ac-power-l1` to `ac-power-l3` channels tell how much it produces.
+While the inverter is off, no grid frequency is measured either, see [the `ac-frequency` channel](#the-ac-frequency-channel).
+
+#### The `ac-frequency` channel
+
+The frequency is measured by the PV inverter, not by the power meter at the grid connection, and only while the inverter is connected to the grid and running.
+It switches off when there is no photovoltaic power and the battery neither charges nor discharges; the device then keeps answering with the last value it measured instead of an error or zero, and the binding publishes what it receives.
+The channel therefore repeats one value until the inverter returns, while the other values of the group fall back to zero.
+The repeated value is a valid number, so the binding cannot tell it apart from a measurement; `on-grid` tells whether the value is current.
+In a chart the repeated value is a straight line, which looks like a gap in the persisted data, so the chart alone does not tell the two apart.
+
+### Channel Group `system`
+
+| Channel      | Type   | Description                                    |
+| ------------ | ------ | ---------------------------------------------- |
+| powersave    | Switch | Power saving mode is active                    |
+| has-messages | Switch | The energy manager holds at least one message  |
+| messages     | String | Messages of the energy manager as a JSON array |
+
+The firmware version, the serial number and the other fixed values of the power plant are [thing properties](#thing-properties).
+
+### Channel Group `battery-limits`
+
+The limits for charging and discharging the battery.
+The four settable channels are written as one request, see [Writable Channels](#writable-channels).
+
+| Channel                 | Type         | Description                                   |
+| ----------------------- | ------------ | --------------------------------------------- |
+| max-charge-power        | Number:Power | Configured limit for battery charging         |
+| max-discharge-power     | Number:Power | Configured limit for battery discharging      |
+| discharge-start-power   | Number:Power | Power above which the battery is discharged   |
+| power-limits-used       | Switch       | Configured power limits are active            |
+| charge-limit-battery    | Number:Power | Charge power limit reported by the battery    |
+| charge-limit-dcdc       | Number:Power | Charge power limit of the DC/DC converter     |
+| charge-limit-used       | Number:Power | Charge power limit currently applied          |
+| charge-limit-user       | Number:Power | Charge power limit set by the user            |
+| discharge-limit-battery | Number:Power | Discharge power limit reported by the battery |
+| discharge-limit-dcdc    | Number:Power | Discharge power limit of the DC/DC converter  |
+| discharge-limit-used    | Number:Power | Discharge power limit currently applied       |
+| discharge-limit-user    | Number:Power | Discharge power limit set by the user         |
+
+### Channel Group `battery-mode`
+
+| Channel                  | Type   | Description                                     |
+| ------------------------ | ------ | ----------------------------------------------- |
+| active-mode              | Number | Operating mode of the energy management system  |
+| set-power-mode           | String | Forced battery mode for a number of poll cycles |
+| weather-regulated-charge | Switch | Charging follows the weather forecast           |
+
+#### Power mode
+
+`battery-mode#set-power-mode` forces the battery into a mode, the same way as the `set/power_mode` topic of rscp2mqtt.
+It is a command channel: it carries no state and offers a few presets as command options.
+The text is one of:
+
+| Text                           | Effect                                                  |
+| ------------------------------ | ------------------------------------------------------- |
+| `auto`                         | The energy manager decides again. Ends a forced mode.   |
+| `idle:<cycles>`                | The battery neither charges nor discharges.             |
+| `charge:<watts>:<cycles>`      | The battery charges with the given power.               |
+| `discharge:<watts>:<cycles>`   | The battery discharges with the given power.            |
+| `grid_charge:<watts>:<cycles>` | The battery charges with the given power from the grid. |
+
+The device keeps a forced mode only for a short time, so the binding sends the mode again with every poll cycle, as many times as `<cycles>` says.
+With the refresh interval of the bridge, `<cycles>` times the interval is the duration, for example `charge:2000:10` charges with 2000 W for ten poll cycles; after that the device returns to automatic.
+A new text replaces the one before, and `auto` ends it at once.
+The presets use 60 cycles; how long that lasts depends on the refresh interval of the bridge.
+
+The same is available as the thing action `setPowerMode(mode, watts, cycles)` with `mode` being `auto`, `idle`, `charge`, `discharge` or `grid_charge`.
+
+### Channel Group `wallbox-priority`
+
+How the house battery and the wallbox share the energy.
+
+| Channel                   | Type                 | Description                                                          |
+| ------------------------- | -------------------- | -------------------------------------------------------------------- |
+| charge-battery-before-car | Switch               | The house battery is charged before the car                          |
+| discharge-battery-to-car  | Switch               | The house battery may discharge into the car                         |
+| discharge-until           | Number:Dimensionless | State of charge down to which the battery may discharge into the car |
+| battery-off-in-mix-mode   | Switch               | No battery charging while the wallbox charges in mix mode            |
+
+### Channel Group `idle-periods`
+
+> **Warning:** Battery controlling can be handled from different clients and the "mixed use" can cause trouble.
+> The ways are the **AI 360** (battery handling in control of the internal E3DC power plant control), the **block charge / discharge switch** (easy handling to enable / disable charging and discharging via rules) and **manual schedules** via the MyE3DC app or rules (your own handling!).
+>
+> Decide for one of these ways at a time.
+> They write to the same idle periods and power settings of the device and can overwrite each other.
+
+| Channel           | Type   | Description                                         |
+| ----------------- | ------ | --------------------------------------------------- |
+| enabled           | Switch | Whether the device uses the configured idle periods |
+| charge-periods    | String | Periods in which charging is locked                 |
+| discharge-periods | String | Periods in which discharging is locked              |
+| block-charging    | Switch | Blocks charging of the battery around the clock     |
+| block-discharging | Switch | Blocks discharging of the battery around the clock  |
+
+The `charge-periods` and `discharge-periods` channels show the periods during which the battery is locked against charging or discharging.
+Each line reads `name:days:active:hh:mm-hh:mm`, for example:
+
+```text
+weekend:saturday,sunday:true:08:00-18:00
+```
+
+The days are a comma separated list of `monday` to `sunday`; each channel holds the periods of its own direction, so a line names no mode.
+The device replaces the whole list on every write, so the binding offers one channel per direction:
+
+- Sending text to `charge-periods` replaces the periods of charging and keeps those of discharging; `discharge-periods` does the same for discharging.
+  An empty text removes all periods of that direction.
+- A period is only written when every line is valid, the names are unique and each period ends after it starts.
+  The reason is logged as a warning otherwise.
+- The list of both directions can also be read and replaced with the [thing actions](#thing-actions) `getIdlePeriods` and `setIdlePeriods`.
+  A single period is removed with the action `deleteIdlePeriod`.
+  To add or change one period, read the list with `getIdlePeriods` and write it back with `setIdlePeriods`.
+
+#### The block switches
+
+The device has no function that simply blocks charging or discharging of the battery.
+The switches `block-charging` and `block-discharging` provide it with an idle period of their own that locks the battery on all seven days, from 00:00 to 23:59:
+
+| Switch              | Idle period it manages                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| `block-charging`    | `OH_Block_Charge:monday,tuesday,wednesday,thursday,friday,saturday,sunday:charge:true:00:00-23:59`       |
+| `block-discharging` | `OH_Block_Discharge:monday,tuesday,wednesday,thursday,friday,saturday,sunday:discharge:true:00:00-23:59` |
+
+- `ON` adds the period to the list and switches on the use of idle periods (`idle-periods#enabled`), because the period has no effect otherwise.
+- `OFF` removes the period again.
+  The use of idle periods stays switched on.
+- All other periods of the list are kept.
+  The switch is `ON` as soon as the list holds an active entry of the right mode, no matter who created it or on which days and at which times it applies, and `OFF` when it holds none.
+  If another active entry still exists, `OFF` removes only the period of the switch and the switch stays `ON`.
+- The names differ from the `Charge_Limiter` and `Discharge_Limiter` periods of rscp2mqtt, so both can run next to each other.
+- The device counts in minutes and has no 24:00, which is why the period ends at 23:59.
+
+The same list can be read and replaced as a whole with the [thing actions](#thing-actions), for example to add periods for single weekdays next to the block switches.
+
+### Channel Group `manual-battery-charge`
+
+Starts a manual battery charge and reports its state.
+
+| Channel                  | Type          | Description                                                                                                                  |
+| ------------------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| set-manual-charge        | Number:Energy | Command only: starts a manual battery charge with this energy, offered in steps of 500 Wh up to the energy the battery holds |
+| manual-charge-active     | Switch        | A manual battery charge is currently running                                                                                 |
+| manual-charge-target     | Number:Energy | Energy the manual battery charge started last was started with                                                               |
+| manual-charge-energy     | Number:Energy | Energy charged so far by the manual battery charge started last                                                              |
+| manual-charge-remaining  | Number:Energy | Energy the running manual battery charge still has to charge, 0 when none is running                                         |
+| manual-charge-last-start | DateTime      | Time the last manual battery charge was started                                                                              |
+
+The device reports the energies in Wh, and the channels publish them in Wh.
+`manual-charge-remaining` is calculated by the binding as `manual-charge-target` less `manual-charge-energy`.
+While a charge runs, the charged energy can start slightly below zero, as it follows the battery power.
+
+The energy the `set-manual-charge` channel offers is not a fixed list: the binding derives it from the battery it reads, the usable capacity in `Ah` times the battery voltage, so the choices end at the energy the installed battery holds.
+A battery that is not reported yet, for example because there is no battery thing, leaves the channel without choices, and it accepts any energy in that case.
+
+While no manual charge has started yet, the device fills `manual-charge-last-start` with a placeholder far in the future; the binding publishes `UNDEF` for it, so the item stays empty until the first manual charge has started.
+
+To see what the device reports, enable debug logging for the binding:
+
+```text
+log:set DEBUG org.openhab.binding.e3dc
+```
+
+The binding then logs the values of the manual charge whenever they change, and the command that starts a charge.
+Trace logging shows the whole answer with the RSCP type of every value with every poll.
+
+### Channel Group `history`
+
+The history group reports the energy counters and the two shares of a whole period.
+The device answers the history containers only when the request states the period, which the binding derives from the current date in the time zone of the openHAB installation.
+The channels are named `<period>-<suffix>`, with `<period>` being `day` (the completed day), `week` (the last seven days), `month` (the current month) or `year` (the current year):
+
+| Channel suffix        | Type                 | Description                                     |
+| --------------------- | -------------------- | ----------------------------------------------- |
+| `solar`               | Number:Energy        | Photovoltaic energy of the period               |
+| `house`               | Number:Energy        | Household energy of the period                  |
+| `grid-in`             | Number:Energy        | Energy drawn from the grid in the period        |
+| `grid-out`            | Number:Energy        | Energy fed into the grid in the period          |
+| `battery-in`          | Number:Energy        | Energy charged into the battery in the period   |
+| `battery-out`         | Number:Energy        | Energy taken from the battery in the period     |
+| `autarky`             | Number:Dimensionless | Share of consumption covered by the power plant |
+| `consumed-production` | Number:Dimensionless | Share of production used on site                |
+
+For example, `day-solar` is the photovoltaic energy of the completed day and `year-autarky` is the autarky of the current year.
+The earlier periods are published as time series entries with a date in the past, see [History Fetch](#history-fetch); only a persistence service with a real time series database can store them.
+
+### Channel Group `emergency`
+
+The group holds the reserve, the part of the battery the device keeps available for emergency power, and the state of the emergency power supply.
+
+| Channel         | Type                 | Description                                              |
+| --------------- | -------------------- | -------------------------------------------------------- |
+| percent         | Number:Dimensionless | Share of the battery kept for emergency power            |
+| energy          | Number:Energy        | Energy kept for emergency power                          |
+| energy-max      | Number:Energy        | Highest reserve the battery can hold for emergency power |
+| last-soc        | Number:Dimensionless | State of charge the battery was left with                |
+| power-status    | Number               | State of the emergency power supply                      |
+| power-available | Switch               | Emergency power reserve is available                     |
+
+The energy the `energy` channel offers is not a fixed list: the device states with `energy-max` how much energy it accepts as reserve, and the binding offers whole kilowatt hours from zero up to that value, so the choices fit the installed battery.
+The `percent` channel keeps its fixed steps, because a share of the battery means the same for every battery size.
+
+#### Emergency power status
+
+The `power-status` channel reports the state of the emergency power supply of the device.
+It carries a state mapping, so the item shows the meaning instead of the number:
+
+| Value   | Meaning                                                                     |
+| ------- | --------------------------------------------------------------------------- |
+| 0       | Not supported: the device has no emergency power supply                     |
+| 1       | Emergency power active: the grid failed and the battery supplies the house  |
+| 2       | Emergency power inactive                                                    |
+| 3       | Emergency power not available                                               |
+| 4       | Motor switch not on: the motor switch of an S10 E is not in the on position |
+
+These are the states E/3DC documents for the emergency power status of its devices.
+The Modbus interface reports the same status in register 40084, where the states are described in words.
+
+### Writable Channels
+
+The following channels accept commands and write the value to the device.
+A value that the device reports is set through the channel that reports it, so there is one channel per value and no second one for writing it.
+The charge and discharge limits are written as one container because switching the power limits off resets the enclosed limits: a write for one of them always carries the other values that were last read from the device.
+
+| Channel Group                     | Writable channels                                                                                                   |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `battery-limits`                  | `max-charge-power`, `max-discharge-power`, `discharge-start-power`, `power-limits-used`                             |
+| `wallbox-priority`                | `discharge-battery-to-car`, `charge-battery-before-car`, `discharge-until`, `battery-off-in-mix-mode`               |
+| `battery-mode`                    | `weather-regulated-charge`, `set-power-mode`                                                                        |
+| `manual-battery-charge`           | `set-manual-charge`                                                                                                 |
+| `idle-periods`                    | `enabled`, `charge-periods`, `discharge-periods`, `block-charging`, `block-discharging`                             |
+| `emergency`                       | `percent`, `energy`                                                                                                 |
+| `status-control` (wallbox)        | `sun-mode`, `suspended`, `toggle`, `auto-phase-switch`, `min-charge-current`, `max-charge-current`, `number-phases` |
+
+A channel state is only updated after the device acknowledged the write, so a rejected command leaves the channel untouched.
+The commands of a thing run one after another on the shared scheduler and never block the framework thread, so a command waits while the device answers the one before it.
+Waiting commands are dropped when the thing is disposed.
+
+A wallbox value is written as the parameter of the request that names it, which is also how the value is read: every wallbox control is one channel that reports and sets its value.
+The `plugged`, `locked` and `charging` channels report states the device decides, so they are read only.
+
+### Channel Groups of the `wallbox` Thing
+
+The channels of a wallbox are spread over three groups.
+All of them are read from the same request, so the grouping costs nothing at the device.
+
+#### Group `status-control`
+
+| Channel              | Type                   | Description                                          |
+| -------------------- | ---------------------- | ---------------------------------------------------- |
+| plugged              | Switch                 | A vehicle is connected                               |
+| locked               | Switch                 | The connector is locked                              |
+| charging             | Switch                 | A charging session is running                        |
+| key-state            | Switch                 | State of the wallbox key switch                      |
+| soc                  | Number:Dimensionless   | State of charge of the connected vehicle             |
+| sun-mode             | Switch                 | Charging uses surplus photovoltaic power             |
+| suspended            | Switch                 | Charging is currently suspended                      |
+| toggle               | Switch                 | Suspends or resumes the charging, goes back to `OFF` |
+| min-charge-current   | Number:ElectricCurrent | Lowest charging current allowed, 6 to 16 A           |
+| max-charge-current   | Number:ElectricCurrent | Highest charging current allowed, 6 to 16 A          |
+| number-phases        | Number                 | Number of phases used for charging, 1 or 3           |
+| auto-phase-switch    | Switch                 | Wallbox changes the number of phases by itself       |
+
+#### Group `session`
+
+The wallbox reports the phase and energy values for the last charging session.
+They are not live values and not daily or lifetime counters.
+The power values are live.
+
+| Channel     | Type          | Description                                                          |
+| ----------- | ------------- | -------------------------------------------------------------------- |
+| power-l1    | Number:Power  | Power on phase L1                                                    |
+| power-l2    | Number:Power  | Power on phase L2                                                    |
+| power-l3    | Number:Power  | Power on phase L3                                                    |
+| phase-l1    | Switch        | Whether the wallbox charged on phase L1 in the last charging session |
+| phase-l2    | Switch        | Whether the wallbox charged on phase L2 in the last charging session |
+| phase-l3    | Switch        | Whether the wallbox charged on phase L3 in the last charging session |
+| energy-l1   | Number:Energy | Energy drawn on phase L1 in the last charging session                |
+| energy-l2   | Number:Energy | Energy drawn on phase L2 in the last charging session                |
+| energy-l3   | Number:Energy | Energy drawn on phase L3 in the last charging session                |
+
+#### Group `counters`
+
+| Channel | Type          | Description                               |
+| ------- | ------------- | ----------------------------------------- |
+| total   | Number:Energy | Energy charged through this wallbox       |
+| solar   | Number:Energy | Energy taken from the photovoltaic system |
+
+### Channel Group `meter`
+
+| Channel         | Type                     | Description                         |
+| --------------- | ------------------------ | ----------------------------------- |
+| power-l1        | Number:Power             | Power on phase L1                   |
+| power-l2        | Number:Power             | Power on phase L2                   |
+| power-l3        | Number:Power             | Power on phase L3                   |
+| voltage-l1      | Number:ElectricPotential | Voltage on phase L1                 |
+| voltage-l2      | Number:ElectricPotential | Voltage on phase L2                 |
+| voltage-l3      | Number:ElectricPotential | Voltage on phase L3                 |
+| active-phases   | Number                   | Number of phases in use (1 to 3)    |
+| energy-l1       | Number:Energy            | Energy measured on phase L1         |
+| energy-l2       | Number:Energy            | Energy measured on phase L2         |
+| energy-l3       | Number:Energy            | Energy measured on phase L3         |
+| max-phase-power | Number:Power             | Highest power measured on one phase |
+
+### Channel Group `pack` (battery)
+
+| Channel                   | Type                     | Description                                              |
+| ------------------------- | ------------------------ | -------------------------------------------------------- |
+| voltage                   | Number:ElectricPotential | Voltage of the battery                                   |
+| current                   | Number:ElectricCurrent   | Current of the battery, negative while discharging       |
+| charge-cycles             | Number                   | Number of charge cycles of the battery                   |
+| soh                       | Number:Dimensionless     | State of health of the battery                           |
+| status-code               | Number                   | Status code of the battery                               |
+| error-code                | Number                   | Error code of the battery                                |
+| training-mode             | Number                   | Training mode of the battery                             |
+| design-capacity           | Number:ElectricCharge    | Design capacity in Ah                                    |
+| usable-capacity           | Number:ElectricCharge    | Usable capacity in Ah                                    |
+| usable-remaining-capacity | Number:ElectricCharge    | Stored capacity in Ah, including the reserve             |
+| design-energy             | Number:Energy            | Design energy in kWh, design capacity (Ah) × voltage (V) |
+| usable-energy             | Number:Energy            | Usable energy in kWh, usable capacity (Ah) × voltage (V) |
+| usable-remaining-energy   | Number:Energy            | Stored energy in kWh, stored capacity (Ah) × voltage (V) |
+
+The three energy channels are not reported by the device.
+The binding multiplies the capacity in `Ah` by the battery `voltage` of the same poll.
+The voltage is the present terminal voltage and moves with the state of charge and the load, so the kWh values vary by a few percent over a day.
+The device reports its usable remaining capacity relative to the bottom of its usable window, so that value is negative while the battery is inside its reserve.
+The binding publishes the capacity that is actually stored instead: the sum of the capacities the cell modules report and, when they do not all answer, the reported value plus the reserve (`design-capacity` minus `usable-capacity`); the stored capacity is never negative.
+The capacity channels create items with the unit `Ah`, the energy channels with `kWh`.
+Use `design-energy` and `usable-energy` as rough guides and the ratio `usable-remaining-energy / usable-energy` (or the SOC) for trends.
+
+### Channel Group `module` (battery module)
+
+The module group reports the values of one battery cell module.
+The capacities are published in `Ah`.
+The fixed values of a module, such as its serial number, its design voltage and its cell counts, are [thing properties](#thing-properties).
+
+| Channel                 | Type                     | Description                                                                  |
+| ----------------------- | ------------------------ | ---------------------------------------------------------------------------- |
+| soc                     | Number:Dimensionless     | State of charge of the module                                                |
+| soh                     | Number:Dimensionless     | State of health of the module                                                |
+| voltage                 | Number:ElectricPotential | Voltage of the module                                                        |
+| voltage-avg-30s         | Number:ElectricPotential | Voltage averaged over 30 seconds                                             |
+| current                 | Number:ElectricCurrent   | Current of the module                                                        |
+| current-avg-30s         | Number:ElectricCurrent   | Current averaged over 30 seconds                                             |
+| remaining-capacity      | Number:ElectricCharge    | Remaining capacity in Ah                                                     |
+| full-charge-capacity    | Number:ElectricCharge    | Capacity at full charge in Ah                                                |
+| design-capacity         | Number:ElectricCharge    | Design capacity in Ah                                                        |
+| remaining-energy        | Number:Energy            | Remaining energy in kWh, remaining capacity (Ah) × module voltage (V)        |
+| full-charge-energy      | Number:Energy            | Energy at full charge in kWh, full charge capacity (Ah) × module voltage (V) |
+| design-energy           | Number:Energy            | Design energy in kWh, design capacity (Ah) × module voltage (V)              |
+| charge-high-temperature | Number:Temperature       | Upper temperature limit for charging                                         |
+| charge-low-temperature  | Number:Temperature       | Lower temperature limit for charging                                         |
+| cycles                  | Number                   | Charge cycles the module has completed                                       |
+| status                  | Number                   | Status code reported by the module                                           |
+| warning                 | Number                   | Warning code reported by the module                                          |
+| alarm                   | Number                   | Alarm code reported by the module                                            |
+| error                   | Number                   | Error code reported by the module                                            |
+
+### Channel Group `statistics` (device)
+
+The `statistics` channels report how much the binding occupies the device.
+All channels are advanced and read only.
+They show the last poll and, for the loop ratio, the summary of the last 20 polls.
+
+| Channel              | Type                 | Description                                                                                          |
+| -------------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
+| loop-ratio           | Number:Dimensionless | Time the device was occupied by the connection during the last poll, in percent of `refreshInterval` |
+| loop-ratio-average   | Number:Dimensionless | Average of the loop ratio over the last 20 polls                                                     |
+| loop-ratio-peak      | Number:Dimensionless | Highest loop ratio of the last 20 polls                                                              |
+| poll-duration        | Number:Time          | Time the last request spent on the wire, from sending to the complete answer                         |
+| device-wait          | Number:Time          | Time the device needed to start its answer                                                           |
+| dispatch-time        | Number:Time          | Time openHAB needed to hand the answer to the things                                                 |
+| answer-size          | Number:DataAmount    | Size of the answer to the last request                                                               |
+
+The loop ratio is the time of all requests on the connection (polls, commands and history fetches) divided by the refresh interval.
+A value below 20 % is the working target; above 100 % the interval is shorter than the device needs to answer.
+The values are only published on linked channels.
+The log output (`E3DCBridgeHandler` at DEBUG and TRACE) does not depend on that.
+
+## Thing Actions
+
+The `power-plant` thing provides actions to read and replace the idle periods, the named time windows during which the battery is locked against charging or discharging.
+They work on the same list as the `charge-periods` and `discharge-periods` channels and the [block switches](#the-block-switches).
+
+| Action                                             | Returns   | Description                                                                                                                                                                                                                |
+| -------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getIdlePeriods()`                                 | `String`  | The periods in the device, one per line, or `null` if the device could not be asked                                                                                                                                        |
+| `setIdlePeriods(String periods)`                   | `boolean` | Replaces the whole list and tells whether the device accepted it                                                                                                                                                           |
+| `setPowerMode(String mode, int watts, int cycles)` | `boolean` | Forces a power mode, see [Power mode](#power-mode), and tells whether the device accepted it                                                                                                                               |
+| `deleteIdlePeriod(String name)`                    | `boolean` | Removes the period of that name, keeps the others and tells whether the device accepted it                                                                                                                                 |
+| `fetchPeriodHistory(String period, int count)`     | `int`     | Fetches the finished `day`, `week`, `month` or `year` periods, see [History Fetch](#history-fetch), and returns the number of periods that had data, or `-1` if the arguments are not valid or the device is not connected |
+| `fetchHistory()`                                   | `int`     | Fetches the yearly history of all earlier years once and returns the number of years that had data, or `-1` if the device is not connected                                                                                 |
+
+A period is one line `name:days:mode:active:hh:mm-hh:mm`, with the mode as an additional field compared to the channel format:
+
+```text
+weekend:saturday,sunday:charge:true:08:00-18:00
+```
+
+- The days are a comma separated list of `monday` to `sunday`; the mode is `charge` or `discharge`.
+- `setIdlePeriods` **replaces** the whole list, because the device does it that way.
+  Read the list first with `getIdlePeriods`, change it and write it back to keep the other periods, including the periods `OH_Block_Charge` and `OH_Block_Discharge` of the [block switches](#the-block-switches).
+- An empty text removes all periods.
+  Nothing is sent when a line is malformed, a name is used twice or a period does not end after it starts; the reason is logged as a warning and the action returns `false`.
+- The periods only take effect while the device uses idle periods, see the channel `idle-periods#enabled`.
+  The actions leave this setting alone; the block switches and the channel switch it on.
+
+### History Fetch
+
+The `history#year-*` channels hold the running year as their state.
+The earlier years are only requested when you ask for them with `fetchHistory`, so the device is not asked again and again for values that no longer change.
+
+- The action takes no parameters.
+  It starts at the last completed year and goes back year by year.
+- Each year is requested on its own and published as one entry of a time series, stamped with the start of the year.
+  Persistence stores the years under their date, so the yearly values form one series.
+- It stops after two years in a row without data, which is the case before the device was installed.
+  A single year without data in between is tolerated; a year in which every value is zero counts as without data.
+  The oldest year tried is 2000.
+- Fetching again replaces the entries of the years found.
+- The channels have to be linked to items that a persistence service stores, otherwise the entries are lost.
+  The service has to be a time series database such as InfluxDB or a SQL database (JDBC).
+  **rrd4j is not suitable:** it cannot store values with a date in the past, so the fetched entries would be lost.
+
+```java
+val actions = getActions("e3dc", "e3dc:power-plant:device:plant")
+val years = actions.fetchHistory()
+logInfo("e3dc", "History fetched for " + years + " years")
+```
+
+`fetchPeriodHistory(period, count)` does the same for the `history#day-*`, `history#week-*` and `history#month-*` channels (and for `year`):
+
+- It goes back from the last finished period, at most `count` periods (1 to 400).
+  A week runs from Monday to Sunday, a month is a calendar month.
+  Each entry is stamped with the first day of its period.
+- It stops after three periods in a row without data.
+- Every period is a request to the device, so a large `count` takes a while; the call returns when it is done.
+- The week channels hold the last seven days as their state, so the calendar weeks of the fetch are separate entries.
+
+```java
+val days = actions.fetchPeriodHistory("day", 90)
+```
+
+### Rules DSL
+
+```java
+val actions = getActions("e3dc", "e3dc:power-plant:device:plant")
+
+// read, add a period and write the list back
+var periods = actions.getIdlePeriods()
+if (periods !== null) {
+    periods = periods + "\nweekend:saturday,sunday:charge:true:08:00-18:00"
+    val accepted = actions.setIdlePeriods(periods.trim())
+    logInfo("e3dc", "Idle periods written: " + accepted)
+}
+```
+
+### JavaScript
+
+```javascript
+const plant = actions.thingActions('e3dc', 'e3dc:power-plant:device:plant');
+let periods = plant.getIdlePeriods();
+if (periods !== null) {
+  const accepted = plant.setIdlePeriods((periods + '\nweekend:saturday,sunday:charge:true:08:00-18:00').trim());
+  console.log('Idle periods written: ' + accepted);
+}
+```
+
+To only block or release the battery, use the switches `idle-periods#block-charging` and `idle-periods#block-discharging` instead, see [The block switches](#the-block-switches).
+
+## Full Example
+
+The example sets up every thing type and links a few representative channels.
+Adapt the host, the credentials and the indexes to your installation.
+The thing ids `device`, `plant`, `wallbox0`, `meter0`, `battery0` and `module0` are free to choose; they appear in the channel ids of the items.
+
+### Thing Configuration
+
+```java
+Bridge e3dc:device:device "E3/DC Connection" [ host="192.168.1.50", username="owner@example.com", password="secret", rscpPassword="rscpSecret", refreshInterval=5, historyInterval=15 ] {
+    Thing power-plant    plant    "E3/DC Power Plant"
+    Thing wallbox        wallbox0 "E3/DC Wallbox"        [ deviceIndex=0 ]
+    Thing power-meter    meter0   "E3/DC Power Meter"    [ deviceIndex=0 ]
+    Thing battery        battery0 "E3/DC Battery"        [ deviceIndex=0 ]
+    Thing battery-module module0  "E3/DC Battery Module" [ batteryIndex=0, moduleIndex=0 ]
+}
+```
+
+The `power-plant` thing is the one to start with.
+Add the other things only for the parts your installation has.
+The channels `tracker-N-*` and `temperature-N` of the inverter are created at runtime, see [Trackers and temperature sensors](#trackers-and-temperature-sensors).
+Link them from the UI or add them to the items file once they exist.
+
+### Item Configuration
+
+```java
+// power - the current power flows
+Number:Power         E3DC_SolarPower      "Solar Power [%.0f %unit%]"            { channel="e3dc:power-plant:device:plant:power#solar-power" }
+Number:Power         E3DC_BatteryPower    "Battery Power [%.0f %unit%]"          { channel="e3dc:power-plant:device:plant:power#battery-power" }
+Number:Power         E3DC_HousePower      "House Power [%.0f %unit%]"            { channel="e3dc:power-plant:device:plant:power#house-power" }
+Number:Power         E3DC_GridPower       "Grid Power [%.0f %unit%]"             { channel="e3dc:power-plant:device:plant:power#grid-power" }
+Number:Dimensionless E3DC_BatterySoc      "Battery SOC [%.0f %%]"                { channel="e3dc:power-plant:device:plant:battery#soc" }
+
+// the command channels the rules below use
+String               E3DC_SetPowerMode    "Power Mode"                           { channel="e3dc:power-plant:device:plant:battery-mode#set-power-mode" }
+Number:Energy        E3DC_SetManualCharge "Manual Charge"                        { channel="e3dc:power-plant:device:plant:manual-battery-charge#set-manual-charge" }
+Switch               E3DC_BlockCharging   "Block Charging [%s]"                  { channel="e3dc:power-plant:device:plant:idle-periods#block-charging" }
+String               E3DC_ChargePeriods   "Charge Idle Periods [%s]"             { channel="e3dc:power-plant:device:plant:idle-periods#charge-periods" }
+Number:Dimensionless E3DC_EmergencyPercent "Emergency Reserve [%.0f %%]"         { channel="e3dc:power-plant:device:plant:emergency#percent" }
+
+// wallbox, power meter, battery and battery module
+Switch               E3DC_WallboxPlugged  "Wallbox Plugged [%s]"                 { channel="e3dc:wallbox:device:wallbox0:status-control#plugged" }
+Switch               E3DC_WallboxCharging "Wallbox Charging [%s]"                { channel="e3dc:wallbox:device:wallbox0:status-control#charging" }
+Number:Power         E3DC_MeterPowerL1    "Meter Power L1 [%.0f %unit%]"         { channel="e3dc:power-meter:device:meter0:meter#power-l1" }
+Number:ElectricPotential E3DC_PackVoltage "Battery Voltage [%.1f %unit%]"        { channel="e3dc:battery:device:battery0:pack#voltage" }
+Number:Dimensionless E3DC_ModuleSoc       "Module SOC [%.0f %%]"                 { channel="e3dc:battery-module:device:module0:module#soc" }
+```
+
+### Rules
+
+The writable command channels need no thing action.
+A rule sends the command to the item:
+
+```java
+// force the battery to charge with 2000 W for 60 poll cycles, then return to automatic
+E3DC_SetPowerMode.sendCommand("charge:2000:60")
+
+// end a forced mode at once
+E3DC_SetPowerMode.sendCommand("auto")
+
+// start a manual charge with 1500 Wh
+E3DC_SetManualCharge.sendCommand("1500 Wh")
+
+// block battery charging around the clock, for example while the electricity price is high
+E3DC_BlockCharging.sendCommand(ON)
+
+// release it again
+E3DC_BlockCharging.sendCommand(OFF)
+
+// keep 30 % of the battery for emergency power
+E3DC_EmergencyPercent.sendCommand(30)
+
+// replace the idle periods of charging, the periods of discharging stay
+E3DC_ChargePeriods.sendCommand("weekend:saturday,sunday:true:08:00-18:00")
+```
+
+A rule that charges the battery from the grid for one hour at night:
+
+```java
+rule "E3DC night charge"
+when
+    Time cron "0 0 2 * * ?"
+then
+    E3DC_SetPowerMode.sendCommand("grid_charge:3000:720")
+end
+```
+
+With a refresh interval of 5 seconds, 720 cycles last one hour; after that the device returns to automatic.
+The idle periods can also be read and replaced with the [thing actions](#thing-actions), see the examples there.
+
+## Notes on Device Support
+
+The RSCP interface is not published in a complete specification, so not every device implements every data point listed above.
+The binding requests the values it knows and stops requesting a value once the device has answered it with an unknown tag or "not handled" several times in a row.
+A temporary "not available" answer, for example for the values of the inverter while it is switched off, does not stop the requests, so the channels report again when the device answers.
+Such a channel stays without a value on a device that does not implement it instead of being reported as zero.

@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -195,6 +196,23 @@ public class HomieThingHandlerTests {
 
         verify(callbackMock).statusUpdated(eq(thing), argThat(arg -> ThingStatus.ONLINE.equals(arg.getStatus())
                 && ThingStatusDetail.NONE.equals(arg.getStatusDetail())));
+    }
+
+    @Test
+    public void thingIsUnknownUntilReadyStateIsReceived() {
+        doReturn(future).when(thingHandler.device.attributes).subscribeAndReceive(any(), any(), anyString(), any(),
+                anyInt());
+        doReturn(future).when(thingHandler.device.attributes).unsubscribe();
+        doNothing().when(thingHandler).accept(any());
+        thingHandler.device.attributes.state = ReadyState.ready;
+
+        thingHandler.initialize();
+
+        ArgumentCaptor<ThingStatusInfo> statuses = ArgumentCaptor.forClass(ThingStatusInfo.class);
+        verify(callbackMock, atLeastOnce()).statusUpdated(eq(thing), statuses.capture());
+        // the test does not complete the subscriptions of the nodes, which ends in a timeout afterwards
+        assertThat(statuses.getAllValues().stream().map(ThingStatusInfo::getStatus).limit(2).toList(),
+                is(List.of(ThingStatus.UNKNOWN, ThingStatus.ONLINE)));
     }
 
     @Test

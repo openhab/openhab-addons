@@ -113,6 +113,7 @@ class UnitOfEnergy(StrEnum):
     KILO_CALORIE = "kcal"
     MEGA_CALORIE = "Mcal"
     GIGA_CALORIE = "Gcal"
+    THERM = "thm"
 
 
 # Reactive energy units
@@ -139,6 +140,7 @@ class UnitOfElectricCurrent(StrEnum):
 
     MILLIAMPERE = "mA"
     AMPERE = "A"
+    MICROAMPERE = "μA"
 
 
 # Electric_potential units
@@ -203,6 +205,7 @@ class UnitOfFrequency(StrEnum):
     KILOHERTZ = "kHz"
     MEGAHERTZ = "MHz"
     GIGAHERTZ = "GHz"
+    MILLIHERTZ = "mHz"
 
 
 # Pressure units
@@ -220,6 +223,7 @@ class UnitOfPressure(StrEnum):
     INHG = "inHg"
     INH2O = "inH₂O"
     PSI = "psi"
+    ATM = "atm"
 
 
 # Sound pressure units
@@ -264,6 +268,7 @@ class UnitOfVolumeFlowRate(StrEnum):
     GALLONS_PER_HOUR = "gal/h"
     GALLONS_PER_MINUTE = "gal/min"
     MILLILITERS_PER_SECOND = "mL/s"
+    GALLONS_PER_DAY = "gal/d"
 
 
 class UnitOfArea(StrEnum):
@@ -371,6 +376,13 @@ class UnitOfBloodGlucoseConcentration(StrEnum):
 
 
 # Speed units
+class UnitOfRadiationConcentration(StrEnum):
+    """Radiation concentration units."""
+
+    BECQUEREL_PER_CUBIC_METER = "Bq/m³"
+    PICOCURIES_PER_LITER = "pCi/L"
+
+
 class UnitOfSpeed(StrEnum):
     """Speed units."""
 

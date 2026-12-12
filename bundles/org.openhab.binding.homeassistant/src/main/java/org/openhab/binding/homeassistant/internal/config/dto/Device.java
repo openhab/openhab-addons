@@ -31,7 +31,7 @@ public class Device extends AbstractConfiguration {
 
     public @Nullable String getId() {
         List<String> identifiers = getIdentifiers();
-        return identifiers == null ? null : String.join("_", identifiers);
+        return identifiers == null || identifiers.isEmpty() ? null : String.join("_", identifiers);
     }
 
     public @Nullable String getManufacturer() {

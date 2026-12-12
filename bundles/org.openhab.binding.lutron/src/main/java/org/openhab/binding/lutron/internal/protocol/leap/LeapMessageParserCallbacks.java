@@ -38,6 +38,11 @@ public interface LeapMessageParserCallbacks {
 
     void validMessageReceived(String communiqueType);
 
+    /**
+     * Sends a request on behalf of the parser, for example to read the next page of a paged response.
+     */
+    void sendRequest(String request);
+
     void handleEmptyButtonGroupDefinition();
 
     void handleZoneUpdate(ZoneStatus zoneStatus);

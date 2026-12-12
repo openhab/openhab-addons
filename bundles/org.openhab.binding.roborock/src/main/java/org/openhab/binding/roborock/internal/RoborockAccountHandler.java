@@ -428,7 +428,7 @@ public class RoborockAccountHandler extends BaseBridgeHandler implements MqttCal
                         Login loginResponse = gson.fromJson(response, Login.class);
                         if (loginResponse == null) {
                             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                                    "@text/offline.comm-error.login-failed " + message);
+                                    "@text/offline.comm-error.login-failed [\"" + message + "\"]");
                             return;
                         }
                         sessionStorage.put("token", loginResponse.data.token);
@@ -437,7 +437,7 @@ public class RoborockAccountHandler extends BaseBridgeHandler implements MqttCal
                         rriot = loginResponse.data.rriot;
                     } else {
                         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                                "@text/offline.comm-error.login-failed " + message);
+                                "@text/offline.comm-error.login-failed [\"" + message + "\"]");
                         return;
                     }
                 }

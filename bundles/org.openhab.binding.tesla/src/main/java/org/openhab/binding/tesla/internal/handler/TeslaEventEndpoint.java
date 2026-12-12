@@ -103,6 +103,12 @@ public class TeslaEventEndpoint implements Session.Listener.AutoDemanding {
             connectionState = ConnectionState.CONNECTING;
             futureConnect = client.connect(this, endpointURI);
             futureConnect.get(TIMEOUT_MILLISECONDS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            // the event thread is stopped by interrupting it, so the interrupt must reach its loop
+            Thread.currentThread().interrupt();
+            if (futureConnect != null) {
+                futureConnect.cancel(true);
+            }
         } catch (Exception e) {
             logger.error("An exception occurred while connecting the Event Endpoint : '{}'", e.getMessage());
             if (futureConnect != null) {

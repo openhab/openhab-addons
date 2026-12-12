@@ -97,15 +97,29 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                         case "RadioRa3Processor":
                             notifyDiscovery(THING_TYPE_VIRTUALKEYPAD, deviceId, label, "model", "RadioRA 3");
                             break;
+                        case "HWQSProcessor":
+                            notifyDiscovery(THING_TYPE_VIRTUALKEYPAD, deviceId, label, "model", "Other");
+                            break;
+                        case "AthenaProcessor":
+                            notifyDiscovery(THING_TYPE_VIRTUALKEYPAD, deviceId, label, "model", "Other");
+                            break;
                         case "MaestroDimmer":
                         case "SunnataDimmer":
                         case "WallDimmer":
+                        case "WallDimmerWithPreset":
                         case "PlugInDimmer":
+                        case "InLineDimmer":
+                        case "TempInWallPaddleDimmer":
                         case "DivaSmartDimmer":
                             notifyDiscovery(THING_TYPE_DIMMER, deviceId, label);
                             break;
                         case "WallSwitch":
                         case "PlugInSwitch":
+                        case "OutdoorPlugInSwitch":
+                        case "InLineSwitch":
+                        case "PowPakSwitch":
+                        case "SunnataSwitch":
+                        case "TempInWallPaddleSwitch":
                         case "DivaSmartSwitch":
                             notifyDiscovery(THING_TYPE_SWITCH, deviceId, label);
                             break;
@@ -120,17 +134,29 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                         case "Pico2ButtonRaiseLower":
                             notifyDiscovery(THING_TYPE_PICO, deviceId, label, "model", "2BRL");
                             break;
+                        case "Pico3Button":
+                            notifyDiscovery(THING_TYPE_PICO, deviceId, label, "model", "3B");
+                            break;
                         case "Pico3ButtonRaiseLower":
                             notifyDiscovery(THING_TYPE_PICO, deviceId, label, "model", "3BRL");
                             break;
+                        case "Pico4Button":
+                        case "Pico4ButtonScene":
+                        case "Pico4ButtonZone":
+                            notifyDiscovery(THING_TYPE_PICO, deviceId, label, "model", "4B");
+                            break;
                         case "SerenaRollerShade":
+                        case "SerenaEssentialsRollerShade":
                         case "SerenaHoneycombShade":
                         case "TriathlonRollerShade":
+                        case "TriathlonEssentialsRollerShade":
                         case "TriathlonHoneycombShade":
                         case "QsWirelessShade":
+                        case "PalladiomWireFreeShade":
                             notifyDiscovery(THING_TYPE_SHADE, deviceId, label);
                             break;
                         case "RPSWallMountedOccupancySensor":
+                        case "RPSCeilingMountedOccupancySensor":
                             // TODO: Handle ra3 OccupancySensors, will need to get area
                             // that the sensor is associated with to get at the sensor
                             // status

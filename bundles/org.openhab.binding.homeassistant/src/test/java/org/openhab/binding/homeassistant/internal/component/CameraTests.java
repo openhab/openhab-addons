@@ -15,10 +15,12 @@ package org.openhab.binding.homeassistant.internal.component;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 
+import java.util.Base64;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.mqtt.generic.values.ImageValue;
 import org.openhab.core.library.types.RawType;
 
@@ -31,8 +33,9 @@ import org.openhab.core.library.types.RawType;
 public class CameraTests extends AbstractComponentTests {
     public static final String CONFIG_TOPIC = "camera/0x0000000000000000_camera_zigbee2mqtt";
 
-    @Test
-    public void test() throws InterruptedException {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void test(boolean base64) {
         // @formatter:off
         var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC),
                 """
@@ -52,9 +55,9 @@ public class CameraTests extends AbstractComponentTests {
                     "sw_version": "Zigbee2MQTT 1.18.2" \
                   }, \
                   "name": "cam1", \
-                  "topic": "zigbee2mqtt/cam1/state"\
+                  %s"topic": "zigbee2mqtt/cam1/state"\
                 }\
-                """);
+                """.formatted(base64 ? "\"img_e\":\"b64\"," : ""));
         // @formatter:on
 
         assertThat(component.channels.size(), is(1));
@@ -65,7 +68,7 @@ public class CameraTests extends AbstractComponentTests {
         linkAllChannels(component);
 
         var imageBytes = getResourceAsByteArray("component/image.png");
-        publishMessage("zigbee2mqtt/cam1/state", imageBytes);
+        publishMessage("zigbee2mqtt/cam1/state", base64 ? Base64.getMimeEncoder().encode(imageBytes) : imageBytes);
         assertState(component, Camera.CAMERA_CHANNEL_ID, new RawType(imageBytes, "image/png"));
     }
 

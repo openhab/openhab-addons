@@ -82,7 +82,14 @@ public class BydClient {
      */
     private static final long READY_FIRST_CHECK_MILLIS = 1000;
     private static final long READY_POLL_MILLIS = 500;
-    private static final long READY_TIMEOUT_MILLIS = 10_000;
+    /**
+     * An HVS 7.7 prepares a page of its event log in 1.5 s, but about one page in a thousand was not ready within
+     * 10 s while the battery kept answering on the same connection. The limit is generous so that such a page can
+     * still arrive, because losing it fails a whole reading of the log.
+     */
+    private static final long READY_TIMEOUT_MILLIS = 30_000;
+    /** The wait a battery normally needs, measured as the first check plus one poll on an HVS 7.7. */
+    private static final long READY_EXPECTED_MILLIS = READY_FIRST_CHECK_MILLIS + READY_POLL_MILLIS;
 
     private final Logger logger = LoggerFactory.getLogger(BydClient.class);
     private final BydConnection connection;
@@ -142,6 +149,7 @@ public class BydClient {
         transact(ModbusFrame.writeMultipleRegisters(REG_EVENT_COMMAND, unit, COMMAND_START));
         int state = awaitReady(REG_EVENT_STATE);
         if ((state & 0xFF) == 0) {
+            logger.debug("Event log of unit {} reports no data, state 0x{}", unit, Integer.toHexString(state));
             return List.of();
         }
         return BydDecoder.decodeEventLog(unit, readChunks(REG_EVENT_DATA, EVENT_LOG_CHUNKS));
@@ -151,14 +159,25 @@ public class BydClient {
         byte[] request = ModbusFrame.readHoldingRegisters(stateRegister, 1);
         long waited = READY_FIRST_CHECK_MILLIS;
         sleeper.sleep(READY_FIRST_CHECK_MILLIS);
+        int first = -1;
         while (true) {
             int state = BydDecoder.u16(transact(request), 3);
+            if (first < 0) {
+                first = state;
+            }
             if ((state & STATE_READY_MASK) == STATE_READY) {
+                if (waited > READY_EXPECTED_MILLIS) {
+                    // an HVS 7.7 answers after exactly one poll for every page of a log, so only a longer wait says
+                    // anything: a battery that needs more time from one request to the next is running out of
+                    // breath, which tells a gradual limit apart from one that stops it dead
+                    logger.debug("Register 0x{} ready after {} ms, first state 0x{}",
+                            Integer.toHexString(stateRegister), waited, Integer.toHexString(first));
+                }
                 return state;
             }
             if (waited >= READY_TIMEOUT_MILLIS) {
-                throw new BydCommunicationException(Reason.NOT_READY,
-                        String.format("register 0x%04x still 0x%04x after %d ms", stateRegister, state, waited));
+                throw new BydCommunicationException(Reason.NOT_READY, String.format(
+                        "register 0x%04x still 0x%04x after %d ms, first 0x%04x", stateRegister, state, waited, first));
             }
             sleeper.sleep(READY_POLL_MILLIS);
             waited += READY_POLL_MILLIS;

@@ -82,7 +82,6 @@ import io.calimero.mgmt.ManagementClient;
 import io.calimero.mgmt.ManagementProcedures;
 import io.calimero.mgmt.TransportLayerImpl;
 import io.calimero.process.ProcessCommunication;
-import io.calimero.process.ProcessCommunicator;
 import io.calimero.process.ProcessEvent;
 import io.calimero.process.ProcessListener;
 import io.calimero.secure.KnxSecureException;
@@ -338,6 +337,12 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
         } catch (KNXIllegalArgumentException e) {
             logger.debug("Bridge {} cannot connect: {}", thingUID, e.getMessage());
             disconnect(e, ThingStatusDetail.CONFIGURATION_ERROR);
+            return false;
+        } catch (RuntimeException e) {
+            // must not escape: the scheduled connect job would swallow it and connectJob would never be reset
+            logger.warn("Bridge {} cannot connect", thingUID, e);
+            disconnect(e);
+            scheduleReconnectJob();
             return false;
         }
     }
@@ -894,44 +899,37 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
 
     @Override
     public boolean writeToKNX(OutboundSpec commandSpec) throws KNXException {
-        ProcessCommunicator processCommunicator = this.processCommunicator;
-        KNXNetworkLink link = this.link;
-        if (processCommunicator == null || link == null) {
-            logger.debug("Cannot write to KNX bus (processCommunicator: {}, link: {})",
-                    processCommunicator == null ? "Not OK" : "OK",
-                    link == null ? "Not OK" : (link.isOpen() ? "Open" : "Closed"));
-            return false;
-        }
         GroupAddress groupAddress = commandSpec.getGroupAddress();
 
         logger.trace("writeToKNX groupAddress '{}', commandSpec '{}:{} {}'", groupAddress, groupAddress,
                 commandSpec.getDPT(), commandSpec.getValue());
 
-        return sendToKNX(processCommunicator, groupAddress, commandSpec.getDPT(), commandSpec.getValue(),
+        return sendToKNX(() -> this.processCommunicator, groupAddress, commandSpec.getDPT(), commandSpec.getValue(),
                 TelegramType.WRITE);
     }
 
     @Override
     public void respondToKNX(OutboundSpec responseSpec) throws KNXException {
-        ProcessCommunicationResponder responseCommunicator = this.responseCommunicator;
-        KNXNetworkLink link = this.link;
-        if (responseCommunicator == null || link == null) {
-            logger.debug("Cannot write to KNX bus (responseCommunicator: {}, link: {})",
-                    responseCommunicator == null ? "Not OK" : "OK",
-                    link == null ? "Not OK" : (link.isOpen() ? "Open" : "Closed"));
-            return;
-        }
         GroupAddress groupAddress = responseSpec.getGroupAddress();
 
         logger.trace("respondToKNX groupAddress '{}', responseSpec '{}'", groupAddress, responseSpec);
 
-        sendToKNX(responseCommunicator, groupAddress, responseSpec.getDPT(), responseSpec.getValue(),
+        sendToKNX(() -> this.responseCommunicator, groupAddress, responseSpec.getDPT(), responseSpec.getValue(),
                 TelegramType.RESPONSE);
     }
 
-    private boolean sendToKNX(ProcessCommunication communicator, GroupAddress groupAddress, String dpt, Type type,
-            TelegramType telegramType) throws KNXException {
-        if (!connectIfNotAutomatic()) {
+    private boolean sendToKNX(Supplier<@Nullable ProcessCommunication> current, GroupAddress groupAddress, String dpt,
+            Type type, TelegramType telegramType) throws KNXException {
+        ProcessCommunication communicator;
+        KNXNetworkLink link;
+        // under the lock a running reconnect finishes first, it replaces the communicator
+        synchronized (this) {
+            communicator = current.get() == null || !connectIfNotAutomatic() ? null : current.get();
+            link = this.link;
+        }
+        if (communicator == null) {
+            logger.debug("Cannot write to KNX bus (communicator: Not OK, link: {})",
+                    link == null ? "Not OK" : (link.isOpen() ? "Open" : "Closed"));
             return false;
         }
 
@@ -967,6 +965,16 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
             } catch (KnxSecureException e) {
                 // a missing key or sender is a configuration error, retrying does not help
                 throw new KNXException(e.getMessage(), e);
+            } catch (IllegalStateException e) {
+                // a teardown on another thread detached it after it was taken above, the lock waits for its end
+                synchronized (this) {
+                    if (isConnected() && communicator.equals(current.get())) {
+                        throw e;
+                    }
+                }
+                logger.warn("Value '{}' could not be sent to KNX bus using datapoint '{}': connection lost.", type,
+                        datapoint);
+                throw new KNXLinkClosedException("connection lost while sending to " + groupAddress, e);
             } finally {
                 recordSend(groupAddress, telegramType, payload, dpt, type, outcome);
             }

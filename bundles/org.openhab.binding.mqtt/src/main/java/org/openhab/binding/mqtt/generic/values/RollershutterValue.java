@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.mqtt.generic.values;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -36,6 +37,7 @@ import org.openhab.core.types.UnDefType;
  * the percentage 0 and 100 is send.
  *
  * @author David Graeff - Initial contribution
+ * @author Cody Cutrer - Scale reported device positions
  */
 @NonNullByDefault
 public class RollershutterValue extends Value {
@@ -49,11 +51,15 @@ public class RollershutterValue extends Value {
 
     private final @Nullable String upCommandString;
     private final @Nullable String downCommandString;
-    private final @Nullable String stopCommandString;
+    protected final @Nullable String stopCommandString;
     private final @Nullable String upStateString;
     private final @Nullable String downStateString;
     private final boolean inverted;
     private final boolean transformExtentsToString;
+    private final @Nullable PositionRange positionRange;
+
+    private record PositionRange(int minValue, int maxValue) {
+    }
 
     /**
      * Creates a new rollershutter value.
@@ -69,6 +75,25 @@ public class RollershutterValue extends Value {
     public RollershutterValue(@Nullable String upCommandString, @Nullable String downCommandString,
             @Nullable String stopCommandString, @Nullable String upStateString, @Nullable String downStateString,
             boolean inverted, boolean transformExtentsToString) {
+        this(upCommandString, downCommandString, stopCommandString, upStateString, downStateString, inverted,
+                transformExtentsToString, null);
+    }
+
+    /**
+     * Creates a rollershutter value that receives numeric device positions.
+     *
+     * @param stopCommandString The STOP command string.
+     * @param minValue The device position corresponding to 0% before inversion.
+     * @param maxValue The device position corresponding to 100% before inversion.
+     * @param inverted Whether to invert the scaled percentage.
+     */
+    protected RollershutterValue(@Nullable String stopCommandString, int minValue, int maxValue, boolean inverted) {
+        this(null, null, stopCommandString, null, null, inverted, false, new PositionRange(minValue, maxValue));
+    }
+
+    private RollershutterValue(@Nullable String upCommandString, @Nullable String downCommandString,
+            @Nullable String stopCommandString, @Nullable String upStateString, @Nullable String downStateString,
+            boolean inverted, boolean transformExtentsToString, @Nullable PositionRange positionRange) {
         super(CoreItemFactory.ROLLERSHUTTER,
                 List.of(UpDownType.class, StopMoveType.class, PercentType.class, StringType.class));
         this.upCommandString = upCommandString;
@@ -86,6 +111,7 @@ public class RollershutterValue extends Value {
         }
         this.inverted = inverted;
         this.transformExtentsToString = transformExtentsToString;
+        this.positionRange = positionRange;
     }
 
     /**
@@ -141,7 +167,7 @@ public class RollershutterValue extends Value {
     }
 
     @Override
-    public Command parseCommand(Command command) throws IllegalArgumentException {
+    public @Nullable Command parseCommand(Command command) throws IllegalArgumentException {
         // Do not handle inversion in this code path. parseCommand might be called
         // multiple times when sending a command TO an MQTT topic. The inversion is
         // handled _only_ in getMQTTpublishValue
@@ -153,15 +179,37 @@ public class RollershutterValue extends Value {
         if (command instanceof StringType string) {
             if (string.toString().equals(ignoreValue)) {
                 return IgnoreType.SENTINEL;
-            } else if (string.toString().equals(nullValue) || string.toString().isEmpty()) {
+            } else if (string.toString().equals(nullValue) || positionRange == null && string.toString().isEmpty()) {
                 return UnDefType.NULL;
             }
+        }
+        PositionRange range = positionRange;
+        if (range != null) {
+            return parsePositionMessage(command, range);
         }
         command = parseType(command, upStateString, downStateString);
         if (inverted && command instanceof PercentType percentType) {
             return new PercentType(100 - percentType.intValue());
         }
         return command;
+    }
+
+    private Type parsePositionMessage(Command command, PositionRange range) {
+        int min = range.minValue();
+        int max = range.maxValue();
+        if (min == max) {
+            return IgnoreType.SENTINEL;
+        }
+        try {
+            double value = Math.rint(Double.parseDouble(command.toString()));
+            if (value >= Math.min(min, max) && value <= Math.max(min, max)) {
+                double distance = inverted ? max - value : value - min;
+                return new PercentType(BigDecimal.valueOf(100 * distance / ((double) max - min)));
+            }
+        } catch (NumberFormatException e) {
+            return IgnoreType.SENTINEL;
+        }
+        return IgnoreType.SENTINEL;
     }
 
     @Override

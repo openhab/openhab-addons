@@ -147,7 +147,8 @@ public class FineOffsetDataParser {
         boolean useWh24 = data[5] == 0;
         var unix = toUInt32(data, 6);
         var date = LocalDateTime.ofEpochSecond(unix, 0, ZoneOffset.UTC);
-        var dst = data[11] != 0;
+        // bit 0: DST on, bit 1: manual (vs. automatic) time zone
+        var dst = (data[11] & 0x01) != 0;
         return new SystemInfo(frequency, date, dst, useWh24);
     }
 
@@ -191,7 +192,8 @@ public class FineOffsetDataParser {
             byte code = data[idx++];
             CodeBinding measurand = registry.tcpByCode(code);
             if (measurand == null) {
-                logger.warn("failed to get measurand 0x{}", Integer.toHexString(code));
+                // the size of an unknown item is unknown, so the rest of the data cannot be parsed
+                logger.debug("unknown measurand 0x{}, ignoring the remaining data", Integer.toHexString(code & 0xFF));
                 debugDetails.addDebugDetails(idx - 1, 1, "unknown measurand");
                 return result;
             } else {

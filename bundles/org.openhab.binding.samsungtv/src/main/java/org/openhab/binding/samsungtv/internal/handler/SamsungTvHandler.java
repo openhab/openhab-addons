@@ -100,6 +100,8 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     // time to wait before asking for another IP Control token after a failed attempt
     private static final long IP_CONTROL_PAIRING_HOLDOFF_MS = TimeUnit.MINUTES.toMillis(5);
 
+    private static final long POWER_CHECK_DELAY_MS = TimeUnit.SECONDS.toMillis(2);
+
     private final Logger logger = LoggerFactory.getLogger(SamsungTvHandler.class);
 
     private final UpnpIOService upnpIOService;
@@ -132,11 +134,14 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     public boolean initialized = false;
 
     private Optional<ScheduledFuture<?>> pollingJob = Optional.empty();
-    private boolean servicesOnline;
+    private volatile boolean servicesOnline;
     private final AtomicLong serviceDiscoveryCount = new AtomicLong();
     private volatile boolean disposed;
     private WolSend wolTask = new WolSend(this);
     private final ModeOnWake modeOnWake = new ModeOnWake();
+    private final PowerCheck powerCheck = new PowerCheck(this,
+            check -> scheduler.schedule(check, POWER_CHECK_DELAY_MS, TimeUnit.MILLISECONDS), this::awaitsPowerOn,
+            this::hasArtMode, this::isTvWithoutArtModeReportedOn, this::poweredOn);
 
     /** Description of the json returned for the information endpoint */
     @NonNullByDefault({})
@@ -335,7 +340,8 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         if (!initialized) {
             TVProperties properties = fetchTVProperties(0, 0);
             if ("on".equals(properties.getPowerState())) {
-                updateSettings(properties);
+                // updateSettings() only sets the internal power state, foundOn() reports it to the channel
+                powerCheck.foundOn(() -> updateSettings(properties));
             } else if ("standby".equals(properties.getPowerState())) {
                 valueReceived(POWER, OnOffType.OFF);
             }
@@ -663,7 +669,23 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     }
 
     /**
-     * Called with each art mode report, see {@link ModeOnWake#take(boolean)}
+     * @param artMode true for an artMode ON command, false for a power ON command
+     * @return true if an ON command is waking the TV, the mode to request is then changed, see
+     *         {@link ModeOnWake#retarget}
+     */
+    public boolean retargetModeOnWake(boolean artMode) {
+        return modeOnWake.retarget(artMode);
+    }
+
+    /**
+     * A power state that did not come from an art mode report has been applied, see {@link ModeOnWake#woke()}
+     */
+    public void woke() {
+        modeOnWake.woke();
+    }
+
+    /**
+     * Called once an art mode report has been applied, see {@link ModeOnWake#take(boolean)}
      */
     public boolean takeModeOnWake(boolean artMode) {
         return modeOnWake.take(artMode);
@@ -759,6 +781,8 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         }
         stopServices();
         if (reportedStandby) {
+            findServiceInstance(RemoteControllerService.SERVICE_NAME)
+                    .ifPresent(s -> ((RemoteControllerService) s).clearArtMode());
             clearStandbyState();
         }
         setUnavailable();
@@ -774,6 +798,8 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
             servicesOnline = true;
             updateStatus(ThingStatus.ONLINE);
             startPolling();
+            findServiceInstance(RemoteControllerService.SERVICE_NAME)
+                    .ifPresent(s -> ((RemoteControllerService) s).refreshArtModeStatus());
             if (!getArtModeSupported()) {
                 if (getArtMode2022()) {
                     // TV's with the art API restored clear artMode2022 once the art websocket answers
@@ -787,10 +813,10 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
                 } else if (configuration.isWebsocketProtocol()) {
                     // if TV is registered to SmartThings it wakes up regularly (every 5 minutes or so), even if it's in
                     // standby, so check the power state locally to see if it's actually on
-                    String powerState = fetchPowerState();
-                    valueReceived(POWER, OnOffType.from("on".equals(powerState)));
-                    if (getPowerState()) {
-                        pairIpControl();
+                    if ("on".equals(fetchPowerState())) {
+                        poweredOn();
+                    } else {
+                        valueReceived(POWER, OnOffType.OFF);
                     }
                 } else {
                     valueReceived(POWER, OnOffType.ON);
@@ -814,6 +840,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
                 // cleared so artMode does not stay ON indefinitely. This happens e.g. on 2021 Frame TVs that do not
                 // send go_to_standby, so standby is only detected when the MediaRenderer disappears.
                 clearStandbyState();
+                clearArtModeIfStandby();
             }
             if (getThing().getStatus() != ThingStatus.ONLINE) {
                 updateStatus(ThingStatus.ONLINE);
@@ -822,6 +849,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         } else if (getThing().getStatus() != ThingStatus.OFFLINE) {
             stopPolling();
             clearStandbyState();
+            clearArtModeIfStandby();
             updateStatus(ThingStatus.OFFLINE);
             logger.debug("{}: TV is {}", host, getThing().getStatus());
         }
@@ -839,6 +867,42 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         } else {
             setUnavailable();
         }
+    }
+
+    /**
+     * The RemoteControllerService of a 2022 Frame TV is kept in standby, and newer firmware (art API 6000) does not
+     * send go_to_standby, so its art mode would stay on and an artMode ON command would not wake the TV. UPnP can also
+     * lose a TV that stays in art mode, where power is OFF too, and clearing art mode then would make artMode ON send
+     * KEY_POWER and leave art mode. So art mode is only cleared once the TV confirms standby, which is checked off the
+     * UPnP and handler threads.
+     */
+    private void clearArtModeIfStandby() {
+        findServiceInstance(RemoteControllerService.SERVICE_NAME).map(s -> (RemoteControllerService) s)
+                .filter(RemoteControllerService::getArtMode).ifPresent(service -> scheduler.execute(() -> {
+                    if (disposed || !isStandbyConfirmed()) {
+                        return;
+                    }
+                    synchronized (this) {
+                        if (!disposed && !servicesOnline) {
+                            logger.debug("{}: TV is in standby, clearing art mode", host);
+                            service.clearArtMode();
+                        }
+                    }
+                }));
+    }
+
+    /**
+     * @return true only if the TV itself reports standby. REST also reports standby in art mode on 2025 and later
+     *         Frame TV's, and a TV that does not answer says nothing about its mode, so neither confirms standby
+     */
+    private boolean isStandbyConfirmed() {
+        Optional<String> ipControlState = fetchIpControlPowerState();
+        if (ipControlState.isPresent()) {
+            return "standby".equals(ipControlState.get());
+        }
+        TVProperties properties = fetchTVProperties(0, 2);
+        int year = properties.getModelYear();
+        return "standby".equals(properties.getPowerState()) && year > 0 && year < 25;
     }
 
     private void clearStandbyState() {
@@ -863,6 +927,9 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     }
 
     private void poll() {
+        if (isStandby()) {
+            return;
+        }
         try {
             // Skip channels if service is not connected/started
             // Only poll SmartThings if TV is ON (ie playing)
@@ -878,6 +945,40 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
                 logger.debug("{}: Polling Job exception: {}", host, e.getMessage());
             }
         }
+    }
+
+    /**
+     * Polling keeps running in standby for 2022 Frame TV's with Wake-on-LAN, as they keep the websocket open (see
+     * {@link #stopServices()}), but there is nothing to refresh until the TV wakes.
+     *
+     * @return true if power is OFF and the TV is not in art mode
+     */
+    private boolean isStandby() {
+        return OnOffType.OFF.equals(powerState) && findServiceInstance(RemoteControllerService.SERVICE_NAME)
+                .map(s -> !((RemoteControllerService) s).getArtMode()).orElse(true);
+    }
+
+    private boolean awaitsPowerOn() {
+        return !disposed && servicesOnline && getThing().getStatus() == ThingStatus.ONLINE && !getPowerState()
+                && configuration.isWebsocketProtocol();
+    }
+
+    private boolean hasArtMode() {
+        return getArtModeSupported() || getArtMode2022();
+    }
+
+    /**
+     * The handler only learns whether a TV has art mode once it has seen the TV on, the TV's properties always tell.
+     */
+    private boolean isTvWithoutArtModeReportedOn() {
+        TVProperties properties = fetchTVProperties(0, 2);
+        return "on".equals(properties.getPowerState()) && !properties.getFrameTVSupport()
+                && fetchIpControlPowerState().filter("standby"::equals).isEmpty();
+    }
+
+    private synchronized void poweredOn() {
+        valueReceived(POWER, OnOffType.ON);
+        pairIpControl();
     }
 
     public synchronized void valueReceived(String variable, State value) {
@@ -1039,6 +1140,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
                     device.getIdentity().getDescriptorURL(), Utils.getUdn(device));
             initializeConfig();
             checkAndCreateServices();
+            powerCheck.announced();
         }
     }
 
@@ -1054,6 +1156,9 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
 
     @Override
     public void remoteDeviceUpdated(@Nullable Registry registry, @Nullable RemoteDevice device) {
+        if (device != null && host.equals(Utils.getHost(device))) {
+            powerCheck.announced();
+        }
     }
 
     @Override

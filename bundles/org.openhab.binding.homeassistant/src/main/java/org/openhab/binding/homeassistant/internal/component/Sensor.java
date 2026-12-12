@@ -19,6 +19,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
 import org.openhab.binding.homeassistant.internal.HomeAssistantChannelTransformation;
+import org.openhab.binding.homeassistant.internal.HomeAssistantUnits;
 import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
 import org.openhab.binding.homeassistant.internal.config.dto.ROConfiguration;
 import org.openhab.binding.homeassistant.internal.listener.ExpireUpdateStateListener;
@@ -26,7 +27,6 @@ import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.values.NumberValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
 import org.openhab.binding.mqtt.generic.values.Value;
-import org.openhab.core.types.util.UnitUtils;
 
 /**
  * A MQTT sensor, following the https://www.home-assistant.io/components/sensor.mqtt/ specification.
@@ -81,11 +81,16 @@ public class Sensor extends AbstractComponent<Sensor.Configuration> {
 
         Value value;
         String uom = config.getUnitOfMeasurement();
+        var unit = HomeAssistantUnits.parseUnit(uom);
         String sc = config.getStateClass();
         ComponentChannelType type;
 
-        if (uom != null && !uom.isBlank()) {
-            value = new NumberValue(null, null, null, UnitUtils.parseUnit(uom));
+        if ("uptime".equals(config.getDeviceClass())) {
+            value = new TemporalComponent.TemporalValue(TemporalComponent.Kind.DATETIME, null,
+                    componentContext.getPython());
+            type = ComponentChannelType.DATETIME;
+        } else if (uom != null && !uom.isBlank()) {
+            value = new NumberValue(null, null, null, unit);
             type = ComponentChannelType.NUMBER;
         } else if (sc != null && !sc.isBlank()) {
             // see state_class at https://developers.home-assistant.io/docs/core/entity/sensor#properties
@@ -99,8 +104,7 @@ public class Sensor extends AbstractComponent<Sensor.Configuration> {
         value.setIgnoreValue(HomeAssistantChannelTransformation.PAYLOAD_SENTINEL_DEFAULT);
         value.setNullValue(PAYLOAD_NONE);
 
-        buildChannel(SENSOR_CHANNEL_ID, type, value, "Sensor", getListener(componentContext, value))
-                .withUnitHint(UnitUtils.parseUnit(config.getUnitOfMeasurement()))
+        buildChannel(SENSOR_CHANNEL_ID, type, value, "Sensor", getListener(componentContext, value)).withUnitHint(unit)
                 .stateTopic(config.getStateTopic(), config.getValueTemplate())
                 .withTemplateDefault(HomeAssistantChannelTransformation.PAYLOAD_SENTINEL_DEFAULT).build();
 

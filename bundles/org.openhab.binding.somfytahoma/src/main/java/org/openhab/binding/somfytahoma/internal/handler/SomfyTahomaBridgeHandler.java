@@ -90,11 +90,14 @@ import jakarta.ws.rs.core.MediaType;
  *
  * @author Ondrej Pecta - Initial contribution
  * @author Laurent Garnier - Other portals integration
+ * @author Arne Seime - Keep the local token when refreshing the cloud access token
  */
 @NonNullByDefault
 public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(SomfyTahomaBridgeHandler.class);
+
+    private static final int TOKEN_REFRESH_RETRY_SECONDS = 60;
 
     /**
      * The shared HttpClient
@@ -125,6 +128,14 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
      * Future for token refresh
      */
     private @Nullable ScheduledFuture<?> tokenRefreshFuture;
+
+    // Guards tokenRefreshFuture and tokenLifecycle. Unlike the handler monitor, it is not held during requests, so
+    // cleanup() does not wait for a running login.
+    private final Object tokenRefreshLock = new Object();
+
+    // Incremented by cleanup(). A login or token refresh that was started before only publishes its access token
+    // and schedules a refresh if no cleanup happened since.
+    private int tokenLifecycle;
 
     // List of futures used for command retries
     private Collection<ScheduledFuture<?>> retryFutures = new ConcurrentLinkedQueue<>();
@@ -501,7 +512,11 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
             loginFuture = null;
         }
 
-        cancelTokenRefresh();
+        synchronized (tokenRefreshLock) {
+            // a login or token refresh that is still running must not publish a token or schedule a refresh
+            tokenLifecycle++;
+            cancelTokenRefresh();
+        }
 
         HttpClient localHttpClient = httpClient;
         if (localHttpClient != null) {
@@ -606,7 +621,25 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    private void refreshToken() {
+    private synchronized void refreshToken(int lifecycle) {
+        if (!isCurrentTokenLifecycle(lifecycle)) {
+            return;
+        }
+        if (isDevModeReady()) {
+            // The local token and the events registration do not depend on the cloud access token, so they are kept.
+            // A full login would clear the local token, and a poll in the meantime would then send the local events
+            // id to the cloud and put the bridge offline.
+            logger.debug("The access token expires soon, refreshing the cloud access token for LAN mode");
+            try {
+                loginTahoma();
+            } catch (ExecutionException | TimeoutException | JsonSyntaxException e) {
+                logger.debug("Cannot refresh the cloud access token, retrying in {} s", TOKEN_REFRESH_RETRY_SECONDS, e);
+                scheduleTokenRefresh(lifecycle, TOKEN_REFRESH_RETRY_SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return;
+        }
         logger.debug("The access token expires soon, refreshing the cloud access token");
         reLogin();
     }
@@ -946,6 +979,7 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
     }
 
     private void loginTahoma() throws InterruptedException, TimeoutException, ExecutionException, JsonSyntaxException {
+        int lifecycle = currentTokenLifecycle();
         String authBaseUrl = "https://" + SOMFY_OAUTH2_URL;
 
         String urlParameters = "client_id=" + SOMFY_OAUTH2_CLIENT_ID + "&client_secret=" + SOMFY_OAUTH2_CLIENT_SECRET
@@ -980,22 +1014,49 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
         Instant tokenExpirationTime = Instant.now().plusSeconds(oauth2response.getExpiresIn());
         logger.debug("OAuth2 Access Token: {}, expires: {}", oauth2response.getAccessToken(), tokenExpirationTime);
 
-        planTokenRefresh(oauth2response.getExpiresIn());
-
-        accessToken = oauth2response.getAccessToken();
+        synchronized (tokenRefreshLock) {
+            if (lifecycle != tokenLifecycle) {
+                logger.debug("Discarding the access token of a login that was started before the cleanup");
+                return;
+            }
+            accessToken = oauth2response.getAccessToken();
+            scheduleTokenRefresh(lifecycle, oauth2response.getExpiresIn() - SECONDS_BEFORE_EXPIRATION);
+        }
     }
 
-    private void planTokenRefresh(int expiresIn) {
-        int refreshIn = expiresIn - SECONDS_BEFORE_EXPIRATION;
-        logger.debug("Scheduling token refresh at: {}", Instant.now().plusSeconds(refreshIn));
-        tokenRefreshFuture = scheduler.schedule(this::refreshToken, refreshIn, TimeUnit.SECONDS);
+    private int currentTokenLifecycle() {
+        synchronized (tokenRefreshLock) {
+            return tokenLifecycle;
+        }
+    }
+
+    private boolean isCurrentTokenLifecycle(int lifecycle) {
+        return lifecycle == currentTokenLifecycle();
+    }
+
+    /**
+     * Schedules the token refresh, unless a cleanup happened since the given lifecycle started.
+     */
+    private void scheduleTokenRefresh(int lifecycle, int refreshIn) {
+        synchronized (tokenRefreshLock) {
+            if (lifecycle != tokenLifecycle) {
+                logger.debug("Not scheduling a token refresh after the cleanup");
+                return;
+            }
+            cancelTokenRefresh();
+            logger.debug("Scheduling token refresh at: {}", Instant.now().plusSeconds(refreshIn));
+            tokenRefreshFuture = scheduler.schedule(() -> refreshToken(lifecycle), refreshIn, TimeUnit.SECONDS);
+        }
     }
 
     private void cancelTokenRefresh() {
-        ScheduledFuture<?> localTokenRefreshFuture = tokenRefreshFuture;
-        if (localTokenRefreshFuture != null) {
-            localTokenRefreshFuture.cancel(true);
-            tokenRefreshFuture = null;
+        synchronized (tokenRefreshLock) {
+            ScheduledFuture<?> localTokenRefreshFuture = tokenRefreshFuture;
+            if (localTokenRefreshFuture != null) {
+                // do not interrupt: the token refresh itself logs in again, and would interrupt its own requests
+                localTokenRefreshFuture.cancel(false);
+                tokenRefreshFuture = null;
+            }
         }
     }
 

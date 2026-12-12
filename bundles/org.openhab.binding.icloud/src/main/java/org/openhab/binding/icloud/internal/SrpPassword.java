@@ -70,7 +70,8 @@ public class SrpPassword {
     }
 
     /**
-     * Encodes the password using PBKDF2 with the provided encryption information.
+     * Encodes the password using PBKDF2 with the provided encryption information. Without iterations (none sent, or
+     * zero) the password hash itself is the key.
      *
      * @return The encoded password as a byte array
      */
@@ -83,6 +84,9 @@ public class SrpPassword {
             case "s2k_fo" -> Hex.toHexString(passwordHash).getBytes(StandardCharsets.US_ASCII);
             default -> throw new IllegalArgumentException("Unsupported password protocol: " + protocol);
         };
+        if (iterations <= 0) {
+            return passwordInput;
+        }
         try {
             PKCS5S2ParametersGenerator gen = new PKCS5S2ParametersGenerator(new SHA256Digest());
             gen.init(passwordInput, salt, iterations);

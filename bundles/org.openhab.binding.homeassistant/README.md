@@ -10,6 +10,8 @@ Any device that publishes the component configuration under the `homeassistant` 
 You can also manually create a Thing, and provide the individual component topics, as well as a different discovery prefix.
 [Device Discovery](https://www.home-assistant.io/integrations/mqtt/#device-discovery-payload) is supported as well.
 
+If an entity sets either `enabled_by_default` or `visible_by_default` to `false`, all of its channels are marked as advanced.
+
 ## Example
 
 ### Things file
@@ -61,8 +63,6 @@ Note also that just because these tables show that a channel may be read/write, 
 
 ### [Camera](https://www.home-assistant.io/integrations/camera.mqtt/)<br>
 
-Base64 encoding is not supported.
-
 | Channel ID      | Type   | R/W | Description                                         |
 |-----------------|--------|-----|-----------------------------------------------------|
 | camera          | Image  | RO  | The latest image received.                          |
@@ -88,11 +88,30 @@ Base64 encoding is not supported.
 
 ### [Cover](https://www.home-assistant.io/integrations/cover.mqtt/)
 
-| Channel ID      | Type           | R/W | Description                                                                      |
-|-----------------|----------------|-----|----------------------------------------------------------------------------------|
-| cover           | Rollershutter  | R/W | Status and control of the cover, possibly including its current position.        |
-| state           | String         | RO  | The current state of the cover, possibly including opening, closing, or stopped. |
-| json-attributes | String         | RO  | Additional attributes, as a serialized JSON string.                              |
+| Channel ID      | Type           | R/W | Description                                                                        |
+|-----------------|----------------|-----|------------------------------------------------------------------------------------|
+| cover           | Rollershutter  | R/W | Status and control of the cover, possibly including its current position.          |
+| tilt            | Rollershutter  | R/W | Slat status and control of slats, if any, possibly including its current position. |
+| state           | String         | RO  | The current state of the cover, possibly including opening, closing, or stopped.   |
+| tilt-angle      | Number:Angle   | R/W | Slat angle in degrees, if the device can provide it.                               |
+| json-attributes | String         | RO  | Additional attributes, as a serialized JSON string.                                |
+
+`UP` and `DOWN` commands to `tilt` will open and close the slats, which is not necessarily 0% and 100%, but physically opened or close as the device is able to dictate.
+If there are multiple closed positions, it will go to the closest one.
+
+### [Date](https://www.home-assistant.io/integrations/date.mqtt/)
+
+| Channel ID      | Type     | R/W | Description                                                                                                                    |
+| --------------- | -------- | --- | ----------------------------------------------------|
+| date            | DateTime | R/W | The calendar date at local midnight.                |
+| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string. |
+
+### [Date/Time](https://www.home-assistant.io/integrations/datetime.mqtt/)
+
+| Channel ID      | Type     | R/W | Description                                         |
+| --------------- | -------- | --- | ----------------------------------------------------|
+| datetime        | DateTime | R/W | The date and time.                                  |
+| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string. |
 
 ### [Device Tracker](https://www.home-assistant.io/integrations/device_tracker.mqtt/)
 
@@ -143,6 +162,19 @@ If a device has multiple device triggers for the same subtype (the particular bu
 | device-class     | String               | RO  | `humidifier` or `dehumidifier`                                                           |
 | json-attributes  | String               | RO  | Additional attributes, as a serialized JSON string.                                      |
 
+### [Image](https://www.home-assistant.io/integrations/image.mqtt/)
+
+| Channel ID      | Type   | R/W | Description                                                         |
+|-----------------|--------|-----|---------------------------------------------------------------------|
+| image           | Image  | RO  | The latest image from `image_topic` or downloaded from `url_topic`. |
+| url             | String | RO  | The latest URL from `url_topic`.                                    |
+| json-attributes | String | RO  | Additional attributes, as a serialized JSON string.                 |
+
+The Advanced Thing setting **Allowed Origins** (`allowedOrigins`) is empty by default.
+If `allowedOrigins` is not set, the `image` channel won't be added if the device uses `url_topic`.
+To enable downloads, add one or more HTTP or HTTPS origins, such as `https://images.example.com` or `http://camera.local:8080`.
+The binding matches the scheme, host, and effective port against the URL provided by the device.
+
 ### [Light](https://www.home-assistant.io/integrations/light.mqtt/)
 
 | Channel ID      | Type    | R/W | Description                                                     |
@@ -162,6 +194,13 @@ If a device has multiple device triggers for the same subtype (the particular bu
 | lock            | Switch | R/W | Locked/unlocked state.                                                                                                                                                                                                                                                         |
 | state           | String | R/W | Additional states may be supported such as jammed, or opening the door directly. Inspect the state and command descriptions for values supported by your device. Possible values are LOCK, UNLOCK, OPEN for commands; JAMMED, LOCKED, LOCKING, UNLOCKED, UNLOCKING for states. |
 | json-attributes | String | RO  | Additional attributes, as a serialized JSON string.                                                                                                                                                                                                                            |
+
+### [Notify](https://www.home-assistant.io/integrations/notify.mqtt/)
+
+| Channel ID      | Type   | R/W | Description                                         |
+|-----------------|--------|-----|-----------------------------------------------------|
+| message         | String | WO  | Send a String command to publish a notification.    |
+| json-attributes | String | RO  | Additional attributes, as a serialized JSON string. |
 
 ### [Number](https://www.home-assistant.io/integrations/number.mqtt/)
 
@@ -191,11 +230,12 @@ If a device has multiple scenes, they will only show up as a single channel. You
 ### [Sensor](https://www.home-assistant.io/integrations/sensor.mqtt/)
 
 Numeric sensors with recognized units of measurement provide a dimension and unit hint for creating linked Items.
+Sensors with `device_class: uptime` report their last restart timestamp on a `DateTime` channel.
 
-| Channel ID      | Type                  | R/W | Description                                         |
-|-----------------|-----------------------|-----|-----------------------------------------------------|
-| sensor          | Number/String/Trigger | RO  | The value from the sensor.                          |
-| json-attributes | String                | RO  | Additional attributes, as a serialized JSON string. |
+| Channel ID      | Type                           | R/W | Description                                         |
+|-----------------|--------------------------------|-----|-----------------------------------------------------|
+| sensor          | Number/String/Trigger/DateTime | RO  | The value from the sensor.                          |
+| json-attributes | String                         | RO  | Additional attributes, as a serialized JSON string. |
 
 ### [Switch](https://www.home-assistant.io/integrations/switch.mqtt/)
 
@@ -216,6 +256,13 @@ Numeric sensors with recognized units of measurement provide a dimension and uni
 |-----------------|--------|-----|-----------------------------------------------------|
 | text            | String | R/W | The text to display on the device.                  |
 | json-attributes | String | RO  | Additional attributes, as a serialized JSON string. |
+
+### [Time](https://www.home-assistant.io/integrations/time.mqtt/)
+
+| Channel ID      | Type     | R/W | Description                                                |
+| --------------- | -------- | --- | -----------------------------------------------------------|
+| time            | DateTime | R/W | The local time on January 1, 1970 in the system time zone. |
+| json-attributes | String   | RO  | Additional attributes, as a serialized JSON string.        |
 
 ### [Update](https://www.home-assistant.io/integrations/update.mqtt/)<br>
 

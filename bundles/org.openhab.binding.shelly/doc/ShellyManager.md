@@ -5,9 +5,9 @@ The Shelly Manager is a small extension to the binding, which provides some low 
 To open the Shelly Manage launch the following URL in your browser
 
 - http://&lt;openHAB IP address&gt;:8080/shelly/manager or
-- http://&lt;openHAB IP address&gt;:8443/shelly/manager
+- https://&lt;openHAB IP address&gt;:8443/shelly/manager
 
-Maybe you need to change the port matching your setup.
+Use the port configured for your installation and sign in with an openHAB administrator account.
 
 Shelly Manager makes you various device insights available to get an overview of your Shellys
 
@@ -165,7 +165,7 @@ You could select between different versions using the drop down list on the over
 Shelly Manager integrates different sources:
 
 - Allterco official releases: production and beta release (like in the device UI)
-- Older firmware release from the firmware archive - this is a community service
+- Older firmware releases from the community archive, when its catalog and downloads are available over HTTPS
 - You could specify any custom URL providing the firmware image (e.g. a local web server), which is accessible for the device using http
 
 | | |
@@ -186,7 +186,7 @@ You could choose between 3 different update types:
 
 - Internet: This triggers the regular update; the device needs to be connected to the Internet
 - Use openHAB as a proxy: In this case the binding directs the device to request the firmware from the openHAB system.
-The binding will then download the firmware from the selected sources and passes this transparently to the device.
+The binding downloads the selected firmware over HTTPS from an approved firmware host and gives the device a temporary link for that download.
 This provides a security benefit: The device doesn't require Internet access, only the openHAB host, which could be filtered centrally.
 - Custom URL: In this case you could specify
 

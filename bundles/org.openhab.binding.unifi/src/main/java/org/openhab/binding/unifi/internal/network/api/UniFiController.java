@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.unifi.internal.network.api;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.http.HttpMethod;
+import org.openhab.binding.unifi.internal.api.UniFiException.AuthState;
 import org.openhab.binding.unifi.internal.api.UniFiSession;
 import org.openhab.binding.unifi.internal.network.api.cache.UniFiControllerCache;
 import org.openhab.binding.unifi.internal.network.api.dto.UnfiPortOverrideJsonObject;
@@ -62,11 +64,14 @@ import com.google.gson.JsonObject;
  * @author Hilbrand Bouwkamp - Added POEPort support, moved generic cache related code to cache object
  * @author Mark Herwege - Added guest vouchers
  * @author Dan Cunningham - Refactored onto shared parent bridge session
+ * @author Arne Seime - Retry GET requests once after a server error
  */
 @NonNullByDefault
 public class UniFiController {
 
     private static final int INSIGHT_WITHIN_HOURS = 7 * 24; // scurb: Changed to 7 days.
+
+    static final Duration SERVER_ERROR_RETRY_DELAY = Duration.ofSeconds(1);
 
     private final Logger logger = LoggerFactory.getLogger(UniFiController.class);
 
@@ -74,7 +79,9 @@ public class UniFiController {
     private final UniFiSession session;
     private final boolean unifios;
     private final int timeoutSeconds;
-    private final UniFiControllerCache cache = new UniFiControllerCache();
+    // Replaced as a whole by each successful refresh, so readers never see a partly refreshed cache
+    private volatile UniFiControllerCache cache = new UniFiControllerCache();
+    // Used for commands; their responses are not parsed into cached entities
     private final Gson gson;
     private final Gson poeGson;
 
@@ -84,13 +91,23 @@ public class UniFiController {
         this.session = session;
         this.unifios = unifios;
         this.timeoutSeconds = timeoutSeconds;
+        this.gson = createGson(cache);
+        this.poeGson = new GsonBuilder()
+                .registerTypeAdapter(UnfiPortOverrideJsonObject.class, new UnfiPortOverrideJsonElementDeserializer())
+                .create();
+    }
+
+    /**
+     * @return a parser that creates the entities for the given cache
+     */
+    private static Gson createGson(final UniFiControllerCache cache) {
         final UniFiSiteInstanceCreator siteInstanceCreator = new UniFiSiteInstanceCreator(cache);
         final UniFiNetworkInstanceCreator networkInstanceCreator = new UniFiNetworkInstanceCreator(cache);
         final UniFiWlanInstanceCreator wlanInstanceCreator = new UniFiWlanInstanceCreator(cache);
         final UniFiDeviceInstanceCreator deviceInstanceCreator = new UniFiDeviceInstanceCreator(cache);
         final UniFiClientInstanceCreator clientInstanceCreator = new UniFiClientInstanceCreator(cache);
         final UniFiVoucherInstanceCreator voucherInstanceCreator = new UniFiVoucherInstanceCreator(cache);
-        this.gson = new GsonBuilder().setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
+        return new GsonBuilder().setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
                 .registerTypeAdapter(UniFiSite.class, siteInstanceCreator)
                 .registerTypeAdapter(UniFiNetwork.class, networkInstanceCreator)
                 .registerTypeAdapter(UniFiWlan.class, wlanInstanceCreator)
@@ -100,23 +117,25 @@ public class UniFiController {
                 .registerTypeAdapter(UniFiWiredClient.class, clientInstanceCreator)
                 .registerTypeAdapter(UniFiWirelessClient.class, clientInstanceCreator)
                 .registerTypeAdapter(UniFiVoucher.class, voucherInstanceCreator).create();
-        this.poeGson = new GsonBuilder()
-                .registerTypeAdapter(UnfiPortOverrideJsonObject.class, new UnfiPortOverrideJsonElementDeserializer())
-                .create();
     }
 
     // Public API
 
     public void refresh() throws UniFiException {
         synchronized (this) {
-            cache.clear();
-            final Collection<UniFiSite> sites = refreshSites();
-            refreshNetworks(sites);
-            refreshWlans(sites);
-            refreshDevices(sites);
-            refreshClients(sites);
-            refreshInsights(sites);
-            refreshVouchers(sites);
+            // Readers keep using the last complete cache until all requests succeeded. Entities refer to the cache
+            // they were created for, so the new cache gets its own parser.
+            final UniFiControllerCache previous = cache;
+            final UniFiControllerCache target = new UniFiControllerCache();
+            final Gson parser = createGson(target);
+            final Collection<UniFiSite> sites = refreshSites(target, parser);
+            refreshNetworks(sites, target, parser);
+            refreshWlans(sites, target, parser);
+            refreshDevices(sites, target, previous, parser);
+            refreshClients(sites, target, parser);
+            refreshInsights(sites, target, parser);
+            refreshVouchers(sites, target, parser);
+            cache = target;
         }
     }
 
@@ -248,7 +267,31 @@ public class UniFiController {
         return new UniFiControllerRequest<>(responseType, gson, httpClient, session, method, unifios, timeoutSeconds);
     }
 
+    /**
+     * Executes the request. A GET request that the controller answers with a server error is retried once after
+     * {@link #SERVER_ERROR_RETRY_DELAY}: some consoles occasionally fail a single request, e.g. the client list,
+     * with HTTP 500. Other requests are not retried, as they may change state on the controller.
+     */
     private <T> @Nullable T executeRequest(final UniFiControllerRequest<T> request) throws UniFiException {
+        try {
+            return executeWithSessionRenewal(request);
+        } catch (final UniFiServerException e) {
+            if (request.getMethod() != HttpMethod.GET) {
+                throw e;
+            }
+            logger.debug("Controller returned HTTP {} for {}; retrying in {} ms", e.getStatus(), request.getPath(),
+                    SERVER_ERROR_RETRY_DELAY.toMillis());
+            try {
+                Thread.sleep(SERVER_ERROR_RETRY_DELAY.toMillis());
+            } catch (final InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                throw new UniFiCommunicationException(ie);
+            }
+            return executeWithSessionRenewal(request);
+        }
+    }
+
+    private <T> @Nullable T executeWithSessionRenewal(final UniFiControllerRequest<T> request) throws UniFiException {
         try {
             return (T) request.execute();
         } catch (final UniFiExpiredSessionException e) {
@@ -256,6 +299,11 @@ public class UniFiController {
             try {
                 session.reauthenticate().join();
             } catch (CompletionException ce) {
+                if (ce.getCause() instanceof org.openhab.binding.unifi.internal.api.UniFiException ue
+                        && ue.getAuthState() == AuthState.REJECTED) {
+                    // keep the rejection distinguishable from communication errors, so that it is reported directly
+                    throw new UniFiInvalidCredentialsException(String.valueOf(ue.getMessage()));
+                }
                 throw new UniFiCommunicationException(ce);
             }
             return (T) request.execute();
@@ -265,80 +313,86 @@ public class UniFiController {
         }
     }
 
-    private List<UniFiSite> refreshSites() throws UniFiException {
-        final UniFiControllerRequest<UniFiSite[]> req = newRequest(UniFiSite[].class, HttpMethod.GET, gson);
+    private List<UniFiSite> refreshSites(final UniFiControllerCache target, final Gson parser) throws UniFiException {
+        final UniFiControllerRequest<UniFiSite[]> req = newRequest(UniFiSite[].class, HttpMethod.GET, parser);
         req.setAPIPath("/api/self/sites");
-        return cache.setSites(executeRequest(req));
+        return target.setSites(executeRequest(req));
     }
 
-    private void refreshNetworks(final Collection<UniFiSite> sites) throws UniFiException {
+    private void refreshNetworks(final Collection<UniFiSite> sites, final UniFiControllerCache target,
+            final Gson parser) throws UniFiException {
         for (final UniFiSite site : sites) {
-            cache.putNetworks(getNetworks(site));
+            target.putNetworks(getNetworks(site, parser));
         }
     }
 
-    private UniFiNetwork @Nullable [] getNetworks(final UniFiSite site) throws UniFiException {
-        final UniFiControllerRequest<UniFiNetwork[]> req = newRequest(UniFiNetwork[].class, HttpMethod.GET, gson);
+    private UniFiNetwork @Nullable [] getNetworks(final UniFiSite site, final Gson parser) throws UniFiException {
+        final UniFiControllerRequest<UniFiNetwork[]> req = newRequest(UniFiNetwork[].class, HttpMethod.GET, parser);
         req.setAPIPath(String.format("/api/s/%s/rest/networkconf", site.getName()));
         return executeRequest(req);
     }
 
-    private void refreshWlans(final Collection<UniFiSite> sites) throws UniFiException {
+    private void refreshWlans(final Collection<UniFiSite> sites, final UniFiControllerCache target, final Gson parser)
+            throws UniFiException {
         for (final UniFiSite site : sites) {
-            cache.putWlans(getWlans(site));
+            target.putWlans(getWlans(site, parser));
         }
     }
 
-    private UniFiWlan @Nullable [] getWlans(final UniFiSite site) throws UniFiException {
-        final UniFiControllerRequest<UniFiWlan[]> req = newRequest(UniFiWlan[].class, HttpMethod.GET, gson);
+    private UniFiWlan @Nullable [] getWlans(final UniFiSite site, final Gson parser) throws UniFiException {
+        final UniFiControllerRequest<UniFiWlan[]> req = newRequest(UniFiWlan[].class, HttpMethod.GET, parser);
         req.setAPIPath(String.format("/api/s/%s/rest/wlanconf", site.getName()));
         return executeRequest(req);
     }
 
-    private void refreshDevices(final Collection<UniFiSite> sites) throws UniFiException {
+    private void refreshDevices(final Collection<UniFiSite> sites, final UniFiControllerCache target,
+            final UniFiControllerCache previous, final Gson parser) throws UniFiException {
         for (final UniFiSite site : sites) {
-            cache.putDevices(getDevices(site));
+            target.putDevices(getDevices(site, parser), previous);
         }
     }
 
-    private UniFiDevice @Nullable [] getDevices(final UniFiSite site) throws UniFiException {
-        final UniFiControllerRequest<UniFiDevice[]> req = newRequest(UniFiDevice[].class, HttpMethod.GET, gson);
+    private UniFiDevice @Nullable [] getDevices(final UniFiSite site, final Gson parser) throws UniFiException {
+        final UniFiControllerRequest<UniFiDevice[]> req = newRequest(UniFiDevice[].class, HttpMethod.GET, parser);
         req.setAPIPath(String.format("/api/s/%s/stat/device", site.getName()));
         return executeRequest(req);
     }
 
-    private void refreshClients(final Collection<UniFiSite> sites) throws UniFiException {
+    private void refreshClients(final Collection<UniFiSite> sites, final UniFiControllerCache target, final Gson parser)
+            throws UniFiException {
         for (final UniFiSite site : sites) {
-            cache.putClients(getClients(site));
+            target.putClients(getClients(site, parser));
         }
     }
 
-    private UniFiClient @Nullable [] getClients(final UniFiSite site) throws UniFiException {
-        final UniFiControllerRequest<UniFiClient[]> req = newRequest(UniFiClient[].class, HttpMethod.GET, gson);
+    private UniFiClient @Nullable [] getClients(final UniFiSite site, final Gson parser) throws UniFiException {
+        final UniFiControllerRequest<UniFiClient[]> req = newRequest(UniFiClient[].class, HttpMethod.GET, parser);
         req.setAPIPath(String.format("/api/s/%s/stat/sta", site.getName()));
         return executeRequest(req);
     }
 
-    private void refreshVouchers(final Collection<UniFiSite> sites) throws UniFiException {
+    private void refreshVouchers(final Collection<UniFiSite> sites, final UniFiControllerCache target,
+            final Gson parser) throws UniFiException {
         for (final UniFiSite site : sites) {
-            cache.putVouchers(getVouchers(site));
+            target.putVouchers(getVouchers(site, parser));
         }
     }
 
-    private UniFiVoucher @Nullable [] getVouchers(final UniFiSite site) throws UniFiException {
-        final UniFiControllerRequest<UniFiVoucher[]> req = newRequest(UniFiVoucher[].class, HttpMethod.GET, gson);
+    private UniFiVoucher @Nullable [] getVouchers(final UniFiSite site, final Gson parser) throws UniFiException {
+        final UniFiControllerRequest<UniFiVoucher[]> req = newRequest(UniFiVoucher[].class, HttpMethod.GET, parser);
         req.setAPIPath(String.format("/api/s/%s/stat/voucher", site.getName()));
         return executeRequest(req);
     }
 
-    private void refreshInsights(final Collection<UniFiSite> sites) throws UniFiException {
+    private void refreshInsights(final Collection<UniFiSite> sites, final UniFiControllerCache target,
+            final Gson parser) throws UniFiException {
         for (final UniFiSite site : sites) {
-            cache.putInsights(getInsights(site));
+            target.putInsights(getInsights(site, parser));
         }
     }
 
-    private UniFiClient @Nullable [] getInsights(final UniFiSite site) throws UniFiException {
-        final UniFiControllerRequest<UniFiClient[]> req = newRequest(UniFiClient[].class, HttpMethod.GET, gson);
+    private UniFiClient @Nullable [] getInsights(final UniFiSite site, final Gson parser) throws UniFiException {
+        final UniFiControllerRequest<UniFiClient[]> req = newRequest(UniFiClient[].class, HttpMethod.GET, parser);
         req.setAPIPath(String.format("/api/s/%s/stat/alluser", site.getName()));
         req.setQueryParameter("within", INSIGHT_WITHIN_HOURS);
         return executeRequest(req);

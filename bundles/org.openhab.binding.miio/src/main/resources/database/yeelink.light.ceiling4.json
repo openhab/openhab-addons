@@ -258,6 +258,7 @@
 				"channel": "ambientColor",
 				"type": "Color",
 				"refresh": true,
+				"transformation": "addBrightToHSVPower-bg_bright,bg_power",
 				"actions": [
 					{
 						"command": "bg_set_rgb",

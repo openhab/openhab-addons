@@ -150,6 +150,6 @@ public class ShellyManagerConstants {
 
     public static final String FWREPO_PROD_URL = "https://api.shelly.cloud/files/firmware/";
     public static final String FWREPO_TEST_URL = "https://repo.shelly.cloud/files/firmware/";
-    public static final String FWREPO_ARCH_URL = "http://archive.shelly-tools.de/archive.php";
-    public static final String FWREPO_ARCFILE_URL = "http://archive.shelly-tools.de/version/";
+    public static final String FWREPO_ARCH_URL = "https://archive.shelly-tools.de/archive.php";
+    public static final String FWREPO_ARCFILE_URL = "https://archive.shelly-tools.de/version/";
 }

@@ -214,4 +214,4 @@ If both humidity and wind readings aren't available yet (e.g. right after adding
 
 - [Discovery of BLU Devices](../README.md#discovery-of-blu-devices) — general BLU gateway pairing.
 - [Ecowitt WS90 Weather Station](../README.md#ecowitt-ws90-weather-station-shelly-blu-thing-type-shellybluws90) — full channel table and the `rainStatus` debounce-switch note.
-- [openHAB Persistence documentation](https://www.openhab.org/docs/configuration/persistence.html) — configuring services, strategies, and the full set of extension methods (`deltaSince`, `sumSince`, `averageSince`, ...).
+- [openHAB Persistence documentation](/docs/configuration/persistence.html) — configuring services, strategies, and the full set of extension methods (`deltaSince`, `sumSince`, `averageSince`, ...).

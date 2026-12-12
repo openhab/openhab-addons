@@ -177,7 +177,7 @@ Selection item=YourPlayer_PlayFavorite label="Play Favorite"
 ### How To Set Up
 
 Squeeze Players can be set up as audio sinks in openHAB.
-Please follow the [openHAB multimedia documentation](https://www.openhab.org/docs/configuration/multimedia.html) for setup guidance.
+Please follow the [openHAB multimedia documentation](/docs/configuration/multimedia.html) for setup guidance.
 
 You can set the default notification volume in the player Thing configuration.
 

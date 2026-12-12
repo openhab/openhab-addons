@@ -15,6 +15,8 @@ package org.openhab.binding.netatmo.internal.api.dto;
 import java.time.ZonedDateTime;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -36,6 +38,7 @@ public class WebhookEvent extends Event {
     private String homeId = "";
     private String roomId = "";
     private String deviceId = "";
+    private @Nullable ExtraParams extraParams;
     private @Nullable String snapshotUrl;
     private @Nullable String vignetteUrl;
     private TopologyChange change = TopologyChange.UNKNOWN;
@@ -53,6 +56,12 @@ public class WebhookEvent extends Event {
 
     @Override
     public EventType getEventType() {
+        if (extraParams instanceof ExtraParams params) {
+            EventType event = params.eventType;
+            if (!EventType.UNKNOWN.equals(event)) {
+                return event;
+            }
+        }
         return pushType.event();
     }
 
@@ -75,20 +84,22 @@ public class WebhookEvent extends Event {
         return vignetteUrl;
     }
 
-    public Set<String> getNAObjectList() {
+    public Set<String> getNAObjects() {
         Set<String> result = new LinkedHashSet<>();
-        addNotBlank(result, homeId);
-        addNotBlank(result, deviceId);
-        addNotBlank(result, roomId);
-        addNotBlank(result, getCameraId());
+        result.add(homeId);
+        result.add(deviceId);
+        result.add(roomId);
+        result.add(getCameraId());
         result.addAll(getPersons().keySet());
-        return result;
+        if (extraParams instanceof ExtraParams params) {
+            result.addAll(params.getNAObjects());
+        }
+        return result.stream().filter(Predicate.not(String::isBlank))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    private void addNotBlank(Set<String> collection, String value) {
-        if (!value.isBlank()) {
-            collection.add(value);
-        }
+    public @Nullable Dashboard getDashboard(String id) {
+        return extraParams instanceof ExtraParams params ? params.getDashboard(id) : null;
     }
 
     public TopologyChange getChange() {

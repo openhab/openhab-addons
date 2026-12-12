@@ -14,6 +14,7 @@ package org.openhab.binding.dreame.internal.api;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -31,8 +32,8 @@ import org.openhab.binding.dreame.internal.util.DreameVacuumMapImage.MapListRevi
 @NonNullByDefault
 public interface DreameVacuumApi {
     /** Reads the five status properties without substituting missing or failed values. */
-    DreameVacuumProperties getVacuumProperties(DreameDevice device, BooleanSupplier isCurrent)
-            throws DreameCloudException;
+    DreameVacuumProperties getVacuumProperties(DreameDevice device, Predicate<String> isChannelLinked,
+            BooleanSupplier isCurrent) throws DreameCloudException;
 
     /** Reads the saved-map list reference independently of MQTT updates. */
     @Nullable

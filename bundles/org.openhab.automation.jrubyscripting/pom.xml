@@ -14,7 +14,7 @@
   <name>openHAB Add-ons :: Bundles :: Automation :: JRuby Scripting</name>
 
   <properties>
-    <jruby.version>10.1.3.0</jruby.version>
+    <jruby.version>10.1.3.1</jruby.version>
 
     <bnd.importpackage><![CDATA[org.crac;resolution:=optional,\
   com.dylibso.chicory.annotations;resolution:=optional,\

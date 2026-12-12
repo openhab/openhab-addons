@@ -21,4 +21,18 @@
 		</parameter>
 	</config-description>
 
+	<config-description uri="thing-type:bigassfan:fan-v3">
+		<parameter name="host" type="text" required="true">
+			<label>Network Address</label>
+			<description>Host name or IP address of the fan</description>
+			<context>network-address</context>
+		</parameter>
+		<parameter name="refreshInterval" type="integer" min="10" unit="s">
+			<label>Refresh Interval</label>
+			<description>Seconds between keep-alive queries, used to resync state and detect a lost connection.</description>
+			<default>60</default>
+			<advanced>true</advanced>
+		</parameter>
+	</config-description>
+
 </config-description:config-descriptions>

@@ -34,6 +34,7 @@ class BinarySensorDeviceClass(StrEnum):
     GAS = "gas"
 
     # On means hot, Off means normal
+    GLASS_BREAK = "glass_break"
     HEAT = "heat"
 
     # On means light detected, Off means no light

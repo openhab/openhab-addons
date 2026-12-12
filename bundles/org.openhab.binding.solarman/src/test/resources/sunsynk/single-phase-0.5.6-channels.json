@@ -1,0 +1,749 @@
+{
+  "delivery": "0.5.6",
+  "bundle_version": "5.2.4.202611012143",
+  "artifact_sha256": "fc00425487332951d444d6815aa993190d98002a4a1ec92989c3dd2b73f3e1ed",
+  "resource": "OH-INF/thing/sunsynk.xml",
+  "resource_sha256": "2386d40b42f9b1a9640701147fd473682e941d8ee09fbe7ea96a6db5ee3735ee",
+  "scope": "Historical channel declarations seed a unified solarman:logger Thing with the 0.5.6 single-phase structure; the archived hidden Thing type is not the upgrade target.",
+  "channel_defaults": {
+    "kind": "STATE"
+  },
+  "channel_type_prefix": "solarman:sunsynk-single-phase-",
+  "channels": [
+    {
+      "id": "aux-port-usage",
+      "itemType": "String",
+      "label": "AUX port usage"
+    },
+    {
+      "id": "aux-power",
+      "itemType": "Number:Power",
+      "label": "AUX power"
+    },
+    {
+      "id": "bat1-cycle",
+      "itemType": "Number",
+      "label": "Bat1 Cycle"
+    },
+    {
+      "id": "bat1-soc",
+      "itemType": "Number:Dimensionless",
+      "label": "Bat1 SOC"
+    },
+    {
+      "id": "battery-absorption-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Battery Absorption voltage"
+    },
+    {
+      "id": "battery-charge-limit-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "Battery charge limit current"
+    },
+    {
+      "id": "battery-charging-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Battery charging voltage"
+    },
+    {
+      "id": "battery-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "Battery current"
+    },
+    {
+      "id": "battery-discharge-limit-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "Battery discharge limit current"
+    },
+    {
+      "id": "battery-equalization-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Battery Equalization voltage"
+    },
+    {
+      "id": "battery-float-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Battery Float voltage"
+    },
+    {
+      "id": "battery-low-capacity",
+      "itemType": "Number:Dimensionless",
+      "label": "Battery low capacity"
+    },
+    {
+      "id": "battery-low-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Battery low voltage"
+    },
+    {
+      "id": "battery-max-charge-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "Battery Max Charge current"
+    },
+    {
+      "id": "battery-max-discharge-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "Battery Max Discharge current"
+    },
+    {
+      "id": "battery-power",
+      "itemType": "Number:Power",
+      "label": "Battery power"
+    },
+    {
+      "id": "battery-restart-capacity",
+      "itemType": "Number:Dimensionless",
+      "label": "Battery restart capacity"
+    },
+    {
+      "id": "battery-restart-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Battery restart voltage"
+    },
+    {
+      "id": "battery-shutdown-capacity",
+      "itemType": "Number:Dimensionless",
+      "label": "Battery shutdown capacity"
+    },
+    {
+      "id": "battery-shutdown-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Battery shutdown voltage"
+    },
+    {
+      "id": "battery-soc",
+      "itemType": "Number:Dimensionless",
+      "label": "Battery SOC"
+    },
+    {
+      "id": "battery-temperature",
+      "itemType": "Number:Temperature",
+      "label": "Battery temperature"
+    },
+    {
+      "id": "battery-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Battery voltage"
+    },
+    {
+      "id": "bms-protocol",
+      "itemType": "String",
+      "label": "BMS Protocol"
+    },
+    {
+      "id": "control-mode",
+      "itemType": "Number",
+      "label": "Control mode"
+    },
+    {
+      "id": "date-time",
+      "itemType": "DateTime",
+      "label": "Date time"
+    },
+    {
+      "id": "day-active-energy",
+      "itemType": "Number:Energy",
+      "label": "Day active energy"
+    },
+    {
+      "id": "day-battery-charge",
+      "itemType": "Number:Energy",
+      "label": "Day battery charge"
+    },
+    {
+      "id": "day-battery-discharge",
+      "itemType": "Number:Energy",
+      "label": "Day battery Discharge"
+    },
+    {
+      "id": "day-grid-export",
+      "itemType": "Number:Energy",
+      "label": "Day grid export"
+    },
+    {
+      "id": "day-grid-import",
+      "itemType": "Number:Energy",
+      "label": "Day grid import"
+    },
+    {
+      "id": "day-load-energy",
+      "itemType": "Number:Energy",
+      "label": "Day load energy"
+    },
+    {
+      "id": "day-pv-energy",
+      "itemType": "Number:Energy",
+      "label": "Day PV energy"
+    },
+    {
+      "id": "day-reactive-energy",
+      "itemType": "Number:Energy",
+      "label": "Day reactive energy"
+    },
+    {
+      "id": "dc-transformer-temperature",
+      "itemType": "Number:Temperature",
+      "label": "DC transformer temperature"
+    },
+    {
+      "id": "environment-temperature",
+      "itemType": "Number:Temperature",
+      "label": "Environment temperature"
+    },
+    {
+      "id": "essential-1-power",
+      "itemType": "Number:Power",
+      "label": "Essential 1 power"
+    },
+    {
+      "id": "essential-2-power",
+      "itemType": "Number:Power",
+      "label": "Essential 2 power"
+    },
+    {
+      "id": "essential-power",
+      "itemType": "Number:Power",
+      "label": "Essential power"
+    },
+    {
+      "id": "fault",
+      "itemType": "String",
+      "label": "Fault"
+    },
+    {
+      "id": "gen-peak-shaving",
+      "itemType": "Switch",
+      "label": "Gen peak shaving"
+    },
+    {
+      "id": "gen-peak-shaving-power",
+      "itemType": "Number:Power",
+      "label": "Gen peak shaving power"
+    },
+    {
+      "id": "gen-power",
+      "itemType": "Number:Power",
+      "label": "Gen power"
+    },
+    {
+      "id": "generator-input",
+      "itemType": "String",
+      "label": "Generator input"
+    },
+    {
+      "id": "grid-always-on",
+      "itemType": "Switch",
+      "label": "Grid always on"
+    },
+    {
+      "id": "grid-charge-battery-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "Grid Charge Battery current"
+    },
+    {
+      "id": "grid-charge-enabled",
+      "itemType": "Switch",
+      "label": "Grid charge enabled"
+    },
+    {
+      "id": "grid-connected",
+      "itemType": "Switch",
+      "label": "Grid connected"
+    },
+    {
+      "id": "grid-ct-power",
+      "itemType": "Number:Power",
+      "label": "Grid CT power"
+    },
+    {
+      "id": "grid-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "Grid current"
+    },
+    {
+      "id": "grid-frequency",
+      "itemType": "Number:Frequency",
+      "label": "Grid frequency"
+    },
+    {
+      "id": "grid-l2-power",
+      "itemType": "Number:Power",
+      "label": "Grid L2 power"
+    },
+    {
+      "id": "grid-ld-power",
+      "itemType": "Number:Power",
+      "label": "Grid LD power"
+    },
+    {
+      "id": "grid-peak-shaving",
+      "itemType": "Switch",
+      "label": "Grid peak shaving"
+    },
+    {
+      "id": "grid-peak-shaving-power",
+      "itemType": "Number:Power",
+      "label": "Grid peak shaving power"
+    },
+    {
+      "id": "grid-power",
+      "itemType": "Number:Power",
+      "label": "Grid power"
+    },
+    {
+      "id": "grid-trickle-feed-power",
+      "itemType": "Number:Power",
+      "label": "Grid Trickle Feed power"
+    },
+    {
+      "id": "grid-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Grid voltage"
+    },
+    {
+      "id": "inverter-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "Inverter current"
+    },
+    {
+      "id": "inverter-enabled",
+      "itemType": "Switch",
+      "label": "Inverter enabled"
+    },
+    {
+      "id": "inverter-frequency",
+      "itemType": "Number:Frequency",
+      "label": "Inverter frequency"
+    },
+    {
+      "id": "inverter-power",
+      "itemType": "Number:Power",
+      "label": "Inverter power"
+    },
+    {
+      "id": "inverter-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Inverter voltage"
+    },
+    {
+      "id": "load-frequency",
+      "itemType": "Number:Frequency",
+      "label": "Load frequency"
+    },
+    {
+      "id": "load-l1-power",
+      "itemType": "Number:Power",
+      "label": "Load L1 power"
+    },
+    {
+      "id": "load-l2-power",
+      "itemType": "Number:Power",
+      "label": "Load L2 power"
+    },
+    {
+      "id": "load-limit",
+      "itemType": "String",
+      "label": "Load Limit"
+    },
+    {
+      "id": "load-power",
+      "itemType": "Number:Power",
+      "label": "Load power"
+    },
+    {
+      "id": "max-sell-power",
+      "itemType": "Number:Power",
+      "label": "Max Sell power"
+    },
+    {
+      "id": "max-solar-power",
+      "itemType": "Number:Power",
+      "label": "Max Solar power"
+    },
+    {
+      "id": "month-grid-energy",
+      "itemType": "Number:Energy",
+      "label": "Month grid energy"
+    },
+    {
+      "id": "month-load-energy",
+      "itemType": "Number:Energy",
+      "label": "Month load energy"
+    },
+    {
+      "id": "month-pv-energy",
+      "itemType": "Number:Energy",
+      "label": "Month PV energy"
+    },
+    {
+      "id": "non-essential-power",
+      "itemType": "Number:Power",
+      "label": "Non-essential power"
+    },
+    {
+      "id": "overall-state",
+      "itemType": "String",
+      "label": "Overall state"
+    },
+    {
+      "id": "peak-shaving",
+      "itemType": "Switch",
+      "label": "Peak shaving"
+    },
+    {
+      "id": "priority-load",
+      "itemType": "Switch",
+      "label": "Priority Load"
+    },
+    {
+      "id": "prog1-capacity",
+      "itemType": "Number:Dimensionless",
+      "label": "Prog1 Capacity"
+    },
+    {
+      "id": "prog1-charge",
+      "itemType": "String",
+      "label": "Prog1 charge"
+    },
+    {
+      "id": "prog1-mode",
+      "itemType": "String",
+      "label": "Prog1 mode"
+    },
+    {
+      "id": "prog1-power",
+      "itemType": "Number:Power",
+      "label": "Prog1 power"
+    },
+    {
+      "id": "prog1-sell",
+      "itemType": "Switch",
+      "label": "Prog1 sell"
+    },
+    {
+      "id": "prog1-time",
+      "itemType": "String",
+      "label": "Prog1 Time"
+    },
+    {
+      "id": "prog1-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Prog1 voltage"
+    },
+    {
+      "id": "prog2-capacity",
+      "itemType": "Number:Dimensionless",
+      "label": "Prog2 Capacity"
+    },
+    {
+      "id": "prog2-charge",
+      "itemType": "String",
+      "label": "Prog2 charge"
+    },
+    {
+      "id": "prog2-mode",
+      "itemType": "String",
+      "label": "Prog2 mode"
+    },
+    {
+      "id": "prog2-power",
+      "itemType": "Number:Power",
+      "label": "Prog2 power"
+    },
+    {
+      "id": "prog2-sell",
+      "itemType": "Switch",
+      "label": "Prog2 sell"
+    },
+    {
+      "id": "prog2-time",
+      "itemType": "String",
+      "label": "Prog2 Time"
+    },
+    {
+      "id": "prog2-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Prog2 voltage"
+    },
+    {
+      "id": "prog3-capacity",
+      "itemType": "Number:Dimensionless",
+      "label": "Prog3 Capacity"
+    },
+    {
+      "id": "prog3-charge",
+      "itemType": "String",
+      "label": "Prog3 charge"
+    },
+    {
+      "id": "prog3-mode",
+      "itemType": "String",
+      "label": "Prog3 mode"
+    },
+    {
+      "id": "prog3-power",
+      "itemType": "Number:Power",
+      "label": "Prog3 power"
+    },
+    {
+      "id": "prog3-sell",
+      "itemType": "Switch",
+      "label": "Prog3 sell"
+    },
+    {
+      "id": "prog3-time",
+      "itemType": "String",
+      "label": "Prog3 Time"
+    },
+    {
+      "id": "prog3-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Prog3 voltage"
+    },
+    {
+      "id": "prog4-capacity",
+      "itemType": "Number:Dimensionless",
+      "label": "Prog4 Capacity"
+    },
+    {
+      "id": "prog4-charge",
+      "itemType": "String",
+      "label": "Prog4 charge"
+    },
+    {
+      "id": "prog4-mode",
+      "itemType": "String",
+      "label": "Prog4 mode"
+    },
+    {
+      "id": "prog4-power",
+      "itemType": "Number:Power",
+      "label": "Prog4 power"
+    },
+    {
+      "id": "prog4-sell",
+      "itemType": "Switch",
+      "label": "Prog4 sell"
+    },
+    {
+      "id": "prog4-time",
+      "itemType": "String",
+      "label": "Prog4 Time"
+    },
+    {
+      "id": "prog4-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Prog4 voltage"
+    },
+    {
+      "id": "prog5-capacity",
+      "itemType": "Number:Dimensionless",
+      "label": "Prog5 Capacity"
+    },
+    {
+      "id": "prog5-charge",
+      "itemType": "String",
+      "label": "Prog5 charge"
+    },
+    {
+      "id": "prog5-mode",
+      "itemType": "String",
+      "label": "Prog5 mode"
+    },
+    {
+      "id": "prog5-power",
+      "itemType": "Number:Power",
+      "label": "Prog5 power"
+    },
+    {
+      "id": "prog5-sell",
+      "itemType": "Switch",
+      "label": "Prog5 sell"
+    },
+    {
+      "id": "prog5-time",
+      "itemType": "String",
+      "label": "Prog5 Time"
+    },
+    {
+      "id": "prog5-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Prog5 voltage"
+    },
+    {
+      "id": "prog6-capacity",
+      "itemType": "Number:Dimensionless",
+      "label": "Prog6 Capacity"
+    },
+    {
+      "id": "prog6-charge",
+      "itemType": "String",
+      "label": "Prog6 charge"
+    },
+    {
+      "id": "prog6-mode",
+      "itemType": "String",
+      "label": "Prog6 mode"
+    },
+    {
+      "id": "prog6-power",
+      "itemType": "Number:Power",
+      "label": "Prog6 power"
+    },
+    {
+      "id": "prog6-sell",
+      "itemType": "Switch",
+      "label": "Prog6 sell"
+    },
+    {
+      "id": "prog6-time",
+      "itemType": "String",
+      "label": "Prog6 Time"
+    },
+    {
+      "id": "prog6-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "Prog6 voltage"
+    },
+    {
+      "id": "pv-power",
+      "itemType": "Number:Power",
+      "label": "PV power"
+    },
+    {
+      "id": "pv1-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "PV1 current"
+    },
+    {
+      "id": "pv1-power",
+      "itemType": "Number:Power",
+      "label": "PV1 power"
+    },
+    {
+      "id": "pv1-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "PV1 voltage"
+    },
+    {
+      "id": "pv2-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "PV2 current"
+    },
+    {
+      "id": "pv2-power",
+      "itemType": "Number:Power",
+      "label": "PV2 power"
+    },
+    {
+      "id": "pv2-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "PV2 voltage"
+    },
+    {
+      "id": "pv3-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "PV3 current"
+    },
+    {
+      "id": "pv3-power",
+      "itemType": "Number:Power",
+      "label": "PV3 power"
+    },
+    {
+      "id": "pv3-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "PV3 voltage"
+    },
+    {
+      "id": "pv4-current",
+      "itemType": "Number:ElectricCurrent",
+      "label": "PV4 current"
+    },
+    {
+      "id": "pv4-power",
+      "itemType": "Number:Power",
+      "label": "PV4 power"
+    },
+    {
+      "id": "pv4-voltage",
+      "itemType": "Number:ElectricPotential",
+      "label": "PV4 voltage"
+    },
+    {
+      "id": "radiator-temperature",
+      "itemType": "Number:Temperature",
+      "label": "Radiator temperature"
+    },
+    {
+      "id": "rated-power",
+      "itemType": "Number:Power",
+      "label": "Rated power"
+    },
+    {
+      "id": "sd-status",
+      "itemType": "String",
+      "label": "SD status"
+    },
+    {
+      "id": "solar-export",
+      "itemType": "Switch",
+      "label": "Solar Export"
+    },
+    {
+      "id": "total-active-energy",
+      "itemType": "Number:Energy",
+      "label": "Total active energy"
+    },
+    {
+      "id": "total-battery-charge",
+      "itemType": "Number:Energy",
+      "label": "Total battery charge"
+    },
+    {
+      "id": "total-battery-discharge",
+      "itemType": "Number:Energy",
+      "label": "Total battery discharge"
+    },
+    {
+      "id": "total-grid-export",
+      "itemType": "Number:Energy",
+      "label": "Total grid export"
+    },
+    {
+      "id": "total-grid-import",
+      "itemType": "Number:Energy",
+      "label": "Total grid import"
+    },
+    {
+      "id": "total-load-energy",
+      "itemType": "Number:Energy",
+      "label": "Total load energy"
+    },
+    {
+      "id": "total-pv-energy",
+      "itemType": "Number:Energy",
+      "label": "Total PV energy"
+    },
+    {
+      "id": "use-timer",
+      "itemType": "Switch",
+      "label": "Use Timer"
+    },
+    {
+      "id": "year-grid-export",
+      "itemType": "Number:Energy",
+      "label": "Year grid export"
+    },
+    {
+      "id": "year-load-energy",
+      "itemType": "Number:Energy",
+      "label": "Year load energy"
+    },
+    {
+      "id": "year-pv-energy",
+      "itemType": "Number:Energy",
+      "label": "Year PV energy"
+    }
+  ]
+}

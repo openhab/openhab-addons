@@ -22,8 +22,8 @@ import java.net.URL;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -111,6 +111,9 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
     private static final Set<CommandParameterType> LEGACY_PROPERTY_VALUE_TYPES = Set.of(CommandParameterType.NUMBER,
             CommandParameterType.STRING, CommandParameterType.ONOFF, CommandParameterType.ONOFFBOOL,
             CommandParameterType.ONOFFBOOLSTRING, CommandParameterType.ONOFFNUMBER);
+    private static final Pattern NUMBER_TEXT = Pattern.compile("[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?");
+    private static final Set<String> SWITCH_ON_TEXTS = Set.of("on", "true");
+    private static final Set<String> CONTACT_OPEN_TEXTS = Set.of("open", "on", "true");
     private static final Pattern VALUE_TOKEN = Pattern.compile("$value$", Pattern.LITERAL | Pattern.CASE_INSENSITIVE);
 
     protected final Logger logger = LoggerFactory.getLogger(MiIoBasicHandler.class);
@@ -245,8 +248,12 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
                     } else if (paramType == CommandParameterType.COLOR) {
                         if (command instanceof HSBType) {
                             HSBType hsb = (HSBType) command;
+                            // the brightness action only sends values from 1% on
+                            float brightness = hsb.getBrightness().intValue() >= 1
+                                    && handlesBrightnessSeparately(miIoBasicChannel) ? 1
+                                            : hsb.getBrightness().floatValue() / 100;
                             Color color = Color.getHSBColor(hsb.getHue().floatValue() / 360,
-                                    hsb.getSaturation().floatValue() / 100, hsb.getBrightness().floatValue() / 100);
+                                    hsb.getSaturation().floatValue() / 100, brightness);
                             value = new JsonPrimitive(
                                     (color.getRed() << 16) + (color.getGreen() << 8) + color.getBlue());
                         } else if (command instanceof DecimalType) {
@@ -375,6 +382,27 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
     }
 
     /**
+     * Checks whether the channel writes the brightness with its own action and adds it again when reading the color.
+     */
+    private static boolean handlesBrightnessSeparately(MiIoBasicChannel channel) {
+        if (getSourceProperties(channel).isEmpty()) {
+            return false;
+        }
+        for (MiIoDeviceAction action : channel.getActions()) {
+            MiIoDeviceActionCondition condition = action.getCondition();
+            if (condition != null && "BrightnessExisting".equalsIgnoreCase(condition.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> getSourceProperties(MiIoBasicChannel channel) {
+        String transformation = channel.getTransformation();
+        return transformation != null ? Conversions.getSourceProperties(transformation) : List.of();
+    }
+
+    /**
      * Sends a command that writes a polled property, and keeps the sent value until the device answers.
      *
      * @param cmd command to send
@@ -479,7 +507,8 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
 
     private static boolean keepsValue(MiIoDeviceActionCondition condition) {
         return switch (condition.getName().toUpperCase(Locale.ROOT)) {
-            case "FIRMWARE", "BRIGHTNESSEXISTING", "LOWERCASE" -> true;
+            // ReversePercent changes the command, but the result is the value of the property
+            case "FIRMWARE", "BRIGHTNESSEXISTING", "LOWERCASE", "REVERSEPERCENT" -> true;
             case "MATCHVALUE" -> !containsMember(condition.getParameters(), "returnValue");
             default -> false;
         };
@@ -706,10 +735,7 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
             getPropString.add(childId);
             maxProperties++;
         }
-        for (MiIoBasicChannel miChannel : refreshList) {
-            if (customRefreshIntervalCheck(miChannel) || !linkedChannelCheck(miChannel)) {
-                continue;
-            }
+        for (MiIoBasicChannel miChannel : getChannelsToRefresh()) {
             JsonElement property;
             if (miChannel.isMiOt()) {
                 JsonObject json = new JsonObject();
@@ -733,6 +759,24 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
             sendRefreshProperties(command, getPropString);
         }
         return true;
+    }
+
+    /**
+     * Returns the linked channels that are due, plus the channels of the properties their transformations read.
+     */
+    private List<MiIoBasicChannel> getChannelsToRefresh() {
+        Set<MiIoBasicChannel> due = new HashSet<>();
+        for (MiIoBasicChannel miChannel : refreshList) {
+            if (!customRefreshIntervalCheck(miChannel) && linkedChannelCheck(miChannel)) {
+                due.add(miChannel);
+            }
+        }
+        Set<String> missing = new HashSet<>();
+        due.forEach(channel -> missing.addAll(getSourceProperties(channel)));
+        due.forEach(channel -> missing.remove(channel.getProperty()));
+        // keeps the database order; removing the property adds each source once
+        return refreshList.stream().filter(channel -> due.contains(channel) || missing.remove(channel.getProperty()))
+                .toList();
     }
 
     protected void sendRefreshProperties(String command, JsonArray getPropString) {
@@ -1038,11 +1082,11 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
                     }
                     break;
                 case "switch":
-                    updateState(basicChannel.getChannel(), OnOffType.from(isOn(val, "on", "true")));
+                    updateState(basicChannel.getChannel(), OnOffType.from(isOn(val, SWITCH_ON_TEXTS)));
                     break;
                 case "contact":
                     updateState(basicChannel.getChannel(),
-                            isOn(val, "open", "on", "true") ? OpenClosedType.OPEN : OpenClosedType.CLOSED);
+                            isOn(val, CONTACT_OPEN_TEXTS) ? OpenClosedType.OPEN : OpenClosedType.CLOSED);
                     break;
                 case "color":
                     if (val.isJsonPrimitive()
@@ -1074,16 +1118,20 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
     }
 
     /**
-     * Checks whether a value read from the device means on: a number (also as text) above 0, or one of the given
-     * texts.
+     * Checks whether a value read from the device means on: a number (also as text) of at least 1, or one of the
+     * given texts.
      */
-    private static boolean isOn(JsonElement val, String... onTexts) {
-        String text = val.getAsJsonPrimitive().getAsString().toLowerCase();
-        try {
-            return new BigDecimal(text).compareTo(BigDecimal.ONE) >= 0;
-        } catch (NumberFormatException e) {
-            return Arrays.asList(onTexts).contains(text);
+    private static boolean isOn(JsonElement val, Set<String> onTexts) {
+        JsonPrimitive primitive = val.getAsJsonPrimitive();
+        String text = primitive.getAsString();
+        if (primitive.isNumber() || NUMBER_TEXT.matcher(text).matches()) {
+            try {
+                return primitive.getAsBigDecimal().compareTo(BigDecimal.ONE) >= 0;
+            } catch (NumberFormatException e) {
+                return false;
+            }
         }
+        return onTexts.contains(text.toLowerCase(Locale.ROOT));
     }
 
     protected void quantityTypeUpdate(MiIoBasicChannel basicChannel, JsonElement val, String type) {
@@ -1110,9 +1158,6 @@ public class MiIoBasicHandler extends MiIoAbstractHandler {
                 break;
             case "electriccurrent":
                 updateState(basicChannel.getChannel(), new QuantityType<>(val.getAsBigDecimal(), Units.AMPERE));
-                break;
-            case "energy":
-                updateState(basicChannel.getChannel(), new QuantityType<>(val.getAsBigDecimal(), Units.WATT));
                 break;
             case "time":
                 updateState(basicChannel.getChannel(), new QuantityType<>(val.getAsBigDecimal(), Units.HOUR));

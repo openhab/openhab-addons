@@ -48,7 +48,7 @@ public class SinopeDataWriteRequest extends SinopeDataRequest {
      * @see org.openhab.binding.sinope.internal.core.base.SinopeDataRequest#getReplyAnswer(java.io.InputStream)
      */
     @Override
-    public SinopeDataReadAnswer getReplyAnswer(InputStream r) throws IOException {
-        return new SinopeDataReadAnswer(r, this.getAppData());
+    public SinopeDataWriteAnswer getReplyAnswer(InputStream r) throws IOException {
+        return new SinopeDataWriteAnswer(r, this.getAppData());
     }
 }

@@ -79,12 +79,14 @@ public class BulbDeviceTest extends DeviceTestBase<BulbDevice> {
         assertTrue(device.handleCommand(CHANNEL_UID_COLOR, new HSBType("55,44,33")), "Color channel should be handled");
     }
 
+    @Test
     public void testHandleCommandColorBrightness() throws IOException {
         assertInput("bulb_transition_light_state_brightness");
         assertTrue(device.handleCommand(CHANNEL_UID_COLOR, new PercentType(33)),
                 "Color channel with Percentage state (=brightness) should be handled");
     }
 
+    @Test
     public void testHandleCommandColorOnOff() throws IOException {
         assertInput("bulb_transition_light_state_on");
         assertTrue(device.handleCommand(CHANNEL_UID_COLOR, OnOffType.ON),

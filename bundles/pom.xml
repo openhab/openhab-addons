@@ -28,6 +28,7 @@
     <module>org.openhab.automation.pwm</module>
     <module>org.openhab.automation.pythonscripting</module>
     <!-- io -->
+    <module>org.openhab.io.eebus</module>
     <module>org.openhab.io.homekit</module>
     <module>org.openhab.io.hueemulation</module>
     <module>org.openhab.io.mcp</module>
@@ -75,6 +76,7 @@
     <module>org.openhab.binding.atagone</module>
     <module>org.openhab.binding.atlona</module>
     <module>org.openhab.binding.atmofrance</module>
+    <module>org.openhab.binding.atv</module>
     <module>org.openhab.binding.autelis</module>
     <module>org.openhab.binding.automower</module>
     <module>org.openhab.binding.avmfritz</module>
@@ -144,6 +146,7 @@
     <module>org.openhab.binding.dsmr</module>
     <module>org.openhab.binding.dwdpollenflug</module>
     <module>org.openhab.binding.dwdunwetter</module>
+    <module>org.openhab.binding.e3dc</module>
     <module>org.openhab.binding.easee</module>
     <module>org.openhab.binding.echonetlite</module>
     <module>org.openhab.binding.ecobee</module>
@@ -160,6 +163,7 @@
     <module>org.openhab.binding.emotiva</module>
     <module>org.openhab.binding.energenie</module>
     <module>org.openhab.binding.energidataservice</module>
+    <module>org.openhab.binding.energycharts</module>
     <module>org.openhab.binding.energyforecast</module>
     <module>org.openhab.binding.enigma2</module>
     <module>org.openhab.binding.enocean</module>
@@ -209,7 +213,7 @@
     <module>org.openhab.binding.guntamatic</module>
     <module>org.openhab.binding.haassohnpelletstove</module>
     <module>org.openhab.binding.harmonyhub</module>
-    <module>org.openhab.binding.hasslink</module>
+    <module>org.openhab.binding.hassbridge</module>
     <module>org.openhab.binding.haywardomnilogic</module>
     <module>org.openhab.binding.hccrubbishcollection</module>
     <module>org.openhab.binding.hdanywhere</module>
@@ -331,6 +335,7 @@
     <module>org.openhab.binding.mystrom</module>
     <module>org.openhab.binding.myuplink</module>
     <module>org.openhab.binding.myvaillant</module>
+    <module>org.openhab.binding.nadavr</module>
     <module>org.openhab.binding.nanoleaf</module>
     <module>org.openhab.binding.neato</module>
     <module>org.openhab.binding.neeo</module>
@@ -469,6 +474,7 @@
     <module>org.openhab.binding.systeminfo</module>
     <module>org.openhab.binding.tacmi</module>
     <module>org.openhab.binding.tado</module>
+    <module>org.openhab.binding.tailwind</module>
     <module>org.openhab.binding.tankerkoenig</module>
     <module>org.openhab.binding.tapocontrol</module>
     <module>org.openhab.binding.tasmotaplug</module>
@@ -546,6 +552,7 @@
     <module>org.openhab.persistence.mongodb</module>
     <module>org.openhab.persistence.rrd4j</module>
     <module>org.openhab.persistence.timescaledb</module>
+    <module>org.openhab.persistence.victoriametrics</module>
     <!-- voice -->
     <module>org.openhab.voice.googlestt</module>
     <module>org.openhab.voice.googletts</module>
@@ -837,7 +844,7 @@
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>xml-maven-plugin</artifactId>
-        <version>1.4.0</version>
+        <version>1.4.1</version>
         <configuration>
           <validationSets>
             <validationSet>

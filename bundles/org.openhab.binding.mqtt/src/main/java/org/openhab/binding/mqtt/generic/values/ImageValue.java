@@ -14,6 +14,7 @@ package org.openhab.binding.mqtt.generic.values;
 
 import java.util.List;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.library.CoreItemFactory;
 import org.openhab.core.types.Command;
@@ -30,7 +31,7 @@ public class ImageValue extends Value {
     }
 
     @Override
-    public Command parseCommand(Command command) throws IllegalArgumentException {
+    public @NonNull Command parseCommand(Command command) throws IllegalArgumentException {
         throw new IllegalArgumentException("Binary type. Command not allowed");
     }
 

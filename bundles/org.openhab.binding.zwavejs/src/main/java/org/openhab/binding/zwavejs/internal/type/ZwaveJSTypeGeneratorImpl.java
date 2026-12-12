@@ -16,6 +16,7 @@ import static org.openhab.binding.zwavejs.internal.BindingConstants.*;
 import static org.openhab.binding.zwavejs.internal.CommandClassConstants.COMMAND_CLASS_ALARM;
 import static org.openhab.binding.zwavejs.internal.CommandClassConstants.COMMAND_CLASS_DOOR_LOCK;
 import static org.openhab.binding.zwavejs.internal.CommandClassConstants.COMMAND_CLASS_SWITCH_COLOR;
+import static org.openhab.binding.zwavejs.internal.CommandClassConstants.COMMAND_CLASS_THERMOSTAT_MODE;
 
 import java.net.URI;
 import java.security.MessageDigest;
@@ -127,6 +128,10 @@ public class ZwaveJSTypeGeneratorImpl implements ZwaveJSTypeGenerator {
         URI uri = URI.create("thing:" + thingUID);
 
         for (Value value : node.values) {
+            if (value.commandClass == COMMAND_CLASS_THERMOSTAT_MODE && "manufacturerData".equals(value.property)) {
+                // This payload requires manufacturer-specific interpretation.
+                continue;
+            }
             if (!configurationAsChannels && CONFIGURATION_COMMAND_CLASSES.contains(value.commandClass)) {
                 ConfigMetadata metadata = new ConfigMetadata(node.nodeId, value);
                 configDescriptions.add(createConfigDescription(metadata));
@@ -164,6 +169,18 @@ public class ZwaveJSTypeGeneratorImpl implements ZwaveJSTypeGenerator {
 
         // cross link the ColorCapability dimmer channels to Dimmer type channels withing the same endpoint
         mapDimmerChannelsToColorCapabilities(result);
+        result.colorCapabilities.values().forEach(cap -> {
+            boolean hasWritableColorChannel = cap.colorChannels.stream().filter(c -> !c.getId().contains(HEX))
+                    .map(c -> Objects.requireNonNull(result.channels.get(c.getId())))
+                    .anyMatch(c -> c.getConfiguration().get(CONFIG_CHANNEL_WRITE_PROPERTY_STR) != null);
+            if (hasWritableColorChannel) {
+                if (cap.dimmerChannel instanceof ChannelUID dimmerChannel) {
+                    result.channels.computeIfPresent(dimmerChannel.getId(), (id, channel) -> markAdvanced(channel));
+                }
+                cap.colorChannels.stream().filter(c -> c.getId().contains(HEX)).forEach(
+                        c -> result.channels.computeIfPresent(c.getId(), (id, channel) -> markAdvanced(channel)));
+            }
+        });
 
         // add a color temperature channel if necessary
         addColorTemperatureChannel(thingUID, node, result);

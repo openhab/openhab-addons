@@ -94,7 +94,7 @@ public class RefreshCapability extends Capability {
                 && !ThingStatus.ONLINE.equals(accountHandler.getThing().getStatus())) {
             delay = accountHandler.getIdleTime();
             delay = delay != null ? delay.plus(ASAP) : OFFLINE_DELAY;
-            logger.debug("Bridge is not ONLINE, will wait for him to come-back in {}", delay);
+            logger.debug("Bridge is not ONLINE, will wait for it to come back in {}", delay);
         } else if (!ThingStatus.ONLINE.equals(handler.getThing().getStatus()) && !isRetrying()) {
             delay = OFFLINE_DELAY;
             logger.debug("Thing '{}' is not ONLINE, special refresh interval {} used", thingUID, delay);

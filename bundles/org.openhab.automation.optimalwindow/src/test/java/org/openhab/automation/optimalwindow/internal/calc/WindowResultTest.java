@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.StringJoiner;
 
@@ -167,6 +168,23 @@ public class WindowResultTest {
         WindowResult result = new ConsecutiveWindowResult(hourly().subList(0, 2), DAY, Duration.ofHours(3), false,
                 false);
         assertTrue(result.getRanges().isEmpty());
+    }
+
+    @Test
+    void consecutiveFlatPricesStartEarliest() {
+        TimeRange range = new TimeRange(at(10, 0), at(16, 0));
+        for (double price : new double[] { 0.1979, 0.2164, 0.3, 123.45 }) {
+            double[] values = new double[96];
+            Arrays.fill(values, price);
+            for (int minutes : new int[] { 45, 90, 120, 150, 180 }) {
+                for (boolean preferStart : new boolean[] { false, true }) {
+                    WindowResult result = new ConsecutiveWindowResult(intervals(Duration.ofMinutes(15), values), range,
+                            Duration.ofMinutes(minutes), false, preferStart);
+                    assertEquals(at(10, 0), result.getRanges().getFirst().start(),
+                            price + " " + minutes + " min, preferStart " + preferStart);
+                }
+            }
+        }
     }
 
     @Test

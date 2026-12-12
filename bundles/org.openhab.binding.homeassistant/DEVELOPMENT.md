@@ -1,7 +1,7 @@
 # MQTT Home Assistant Binding Development
 
 src/main/python is forked from [Home Assistant core](https://github.com/home-assistant/core), in order to have near-perfect compatibility with the Jinja templates and configuration validation.
-It was forked from the the 2025.11.3 release of Home Assistant.
+The fork is based on [Home Assistant Core 2026.12.1](https://github.com/home-assistant/core/releases/tag/2026.12.1).
 
 The following alterations have been made:
 

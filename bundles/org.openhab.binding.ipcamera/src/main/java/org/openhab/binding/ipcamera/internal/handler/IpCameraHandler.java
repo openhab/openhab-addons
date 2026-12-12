@@ -1591,9 +1591,7 @@ public class IpCameraHandler extends BaseThingHandler {
     public void cameraCommunicationError(String reason) {
         // will try to reconnect again as camera may be rebooting.
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, reason);
-        if (isOnline.get()) { // if already offline dont try reconnecting in 6 seconds, we want 30sec wait.
-            resetAndRetryConnecting();
-        }
+        resetAndRetryConnecting();
     }
 
     private boolean streamIsStopped(String url) {
@@ -1929,9 +1927,14 @@ public class IpCameraHandler extends BaseThingHandler {
     }
 
     // What the camera needs to re-connect if the initialize() is not called.
-    private void resetAndRetryConnecting() {
+    private synchronized void resetAndRetryConnecting() {
+        if (disposing || !isOnline.get()) {
+            return;
+        }
         offline();
-        tryConnecting();
+        if (!disposing) {
+            tryConnecting();
+        }
     }
 
     private synchronized void offline() {

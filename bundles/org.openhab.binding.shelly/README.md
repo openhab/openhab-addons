@@ -441,7 +441,7 @@ The binding sets the following Thing status depending on the device status:
 | DUTY_CYCLE            | The device is re-initializing and reported a restart event, e.g. after a firmware update or manual reboot.                                                                                                                   |
 
 `Note:`
-For more details see  [Thing Concept](https://www.openhab.org/docs/concepts/things.html#status-details) in openHAB documentation.
+For more details see  [Thing Concept](/docs/concepts/things.html#status-details) in openHAB documentation.
 
 `Battery powered devices:`
 If the device is in sleep mode and hasn't been initialized yet, the Thing will change into CONFIG_PENDING.

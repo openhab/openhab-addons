@@ -28,6 +28,8 @@ import org.jxmpp.JxmppContext;
 
 /**
  * XEP-0066: Out of Band Data.
+ *
+ * @author Chaz Kettleson
  */
 @NonNullByDefault
 public final class OobExtension implements ExtensionElement {

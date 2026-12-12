@@ -45,6 +45,13 @@ public class MeasuredValue {
         this.sensor = sensor;
     }
 
+    /**
+     * @return this value attributed to {@code sensor}
+     */
+    public MeasuredValue withSensor(@Nullable Sensor sensor) {
+        return new MeasuredValue(measureType, channelPrefix, channelNumber, channelTypeUID, state, debugName, sensor);
+    }
+
     public @Nullable Sensor getSensor() {
         return sensor;
     }

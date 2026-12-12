@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +28,6 @@ import java.util.Scanner;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
-import org.bouncycastle.crypto.CryptoException;
 import org.bouncycastle.crypto.digests.SHA256Digest;
 import org.bouncycastle.crypto.generators.PKCS5S2ParametersGenerator;
 import org.bouncycastle.crypto.params.KeyParameter;
@@ -42,6 +40,11 @@ import org.openhab.binding.icloud.internal.ICloudApiResponseException;
 import org.openhab.binding.icloud.internal.ICloudBindingConstants;
 import org.openhab.binding.icloud.internal.ICloudService;
 import org.openhab.binding.icloud.internal.SrpPassword;
+import org.openhab.binding.icloud.internal.auth.AuthResult;
+import org.openhab.binding.icloud.internal.auth.CodeResult;
+import org.openhab.binding.icloud.internal.auth.SignInException;
+import org.openhab.binding.icloud.internal.auth.TwoFactorChallenge;
+import org.openhab.binding.icloud.internal.auth.TwoFactorMethod;
 import org.openhab.binding.icloud.internal.handler.ICloudDeviceHandler;
 import org.openhab.binding.icloud.internal.handler.dto.json.response.ICloudAccountDataResponse;
 import org.openhab.binding.icloud.internal.utilities.JsonUtils;
@@ -157,17 +160,18 @@ public class TestICloud {
 
     @Test
     @EnabledIfSystemProperty(named = "icloud.test.email", matches = ".*", disabledReason = "Only for manual execution.")
-    public void testAuth() throws IOException, InterruptedException, ICloudApiResponseException, JsonSyntaxException,
-            CryptoException, NoSuchAlgorithmException {
+    public void testAuth()
+            throws IOException, InterruptedException, ICloudApiResponseException, JsonSyntaxException, SignInException {
         File jsonStorageFile = new File(System.getProperty("user.home"), "openhab.json");
         logger.info(jsonStorageFile.toString());
 
         JsonStorage<String> stateStorage = new JsonStorage<>(jsonStorageFile, TestICloud.class.getClassLoader(), 0,
                 1000, 1000, List.of());
 
-        ICloudService service = new ICloudService(iCloudTestEmail, iCloudTestPassword, stateStorage);
-        service.authenticate(false);
-        if (service.requires2fa()) {
+        ICloudService service = new ICloudService(iCloudTestEmail, iCloudTestPassword, stateStorage,
+                TwoFactorMethod.AUTO);
+        AuthResult result = service.authenticate();
+        if (result instanceof AuthResult.CodeRequired) {
             PrintStream consoleOutput = System.out;
             if (consoleOutput != null) {
                 consoleOutput.print("Code: ");
@@ -175,13 +179,9 @@ public class TestICloud {
             @SuppressWarnings("resource")
             Scanner in = new Scanner(System.in);
             String code = in.nextLine();
-            assertTrue(service.validate2faCode(code));
-            if (!service.isTrustedSession()) {
-                service.trustSession();
-            }
-            if (!service.isTrustedSession()) {
-                logger.info("Trust failed!!!");
-            }
+            TwoFactorChallenge challenge = service.openChallenge();
+            assertNotNull(challenge);
+            assertEquals(new CodeResult.Accepted(), service.submitCode(challenge, code));
         }
         ICloudAccountDataResponse deviceInfo = JsonUtils.fromJson(service.getDevices().refreshClient(),
                 ICloudAccountDataResponse.class);

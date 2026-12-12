@@ -18,9 +18,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.bouncycastle.crypto.CryptoException;
@@ -34,6 +37,7 @@ import org.openhab.binding.icloud.internal.utilities.JsonUtils;
 import org.openhab.binding.icloud.internal.utilities.Pair;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
@@ -41,12 +45,12 @@ import com.google.gson.JsonObject;
  * SrpAuthentication implements the SRP authentication for iCloud.
  *
  * @author Simon Spielmann - Initial contribution
+ * @author Simon Spielmann - Return the complete response, no iterations, hashcash header
  */
 @NonNullByDefault
 public class SrpAuthentication {
 
     private final String password;
-    private final List<Pair<String, String>> sessionHeaders;
 
     // N and g values from RFC 5054 - 2048 bit group
     private static final BigInteger N = new BigInteger(
@@ -62,29 +66,22 @@ public class SrpAuthentication {
                     + "37655006751328447510550299250924469288819");
     private static final BigInteger g = BigInteger.valueOf(2L);
 
-    // Username
-    private String I;
+    // Account name as sent to Apple
+    private final String accountName;
 
-    private static MessageDigest md;
-    static {
-        try {
-            md = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new ExceptionInInitializerError(e);
-        }
-    }
+    // SRP identity used in the client proof M1. Apple expects the trimmed account name in lower case.
+    private final String I;
 
     /**
      * Implements SRP authentication according to Apple's specifications.
      *
      * @param accountName the account name (username)
      * @param password user password
-     * @param sessionHeaders list of session headers
      */
-    public SrpAuthentication(String accountName, String password, List<Pair<String, String>> sessionHeaders) {
-        this.I = accountName;
+    public SrpAuthentication(String accountName, String password) {
+        this.accountName = accountName.trim();
+        this.I = this.accountName.toLowerCase(Locale.ROOT);
         this.password = password;
-        this.sessionHeaders = sessionHeaders;
     }
 
     /**
@@ -106,13 +103,75 @@ public class SrpAuthentication {
     }
 
     /**
-     * Perform SRP authentication
+     * Perform SRP authentication. Every call starts with a new {@code signin/init}, so a challenge is never reused.
      *
      * @param authEndpoint the authentication endpoint URL
-     * @param httpClient the HTTP client session
+     * @param session the session that sends the requests
+     * @param trustTokens trust tokens to send with {@code signin/complete}
+     * @return the response of {@code signin/complete}, whatever its status
+     * @throws ICloudApiResponseException if {@code signin/init} did not answer with success
+     * @throws HashcashStamp.UnsupportedChallengeException if Apple asks for more hashcash work than is supported
      */
-    public void auth(String authEndpoint, ICloudSession httpClient) throws IOException, InterruptedException,
-            ICloudApiResponseException, CryptoException, NoSuchAlgorithmException {
+    public SessionResponse auth(String authEndpoint, ICloudSession session, List<String> trustTokens)
+            throws IOException, InterruptedException, ICloudApiResponseException, CryptoException,
+            NoSuchAlgorithmException, HashcashStamp.UnsupportedChallengeException {
+        Proof proof = prove(session, authEndpoint + "/signin/init", accountName, I);
+
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put("accountName", accountName);
+        requestBody.put("c", proof.c());
+        requestBody.put("m1", b64Encode(proof.m1()));
+        requestBody.put("m2", b64Encode(proof.m2()));
+        requestBody.put("rememberMe", true);
+        requestBody.put("trustTokens", trustTokens.toArray(new String[0]));
+
+        List<Pair<String, String>> completeHeaders = new ArrayList<>();
+        ICloudSession.Hashcash hashcash = session.getHashcash();
+        if (hashcash != null) {
+            completeHeaders.add(
+                    Pair.of("X-APPLE-HC", HashcashStamp.compute(hashcash.bits(), hashcash.challenge(), Instant.now())));
+        }
+        return session.exchange("POST", authEndpoint + "/signin/complete?isRememberMeEnabled=true",
+                JsonUtils.toJson(requestBody), completeHeaders);
+    }
+
+    /**
+     * Sends the additional password proof that Apple asks for with {@code X-Apple-EDP} or {@code X-Apple-PDP} on a
+     * {@code 409} of {@code signin/complete}: a second SRP exchange on {@code escrow/init} and
+     * {@code escrow/complete}. Apple expects an empty account name for it, and the session key {@code k} together with
+     * the proofs.
+     *
+     * @param authEndpoint the authentication endpoint URL
+     * @param session the session of the current sign-in
+     * @return the response of {@code escrow/complete}, whatever its status
+     * @throws ICloudApiResponseException if {@code escrow/init} did not answer with success
+     */
+    public SessionResponse escrow(String authEndpoint, ICloudSession session)
+            throws IOException, InterruptedException, ICloudApiResponseException, CryptoException {
+        Proof proof = prove(session, authEndpoint + "/escrow/init", "", "");
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put("c", proof.c());
+        requestBody.put("m1", b64Encode(proof.m1()));
+        requestBody.put("m2", b64Encode(proof.m2()));
+        requestBody.put("k", b64Encode(proof.k()));
+        return session.exchange("POST", authEndpoint + "/escrow/complete", JsonUtils.toJson(requestBody), null);
+    }
+
+    /** Client proof, expected server proof, session key and the server's {@code c} of one SRP exchange. */
+    private record Proof(byte[] m1, byte[] m2, byte[] k, String c) {
+    }
+
+    /**
+     * Runs the init request of an SRP exchange and computes the proofs.
+     *
+     * @param session the session that sends the request
+     * @param initUrl URL of the init request
+     * @param initAccountName account name sent in the init request
+     * @param identity SRP identity used in M1
+     * @return the proofs
+     */
+    private Proof prove(ICloudSession session, String initUrl, String initAccountName, String identity)
+            throws IOException, InterruptedException, ICloudApiResponseException, CryptoException {
         SrpPassword srpPassword = new SrpPassword(password);
 
         byte[] clientA = new byte[256];
@@ -121,15 +180,16 @@ public class SrpAuthentication {
         BigInteger a = new BigInteger(1, clientA);
         BigInteger A = g.modPow(a, N);
 
-        // Prepare initial authentication request
-        Map<String, Object> initData = Map.of("a", b64Encode(A), "accountName", I, "protocols",
+        Map<String, Object> initData = Map.of("a", b64Encode(A), "accountName", initAccountName, "protocols",
                 new String[] { "s2k", "s2k_fo" });
 
-        String initResponse = httpClient.post(authEndpoint + "/signin/init", JsonUtils.toJson(initData),
-                sessionHeaders);
+        SessionResponse initResponse = session.exchange("POST", initUrl, JsonUtils.toJson(initData), null);
+        if (initResponse.statusCode() >= 300) {
+            throw initResponse.toException(initUrl);
+        }
 
         // Parse response
-        JsonObject initBody = parseJson(initResponse);
+        JsonObject initBody = parseJson(initResponse.body());
 
         if (initBody == null) {
             throw new ICloudApiResponseException("Failed to parse SRP init response", 520, "");
@@ -139,7 +199,9 @@ public class SrpAuthentication {
         byte[] s = b64Decode(initBody.get("salt").getAsString());
         String c = initBody.get("c").getAsString();
         String protocol = initBody.get("protocol").getAsString();
-        int iterations = initBody.get("iteration").getAsInt();
+        // Apple sends no iteration (or 0) when the password hash itself is the key.
+        JsonElement iteration = initBody.get("iteration");
+        int iterations = iteration == null || iteration.isJsonNull() ? 0 : iteration.getAsInt();
         int keyLength = 32;
 
         srpPassword.setEncryptInfo(s, iterations, keyLength);
@@ -165,26 +227,12 @@ public class SrpAuthentication {
         byte[] HN = sha256(toUnsigned(N, 256));
         byte[] Hg = sha256(toUnsigned(g, 256));
         byte[] Hxor = xor(HN, Hg);
-        byte[] HI = sha256(I.getBytes(StandardCharsets.UTF_8));
+        byte[] HI = sha256(identity.getBytes(StandardCharsets.UTF_8));
         byte[] M1 = sha256(concat(Hxor, HI, s, toUnsigned(A, 256), toUnsigned(B, 256), K));
 
         // Compute expected server proof M2 = H(A || M1 || K)
         byte[] M2 = sha256(concat(toUnsigned(A, 256), M1, K));
-
-        Map<String, Object> requestBody = new HashMap<>();
-        requestBody.put("accountName", I);
-        requestBody.put("c", c);
-        requestBody.put("m1", b64Encode(M1));
-        requestBody.put("m2", b64Encode(M2));
-        requestBody.put("rememberMe", true);
-        String trustToken = httpClient.getTrustToken();
-        if (trustToken != null && !trustToken.isEmpty()) {
-            requestBody.put("trustTokens", new String[] { trustToken });
-        } else {
-            requestBody.put("trustTokens", new String[] {});
-        }
-        httpClient.post(authEndpoint + "/signin/complete?isRememberMeEnabled=true", JsonUtils.toJson(requestBody),
-                sessionHeaders);
+        return new Proof(M1, M2, K, c);
     }
 
     /**
@@ -205,9 +253,13 @@ public class SrpAuthentication {
      * @return the SHA-256 hash as a byte array.
      * @throws NoSuchAlgorithmException if SHA-256 algorithm is not available.
      */
-    private static byte[] sha256(byte[] data) {
-        md.reset();
-        return md.digest(data);
+    static byte[] sha256(byte[] data) {
+        // A digest per call: a MessageDigest is not thread safe and several accounts can sign in at the same time.
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(data);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
     }
 
     /**

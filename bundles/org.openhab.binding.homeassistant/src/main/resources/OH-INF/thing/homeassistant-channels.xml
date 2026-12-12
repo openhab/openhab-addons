@@ -14,6 +14,12 @@
 		<config-description-ref uri="channel-type:homeassistant:channel"/>
 	</channel-type>
 
+	<channel-type id="datetime">
+		<item-type>DateTime</item-type>
+		<label>Date/Time</label>
+		<config-description-ref uri="channel-type:homeassistant:channel"/>
+	</channel-type>
+
 	<channel-type id="dimmer">
 		<item-type>Dimmer</item-type>
 		<label>Dimmer</label>
@@ -105,6 +111,12 @@
 	<channel-type id="color-advanced" advanced="true">
 		<item-type>Color</item-type>
 		<label>Color</label>
+		<config-description-ref uri="channel-type:homeassistant:channel"/>
+	</channel-type>
+
+	<channel-type id="datetime-advanced" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Date/Time</label>
 		<config-description-ref uri="channel-type:homeassistant:channel"/>
 	</channel-type>
 

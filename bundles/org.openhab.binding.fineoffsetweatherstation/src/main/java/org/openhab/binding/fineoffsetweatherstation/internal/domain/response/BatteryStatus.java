@@ -21,6 +21,7 @@ import org.eclipse.jdt.annotation.Nullable;
  * The status of the sensors' battery.
  *
  * @author Andreas Berger - Initial contribution
+ * @author Christopher Smith - Add unknown battery levels
  */
 @NonNullByDefault
 public class BatteryStatus {
@@ -52,12 +53,24 @@ public class BatteryStatus {
         VOLTAGE_FINE_STEPS
     }
 
+    private static final int MAX_LEVEL = 5;
+
     private @Nullable Integer level;
     private @Nullable Double voltage;
     private final boolean low;
     private boolean dc;
+    private final Type type;
+
+    /**
+     * @return the status of a sensor for which the gateway has no battery data
+     */
+    public static BatteryStatus unknown() {
+        // a level outside the defined range leaves level and voltage unset, so isKnown() is false
+        return new BatteryStatus(Type.LEVEL, (byte) 0xFF);
+    }
 
     public BatteryStatus(Type type, byte data) {
+        this.type = type;
         int value = toUInt8(data);
         double voltage;
         switch (type) {
@@ -65,12 +78,13 @@ public class BatteryStatus {
                 low = value == 1;
                 break;
             case LEVEL:
-                level = value;
+                // levels range from 0 to 5; the HTTP API reports 9 for a sensor without data
+                level = value <= MAX_LEVEL ? value : null;
                 low = value <= 1;
                 break;
             case LEVEL_OR_DC:
                 dc = value == 6;
-                level = value;
+                level = value <= MAX_LEVEL ? value : null;
                 low = value <= 1;
                 break;
             case VOLTAGE_BROAD_STEPS:
@@ -98,6 +112,13 @@ public class BatteryStatus {
      */
     public @Nullable Double getVoltage() {
         return voltage;
+    }
+
+    /**
+     * @return {@code false} if the sensor reported a level outside the defined range, i.e. no battery data
+     */
+    public boolean isKnown() {
+        return level != null || voltage != null || dc || type == Type.LOW_HIGH;
     }
 
     /**

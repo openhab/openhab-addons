@@ -105,6 +105,14 @@ class UniFiControllerRequest<T> {
         }
     }
 
+    HttpMethod getMethod() {
+        return method;
+    }
+
+    String getPath() {
+        return path;
+    }
+
     public void setPath(final String path) {
         this.path = path;
     }
@@ -170,6 +178,9 @@ class UniFiControllerRequest<T> {
             default:
                 logger.debug("UniFi returned a status code {}: {}", status,
                         prettyPrintJson(responseToString(listener)));
+                if (HttpStatus.isServerError(status)) {
+                    throw new UniFiServerException(status);
+                }
                 throw new UniFiException("Unknown HTTP status code " + status + " returned by the controller");
         }
         return content;

@@ -125,6 +125,9 @@ class StreamClientShutdownTest extends StreamTestSupport {
             String name = threadName();
             StreamClient client = client(bridge, name, LONG_TIMING, new RecordingWaiter(1), listener);
             client.start();
+            // The bridge counts a connection only after its accept() returns. Without this wait, a connection
+            // still queued for accept is not yet counted, and is then counted together with the next cycle's.
+            assertTrue(bridge.awaitRequests(i + 1, WAIT_MILLIS), "cycle " + i);
             if (i % 2 == 0) {
                 listener.await(Message.class, WAIT_MILLIS);
             }

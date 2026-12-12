@@ -14,6 +14,7 @@ package org.openhab.binding.sinope.internal.core.base;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.BufferUnderflowException;
 import java.util.Arrays;
 
 import org.openhab.binding.sinope.internal.core.appdata.SinopeAppData;
@@ -44,6 +45,13 @@ public abstract class SinopeDataAnswer extends SinopeAnswer {
     /** The Constant APP_DATA_SIZE_SIZE. */
     protected static final int APP_DATA_SIZE_SIZE = 1;
 
+    private static final int MIN_FRAME_DATA_SIZE = SEQ_SIZE + STATUS_SIZE + ATTEMPT_NBR_SIZE + MORE_SIZE
+            + SRC_DEVICE_ID_SIZE + APP_DATA_SIZE_SIZE;
+
+    private static final int APP_DATA_ID_SIZE = 4;
+    private static final int APP_DATA_LEN_SIZE = 1;
+    private static final byte STATUS_DATA_ANSWER = 0x0A;
+
     /** The app data. */
     private SinopeAppData appData;
 
@@ -55,10 +63,52 @@ public abstract class SinopeDataAnswer extends SinopeAnswer {
      * @throws IOException Signals that an I/O exception has occurred.
      */
     public SinopeDataAnswer(InputStream r, SinopeAppData appData) throws IOException {
+        this(r, appData, false);
+    }
+
+    /**
+     * Instantiates a new sinope data answer.
+     *
+     * @param r the r
+     * @param appData the app data
+     * @param requireValueOnSuccess whether a successful final reply (status 0x0A, more 0x00) must include a nested
+     *            value when {@code appData} declares an expected value length
+     * @throws IOException Signals that an I/O exception has occurred.
+     */
+    protected SinopeDataAnswer(InputStream r, SinopeAppData appData, boolean requireValueOnSuccess) throws IOException {
         super(r);
+        byte[] frameData = this.getFrameData();
+        if (frameData.length < MIN_FRAME_DATA_SIZE) {
+            throw new IOException("Truncated Sinope data answer: expected at least " + MIN_FRAME_DATA_SIZE
+                    + " bytes, got " + frameData.length);
+        }
+        int appDataLength = frameData[MIN_FRAME_DATA_SIZE - 1] & 0xFF;
+        if (frameData.length < MIN_FRAME_DATA_SIZE + appDataLength) {
+            throw new IOException("Truncated Sinope app data: declared " + appDataLength + " bytes, available "
+                    + (frameData.length - MIN_FRAME_DATA_SIZE));
+        }
         byte[] data = getData();
+        int expectedDataLength = appData.getExpectedDataLength();
+        if (data.length > APP_DATA_ID_SIZE) {
+            int nestedLength = data[APP_DATA_ID_SIZE] & 0xFF;
+            if (data.length < APP_DATA_ID_SIZE + APP_DATA_LEN_SIZE + nestedLength) {
+                throw new IOException("Truncated Sinope nested app data: declared " + nestedLength
+                        + " bytes, available " + (data.length - APP_DATA_ID_SIZE - APP_DATA_LEN_SIZE));
+            }
+            if (expectedDataLength > 0 && nestedLength < expectedDataLength) {
+                throw new IOException("Truncated Sinope app data value: expected at least " + expectedDataLength
+                        + " bytes, got " + nestedLength);
+            }
+        } else if (requireValueOnSuccess && expectedDataLength > 0 && getStatus() == STATUS_DATA_ANSWER
+                && getMore() == 0x00) {
+            throw new IOException("Missing Sinope app data value: expected at least " + expectedDataLength + " bytes");
+        }
         this.appData = appData;
-        this.appData.read(data);
+        try {
+            this.appData.read(data);
+        } catch (BufferUnderflowException e) {
+            throw new IOException("Malformed Sinope app data payload", e);
+        }
     }
 
     /**

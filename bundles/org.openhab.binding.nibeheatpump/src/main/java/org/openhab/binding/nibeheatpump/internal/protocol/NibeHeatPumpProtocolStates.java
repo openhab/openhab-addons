@@ -167,7 +167,7 @@ public enum NibeHeatPumpProtocolStates implements NibeHeatPumpProtocolState {
                 if (calcChecksum != msgChecksum) {
                     // if checksum is 0x5C (start character), heat pump seems to
                     // send 0xC5 checksum
-                    if (calcChecksum != 0x5C && msgChecksum != 0xC5) {
+                    if (calcChecksum != NibeHeatPumpProtocol.FRAME_START_CHAR_RES || msgChecksum != (byte) 0xC5) {
                         throw new NibeHeatPumpException(String.format(
                                 "Checksum failure, expected checksum 0x%02X was 0x%02X", msgChecksum, calcChecksum));
                     }

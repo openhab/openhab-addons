@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
 import org.openhab.binding.mqtt.generic.values.NumberValue;
 import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.thing.type.AutoUpdatePolicy;
 import org.openhab.core.types.util.UnitUtils;
 
@@ -164,6 +165,23 @@ public class NumberTests extends AbstractComponentTests {
         assertThat(channel.getChannel().getAcceptedItemType(), is(type.getItemType()));
         assertThat(channel.getChannel().getChannelTypeUID(), is(type.getUID()));
         assertThat(channelTypeProvider.getChannelType(type.getUID(), null).getUnitHint(), is(type.getUnitHint()));
+    }
+
+    @Test
+    public void testMillilitreUnit() {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {"name":"Volume", "state_topic":"test/state", "command_topic":"test/set", "max":2000,
+                 "unit_of_measurement":"mL"}
+                """);
+        var channel = component.getChannel(Number.NUMBER_CHANNEL_ID);
+        assertThat(channel.getChannelType().getUnitHint(), is("ml"));
+
+        linkAllChannels(component);
+        publishMessage("test/state", "500");
+        assertState(component, Number.NUMBER_CHANNEL_ID, QuantityType.valueOf("500 ml"));
+
+        channel.getState().publishValue(QuantityType.valueOf("1 l"));
+        assertPublished("test/set", "1000");
     }
 
     @ParameterizedTest

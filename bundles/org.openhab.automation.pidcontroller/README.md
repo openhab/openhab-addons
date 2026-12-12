@@ -14,7 +14,7 @@ A PID controller can be used for closed-loop controls. For example:
 
 ## Modules
 
-The PID controller can be used in openHAB's [rule engine](https://www.openhab.org/docs/configuration/rules-dsl.html).
+The PID controller can be used in openHAB's [rule engine](/docs/configuration/rules-dsl.html).
 This automation provides a trigger module ("PID controller triggers").
 The return value is used to feed the Action module "Item Action" aka "send a command", which controls the actuator.
 
@@ -29,7 +29,7 @@ This is then transferred to the action module.
 
 | Name             | Type    | Description                                                                                                                                        | Required |
 |------------------|---------|----------------------------------------------------------------------------------------------------------------------------------------------------|----------|
-| `input`          | Item    | Name of the input [Item](https://www.openhab.org/docs/configuration/items.html) (e.g. temperature sensor value)                                    | Y        |
+| `input`          | Item    | Name of the input [Item](/docs/configuration/items.html) (e.g. temperature sensor value)                                    | Y        |
 | `setpoint`       | Item    | Name of the setpoint Item (e.g. desired room temperature)                                                                                          | Y        |
 | `kp`             | Decimal | P: [Proportional Gain](#proportional-p-gain-parameter) Parameter                                                                                   | Y        |
 | `ki`             | Decimal | I: [Integral Gain](#integral-i-gain-parameter) Parameter                                                                                           | Y        |
@@ -121,7 +121,7 @@ To be able to proceed with this method, you need to visualize the input and the 
 It's also good to visualize the individual P-, I- and D-parts (these are forming the output value) via the inspector items.
 The visualization could be done by adding a persistence and use Grafana for example.
 
-After you added a [Rule](https://www.openhab.org/docs/configuration/rules-dsl.html) with above trigger and action module and configured those, proceed with the following steps:
+After you added a [Rule](/docs/configuration/rules-dsl.html) with above trigger and action module and configured those, proceed with the following steps:
 
 > **Notice:** A good starting point for the derivative time constant `kdTimeConstant` is the response time of the control loop.
 E.g. the time it takes from opening the heater valve and seeing an effect of the measured temperature.
@@ -145,4 +145,4 @@ Persisting controller state requires inspector items `iInspector`, `dInspector`,
 The PID controller uses these Items to expose internal state in order to restore it during startup or reload.
 
 In addition, you need to have persistence set up for these items in openHAB. Please see openHAB documentation regarding
-[Persistence](https://www.openhab.org/docs/configuration/persistence.html) for more details and instructions.
+[Persistence](/docs/configuration/persistence.html) for more details and instructions.

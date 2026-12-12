@@ -46,6 +46,7 @@ import org.openhab.binding.loxone.internal.types.LxState;
 import org.openhab.binding.loxone.internal.types.LxStateUpdate;
 import org.openhab.binding.loxone.internal.types.LxUuid;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -227,6 +228,8 @@ public class LxServerHandler extends BaseThingHandler implements LxServerHandler
                     new HttpClientTransportDynamic(clientConnector));
             internalHttpClient.setExecutor(jettyThreadPool);
             wsClient = new WebSocketClient(internalHttpClient);
+            // Jetty's default of 30 s would close the connection between keep-alive messages (240 s by default)
+            wsClient.setIdleTimeout(WebSocketFactory.DEFAULT_IDLE_TIMEOUT);
             if (debugId > 1) {
                 reconnectDelay.set(0);
             }

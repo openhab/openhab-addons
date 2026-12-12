@@ -137,6 +137,14 @@ The Things have the following configuration parameters:
 | protocol           | [optional] Used communication protocol (AES/KLAP/KASA/'') Default 'AES' | Any Wi-Fi device          |
 | backgroundDiscovery| [optional] RF devices will be discovered after every polling request  | SmartHub                    |
 
+## TPAP Login Fallback
+
+Since firmware 1.4.0, some devices (for example the HS200 with `SMART.*` firmware) no longer accept AES or KLAP logins and use the new TPAP protocol instead.
+When a login with one of these protocols fails, the binding automatically probes the device for TPAP support and - if the device offers it - completes the TPAP handshake to bring the Thing online. No configuration change is needed.
+
+The probe is unauthenticated and does not count towards the device's failed-login lockout. If the device rejects the TPAP login itself (for example a wrong password), the binding waits 6 hours before retrying, because repeated attempts can lock the device.
+Devices that require TLS or DAC attestation for their TPAP login are not supported by this fallback.
+
 ## Channels
 
 All devices support some of the following channels:

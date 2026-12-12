@@ -84,14 +84,18 @@ Two different bridges are now supported by the binding for current Lutron system
 The LIP protocol is supported by ipbridge while the LEAP protocol is supported by leapbridge.
 Current systems support one or both protocols as shown below.
 
-| Bridge Device            | LIP | LEAP |
-|--------------------------|-----|------|
-| HomeWorks QS Processor   |  X  |      |
-| RadioRA 2 Main Repeater  |  X  |      |
-| RA2 Select Main Repeater |  X  |  X   |
-| Caseta Smart Bridge Pro  |  X  |  X   |
-| Caseta Smart Bridge      |     |  X   |
-| RadioRA 3 Processor      |     |  X   |
+| Bridge Device             | LIP | LEAP |
+|---------------------------|-----|------|
+| HomeWorks QS Processor    |  X  |      |
+| RadioRA 2 Main Repeater   |  X  |      |
+| RA2 Select Main Repeater  |  X  |  X   |
+| Caseta Smart Bridge Pro   |  X  |  X   |
+| Caseta Smart Bridge       |     |  X   |
+| RadioRA 3 Processor       |     |  X   |
+| HomeWorks QSX Processor\* |     |  X   |
+| Athena Processor\*        |     |  X   |
+
+\* The leapbridge treats HomeWorks QSX and Athena processors like RadioRA 3 processors, but this has not been tested on these systems.
 
 If your system supports only one protocol, then the choice of bridge is easy.
 If you have a system that supports both protocols, you must decide which you wish to use.
@@ -146,7 +150,7 @@ Bridge lutron:ipbridge:radiora2 [ ipAddress="192.168.1.2", user="lutron", passwo
 
 #### leapbridge [**experimental**]
 
-The leapbridge is an experimental bridge which allows the binding to work with the Caseta Smart Hub (non-Pro version) and the RadioRA 3 Processor.
+The leapbridge is an experimental bridge which allows the binding to work with the Caseta Smart Hub (non-Pro version) and the RadioRA 3 Processor, and possibly with HomeWorks QSX and Athena processors (untested).
 It can also be used to provide additional features, such as support for occupancy groups and device discovery, when used with Caseta Smart Hub Pro or RA2 Select.
 It uses the LEAP protocol over SSL, which is an undocumented protocol supported by some of Lutron's newer systems.
 If you need this useful feature, you should use ipbridge instead.
@@ -163,10 +167,13 @@ If this happens, the leapbridge status will be: "OFFLINE - COMMUNICATION_ERROR -
 ```Error opening SSL connection: sun.security.validator.ValidatorException: PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target```.
 
 The optional advanced parameter `heartbeat` can be used to set the interval between connection keepalive heartbeat messages, in minutes.
-It defaults to 5.
+It defaults to 1.
+A leapbridge Thing created in the UI or by discovery with an older binding version keeps its stored interval, which was 5 by default.
+A leapbridge Thing defined in a `.things` file without `heartbeat` uses the new default.
 Note that the handler will wait up to 30 seconds for a heartbeat response before attempting to reconnect.
 The optional advanced parameter `reconnect` can be used to set the connection retry interval, in minutes.
 It also defaults to 5.
+After detecting a dropped connection, the binding attempts to reconnect immediately and uses this interval between subsequent attempts.
 The optional advanced parameter `delay` can be used to set a delay (in milliseconds) between transmission of LEAP commands to the bridge device.
 It should not normally need to be changed.
 
@@ -288,7 +295,7 @@ Buttons programmed for hold or double-tap in the Lutron software additionally fi
 Because a hold-programmed button reports a hold instead of a release, a `RELEASED` event is fired immediately after `LONG_PRESSED` so that trigger profiles do not get stuck in the pressed state.
 This lets you trigger rules directly on button events without needing an intermediate Item (see the example below).
 
-If you prefer to drive an Item from a button, link the button channel to an Item using one of the built-in trigger [profiles](https://www.openhab.org/docs/configuration/items.html#profiles), for example `system:rawbutton-toggle-switch` to toggle a Switch on each press, or `system:rawbutton-on-off-switch` to follow the button's pressed/released state.
+If you prefer to drive an Item from a button, link the button channel to an Item using one of the built-in trigger [profiles](/docs/configuration/items.html#profiles), for example `system:rawbutton-toggle-switch` to toggle a Switch on each press, or `system:rawbutton-on-off-switch` to follow the button's pressed/released state.
 
 For the LED channels you can monitor ON and OFF state changes and send ON and OFF commands to drive the indicator LEDs.
 Note, however, that version 11.6 or higher of the RadioRA 2 software may be required in order to drive keypad LED states, and then this may only be done on unbound buttons.

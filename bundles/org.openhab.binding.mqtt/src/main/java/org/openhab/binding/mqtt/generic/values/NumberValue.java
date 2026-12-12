@@ -108,7 +108,7 @@ public class NumberValue extends Value {
     }
 
     @Override
-    public Command parseCommand(Command command) throws IllegalArgumentException {
+    public @Nullable Command parseCommand(Command command) throws IllegalArgumentException {
         BigDecimal newValue = null;
         if (command instanceof DecimalType decimalCommand) {
             newValue = decimalCommand.toBigDecimal();
@@ -148,7 +148,8 @@ public class NumberValue extends Value {
                 return UnDefType.NULL;
             }
         }
-        return parseCommand(command);
+        Command parsed = parseCommand(command);
+        return parsed == null ? IgnoreType.SENTINEL : parsed;
     }
 
     private BigDecimal getOldValue() {

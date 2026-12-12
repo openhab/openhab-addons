@@ -82,7 +82,7 @@ public class SignInService {
 
                 if (result.isFailed()) {
                     final Throwable failure = result.getFailure();
-                    logger.error("Signing in failed", failure);
+                    logger.debug("Signing in failed", failure);
                     connectionLosed.accept(failure.getLocalizedMessage());
                     return;
                 }
@@ -94,7 +94,7 @@ public class SignInService {
                         unauthorized.run();
                         return;
                     }
-                    logger.trace("Signing in successful {}", getContentAsString());
+                    logger.trace("Signing in successful");
                     signInDone.accept(signInModel.sessionId);
                     return;
                 }
@@ -106,7 +106,8 @@ public class SignInService {
     }
 
     private RequestModelBase getPostSignInQueryModel() {
-        return new PostSignInQueryModel().withClientSWVersion(config.softwareVersion).withCustomerId(config.customerId)
-                .withUserName(config.userName).withPassword(config.password).withApiKey(config.apiKey);
+        return new PostSignInQueryModel().withClientSWVersion(config.softwareVersion)
+                .withCustomerId(config.getCustomerId()).withUserName(config.userName).withPassword(config.password)
+                .withApiKey(config.apiKey);
     }
 }

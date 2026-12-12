@@ -37,7 +37,7 @@ public class ICloudApiAuthenticationException extends ICloudApiResponseException
 
     @Override
     public String toString() {
-        return "ICloudApiAuthenticationException [statusCode=" + statusCode + ", body=" + body + "]";
+        return "ICloudApiAuthenticationException [statusCode=" + statusCode + "]";
     }
 
     /**
@@ -53,8 +53,6 @@ public class ICloudApiAuthenticationException extends ICloudApiResponseException
                 return "2FA_REQUIRED";
             case 450:
                 return "FIND_MY_AUTH_REQUIRED";
-            case 500:
-                return "GENERAL_AUTH_ERROR";
             default:
                 return "UNKNOWN_ERROR";
         }
@@ -67,6 +65,6 @@ public class ICloudApiAuthenticationException extends ICloudApiResponseException
      * @return true if the status code indicates an authentication error, false otherwise.
      */
     public static boolean isAuthError(int statusCode) {
-        return statusCode == 409 || statusCode == 421 || statusCode == 450 || statusCode == 500;
+        return statusCode == 409 || statusCode == 421 || statusCode == 450;
     }
 }

@@ -90,13 +90,17 @@ public abstract class TapoBaseDeviceHandler extends BaseThingHandler {
     public void initialize() {
         try {
             deviceConfig = getConfigAs(TapoDeviceConfiguration.class);
+            // the connector rejects an unknown protocol with an unchecked exception, so validate first
+            deviceConfig.checkConfig();
             initConnector();
             if (checkRequirements()) {
                 activateDevice();
             }
         } catch (TapoErrorHandler te) {
             logger.warn("({}) deviceConfiguration error : {}", uid, te.getMessage());
-            setError(te);
+            // setError() would drop this update: lifecycle stays DISPOSED until activateDevice()
+            deviceError.set(te);
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, deviceError.getMessage());
         } catch (Exception e) {
             logger.debug("({}) error initializing device : {}", uid, e.getMessage());
         }
