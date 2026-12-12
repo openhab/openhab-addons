@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<update:update-descriptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:update="https://openhab.org/schemas/update-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/update-description/v1.0.0 https://openhab.org/schemas/update-description-1.0.0.xsd">
+
+	<thing-type uid="tedee:lock">
+		<instruction-set targetVersion="1">
+			<add-channel id="pin-command">
+				<type>tedee:pin-command</type>
+				<label>PIN Command</label>
+			</add-channel>
+			<add-channel id="pin">
+				<type>tedee:pin-input</type>
+				<label>PIN Input</label>
+			</add-channel>
+			<add-channel id="pin-alias">
+				<type>tedee:pin-input</type>
+				<label>PIN Alias</label>
+			</add-channel>
+			<add-channel id="pin-start-date">
+				<type>tedee:pin-input</type>
+				<label>PIN Start Date</label>
+			</add-channel>
+			<add-channel id="pin-end-date">
+				<type>tedee:pin-input</type>
+				<label>PIN End Date</label>
+			</add-channel>
+			<add-channel id="pin-day-start-time">
+				<type>tedee:pin-input</type>
+				<label>PIN Day Start Time</label>
+			</add-channel>
+			<add-channel id="pin-day-end-time">
+				<type>tedee:pin-input</type>
+				<label>PIN Day End Time</label>
+			</add-channel>
+			<add-channel id="pin-weekdays">
+				<type>tedee:pin-weekdays</type>
+				<label>PIN Weekdays</label>
+			</add-channel>
+			<add-channel id="pin-result">
+				<type>tedee:pin-result</type>
+				<label>PIN Result</label>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
+</update:update-descriptions>

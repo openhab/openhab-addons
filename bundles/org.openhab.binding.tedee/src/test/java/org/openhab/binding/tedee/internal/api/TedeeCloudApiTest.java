@@ -29,6 +29,8 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.Test;
 
+import com.google.gson.JsonObject;
+
 /**
  * Tests the Tedee Cloud API client.
  *
@@ -84,5 +86,19 @@ class TedeeCloudApiTest {
 
         verify(client).newRequest("https://api.tedee.com/api/v37/my/lock/12345/operation/unlock");
         verify(request).timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void createPinUsesCloudPinEndpoint()
+            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(201);
+
+        JsonObject pin = new JsonObject();
+        pin.addProperty("pin", "827364");
+        api.createPin(DEVICE_ID, pin);
+
+        verify(client).newRequest("https://api.tedee.com/api/v37/my/lock/12345/pin");
     }
 }
