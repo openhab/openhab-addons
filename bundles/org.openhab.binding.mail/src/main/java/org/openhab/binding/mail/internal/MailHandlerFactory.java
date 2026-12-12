@@ -16,12 +16,15 @@ import static org.openhab.binding.mail.internal.MailBindingConstants.*;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.binding.BaseThingHandlerFactory;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerFactory;
+import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Reference;
 
 /**
  * The {@link MailHandlerFactory} is responsible for creating things and thing
@@ -32,6 +35,13 @@ import org.osgi.service.component.annotations.Component;
 @Component(configurationPid = "binding.mail", service = ThingHandlerFactory.class)
 @NonNullByDefault
 public class MailHandlerFactory extends BaseThingHandlerFactory {
+
+    private final TimeZoneProvider timeZoneProvider;
+
+    @Activate
+    public MailHandlerFactory(@Reference TimeZoneProvider timeZoneProvider) {
+        this.timeZoneProvider = timeZoneProvider;
+    }
 
     @Override
     public boolean supportsThingType(ThingTypeUID thingTypeUID) {
@@ -45,7 +55,7 @@ public class MailHandlerFactory extends BaseThingHandlerFactory {
         if (THING_TYPE_SMTPSERVER.equals(thingTypeUID)) {
             return new SMTPHandler(thing);
         } else if (THING_TYPE_IMAPSERVER.equals(thingTypeUID) || THING_TYPE_POP3SERVER.equals(thingTypeUID)) {
-            return new POP3IMAPHandler(thing);
+            return new POP3IMAPHandler(thing, timeZoneProvider);
         }
 
         return null;
