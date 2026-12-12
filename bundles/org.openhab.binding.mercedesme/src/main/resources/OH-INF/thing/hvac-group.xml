@@ -12,6 +12,11 @@
 			<channel id="rear-right" typeId="rear-right-hvac"/>
 			<channel id="zone" typeId="zone-hvac"/>
 			<channel id="temperature" typeId="temperature-hvac"/>
+			<channel id="temp-front-left" typeId="temperature-front-left-hvac"/>
+			<channel id="temp-front-right" typeId="temperature-front-right-hvac"/>
+			<channel id="temp-rear-left" typeId="temperature-rear-left-hvac"/>
+			<channel id="temp-rear-right" typeId="temperature-rear-right-hvac"/>
+			<channel id="temp-vehicle" typeId="temperature-vehicle-hvac"/>
 			<channel id="active" typeId="active-hvac"/>
 			<channel id="ac-status" typeId="ac-status"/>
 			<channel id="aux-heat" typeId="aux-heat"/>

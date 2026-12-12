@@ -17,14 +17,16 @@ import static org.openhab.binding.mercedesme.internal.Constants.*;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.measure.Unit;
@@ -91,6 +93,7 @@ import com.daimler.mbcarkit.proto.VehicleCommands.SunroofLift;
 import com.daimler.mbcarkit.proto.VehicleCommands.SunroofOpen;
 import com.daimler.mbcarkit.proto.VehicleCommands.TemperatureConfigure;
 import com.daimler.mbcarkit.proto.VehicleCommands.TemperatureConfigure.TemperaturePoint;
+import com.daimler.mbcarkit.proto.VehicleCommands.TemperatureConfigure.TemperaturePoint.Zone;
 import com.daimler.mbcarkit.proto.VehicleCommands.WindowsClose;
 import com.daimler.mbcarkit.proto.VehicleCommands.WindowsOpen;
 import com.daimler.mbcarkit.proto.VehicleCommands.WindowsVentilate;
@@ -115,12 +118,15 @@ import com.google.protobuf.Int32Value;
  * @author Bernd Weymann - Initial contribution
  * @author Bernd Weymann - Bugfix https://github.com/openhab/openhab-addons/issues/16932
  * @author Bernd Weymann - Added adblue-channel https://community.openhab.org/t/mercedes-me-binding/136852/239
+ * @author Simon Spielmann - Zone temperature channels, whole-vehicle temperature and seat action
+ * @author Simon Spielmann - Added setTemperatures action
  */
 @NonNullByDefault
 public class VehicleHandler extends BaseThingHandler {
-    private static final List<String> HVAC_SEAT_LIST = Arrays
-            .asList(new String[] { GROUP_HVAC + "#" + OH_CHANNEL_FRONT_LEFT, GROUP_HVAC + "#" + OH_CHANNEL_FRONT_RIGHT,
-                    GROUP_HVAC + "#" + OH_CHANNEL_REAR_LEFT, GROUP_HVAC + "#" + OH_CHANNEL_REAR_RIGHT });
+    private static final Map<Integer, String> ZONE_TEMPERATURE_CHANNELS = Map.of(Zone.frontLeft_VALUE,
+            OH_CHANNEL_TEMPERATURE_FRONT_LEFT, Zone.frontRight_VALUE, OH_CHANNEL_TEMPERATURE_FRONT_RIGHT,
+            Zone.rearLeft_VALUE, OH_CHANNEL_TEMPERATURE_REAR_LEFT, Zone.rearRight_VALUE,
+            OH_CHANNEL_TEMPERATURE_REAR_RIGHT);
 
     private final Logger logger = LoggerFactory.getLogger(VehicleHandler.class);
     private final LocationProvider locationProvider;
@@ -135,7 +141,8 @@ public class VehicleHandler extends BaseThingHandler {
     // via the flat maxSoc / ChargingConfigure fallback (e.g. MB-BEV-CLA)
     private boolean hasChargePrograms = false;
     private int activeTemperaturePoint = -1;
-    private Map<Integer, QuantityType<Temperature>> temperaturePointsStorage = new HashMap<>();
+    // read by command threads while websocket updates write it
+    private Map<Integer, QuantityType<Temperature>> temperaturePointsStorage = new ConcurrentHashMap<>();
     private JSONObject chargeGroupValueStorage = new JSONObject();
     private Map<String, State> hvacGroupValueStorage = new HashMap<>();
     private String vehicleType = NOT_SET;
@@ -320,22 +327,34 @@ public class VehicleHandler extends BaseThingHandler {
                             logger.trace("Air Conditioning Temperature Setting not supported");
                             return;
                         }
-                        if (command instanceof QuantityType<?> quantityTypeCommand) {
-                            QuantityType<?> targetTempCelsius = quantityTypeCommand.toInvertibleUnit(SIUnits.CELSIUS);
-                            if (targetTempCelsius == null) {
-                                logger.trace("Cannot handle temperature command {}", quantityTypeCommand);
-                                return;
-                            }
+                        Double targetCelsius = roundToHalfDegreeCelsius(command);
+                        if (targetCelsius != null) {
                             TemperatureConfigure tc = TemperatureConfigure.newBuilder()
                                     .addTemperaturePoints(
                                             TemperaturePoint.newBuilder().setZoneValue(activeTemperaturePoint)
-                                                    .setTemperatureInCelsius(targetTempCelsius.intValue()).build())
+                                                    .setTemperatureInCelsius(targetCelsius).build())
                                     .build();
                             CommandRequest cr = crBuilder.setTemperatureConfigure(tc).build();
                             localAccountHandler.sendCommand(createCM(cr));
-                        } else {
-                            logger.trace("Temperature {} shall be QuantityType with degree Celsius or Fahrenheit",
-                                    command);
+                        }
+                        break;
+                    case OH_CHANNEL_TEMPERATURE_VEHICLE:
+                        if (!supports(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE)) {
+                            logger.trace("Air Conditioning Temperature Setting not supported");
+                            return;
+                        }
+                        Double vehicleCelsius = roundToHalfDegreeCelsius(command);
+                        if (vehicleCelsius != null) {
+                            SortedMap<Integer, Double> celsiusByZone = new TreeMap<>();
+                            for (int zoneNumber = Zone.frontLeft_VALUE; zoneNumber <= Zone.rear2Center_VALUE; zoneNumber++) {
+                                if (temperaturePointsStorage.containsKey(zoneNumber)) {
+                                    celsiusByZone.put(zoneNumber, vehicleCelsius);
+                                }
+                            }
+                            if (!sendTemperatures(localAccountHandler, celsiusByZone)) {
+                                logger.trace("No Temperature Zone known for {}", command);
+                                return;
+                            }
                         }
                         break;
                     case OH_CHANNEL_ACTIVE:
@@ -354,12 +373,6 @@ public class VehicleHandler extends BaseThingHandler {
                             CommandRequest cr = crBuilder.setZevPreconditioningStop(precondStop).build();
                             localAccountHandler.sendCommand(createCM(cr));
                         }
-                        break;
-                    case OH_CHANNEL_FRONT_LEFT:
-                    case OH_CHANNEL_FRONT_RIGHT:
-                    case OH_CHANNEL_REAR_LEFT:
-                    case OH_CHANNEL_REAR_RIGHT:
-                        configureSeats(channelUID, (State) command);
                         break;
                     case OH_CHANNEL_AUX_HEAT:
                         if (!supports(MB_KEY_FEATURE_AUX_HEAT)) {
@@ -391,6 +404,7 @@ public class VehicleHandler extends BaseThingHandler {
                                     selectedTemp);
                             updateChannel(tempCSM);
                         }
+                        break;
                     default:
                         logger.trace("No command {} found for {}#{}", command, group, channel);
                         break;
@@ -545,45 +559,138 @@ public class VehicleHandler extends BaseThingHandler {
         }
     }
 
-    private void configureSeats(ChannelUID channelUID, State command) {
-        String supported = thing.getProperties().get(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE_SEATS);
-        if (Boolean.FALSE.toString().equals(supported)) {
-            logger.trace("Seat Conditioning not supported");
-        } else {
-            com.daimler.mbcarkit.proto.VehicleCommands.ZEVPreconditioningConfigureSeats.Builder builder = ZEVPreconditioningConfigureSeats
-                    .newBuilder();
+    private @Nullable Double roundToHalfDegreeCelsius(Command command) {
+        if (!(command instanceof QuantityType<?> quantityTypeCommand)) {
+            logger.trace("Temperature {} shall be QuantityType with degree Celsius or Fahrenheit", command);
+            return null;
+        }
+        return toHalfDegreeCelsius(quantityTypeCommand);
+    }
 
-            HVAC_SEAT_LIST.forEach(seat -> {
-                ChannelStateMap csm = eventStorage.get(seat);
-                if (csm != null) {
-                    if (csm.getState() != UnDefType.UNDEF && !seat.equals(channelUID.getId())) {
-                        OnOffType oot = (OnOffType) csm.getState();
-                        switch (seat) {
-                            case GROUP_HVAC + "#" + OH_CHANNEL_FRONT_LEFT:
-                                builder.setFrontLeft(OnOffType.ON.equals(oot));
-                                break;
-                            case GROUP_HVAC + "#" + OH_CHANNEL_FRONT_RIGHT:
-                                builder.setFrontRight(OnOffType.ON.equals(oot));
-                                break;
-                            case GROUP_HVAC + "#" + OH_CHANNEL_REAR_LEFT:
-                                builder.setRearLeft(OnOffType.ON.equals(oot));
-                                break;
-                            case GROUP_HVAC + "#" + OH_CHANNEL_REAR_RIGHT:
-                                builder.setRearRight(OnOffType.ON.equals(oot));
-                                break;
-                        }
-                    }
-                }
-            });
-            ZEVPreconditioningConfigureSeats seats = builder.build();
-            CommandRequest cr = CommandRequest.newBuilder().setVin(config.vin)
-                    .setRequestId(UUID.randomUUID().toString()).setZevPreconditionConfigureSeats(seats).build();
-            ClientMessage cm = ClientMessage.newBuilder().setCommandRequest(cr).build();
-            AccountHandler localAccountHandler = accountHandler;
-            if (localAccountHandler != null) {
-                localAccountHandler.sendCommand(cm);
+    /** A plain number is read as degrees Celsius, a quantity is converted to it. */
+    private @Nullable Double toHalfDegreeCelsius(Number temperature) {
+        double celsius;
+        if (temperature instanceof QuantityType<?> quantity) {
+            QuantityType<?> converted = quantity.toInvertibleUnit(SIUnits.CELSIUS);
+            if (converted == null) {
+                logger.trace("Cannot handle temperature command {}", quantity);
+                return null;
+            }
+            celsius = converted.doubleValue();
+        } else {
+            celsius = temperature.doubleValue();
+            // Math.round(NaN) would turn an unknown value into 0.0 °C
+            if (!Double.isFinite(celsius)) {
+                logger.trace("Cannot handle temperature {}", temperature);
+                return null;
             }
         }
+        return Math.round(celsius * 2) / 2.0;
+    }
+
+    /** Sends one request with a point per map entry, in the iteration order of the map. */
+    private boolean sendTemperatures(AccountHandler localAccountHandler, SortedMap<Integer, Double> celsiusByZone) {
+        if (celsiusByZone.isEmpty()) {
+            return false;
+        }
+        // The vehicle rejects zones in any order other than ascending zone number
+        TemperatureConfigure.Builder tcBuilder = TemperatureConfigure.newBuilder();
+        celsiusByZone.forEach((zoneNumber, celsius) -> tcBuilder.addTemperaturePoints(
+                TemperaturePoint.newBuilder().setZoneValue(zoneNumber).setTemperatureInCelsius(celsius).build()));
+        CommandRequest cr = CommandRequest.newBuilder().setVin(config.vin).setRequestId(UUID.randomUUID().toString())
+                .setTemperatureConfigure(tcBuilder.build()).build();
+        localAccountHandler.sendCommand(createCM(cr));
+        return true;
+    }
+
+    /**
+     * Sets the temperature of the given zones in one request. A plain number is read as degrees Celsius, a zone given
+     * as null or not reported by the vehicle is left out.
+     *
+     * @return true if the request was sent
+     */
+    public boolean setTemperatures(@Nullable Number frontLeft, @Nullable Number frontRight, @Nullable Number rearLeft,
+            @Nullable Number rearRight) {
+        if (frontLeft == null && frontRight == null && rearLeft == null && rearRight == null) {
+            logger.trace("No temperature value given");
+            return false;
+        }
+        if (!supports(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE)) {
+            logger.trace("Air Conditioning Temperature Setting not supported");
+            return false;
+        }
+        AccountHandler localAccountHandler = accountHandler;
+        if (localAccountHandler == null) {
+            logger.trace("Setting temperatures not possible without active account");
+            return false;
+        }
+        SortedMap<Integer, Number> given = new TreeMap<>();
+        if (frontLeft != null) {
+            given.put(Zone.frontLeft_VALUE, frontLeft);
+        }
+        if (frontRight != null) {
+            given.put(Zone.frontRight_VALUE, frontRight);
+        }
+        if (rearLeft != null) {
+            given.put(Zone.rearLeft_VALUE, rearLeft);
+        }
+        if (rearRight != null) {
+            given.put(Zone.rearRight_VALUE, rearRight);
+        }
+        // Convert all values first: one unusable value stops the whole call, even for a zone the vehicle lacks
+        SortedMap<Integer, Double> celsiusByZone = new TreeMap<>();
+        for (Map.Entry<Integer, Number> entry : given.entrySet()) {
+            Double celsius = toHalfDegreeCelsius(entry.getValue());
+            if (celsius == null) {
+                return false;
+            }
+            if (temperaturePointsStorage.containsKey(entry.getKey())) {
+                celsiusByZone.put(entry.getKey(), celsius);
+            } else {
+                logger.debug("Temperature zone {} not reported by the vehicle, skipped", entry.getKey());
+            }
+        }
+        return sendTemperatures(localAccountHandler, celsiusByZone);
+    }
+
+    /**
+     * Sets the seats of the preconditioning. A seat given as null is left out of the request; what the vehicle does
+     * with it is up to the vehicle.
+     *
+     * @return true if the request was sent
+     */
+    public boolean setSeats(@Nullable Boolean frontLeft, @Nullable Boolean frontRight, @Nullable Boolean rearLeft,
+            @Nullable Boolean rearRight) {
+        if (frontLeft == null && frontRight == null && rearLeft == null && rearRight == null) {
+            logger.trace("No seat value given");
+            return false;
+        }
+        if (!supports(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE_SEATS)) {
+            logger.trace("Seat Conditioning not supported");
+            return false;
+        }
+        AccountHandler localAccountHandler = accountHandler;
+        if (localAccountHandler == null) {
+            logger.trace("Setting seats not possible without active account");
+            return false;
+        }
+        ZEVPreconditioningConfigureSeats.Builder seats = ZEVPreconditioningConfigureSeats.newBuilder();
+        if (frontLeft != null) {
+            seats.setFrontLeft(BoolValue.newBuilder().setValue(frontLeft).build());
+        }
+        if (frontRight != null) {
+            seats.setFrontRight(BoolValue.newBuilder().setValue(frontRight).build());
+        }
+        if (rearLeft != null) {
+            seats.setRearLeft(BoolValue.newBuilder().setValue(rearLeft).build());
+        }
+        if (rearRight != null) {
+            seats.setRearRight(BoolValue.newBuilder().setValue(rearRight).build());
+        }
+        CommandRequest cr = CommandRequest.newBuilder().setVin(config.vin).setRequestId(UUID.randomUUID().toString())
+                .setZevPreconditionConfigureSeats(seats.build()).build();
+        localAccountHandler.sendCommand(createCM(cr));
+        return true;
     }
 
     public void distributeCommandStatus(AppTwinCommandStatusUpdatesByPID cmdUpdates) {
@@ -882,6 +989,9 @@ public class VehicleHandler extends BaseThingHandler {
                         ChannelUID cuid = new ChannelUID(thing.getUID(), GROUP_HVAC, OH_CHANNEL_ZONE);
                         mmcop.setCommandOptions(cuid, commandOptions);
                         mmsop.setStateOptions(cuid, stateOptions);
+                        updateZoneTemperatureChannels(hvacTemperaturePointAttribute.hasTemperatureUnit()
+                                ? new UOMObserver(hvacTemperaturePointAttribute.getTemperatureUnit().toString())
+                                : null);
                     } else {
                         // don't set to undef - maybe partial update
                         logger.trace("No TemperaturePoints found - list empty");
@@ -902,6 +1012,8 @@ public class VehicleHandler extends BaseThingHandler {
                 QuantityType<Temperature> tempState = QuantityType.valueOf(-1, Mapper.defaultTemperatureUnit);
                 ChannelStateMap tempMap = new ChannelStateMap(OH_CHANNEL_TEMPERATURE, Constants.GROUP_HVAC, tempState);
                 updateChannel(tempMap);
+                ZONE_TEMPERATURE_CHANNELS.values().forEach(this::setZoneTemperatureUndef);
+                setZoneTemperatureUndef(OH_CHANNEL_TEMPERATURE_VEHICLE);
             }
         }
 
@@ -1044,6 +1156,34 @@ public class VehicleHandler extends BaseThingHandler {
         if (localAccountHandler != null) {
             localAccountHandler.keepAlive(config.vin, ignitionState == 4 || chargingState);
         }
+    }
+
+    private void updateZoneTemperatureChannels(@Nullable UOMObserver observer) {
+        ZONE_TEMPERATURE_CHANNELS.forEach((zoneNumber, channel) -> {
+            State state = temperaturePointsStorage.get(zoneNumber);
+            updateChannel(new ChannelStateMap(channel, GROUP_HVAC, state != null ? state : UnDefType.UNDEF, observer));
+        });
+        // common setpoint of all known zones, UNDEF if they differ or none is known
+        QuantityType<Temperature> common = null;
+        boolean differ = false;
+        for (int zoneNumber = Zone.frontLeft_VALUE; zoneNumber <= Zone.rear2Center_VALUE; zoneNumber++) {
+            QuantityType<Temperature> zoneTemperature = temperaturePointsStorage.get(zoneNumber);
+            if (zoneTemperature == null) {
+                continue;
+            }
+            if (common == null) {
+                common = zoneTemperature;
+            } else if (!common.equals(zoneTemperature)) {
+                differ = true;
+                break;
+            }
+        }
+        State vehicleState = common != null && !differ ? common : UnDefType.UNDEF;
+        updateChannel(new ChannelStateMap(OH_CHANNEL_TEMPERATURE_VEHICLE, GROUP_HVAC, vehicleState, observer));
+    }
+
+    private void setZoneTemperatureUndef(String channel) {
+        updateChannel(new ChannelStateMap(channel, GROUP_HVAC, UnDefType.UNDEF));
     }
 
     /**

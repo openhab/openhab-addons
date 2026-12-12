@@ -284,7 +284,12 @@ States and controls are depending on your vehicle capabilities.
 | rear-right          | Switch               |  AC Seat Rear Right              | X    |       |
 | zone                | Number               |  AC Zone                         | X    | X     |
 | temperature         | Number:Temperature   |  AC Desired Temperature          | X    | X     |
-| activate            | Switch               |  AC Precondition Control         | X    | X     |
+| temp-front-left     | Number:Temperature   |  AC Setpoint Front Left          | X    |       |
+| temp-front-right    | Number:Temperature   |  AC Setpoint Front Right         | X    |       |
+| temp-rear-left      | Number:Temperature   |  AC Setpoint Rear Left           | X    |       |
+| temp-rear-right     | Number:Temperature   |  AC Setpoint Rear Right          | X    |       |
+| temp-vehicle        | Number:Temperature   |  AC Setpoint Vehicle             | X    | X     |
+| active              | Switch               |  AC Precondition Control         | X    | X     |
 | ac-status           | Number               |  AC Precondition Status          | X    |       |
 | aux-heat            | Switch               |  Auxiliary Heating               | X    | X     |
 | aux-status          | Number               |  Auxiliary Status                | X    |       |
@@ -306,11 +311,13 @@ Command Options
 Automatically calculated based on your vehicle capabilities.
 Only options are shown which are supported by your vehicle.
 
-Triggers `- PRECONDCONFIGURESEATS` from [Command Name Mapping](#command-name-mapping)
+A command on `zone` only selects the zone to which the next `temperature` command applies.
+It sends nothing to the vehicle.
 
 #### Temperature Setting
 
 Pre-configure selected zone with desired temperature.
+The selected zone is the one chosen with `zone`.
 Minimum and maximum temperature depends on your local settings either Degree Celsius or Fahrenheit.
 
 Celsius
@@ -325,9 +332,41 @@ Fahrenheit
 - Maximum : 84 °F
 - Step width : 1 °F
 
+The binding rounds the temperature to 0.5 °C before it is sent, ties are rounded up (22.25 °C is sent as 22.5 °C).
+A temperature in Fahrenheit is converted to Celsius first.
+To set the temperature of several zones in one request use the rule action [`setTemperatures`](#settemperatures).
+
 Triggers `TEMPERATURECONFIGURE` from [Command Name Mapping](#command-name-mapping)
 
+#### Zone Temperature Channels
+
+The channels `temp-front-left`, `temp-front-right`, `temp-rear-left` and `temp-rear-right` show the setpoint temperature of each zone, independent of the zone selected with `zone`.
+They are read-only.
+`temp-rear-left` and `temp-rear-right` are advanced channels.
+A zone which is not reported by your vehicle stays `UNDEF`.
+
+A command on the channel `temp-vehicle` sends one request that contains every zone your vehicle has reported, each set to the commanded temperature:
+
+- The value is rounded to 0.5 °C like for `temperature`.
+- `zone` is not changed.
+- If no zone is known, nothing is sent.
+- The state shows the common setpoint of all reported zones, or `UNDEF` if the zones have different setpoints or no zone is known.
+
+To set different temperatures per zone in one request use the rule action [`setTemperatures`](#settemperatures).
+
+Triggers `TEMPERATURECONFIGURE` from [Command Name Mapping](#command-name-mapping)
+
+#### Seat Selection
+
+The channels `front-left`, `front-right`, `rear-left` and `rear-right` show the seat selection which the vehicle reports.
+They are read-only, a command on one of them is ignored.
+To change the selection use the rule action [`setSeats`](#setseats).
+
 #### AC Precondition Control
+
+`ON` starts immediate preconditioning without a departure time, `OFF` stops it.
+Starting sends no seat and no temperature settings.
+Set seats with [`setSeats`](#setseats) and temperatures with [`setTemperatures`](#settemperatures), `temperature` or `temp-vehicle` beforehand.
 
 Triggers `PRECONDSTART` and `PRECONDSTOP` from [Command Name Mapping](#command-name-mapping)
 
@@ -763,6 +802,100 @@ A force update is logged with `TRACE` level.
 ```java
 val mercedesmeActions = getActions("mercedesme","mercedesme:bev:4711:eqa")
 mercedesmeActions.forceUpdate()
+```
+
+### `setSeats`
+
+Sets the seat selection of the vehicle in one request.
+The binding sends exactly the values given and does not use the seat state which the vehicle reported last.
+All four parameters have to be passed.
+A value of `null` leaves the seat out of the request.
+What the vehicle does with a seat that is left out is up to the vehicle: in one test with the front seats on, a request that set only the rear seats was followed by the front seats off.
+`false` is sent as off.
+
+The action returns `true` if a request was sent.
+It returns `false` and sends nothing if the seat command is not supported by your vehicle, if no account is available or if all four values are `null`.
+The vehicle decides which seat selection it accepts.
+The seat channels `front-left`, `front-right`, `rear-left` and `rear-right` of the [hvac](#hvac) group show the selection which the vehicle reports.
+
+| Parameter   | Type          | Description                                  | Mandatory |
+|-------------|---------------|----------------------------------------------|-----------|
+| frontLeft   | Boolean       | seat front left, `null` to leave it out      |     X     |
+| frontRight  | Boolean       | seat front right, `null` to leave it out     |     X     |
+| rearLeft    | Boolean       | seat rear left, `null` to leave it out       |     X     |
+| rearRight   | Boolean       | seat rear right, `null` to leave it out      |     X     |
+
+#### Example Front Left Seat
+
+Switch the front left seat on and leave the other seats out of the request
+
+```java
+val mercedesmeActions = getActions("mercedesme","mercedesme:bev:4711:eqa")
+mercedesmeActions.setSeats(true, null, null, null)
+```
+
+Switch the front left seat on and the front right seat off
+
+```java
+val mercedesmeActions = getActions("mercedesme","mercedesme:bev:4711:eqa")
+mercedesmeActions.setSeats(true, false, null, null)
+```
+
+### `setTemperatures`
+
+Sets the temperature of one or more zones in one request.
+The binding sends exactly the values given and does not use the setpoints which the vehicle reported last.
+All four parameters have to be passed.
+A value of `null` leaves the zone out of the request, so it stays unchanged.
+Each value is either a number or a quantity with a unit:
+
+- A number without a unit is read as degrees Celsius.
+- A quantity with a unit is converted to degrees Celsius, for example `72 | °F`.
+- The value is rounded to 0.5 °C before it is sent, ties are rounded up (22.25 gives 22.5).
+
+To pass a unit use a script or a DSL rule, a number without a unit is always degrees Celsius.
+
+A zone which the vehicle has not reported is skipped and logged at `DEBUG` level, the other given zones are still sent.
+The zones are sent in the order front left, front right, rear left, rear right.
+The action does not change `zone`, `temperature` or any other temperature channel of the [hvac](#hvac) group.
+These channels change when the vehicle reports its new setpoints.
+
+The action returns `true` if a request was sent.
+This does not mean that the vehicle accepted it, check the channels of the [command](#commands) group.
+It returns `false` and sends nothing in these cases:
+
+- the temperature command is not supported by your vehicle
+- no account is available
+- all four values are `null`
+- none of the given zones is reported by the vehicle
+- a given value cannot be converted to degrees Celsius, for example a value which is not a finite number or a quantity which is not a temperature
+
+The channels `temperature` and `temp-vehicle` accept only a quantity and ignore a plain number.
+
+Sending several commands in a short period of time results in failures, see [Commands](#commands).
+This applies for example to `setSeats` followed directly by `setTemperatures`.
+
+| Parameter   | Type              | Description                                          | Mandatory |
+|-------------|-------------------|------------------------------------------------------|-----------|
+| frontLeft   | Number / Quantity | temperature front left, `null` for unchanged         |     X     |
+| frontRight  | Number / Quantity | temperature front right, `null` for unchanged        |     X     |
+| rearLeft    | Number / Quantity | temperature rear left, `null` for unchanged          |     X     |
+| rearRight   | Number / Quantity | temperature rear right, `null` for unchanged         |     X     |
+
+#### Example Front Zones
+
+Set the front left zone to 22.5 °C, the front right zone to 19 °C and leave the rear zones unchanged
+
+```java
+val mercedesmeActions = getActions("mercedesme","mercedesme:bev:4711:eqa")
+mercedesmeActions.setTemperatures(22.5, 19, null, null)
+```
+
+Set the front left zone to 72 °F (rounded to 22 °C) and the rear right zone to 20 °C
+
+```java
+val mercedesmeActions = getActions("mercedesme","mercedesme:bev:4711:eqa")
+mercedesmeActions.setTemperatures(72 | °F, null, null, 20)
 ```
 
 ## Discover your Vehicle

@@ -247,6 +247,11 @@ public class Constants {
     public static final String OH_CHANNEL_LOCK = "lock";
     public static final String OH_CHANNEL_MILEAGE = "mileage";
     public static final String OH_CHANNEL_TEMPERATURE = "temperature";
+    public static final String OH_CHANNEL_TEMPERATURE_FRONT_LEFT = "temp-front-left";
+    public static final String OH_CHANNEL_TEMPERATURE_FRONT_RIGHT = "temp-front-right";
+    public static final String OH_CHANNEL_TEMPERATURE_REAR_LEFT = "temp-rear-left";
+    public static final String OH_CHANNEL_TEMPERATURE_REAR_RIGHT = "temp-rear-right";
+    public static final String OH_CHANNEL_TEMPERATURE_VEHICLE = "temp-vehicle";
     public static final String OH_CHANNEL_AUX_HEAT = "aux-heat";
     public static final String OH_CHANNEL_ZONE = "zone";
     public static final String OH_CHANNEL_SIGNAL = "signal";
