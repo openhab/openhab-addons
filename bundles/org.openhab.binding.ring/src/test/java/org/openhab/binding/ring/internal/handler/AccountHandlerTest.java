@@ -13,6 +13,7 @@
 
 package org.openhab.binding.ring.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -57,15 +58,28 @@ public class AccountHandlerTest {
 
     @BeforeEach
     public void setUp() {
-        ThingUID thingUID = new ThingUID("ring", "account", "test_account");
-        when(bridge.getUID()).thenReturn(thingUID);
-
-        accountHandler = new AccountHandler(bridge, networkAddressService, ringVideoServlet, 8080, httpClient);
+        accountHandler = new AccountHandler(bridge, networkAddressService, ringVideoServlet, 9443, httpClient);
         accountHandler.setCallback(callback);
     }
 
     @Test
+    void localRecordingUrlUsesTheConfiguredHttpsPortAndEncodesTheFilename() {
+        when(networkAddressService.getPrimaryIpv4HostAddress()).thenReturn("192.0.2.10");
+
+        assertEquals("https://192.0.2.10:9443/ring/video/recording%2B01.mp4",
+                accountHandler.getLocalVideoUrl("recording+01.mp4"));
+    }
+
+    @Test
+    void localRecordingUrlIsRelativeWithoutAnHttpsPort() {
+        AccountHandler handler = new AccountHandler(bridge, networkAddressService, ringVideoServlet, -1, httpClient);
+
+        assertEquals("/ring/video/recording.mp4", handler.getLocalVideoUrl("recording.mp4"));
+    }
+
+    @Test
     public void testHandlePushEvent_ParsesMotionAndUpdatesChannels() {
+        when(bridge.getUID()).thenReturn(new ThingUID("ring", "account", "test_account"));
         String fcmDataPayload = """
                 {
                   "device": {
@@ -113,6 +127,7 @@ public class AccountHandlerTest {
 
     @Test
     public void testHandlePushEvent_IgnoresDuplicates() {
+        when(bridge.getUID()).thenReturn(new ThingUID("ring", "account", "test_account"));
         String fcmDataPayload = "{\"device\":{\"id\":123},\"event\":{\"ding\":{\"id\":\"999\"}}}";
 
         accountHandler.handlePushEvent(fcmDataPayload, "", null);

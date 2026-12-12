@@ -22,16 +22,26 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.OpenHAB;
+import org.openhab.core.auth.AuthenticationException;
+import org.openhab.core.auth.Role;
+import org.openhab.core.common.ThreadPoolManager;
+import org.openhab.core.io.rest.auth.AnonymousUserSecurityContext;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.thing.ThingUID;
+import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Deactivate;
+import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.servlet.whiteboard.propertytypes.HttpWhiteboardServletName;
 import org.osgi.service.servlet.whiteboard.propertytypes.HttpWhiteboardServletPattern;
 import org.slf4j.Logger;
@@ -42,12 +52,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.SecurityContext;
 
 /**
  * Main OSGi service and HTTP servlet for Ring Video
  *
  * @author Peter Mietlowski (zolakk) - Initial contribution
  * @author Ben Rosenblum - Updated for OH4 / New Maintainer
+ * @author Leo Siepel - Protect access to video recordings
  */
 @Component(service = { Servlet.class, RingVideoServlet.class }, immediate = true)
 @HttpWhiteboardServletName(SERVLET_VIDEO_PATH)
@@ -57,14 +69,46 @@ public class RingVideoServlet extends HttpServlet {
     private static final long serialVersionUID = -5592161948589682812L;
 
     private final Logger logger = LoggerFactory.getLogger(RingVideoServlet.class);
+    private final AuthFilter authFilter;
 
     private final Map<ThingUID, Path> pathRegistrations = new ConcurrentHashMap<>();
-    private List<Path> videoPaths = List.of();
+    private final RingVideoStorage storage = new RingVideoStorage(Path.of(OpenHAB.getConfigFolder()),
+            Path.of(OpenHAB.getUserDataFolder()));
+    private volatile List<Path> videoPaths = List.of();
+    private @Nullable Future<?> migrationJob;
 
-    public void addVideoStoragePath(ThingUID thingUID, String pathString) {
-        Path path = Paths.get(pathString);
+    @Activate
+    public RingVideoServlet(@Reference AuthFilter authFilter) {
+        this.authFilter = authFilter;
+    }
+
+    @Activate
+    protected void migrateDefaultRecordings() {
+        migrationJob = ThreadPoolManager.getPool("ring").submit(() -> {
+            try {
+                storage.migrateDefaultRecordings();
+            } catch (IOException e) {
+                if (!Thread.currentThread().isInterrupted()) {
+                    logger.warn("Ring could not move existing recordings out of the public HTML folder: {}",
+                            e.getMessage());
+                }
+            }
+        });
+    }
+
+    @Deactivate
+    protected void deactivate() {
+        Future<?> job = migrationJob;
+        if (job != null) {
+            job.cancel(true);
+        }
+    }
+
+    public Path addVideoStoragePath(ThingUID thingUID, String configuredPath) throws IOException {
+        Path path = storage.resolve(configuredPath);
         pathRegistrations.put(thingUID, path);
         determineAllVideoPaths();
+        return path;
     }
 
     public void removeVideoStoragePath(ThingUID thingUID) {
@@ -79,6 +123,9 @@ public class RingVideoServlet extends HttpServlet {
     @Override
     protected void doGet(@NonNullByDefault({}) HttpServletRequest request,
             @NonNullByDefault({}) HttpServletResponse response) throws ServletException, IOException {
+        if (!authorize(authFilter, request, response)) {
+            return;
+        }
         String requestURI = request.getRequestURI();
 
         if (SERVLET_VIDEO_PATH.equals(requestURI)) {
@@ -154,5 +201,43 @@ public class RingVideoServlet extends HttpServlet {
             logger.warn("RingVideo: File not found: {}", filename);
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
         }
+    }
+
+    private static boolean authorize(AuthFilter authFilter, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        boolean secure = request.isSecure();
+        boolean credentialsPresented = request.getHeader("Authorization") != null
+                || request.getHeader("X-OPENHAB-TOKEN") != null;
+        if (!secure && credentialsPresented) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
+        }
+
+        SecurityContext context;
+        try {
+            context = authFilter.getSecurityContext(request, false);
+        } catch (AuthenticationException | IllegalArgumentException e) {
+            context = null;
+        }
+        boolean anonymous = context instanceof AnonymousUserSecurityContext;
+        if (anonymous && !credentialsPresented) {
+            return true;
+        }
+        if (context != null && !anonymous) {
+            if (secure && (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN))) {
+                return true;
+            }
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
+        }
+
+        if (secure) {
+            response.setHeader("WWW-Authenticate", "Basic realm=\"openHAB\", charset=\"UTF-8\"");
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        } else {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        }
+        return false;
     }
 }

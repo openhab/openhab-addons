@@ -64,7 +64,7 @@ public class RingHandlerFactory extends BaseThingHandlerFactory {
     private final HttpClient httpClient;
     private final RingVideoServlet servlet;
     private TimeZoneProvider timeZoneProvider;
-    private int httpPort;
+    private final int httpsPort;
 
     public final Gson gson = new Gson();
 
@@ -73,15 +73,10 @@ public class RingHandlerFactory extends BaseThingHandlerFactory {
             @Reference RingVideoServlet servlet, @Reference HttpClientFactory httpClientFactory,
             @Reference TimeZoneProvider timeZoneProvider, ComponentContext componentContext) throws Exception {
         super.activate(componentContext);
-        httpPort = HttpServiceUtil.getHttpServicePort(componentContext.getBundleContext());
-        if (httpPort == -1) {
-            httpPort = 8080;
-        }
+        httpsPort = HttpServiceUtil.getHttpServicePortSecure(componentContext.getBundleContext());
         this.servlet = servlet;
         this.networkAddressService = networkAddressService;
         this.timeZoneProvider = timeZoneProvider;
-
-        logger.debug("Using OH HTTP port {}", httpPort);
 
         httpClient = httpClientFactory.createHttpClient("ring", new SslContextFactory.Client());
         httpClient.start();
@@ -104,7 +99,7 @@ public class RingHandlerFactory extends BaseThingHandlerFactory {
         logger.info("createHandler thingType: {}", thingTypeUID);
         if (thingTypeUID.equals(THING_TYPE_ACCOUNT)) {
             if (thing instanceof Bridge bridge) {
-                return new AccountHandler(bridge, networkAddressService, servlet, httpPort, httpClient);
+                return new AccountHandler(bridge, networkAddressService, servlet, httpsPort, httpClient);
             } else {
                 logger.warn("Account Bridge configured as legacy Thing");
                 return null;

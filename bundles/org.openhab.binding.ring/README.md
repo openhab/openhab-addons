@@ -31,9 +31,19 @@ If hardware ID is not specified, a random UUID is used.
 | twofactorCode       | 2 factor authentication code (Where enabled)                        | N/A         |
 | hardwareId          | A unique hardware id                                                | N/A         |
 | refreshInterval     | Refresh interval                                                    | 5           |
-| videoStoragePath    | Video Download Path                                                 | N/A         |
+| videoStoragePath    | Video Download Path                                                 | See below   |
 | videoRetentionCount | Number of videos to keep                                            | 10          |
 | limitToOwner        | Limit discovery to devices you own                                  | false       |
+
+When recordings are stored locally, openHAB serves the index and downloads under `/ring/video`.
+These endpoints follow openHAB API Security, including Implicit User Role and Trusted Networks.
+When credentials are required, use HTTPS and an openHAB API token (use the token as the username and leave the password empty in a browser login dialog).
+The `event#url` channel uses openHAB's configured HTTPS port when available, or a path relative to the openHAB server.
+
+The default recording directory is `$OPENHAB_USERDATA/ring/video`.
+The binding moves existing MP4 recordings from the former default, `$OPENHAB_CONF/html/ring/video`, to the new default.
+If you configured a different directory under `$OPENHAB_CONF/html`, move its recordings to a private directory and update `videoStoragePath`.
+The binding rejects custom paths inside that public directory.
 
 ## Channels
 
