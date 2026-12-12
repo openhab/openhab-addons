@@ -131,6 +131,7 @@
 			<tag>Switch</tag>
 			<tag>Mode</tag>
 		</tags>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="command-type" advanced="true">
