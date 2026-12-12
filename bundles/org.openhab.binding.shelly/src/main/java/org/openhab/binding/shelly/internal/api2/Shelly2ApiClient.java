@@ -515,6 +515,8 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             }
         }
 
+        profile.cameraConfig = dc.camera0;
+
         return dc;
     }
 

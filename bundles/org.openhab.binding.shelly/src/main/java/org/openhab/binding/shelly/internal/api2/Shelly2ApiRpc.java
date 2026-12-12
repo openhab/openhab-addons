@@ -18,6 +18,7 @@ import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.dto.Shelly2DeviceJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.dto.ShellyBluJsonDTO.*;
+import static org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
@@ -86,6 +87,7 @@ import org.openhab.binding.shelly.internal.api2.dto.Shelly2ConfigJsonDTO.Shelly2
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2ConfigJsonDTO.Shelly2DeviceConfigAp.Shelly2DeviceConfigApRE;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusSysAvlUpdate;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraConfig.Shelly2CameraEnable;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyLightJsonDTO.Shelly2DeviceStatusLight;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyLightJsonDTO.Shelly2RGBCCTStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyLightJsonDTO.Shelly2RGBWStatus;
@@ -1235,6 +1237,14 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
 
     @Override
     public void setLedStatus(String ledName, boolean value) throws ShellyApiException {
+        if (getProfile().isCamera && ledName.equals(SHELLY_LED_STATUS_DISABLE)) {
+            Shelly2CameraEnable led = new Shelly2CameraEnable();
+            led.enable = !value;
+            Shelly2CameraConfig config = new Shelly2CameraConfig();
+            config.led = led;
+            setCameraConfig(config);
+            return;
+        }
         Shelly2RpcRequestParams params = new Shelly2RpcRequestParams();
         Shelly2ConfigParms config = new Shelly2ConfigParms();
         params.config = config;
@@ -1288,6 +1298,34 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         params.enable = enable;
         apiRequest(SHELLYRPC_METHOD_PRESENCE_SETSENSOR, params, String.class);
         sensorData.sensorEnable = enable; // status has no such field, keep the cached config in sync
+    }
+
+    public void setCamera(@Nullable Boolean arm, @Nullable Boolean privacy) throws ShellyApiException {
+        Shelly2CameraSetParams params = new Shelly2CameraSetParams();
+        params.arm = arm;
+        params.privacy = privacy;
+        apiRequest(SHELLYRPC_METHOD_CAMERA_SET, params, String.class);
+        Shelly2CameraStatus status = getProfile().status.camera;
+        if (status != null) {
+            status.arm = arm != null ? arm : status.arm;
+            status.privacy = privacy != null ? privacy : status.privacy;
+        }
+    }
+
+    public void setCameraConfig(Shelly2CameraConfig config) throws ShellyApiException {
+        Shelly2CameraSetConfigParams params = new Shelly2CameraSetConfigParams();
+        params.config = config;
+        apiRequest(SHELLYRPC_METHOD_CAMERA_SETCONFIG, params, String.class);
+        // SetConfig takes a partial config, re-read the full config instead of merging it into the cache
+        Shelly2RpcRequestParams getParams = new Shelly2RpcRequestParams();
+        getParams.id = 0;
+        getProfile().cameraConfig = apiRequest(SHELLYRPC_METHOD_CAMERA_GETCONFIG, getParams, Shelly2CameraConfig.class);
+    }
+
+    public void playCameraSound(String sound) throws ShellyApiException {
+        Shelly2CameraPlaySoundParams params = new Shelly2CameraPlaySoundParams();
+        params.sound = sound;
+        apiRequest(SHELLYRPC_METHOD_CAMERA_PLAYSOUND, params, String.class);
     }
 
     /**
