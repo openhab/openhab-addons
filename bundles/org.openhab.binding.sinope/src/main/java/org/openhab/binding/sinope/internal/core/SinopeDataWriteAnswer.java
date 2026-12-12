@@ -33,7 +33,7 @@ public class SinopeDataWriteAnswer extends SinopeDataAnswer {
      * @throws IOException Signals that an I/O exception has occurred.
      */
     public SinopeDataWriteAnswer(InputStream r, SinopeAppData appData) throws IOException {
-        super(r, appData);
+        super(r, appData, false);
     }
 
     /**

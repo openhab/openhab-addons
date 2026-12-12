@@ -34,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -107,6 +108,7 @@ public class VerisureSession {
     private int numberOfEvents = 15;
     private static final int REQUEST_TIMEOUT_MS = 10_000;
     private static final int DISPOSE_TIMEOUT_MS = 5_000;
+    private static final Pattern PIN_CODE = Pattern.compile("(\"code\"\\s*:\\s*\")[^\"]*\"");
     private static final String USER_NAME = "username";
     private static final String VID = "vid";
     private static final String JSESSIONID = "JSESSIONID";
@@ -248,8 +250,15 @@ public class VerisureSession {
         cookieStore().release(this);
     }
 
+    /**
+     * @return the data without the PIN code of an alarm or lock command
+     */
+    static String hidePinCode(String data) {
+        return PIN_CODE.matcher(data).replaceAll("$1***\"");
+    }
+
     public int sendCommand(String url, String data, BigDecimal installationId) {
-        logger.debug("Sending command with URL {} and data {}", url, data);
+        logger.debug("Sending command with URL {}", url);
         try {
             int httpResultCode = setSessionCookieAuthLogin();
             if (httpResultCode == HttpStatus.OK_200) {
@@ -524,7 +533,7 @@ public class VerisureSession {
 
     private ContentResponse postVerisureAPI(String url, String data, boolean isJSON)
             throws ExecutionException, InterruptedException, TimeoutException {
-        logger.debug("postVerisureAPI URL: {} Data:{}", url, url.contains(AUTH_MFA) ? "<hidden>" : data);
+        logger.debug("postVerisureAPI URL: {} Data:{}", url, url.contains(AUTH_MFA) ? "<hidden>" : hidePinCode(data));
 
         Request request = httpClient.newRequest(url).method(HttpMethod.POST);
         request.timeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS);
@@ -808,7 +817,7 @@ public class VerisureSession {
                 }
             }
             csrf = getCsrfToken();
-            logger.debug("Got CSRF: {}", csrf);
+            logger.debug("Got CSRF: {}", csrf != null);
         } catch (ExecutionException | InterruptedException | TimeoutException | JsonSyntaxException
                 | PostToAPIException e) {
             logger.warn("Failed to send a POST to the API {}", e.getMessage());

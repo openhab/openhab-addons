@@ -316,7 +316,7 @@ public class VehicleHandler extends BaseThingHandler {
             case GROUP_HVAC:
                 switch (channel) {
                     case OH_CHANNEL_TEMPERATURE:
-                        if (!supports(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE)) {
+                        if (!supports(MB_KEY_COMMAND_TEMPERATURE_CONFIGURE)) {
                             logger.trace("Air Conditioning Temperature Setting not supported");
                             return;
                         }

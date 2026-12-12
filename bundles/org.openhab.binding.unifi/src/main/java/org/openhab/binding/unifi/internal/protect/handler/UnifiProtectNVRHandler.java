@@ -289,8 +289,7 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
 
                     String keyName = "openHAB-" + getThing().getUID().getId();
                     apiToken = keyManager.provisionApiToken(keyName);
-                    logger.debug("Successfully created API key '{}': {}***", keyName,
-                            apiToken.substring(0, Math.min(8, apiToken.length())));
+                    logger.debug("Successfully created API key '{}'", keyName);
 
                     Configuration thingConfig = editConfiguration();
                     thingConfig.put("token", apiToken);

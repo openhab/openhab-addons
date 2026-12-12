@@ -143,8 +143,16 @@ All values are read-only.
 
 The Tibber API only returns **completed** periods — for example, an annual query run in May 2026 returns data up to end of 2025.
 The binding automatically fills the gap for the current incomplete period by aggregating data bottom-up:
-daily entries are summed into the current week, weekly entries into the current month, and monthly entries into the current year.
+daily entries are summed into the current week and the current month, and the current year is aggregated from the completed monthly entries plus the running month.
+The current month is aggregated from daily entries because weekly entries are dated at the start of a completed ISO week and therefore rarely cover the running month.
 These synthetic entries are transient and will be replaced by real API data once the period closes.
+
+The state of an item linked to a history channel is the newest entry which is not in the future, i.e. the current (or most recently completed) period.
+The binding updates this state explicitly after every history fetch, independently of the state restored by a persistence service.
+The `weekly`, `monthly` and `yearly` states additionally include the running day: the binding adds the live consumption, cost and production of the current day received from the Tibber websocket.
+The live part of the running day is kept when a history fetch refreshes the completed values, so the state does not drop until the next live message.
+The `daily` channels show the last completed day.
+The live part is updated at most once per minute and only while the live connection (Tibber "Real Time Consumption") is enabled and at least one `live`, `statistics` or `history` channel is linked.
 
 | Channel ID          | Type            | Description                          | Time Series |
 |---------------------|-----------------|--------------------------------------|-------------|
@@ -166,17 +174,26 @@ These synthetic entries are transient and will be replaced by real API data once
 History channels deliver data as time series, which is not supported by the default [rrd4j](https://www.openhab.org/addons/persistence/rrd4j/) persistence.
 Items linked to history channels **must** be configured with a persistence service that supports time series, such as [InfluxDB](https://www.openhab.org/addons/persistence/influxdb/) or [InMemory](https://www.openhab.org/addons/persistence/inmemory/).
 Without a compatible persistence service, history data will not be stored correctly.
+Use the `forecast` strategy for these items; the time series is stored there.
+Do not additionally configure `everyUpdate` or `everyChange` for them: the current value of the channel is updated continuously and every update would be stored as an additional value, while the time series already contains the current period.
+The current value of the channel is published by the binding itself, so the item state is updated even if a persistence service restores an older state on startup.
 
-#### Initial Fetch on Item Link
+#### Initial Fetch
 
-When a new item is linked to a history channel, the binding performs an **initial fetch for one time window only** — for example, the last year for yearly channels or the last month for monthly channels.
-This keeps the startup load low and avoids requesting the entire available history from the Tibber API at once.
+When an item is linked to a history channel and when the Thing is initialized, the binding fetches all four time windows.
+A window is loaded completely with a paginated fetch if no data is stored for it yet, otherwise only its most recent page is fetched.
+This keeps the startup load low once the history store is populated.
 
-To populate the full available history (all years, months, weeks, or days), trigger the [`fetchHistory`](#fetchhistory) Thing Action manually after linking the item.
+To replace the stored history of a time window with a complete fetch, trigger the [`fetchHistory`](#fetchhistory) Thing Action.
 
 #### Automatic Refresh
 
-Once an item is linked, history data is refreshed automatically once per day at 01:00.
+Once an item is linked, the stored history is checked automatically once per hour.
+A time window is only fetched from the Tibber API if its newest completed period is still missing in the store — for example the previous day shortly after midnight.
+The check is done per value: consumption, cost and production are delivered by different queries, so a complete production series does not hide a missing consumption or cost entry.
+On a normal day no request is issued at all, and a missed or too early fetch (API lag, restart, communication error) is retried automatically.
+A window whose store is still empty (for example after a failed initial load) is retried once per day with a full fetch.
+The completed values of the running week, month and year are additionally kept up to date by the live values of the current day, as described above.
 A full re-fetch for any time window can also be triggered at any time via the [`fetchHistory`](#fetchhistory) Thing Action.
 
 ## Thing Actions
@@ -611,6 +628,7 @@ Both are offered in the Inbox, see [Discovery](#discovery).
 - The bridge must be reachable from openHAB in your local network.
   Give it a fixed IP address, for example with a DHCP reservation in your router.
 - The password is the code on the QR label of the bridge.
+  Newer firmware can also create an API token that opens only the live meter data, see [API Token](#api-token).
 - The web interface of the bridge must stay enabled permanently, see the next section.
 - Only Pulse models that read the meter in the SML format are supported, which depends on the model you own.
   Pulse models for other meter types, such as impulse counters, are not supported.
@@ -629,6 +647,26 @@ The steps below follow the guide of the Home Assistant project `marq24/ha-tibber
 1. Restart the bridge so that it returns to your home network.
 
 See the [preparation guide](https://github.com/marq24/ha-tibber-pulse-local/blob/main/preparation.md) for details, screenshots and troubleshooting.
+
+### API Token
+
+Newer bridge firmware can create API tokens.
+A token with the scope `stream` opens only the live meter data, so the Binding does not need the password of the bridge web interface.
+Use it in the `password` parameter of the `pulse-bridge` Thing instead of the password.
+The steps can differ by firmware.
+
+1. Open the web interface of the bridge in a browser and log in with the code on the label.
+1. Select "API tokens" in the menu.
+1. Select "Create token".
+1. Enter a name, for example `openhab`.
+1. Select only the scope `stream` (live meter data over `/ws`).
+   Do not select `auth` or `full`: a `full` token opens the whole web interface, like the password.
+1. Select "Create" and copy the token right away, because the page may not show it again.
+1. Enter the token as `password` in the `pulse-bridge` Thing.
+
+Tokens can be removed again on the same page.
+According to the page of the bridge, a token keeps working when the web server is switched off in the configuration of the bridge.
+This was not tested with the Binding.
 
 ### Discovery
 
@@ -649,10 +687,10 @@ A manual scan offers the meters again, for example after you removed a `pulse-me
 
 #### `pulse-bridge` Thing Configuration
 
-| Name       | Type | Description                                                                  | Default | Required | Advanced |
-|------------|------|------------------------------------------------------------------------------|---------|----------|----------|
-| `hostname` | text | Host name or IP address of the bridge, without scheme, port, or path.        | N/A     | yes      | no       |
-| `password` | text | Password of the bridge web interface, printed as a code on the bridge label. | N/A     | yes      | no       |
+| Name       | Type | Description                                                                                                   | Default | Required | Advanced |
+|------------|------|---------------------------------------------------------------------------------------------------------------|---------|----------|----------|
+| `hostname` | text | Host name or IP address of the bridge, without scheme, port, or path.                                         | N/A     | yes      | no       |
+| `password` | text | Password of the bridge web interface (the code on the bridge label), or an API token with the scope `stream`. | N/A     | yes      | no       |
 
 Do not configure two `pulse-bridge` Things for the same bridge.
 
@@ -719,13 +757,19 @@ A `pulse-bridge` Thing that was approved without a password stays UNINITIALIZED 
 
 - Only Pulse models that read the meter in the SML format are supported, which depends on the model you own.
   Models for other meter types, such as impulse counters, are not supported.
-- The bridge serves only one client at a time.
+- Older bridge firmware serves only one client at a time.
   If you open the live page of the bridge, a browser tab or a Home Assistant integration while the Binding is connected, one of them loses the data.
+  A bridge with firmware 2064-53d0a38b served a second client next to the Binding in a test, but other firmware versions can behave differently.
+- Newer bridge firmware needs a standard websocket handshake to start the stream, while older firmware only answers a plain request.
+  The Binding starts with the handshake.
+  If the bridge closes the connection or stays silent before the first reading, the next attempt uses the plain request, and the Binding keeps the variant that delivers readings.
+  After a restart of the Thing the first attempt can therefore fail once on older firmware.
 - The communication with the bridge is not encrypted, so the password can be read by anyone who can listen on your local network.
 - The Binding was tested with a Tibber Pulse IR on a bridge with firmware ESP 1811-97099eed / EFR 835-942ac28e.
+  The websocket handshake and an API token with the scope `stream` were also tried on a bridge with firmware 2064-53d0a38b.
   Other firmware versions, other meters and several Pulses on one bridge may behave differently.
 - Meters that report no power leave the power Channels `UNDEF`.
-- Bridges that announce themselves differently from the tested firmware are not discovered, the API token of newer firmware is not supported, and neither are readings that newer firmware decodes itself.
+- Bridges that announce themselves differently from the tested firmware are not discovered, and readings that newer firmware decodes itself are not supported.
 
 ### Pulse Full Example
 
@@ -738,7 +782,7 @@ Bridge tibber:pulse-bridge:home "Tibber Pulse Bridge" [ hostname="192.0.2.20", p
 ```
 
 Replace the host name and the password with the values of your bridge.
-The password is the code on its label.
+The password is the code on its label, or an API token.
 
 #### `pulse.items` Example
 

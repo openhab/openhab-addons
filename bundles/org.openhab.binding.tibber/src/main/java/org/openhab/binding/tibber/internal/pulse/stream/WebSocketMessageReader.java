@@ -25,7 +25,7 @@ import org.openhab.binding.tibber.internal.pulse.stream.StreamFailure.Kind;
 
 /**
  * Reads websocket frames (RFC 6455, section 5) from a plain byte stream and assembles complete messages. The bridge
- * does not perform the websocket handshake, so no websocket library can be used for it.
+ * does not perform the websocket handshake on older firmware, so no websocket library can be used for it.
  *
  * The approach of reading the frames from a raw connection follows the Home Assistant integration
  * <a href="https://github.com/marq24/ha-tibber-pulse-local">marq24/ha-tibber-pulse-local</a>. No code was copied;

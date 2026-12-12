@@ -97,9 +97,9 @@ public class VerisureBindingConstants {
     public static final String CHANNEL_TEST_TIME_GPRS_OVER_UDP = "testTimeGPRSOverUDP";
     public static final String CHANNEL_TEST_TIME_ETH_OVER_UDP = "testTimeETHOverUDP";
     public static final String CHANNEL_GATEWAY_MODEL = "model";
-    public static final String CHANNEL_SMOKE_DETECTION_TRIGGER_CHANNEL = "smokeDetectionTriggerChannel";
+    public static final String CHANNEL_SMOKE_DETECTION_TRIGGER_CHANNEL = "smokeDetectorTriggerChannel";
     public static final String CHANNEL_MICE_DETECTION_TRIGGER_CHANNEL = "miceDetectionTriggerChannel";
-    public static final String CHANNEL_WATER_DETECTION_TRIGGER_CHANNEL = "waterDetectionTriggerChannel";
+    public static final String CHANNEL_WATER_DETECTION_TRIGGER_CHANNEL = "waterDetectorTriggerChannel";
     public static final String CHANNEL_SIREN_TRIGGER_CHANNEL = "sirenTriggerChannel";
     public static final String CHANNEL_NIGHT_CONTROL_TRIGGER_CHANNEL = "nightControlTriggerChannel";
     public static final String CHANNEL_DOOR_WINDOW_TRIGGER_CHANNEL = "doorWindowTriggerChannel";

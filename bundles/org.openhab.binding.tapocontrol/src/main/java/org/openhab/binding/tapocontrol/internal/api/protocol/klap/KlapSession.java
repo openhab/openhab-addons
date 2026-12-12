@@ -109,7 +109,8 @@ public class KlapSession {
             String cookie = header.split(";")[0].replace(TP_SESSION_COOKIE_NAME + "=", "");
             int timeout = Integer.parseInt(header.split(";")[1].replace(TP_SESSION_COOKIE_TIMEOUT + "=", ""));
             sessionId = cookie;
-            expireAt = System.currentTimeMillis() * timeout;
+            // the cookie TIMEOUT is the session lifetime in seconds
+            expireAt = System.currentTimeMillis() + timeout * 1000L;
             /* get seeds */
             byte[] responseContent = response.getContent();
             byte[] bRemoteSeed = truncateByteArray(responseContent, 0, 16); // get first 16 bytes

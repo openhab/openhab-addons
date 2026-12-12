@@ -13,7 +13,6 @@
 package org.openhab.binding.netatmo.internal.api.dto;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -44,17 +43,22 @@ public class ExtraParams {
     public @Nullable Double setpoint;
     public @Nullable Double temperature;
     public @Nullable String boilerStatus;
-    public List<Dashboard> modules = new ArrayList<>();
+    public @Nullable List<Dashboard> modules;
     public @Nullable ZonedDateTime ts;
 
     public Set<String> getNAObjects() {
         Set<String> result = new LinkedHashSet<>();
         result.add(roomId);
-        modules.forEach(module -> result.add(module.getId()));
+        List<Dashboard> localModules = modules;
+        if (localModules != null) {
+            localModules.forEach(module -> result.add(module.getId()));
+        }
         return result.stream().filter(Predicate.not(String::isBlank)).collect(Collectors.toSet());
     }
 
     public @Nullable Dashboard getDashboard(String id) {
-        return modules.stream().filter(module -> id.equals(module.getId())).findFirst().orElse(null);
+        List<Dashboard> localModules = modules;
+        return localModules == null ? null
+                : localModules.stream().filter(module -> id.equals(module.getId())).findFirst().orElse(null);
     }
 }

@@ -101,7 +101,8 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessageParserCallbacks {
     private static final int DEFAULT_RECONNECT_MINUTES = 5;
-    private static final int DEFAULT_HEARTBEAT_MINUTES = 5;
+    // pylutron-caseta also pings every minute
+    private static final int DEFAULT_HEARTBEAT_MINUTES = 1;
     private static final int CONNECTION_TIMEOUT_MILLIS = 30_000;
     private static final long KEEPALIVE_TIMEOUT_SECONDS = 30;
 
@@ -376,6 +377,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     private void startConnection(long generation, SSLSocket socket, BufferedReader reader, BufferedWriter writer) {
         sslsocket = socket;
+        leapMessageParser.reset();
         connectedOnce = true;
         Thread readerThread = new Thread(() -> readerThreadJob(generation, reader),
                 "OH-binding-" + getThing().getUID() + "-BridgeReader");
@@ -834,6 +836,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         } else {
             logger.debug("No thing configured for integration ID {}", integrationId);
         }
+    }
+
+    @Override
+    public void sendRequest(String request) {
+        sendCommand(new LeapCommand(request));
     }
 
     @Override

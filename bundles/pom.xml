@@ -28,6 +28,7 @@
     <module>org.openhab.automation.pwm</module>
     <module>org.openhab.automation.pythonscripting</module>
     <!-- io -->
+    <module>org.openhab.io.eebus</module>
     <module>org.openhab.io.homekit</module>
     <module>org.openhab.io.hueemulation</module>
     <module>org.openhab.io.mcp</module>
@@ -145,6 +146,7 @@
     <module>org.openhab.binding.dsmr</module>
     <module>org.openhab.binding.dwdpollenflug</module>
     <module>org.openhab.binding.dwdunwetter</module>
+    <module>org.openhab.binding.e3dc</module>
     <module>org.openhab.binding.easee</module>
     <module>org.openhab.binding.echonetlite</module>
     <module>org.openhab.binding.ecobee</module>
@@ -211,7 +213,7 @@
     <module>org.openhab.binding.guntamatic</module>
     <module>org.openhab.binding.haassohnpelletstove</module>
     <module>org.openhab.binding.harmonyhub</module>
-    <module>org.openhab.binding.hasslink</module>
+    <module>org.openhab.binding.hassbridge</module>
     <module>org.openhab.binding.haywardomnilogic</module>
     <module>org.openhab.binding.hccrubbishcollection</module>
     <module>org.openhab.binding.hdanywhere</module>

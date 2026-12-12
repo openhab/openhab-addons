@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.lutron.internal.protocol.leap.dto;
 
+import com.google.gson.JsonElement;
 import com.google.gson.annotations.SerializedName;
 
 /**
@@ -29,6 +30,10 @@ public class Header {
     public String statusCode;
     @SerializedName("Url")
     public String url;
+    @SerializedName("ClientTag")
+    public String clientTag;
+    @SerializedName("Paging")
+    public JsonElement paging;
 
     public Header() {
     }
