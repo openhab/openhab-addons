@@ -25,12 +25,31 @@ This binding supports the following Thing types:
 
 ## Binding Configuration
 
-You will have to configure the bridge with username and password of a pre-defined user on [Verisure page](https://mypages.verisure.com) that has not activated Multi Factor Authentication (MFA/2FA).
+You will have to configure the bridge with username and password of a pre-defined user on [Verisure page](https://mypages.verisure.com).
 
-Verisure allows you to have more than one user so the suggestion is to use a specific user for automation that has MFA/2FA deactivated.
+Verisure allows you to have more than one user so the suggestion is to use a specific user for automation.
+Users with Multi Factor Authentication (MFA/2FA) activated are supported, see [Multi Factor Authentication](#multi-factor-authentication).
 **NOTE:** To be able to have full control over all SmartLock/alarm functionality, the user also needs to have Administrator rights.
 
 You must also configure pin-code(s) to be able to lock/unlock the SmartLock(s) and arm/unarm the Alarm(s).
+
+### Multi Factor Authentication
+
+When the user has MFA activated, Verisure sends a verification code by SMS or e-mail the first time the bridge logs in.
+The bridge then goes `OFFLINE` with the status detail `AUTHORIZATION_PENDING` and a message telling where the code was sent.
+
+1. Enter the code in the bridge parameter `mfaCode` and save the configuration.
+1. The bridge logs in, registers openHAB as a trusted device and clears the parameter.
+
+A trusted device is not asked for a code again, so this is only needed once.
+The trust token is stored by openHAB and gives access to the account without a verification code, in the same way as the password in the bridge configuration.
+If Verisure stops trusting the device, the bridge goes `OFFLINE` again and a new code is sent.
+Saving the bridge configuration without a new code also requests a new code.
+If Verisure rejects the code, the bridge asks for it again.
+Verisure does not send a new code while the previous one is still valid.
+The trust token is deleted when the bridge is removed.
+
+Verisure chooses how the code is sent, the binding cannot select SMS or e-mail.
 
 ## Discovery
 
@@ -64,6 +83,8 @@ To enable DEBUG logging for the binding, login to Karaf console and enter:
   - The sensors measure on their own schedule, typically every 10 to 30 minutes. The request does not trigger a new measurement, it only makes the latest measurement available. An interval shorter than 10 minutes is therefore not useful.
   - The request is sent together with a regular refresh, so the effective interval is never shorter than `refresh`. The new values are available within a minute and show up in the next refresh.
   - It is not known whether the request affects the battery life of the sensors.
+
+- `mfaCode` - The verification code sent by Verisure when the user has MFA activated, see [Multi Factor Authentication](#multi-factor-authentication). Leave empty until the bridge asks for it.
 
 - `pin` - The username's pin code to arm/disarm alarm and lock/unlock door. In the case of more than one installation and different pin-codes, use a comma separated string where pin-code matches order of installations. The installation order can be found using DEBUG log settings.
   - Two installations where the first listed installation uses a 6 digit pin-code and second listed installation uses a 4 digit pin-code: 123456,1234

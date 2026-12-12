@@ -45,6 +45,11 @@
 					installations.</description>
 				<context>password</context>
 			</parameter>
+			<parameter name="mfaCode" type="text">
+				<label>Verification Code</label>
+				<description>The verification code Verisure sends when the user has multi-factor authentication (MFA) activated.
+					Leave empty until the bridge asks for it.</description>
+			</parameter>
 		</config-description>
 	</bridge-type>
 

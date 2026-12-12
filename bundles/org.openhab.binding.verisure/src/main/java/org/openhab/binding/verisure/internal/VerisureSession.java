@@ -69,6 +69,7 @@ import org.openhab.binding.verisure.internal.dto.VerisureSystemHealthDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureThingDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureUserPresencesDTO;
 import org.openhab.binding.verisure.internal.handler.VerisureThingHandler;
+import org.openhab.core.storage.Storage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -107,9 +108,11 @@ public class VerisureSession {
     private static final String USER_NAME = "username";
     private static final String VID = "vid";
     private static final String JSESSIONID = "JSESSIONID";
-    private static final String VS_STEPUP = "vs-stepup";
     private static final String VS_ACCESS = "vs-access";
     private static final String VS_RESFRESH = "vs-refresh";
+    private static final String STEP_UP_TOKEN = "stepUpToken";
+    private static final String TRUST_TOKEN_NAME = "trustTokenName";
+    private static final String TRUST_TOKEN_VALUE = "trustTokenValue";
     private String apiServerInUse = APISERVERLIST.get(apiServerInUseIndex);
     private String authstring = "";
     private @Nullable String csrf;
@@ -120,19 +123,30 @@ public class VerisureSession {
     private String vid = "";
     private @Nullable String vsAccess = "";
     private String vsRefresh = "";
-    private String vsStepup = "";
     private String jsessionId = "";
+    private String lastResponseBody = "";
+    private @Nullable String mfaCode;
+    private final VerisureMfaState mfaState;
+    private final Storage<String> storage;
 
-    public VerisureSession(HttpClient httpClient) {
+    public VerisureSession(HttpClient httpClient, VerisureMfaState mfaState, Storage<String> storage) {
         this.httpClient = httpClient;
+        this.mfaState = mfaState;
+        this.storage = storage;
     }
 
-    public boolean initialize(@Nullable String authstring, @Nullable String pinCode, String userName, String password) {
+    public boolean initialize(@Nullable String authstring, @Nullable String pinCode, String userName, String password,
+            @Nullable String mfaCode) {
         if (authstring != null) {
             this.authstring = authstring;
             this.pinCode = pinCode;
             this.userName = userName;
             this.password = password;
+            this.mfaCode = mfaCode;
+            if (!mfaState.isCodeRequested(userName) || !mfaState.isNewCode(mfaCode)) {
+                // Saving the bridge configuration without a new code requests a new one
+                mfaState.restart();
+            }
 
             if (logIn()) {
                 return getInstallations();
@@ -323,9 +337,6 @@ public class VerisureSession {
             } else if (VS_RESFRESH.equals(cookie.getName())) {
                 vsRefresh = cookie.getValue();
                 logger.debug("Fetching vs-refresh {} from cookie", vsRefresh);
-            } else if (VS_STEPUP.equals(cookie.getName())) {
-                vsStepup = cookie.getValue();
-                logger.debug("Fetching vs-stepup {} from cookie", vsStepup);
             } else if (JSESSIONID.equals(cookie.getName())) {
                 jsessionId = cookie.getValue();
                 logger.debug("Fetching JESSIONID {} from cookie", jsessionId);
@@ -440,7 +451,7 @@ public class VerisureSession {
 
     private ContentResponse postVerisureAPI(String url, String data, boolean isJSON)
             throws ExecutionException, InterruptedException, TimeoutException {
-        logger.debug("postVerisureAPI URL: {} Data:{}", url, data);
+        logger.debug("postVerisureAPI URL: {} Data:{}", url, url.contains(AUTH_MFA) ? "<hidden>" : data);
 
         Request request = httpClient.newRequest(url).method(HttpMethod.POST);
         request.timeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS);
@@ -463,7 +474,8 @@ public class VerisureSession {
         });
 
         // 2. Authentication Logic
-        if (url.contains(AUTH_LOGIN) || url.contains(AUTH_TOKEN)) {
+        if (url.contains(AUTH_LOGIN) || url.contains(AUTH_TOKEN) || url.contains(AUTH_MFA)
+                || url.contains(AUTH_TRUST)) {
             request.headers(h -> h.add("APPLICATION_ID", "MyPages_Login"));
             // Add Sec-Fetch headers for auth endpoints (same-site)
             request.headers(h -> {
@@ -599,6 +611,7 @@ public class VerisureSession {
                             url = apiServerInUse + urlString;
                         }
                     } else {
+                        lastResponseBody = content;
                         logTraceWithPattern(httpStatus, content);
                         String error = graphQLErrors == GraphQLErrors.FAIL ? getGraphQLError(content) : null;
                         if (error != null) {
@@ -720,6 +733,10 @@ public class VerisureSession {
     private synchronized boolean logIn() {
         try {
             if (!areWeLoggedIn()) {
+                if (mfaState.isCodeRequested(userName)) {
+                    // A new login would invalidate the requested code
+                    return validateMfaCode() && completeLogin(httpClient.getHttpCookieStore());
+                }
                 vid = "";
                 vsAccess = "";
                 logger.debug("Attempting to log in to {}, remove all cookies to ensure a fresh session", BASE_URL);
@@ -745,55 +762,24 @@ public class VerisureSession {
                 ContentResponse loginPageResponse = loginPageRequest.send();
                 logger.debug("Login page response status: {}", loginPageResponse.getStatus());
 
-                // Step 2: Call /auth/login to get tokens
+                // Step 2: Call /auth/login to get tokens, a trusted device is not asked for a verification code
+                addTrustCookie(store);
                 String url = AUTH_LOGIN;
+                lastResponseBody = "";
                 int httpStatusCode = postVerisureAPI(url, "empty");
-                analyzeCookies();
-                if (!vsStepup.isEmpty()) {
-                    logger.warn("MFA is activated on this user! Not supported by binding!");
+                if (httpStatusCode == HttpStatus.OK_200
+                        && !getString(parseObject(lastResponseBody), STEP_UP_TOKEN).isEmpty()) {
+                    requestMfaCode();
                     return false;
                 }
+                analyzeCookies();
                 String accessToken = vsAccess;
                 if (httpStatusCode != HttpStatus.OK_200 || accessToken == null || accessToken.isEmpty()) {
                     logger.debug("Failed to login, /auth/login HTTP status code: {}", httpStatusCode);
                     return false;
                 }
-
-                // Step 3: Add the username cookie (required by j_spring_security_check)
-                try {
-                    URI mypagesUri = new URI(BASE_URL);
-                    HttpCookie usernameCookie = HttpCookie.build(USERNAME, userName).domain("mypages.verisure.com")
-                            .path("/").build();
-                    store.add(mypagesUri, usernameCookie);
-                    logger.debug("Added username cookie: {}", userName);
-                } catch (URISyntaxException e) {
-                    logger.debug("Failed to add username cookie: {}", e.getMessage());
-                }
-
-                // Step 4: Legacy login, endpoint removed by Verisure (404); non-fatal since the
-                // vs-access token suffices
-                url = LOGON_SUF;
-                logger.debug("Login URL: {}", url);
-                httpStatusCode = postVerisureAPI(url, authstring);
-                if (httpStatusCode != HttpStatus.OK_200) {
-                    logger.debug("Legacy login failed with HTTP status code: {}, continuing with token based session",
-                            httpStatusCode);
-                    return true;
-                }
-
-                // Step 5: Verify login by accessing status page
-                url = STATUS;
-                Request request = httpClient.newRequest(url).method(HttpMethod.GET).headers(h -> {
-                    h.add(HttpHeader.ACCEPT,
-                            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7");
-                    h.add(HttpHeader.ACCEPT_LANGUAGE, "sv-SE,sv;q=0.9,en-US;q=0.8,en;q=0.7");
-                    h.add(HttpHeader.REFERER, "https://mypages.verisure.com/login");
-                }).followRedirects(false);
-
-                ContentResponse response = request.send();
-                String content = response.getContentAsString();
-                logTraceWithPattern(response.getStatus(), content);
-                return true;
+                mfaState.codeAccepted();
+                return completeLogin(store);
             } else {
                 return true;
             }
@@ -802,6 +788,169 @@ public class VerisureSession {
             logger.warn("Failed to login {}", e.getMessage());
         }
         return false;
+    }
+
+    private boolean completeLogin(HttpCookieStore store)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        // Step 3: Add the username cookie (required by j_spring_security_check)
+        try {
+            URI mypagesUri = new URI(BASE_URL);
+            HttpCookie usernameCookie = HttpCookie.build(USERNAME, userName).domain("mypages.verisure.com").path("/")
+                    .build();
+            store.add(mypagesUri, usernameCookie);
+            logger.debug("Added username cookie: {}", userName);
+        } catch (URISyntaxException e) {
+            logger.debug("Failed to add username cookie: {}", e.getMessage());
+        }
+
+        // Step 4: Legacy login, endpoint removed by Verisure (404); non-fatal since the
+        // vs-access token suffices
+        String url = LOGON_SUF;
+        logger.debug("Login URL: {}", url);
+        int httpStatusCode = postVerisureAPI(url, authstring);
+        if (httpStatusCode != HttpStatus.OK_200) {
+            logger.debug("Legacy login failed with HTTP status code: {}, continuing with token based session",
+                    httpStatusCode);
+            return true;
+        }
+
+        // Step 5: Verify login by accessing status page
+        url = STATUS;
+        Request request = httpClient.newRequest(url).method(HttpMethod.GET).headers(h -> {
+            h.add(HttpHeader.ACCEPT,
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7");
+            h.add(HttpHeader.ACCEPT_LANGUAGE, "sv-SE,sv;q=0.9,en-US;q=0.8,en;q=0.7");
+            h.add(HttpHeader.REFERER, "https://mypages.verisure.com/login");
+        }).followRedirects(false);
+
+        ContentResponse response = request.send();
+        String content = response.getContentAsString();
+        logTraceWithPattern(response.getStatus(), content);
+        return true;
+    }
+
+    private void requestMfaCode() throws ExecutionException, InterruptedException, TimeoutException {
+        ContentResponse response = postVerisureAPI(apiServerInUse + AUTH_MFA, "empty", false);
+        if (response.getStatus() != HttpStatus.OK_200) {
+            logger.warn("Failed to request a verification code, HTTP status code: {}", response.getStatus());
+            mfaState.requestFailed();
+            return;
+        }
+        String destination = getMfaDestination(parseObject(response.getContentAsString()));
+        logger.info("Verisure sent a verification code to {}, enter it in the bridge configuration", destination);
+        mfaState.codeRequested(userName, mfaCode, destination);
+    }
+
+    static String getMfaDestination(JsonObject response) {
+        for (String name : response.keySet()) {
+            String value = getString(response, name);
+            if (name.startsWith("scrambled") && !value.isEmpty()) {
+                return value;
+            }
+        }
+        return getString(response, "type");
+    }
+
+    private boolean validateMfaCode() throws ExecutionException, InterruptedException, TimeoutException {
+        String code = mfaCode;
+        if (code == null || !mfaState.isNewCode(code)) {
+            logger.debug("Waiting for a verification code in the bridge configuration");
+            return false;
+        }
+        code = code.trim();
+        JsonObject data = new JsonObject();
+        data.addProperty("token", code);
+        ContentResponse response;
+        try {
+            response = postVerisureAPI(apiServerInUse + AUTH_MFA_VALIDATE, data.toString(), true);
+        } catch (ExecutionException e) {
+            // Jetty fails the 401 response of a wrong code, since it has no WWW-Authenticate header
+            if (e.getCause() instanceof HttpResponseException responseException
+                    && isMfaCodeRejected(responseException.getResponse().getStatus())) {
+                logger.warn("Verisure rejected the verification code, a new code will be requested");
+                mfaState.codeRejected(code);
+                return false;
+            }
+            throw e;
+        }
+        int status = response.getStatus();
+        if (status != HttpStatus.OK_200) {
+            if (isMfaCodeRejected(status)) {
+                logger.warn("Verisure rejected the verification code, a new code will be requested");
+                mfaState.codeRejected(code);
+            } else {
+                logger.debug("Failed to validate the verification code, HTTP status code: {}", status);
+            }
+            return false;
+        }
+        analyzeCookies();
+        JsonObject tokens = parseObject(response.getContentAsString());
+        String accessToken = getString(tokens, "accessToken");
+        if (!accessToken.isEmpty()) {
+            vsAccess = accessToken;
+        }
+        String refreshToken = getString(tokens, "refreshToken");
+        if (!refreshToken.isEmpty()) {
+            vsRefresh = refreshToken;
+        }
+        accessToken = vsAccess;
+        if (accessToken == null || accessToken.isEmpty()) {
+            logger.warn("No access token received after the verification code, a new code will be requested");
+            mfaState.codeRejected(code);
+            return false;
+        }
+        mfaState.codeAccepted();
+        trustDevice();
+        return true;
+    }
+
+    private static boolean isMfaCodeRejected(int status) {
+        return status == HttpStatus.BAD_REQUEST_400 || status == HttpStatus.UNAUTHORIZED_401
+                || status == HttpStatus.FORBIDDEN_403;
+    }
+
+    private void trustDevice() throws ExecutionException, InterruptedException, TimeoutException {
+        ContentResponse response = postVerisureAPI(apiServerInUse + AUTH_TRUST, "empty", true);
+        JsonObject trustToken = response.getStatus() == HttpStatus.OK_200 ? parseObject(response.getContentAsString())
+                : new JsonObject();
+        if (getString(trustToken, TRUST_TOKEN_NAME).isEmpty() || getString(trustToken, TRUST_TOKEN_VALUE).isEmpty()) {
+            logger.warn("Failed to trust this device, a verification code is required at the next login");
+            return;
+        }
+        storage.put(userName, trustToken.toString());
+    }
+
+    private void addTrustCookie(HttpCookieStore store) throws URISyntaxException {
+        String stored = storage.get(userName);
+        if (stored == null) {
+            return;
+        }
+        JsonObject trustToken = parseObject(stored);
+        String name = getString(trustToken, TRUST_TOKEN_NAME);
+        String value = getString(trustToken, TRUST_TOKEN_VALUE);
+        if (name.isEmpty() || value.isEmpty()) {
+            return;
+        }
+        for (String apiServer : APISERVERLIST) {
+            URI uri = new URI(apiServer);
+            if (store.match(uri).stream().noneMatch(cookie -> name.equals(cookie.getName()))) {
+                store.add(uri, HttpCookie.build(name, value).path("/").build());
+            }
+        }
+    }
+
+    static JsonObject parseObject(String content) {
+        try {
+            JsonElement element = JsonParser.parseString(content);
+            return element.isJsonObject() ? element.getAsJsonObject() : new JsonObject();
+        } catch (JsonSyntaxException e) {
+            return new JsonObject();
+        }
+    }
+
+    static String getString(JsonObject object, String name) {
+        JsonElement element = object.get(name);
+        return element != null && element.isJsonPrimitive() ? element.getAsString() : "";
     }
 
     private <T extends VerisureThingDTO> void notifyListeners(T thing) {
