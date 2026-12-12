@@ -850,7 +850,7 @@ public class YamahaZoneThingHandler extends BaseThingHandler
         }
 
         // Update channel type provider with a list of available inputs
-        channelsTypeProviderAvailableInputs.changeAvailableInputs(msg.availableInputs);
+        boolean inputsChanged = channelsTypeProviderAvailableInputs.changeAvailableInputs(msg.availableInputs);
 
         // Remove the old channel and add the new channel. The channel will be requested from the
         // yamahaChannelTypeProvider.
@@ -858,6 +858,10 @@ public class YamahaZoneThingHandler extends BaseThingHandler
         ChannelTypeUID channelTypeUID = channelsTypeProviderAvailableInputs.getChannelTypeUID();
         if (channelTypeUID == null) {
             logger.warn("ChannelTypeUID is null, this should not happen.");
+            return;
+        }
+        Channel existingChannel = thing.getChannel(inputChannelUID.getId());
+        if (!inputsChanged && existingChannel != null && channelTypeUID.equals(existingChannel.getChannelTypeUID())) {
             return;
         }
         Channel channel = ChannelBuilder.create(inputChannelUID, "String").withType(channelTypeUID).build();
