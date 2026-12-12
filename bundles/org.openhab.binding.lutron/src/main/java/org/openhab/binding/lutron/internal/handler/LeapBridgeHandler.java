@@ -36,6 +36,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -903,17 +904,24 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     /**
-     * A device that a status list leaves out, or reports without a battery level, has an unknown level, so a Pico that
-     * the bridge no longer reports does not keep showing its last level.
+     * Replaces the battery levels with those of a complete status list. A device that the list leaves out, or reports
+     * without a battery level, has an unknown level, so a Pico that the bridge no longer reports does not keep showing
+     * its last level.
      */
     @Override
     public void handleDeviceStatuses(List<DeviceStatus> deviceStatuses) {
+        Set<Integer> reported = new HashSet<>();
         for (DeviceStatus deviceStatus : deviceStatuses) {
+            DeviceStatus.BatteryStatus batteryStatus = deviceStatus.batteryStatus;
+            if (batteryStatus != null && batteryStatus.levelState != null) {
+                reported.add(deviceStatus.getDevice());
+            }
             handleDeviceStatus(deviceStatus);
         }
+        batteryLevels.keySet().retainAll(reported);
         batteryLevelsRead = true;
         for (LutronHandler child : childHandlerMap.values()) {
-            if (child instanceof PicoKeypadHandler pico && !batteryLevels.containsKey(pico.getIntegrationId())) {
+            if (child instanceof PicoKeypadHandler pico && !reported.contains(pico.getIntegrationId())) {
                 pico.handleBatteryLevel(UNKNOWN_BATTERY_LEVEL);
             }
         }
