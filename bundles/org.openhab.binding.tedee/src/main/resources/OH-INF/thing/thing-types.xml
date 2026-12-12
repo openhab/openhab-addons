@@ -70,8 +70,8 @@
 			<channel id="jammed" typeId="jammed"/>
 			<channel id="connected" typeId="connected"/>
 			<channel id="action" typeId="action"/>
-			<channel id="pin-command" typeId="pin-command"/>
-			<channel id="pin" typeId="pin-input"/>
+			<channel id="pin-command" typeId="pin-command" autoUpdatePolicy="veto"/>
+			<channel id="pin" typeId="pin-input" autoUpdatePolicy="veto"/>
 			<channel id="pin-alias" typeId="pin-input"/>
 			<channel id="pin-start-date" typeId="pin-input"/>
 			<channel id="pin-end-date" typeId="pin-input"/>
