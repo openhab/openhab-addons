@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.verisure.internal.dto.VerisureBaseThingDTO.Gui;
 import org.openhab.binding.verisure.internal.dto.VerisureGatewayDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureGatewayDTO.CommunicationState;
@@ -70,46 +71,72 @@ public class VerisureGatewayThingHandler extends VerisureThingHandler<VerisureGa
     private void updateGatewayState(VerisureGatewayDTO gatewayJSON) {
         List<CommunicationState> communicationStateList = gatewayJSON.getData().getInstallation()
                 .getCommunicationState();
-        if (!communicationStateList.isEmpty()) {
-            communicationStateList.forEach(communicationState -> {
-                getThing().getChannels().stream().map(Channel::getUID).filter(channelUID -> isLinked(channelUID))
-                        .forEach(channelUID -> {
-                            if (!channelUID.getId().contains("testTime")) {
-                                State state = getValue(channelUID.getId(), gatewayJSON, communicationState);
-                                updateState(channelUID, state);
-                            } else {
-                                String timestamp = communicationState.getTestDate();
-                                String carrierType = communicationState.getHardwareCarrierType();
-                                if (timestamp != null && carrierType != null
-                                        && channelUID.toString().contains(carrierType)) {
-                                    updateTimeStamp(timestamp, channelUID);
-                                }
-                            }
-                        });
-            });
-            updateInstallationChannels(gatewayJSON);
-        } else {
+        if (communicationStateList.isEmpty()) {
             logger.debug("Empty communication state list.");
+            return;
+        }
+        CommunicationState primary = communicationStateList.get(0);
+        getThing().getChannels().stream().map(Channel::getUID).filter(this::isLinked).forEach(channelUID -> {
+            String channelId = channelUID.getId();
+            switch (channelId) {
+                case CHANNEL_STATUS_GSM_OVER_UDP ->
+                    updateCarrierStatus(channelUID.getId(), findCarrier(communicationStateList, "GSM", "UDP"));
+                case CHANNEL_STATUS_GSM_OVER_SMS ->
+                    updateCarrierStatus(channelUID.getId(), findCarrier(communicationStateList, "GSM", "SMS"));
+                case CHANNEL_STATUS_GPRS_OVER_UDP ->
+                    updateCarrierStatus(channelUID.getId(), findCarrier(communicationStateList, "GPRS", "UDP"));
+                case CHANNEL_STATUS_ETH_OVER_UDP ->
+                    updateCarrierStatus(channelUID.getId(), findCarrier(communicationStateList, "ETH", "UDP"));
+                case CHANNEL_TEST_TIME_GSM_OVER_UDP ->
+                    updateCarrierTestTime(channelUID, findCarrier(communicationStateList, "GSM", "UDP"));
+                case CHANNEL_TEST_TIME_GSM_OVER_SMS ->
+                    updateCarrierTestTime(channelUID, findCarrier(communicationStateList, "GSM", "SMS"));
+                case CHANNEL_TEST_TIME_GPRS_OVER_UDP ->
+                    updateCarrierTestTime(channelUID, findCarrier(communicationStateList, "GPRS", "UDP"));
+                case CHANNEL_TEST_TIME_ETH_OVER_UDP ->
+                    updateCarrierTestTime(channelUID, findCarrier(communicationStateList, "ETH", "UDP"));
+                case CHANNEL_GATEWAY_MODEL -> {
+                    Gui gui = primary.getDevice().getGui();
+                    String model = gui != null ? gui.getLabel() : null;
+                    updateState(channelUID, model != null ? new StringType(model) : UnDefType.NULL);
+                }
+                case CHANNEL_LOCATION -> {
+                    String location = primary.getDevice().getArea();
+                    updateState(channelUID, location != null ? new StringType(location) : UnDefType.NULL);
+                }
+                default -> {
+                    // Handled by updateInstallationChannels or trigger channel
+                }
+            }
+        });
+        updateInstallationChannels(gatewayJSON);
+    }
+
+    private void updateCarrierStatus(String channelId, @Nullable CommunicationState state) {
+        if (state == null) {
+            return;
+        }
+        String result = state.getResult();
+        State ohState = result != null ? new StringType(result) : UnDefType.NULL;
+        updateState(channelId, ohState);
+    }
+
+    private void updateCarrierTestTime(org.openhab.core.thing.ChannelUID channelUID,
+            @Nullable CommunicationState state) {
+        if (state != null && state.getTestDate() != null) {
+            updateTimeStamp(state.getTestDate(), channelUID);
         }
     }
 
-    public State getValue(String channelId, VerisureGatewayDTO verisureGateway, CommunicationState communicationState) {
-        switch (channelId) {
-            case CHANNEL_STATUS_GSM_OVER_UDP:
-            case CHANNEL_STATUS_GSM_OVER_SMS:
-            case CHANNEL_STATUS_GPRS_OVER_UDP:
-            case CHANNEL_STATUS_ETH_OVER_UDP:
-                String state = communicationState.getResult();
-                return state != null ? new StringType(state) : UnDefType.NULL;
-            case CHANNEL_GATEWAY_MODEL:
-                Gui gui = communicationState.getDevice().getGui();
-                String model = gui != null ? gui.getLabel() : null;
-                return model != null ? new StringType(model) : UnDefType.NULL;
-            case CHANNEL_LOCATION:
-                String location = communicationState.getDevice().getArea();
-                return location != null ? new StringType(location) : UnDefType.NULL;
+    static @Nullable CommunicationState findCarrier(List<CommunicationState> states, String carrierType,
+            String mediaType) {
+        for (CommunicationState state : states) {
+            if (carrierType.equalsIgnoreCase(state.getHardwareCarrierType())
+                    && mediaType.equalsIgnoreCase(state.getMediaType())) {
+                return state;
+            }
         }
-        return UnDefType.UNDEF;
+        return null;
     }
 
     @Override

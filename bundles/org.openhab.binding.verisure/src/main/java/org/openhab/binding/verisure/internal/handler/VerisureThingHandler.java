@@ -17,8 +17,12 @@ import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -112,6 +116,10 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
 
     @Override
     public void initialize() {
+        synchronized (triggerLock) {
+            lifecycleGeneration++;
+            disposed = false;
+        }
         // Do not go online
         config = getConfigAs(VerisureThingConfiguration.class);
         // Set status to UNKNOWN and let background task set correct status
@@ -125,6 +133,14 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     @Override
     public void dispose() {
         logger.debug("dispose on thing: {}", thing);
+        synchronized (triggerLock) {
+            disposed = true;
+            lifecycleGeneration++;
+            for (ScheduledFuture<?> job : pendingTriggerJobs) {
+                job.cancel(false);
+            }
+            pendingTriggerJobs.clear();
+        }
         VerisureSession session = getSession();
         if (session != null) {
             session.unregisterDeviceStatusListener(this);
@@ -188,7 +204,7 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
                     VerisureThingHandler<?> vth = session.getVerisureThinghandler(deviceIdTransformed);
                     if (vth == null) {
                         logger.debug("No VerisureThingHandler found for thing {}", thing);
-                        return;
+                        continue;
                     }
                     String eventTranslation = "UNKNOWN_EVENT_TYPE";
                     switch (eventType) {
@@ -267,8 +283,22 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
                         default:
                             logger.debug("Unhandled event type: {}, event category: {}", eventType, eventCategory);
                     }
-                    logger.debug("Schedule vth {} and event {} with delay {}", vth, eventTranslation, delay);
-                    scheduler.schedule(new EventTrigger(vth, eventTranslation), delay, TimeUnit.MILLISECONDS);
+                    long targetGeneration = vth.getActiveLifecycleGeneration();
+                    if (targetGeneration < 0) {
+                        continue;
+                    }
+                    synchronized (triggerLock) {
+                        if (disposed) {
+                            return;
+                        }
+                        long sourceGeneration = lifecycleGeneration;
+                        logger.debug("Schedule vth {} and event {} with delay {}", vth, eventTranslation, delay);
+                        ScheduledFuture<?> future = scheduler.schedule(
+                                new EventTrigger(vth, eventTranslation, sourceGeneration, targetGeneration), delay,
+                                TimeUnit.MILLISECONDS);
+                        pendingTriggerJobs.add(future);
+                        pendingTriggerJobs.removeIf(ScheduledFuture::isDone);
+                    }
                     delay = delay + config.getEventTriggerDelay();
                 } else {
                     logger.debug("Thing is null!");
@@ -289,8 +319,8 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
                 ZonedDateTime zdtLocal = zdt.withZoneSameInstant(ZoneId.systemDefault());
                 logger.trace("Parsing datetime successful. Using date. {}", new DateTimeType(zdtLocal));
                 updateState(cuid, new DateTimeType(zdtLocal));
-            } catch (IllegalArgumentException e) {
-                logger.warn("Parsing date failed: {}.", e.getMessage(), e);
+            } catch (DateTimeParseException | IllegalArgumentException e) {
+                logger.warn("Parsing date '{}' failed: {}", lastUpdatedTimeStamp, e.getMessage());
             }
         } else {
             logger.debug("Timestamp is null!");
@@ -328,6 +358,10 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     private static final long ALERT_LIMIT_HOLD_NANOS = TimeUnit.SECONDS.toNanos(60);
 
     private final Object alertLimitLock = new Object();
+    private final Object triggerLock = new Object();
+    private final Set<ScheduledFuture<?>> pendingTriggerJobs = ConcurrentHashMap.newKeySet();
+    private long lifecycleGeneration;
+    private boolean disposed;
 
     private final AtomicReference<@Nullable ChangedAlertLimits> changedAlertLimits = new AtomicReference<>();
 
@@ -497,21 +531,49 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
         }
     }
 
-    private class EventTrigger implements Runnable {
-        private @Nullable VerisureThingHandler<?> vth;
-        private @Nullable String event;
+    long getActiveLifecycleGeneration() {
+        synchronized (triggerLock) {
+            return disposed ? -1L : lifecycleGeneration;
+        }
+    }
 
-        public EventTrigger(@Nullable VerisureThingHandler<?> vth, @Nullable String event) {
+    boolean isLifecycleGenerationActive(long expectedGeneration) {
+        synchronized (triggerLock) {
+            return !disposed && lifecycleGeneration == expectedGeneration;
+        }
+    }
+
+    @Nullable
+    Runnable createEventTrigger(VerisureThingHandler<?> target, String event) {
+        long targetGeneration = target.getActiveLifecycleGeneration();
+        if (targetGeneration < 0) {
+            return null;
+        }
+        long sourceGeneration = getActiveLifecycleGeneration();
+        if (sourceGeneration < 0) {
+            return null;
+        }
+        return new EventTrigger(target, event, sourceGeneration, targetGeneration);
+    }
+
+    private class EventTrigger implements Runnable {
+        private final VerisureThingHandler<?> vth;
+        private final String event;
+        private final long sourceGeneration;
+        private final long targetGeneration;
+
+        public EventTrigger(VerisureThingHandler<?> vth, String event, long sourceGeneration, long targetGeneration) {
             this.vth = vth;
             this.event = event;
+            this.sourceGeneration = sourceGeneration;
+            this.targetGeneration = targetGeneration;
         }
 
         @Override
         public void run() {
-            logger.debug("Trigger Event {} on {} at time {}", event, vth, ZonedDateTime.now());
-            String localEvent = event;
-            if (vth != null && localEvent != null) {
-                vth.updateTriggerChannel(localEvent);
+            if (isLifecycleGenerationActive(sourceGeneration) && vth.isLifecycleGenerationActive(targetGeneration)) {
+                logger.debug("Trigger Event {} on {} at time {}", event, vth, ZonedDateTime.now());
+                vth.updateTriggerChannel(event);
             }
         }
     }

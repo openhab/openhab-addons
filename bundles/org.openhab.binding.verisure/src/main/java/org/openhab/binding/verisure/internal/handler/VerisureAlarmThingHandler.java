@@ -410,7 +410,7 @@ public class VerisureAlarmThingHandler extends VerisureThingHandler<VerisureAlar
 
     @Override
     public void updateTriggerChannel(String event) {
-        logger.debug("ThingHandler trigger event {}", event);
-        triggerChannel(CHANNEL_SMARTLOCK_TRIGGER_CHANNEL, event);
+        logger.debug("AlarmThingHandler trigger event {}", event);
+        triggerChannel(CHANNEL_ALARM_TRIGGER_CHANNEL, event);
     }
 }

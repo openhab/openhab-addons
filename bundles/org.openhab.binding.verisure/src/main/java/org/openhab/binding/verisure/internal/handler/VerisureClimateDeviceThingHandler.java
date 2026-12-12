@@ -141,16 +141,19 @@ public class VerisureClimateDeviceThingHandler extends VerisureThingHandler<Veri
                     double temperature = climateList.get(0).getTemperatureValue();
                     return new QuantityType<>(temperature, SIUnits.CELSIUS);
                 }
+                break;
             case CHANNEL_HUMIDITY:
                 if (climateList != null && !climateList.isEmpty() && climateList.get(0).isHumidityEnabled()) {
                     double humidity = climateList.get(0).getHumidityValue();
                     return new QuantityType<>(humidity, Units.PERCENT);
                 }
+                break;
             case CHANNEL_HUMIDITY_ENABLED:
                 if (climateList != null && !climateList.isEmpty()) {
                     boolean humidityEnabled = climateList.get(0).isHumidityEnabled();
                     return OnOffType.from(humidityEnabled);
                 }
+                break;
             case CHANNEL_LOCATION:
                 String location = climateJSON.getLocation();
                 return location != null ? new StringType(location) : UnDefType.NULL;
@@ -186,6 +189,15 @@ public class VerisureClimateDeviceThingHandler extends VerisureThingHandler<Veri
     @Override
     public void updateTriggerChannel(String event) {
         logger.debug("ClimateThingHandler trigger event {}", event);
-        triggerChannel(CHANNEL_SMOKE_DETECTION_TRIGGER_CHANNEL, event);
+        ThingTypeUID type = getThing().getThingTypeUID();
+        String triggerChannelId = CHANNEL_SMOKE_DETECTION_TRIGGER_CHANNEL;
+        if (THING_TYPE_WATERDETECTOR.equals(type)) {
+            triggerChannelId = CHANNEL_WATER_DETECTION_TRIGGER_CHANNEL;
+        } else if (THING_TYPE_SIREN.equals(type)) {
+            triggerChannelId = CHANNEL_SIREN_TRIGGER_CHANNEL;
+        } else if (THING_TYPE_NIGHT_CONTROL.equals(type)) {
+            triggerChannelId = CHANNEL_NIGHT_CONTROL_TRIGGER_CHANNEL;
+        }
+        triggerChannel(triggerChannelId, event);
     }
 }
