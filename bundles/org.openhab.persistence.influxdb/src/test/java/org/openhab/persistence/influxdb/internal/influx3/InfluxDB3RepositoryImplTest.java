@@ -119,12 +119,18 @@ public class InfluxDB3RepositoryImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 401, 403, 404, 408, 413, 429, 500, 503 })
+    @ValueSource(ints = { 401, 403, 404, 408, 429, 500, 503 })
     public void otherErrorsAreRetried(int status) throws IOException {
         connectToFakeServer().setWriteResponse(status, "{\"error\":\"try again\"}");
         WriteResult result = repository.write(POINTS);
         assertThat(result.outcome(), is(WriteResult.Outcome.RETRY));
         assertThat(result.message(), containsString("HTTP status " + status));
+    }
+
+    @Test
+    public void tooLargeRequestIsReported() throws IOException {
+        connectToFakeServer().setWriteResponse(413, "");
+        assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.TOO_LARGE));
     }
 
     @Test
