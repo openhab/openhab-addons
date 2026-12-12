@@ -241,6 +241,34 @@ public class DreameVacuumMapStateTest {
     }
 
     @Test
+    void skipsUndecodableEntryBeforeSelectedMap() {
+        DreameVacuumMapState state = new DreameVacuumMapState();
+        assertNotNull(state.accept(frame(1, 2, 'I', 0, 0, 3, 3, new byte[9], "{}")));
+        String selected = frame(80, 1, 'I', 0, 0, 1, 1, new byte[] { 1 }, "{\"seg_inf\":{\"1\":{\"name\":\"QmFk\"}}}");
+
+        DreameVacuumMapState.Images images = Objects.requireNonNull(state.acceptMapList(
+                "{\"curr_id\":80,\"mapstr\":[{\"map\":\"not-base64!\"},{\"map\":\"" + selected + "\"}]}"));
+
+        assertEquals("1=Bad", images.rooms());
+        assertTrue(state.diagnostic().startsWith("published-saved-map/live=1/saved=80"));
+    }
+
+    @Test
+    void undecodableEntryDoesNotKeepPreviousFloor() {
+        DreameVacuumMapState state = new DreameVacuumMapState();
+        assertNotNull(state.accept(frame(1, 2, 'I', 0, 0, 3, 3, new byte[9], "{}")));
+        String groundFloor = frame(79, 1, 'I', 0, 0, 1, 1, new byte[] { 1 },
+                "{\"seg_inf\":{\"1\":{\"name\":\"S8O8Y2hl\"}}}");
+        assertNotNull(state.acceptMapList("{\"curr_id\":79,\"mapstr\":[{\"map\":\"" + groundFloor + "\"}]}"));
+
+        DreameVacuumMapState.Images images = Objects.requireNonNull(state.acceptMapList(
+                "{\"curr_id\":80,\"mapstr\":[{\"map\":\"" + groundFloor + "\"},{\"map\":\"not-base64!\"}]}"));
+
+        assertEquals("", images.rooms());
+        assertTrue(state.diagnostic().startsWith("map-list-no-matching-map/selected=80/maps=2/skipped=1"));
+    }
+
+    @Test
     void keepsLiveFrameWhenItHasPixels() {
         DreameVacuumMapState state = new DreameVacuumMapState();
         String saved = frame(79, 1, 'I', 0, 0, 1, 1, new byte[] { 5 }, "{}");

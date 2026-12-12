@@ -179,10 +179,18 @@ public final class DreameVacuumMapState {
             Integer selectedId = integer(root.get("curr_id"));
             boolean forgotOtherFloor = selectedId != null && forgetSavedMapUnless(selectedId);
             Frame selected = null;
+            int skipped = 0;
             for (int i = 0; i < maps.size(); i++) {
                 if (maps.get(i) instanceof JsonObject entry && entry.get("map") instanceof JsonPrimitive map
                         && map.isString()) {
-                    Frame candidate = decode(map.getAsString());
+                    Frame candidate;
+                    try {
+                        candidate = decode(map.getAsString());
+                    } catch (RuntimeException | DataFormatException e) {
+                        // A malformed entry must not hide the selected map or keep a previous floor published.
+                        skipped++;
+                        continue;
+                    }
                     if (candidate != null && (selectedId == null || candidate.mapId == selectedId)) {
                         selected = candidate;
                         if (selectedId != null) {
@@ -192,7 +200,8 @@ public final class DreameVacuumMapState {
                 }
             }
             if (selected == null) {
-                diagnostic = "map-list-no-matching-map/selected=" + selectedId + "/maps=" + maps.size();
+                diagnostic = "map-list-no-matching-map/selected=" + selectedId + "/maps=" + maps.size() + "/skipped="
+                        + skipped;
                 Frame live = current;
                 return forgotOtherFloor && live != null && !hasPixels(live) ? render(live) : null;
             }
@@ -219,7 +228,7 @@ public final class DreameVacuumMapState {
             diagnostic = "published-map-list/map=" + live.mapId + "/rooms=" + selected.roomNames.size()
                     + "/roomMetadata=" + selected.roomMetadata;
             return images;
-        } catch (RuntimeException | DataFormatException | IOException e) {
+        } catch (RuntimeException | IOException e) {
             diagnostic = "map-list-processing-failed/type=" + e.getClass().getSimpleName() + "/chars=" + raw.length();
             return null;
         }
