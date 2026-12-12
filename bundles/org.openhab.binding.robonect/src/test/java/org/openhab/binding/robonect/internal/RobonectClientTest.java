@@ -184,6 +184,43 @@ public class RobonectClientTest {
         verify(httpClientMock).newRequest("http://123.456.789.123/json?cmd=wlan");
     }
 
+    /** Checks that WLAN credentials in the response are not logged by the transport. */
+    @Test
+    public void shouldNotLogWlanResponseAtDebugLevel()
+            throws InterruptedException, ExecutionException, TimeoutException {
+        Logger logger = (Logger) LoggerFactory.getLogger(RobonectTransport.class);
+        Level previousLevel = logger.getLevel();
+        ListAppender<ILoggingEvent> events = new ListAppender<>();
+        events.start();
+        logger.addAppender(events);
+        logger.setLevel(Level.DEBUG);
+        try {
+            String apPassword = "test-access-point-password";
+            String stationPassword = "test-station-password";
+            String response = """
+                    {"successful":true,"ap":{"ssid":"test-ap","password":"%s"},
+                    "station":{"ssid":"test-station","password":"%s"}}
+                    """.formatted(apPassword, stationPassword);
+            mockWebResponse("http://123.456.789.123/json?cmd=wlan", response);
+
+            var info = subject.diagnostics().getWlanInfo();
+
+            assertTrue(info.isSuccessful());
+            assertEquals("test-ap", Objects.requireNonNull(info.getAp()).getSsid());
+            assertEquals("test-station", Objects.requireNonNull(info.getStation()).getSsid());
+            assertTrue(events.list.stream().anyMatch(
+                    event -> event.getLevel() == Level.DEBUG && event.getFormattedMessage().contains("cmd=wlan")));
+            assertTrue(events.list.stream()
+                    .noneMatch(event -> event.getFormattedMessage().contains(apPassword)
+                            || event.getFormattedMessage().contains(stationPassword)
+                            || event.getFormattedMessage().contains("test-ap")));
+        } finally {
+            logger.detachAppender(events);
+            logger.setLevel(previousLevel);
+            events.stop();
+        }
+    }
+
     /** Checks the request sent to clear mower errors. */
     @Test
     public void shouldResetErrors() throws InterruptedException, ExecutionException, TimeoutException {

@@ -101,7 +101,7 @@ public final class RobonectDiagnosticsApi {
      * @return the WLAN information and its success status
      */
     public WlanInfo getWlanInfo() {
-        return ModelParser.parse(transport.sendCommand(new WlanCommand()), WlanInfo.class);
+        return ModelParser.parse(transport.sendCommand(new WlanCommand(), transport.baseUrl, false), WlanInfo.class);
     }
 
     /**
