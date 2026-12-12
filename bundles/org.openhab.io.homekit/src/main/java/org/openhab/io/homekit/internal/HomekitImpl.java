@@ -111,7 +111,7 @@ public class HomekitImpl implements Homekit, NetworkAddressChangeListener, Ready
     private final ScheduledExecutorService scheduler = ThreadPoolManager
             .getScheduledPool(ThreadPoolManager.THREAD_POOL_NAME_COMMON);
 
-    private final ExecutorService startupExecutor = ThreadPoolManager.getPool("homekit");
+    private final ExecutorService startupExecutor = ThreadPoolManager.getPool("io-homekit");
 
     private record HomekitInstance(HomekitServer server, HomekitRoot bridge, HomekitChangeListener listener,
             HomekitAuthInfoImpl authInfo) {
