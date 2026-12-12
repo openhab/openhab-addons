@@ -312,7 +312,8 @@ public abstract class OwBaseThingHandler extends BaseThingHandler {
             return;
         }
 
-        updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "required properties missing");
+        updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
+                "Waiting to read required sensor properties from the 1-Wire bus");
         bridgeHandler.scheduleForPropertiesUpdate(thing);
     }
 

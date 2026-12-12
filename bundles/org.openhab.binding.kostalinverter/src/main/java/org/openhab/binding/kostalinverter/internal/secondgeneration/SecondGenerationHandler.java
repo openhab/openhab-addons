@@ -55,6 +55,8 @@ import com.google.gson.GsonBuilder;
 @NonNullByDefault
 public class SecondGenerationHandler extends BaseThingHandler {
 
+    private static final long POLL_REQUEST_TIMEOUT_SECONDS = 10;
+
     private final Logger logger = LoggerFactory.getLogger(SecondGenerationHandler.class);
 
     private @Nullable ScheduledFuture<?> secondGenerationPoller;
@@ -168,9 +170,13 @@ public class SecondGenerationHandler extends BaseThingHandler {
             try {
                 refresh();
                 updateStatus(ThingStatus.ONLINE);
-            } catch (RuntimeException scheduleWithFixedDelayException) {
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, scheduleWithFixedDelayException.getClass().getName()
-                        + ":" + scheduleWithFixedDelayException.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (TimeoutException e) {
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Inverter poll request timed out");
+            } catch (ExecutionException | RuntimeException e) {
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                        e.getClass().getSimpleName() + ": " + e.getMessage());
             }
         }, 0, inverterConfig.refreshInterval, TimeUnit.SECONDS);
     }
@@ -185,13 +191,13 @@ public class SecondGenerationHandler extends BaseThingHandler {
         }
     }
 
-    private void refresh() {
+    private void refresh() throws ExecutionException, TimeoutException, InterruptedException {
         // Build posts for dxsEntries part
         String dxsEntriesCall = inverterConfig.url + "/api/dxs.json?dxsEntries=" + channelConfigs.get(0).dxsEntries;
         for (int i = 1; i < channelConfigs.size(); i++) {
             dxsEntriesCall += ("&dxsEntries=" + channelConfigs.get(i).dxsEntries);
         }
-        String jsonDxsEntriesResponse = callURL(dxsEntriesCall, httpClient);
+        String jsonDxsEntriesResponse = callURL(dxsEntriesCall);
         SecondGenerationDxsEntriesContainerDTO dxsEntriesContainer = gson.fromJson(jsonDxsEntriesResponse,
                 SecondGenerationDxsEntriesContainerDTO.class);
         channelPostsTemp = extractChannelPosts(dxsEntriesContainer, channelConfigs.size(), "dxsEntries");
@@ -202,7 +208,7 @@ public class SecondGenerationHandler extends BaseThingHandler {
         for (int i = 1; i < channelConfigs.size(); i++) {
             dxsEntriesCallExt += ("&dxsEntries=" + channelConfigsExt.get(i).dxsEntries);
         }
-        String jsonDxsEntriesResponseExt = callURL(dxsEntriesCallExt, httpClient);
+        String jsonDxsEntriesResponseExt = callURL(dxsEntriesCallExt);
         SecondGenerationDxsEntriesContainerDTO dxsEntriesContainerExt = gson.fromJson(jsonDxsEntriesResponseExt,
                 SecondGenerationDxsEntriesContainerDTO.class);
         channelPostsTempExt = extractChannelPosts(dxsEntriesContainerExt, channelConfigsExt.size(), "dxsEntriesExt");
@@ -213,7 +219,7 @@ public class SecondGenerationHandler extends BaseThingHandler {
         for (int i = 1; i < channelConfigsExtExt.size(); i++) {
             dxsEntriesCallExtExt += ("&dxsEntries=" + channelConfigsExtExt.get(i).dxsEntries);
         }
-        String jsonDxsEntriesResponseExtExt = callURL(dxsEntriesCallExtExt, httpClient);
+        String jsonDxsEntriesResponseExtExt = callURL(dxsEntriesCallExtExt);
         SecondGenerationDxsEntriesContainerDTO dxsEntriesContainerExtExt = gson.fromJson(jsonDxsEntriesResponseExtExt,
                 SecondGenerationDxsEntriesContainerDTO.class);
         channelPostsTempExtExt = extractChannelPosts(dxsEntriesContainerExtExt, channelConfigsExtExt.size(),
@@ -231,7 +237,7 @@ public class SecondGenerationHandler extends BaseThingHandler {
             for (int i = 1; i < channelConfigsConfigurable.size(); i++) {
                 dxsEntriesCallConfigurable += ("&dxsEntries=" + channelConfigsConfigurable.get(i).dxsEntries);
             }
-            String jsonDxsEntriesResponseConfigurable = callURL(dxsEntriesCallConfigurable, httpClient);
+            String jsonDxsEntriesResponseConfigurable = callURL(dxsEntriesCallConfigurable);
             SecondGenerationDxsEntriesContainerDTO dxsEntriesContainerConfigurable = gson
                     .fromJson(jsonDxsEntriesResponseConfigurable, SecondGenerationDxsEntriesContainerDTO.class);
             channelPostsConfigurable = extractChannelPosts(dxsEntriesContainerConfigurable,
@@ -319,18 +325,9 @@ public class SecondGenerationHandler extends BaseThingHandler {
         }
     }
 
-    // Method callURL connect to inverter for value scraping
-    private final String callURL(String dxsEntriesCall, HttpClient httpClient) {
-        String jsonDxsResponse = "";
-        try {
-            jsonDxsResponse = httpClient.GET(dxsEntriesCall).getContentAsString().replace("null", "0.000000");
-        } catch (InterruptedException e2) {
-            Thread.currentThread().interrupt();
-            logger.debug("Connection to inverter interrupted during scrape");
-        } catch (ExecutionException | TimeoutException e2) {
-            logger.debug("Connection to inverter disturbed during scrape");
-        }
-        return jsonDxsResponse;
+    private String callURL(String url) throws ExecutionException, TimeoutException, InterruptedException {
+        return httpClient.newRequest(url).timeout(POLL_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS).send()
+                .getContentAsString().replace("null", "0.000000");
     }
 
     private List<String> extractChannelPosts(@Nullable SecondGenerationDxsEntriesContainerDTO dxsEntriesContainer,

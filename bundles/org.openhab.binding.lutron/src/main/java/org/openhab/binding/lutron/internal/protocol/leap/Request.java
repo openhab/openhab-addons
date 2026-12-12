@@ -17,6 +17,7 @@ import org.openhab.binding.lutron.internal.protocol.FanSpeedType;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.LeapRequest;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 
 /**
  * Contains static methods for constructing LEAP messages
@@ -109,6 +110,21 @@ public class Request {
 
         Gson gson = new Gson();
         return gson.toJson(leapRequest);
+    }
+
+    /**
+     * Builds a read request for the next page of a paged response. The paging object is sent back as the bridge
+     * returned it, and the tag lets the reply be recognized as a continuation.
+     */
+    public static String nextPage(String url, JsonObject paging, String clientTag) {
+        LeapRequest leapRequest = new LeapRequest();
+        leapRequest.communiqueType = CommuniqueType.READREQUEST.toString();
+        leapRequest.header = new LeapRequest.Header();
+        leapRequest.header.url = url;
+        leapRequest.header.clientTag = clientTag;
+        leapRequest.header.paging = paging;
+
+        return new Gson().toJson(leapRequest);
     }
 
     public static String ping() {
