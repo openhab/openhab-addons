@@ -49,6 +49,7 @@
 				<label>Verification Code</label>
 				<description>The verification code Verisure sends when the user has multi-factor authentication (MFA) activated.
 					Leave empty until the bridge asks for it.</description>
+				<context>password</context>
 			</parameter>
 		</config-description>
 	</bridge-type>

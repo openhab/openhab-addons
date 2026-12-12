@@ -17,6 +17,7 @@ import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -69,6 +70,7 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
     private @Nullable String pinCode;
     private @Nullable ScheduledFuture<?> refreshJob;
     private @Nullable ScheduledFuture<?> immediateRefreshJob;
+    private @Nullable Future<?> initializeJob;
     private @Nullable VerisureSession session;
 
     public VerisureBridgeHandler(Bridge bridge, HttpClient httpClient, Storage<String> storage) {
@@ -109,26 +111,28 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
 
         this.pinCode = config.pin;
         if (config.username.isBlank() || config.password.isBlank()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Configuration of username and password is mandatory");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error-missing-credentials");
 
         } else if (config.refresh < 10) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Refresh time is lower than min value of 10!");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error-refresh");
         } else {
             authstring = "j_username=" + config.username;
-            scheduler.execute(() -> {
-                if (session == null) {
-                    logger.debug("Session is null, let's create a new one");
-                    session = new VerisureSession(this.httpClient, mfaState, storage);
+            VerisureSession session = new VerisureSession(httpClient, mfaState, storage,
+                    getThing().getUID().toString());
+            this.session = session;
+            updateStatus(ThingStatus.UNKNOWN);
+            initializeJob = scheduler.submit(() -> {
+                session.setClimateRefreshInterval(config.climateRefresh);
+                boolean initialized = session.initialize(authstring, pinCode, config.username, config.password,
+                        config.mfaCode);
+                if (!session.equals(this.session)) {
+                    // The handler was disposed while the session logged in
+                    return;
                 }
-                VerisureSession session = this.session;
-                updateStatus(ThingStatus.UNKNOWN);
-                if (session != null) {
-                    session.setClimateRefreshInterval(config.climateRefresh);
-                    if (session.initialize(authstring, pinCode, config.username, config.password, config.mfaCode)) {
-                        clearMfaCode();
-                    } else {
-                        updateOfflineStatus("Failed to login to Verisure, please check your account settings!");
-                    }
+                if (initialized) {
+                    clearMfaCode();
+                } else {
+                    updateOfflineStatus("@text/offline.login-failed");
                 }
                 startAutomaticRefresh(config.refresh);
             });
@@ -138,22 +142,26 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
     @Override
     public void dispose() {
         logger.debug("Handler disposed.");
+        Future<?> initializeJob = this.initializeJob;
+        if (initializeJob != null) {
+            initializeJob.cancel(true);
+            this.initializeJob = null;
+        }
         stopAutomaticRefresh();
         stopImmediateRefresh();
-        session = null;
+        VerisureSession session = this.session;
+        if (session != null) {
+            session.dispose();
+        }
+        this.session = null;
     }
 
     @Override
     public void handleConfigurationUpdate(Map<String, Object> configurationParameters) {
-        String userName = getConfigAs(VerisureBridgeConfiguration.class).username;
-        Object newUserName = configurationParameters.get(USERNAME);
-        if (newUserName != null && !userName.isBlank() && !userName.equals(newUserName.toString())) {
-            // Forget the trusted device of the previous user
-            storage.remove(userName);
-        }
         if (mfaState.getStatus() != VerisureMfaState.Status.NOT_REQUIRED
                 && !isModifyingCurrentConfig(configurationParameters)) {
             // Saving the unchanged configuration requests a new verification code
+            mfaState.restart();
             dispose();
             initialize();
             return;
@@ -163,15 +171,14 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
 
     @Override
     public void handleRemoval() {
-        String userName = getConfigAs(VerisureBridgeConfiguration.class).username;
-        if (!userName.isBlank()) {
-            // Forget the trusted device
-            storage.remove(userName);
-        }
         VerisureSession session = this.session;
+        // A login that is still running must not store the trust token again
+        dispose();
         if (session != null) {
             session.clearCookies();
         }
+        // Forget the trusted device
+        storage.remove(getThing().getUID().toString());
         super.handleRemoval();
     }
 

@@ -18,10 +18,9 @@ import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
-import org.openhab.binding.verisure.internal.dto.VerisureInstallationsDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureInstallationsDTO.Owainstallation;
 
-import com.google.gson.Gson;
+import com.google.gson.JsonParser;
 
 /**
  * Tests the parsing of the installations of an account.
@@ -31,16 +30,13 @@ import com.google.gson.Gson;
 @NonNullByDefault
 public class VerisureInstallationsTest {
 
-    private final Gson gson = new Gson();
-
     @Test
     public void installationsAreRead() {
         String json = """
                 {"data":{"account":{"owainstallations":[{"giid":"123456789","alias":"Home","type":"V"}]}}}
                 """;
 
-        List<Owainstallation> installations = VerisureSession
-                .getOwaInstallations(gson.fromJson(json, VerisureInstallationsDTO.class));
+        List<Owainstallation> installations = VerisureSession.getOwaInstallations(JsonParser.parseString(json));
 
         assertNotNull(installations);
         assertEquals(1, installations.size());
@@ -55,13 +51,25 @@ public class VerisureInstallationsTest {
         String noAccount = """
                 {"errors":[{"message":"Request Failed"}],"data":{"account":null}}
                 """;
-        String noData = """
+        String nullData = """
                 {"errors":[{"message":"Request Failed"}],"data":null}
                 """;
+        String noData = """
+                {"errors":[{"message":"Request Failed"}]}
+                """;
 
-        for (String json : List.of(noInstallations, noAccount, noData)) {
-            assertNull(VerisureSession.getOwaInstallations(gson.fromJson(json, VerisureInstallationsDTO.class)));
+        for (String json : List.of(noInstallations, noAccount, nullData, noData, "null", "[]")) {
+            assertNull(VerisureSession.getOwaInstallations(JsonParser.parseString(json)));
         }
         assertNull(VerisureSession.getOwaInstallations(null));
+    }
+
+    @Test
+    public void accountWithoutInstallationsGivesAnEmptyList() {
+        List<Owainstallation> installations = VerisureSession
+                .getOwaInstallations(JsonParser.parseString("[{\"data\":{\"account\":{\"owainstallations\":[]}}}]"));
+
+        assertNotNull(installations);
+        assertTrue(installations.isEmpty());
     }
 }

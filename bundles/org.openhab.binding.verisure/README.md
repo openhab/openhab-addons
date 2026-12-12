@@ -36,18 +36,20 @@ You must also configure pin-code(s) to be able to lock/unlock the SmartLock(s) a
 
 ### Multi Factor Authentication
 
-When the user has MFA activated, Verisure sends a verification code by SMS or e-mail the first time the bridge logs in.
+When the user has MFA activated, Verisure sends a verification code the first time the bridge logs in.
+The binding is tested with codes sent by SMS.
 The bridge then goes `OFFLINE` with the status detail `AUTHORIZATION_PENDING` and a message telling where the code was sent.
 
 1. Enter the code in the bridge parameter `mfaCode` and save the configuration.
 1. The bridge logs in, registers openHAB as a trusted device and clears the parameter.
 
-A trusted device is not asked for a code again, so this is only needed once.
+No new code is needed as long as Verisure trusts the device.
 The trust token is stored by openHAB and gives access to the account without a verification code, in the same way as the password in the bridge configuration.
 If Verisure stops trusting the device, the bridge goes `OFFLINE` again and a new code is sent.
 Saving the bridge configuration without a new code also requests a new code.
 If Verisure rejects the code, the bridge asks for it again.
 The trust token is deleted when the bridge is removed or configured with another user.
+The binding cannot clear the parameter of a bridge defined in a things-file, a code that is left there is not used again.
 
 Verisure chooses how the code is sent, the binding cannot select SMS or e-mail.
 

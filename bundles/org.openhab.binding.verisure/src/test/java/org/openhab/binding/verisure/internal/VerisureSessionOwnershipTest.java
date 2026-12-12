@@ -1,0 +1,142 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.verisure.internal;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.net.URI;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.http.HttpCookie;
+import org.eclipse.jetty.http.HttpCookieStore;
+import org.junit.jupiter.api.Test;
+import org.openhab.binding.verisure.internal.VerisureSession.SwitchableCookieStore;
+import org.openhab.core.storage.Storage;
+
+/**
+ * Tests that a previous session cannot change the cookies or the trust token of the current session.
+ *
+ * @author Jan Gustafsson - Initial contribution
+ */
+@NonNullByDefault
+public class VerisureSessionOwnershipTest {
+
+    private static final URI API = URI.create("https://mypages-api01.verisure.com");
+    private static final String BRIDGE = "verisure:bridge:test";
+    private static final String USER = "user@example.com";
+    private static final String OTHER_USER = "other@example.com";
+
+    private final Storage<String> storage = new MapStorage();
+
+    @Test
+    public void cookiesAreKeptForTheSameUserOnly() {
+        SwitchableCookieStore store = new SwitchableCookieStore();
+        store.claim("session1", USER);
+        store.add(API, HttpCookie.from("vs-access", "token"));
+
+        store.claim("session2", USER);
+        assertEquals(1, store.all().size());
+
+        store.claim("session3", OTHER_USER);
+        assertTrue(store.all().isEmpty());
+    }
+
+    @Test
+    public void previousSessionCannotRestoreItsCookies() {
+        SwitchableCookieStore store = new SwitchableCookieStore();
+        store.claim("session1", USER);
+        store.add(API, HttpCookie.from("vs-access", "token"));
+        HttpCookieStore cookiesOfSession1 = store.getDelegate();
+        store.setTemporary("session1", new HttpCookieStore.Empty());
+        assertTrue(store.all().isEmpty());
+
+        store.claim("session2", OTHER_USER);
+        store.add(API, HttpCookie.from("vs-access", "other"));
+        store.setTemporary("session1", null);
+        store.setDelegate("session1", cookiesOfSession1);
+        store.release("session1");
+
+        List<HttpCookie> cookies = store.all();
+        assertEquals(1, cookies.size());
+        assertEquals("other", cookies.get(0).getValue());
+
+        store.release("session2");
+        assertTrue(store.all().isEmpty());
+    }
+
+    @Test
+    public void trustTokenOfAnotherUserIsRemoved() {
+        session().saveTrustToken(USER, "vs-trust-1", "secret");
+        assertNotNull(session().loadTrustToken(USER));
+
+        assertNull(session().loadTrustToken(OTHER_USER));
+        assertNull(storage.get(BRIDGE));
+    }
+
+    @Test
+    public void disposedSessionCannotChangeTheTrustToken() {
+        VerisureSession previous = session();
+        previous.dispose();
+        previous.saveTrustToken(USER, "vs-trust-1", "secret");
+        assertNull(storage.get(BRIDGE));
+
+        session().saveTrustToken(OTHER_USER, "vs-trust-2", "secret");
+        assertNull(previous.loadTrustToken(USER));
+        assertNotNull(session().loadTrustToken(OTHER_USER));
+    }
+
+    private VerisureSession session() {
+        return new VerisureSession(mock(HttpClient.class), new VerisureMfaState(), storage, BRIDGE);
+    }
+
+    private static class MapStorage implements Storage<String> {
+        private final Map<String, @Nullable String> values = new HashMap<>();
+
+        @Override
+        public @Nullable String put(String key, @Nullable String value) {
+            return values.put(key, value);
+        }
+
+        @Override
+        public @Nullable String remove(String key) {
+            return values.remove(key);
+        }
+
+        @Override
+        public boolean containsKey(String key) {
+            return values.containsKey(key);
+        }
+
+        @Override
+        public @Nullable String get(String key) {
+            return values.get(key);
+        }
+
+        @Override
+        public Collection<String> getKeys() {
+            return values.keySet();
+        }
+
+        @Override
+        public Collection<@Nullable String> getValues() {
+            return values.values();
+        }
+    }
+}
