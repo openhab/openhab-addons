@@ -153,7 +153,7 @@ class DefaultTranslationsTest {
     @Test
     void whenTheStatusKeysOfTheCloudPartAreListedThenTheyAreStillThere() {
         assertEquals(List.of("status.configuration-error", "status.initial-call-failed", "status.price-update-failed",
-                "status.history-update"), keysOfSection(CLOUD_STATUS_SECTION));
+                "status.live-connection-lost", "status.history-update"), keysOfSection(CLOUD_STATUS_SECTION));
     }
 
     // documentation: Keys of the old binding id gone
