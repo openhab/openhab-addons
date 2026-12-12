@@ -2766,7 +2766,9 @@ The list of profiles is read when the Thing is initialized, and again when the d
 Renamed profiles are picked up when the Thing is initialized again, e.g. after a device restart.
 
 The `screen` channel turns only the display off, the relay, sensors and media player keep working.
-The device doesn't report the screen state, so the channel shows the last command sent from openHAB.
+On firmware 2.6.0, an ON command can leave the screen dark.
+Update to 2.6.2 or newer if affected.
+The device doesn't report the screen state, so the channel shows the last command the device accepted.
 Touching the display, motion or a button press can wake the screen without openHAB noticing it.
 
 The `sensors` group's `batteryLevel` and `lowBattery` channels are only available while a battery-operated sensor is attached to the Wall Display.

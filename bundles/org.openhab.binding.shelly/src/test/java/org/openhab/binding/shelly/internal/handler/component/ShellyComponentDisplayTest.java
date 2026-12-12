@@ -68,6 +68,17 @@ public class ShellyComponentDisplayTest {
     }
 
     @Test
+    void failedRpcLeavesChannelUnchanged() throws Exception {
+        Shelly2ApiRpc api = mock(Shelly2ApiRpc.class);
+        ShellyThingInterface handler = mock(ShellyThingInterface.class);
+        when(handler.getApi()).thenReturn(api);
+        doThrow(new ShellyApiException("timeout")).when(api).apiRequest(any(Shelly2RpcRequest.class));
+
+        assertThrows(ShellyApiException.class, () -> ShellyComponentDisplay.handleCommand(handler, OnOffType.ON));
+        verify(handler, never()).updateChannel(anyString(), anyString(), any());
+    }
+
+    @Test
     void gen1ApiIsRejected() {
         ShellyThingInterface handler = mock(ShellyThingInterface.class);
         when(handler.getApi()).thenReturn(mock(Shelly1HttpApi.class));

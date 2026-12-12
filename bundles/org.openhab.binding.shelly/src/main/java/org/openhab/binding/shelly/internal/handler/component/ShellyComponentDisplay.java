@@ -35,7 +35,7 @@ public class ShellyComponentDisplay {
     private static final Logger LOGGER = LoggerFactory.getLogger(ShellyComponentDisplay.class);
 
     /**
-     * The device doesn't report the screen state, so the channel keeps the last commanded value.
+     * The device doesn't report the screen state, so the channel keeps the last value the device accepted.
      */
     public static void handleCommand(ShellyThingInterface thingHandler, Command command) throws ShellyApiException {
         if (!(command instanceof OnOffType onOff)) {

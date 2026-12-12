@@ -81,6 +81,7 @@
 		<item-type>Switch</item-type>
 		<label>Screen</label>
 		<description>Turns the Wall Display screen on or off, the device stays powered and reachable</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 	<channel-type id="relayInThermostat" advanced="true">
 		<item-type>Switch</item-type>
