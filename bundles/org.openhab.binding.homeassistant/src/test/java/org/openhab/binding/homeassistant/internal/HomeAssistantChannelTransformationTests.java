@@ -17,6 +17,8 @@ import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.Mockito.*;
 
+import java.util.Map;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.openhab.binding.homeassistant.internal.component.AbstractComponent;
+import org.openhab.binding.homeassistant.internal.config.dto.AbstractComponentConfiguration;
 
 /**
  * @author Jochen Klein - Initial contribution
@@ -42,6 +45,7 @@ public class HomeAssistantChannelTransformationTests extends AbstractHomeAssista
     public void beforeEachChannelTransformationTest() {
         HaID haID = new HaID("homeassistant/light/pool/light/config");
         when(component.getHaID()).thenReturn(haID);
+        doReturn(AbstractComponentConfiguration.create(Map.of("qos", 0))).when(component).getConfig();
     }
 
     @Test

@@ -21,6 +21,10 @@ import org.openhab.binding.mqtt.generic.ChannelConfig;
 import org.openhab.binding.mqtt.generic.ChannelState;
 import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.values.Value;
+import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
+import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.binding.generic.ChannelTransformation;
 import org.openhab.core.types.Command;
@@ -28,14 +32,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Extended {@link ChannelState} with added filter for {@link #publishValue(Command)}
+ * Supports Home Assistant command filters and binary command templates.
  *
  * @author Anton Kharuzhy - Initial contribution
+ * @author Cody Cutrer - Publish raw MQTT command bytes
  */
 @NonNullByDefault
 public class HomeAssistantChannelState extends ChannelState {
     private final Logger logger = LoggerFactory.getLogger(HomeAssistantChannelState.class);
     private final @Nullable Predicate<Command> commandFilter;
+    private final boolean raw;
 
     /**
      * Creates a new channel state.
@@ -47,14 +53,18 @@ public class HomeAssistantChannelState extends ChannelState {
      * @param channelStateUpdateListener A channel state update listener
      * @param commandFilter A filter for commands, on <code>true</code> command will be published, on
      *            <code>false</code> ignored. Can be <code>null</code> to publish all commands.
+     * @param incomingTransformation template applied after decoding channel text
+     * @param outgoingTransformation template applied before encoding channel text
+     * @param payloadCodec encoding configured by the Home Assistant component
      */
     public HomeAssistantChannelState(ChannelConfig config, ChannelUID channelUID, Value cachedValue,
             @Nullable ChannelStateUpdateListener channelStateUpdateListener, @Nullable Predicate<Command> commandFilter,
             @Nullable ChannelTransformation incomingTransformation,
-            @Nullable ChannelTransformation outgoingTransformation) {
+            @Nullable ChannelTransformation outgoingTransformation, HomeAssistantPayloadCodec payloadCodec) {
         super(config, channelUID, cachedValue, channelStateUpdateListener, incomingTransformation,
-                outgoingTransformation);
+                outgoingTransformation, payloadCodec);
         this.commandFilter = commandFilter;
+        this.raw = payloadCodec.isRaw();
     }
 
     @Override
@@ -73,6 +83,40 @@ public class HomeAssistantChannelState extends ChannelState {
                 return f;
             }
         }
-        return super.publishValue(command);
+        if (!raw) {
+            return super.publishValue(command);
+        }
+        if (!readOnly && outgoingTransformation instanceof HomeAssistantChannelTransformation transformation) {
+            Command value = cachedValue.parseCommand(command);
+            if (value == null) {
+                return CompletableFuture.completedFuture(false);
+            }
+            if (value instanceof QuantityType<?> quantity) {
+                value = new DecimalType(quantity.toBigDecimal());
+            }
+            if (transformation
+                    .transformChannelValue(cachedValue.getMQTTpublishValue(value, "%s")) instanceof byte[] bytes) {
+                String topic = command == StopMoveType.STOP && !config.stopCommandTopic.isEmpty()
+                        ? config.stopCommandTopic
+                        : getCommandTopic();
+                return publishRenderedBytes(topic, bytes);
+            }
+        }
+        logger.debug("Ignoring command without a byte payload for raw MQTT channel {}", channelUID);
+        return CompletableFuture.completedFuture(false);
+    }
+
+    public CompletableFuture<Boolean> publishRenderedBytes(byte[] payload) {
+        return publishRenderedBytes(getCommandTopic(), payload);
+    }
+
+    private CompletableFuture<Boolean> publishRenderedBytes(String topic, byte[] payload) {
+        MqttBrokerConnection connection = getConnection();
+        if (connection == null || readOnly) {
+            return CompletableFuture.completedFuture(false);
+        }
+        Integer configuredQos = config.qos;
+        int qos = configuredQos != null ? configuredQos : connection.getQos();
+        return connection.publish(topic, payload, qos, config.retained);
     }
 }

@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.mqtt.generic.ChannelState.PayloadCodec;
 import org.openhab.binding.mqtt.generic.utils.FutureCollector;
 import org.openhab.binding.mqtt.generic.values.OnOffValue;
 import org.openhab.binding.mqtt.generic.values.Value;
@@ -407,12 +408,18 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
     @Override
     public void addAvailabilityTopic(String availability_topic, String payload_available, String payload_not_available,
             @Nullable ChannelTransformation transformation) {
+        addAvailabilityTopic(availability_topic, payload_available, payload_not_available, transformation, null);
+    }
+
+    @Override
+    public void addAvailabilityTopic(String availabilityTopic, String payloadAvailable, String payloadNotAvailable,
+            @Nullable ChannelTransformation transformation, @Nullable PayloadCodec payloadCodec) {
         // Subscribe only after the topic was added: if another thing already subscribed to it, the broker connection
         // delivers the retained availability on this thread, and the status must take it into account then.
         @Nullable
         ChannelState[] added = new @Nullable ChannelState[1];
-        availabilityStates.computeIfAbsent(availability_topic, topic -> {
-            Value value = new OnOffValue(payload_available, payload_not_available);
+        availabilityStates.computeIfAbsent(availabilityTopic, topic -> {
+            Value value = new OnOffValue(payloadAvailable, payloadNotAvailable);
             ChannelGroupUID groupUID = new ChannelGroupUID(getThing().getUID(), "availability");
             ChannelUID channelUID = new ChannelUID(groupUID, UIDUtils.encode(topic));
             ChannelState state = new ChannelState(ChannelConfigBuilder.create().withStateTopic(topic).build(),
@@ -430,7 +437,7 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
                         @Override
                         public void postChannelCommand(ChannelUID channelUID, Command value) {
                         }
-                    }, transformation, null);
+                    }, transformation, null, payloadCodec);
             added[0] = state;
             return state;
         });
@@ -439,7 +446,7 @@ public abstract class AbstractMQTTThingHandler extends BaseThingHandler
         if (state != null && connection != null) {
             state.start(connection, scheduler, 0);
             // the topic may have been removed meanwhile, which stopped a subscription that had not been started yet
-            if (!state.equals(availabilityStates.get(availability_topic))) {
+            if (!state.equals(availabilityStates.get(availabilityTopic))) {
                 state.stop();
             }
         }

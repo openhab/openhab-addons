@@ -155,6 +155,11 @@ public class AbstractComponentConfiguration extends AbstractConfiguration {
         return name;
     }
 
+    public String getEncoding() {
+        String encoding = getOptionalString("encoding");
+        return encoding == null ? "utf-8" : encoding;
+    }
+
     public int getQos() {
         return getInt("qos");
     }
