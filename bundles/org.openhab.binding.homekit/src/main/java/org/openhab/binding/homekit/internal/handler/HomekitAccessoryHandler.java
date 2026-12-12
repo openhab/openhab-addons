@@ -299,6 +299,10 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
                             channel.getUID());
                 }
             }
+            // a QuantityType is a Number whose toString() includes its unit, which is not a valid JSON number
+            if (object instanceof QuantityType<?> converted) {
+                object = converted.toBigDecimal();
+            }
         }
 
         // convert StringType enums to integers
