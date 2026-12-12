@@ -115,7 +115,7 @@ class HomekitImplTest {
         });
         MockedStatic<ThreadPoolManager> threadPools = mockStatic(ThreadPoolManager.class);
         threadPools.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(scheduler);
-        threadPools.when(() -> ThreadPoolManager.getPool("homekit")).thenReturn(startupExecutor);
+        threadPools.when(() -> ThreadPoolManager.getPool("io-homekit")).thenReturn(startupExecutor);
         this.threadPools = threadPools;
 
         Bundle bundle = mock(Bundle.class);
