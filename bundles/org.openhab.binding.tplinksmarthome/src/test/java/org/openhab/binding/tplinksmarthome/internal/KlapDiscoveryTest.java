@@ -22,10 +22,14 @@ import java.util.zip.CRC32;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.openhab.binding.tplinksmarthome.internal.KlapDiscovery.Login;
 
 /**
- * Tests for {@link KlapDiscovery}. The replies are shaped like those of an EP10 on firmware 1.1.2 and of a Kasa device
- * on the SMART protocol, with made-up ids.
+ * Tests for {@link KlapDiscovery}. The replies are shaped like those of an EP10 on firmware 1.1.2 and of an EP25
+ * hardware
+ * 2.6 on the SMART protocol, with made-up ids.
  *
  * @author Christopher Smith - Initial contribution
  */
@@ -36,13 +40,17 @@ public class KlapDiscoveryTest {
     static final String HASHED_DEVICE_ID = "A637D531B234A0D710C24AE500ACE081";
 
     static String reply(String deviceType, String encryptType) {
+        return reply(deviceType, encryptType, "EP10(US)");
+    }
+
+    static String reply(String deviceType, String encryptType, String model) {
         return """
                 {"result":{"device_id":"%s","owner":"00000000000000000000000000000000",
-                "device_type":"%s","device_model":"EP10(US)","hw_ver":"1.0","ip":"192.168.1.20",
+                "device_type":"%s","device_model":"%s","hw_ver":"1.0","ip":"192.168.1.20",
                 "mac":"00-11-22-33-44-55","obd_src":"tplink","protocol_version":1,"factory_default":false,
                 "mgt_encrypt_schm":{"is_support_https":false,"encrypt_type":"%s","new_klap":1,"ANS":true,
                 "http_port":80,"lv":2}},"error_code":0}
-                """.formatted(HASHED_DEVICE_ID.toLowerCase(), deviceType, encryptType);
+                """.formatted(HASHED_DEVICE_ID.toLowerCase(), deviceType, model, encryptType);
     }
 
     static byte[] replyPacket(String json) {
@@ -71,13 +79,23 @@ public class KlapDiscoveryTest {
     public void testParsesKasaDeviceUsingKlap() {
         byte[] packet = replyPacket(reply("IOT.SMARTPLUGSWITCH", "KLAP"));
 
-        assertEquals(Optional.of(new KlapDiscovery.Device("EP10(US)", HASHED_DEVICE_ID, "00-11-22-33-44-55", "1.0")),
+        assertEquals(Optional.of(new KlapDiscovery.Device("EP10(US)", HASHED_DEVICE_ID, "00-11-22-33-44-55", "1.0",
+                false, Login.KLAP, 80, 2)), KlapDiscovery.parse(packet, packet.length));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Login.class)
+    public void testParsesDeviceOnSmartProtocol(Login login) {
+        byte[] packet = replyPacket(reply("SMART.KASAPLUG", login.name(), "EP25(US)"));
+
+        assertEquals(Optional.of(
+                new KlapDiscovery.Device("EP25(US)", HASHED_DEVICE_ID, "00-11-22-33-44-55", "1.0", true, login, 80, 2)),
                 KlapDiscovery.parse(packet, packet.length));
     }
 
     @Test
-    public void testIgnoresDeviceOnSmartProtocol() {
-        byte[] packet = replyPacket(reply("SMART.KASAPLUG", "KLAP"));
+    public void testIgnoresDeviceWithUnknownLogin() {
+        byte[] packet = replyPacket(reply("SMART.KASAPLUG", "SOMETHING_NEW"));
 
         assertEquals(Optional.empty(), KlapDiscovery.parse(packet, packet.length));
     }

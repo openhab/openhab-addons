@@ -36,6 +36,7 @@ import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http.HttpCookieStore;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
+import org.openhab.binding.tplinksmarthome.internal.transport.DeviceTransport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,7 +53,7 @@ import org.slf4j.LoggerFactory;
  * @author Christopher Smith - Initial contribution, derived from the tapocontrol KLAP session by Christian Wild
  */
 @NonNullByDefault
-public class KlapTransport {
+public class KlapTransport implements DeviceTransport {
 
     private static final int SEED_LENGTH = 16;
     private static final long TIMEOUT_MS = 5_000;
@@ -89,6 +90,7 @@ public class KlapTransport {
     /**
      * Changes the device address and drops the current session.
      */
+    @Override
     public synchronized void setHost(String host) {
         if (!host.equals(this.host)) {
             this.host = host;
@@ -103,6 +105,7 @@ public class KlapTransport {
      * @throws KlapAuthenticationException if no candidate credential is accepted
      * @throws IOException on any other communication failure
      */
+    @Override
     public String exchange(String payload) throws IOException {
         List<TPLinkCredentials> candidates = credentials.get();
         synchronized (this) {
@@ -165,6 +168,7 @@ public class KlapTransport {
      * Drops the current session. The next {@link #exchange(String)} logs in again. It doesn't wait for an exchange in
      * progress, so it can be called while a Thing is disposed.
      */
+    @Override
     public void close() {
         cipher = null;
         cookie = "";
