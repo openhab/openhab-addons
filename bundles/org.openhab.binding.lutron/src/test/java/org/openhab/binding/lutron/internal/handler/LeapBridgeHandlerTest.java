@@ -336,6 +336,8 @@ class LeapBridgeHandlerTest {
         assertTrue(sent.contains(Request.subscribeZoneStatus()));
         assertFalse(sent.contains(Request.subscribeAwayStatus()));
         assertFalse(sent.contains(Request.subscribeDeviceStatus()));
+        assertFalse(sent.contains(Request.getDeviceStatuses()));
+        assertEquals(Boolean.FALSE, handler.reportsBatteryLevels());
 
         ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
         handler.handleCommand(smartAway, OnOffType.ON);
@@ -365,6 +367,8 @@ class LeapBridgeHandlerTest {
         assertFalse(sent.contains(Request.subscribeZoneStatus()));
         assertTrue(sent.contains(Request.subscribeAwayStatus()));
         assertTrue(sent.contains(Request.subscribeDeviceStatus()));
+        assertTrue(sent.contains(Request.getDeviceStatuses()));
+        assertEquals(Boolean.TRUE, handler.reportsBatteryLevels());
     }
 
     /**
@@ -401,13 +405,33 @@ class LeapBridgeHandlerTest {
     }
 
     @Test
-    void smartAwayCommandsAreSentToTheBridge() throws Exception {
+    void smartAwayCommandsBeforeTheProjectAreIgnored() throws Exception {
         BlockingQueue<String> requests = new LinkedBlockingQueue<>();
         addConnection(false, recordRequests(requests));
         handler.initialize();
         assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
         nextTask(0, TimeUnit.MINUTES).command().run();
         awaitRequest(requests, Request.getProject());
+        assertNull(handler.reportsBatteryLevels());
+
+        ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
+        handler.handleCommand(smartAway, OnOffType.ON);
+        handler.handleCommand(smartAway, RefreshType.REFRESH);
+        String marker = Request.getDevices();
+        handler.handleCommand(new ChannelUID(bridge.getUID(), "command"), new StringType(marker));
+        assertEquals(marker, requests.poll(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void smartAwayCommandsAreSentToTheBridge() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+        requestsForProject(requests);
         ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
 
         handler.handleCommand(smartAway, OnOffType.ON);
@@ -457,6 +481,30 @@ class LeapBridgeHandlerTest {
         handler.initialize();
 
         assertNull(handler.getBatteryLevel(3));
+    }
+
+    @Test
+    void batteryLevelsAndSystemTypeAreForgottenWhenTheConnectionIsLost() throws Exception {
+        PipedOutputStream hub = startOnline(true, new AtomicBoolean());
+        PicoKeypadHandler pico = mock(PicoKeypadHandler.class);
+        when(pico.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(pico, mock(Thing.class));
+        hub.write(PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+        hub.write("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Low"}}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+        verify(pico, timeout(5_000)).handleBatteryLevel("Low");
+        assertEquals("Low", handler.getBatteryLevel(3));
+        assertEquals(Boolean.TRUE, handler.reportsBatteryLevels());
+
+        addConnection(false, new AtomicBoolean());
+        hub.close();
+        assertLostConnection();
+
+        assertNull(handler.getBatteryLevel(3));
+        assertNull(handler.reportsBatteryLevels());
     }
 
     @Test

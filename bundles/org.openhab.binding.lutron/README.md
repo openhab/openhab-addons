@@ -396,11 +396,11 @@ The only difference is that no LED channels will be created, since Pico keypads 
 Note that Pico keypads only report `PRESSED` and `RELEASED` events; they do not support hold or double-tap reporting.
 See the discussion above for a full discussion of configuration and use.
 
-On a leapbridge, a pico Thing also has a `lowBattery` channel.
+On a Caseta Smart Bridge, a pico Thing also has a `lowBattery` channel.
 It is ON when the bridge reports a low battery, OFF when it reports a good battery, and undefined when the bridge does not know the battery level.
-The bridge reports the levels when the binding connects, and the binding reads them again once a day.
-Only a Caseta Smart Bridge updates this channel.
-A pico Thing on an ipbridge has no `lowBattery` channel, because the Lutron Integration Protocol does not report battery levels.
+The binding reads the levels when it connects, and again once a day.
+The channel appears once the leapbridge has connected and found a Caseta Smart Bridge.
+A pico Thing on a processor-based system or on an ipbridge has no `lowBattery` channel, because the binding does not read battery levels from those systems.
 
 Component numbering: For button layouts and numbering, see the Lutron Integration Protocol Guide (rev. AA) p.113 (<https://www.lutron.com/TechnicalDocumentLibrary/040249.pdf>).
 If you are having problems determining which channels have been created for a given keypad model, select the appropriate pico Thing under Settings/Things in the Administration UI and click on the Channels tab.
@@ -713,7 +713,7 @@ The following is a summary of channels for all RadioRA 2 binding things:
 | cco                 | switchstatus      | Switch        | On/off status of the CCO                     |
 | keypads (physical)  | button*           | Trigger       | Keypad button events (PRESSED/RELEASED/LONG_PRESSED/DOUBLE_PRESSED) |
 | virtualkeypad       | button*           | Switch        | Virtual keypad button                        |
-| pico (leapbridge)   | lowBattery        | Switch        | ON when the battery is low                   |
+| pico (Caseta)       | lowBattery        | Switch        | ON when the battery is low                   |
 | keypads(except pico)| led*              | Switch        | LED indicator for the associated button      |
 | vcrx                | cci*              | Contact       | Contact closure input on/off status          |
 | shade               | shadelevel        | Rollershutter | Level of the shade (100% = full open)        |
