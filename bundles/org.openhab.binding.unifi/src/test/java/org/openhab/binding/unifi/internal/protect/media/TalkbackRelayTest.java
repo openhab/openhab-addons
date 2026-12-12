@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -49,6 +50,7 @@ public class TalkbackRelayTest {
     private final AtomicLong now = new AtomicLong(1_000_000);
     private final AtomicInteger sessions = new AtomicInteger();
     private final AtomicBoolean failSession = new AtomicBoolean();
+    private final AtomicReference<@Nullable String> sessionUrlOverride = new AtomicReference<>();
 
     private @Nullable DatagramSocket camera;
     private @Nullable DatagramSocket sender;
@@ -65,7 +67,8 @@ public class TalkbackRelayTest {
             if (failSession.get()) {
                 throw new IOException("session refused");
             }
-            return sessionUrl;
+            String override = sessionUrlOverride.get();
+            return override != null ? override : sessionUrl;
         }, now::get);
     }
 
@@ -149,6 +152,21 @@ public class TalkbackRelayTest {
         assertEquals(1, sessions.get());
 
         failSession.set(false);
+        now.addAndGet(TalkbackRelay.RETRY_AFTER_FAILURE_MS);
+        send("ok");
+        assertEquals("ok", receive());
+        assertEquals(2, sessions.get());
+    }
+
+    @Test
+    public void invalidSessionPortDropsAudioAndRelayKeepsRunning() throws IOException {
+        // a port out of range makes InetSocketAddress throw IllegalArgumentException
+        sessionUrlOverride.set("rtp://127.0.0.1:70000");
+        send("lost");
+        assertNull(relayed());
+        assertEquals(1, sessions.get());
+
+        sessionUrlOverride.set(null);
         now.addAndGet(TalkbackRelay.RETRY_AFTER_FAILURE_MS);
         send("ok");
         assertEquals("ok", receive());

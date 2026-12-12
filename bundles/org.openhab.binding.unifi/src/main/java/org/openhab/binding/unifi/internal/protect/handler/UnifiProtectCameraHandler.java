@@ -83,6 +83,8 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
     private final UnifiMediaService media;
     private boolean enableWebRTC = true;
     private @Nullable TalkbackRelay talkbackRelay;
+    // set by dispose(), so that a late refresh does not open a new relay
+    private volatile boolean disposed;
     private final String baseSourceId;
     private final TranslationService translationService;
     // Channel types must be resolved in the thing's own namespace: a legacy unifiprotect:* thing needs
@@ -101,18 +103,23 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
 
     @Override
     public void initialize() {
+        disposed = false;
         enableWebRTC = getConfigAs(UnifiProtectCameraConfiguration.class).enableWebRTC;
         super.initialize();
     }
 
     @Override
     public void dispose() {
+        disposed = true;
         super.dispose();
         media.unregisterHandler(this);
         closeTalkbackRelay();
     }
 
     private synchronized @Nullable URI getTalkbackBackchannel(Camera privCamera) {
+        if (disposed) {
+            return null;
+        }
         if (privCamera.featureFlags == null || !Boolean.TRUE.equals(privCamera.featureFlags.hasSpeaker)) {
             closeTalkbackRelay();
             return null;

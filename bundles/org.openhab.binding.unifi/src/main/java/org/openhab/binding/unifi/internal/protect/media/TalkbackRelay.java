@@ -126,7 +126,7 @@ public class TalkbackRelay {
                 if (dest != null) {
                     out.send(new DatagramPacket(buf, packet.getLength(), dest));
                 }
-            } catch (IOException e) {
+            } catch (IOException | IllegalArgumentException e) {
                 if (!socket.isClosed()) {
                     logger.debug("Talkback relay {}: {}", name, e.getMessage());
                 }
@@ -156,7 +156,7 @@ public class TalkbackRelay {
             failed = false;
             logger.debug("Talkback relay {}: session started, forwarding to {}", name, dest);
             return dest;
-        } catch (IOException | URISyntaxException e) {
+        } catch (IOException | URISyntaxException | IllegalArgumentException e) {
             failed = true;
             lastFailure = now;
             logger.debug("Talkback relay {}: could not start talkback session: {}", name, e.getMessage());
