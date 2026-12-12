@@ -17,42 +17,46 @@ import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.openhab.binding.verisure.internal.VerisureSession;
 import org.openhab.binding.verisure.internal.VerisureThingConfiguration;
 import org.openhab.binding.verisure.internal.dto.VerisureBaseThingDTO.Device;
 import org.openhab.binding.verisure.internal.dto.VerisureBaseThingDTO.Gui;
 import org.openhab.binding.verisure.internal.dto.VerisureEventLogDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureEventLogDTO.EventLog;
 import org.openhab.binding.verisure.internal.dto.VerisureEventLogDTO.PagedList;
+import org.openhab.binding.verisure.internal.session.VerisureSession;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+
+import com.google.gson.Gson;
 
 /**
  * Handler for the Event Log thing type that Verisure provides.
  *
  * @author Jan Gustafsson - Initial contribution
- *
+ * @author Pauli Anttila - Date/ID parsing guards and Thing properties support
  */
 @NonNullByDefault
 public class VerisureEventLogThingHandler extends VerisureThingHandler<VerisureEventLogDTO> {
 
+    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_EVENT_LOG);
+
+    private final Gson gson = new Gson();
     private BigDecimal lastEventId = BigDecimal.ZERO;
     private long lastEventTime = 0;
-
-    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_EVENT_LOG);
 
     public VerisureEventLogThingHandler(Thing thing) {
         super(thing);
@@ -64,48 +68,60 @@ public class VerisureEventLogThingHandler extends VerisureThingHandler<VerisureE
     }
 
     @Override
-    public synchronized void update(VerisureEventLogDTO thing) {
+    public void update(VerisureEventLogDTO thing) {
         updateEventLogState(thing);
+        updateCommonProperties(thing);
         updateStatus(ThingStatus.ONLINE);
     }
 
     @Override
     public void initialize() {
-        logger.debug("initialize on thing: {}", thing);
-        VerisureSession session = getSession();
+        logger.debug("initialize on thing: {}", thing.getUID());
         config = getConfigAs(VerisureThingConfiguration.class);
+        applyNumberOfEvents();
+        super.initialize();
+    }
+
+    @Override
+    public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
+        if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
+            applyNumberOfEvents();
+        }
+        super.bridgeStatusChanged(bridgeStatusInfo);
+    }
+
+    private void applyNumberOfEvents() {
+        VerisureSession session = getSession();
         if (session != null) {
             logger.debug("Set number of events to fetch from API to {} for thing {}", config.getNumberOfEvents(),
-                    thing);
+                    thing.getUID());
             session.setNumberOfEvents(config.getNumberOfEvents());
         }
-        super.initialize();
     }
 
     private void updateEventLogState(VerisureEventLogDTO eventLogJSON) {
         EventLog eventLog = eventLogJSON.getData().getInstallation().getEventLog();
         if (!eventLog.getPagedList().isEmpty()) {
-            // The last-event-time channel is handled separately via updateTimeStamp(), so exclude it from the
-            // generic loop to avoid setting it to UNDEF and then immediately overwriting it with the timestamp,
-            // which would produce two state updates/events per refresh.
             getThing().getChannels().stream().map(Channel::getUID)
-                    .filter(channelUID -> isLinked(channelUID) && !CHANNEL_LAST_EVENT_TIME.equals(channelUID.getId()))
+                    .filter(channelUID -> isLinked(channelUID) && !CHANNEL_LAST_EVENT_TIME.equals(channelUID.getId())
+                            && !CHANNEL_INSTALLATION_ID.equals(channelUID.getId())
+                            && !CHANNEL_INSTALLATION_NAME.equals(channelUID.getId()))
                     .forEach(channelUID -> {
                         State state = getValue(channelUID.getId(), eventLogJSON, eventLog);
                         updateState(channelUID, state);
                     });
             updateInstallationChannels(eventLogJSON);
-            // Trigger event channels before lastEventTime is updated below, so that events newer than the
-            // previous refresh are detected. Skipped on the first refresh (lastEventTime == 0) to avoid
-            // flooding trigger channels on startup.
             if (lastEventTime != 0) {
                 triggerEventChannels(eventLog);
             }
-            String eventTime = eventLogJSON.getData().getInstallation().getEventLog().getPagedList().get(0)
-                    .getEventTime();
-            if (eventTime != null) {
+            String eventTime = eventLog.getPagedList().get(0).getEventTime();
+            if (eventTime != null && !eventTime.isBlank()) {
                 updateTimeStamp(eventTime, CHANNEL_LAST_EVENT_TIME);
-                lastEventTime = ZonedDateTime.parse(eventTime).toEpochSecond();
+                try {
+                    lastEventTime = ZonedDateTime.parse(eventTime).toEpochSecond();
+                } catch (DateTimeParseException e) {
+                    logger.debug("Failed to parse event time '{}': {}", eventTime, e.getMessage());
+                }
             }
         } else {
             logger.debug("Empty event log.");
@@ -113,7 +129,8 @@ public class VerisureEventLogThingHandler extends VerisureThingHandler<VerisureE
     }
 
     public State getValue(String channelId, VerisureEventLogDTO verisureEventLog, EventLog eventLog) {
-        Device device = eventLog.getPagedList().get(0).getDevice();
+        PagedList latest = eventLog.getPagedList().get(0);
+        Device device = latest.getDevice();
 
         switch (channelId) {
             case CHANNEL_LAST_EVENT_LOCATION:
@@ -122,60 +139,60 @@ public class VerisureEventLogThingHandler extends VerisureThingHandler<VerisureE
                 return device != null && device.getDeviceLabel() != null ? new StringType(device.getDeviceLabel())
                         : UnDefType.NULL;
             case CHANNEL_LAST_EVENT_ID:
-                String eventId = eventLog.getPagedList().get(0).getEventId();
-                if (eventId != null) {
-                    if (eventId.contains("-")) {
-                        eventId = eventId.replace("-", "");
-                        lastEventId = new BigDecimal(new BigInteger(eventId, 16));
-                    } else {
-                        lastEventId = new BigDecimal(eventId);
+                String eventId = latest.getEventId();
+                if (eventId != null && !eventId.isBlank()) {
+                    try {
+                        if (eventId.contains("-")) {
+                            lastEventId = new BigDecimal(new BigInteger(eventId.replace("-", ""), 16));
+                        } else {
+                            lastEventId = new BigDecimal(eventId);
+                        }
+                        return new DecimalType(lastEventId);
+                    } catch (NumberFormatException e) {
+                        logger.debug("Non-numeric eventId '{}': {}", eventId, e.getMessage());
+                        return UnDefType.UNDEF;
                     }
-                    return new DecimalType(lastEventId);
-                } else {
-                    return UnDefType.NULL;
                 }
+                return UnDefType.NULL;
             case CHANNEL_LAST_EVENT_DEVICE_TYPE:
                 Gui gui = device != null ? device.getGui() : null;
                 String label = gui != null ? gui.getLabel() : null;
                 return label != null ? new StringType(label) : UnDefType.NULL;
             case CHANNEL_LAST_EVENT_TYPE:
-                String lastEventType = eventLog.getPagedList().get(0).getEventType();
+                String lastEventType = latest.getEventType();
                 return lastEventType != null ? new StringType(lastEventType) : UnDefType.NULL;
             case CHANNEL_LAST_EVENT_CATEGORY:
-                String lastEventCategory = eventLog.getPagedList().get(0).getEventCategory();
+                String lastEventCategory = latest.getEventCategory();
                 return lastEventCategory != null ? new StringType(lastEventCategory) : UnDefType.NULL;
             case CHANNEL_LAST_EVENT_USER_NAME:
-                String lastEventUserName = eventLog.getPagedList().get(0).getUserName();
+                String lastEventUserName = latest.getUserName();
                 return lastEventUserName != null ? new StringType(lastEventUserName) : UnDefType.NULL;
             case CHANNEL_EVENT_LOG:
-                String eventLogJSON = gson.toJson(eventLog);
-                return eventLogJSON != null ? new StringType(eventLogJSON) : UnDefType.NULL;
+                return new StringType(gson.toJson(eventLog));
         }
         return UnDefType.UNDEF;
     }
 
     private void triggerEventChannels(EventLog eventLog) {
-        List<PagedList> newEventList = eventLog.getPagedList().stream().collect(Collectors.toList());
+        List<PagedList> newEventList = new ArrayList<>(eventLog.getPagedList());
         Collections.reverse(newEventList);
-        ArrayList<Event> events = new ArrayList<>();
+        List<Event> events = new ArrayList<>();
         for (PagedList newEvent : newEventList) {
             String eventTimeString = newEvent.getEventTime();
-            if (eventTimeString == null) {
-                logger.debug("Event-Time is null: {}", newEvent);
+            if (eventTimeString == null || eventTimeString.isBlank()) {
                 continue;
             }
-            long eventTime = ZonedDateTime.parse(eventTimeString).toEpochSecond();
-            logger.trace("Event time: {} Last Event time: {}", eventTime, lastEventTime);
+            long eventTime;
+            try {
+                eventTime = ZonedDateTime.parse(eventTimeString).toEpochSecond();
+            } catch (DateTimeParseException e) {
+                logger.debug("Skipping event with unparseable timestamp '{}': {}", eventTimeString, e.getMessage());
+                continue;
+            }
             if (eventTime > lastEventTime) {
-                logger.debug("Create event {} for event time {}", newEvent.getEventType(), eventTime);
-                Event event;
                 Device device = newEvent.getDevice();
-                if (device != null) {
-                    event = new Event(device.getDeviceLabel(), newEvent.getEventType(), newEvent.getEventCategory());
-                } else {
-                    event = new Event("NA", newEvent.getEventType(), newEvent.getEventCategory());
-                }
-                events.add(event);
+                String deviceLabel = device != null ? device.getDeviceLabel() : "NA";
+                events.add(new Event(deviceLabel, newEvent.getEventType(), newEvent.getEventCategory()));
             }
         }
         updateTriggerChannel(events);

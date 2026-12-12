@@ -39,12 +39,14 @@ import com.google.gson.annotations.SerializedName;
  * A base JSON thing for other Verisure things to inherit from.
  *
  * @author Jarle Hjortland - Initial contribution
+ * @author Pauli Anttila - Added rawDeviceLabel and smartLocks schema support
  *
  */
 @NonNullByDefault
 public abstract class VerisureBaseThingDTO implements VerisureThingDTO {
 
     protected String deviceId = "";
+    protected @Nullable String rawDeviceLabel;
     protected @Nullable String name;
     protected @Nullable String location;
     protected @Nullable String status;
@@ -86,6 +88,14 @@ public abstract class VerisureBaseThingDTO implements VerisureThingDTO {
     @Override
     public String getDeviceId() {
         return deviceId;
+    }
+
+    public @Nullable String getRawDeviceLabel() {
+        return rawDeviceLabel;
+    }
+
+    public void setRawDeviceLabel(@Nullable String rawDeviceLabel) {
+        this.rawDeviceLabel = rawDeviceLabel;
     }
 
     @Override
@@ -271,6 +281,7 @@ public abstract class VerisureBaseThingDTO implements VerisureThingDTO {
         private List<DoorWindow> doorWindows = new ArrayList<>();
         private List<CommunicationState> communicationState = new ArrayList<>();
         private List<Mouse> mice = new ArrayList<>();
+        @SerializedName(value = "smartLocks", alternate = { "doorlocks" })
         private List<Doorlock> doorlocks = new ArrayList<>();
         private List<Smartplug> smartplugs = new ArrayList<>();
         private List<UserTracking> userTrackings = new ArrayList<>();

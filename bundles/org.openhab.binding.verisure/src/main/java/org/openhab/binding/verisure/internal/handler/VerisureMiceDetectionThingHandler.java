@@ -14,15 +14,17 @@ package org.openhab.binding.verisure.internal.handler;
 
 import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.openhab.binding.verisure.internal.VerisureSession;
 import org.openhab.binding.verisure.internal.dto.VerisureClimatesDTO.Threshold;
 import org.openhab.binding.verisure.internal.dto.VerisureMiceDetectionDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureMiceDetectionDTO.Detection;
 import org.openhab.binding.verisure.internal.dto.VerisureMiceDetectionDTO.Mouse;
+import org.openhab.binding.verisure.internal.session.VerisureSession;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
@@ -42,7 +44,7 @@ import org.openhab.core.types.UnDefType;
  * Handler for the Mice Detection thing type that Verisure provides.
  *
  * @author Jan Gustafsson - Initial contribution
- *
+ * @author Pauli Anttila - Thing properties support
  */
 @NonNullByDefault
 public class VerisureMiceDetectionThingHandler extends VerisureThingHandler<VerisureMiceDetectionDTO> {
@@ -95,15 +97,31 @@ public class VerisureMiceDetectionThingHandler extends VerisureThingHandler<Veri
     @Override
     public synchronized void update(VerisureMiceDetectionDTO thing) {
         updateMiceDetectionState(thing);
+        updateMiceProperties(thing);
         updateStatus(ThingStatus.ONLINE);
+    }
+
+    private void updateMiceProperties(VerisureMiceDetectionDTO dto) {
+        Map<String, String> extra = new HashMap<>();
+        List<Mouse> list = dto.getData().getInstallation().getMice();
+        if (list != null && !list.isEmpty()) {
+            Object type = list.get(0).getType();
+            if (type != null && !type.toString().isBlank()) {
+                extra.put(PROPERTY_SENSOR_TYPE, type.toString());
+            }
+        }
+        updateCommonProperties(dto, extra);
     }
 
     private void updateMiceDetectionState(VerisureMiceDetectionDTO miceDetectionJSON) {
         List<Mouse> miceList = miceDetectionJSON.getData().getInstallation().getMice();
-        if (!miceList.isEmpty()) {
+        if (miceList != null && !miceList.isEmpty()) {
             Mouse mouse = miceList.get(0);
-            getThing().getChannels().stream().map(Channel::getUID).filter(channelUID -> isLinked(channelUID)
-                    && !"timestamp".equals(channelUID.getId()) && !"temperatureTimestamp".equals(channelUID.getId()))
+            getThing().getChannels().stream().map(Channel::getUID)
+                    .filter(channelUID -> isLinked(channelUID) && !CHANNEL_TIMESTAMP.equals(channelUID.getId())
+                            && !CHANNEL_TEMPERATURE_TIMESTAMP.equals(channelUID.getId())
+                            && !CHANNEL_INSTALLATION_ID.equals(channelUID.getId())
+                            && !CHANNEL_INSTALLATION_NAME.equals(channelUID.getId()))
                     .forEach(channelUID -> {
                         State state = getValue(channelUID.getId(), miceDetectionJSON, mouse);
                         updateState(channelUID, state);

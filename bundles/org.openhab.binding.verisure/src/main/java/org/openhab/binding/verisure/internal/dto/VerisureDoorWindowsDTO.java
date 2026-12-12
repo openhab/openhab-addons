@@ -24,6 +24,7 @@ import com.google.gson.annotations.SerializedName;
  * The door and window devices of the Verisure System.
  *
  * @author Jan Gustafsson - Initial contribution
+ * @author Pauli Anttila - Added top-level area field support
  *
  */
 @NonNullByDefault
@@ -59,6 +60,7 @@ public class VerisureDoorWindowsDTO extends VerisureBaseThingDTO {
     public static class DoorWindow {
 
         private Device device = new Device();
+        private @Nullable String area;
         private @Nullable String type;
         private @Nullable String state;
         private boolean wired;
@@ -68,6 +70,11 @@ public class VerisureDoorWindowsDTO extends VerisureBaseThingDTO {
 
         public Device getDevice() {
             return device;
+        }
+
+        public @Nullable String getArea() {
+            String localArea = area;
+            return localArea != null ? localArea : device.getArea();
         }
 
         public @Nullable String getType() {

@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.verisure.internal.dto;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -23,6 +24,7 @@ import org.openhab.binding.verisure.internal.VerisureThingConfiguration;
  * Vacation mode and firmware status of an installation.
  *
  * @author Jan Gustafsson - Initial contribution
+ * @author Pauli Anttila - Exposed gateway device labels for firmware fallback
  */
 @NonNullByDefault
 public class VerisureInstallationInfoDTO {
@@ -37,6 +39,22 @@ public class VerisureInstallationInfoDTO {
     public @Nullable String getLatestFirmware() {
         FirmwareStatus status = getFirmwareStatus();
         return status != null ? status.latestFirmware : null;
+    }
+
+    public List<String> getGatewayDeviceLabels() {
+        FirmwareStatus status = getFirmwareStatus();
+        List<Gateway> gateways = status != null ? status.gateways : null;
+        if (gateways == null || gateways.isEmpty()) {
+            return List.of();
+        }
+        List<String> labels = new ArrayList<>();
+        for (Gateway gateway : gateways) {
+            String label = gateway.deviceLabel;
+            if (label != null && !label.isBlank()) {
+                labels.add(label);
+            }
+        }
+        return labels;
     }
 
     /**

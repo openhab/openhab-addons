@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>openHAB Verisure Authentication</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f8; color: #222; margin: 0; padding: 2rem; }
+    .container { max-width: 820px; margin: 0 auto; }
+    h1 { margin-top: 0; font-size: 1.6rem; }
+    .subtitle { color: #555; margin-bottom: 1.5rem; }
+    .banner { padding: 0.85rem 1rem; border-radius: 6px; margin-bottom: 1rem; font-weight: 500; }
+    .banner.info { background: #e6f4ea; color: #137333; border: 1px solid #b7e1cd; }
+    .banner.error { background: #fce8e6; color: #c5221f; border: 1px solid #f6aea9; }
+    .card { background: #fff; border-radius: 8px; padding: 1.25rem 1.5rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+    .card-header h2 { margin: 0 0 0.25rem 0; font-size: 1.2rem; }
+    .meta { font-size: 0.85rem; color: #666; }
+    .badge { padding: 0.25rem 0.6rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+    .badge.ok { background: #e6f4ea; color: #137333; }
+    .badge.warn { background: #fef7e0; color: #b06000; }
+    .badge.err { background: #fce8e6; color: #c5221f; }
+    .badge.neutral { background: #e8eaed; color: #444; }
+    .status-msg { margin: 0.9rem 0; color: #333; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    .inline-form { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    input[type="text"], select { padding: 0.4rem 0.6rem; border: 1px solid #ccc; border-radius: 4px; font-size: 0.9rem; }
+    button { padding: 0.45rem 0.85rem; border: 1px solid #bbb; border-radius: 4px; background: #fff; cursor: pointer; font-size: 0.9rem; }
+    button.primary { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+    button.secondary { background: #f8f9fa; color: #444; }
+    button:hover { opacity: 0.9; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Verisure Multi-Factor Authentication</h1>
+    <p class="subtitle">Complete two-step verification for your Verisure Bridge Things. Once verified, openHAB trusts this device so restarts do not require re-entering a code.</p>
+    ${messages}
+    ${bridges}
+  </div>
+</body>
+</html>

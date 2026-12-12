@@ -17,8 +17,14 @@ import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -27,12 +33,13 @@ import javax.measure.Unit;
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.verisure.internal.DeviceStatusListener;
-import org.openhab.binding.verisure.internal.VerisureSession;
 import org.openhab.binding.verisure.internal.VerisureThingConfiguration;
+import org.openhab.binding.verisure.internal.api.VerisureGraphQL;
+import org.openhab.binding.verisure.internal.dto.VerisureBaseThingDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureClimatesDTO.Threshold;
 import org.openhab.binding.verisure.internal.dto.VerisureThingDTO;
+import org.openhab.binding.verisure.internal.session.VerisureSession;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -54,24 +61,32 @@ import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 /**
- * Base class and handler for some of the different thing types that Verisure provides.
+ * Base class and handler for Verisure device things.
  *
  * @author Jarle Hjortland - Initial contribution
  * @author Jan Gustafsson - Further development
- *
+ * @author Pauli Anttila - Thing properties and GraphQL refactoring
  */
 @NonNullByDefault
 public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> extends BaseThingHandler
         implements DeviceStatusListener<T> {
 
+    private static final int ALERT_LIMIT_REFRESH_DELAY_SECONDS = 10;
+    private static final long ALERT_LIMIT_HOLD_NANOS = TimeUnit.SECONDS.toNanos(60);
+
     protected final Logger logger = LoggerFactory.getLogger(VerisureThingHandler.class);
-    protected final Gson gson = new Gson();
     protected VerisureThingConfiguration config = new VerisureThingConfiguration();
+
+    private final Object alertLimitLock = new Object();
+    private final Set<ScheduledFuture<?>> pendingTriggerJobs = ConcurrentHashMap.newKeySet();
+    private final AtomicReference<@Nullable ChangedAlertLimits> changedAlertLimits = new AtomicReference<>();
+
+    private record ChangedAlertLimits(List<Threshold> thresholds, long time) {
+    }
 
     public VerisureThingHandler(Thing thing) {
         super(thing);
@@ -112,9 +127,8 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
 
     @Override
     public void initialize() {
-        // Do not go online
         config = getConfigAs(VerisureThingConfiguration.class);
-        // Set status to UNKNOWN and let background task set correct status
+        logger.debug("Initializing Verisure thing {} (deviceId={})", thing.getUID(), config.getDeviceId());
         updateStatus(ThingStatus.UNKNOWN);
         Bridge bridge = getBridge();
         if (bridge != null) {
@@ -124,7 +138,11 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
 
     @Override
     public void dispose() {
-        logger.debug("dispose on thing: {}", thing);
+        logger.debug("dispose on thing: {}", thing.getUID());
+        for (ScheduledFuture<?> job : pendingTriggerJobs) {
+            job.cancel(false);
+        }
+        pendingTriggerJobs.clear();
         VerisureSession session = getSession();
         if (session != null) {
             session.unregisterDeviceStatusListener(this);
@@ -134,6 +152,7 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
 
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
+        logger.debug("Thing {} observed bridge status change: {}", thing.getUID(), bridgeStatusInfo.getStatus());
         if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
             VerisureSession session = getSession();
             if (session != null) {
@@ -141,9 +160,11 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
                 @Nullable
                 T thing = session.getVerisureThing(deviceId, getVerisureThingClass());
                 if (thing != null) {
+                    logger.debug("Thing {} initialized from cached session state (deviceId={})", this.thing.getUID(),
+                            deviceId);
                     update(thing);
                 } else {
-                    logger.warn("Please check that you have configured correct deviceId for thing!");
+                    logger.debug("Device {} not yet present in Verisure session cache", deviceId);
                 }
                 session.registerDeviceStatusListener(this);
                 session.setVerisureThingHandler(this, config.getDeviceId());
@@ -155,8 +176,7 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     @Override
     public void onDeviceStateChanged(T thing) {
         String deviceId = thing.getDeviceId();
-        // Make sure device id is normalized
-        if (config.getDeviceId().equalsIgnoreCase((VerisureThingConfiguration.normalizeDeviceId(deviceId)))) {
+        if (config.getDeviceId().equalsIgnoreCase(VerisureThingConfiguration.normalizeDeviceId(deviceId))) {
             update(thing);
         }
     }
@@ -168,113 +188,113 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     protected void updateInstallationChannels(T thing) {
         BigDecimal siteId = thing.getSiteId();
         updateState(CHANNEL_INSTALLATION_ID, new DecimalType(siteId.longValue()));
-        updateState(CHANNEL_INSTALLATION_NAME, new StringType(thing.getSiteName()));
+        String siteName = thing.getSiteName();
+        updateState(CHANNEL_INSTALLATION_NAME, siteName != null ? new StringType(siteName) : UnDefType.UNDEF);
     }
 
-    protected void updateTriggerChannel(ArrayList<Event> newEvents) {
+    /**
+     * Populates standard Thing properties (vendor, deviceLabel, installationId, installationName, location)
+     * plus any handler-specific extra properties, updating only if values changed.
+     */
+    protected void updateCommonProperties(T dto, Map<String, String> extraProperties) {
+        Map<String, String> props = new HashMap<>(editProperties());
+        props.put(Thing.PROPERTY_VENDOR, "Verisure");
+        if (dto instanceof VerisureBaseThingDTO base) {
+            String rawLabel = base.getRawDeviceLabel();
+            if (rawLabel != null && !rawLabel.isBlank()) {
+                props.put(PROPERTY_DEVICE_LABEL, rawLabel);
+            }
+        }
+        BigDecimal siteId = dto.getSiteId();
+        if (siteId.compareTo(BigDecimal.ZERO) != 0) {
+            props.put(PROPERTY_INSTALLATION_ID, siteId.toPlainString());
+        }
+        String siteName = dto.getSiteName();
+        if (siteName != null && !siteName.isBlank()) {
+            props.put(PROPERTY_INSTALLATION_NAME, siteName);
+        }
+        String location = dto.getLocation();
+        if (location != null && !location.isBlank()) {
+            props.put(PROPERTY_LOCATION, location);
+        }
+        extraProperties.forEach((k, v) -> {
+            if (!v.isBlank()) {
+                props.put(k, v);
+            }
+        });
+        if (!props.equals(getThing().getProperties())) {
+            updateProperties(props);
+        }
+    }
+
+    protected void updateCommonProperties(T dto) {
+        updateCommonProperties(dto, Map.of());
+    }
+
+    protected void updateTriggerChannel(List<Event> newEvents) {
         VerisureSession session = getSession();
+        if (session == null) {
+            return;
+        }
         int delay = 1;
         for (Event newEvent : newEvents) {
             String deviceId = newEvent.getDeviceId();
             String eventType = newEvent.getEventType();
             String eventCategory = newEvent.getEventCategory();
             logger.debug("Trigger event type {}, event category {} for thing {}", eventType, eventCategory, deviceId);
-            if (session != null && eventType != null && deviceId != null) {
-                String deviceIdTransformed = VerisureThingConfiguration.normalizeDeviceId(deviceId);
-                @Nullable
-                T thing = session.getVerisureThing(deviceIdTransformed);
-                if (thing != null) {
-                    logger.debug("Trigger event {} on deviceId {} on  thing {}", eventType, deviceIdTransformed, thing);
-                    VerisureThingHandler<?> vth = session.getVerisureThinghandler(deviceIdTransformed);
-                    if (vth == null) {
-                        logger.debug("No VerisureThingHandler found for thing {}", thing);
-                        return;
-                    }
-                    String eventTranslation = "UNKNOWN_EVENT_TYPE";
-                    switch (eventType) {
-                        case "BA":
-                            eventTranslation = TRIGGER_EVENT_INSTRUSION;
-                            break;
-                        case "FA":
-                            eventTranslation = TRIGGER_EVENT_FIRE;
-                            break;
-                        case "XT":
-                            eventTranslation = TRIGGER_EVENT_BATTERY_LOW;
-                            break;
-                        case "XR":
-                            eventTranslation = TRIGGER_EVENT_BATTERY_RESTORED;
-                            break;
-                        case "SB":
-                        case "BP":
-                            eventTranslation = TRIGGER_EVENT_COM_TEST;
-                            break;
-                        case "YC":
-                            eventTranslation = TRIGGER_EVENT_COM_FAILURE;
-                            break;
-                        case "YK":
-                            eventTranslation = TRIGGER_EVENT_COM_RESTORED;
-                            break;
-                        case "TA":
-                            eventTranslation = TRIGGER_EVENT_SABOTAGE_ALARM;
-                            break;
-                        case "TR":
-                            eventTranslation = TRIGGER_EVENT_SABOTAGE_RESTORED;
-                            break;
-                        case "CO":
-                        case "CL":
-                        case "CT":
-                            eventTranslation = TRIGGER_EVENT_ARM;
-                            break;
-                        case "OP":
-                        case "OO":
-                        case "OT":
-                        case "OH":
-                            eventTranslation = TRIGGER_EVENT_DISARM;
-                            break;
-                        case "LM":
-                        case "LO":
-                        case "LC":
-                        case "LD":
-                            eventTranslation = TRIGGER_EVENT_LOCK;
-                            break;
-                        case "FK":
-                            eventTranslation = TRIGGER_EVENT_LOCK_FAILURE;
-                            break;
-                        case "UA":
-                        case "DC":
-                        case "DO":
-                        case "DK":
-                            eventTranslation = TRIGGER_EVENT_UNLOCK;
-                            break;
-                        case "WA":
-                            eventTranslation = TRIGGER_EVENT_WATER;
-                            break;
-                        case "IA":
-                            eventTranslation = TRIGGER_EVENT_MICE;
-                            break;
-                        case "DOORWINDOW_STATE_CHANGE_OPENED":
-                            eventTranslation = TRIGGER_EVENT_DOORWINDOW_OPENED;
-                            break;
-                        case "DOORWINDOW_STATE_CHANGE_CLOSED":
-                            eventTranslation = TRIGGER_EVENT_DOORWINDOW_CLOSED;
-                            break;
-                        case "LOCATION_HOME":
-                            eventTranslation = TRIGGER_EVENT_LOCATION_HOME;
-                            break;
-                        case "LOCATION_AWAY":
-                            eventTranslation = TRIGGER_EVENT_LOCATION_AWAY;
-                            break;
-                        default:
-                            logger.debug("Unhandled event type: {}, event category: {}", eventType, eventCategory);
-                    }
-                    logger.debug("Schedule vth {} and event {} with delay {}", vth, eventTranslation, delay);
-                    scheduler.schedule(new EventTrigger(vth, eventTranslation), delay, TimeUnit.MILLISECONDS);
-                    delay = delay + config.getEventTriggerDelay();
-                } else {
-                    logger.debug("Thing is null!");
-                }
+            if (eventType == null || deviceId == null) {
+                continue;
             }
+            String deviceIdTransformed = VerisureThingConfiguration.normalizeDeviceId(deviceId);
+            @Nullable
+            VerisureThingDTO matchedThing = session.getVerisureThing(deviceIdTransformed);
+            if (matchedThing == null) {
+                logger.debug("No Verisure thing found for deviceId {}", deviceIdTransformed);
+                continue;
+            }
+            VerisureThingHandler<?> vth = session.getVerisureThingHandler(deviceIdTransformed);
+            if (vth == null) {
+                logger.debug("No VerisureThingHandler found for deviceId {}", deviceIdTransformed);
+                continue;
+            }
+            String eventTranslation = translateEventType(eventType, eventCategory);
+            logger.debug("Schedule vth {} and event {} with delay {}", vth.getThing().getUID(), eventTranslation,
+                    delay);
+            ScheduledFuture<?> future = scheduler.schedule(new EventTrigger(vth, eventTranslation), delay,
+                    TimeUnit.MILLISECONDS);
+            pendingTriggerJobs.add(future);
+            pendingTriggerJobs.removeIf(ScheduledFuture::isDone);
+            delay = delay + config.getEventTriggerDelay();
         }
+    }
+
+    private String translateEventType(String eventType, @Nullable String eventCategory) {
+        return switch (eventType) {
+            case "BA" -> TRIGGER_EVENT_INSTRUSION;
+            case "FA" -> TRIGGER_EVENT_FIRE;
+            case "XT" -> TRIGGER_EVENT_BATTERY_LOW;
+            case "XR" -> TRIGGER_EVENT_BATTERY_RESTORED;
+            case "SB", "BP" -> TRIGGER_EVENT_COM_TEST;
+            case "YC" -> TRIGGER_EVENT_COM_FAILURE;
+            case "YK" -> TRIGGER_EVENT_COM_RESTORED;
+            case "TA" -> TRIGGER_EVENT_SABOTAGE_ALARM;
+            case "TR" -> TRIGGER_EVENT_SABOTAGE_RESTORED;
+            case "CO", "CL", "CT" -> TRIGGER_EVENT_ARM;
+            case "OP", "OO", "OT", "OH" -> TRIGGER_EVENT_DISARM;
+            case "LM", "LO", "LC", "LD" -> TRIGGER_EVENT_LOCK;
+            case "FK" -> TRIGGER_EVENT_LOCK_FAILURE;
+            case "UA", "DC", "DO", "DK" -> TRIGGER_EVENT_UNLOCK;
+            case "WA" -> TRIGGER_EVENT_WATER;
+            case "IA" -> TRIGGER_EVENT_MICE;
+            case "DOORWINDOW_STATE_CHANGE_OPENED" -> TRIGGER_EVENT_DOORWINDOW_OPENED;
+            case "DOORWINDOW_STATE_CHANGE_CLOSED" -> TRIGGER_EVENT_DOORWINDOW_CLOSED;
+            case "LOCATION_HOME" -> TRIGGER_EVENT_LOCATION_HOME;
+            case "LOCATION_AWAY" -> TRIGGER_EVENT_LOCATION_AWAY;
+            default -> {
+                logger.debug("Unhandled event type: {}, event category: {}", eventType, eventCategory);
+                yield "UNKNOWN_EVENT_TYPE";
+            }
+        };
     }
 
     protected void updateTimeStamp(@Nullable String lastUpdatedTimeStamp) {
@@ -282,18 +302,16 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     }
 
     protected void updateTimeStamp(@Nullable String lastUpdatedTimeStamp, ChannelUID cuid) {
-        if (lastUpdatedTimeStamp != null) {
+        if (lastUpdatedTimeStamp != null && !lastUpdatedTimeStamp.isBlank()) {
             try {
-                logger.trace("Parsing date {} for channel {}", lastUpdatedTimeStamp, cuid);
                 ZonedDateTime zdt = ZonedDateTime.parse(lastUpdatedTimeStamp);
                 ZonedDateTime zdtLocal = zdt.withZoneSameInstant(ZoneId.systemDefault());
-                logger.trace("Parsing datetime successful. Using date. {}", new DateTimeType(zdtLocal));
                 updateState(cuid, new DateTimeType(zdtLocal));
-            } catch (IllegalArgumentException e) {
-                logger.warn("Parsing date failed: {}.", e.getMessage(), e);
+            } catch (DateTimeParseException | IllegalArgumentException e) {
+                logger.warn("Parsing date '{}' failed: {}", lastUpdatedTimeStamp, e.getMessage());
             }
         } else {
-            logger.debug("Timestamp is null!");
+            logger.debug("Timestamp is null or blank for channel {}", cuid);
         }
     }
 
@@ -304,42 +322,12 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
 
     protected @Nullable VerisureSession getSession() {
         Bridge bridge = getBridge();
-        if (bridge != null) {
-            VerisureBridgeHandler vbh = (VerisureBridgeHandler) bridge.getHandler();
-            if (vbh != null) {
-                return vbh.getSession();
-            }
+        if (bridge != null && bridge.getHandler() instanceof VerisureBridgeHandler vbh) {
+            return vbh.getSession();
         }
         return null;
     }
 
-    protected String createOperationJSON(String operation, String query, JsonObject variables) {
-        JsonObject operationJSON = new JsonObject();
-        operationJSON.addProperty("operationName", operation);
-        operationJSON.add("variables", variables);
-        operationJSON.addProperty("query", query);
-        JsonArray list = new JsonArray();
-        list.add(operationJSON);
-        return list.toString();
-    }
-
-    private static final int ALERT_LIMIT_REFRESH_DELAY_SECONDS = 10;
-
-    private static final long ALERT_LIMIT_HOLD_NANOS = TimeUnit.SECONDS.toNanos(60);
-
-    private final Object alertLimitLock = new Object();
-
-    private final AtomicReference<@Nullable ChangedAlertLimits> changedAlertLimits = new AtomicReference<>();
-
-    private record ChangedAlertLimits(List<Threshold> thresholds, long time) {
-    }
-
-    /**
-     * Returns the limits of the last successful change until a poll confirms them, as a poll that was started
-     * before the change still returns the old limits.
-     *
-     * @param polledThresholds the limits of the last poll
-     */
     protected List<Threshold> getAlertLimits(List<Threshold> polledThresholds) {
         ChangedAlertLimits changed = changedAlertLimits.get();
         if (changed == null) {
@@ -353,17 +341,14 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
         return changed.thresholds();
     }
 
-    /**
-     * Changes one alert limit of a device.
-     *
-     * @param polledThresholds the limits of the last poll
-     */
     protected void changeAlertLimit(List<Threshold> polledThresholds, @Nullable String deviceLabel,
             BigDecimal installationId, String sensorType, boolean isMin, Command command) {
-        synchronized (alertLimitLock) {
-            sendAlertLimitChange(getAlertLimits(polledThresholds), deviceLabel, installationId, sensorType, isMin,
-                    command);
-        }
+        scheduler.execute(() -> {
+            synchronized (alertLimitLock) {
+                sendAlertLimitChange(getAlertLimits(polledThresholds), deviceLabel, installationId, sensorType, isMin,
+                        command);
+            }
+        });
     }
 
     private void sendAlertLimitChange(List<Threshold> currentThresholds, @Nullable String deviceLabel,
@@ -378,7 +363,6 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
             return;
         }
 
-        // The API replaces all limits of the device, so the unchanged ones are sent along
         JsonArray input = new JsonArray();
         List<Threshold> changedThresholds = new ArrayList<>();
         for (Threshold current : currentThresholds) {
@@ -403,27 +387,17 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
             input.add(thresholdJSON);
         }
 
-        JsonObject variables = new JsonObject();
-        variables.addProperty("giid", installationId.toString());
-        variables.addProperty("deviceLabel", deviceLabel);
-        variables.add("input", input);
-        String operation = "updateThresholdsSettings";
-        String query = "mutation " + operation
-                + "($giid: String!, $deviceLabel: String!, $input: [ClimateUpdateDeviceSensorThresholdInput]!) {\n ClimateUpdateDeviceSensorThreshold(giid: $giid, deviceLabel: $deviceLabel, input: $input)\n}\n";
-        int httpResultCode = session.sendCommand(START_GRAPHQL, createOperationJSON(operation, query, variables),
-                installationId);
-        if (httpResultCode == HttpStatus.OK_200) {
-            logger.debug("Alert limits successfully changed!");
+        boolean ok = session.executeMutation(
+                VerisureGraphQL.updateClimateThresholds(installationId.toString(), deviceLabel, input));
+        if (ok) {
+            logger.debug("Alert limits successfully changed");
             changedAlertLimits.set(new ChangedAlertLimits(List.copyOf(changedThresholds), System.nanoTime()));
             scheduleImmediateRefresh(ALERT_LIMIT_REFRESH_DELAY_SECONDS);
         } else {
-            logger.warn("Failed to change alert limits, HTTP result code: {}", httpResultCode);
+            logger.warn("Failed to change alert limits for device {}", config.getDeviceId());
         }
     }
 
-    /**
-     * A value sets the limit and enables it, ON and OFF enable and disable it.
-     */
     private boolean applyAlertLimitCommand(Threshold threshold, boolean isMin, Command command) {
         if (command instanceof OnOffType onOff) {
             boolean active = onOff == OnOffType.ON;
@@ -487,39 +461,31 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     }
 
     protected void scheduleImmediateRefresh(int refreshDelay) {
-        logger.debug("scheduleImmediateRefresh on thing: {}", thing);
         Bridge bridge = getBridge();
-        if (bridge != null && bridge.getHandler() != null) {
-            VerisureBridgeHandler vbh = (VerisureBridgeHandler) bridge.getHandler();
-            if (vbh != null) {
-                vbh.scheduleImmediateRefresh(refreshDelay);
-            }
+        if (bridge != null && bridge.getHandler() instanceof VerisureBridgeHandler vbh) {
+            vbh.scheduleImmediateRefresh(refreshDelay);
         }
     }
 
-    private class EventTrigger implements Runnable {
-        private @Nullable VerisureThingHandler<?> vth;
-        private @Nullable String event;
+    private static class EventTrigger implements Runnable {
+        private final VerisureThingHandler<?> vth;
+        private final String event;
 
-        public EventTrigger(@Nullable VerisureThingHandler<?> vth, @Nullable String event) {
+        public EventTrigger(VerisureThingHandler<?> vth, String event) {
             this.vth = vth;
             this.event = event;
         }
 
         @Override
         public void run() {
-            logger.debug("Trigger Event {} on {} at time {}", event, vth, ZonedDateTime.now());
-            String localEvent = event;
-            if (vth != null && localEvent != null) {
-                vth.updateTriggerChannel(localEvent);
-            }
+            vth.updateTriggerChannel(event);
         }
     }
 
-    protected class Event {
-        private @Nullable String deviceId;
-        private @Nullable String eventType;
-        private @Nullable String eventCategory;
+    protected static class Event {
+        private final @Nullable String deviceId;
+        private final @Nullable String eventType;
+        private final @Nullable String eventCategory;
 
         public Event(@Nullable String deviceId, @Nullable String eventType, @Nullable String eventCategory) {
             this.deviceId = deviceId;

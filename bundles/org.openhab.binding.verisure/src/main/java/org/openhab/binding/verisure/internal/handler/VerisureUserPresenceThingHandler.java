@@ -14,7 +14,9 @@ package org.openhab.binding.verisure.internal.handler;
 
 import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -32,7 +34,7 @@ import org.openhab.core.types.UnDefType;
  * Handler for the User Presence Device thing type that Verisure provides.
  *
  * @author Jan Gustafsson - Initial contribution
- *
+ * @author Pauli Anttila - Thing properties support
  */
 @NonNullByDefault
 public class VerisureUserPresenceThingHandler extends VerisureThingHandler<VerisureUserPresencesDTO> {
@@ -51,15 +53,27 @@ public class VerisureUserPresenceThingHandler extends VerisureThingHandler<Veris
     @Override
     public synchronized void update(VerisureUserPresencesDTO thing) {
         updateUserPresenceState(thing);
+        updateUserPresenceProperties(thing);
         updateStatus(ThingStatus.ONLINE);
+    }
+
+    private void updateUserPresenceProperties(VerisureUserPresencesDTO dto) {
+        Map<String, String> extra = new HashMap<>();
+        List<UserTracking> list = dto.getData().getInstallation().getUserTrackings();
+        if (list != null && !list.isEmpty()) {
+            extra.put(PROPERTY_IS_CALLING_USER, Boolean.toString(list.get(0).getIsCallingUser()));
+        }
+        updateCommonProperties(dto, extra);
     }
 
     private void updateUserPresenceState(VerisureUserPresencesDTO userPresenceJSON) {
         List<UserTracking> userTrackingList = userPresenceJSON.getData().getInstallation().getUserTrackings();
-        if (!userTrackingList.isEmpty()) {
+        if (userTrackingList != null && !userTrackingList.isEmpty()) {
             UserTracking userTracking = userTrackingList.get(0);
             getThing().getChannels().stream().map(Channel::getUID)
-                    .filter(channelUID -> isLinked(channelUID) && !"timestamp".equals(channelUID.getId()))
+                    .filter(channelUID -> isLinked(channelUID) && !CHANNEL_TIMESTAMP.equals(channelUID.getId())
+                            && !CHANNEL_INSTALLATION_ID.equals(channelUID.getId())
+                            && !CHANNEL_INSTALLATION_NAME.equals(channelUID.getId()))
                     .forEach(channelUID -> {
                         State state = getValue(channelUID.getId(), userTracking);
                         updateState(channelUID, state);
@@ -78,8 +92,11 @@ public class VerisureUserPresenceThingHandler extends VerisureThingHandler<Veris
                 return name != null ? new StringType(name) : UnDefType.NULL;
             case CHANNEL_USER_LOCATION_STATUS:
                 String currentLocation = userTracking.getCurrentLocationName();
-                return currentLocation != null ? new StringType(currentLocation)
-                        : new StringType(userTracking.getCurrentLocationId());
+                if (currentLocation != null) {
+                    return new StringType(currentLocation);
+                }
+                String currentLocationId = userTracking.getCurrentLocationId();
+                return currentLocationId != null ? new StringType(currentLocationId) : UnDefType.NULL;
             case CHANNEL_STATUS:
                 String status = userTracking.getStatus();
                 return status != null ? new StringType(status) : UnDefType.NULL;
@@ -89,7 +106,6 @@ public class VerisureUserPresenceThingHandler extends VerisureThingHandler<Veris
             case CHANNEL_USER_DEVICE_NAME:
                 String deviceName = userTracking.getDeviceName();
                 return deviceName != null ? new StringType(deviceName) : UnDefType.NULL;
-
         }
         return UnDefType.UNDEF;
     }
