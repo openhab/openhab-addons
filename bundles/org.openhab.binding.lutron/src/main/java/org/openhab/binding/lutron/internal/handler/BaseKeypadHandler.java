@@ -172,6 +172,15 @@ public abstract class BaseKeypadHandler extends LutronHandler {
     }
 
     /**
+     * Configures the channels again, for a handler whose {@link #extraChannels()} changed after initialization.
+     */
+    protected void reconfigureChannels() {
+        synchronized (asyncInitLock) {
+            configureChannels();
+        }
+    }
+
+    /**
      * Channels that follow the component channels, such as a battery channel.
      */
     @NonNullByDefault
