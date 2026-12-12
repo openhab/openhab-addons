@@ -38,8 +38,8 @@ public class LocalWebhookServlet extends WebhookServlet {
     private final String urlPattern;
 
     public LocalWebhookServlet(ApiBridgeHandler handler, HttpService httpService, NADeserializer deserializer,
-            WebhookApi api, String urlPattern) {
-        super(handler, httpService, deserializer, api);
+            WebhookApi api, String clientSecret, String urlPattern) {
+        super(handler, httpService, deserializer, api, clientSecret);
         this.urlPattern = urlPattern;
     }
 
