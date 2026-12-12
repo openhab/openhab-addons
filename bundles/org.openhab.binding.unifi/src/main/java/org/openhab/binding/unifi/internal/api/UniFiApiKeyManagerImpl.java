@@ -30,7 +30,9 @@ import org.slf4j.LoggerFactory;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Implementation of {@link UniFiApiKeyManager} that talks to the UniFi OS user management
@@ -100,18 +102,41 @@ public class UniFiApiKeyManagerImpl implements UniFiApiKeyManager {
             String url = session.getBaseUrl() + "/proxy/users/api/v2/user/" + userId + "/keys";
             String body = gson.toJson(Map.of("name", name));
             ContentResponse response = doPost(url, body, "createApiKey");
-            JsonObject root = JsonParser.parseString(response.getContentAsString()).getAsJsonObject();
-            JsonElement data = root.get("data");
-            if (data == null || !data.isJsonObject()) {
-                throw new UniFiException("Unexpected response format from createApiKey");
-            }
-            UniFiApiKey key = gson.fromJson(data, UniFiApiKey.class);
-            if (key == null) {
-                throw new UniFiException("Failed to parse API key from response");
-            }
+            UniFiApiKey key = parseCreatedApiKey(response);
             logger.debug("Created API key '{}' (id={})", name, key.id);
             return key;
         });
+    }
+
+    private UniFiApiKey parseCreatedApiKey(ContentResponse response) throws UniFiException {
+        String context = "createApiKey returned HTTP " + response.getStatus();
+        try {
+            JsonElement root = JsonParser.parseString(response.getContentAsString());
+            if (!(root instanceof JsonObject envelope)) {
+                throw new UniFiException(context + " with unexpected response format (root=" + jsonType(root) + ")");
+            }
+            JsonElement data = envelope.get("data");
+            if (data == null || !data.isJsonObject()) {
+                JsonElement code = envelope.get("code");
+                String apiCode = code instanceof JsonPrimitive primitive && primitive.isNumber()
+                        ? ", API code=" + primitive.getAsString()
+                        : "";
+                throw new UniFiException(context + " with unexpected response format (data=" + jsonType(data)
+                        + ", full_api_key at root=" + envelope.has("full_api_key") + apiCode + ")");
+            }
+            UniFiApiKey key = gson.fromJson(data, UniFiApiKey.class);
+            if (key == null) {
+                throw new UniFiException(context + " without an API key");
+            }
+            return key;
+        } catch (JsonParseException e) {
+            // Gson exceptions can contain parts of the response, which may include the plaintext API key.
+            throw new UniFiException(context + " with invalid API key JSON");
+        }
+    }
+
+    private static String jsonType(@Nullable JsonElement element) {
+        return element == null ? "missing" : element.getClass().getSimpleName();
     }
 
     @Override
