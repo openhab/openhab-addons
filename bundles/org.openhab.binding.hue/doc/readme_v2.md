@@ -159,7 +159,7 @@ A positive number means the dial was rotated clock-wise, whereas a negative numb
 ### Channels for Door Cameras
 
 Hue door camera products provide a few channels for the speaker and motion detector but the camera video feed is not supported via the Hue API.
-However the Hue Bridge does export the camera video feed to the Apple HomeKit environment so you can access it by importing the bridge as a Thing into the [HomeKit Binding](../../homekit/README.md).
+However the Hue Bridge does export the camera video feed to the Apple HomeKit environment so you can access it by importing the bridge as a Bridge Thing into the [HomeKit Binding](../../homekit/README.md).
 
 ### Channels for Devices with Multiple (Auxiliary) Lights
 
