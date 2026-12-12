@@ -20,6 +20,7 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.Bridge;
@@ -29,6 +30,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
@@ -65,18 +67,58 @@ public class PicoKeypadHandlerTest {
     }
 
     @Test
-    public void lowBatteryChannelExistsOnlyOnALeapBridge() {
+    public void lowBatteryChannelExistsOnlyOnACasetaBridge() {
         Bridge bridge = mock(Bridge.class);
         PicoKeypadHandler handler = createHandler(bridge, mock(ThingHandlerCallback.class));
+        LeapBridgeHandler leapBridge = mock(LeapBridgeHandler.class);
+        when(bridge.getHandler()).thenReturn(leapBridge);
 
-        when(bridge.getHandler()).thenReturn(mock(LeapBridgeHandler.class));
+        when(leapBridge.reportsBatteryLevels()).thenReturn(true);
         List<Channel> channels = handler.extraChannels();
         assertEquals(1, channels.size());
         assertEquals(LOW_BATTERY, channels.get(0).getUID());
         assertEquals("system:low-battery", String.valueOf(channels.get(0).getChannelTypeUID()));
 
+        when(leapBridge.reportsBatteryLevels()).thenReturn(false);
+        assertTrue(handler.extraChannels().isEmpty());
+
         when(bridge.getHandler()).thenReturn(mock(IPBridgeHandler.class));
         assertTrue(handler.extraChannels().isEmpty());
+    }
+
+    @Test
+    public void lowBatteryChannelStaysAsItIsUntilTheSystemTypeIsKnown() {
+        Bridge bridge = mock(Bridge.class);
+        LeapBridgeHandler leapBridge = mock(LeapBridgeHandler.class);
+        when(leapBridge.reportsBatteryLevels()).thenReturn(null);
+        when(bridge.getHandler()).thenReturn(leapBridge);
+
+        assertTrue(createHandler(bridge, mock(ThingHandlerCallback.class)).extraChannels().isEmpty());
+
+        Thing withChannel = ThingBuilder.create(new ThingTypeUID("lutron", "pico"), PICO_UID).withBridge(BRIDGE_UID)
+                .withConfiguration(new Configuration(Map.of("integrationId", 2)))
+                .withChannel(ChannelBuilder.create(LOW_BATTERY, "Switch").build()).build();
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        when(callback.getBridge(BRIDGE_UID)).thenReturn(bridge);
+        PicoKeypadHandler handler = new PicoKeypadHandler(withChannel);
+        handler.setCallback(callback);
+        assertEquals(1, handler.extraChannels().size());
+    }
+
+    @Test
+    public void lowBatteryChannelIsAddedOnceTheBridgeFindsACasetaSystem() {
+        Bridge bridge = mock(Bridge.class);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        PicoKeypadHandler handler = createHandler(bridge, callback);
+        LeapBridgeHandler leapBridge = mock(LeapBridgeHandler.class);
+        when(bridge.getHandler()).thenReturn(leapBridge);
+        when(leapBridge.reportsBatteryLevels()).thenReturn(true);
+
+        handler.initDeviceState();
+
+        ArgumentCaptor<Thing> updated = ArgumentCaptor.forClass(Thing.class);
+        verify(callback).thingUpdated(updated.capture());
+        assertNotNull(updated.getValue().getChannel(LOW_BATTERY.getId()));
     }
 
     @Test

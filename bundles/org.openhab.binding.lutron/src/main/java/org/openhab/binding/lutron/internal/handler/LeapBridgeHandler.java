@@ -127,6 +127,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private int heartbeatInterval;
     private int sendDelay;
     private volatile boolean isProcessor = false;
+    // Set once the project of the current connection is read, so that isProcessor is valid
+    private volatile boolean projectKnown = false;
 
     private @NonNullByDefault({}) SSLSocketFactory sslsocketfactory;
     private @Nullable SSLSocket sslsocket;
@@ -462,6 +464,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         connectionInitialized = false;
         deviceDataLoaded = false;
         buttonDataLoaded = false;
+        projectKnown = false;
+        // The bridge sends all levels again on the next connection
+        batteryLevels.clear();
     }
 
     private void closeSocket(@Nullable SSLSocket socket) {
@@ -794,6 +799,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     @Override
     public void handleProjectDefinition(Project project) {
         isProcessor = project.productType != null && PROCESSOR_PROJECTS.contains(project.productType);
+        projectKnown = true;
 
         if (project.masterDeviceList.devices.length > 0 && project.masterDeviceList.devices[0].href != null) {
             sendCommand(new LeapCommand(Request.getDevices(true)));
@@ -807,6 +813,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             // Smart Away and device status are read the way pylutron-caseta reads them, on Caseta bridges only
             sendCommand(new LeapCommand(Request.subscribeAwayStatus()));
             sendCommand(new LeapCommand(Request.subscribeDeviceStatus()));
+            // A subscribe response is not paged, so a read gets the levels of every device
+            sendCommand(new LeapCommand(Request.getDeviceStatuses()));
         } else {
             logger.debug("Detected a processor-based system: {}", project.productType);
             sendCommand(new LeapCommand(Request.subscribeZoneStatus()));
@@ -895,6 +903,15 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     @Nullable
     String getBatteryLevel(int deviceId) {
         return batteryLevels.get(deviceId);
+    }
+
+    /**
+     * Whether the bridge reports battery levels: true on a Caseta bridge, false on a processor, and null until the
+     * project of the current connection is read.
+     */
+    @Nullable
+    Boolean reportsBatteryLevels() {
+        return projectKnown ? !isProcessor : null;
     }
 
     private synchronized void readBatteryLevels(long generation) {
@@ -1051,7 +1068,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             if (command instanceof StringType) {
                 sendCommand(new LeapCommand(command.toString()));
             }
-        } else if (channelUID.getId().equals(CHANNEL_SMART_AWAY) && !isProcessor) {
+        } else if (channelUID.getId().equals(CHANNEL_SMART_AWAY) && projectKnown && !isProcessor) {
             if (command instanceof OnOffType onOff) {
                 sendCommand(new LeapCommand(Request.setAwayStatus(onOff == OnOffType.ON)));
             } else if (command instanceof RefreshType) {

@@ -93,11 +93,16 @@ public class PicoKeypadHandler extends BaseKeypadHandler {
     }
 
     /**
-     * Only a LEAP bridge reports the battery of a Pico, so the channel exists only on a LEAP bridge.
+     * Only a Caseta LEAP bridge reports the battery of a Pico, so the channel exists only there. Until the bridge
+     * knows its system type, the channel stays as it is.
      */
     @Override
     protected List<Channel> extraChannels() {
-        if (!(getBridgeHandler() instanceof LeapBridgeHandler)) {
+        if (!(getBridgeHandler() instanceof LeapBridgeHandler leapBridge)) {
+            return List.of();
+        }
+        Boolean reports = leapBridge.reportsBatteryLevels();
+        if (!(reports != null ? reports : hasLowBatteryChannel())) {
             return List.of();
         }
         ChannelUID channelUID = new ChannelUID(getThing().getUID(), CHANNEL_LOW_BATTERY);
@@ -107,6 +112,12 @@ public class PicoKeypadHandler extends BaseKeypadHandler {
 
     @Override
     public void initDeviceState() {
+        if (getBridgeHandler() instanceof LeapBridgeHandler leapBridge) {
+            Boolean reports = leapBridge.reportsBatteryLevels();
+            if (reports != null && reports != hasLowBatteryChannel()) {
+                reconfigureChannels();
+            }
+        }
         super.initDeviceState();
         refreshBatteryLevel();
     }
@@ -129,6 +140,10 @@ public class PicoKeypadHandler extends BaseKeypadHandler {
             return;
         }
         super.channelLinked(channelUID);
+    }
+
+    private boolean hasLowBatteryChannel() {
+        return getThing().getChannel(CHANNEL_LOW_BATTERY) != null;
     }
 
     private void refreshBatteryLevel() {
