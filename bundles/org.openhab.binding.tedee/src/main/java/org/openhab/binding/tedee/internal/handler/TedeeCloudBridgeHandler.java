@@ -221,8 +221,8 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
 
         try {
             List<TedeeLock> locks = currentApi.getLocks();
-            updateKeypads(currentApi.getKeypads(), locks);
             updateStatus(ThingStatus.ONLINE);
+            refreshKeypads(currentApi, locks);
         } catch (TedeeApiException e) {
             logger.warn("Tedee Cloud check failed: {}", e.getMessage());
 
@@ -293,14 +293,30 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     void refreshDevices() {
         scheduler.execute(() -> {
             try {
-                if (!disposed) {
+                if (!disposed && !registeredKeypads.isEmpty()) {
                     TedeeCloudApi currentApi = apiOrThrow();
-                    updateKeypads(currentApi.getKeypads(), currentApi.getLocks());
+                    refreshKeypads(currentApi, currentApi.getLocks());
                 }
             } catch (TedeeApiException e) {
-                logger.debug("Tedee Cloud keypad refresh failed: {}", e.getMessage());
+                logger.debug("Tedee Cloud lock refresh failed: {}", e.getMessage());
+            } catch (RuntimeException e) {
+                logger.error("Unexpected error during Tedee Cloud lock refresh", e);
             }
         });
+    }
+
+    private void refreshKeypads(TedeeCloudApi currentApi, List<TedeeLock> locks) {
+        if (disposed || registeredKeypads.isEmpty()) {
+            return;
+        }
+
+        try {
+            updateKeypads(currentApi.getKeypads(), locks);
+        } catch (TedeeApiException e) {
+            logger.debug("Tedee Cloud keypad refresh failed: {}", e.getMessage());
+        } catch (RuntimeException e) {
+            logger.error("Unexpected error during Tedee Cloud keypad refresh", e);
+        }
     }
 
     private void updateKeypads(List<TedeeKeypad> keypads, List<TedeeLock> locks) {
