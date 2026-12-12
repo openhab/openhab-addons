@@ -24,10 +24,12 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -104,6 +106,7 @@ public class VerisureSession {
     private int apiServerInUseIndex = 0;
     private int numberOfEvents = 15;
     private static final int REQUEST_TIMEOUT_MS = 10_000;
+    private static final int DISPOSE_TIMEOUT_MS = 5_000;
     private static final String USER_NAME = "username";
     private static final String VID = "vid";
     private static final String JSESSIONID = "JSESSIONID";
@@ -126,6 +129,7 @@ public class VerisureSession {
     private @Nullable String mfaCode;
     private boolean installationsLoaded;
     private volatile boolean disposed;
+    private final Set<Request> requests = new HashSet<>();
     private final VerisureMfaState mfaState;
     private final Storage<String> storage;
     private final String trustTokenKey;
@@ -149,8 +153,14 @@ public class VerisureSession {
             this.userName = userName;
             this.password = password;
             this.mfaCode = mfaCode;
-            // The client is shared, so the cookies can belong to the session of another user
-            cookieStore().claim(this, userName);
+            synchronized (requests) {
+                // A session that is replaced must not take the store back from the next session
+                if (disposed) {
+                    return false;
+                }
+                // The client is shared, so the cookies can belong to the session of another user
+                cookieStore().claim(this, userName);
+            }
             // Forgets the trusted device of another user
             loadTrustToken(userName);
             if (!mfaState.isCodeRequested(userName) || !mfaState.isNewCode(mfaCode)) {
@@ -178,11 +188,56 @@ public class VerisureSession {
     }
 
     /**
-     * Stops the session from logging in and from changing the cookies or the trust token.
+     * Stops the session from logging in and from changing the cookies or the trust token. Returns when the requests
+     * of the session have ended, as the client adds the cookies of a response to the store of the current session.
      */
     public void dispose() {
         synchronized (storage) {
             disposed = true;
+        }
+        synchronized (requests) {
+            Throwable cause = new CancellationException("The session is disposed");
+            List.copyOf(requests).forEach(request -> request.abort(cause));
+            long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DISPOSE_TIMEOUT_MS);
+            try {
+                for (long left = end - System.nanoTime(); !requests.isEmpty()
+                        && left > 0; left = end - System.nanoTime()) {
+                    TimeUnit.NANOSECONDS.timedWait(requests, left);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            if (!requests.isEmpty()) {
+                logger.warn("{} requests of the previous session have not ended", requests.size());
+            }
+        }
+    }
+
+    /**
+     * Sends a request that {@link #dispose()} aborts and waits for.
+     */
+    ContentResponse send(Request request) throws ExecutionException, InterruptedException, TimeoutException {
+        synchronized (requests) {
+            if (disposed) {
+                throw new ExecutionException(new CancellationException("The session is disposed"));
+            }
+            requests.add(request);
+        }
+        // An interrupted send returns before the request has ended
+        request.onComplete(result -> ended(request));
+        try {
+            return request.send();
+        } catch (RuntimeException e) {
+            // The request was never sent
+            ended(request);
+            throw e;
+        }
+    }
+
+    private void ended(Request request) {
+        synchronized (requests) {
+            requests.remove(request);
+            requests.notifyAll();
         }
     }
 
@@ -309,7 +364,7 @@ public class VerisureSession {
     public void configureInstallationInstance(BigDecimal installationId)
             throws ExecutionException, InterruptedException, TimeoutException {
         String url = SET_INSTALLATION + installationId;
-        httpClient.GET(url);
+        send(httpClient.newRequest(url));
     }
 
     public @Nullable String getCsrfToken() throws ExecutionException, InterruptedException, TimeoutException {
@@ -318,7 +373,7 @@ public class VerisureSession {
         // The login page is fetched without the cookies of the session
         cookieStore.setTemporary(this, new HttpCookieStore.Empty());
         try {
-            ContentResponse response = httpClient.newRequest(LOGIN).method(HttpMethod.GET).send();
+            ContentResponse response = send(httpClient.newRequest(LOGIN).method(HttpMethod.GET));
             html = response.getContentAsString();
             logger.trace("url: {} html: {}", LOGIN, html);
         } finally {
@@ -345,7 +400,7 @@ public class VerisureSession {
     }
 
     private void analyzeCookies() {
-        HttpCookieStore c = httpClient.getHttpCookieStore();
+        HttpCookieStore c = cookies();
         List<HttpCookie> cookies = c.all();
         final List<HttpCookie> unmodifiableList = List.of(cookies.toArray(new HttpCookie[] {}));
         unmodifiableList.forEach(cookie -> {
@@ -554,7 +609,7 @@ public class VerisureSession {
         logger.debug("HTTP POST Request {}.", request.toString());
         // Log cookies being sent for debugging
         if (url.contains(LOGON_SUF)) {
-            HttpCookieStore cookieStore = httpClient.getHttpCookieStore();
+            HttpCookieStore cookieStore = cookies();
             try {
                 URI requestUri = new URI(url);
                 List<String> cookies = cookieStore.match(requestUri).stream().map(HttpCookie::getName).toList();
@@ -563,7 +618,7 @@ public class VerisureSession {
                 logger.debug("Could not parse URI for cookie logging");
             }
         }
-        return request.send();
+        return send(request);
     }
 
     private <T> T postJSONVerisureAPI(String url, String data, Class<T> jsonClass)
@@ -786,13 +841,13 @@ public class VerisureSession {
             if (!areWeLoggedIn()) {
                 if (mfaState.isCodeRequested(userName)) {
                     // A new login would invalidate the requested code
-                    return validateMfaCode() && completeLogin(httpClient.getHttpCookieStore());
+                    return validateMfaCode() && completeLogin(cookies());
                 }
                 vid = "";
                 vsAccess = "";
                 logger.debug("Attempting to log in to {}, remove all cookies to ensure a fresh session", BASE_URL);
                 URI authUri = new URI(BASE_URL);
-                HttpCookieStore store = httpClient.getHttpCookieStore();
+                HttpCookieStore store = cookies();
                 store.match(authUri).forEach(cookie -> {
                     store.remove(authUri, cookie);
                 });
@@ -810,7 +865,7 @@ public class VerisureSession {
                     h.add("Sec-Fetch-User", "?1");
                 });
                 loginPageRequest.timeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-                ContentResponse loginPageResponse = loginPageRequest.send();
+                ContentResponse loginPageResponse = send(loginPageRequest);
                 logger.debug("Login page response status: {}", loginPageResponse.getStatus());
 
                 // Step 2: Call /auth/login to get tokens, a trusted device is not asked for a verification code
@@ -874,7 +929,7 @@ public class VerisureSession {
             h.add(HttpHeader.REFERER, "https://mypages.verisure.com/login");
         }).followRedirects(false);
 
-        ContentResponse response = request.send();
+        ContentResponse response = send(request);
         String content = response.getContentAsString();
         logTraceWithPattern(response.getStatus(), content);
         return true;
@@ -917,7 +972,7 @@ public class VerisureSession {
         JsonObject data = new JsonObject();
         data.addProperty("token", code);
         // Only a new token proves that the code was accepted
-        List<String> previousAccessTokens = httpClient.getHttpCookieStore().all().stream()
+        List<String> previousAccessTokens = cookies().all().stream()
                 .filter(cookie -> VS_ACCESS.equals(cookie.getName())).map(HttpCookie::getValue).toList();
         ContentResponse response;
         try {
@@ -1711,6 +1766,10 @@ public class VerisureSession {
         return (SwitchableCookieStore) httpClient.getHttpCookieStore();
     }
 
+    private HttpCookieStore cookies() {
+        return cookieStore().of(this);
+    }
+
     /**
      * Jetty 12 cannot replace the cookie store of a started client, so {@link VerisureHandlerFactory} installs this
      * store before starting the client and the session switches the store it delegates to.
@@ -1769,6 +1828,53 @@ public class VerisureSession {
         private synchronized HttpCookieStore active() {
             HttpCookieStore temporary = this.temporary;
             return temporary != null ? temporary : delegate;
+        }
+
+        /**
+         * @return the cookies of the store while the session is the owner, otherwise an empty store that ignores
+         *         changes
+         */
+        HttpCookieStore of(Object owner) {
+            return new HttpCookieStore() {
+                @Override
+                public boolean add(URI uri, HttpCookie cookie) {
+                    synchronized (SwitchableCookieStore.this) {
+                        return isOwner() && active().add(uri, cookie);
+                    }
+                }
+
+                @Override
+                public List<HttpCookie> all() {
+                    synchronized (SwitchableCookieStore.this) {
+                        return isOwner() ? active().all() : List.of();
+                    }
+                }
+
+                @Override
+                public List<HttpCookie> match(URI uri) {
+                    synchronized (SwitchableCookieStore.this) {
+                        return isOwner() ? active().match(uri) : List.of();
+                    }
+                }
+
+                @Override
+                public boolean remove(URI uri, HttpCookie cookie) {
+                    synchronized (SwitchableCookieStore.this) {
+                        return isOwner() && active().remove(uri, cookie);
+                    }
+                }
+
+                @Override
+                public boolean clear() {
+                    synchronized (SwitchableCookieStore.this) {
+                        return isOwner() && active().clear();
+                    }
+                }
+
+                private boolean isOwner() {
+                    return owner.equals(SwitchableCookieStore.this.owner);
+                }
+            };
         }
 
         @Override

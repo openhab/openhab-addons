@@ -15,11 +15,22 @@ package org.openhab.binding.verisure.internal;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -100,6 +111,101 @@ public class VerisureSessionOwnershipTest {
         session().saveTrustToken(OTHER_USER, "vs-trust-2", "secret");
         assertNull(previous.loadTrustToken(USER));
         assertNotNull(session().loadTrustToken(OTHER_USER));
+    }
+
+    @Test
+    public void previousSessionCannotChangeTheCookies() {
+        SwitchableCookieStore store = new SwitchableCookieStore();
+        store.claim("session1", USER);
+        HttpCookieStore cookiesOfSession1 = store.of("session1");
+        assertTrue(cookiesOfSession1.add(API, HttpCookie.from("vs-access", "token")));
+
+        store.claim("session2", USER);
+        assertTrue(cookiesOfSession1.all().isEmpty());
+        assertTrue(cookiesOfSession1.match(API).isEmpty());
+        assertFalse(cookiesOfSession1.add(API, HttpCookie.from("username", USER)));
+        assertFalse(cookiesOfSession1.clear());
+        assertEquals(1, store.of("session2").all().size());
+    }
+
+    @Test
+    public void disposedSessionCannotClaimTheCookieStore() {
+        SwitchableCookieStore store = new SwitchableCookieStore();
+        HttpClient httpClient = mock(HttpClient.class);
+        when(httpClient.getHttpCookieStore()).thenReturn(store);
+        VerisureSession previous = new VerisureSession(httpClient, new VerisureMfaState(), storage, BRIDGE);
+        previous.dispose();
+        store.claim("session2", OTHER_USER);
+        store.add(API, HttpCookie.from("vs-access", "other"));
+
+        assertFalse(previous.initialize("auth", null, USER, "password", null));
+        assertEquals(1, store.of("session2").all().size());
+    }
+
+    @Test
+    public void disposeEndsTheRequestsOfTheSession() throws Exception {
+        CountDownLatch requestReceived = new CountDownLatch(1);
+        CountDownLatch sessionDisposed = new CountDownLatch(1);
+        CountDownLatch responseSent = new CountDownLatch(1);
+        SwitchableCookieStore store = new SwitchableCookieStore();
+        HttpClient httpClient = new HttpClient();
+        httpClient.setHttpCookieStore(store);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try (ServerSocket server = new ServerSocket(0)) {
+            String url = "http://localhost:" + server.getLocalPort();
+            executor.submit(() -> {
+                // The redirected request is answered with a cookie when the session is disposed
+                try (Socket redirect = server.accept()) {
+                    readRequest(redirect);
+                    write(redirect, "HTTP/1.1 302 Found\r\nLocation: " + url
+                            + "/next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                }
+                try (Socket late = server.accept()) {
+                    readRequest(late);
+                    requestReceived.countDown();
+                    sessionDisposed.await(10, TimeUnit.SECONDS);
+                    write(late, "HTTP/1.1 200 OK\r\nSet-Cookie: vs-access=late; Path=/\r\nContent-Length: 0\r\n\r\n");
+                } catch (IOException e) {
+                    // The request is aborted
+                } finally {
+                    responseSent.countDown();
+                }
+                return null;
+            });
+            httpClient.start();
+            VerisureSession previous = new VerisureSession(httpClient, new VerisureMfaState(), storage, BRIDGE);
+            store.claim(previous, USER);
+            Future<?> request = executor.submit(() -> previous.send(httpClient.newRequest(url)));
+            assertTrue(requestReceived.await(10, TimeUnit.SECONDS));
+
+            previous.dispose();
+            store.claim("session2", USER);
+            sessionDisposed.countDown();
+
+            assertTrue(responseSent.await(10, TimeUnit.SECONDS));
+            assertThrows(ExecutionException.class, () -> request.get(10, TimeUnit.SECONDS));
+            assertThrows(ExecutionException.class, () -> previous.send(httpClient.newRequest(url)));
+            assertTrue(store.all().isEmpty());
+        } finally {
+            executor.shutdownNow();
+            httpClient.stop();
+        }
+    }
+
+    private static void readRequest(Socket socket) throws IOException {
+        InputStream in = socket.getInputStream();
+        StringBuilder request = new StringBuilder();
+        for (int c = in.read(); c >= 0 && !request.toString().endsWith("\r\n\r\n"); c = in.read()) {
+            request.append((char) c);
+            if (request.toString().endsWith("\r\n\r\n")) {
+                return;
+            }
+        }
+    }
+
+    private static void write(Socket socket, String response) throws IOException {
+        socket.getOutputStream().write(response.getBytes(StandardCharsets.ISO_8859_1));
+        socket.getOutputStream().flush();
     }
 
     private VerisureSession session() {
