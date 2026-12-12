@@ -15,6 +15,7 @@ package org.openhab.binding.tedee.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
@@ -87,6 +89,69 @@ class TedeeCloudBridgeHandlerTest {
             verify(client).newRequest(KEYPADS_URL);
             assertTrue(handler.lastStatus == ThingStatus.ONLINE);
         } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void shouldIgnoreKeypadResponseFromPreviousApiSession() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        Request request = mock(Request.class, RETURNS_SELF);
+        ContentResponse locksResponse = response(HttpStatus.OK_200,
+                "{\"result\":[{\"id\":123,\"name\":\"Front door\"}]}");
+        ContentResponse keypadsResponse = response(HttpStatus.OK_200,
+                "{\"result\":[{\"id\":456,\"name\":\"Keypad\",\"isConnected\":true," + "\"connectedToLockId\":123}]}");
+        ContentResponse newKeypadsResponse = response(HttpStatus.FORBIDDEN_403, "");
+        CountDownLatch oldKeypadRequestStarted = new CountDownLatch(1);
+        CountDownLatch releaseOldKeypadRequest = new CountDownLatch(1);
+        CountDownLatch oldKeypadRequestFinished = new CountDownLatch(1);
+        CountDownLatch newLockRequestStarted = new CountDownLatch(1);
+        CountDownLatch releaseNewLockRequest = new CountDownLatch(1);
+        AtomicInteger requestCount = new AtomicInteger();
+
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenAnswer(invocation -> {
+            return switch (requestCount.incrementAndGet()) {
+                case 1 -> locksResponse;
+                case 2 -> {
+                    oldKeypadRequestStarted.countDown();
+                    try {
+                        releaseOldKeypadRequest.await(5, TimeUnit.SECONDS);
+                    } finally {
+                        oldKeypadRequestFinished.countDown();
+                    }
+                    yield keypadsResponse;
+                }
+                case 3 -> {
+                    newLockRequestStarted.countDown();
+                    releaseNewLockRequest.await(5, TimeUnit.SECONDS);
+                    yield locksResponse;
+                }
+                case 4 -> newKeypadsResponse;
+                default -> throw new IllegalStateException("Unexpected Tedee Cloud request");
+            };
+        });
+
+        TestableTedeeCloudBridgeHandler handler = handler(client);
+        handler.registerKeypadHandler(456, mock(TedeeKeypadHandler.class));
+        try {
+            handler.initialize();
+            assertTrue(oldKeypadRequestStarted.await(5, TimeUnit.SECONDS));
+
+            handler.dispose();
+            handler.initialize();
+            TedeeKeypadHandler replacementHandler = mock(TedeeKeypadHandler.class);
+            handler.registerKeypadHandler(456, replacementHandler);
+            assertTrue(newLockRequestStarted.await(5, TimeUnit.SECONDS));
+
+            releaseOldKeypadRequest.countDown();
+            assertTrue(oldKeypadRequestFinished.await(5, TimeUnit.SECONDS));
+            verify(replacementHandler, never()).updateKeypadData(any(), anyString());
+
+            releaseNewLockRequest.countDown();
+        } finally {
+            releaseOldKeypadRequest.countDown();
+            releaseNewLockRequest.countDown();
             handler.dispose();
         }
     }

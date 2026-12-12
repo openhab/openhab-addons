@@ -56,7 +56,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     private final HttpClient client;
     private final Logger logger = LoggerFactory.getLogger(TedeeCloudBridgeHandler.class);
 
-    private @Nullable TedeeCloudApi api;
+    private volatile @Nullable TedeeCloudApi api;
     private @Nullable ScheduledFuture<?> job;
     private TedeeCloudConfiguration cfg = new TedeeCloudConfiguration();
     private final Map<Integer, TedeeKeypadHandler> registeredKeypads = new ConcurrentHashMap<>();
@@ -306,12 +306,15 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     }
 
     private void refreshKeypads(TedeeCloudApi currentApi, List<TedeeLock> locks) {
-        if (disposed || registeredKeypads.isEmpty()) {
+        if (!isCurrentApi(currentApi) || registeredKeypads.isEmpty()) {
             return;
         }
 
         try {
-            updateKeypads(currentApi.getKeypads(), locks);
+            List<TedeeKeypad> keypads = currentApi.getKeypads();
+            if (isCurrentApi(currentApi)) {
+                updateKeypads(currentApi, keypads, locks);
+            }
         } catch (TedeeApiException e) {
             logger.debug("Tedee Cloud keypad refresh failed: {}", e.getMessage());
         } catch (RuntimeException e) {
@@ -319,8 +322,12 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         }
     }
 
-    private void updateKeypads(List<TedeeKeypad> keypads, List<TedeeLock> locks) {
-        if (disposed) {
+    private boolean isCurrentApi(TedeeCloudApi currentApi) {
+        return !disposed && api == currentApi;
+    }
+
+    private void updateKeypads(TedeeCloudApi currentApi, List<TedeeKeypad> keypads, List<TedeeLock> locks) {
+        if (!isCurrentApi(currentApi)) {
             return;
         }
 
