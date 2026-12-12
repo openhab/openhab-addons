@@ -44,23 +44,33 @@ class CancellableLockTest {
 
     /**
      * A thread that waits for the lock. Its outcome is null if it acquired the lock, or the exception it failed with.
-     * The constructor returns once the thread is blocked waiting for the lock.
+     * By default the constructor returns once the thread is blocked waiting for the lock.
      */
     private static class Waiter {
         final CompletableFuture<@Nullable Throwable> outcome = new CompletableFuture<>();
         final Thread thread;
 
         Waiter(CancellableLock lock) {
+            this(lock, true);
+        }
+
+        /**
+         * @param awaitBlocked whether to return only once the thread is blocked waiting for the lock. Not possible if
+         *            the thread is expected to fail without waiting.
+         */
+        Waiter(CancellableLock lock, boolean awaitBlocked) {
             thread = new Thread(() -> {
-                try (CancellableLock.Permit permit = lock.acquire()) {
+                try (CancellableLock.Permit ignored = lock.acquire()) {
                     outcome.complete(null);
-                } catch (Throwable t) {
-                    outcome.complete(t);
+                } catch (InterruptedException | RuntimeException e) {
+                    outcome.complete(e);
                 }
             });
             thread.setDaemon(true);
             thread.start();
-            awaitWaiting(thread);
+            if (awaitBlocked) {
+                awaitWaiting(thread);
+            }
         }
     }
 
@@ -74,16 +84,14 @@ class CancellableLockTest {
 
     @Test
     void acquireAndReleaseCanBeRepeated() throws Exception {
-        try (CancellableLock.Permit permit = lock.acquire()) {
-        }
-        try (CancellableLock.Permit permit = lock.acquire()) {
-        }
+        lock.acquire().close();
+        lock.acquire().close();
     }
 
     @Test
     void waiterAcquiresLockWhenHolderReleasesIt() throws Exception {
         Waiter waiter;
-        try (CancellableLock.Permit permit = lock.acquire()) {
+        try (CancellableLock.Permit ignored = lock.acquire()) {
             waiter = new Waiter(lock);
             assertFalse(waiter.outcome.isDone());
         }
@@ -91,76 +99,30 @@ class CancellableLockTest {
     }
 
     @Test
-    void cancelAllRunsCancelActionOfHolder() throws Exception {
+    void closeRunsCancelActionOfHolder() throws Exception {
         AtomicInteger cancelled = new AtomicInteger();
         try (CancellableLock.Permit permit = lock.acquire()) {
             permit.onCancel(cancelled::incrementAndGet);
 
-            lock.cancelAll();
+            lock.close();
 
             assertEquals(1, cancelled.get());
         }
     }
 
     @Test
-    void cancelAllFailsWaitingThreads() throws Exception {
+    void closeFailsAllWaitingThreads() throws Exception {
         Waiter first;
         Waiter second;
-        try (CancellableLock.Permit permit = lock.acquire()) {
+        try (CancellableLock.Permit ignored = lock.acquire()) {
             first = new Waiter(lock);
             second = new Waiter(lock);
 
-            lock.cancelAll();
+            lock.close();
         }
+        // the second one is only handed the lock if the first one released it
         assertInstanceOf(CancellationException.class, first.outcome.get(10, TimeUnit.SECONDS));
         assertInstanceOf(CancellationException.class, second.outcome.get(10, TimeUnit.SECONDS));
-    }
-
-    @Test
-    void cancelledWaitersDoNotKeepTheLock() throws Exception {
-        Waiter waiter;
-        try (CancellableLock.Permit permit = lock.acquire()) {
-            waiter = new Waiter(lock);
-            lock.cancelAll();
-        }
-        assertInstanceOf(CancellationException.class, waiter.outcome.get(10, TimeUnit.SECONDS));
-        // would block forever if the cancelled waiter had left the lock locked
-        try (CancellableLock.Permit permit = lock.acquire()) {
-        }
-    }
-
-    @Test
-    void lockIsUsableAfterCancelAll() throws Exception {
-        lock.cancelAll();
-
-        AtomicInteger cancelled = new AtomicInteger();
-        try (CancellableLock.Permit permit = lock.acquire()) {
-            permit.onCancel(cancelled::incrementAndGet);
-        }
-        assertEquals(0, cancelled.get());
-    }
-
-    @Test
-    void cancelAllDoesNotCancelHolderThatAcquiredAfterIt() throws Exception {
-        lock.cancelAll();
-        AtomicInteger cancelled = new AtomicInteger();
-        try (CancellableLock.Permit permit = lock.acquire()) {
-            permit.onCancel(cancelled::incrementAndGet);
-            // a second cancellation is what cancels it
-            lock.cancelAll();
-            assertEquals(1, cancelled.get());
-        }
-    }
-
-    @Test
-    void onCancelFailsIfHolderWasAlreadyCancelled() throws Exception {
-        try (CancellableLock.Permit permit = lock.acquire()) {
-            lock.cancelAll();
-
-            AtomicInteger cancelled = new AtomicInteger();
-            assertThrows(CancellationException.class, () -> permit.onCancel(cancelled::incrementAndGet));
-            assertEquals(0, cancelled.get());
-        }
     }
 
     @Test
@@ -171,24 +133,36 @@ class CancellableLockTest {
     }
 
     @Test
-    void closeCancelsHolderAndWaiters() throws Exception {
-        AtomicInteger cancelled = new AtomicInteger();
-        Waiter waiter;
-        try (CancellableLock.Permit permit = lock.acquire()) {
-            permit.onCancel(cancelled::incrementAndGet);
-            waiter = new Waiter(lock);
-
+    void acquireFailsAfterCloseEvenIfHolderStillHoldsLock() throws Exception {
+        try (CancellableLock.Permit ignored = lock.acquire()) {
             lock.close();
 
-            assertEquals(1, cancelled.get());
+            Waiter waiter = new Waiter(lock, false);
+            assertInstanceOf(CancellationException.class, waiter.outcome.get(10, TimeUnit.SECONDS));
         }
-        assertInstanceOf(CancellationException.class, waiter.outcome.get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void onCancelFailsIfLockWasAlreadyClosed() throws Exception {
+        try (CancellableLock.Permit permit = lock.acquire()) {
+            lock.close();
+
+            AtomicInteger cancelled = new AtomicInteger();
+            assertThrows(CancellationException.class, () -> permit.onCancel(cancelled::incrementAndGet));
+            assertEquals(0, cancelled.get());
+        }
+    }
+
+    @Test
+    void closeCanBeCalledRepeatedlyAndWithoutHolder() {
+        lock.close();
+        lock.close();
     }
 
     @Test
     void interruptingWaiterFailsItAndLeavesLockUsable() throws Exception {
         Waiter waiter;
-        try (CancellableLock.Permit permit = lock.acquire()) {
+        try (CancellableLock.Permit ignored = lock.acquire()) {
             waiter = new Waiter(lock);
 
             waiter.thread.interrupt();
@@ -196,7 +170,6 @@ class CancellableLockTest {
             assertInstanceOf(InterruptedException.class, waiter.outcome.get(10, TimeUnit.SECONDS));
         }
         // the interrupted waiter must not have taken or leaked the lock
-        try (CancellableLock.Permit permit = lock.acquire()) {
-        }
+        lock.acquire().close();
     }
 }

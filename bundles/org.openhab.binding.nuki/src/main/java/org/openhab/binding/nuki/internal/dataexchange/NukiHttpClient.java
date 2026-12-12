@@ -48,7 +48,7 @@ import com.google.gson.Gson;
  * The {@link NukiHttpClient} class is responsible for getting data from the Nuki Bridge.
  * <p>
  * Failed requests are reported by the returned response. The exception is a request cancelled by
- * {@link #cancelPending()} or {@link #close()}, or whose thread was interrupted while waiting for the Bridge: every
+ * {@link #close()}, or whose thread was interrupted while waiting for the Bridge: every
  * request method then throws {@link CancellationException}. Callers that are not expected to run during shutdown
  * must catch it, as an exception escaping a periodic task stops that task.
  *
@@ -57,7 +57,7 @@ import com.google.gson.Gson;
  * @author Jan Vybíral - Request timeout, cancellation of pending requests
  */
 @NonNullByDefault
-public class NukiHttpClient {
+public class NukiHttpClient implements AutoCloseable {
 
     private final Logger logger = LoggerFactory.getLogger(NukiHttpClient.class);
 
@@ -85,33 +85,18 @@ public class NukiHttpClient {
     }
 
     /**
-     * Aborts the request being executed and fails all requests that are waiting for it, without closing this client.
-     * Requests made after this call are executed normally. Cancelled requests throw {@link CancellationException}.
+     * Shuts this client down for good: aborts the request being executed, fails all requests which are waiting for it
+     * and rejects all new ones. They throw {@link CancellationException}.
      */
-    public void cancelPending() {
-        requestLock.cancelAll();
-    }
-
-    /**
-     * Cancels all pending requests (see {@link #cancelPending()}) and makes all future requests fail immediately.
-     */
+    @Override
     public void close() {
         requestLock.close();
     }
 
     private ContentResponse executeRequest(URI uri) throws InterruptedException, ExecutionException, TimeoutException {
-        return executeRequest(uri, requestTimeoutSeconds);
-    }
-
-    /**
-     * @param timeoutSeconds time limit of this request. It does not include the time spent waiting for previous
-     *            requests to finish.
-     */
-    private ContentResponse executeRequest(URI uri, int timeoutSeconds)
-            throws InterruptedException, ExecutionException, TimeoutException {
         try (CancellableLock.Permit permit = requestLock.acquire()) {
             logger.debug("executeRequest({})", uri);
-            Request request = httpClient.newRequest(uri).method(HttpMethod.GET).timeout(timeoutSeconds,
+            Request request = httpClient.newRequest(uri).method(HttpMethod.GET).timeout(requestTimeoutSeconds,
                     TimeUnit.SECONDS);
             permit.onCancel(() -> request.abort(new CancellationException("Request cancelled")));
             ContentResponse contentResponse = request.send();
@@ -120,17 +105,13 @@ public class NukiHttpClient {
         }
     }
 
-    private NukiBaseResponse handleException(Exception e) {
-        return handleException(e, requestTimeoutSeconds);
-    }
-
     /**
      * Translates a failed request to a response. Cancellation is not a failure of the request but a decision to stop
      * waiting for its result, so it is not translated.
      *
      * @throws CancellationException if the request was cancelled or the waiting thread was interrupted
      */
-    private NukiBaseResponse handleException(Exception e, int timeoutSeconds) {
+    private NukiBaseResponse handleException(Exception e) {
         if (e instanceof InterruptedException) {
             Thread.currentThread().interrupt();
             throw (CancellationException) new CancellationException("Request interrupted").initCause(e);
@@ -140,7 +121,7 @@ public class NukiHttpClient {
             throw cancellation;
         } else if (e instanceof TimeoutException) {
             logger.debug("Request timed out after {}s! Check IP/Port configuration and if Nuki Bridge is powered on!",
-                    timeoutSeconds);
+                    requestTimeoutSeconds);
             return new NukiBaseResponse(HttpStatus.REQUEST_TIMEOUT_408,
                     "Request timed out! Check IP/Port configuration and if Nuki Bridge is powered on!");
         } else if (e instanceof ExecutionException) {
@@ -286,17 +267,9 @@ public class NukiHttpClient {
     }
 
     public BridgeCallbackListResponse getBridgeCallbackList() {
-        return getBridgeCallbackList(requestTimeoutSeconds);
-    }
-
-    /**
-     * @param timeoutSeconds time limit of this request instead of the configured one, e.g. to make a best-effort
-     *            cleanup fail fast
-     */
-    public BridgeCallbackListResponse getBridgeCallbackList(int timeoutSeconds) {
         logger.debug("getBridgeCallbackList() in thread {}", Thread.currentThread().threadId());
         try {
-            ContentResponse contentResponse = executeRequest(linkBuilder.callbackList(), timeoutSeconds);
+            ContentResponse contentResponse = executeRequest(linkBuilder.callbackList());
             int status = contentResponse.getStatus();
             String response = contentResponse.getContentAsString();
             logger.debug("getBridgeCallbackList status[{}] response[{}]", status, response);
@@ -311,22 +284,14 @@ public class NukiHttpClient {
             }
         } catch (Exception e) {
             logger.debug("Could not execute Callback List! Exception[{}]", e.getMessage());
-            return new BridgeCallbackListResponse(handleException(e, timeoutSeconds));
+            return new BridgeCallbackListResponse(handleException(e));
         }
     }
 
     public BridgeCallbackRemoveResponse getBridgeCallbackRemove(int id) {
-        return getBridgeCallbackRemove(id, requestTimeoutSeconds);
-    }
-
-    /**
-     * @param timeoutSeconds time limit of this request instead of the configured one, e.g. to make a best-effort
-     *            cleanup fail fast
-     */
-    public BridgeCallbackRemoveResponse getBridgeCallbackRemove(int id, int timeoutSeconds) {
         logger.debug("getBridgeCallbackRemove({}) in thread {}", id, Thread.currentThread().threadId());
         try {
-            ContentResponse contentResponse = executeRequest(linkBuilder.callbackRemove(id), timeoutSeconds);
+            ContentResponse contentResponse = executeRequest(linkBuilder.callbackRemove(id));
             int status = contentResponse.getStatus();
             String response = contentResponse.getContentAsString();
             logger.debug("getBridgeCallbackRemove status[{}] response[{}]", status, response);
@@ -342,7 +307,7 @@ public class NukiHttpClient {
             }
         } catch (Exception e) {
             logger.debug("Could not execute Callback Remove! Exception[{}]", e.getMessage());
-            return new BridgeCallbackRemoveResponse(handleException(e, timeoutSeconds));
+            return new BridgeCallbackRemoveResponse(handleException(e));
         }
     }
 }

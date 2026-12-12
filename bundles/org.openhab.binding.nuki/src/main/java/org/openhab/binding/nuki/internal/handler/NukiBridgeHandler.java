@@ -15,7 +15,6 @@ package org.openhab.binding.nuki.internal.handler;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
@@ -66,6 +65,8 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
     private static final int DISPOSE_REQUEST_TIMEOUT_SECONDS = 2;
 
     private final HttpClient httpClient;
+    @Nullable
+    private NukiLinkBuilder linkBuilder;
     @Nullable
     private NukiHttpClient nukiHttpClient;
     @Nullable
@@ -125,8 +126,9 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
                     getThing().getUID());
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "apiToken setting is unset");
         } else {
-            NukiLinkBuilder linkBuilder = new NukiLinkBuilder(ip, port, apiToken, this.config.secureToken);
-            nukiHttpClient = new NukiHttpClient(httpClient, linkBuilder, config.timeout);
+            NukiLinkBuilder builder = new NukiLinkBuilder(ip, port, apiToken, this.config.secureToken);
+            linkBuilder = builder;
+            nukiHttpClient = new NukiHttpClient(httpClient, builder, config.timeout);
             scheduler.execute(this::initializeHandler);
             checkBridgeOnlineJob = scheduler.scheduleWithFixedDelay(this::checkBridgeOnline, JOB_INTERVAL, JOB_INTERVAL,
                     TimeUnit.SECONDS);
@@ -147,15 +149,21 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
         }
         checkBridgeOnlineJob = null;
 
+        // Nothing may use the client from now on, so that no request can delay the callback unregistration. The
+        // Bridge handles one request at a time, so the running request has to be aborted too.
         NukiHttpClient client = nukiHttpClient;
         if (client != null) {
-            // The Bridge handles one request at a time. Release anything still running or queued, so that the
-            // callback can be unregistered without waiting for it, and make that last request fail fast.
-            client.cancelPending();
-            if (this.config.manageCallbacks) {
-                unregisterCallback();
-            }
             client.close();
+        }
+
+        NukiLinkBuilder builder = linkBuilder;
+        if (builder != null && this.config.manageCallbacks) {
+            // The client of this handler is shut down, so the cleanup uses its own one. It has a short timeout, as the
+            // cleanup is only best-effort and must not block the disposal for long.
+            try (NukiHttpClient cleanupClient = new NukiHttpClient(httpClient, builder,
+                    DISPOSE_REQUEST_TIMEOUT_SECONDS)) {
+                unregisterCallback(cleanupClient);
+            }
         }
     }
 
@@ -213,32 +221,15 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    private boolean isHttpClientNull() {
-        NukiHttpClient httpClient = getNukiHttpClient();
-        if (httpClient == null) {
-            logger.debug("HTTP Client not configured, switching bridge to OFFLINE");
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "HTTP Client not configured");
-            return true;
+    private @Nullable List<BridgeApiCallbackListCallbackDto> listCallbacks(NukiHttpClient client) {
+        BridgeCallbackListResponse bridgeCallbackListResponse = client.getBridgeCallbackList();
+        if (bridgeCallbackListResponse.isSuccess()) {
+            return bridgeCallbackListResponse.getCallbacks();
         } else {
-            return false;
+            logger.debug("Failed to list callbacks for Bridge[{}] - status {}, message {}", this.config.ip,
+                    bridgeCallbackListResponse.getStatus(), bridgeCallbackListResponse.getMessage());
+            return null;
         }
-    }
-
-    private @Nullable List<BridgeApiCallbackListCallbackDto> listCallbacks(int timeoutSeconds) {
-        if (isHttpClientNull()) {
-            return Collections.emptyList();
-        }
-
-        return withHttpClient(client -> {
-            BridgeCallbackListResponse bridgeCallbackListResponse = client.getBridgeCallbackList(timeoutSeconds);
-            if (bridgeCallbackListResponse.isSuccess()) {
-                return bridgeCallbackListResponse.getCallbacks();
-            } else {
-                logger.debug("Failed to list callbacks for Bridge[{}] - status {}, message {}", this.config.ip,
-                        bridgeCallbackListResponse.getStatus(), bridgeCallbackListResponse.getMessage());
-                return null;
-            }
-        }, null);
     }
 
     /**
@@ -271,7 +262,7 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
 
         logger.debug("manageNukiBridgeCallbacks() for Bridge[{}].", this.config.ip);
 
-        List<BridgeApiCallbackListCallbackDto> callbacks = listCallbacks(config.timeout);
+        List<BridgeApiCallbackListCallbackDto> callbacks = withHttpClient(this::listCallbacks, null);
         if (callbacks == null) {
             return;
         }
@@ -284,7 +275,7 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
 
         List<Integer> callbacksToRemove = new ArrayList<>(findStaleCallbackIds(callbacks, callback));
 
-        if (callbacks.size() - callbacksToRemove.size() == 3) {
+        if (callbacks.size() - callbacksToRemove.size() >= 3) {
             logger.debug("Already 3 callback URLs existing on Bridge[{}] - Removing ID 0!", this.config.ip);
             callbacksToRemove.add(0);
         }
@@ -307,14 +298,26 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
         });
     }
 
-    private void unregisterCallback() {
-        List<BridgeApiCallbackListCallbackDto> callbacks = listCallbacks(DISPOSE_REQUEST_TIMEOUT_SECONDS);
-        if (callbacks == null) {
+    /**
+     * Removes the callback of this handler from the Bridge.
+     *
+     * @param client Client to use, not the one of this handler as that is already shut down when disposing
+     */
+    private void unregisterCallback(NukiHttpClient client) {
+        String callback = callbackUrl;
+        if (callback == null) {
             return;
         }
 
-        callbacks.stream().filter(callback -> callback.getUrl().equals(callbackUrl))
-                .map(BridgeApiCallbackListCallbackDto::getId).forEach(callbackId -> withHttpClient(
-                        client -> client.getBridgeCallbackRemove(callbackId, DISPOSE_REQUEST_TIMEOUT_SECONDS)));
+        try {
+            List<BridgeApiCallbackListCallbackDto> callbacks = listCallbacks(client);
+            if (callbacks != null) {
+                callbacks.stream().filter(cb -> cb.getUrl().equals(callback))
+                        .map(BridgeApiCallbackListCallbackDto::getId).forEach(client::getBridgeCallbackRemove);
+            }
+        } catch (CancellationException e) {
+            // the thread disposing this handler was interrupted
+            logger.debug("Unregistering callback from Bridge[{}] was cancelled", this.config.ip);
+        }
     }
 }

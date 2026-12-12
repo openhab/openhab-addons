@@ -13,20 +13,18 @@
 package org.openhab.binding.nuki.internal.dataexchange;
 
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * A mutual exclusion lock whose current holder and all threads waiting for it can be cancelled at once.
+ * A mutual exclusion lock which can be closed for good, cancelling its current holder and all threads waiting for it.
  * <p>
- * Threads are served in the order they started waiting, and waiting can be interrupted. {@link #cancelAll()} runs the
+ * Threads are served in the order they started waiting, and waiting can be interrupted. {@link #close()} runs the
  * cancel action registered by the current holder (if any) so that the holder's work is aborted and the lock released.
- * Every {@link #acquire()} that started before the call then fails with a {@link CancellationException} instead of
- * returning, as soon as the lock would have been handed to it. The lock stays usable afterwards, acquisitions that
- * start after the call are not affected. {@link #close()} additionally rejects all future acquisitions.
+ * Every {@link #acquire()}, including those already waiting, then fails with a {@link CancellationException} as soon
+ * as the lock would have been handed to it.
  *
  * @author Jan Vybíral - Initial contribution
  */
@@ -34,8 +32,6 @@ import org.eclipse.jdt.annotation.Nullable;
 class CancellableLock {
 
     private final ReentrantLock lock = new ReentrantLock(true);
-    /** Incremented by every cancellation. An acquisition is cancelled if it differs from the value it started with. */
-    private final AtomicLong generation = new AtomicLong();
     private volatile boolean closed;
     private volatile @Nullable Permit holder;
 
@@ -44,47 +40,39 @@ class CancellableLock {
      * try-with-resources.
      *
      * @throws InterruptedException if interrupted while waiting
-     * @throws CancellationException if cancelled before the lock was acquired, or if the lock is closed
+     * @throws CancellationException if the lock was closed before the lock was acquired
      */
     Permit acquire() throws InterruptedException {
-        long acquireGeneration = generation.get();
-        throwIfCancelled(acquireGeneration);
+        throwIfClosed();
         lock.lockInterruptibly();
         try {
-            // cancelled while waiting for the previous holder
-            throwIfCancelled(acquireGeneration);
+            // closed while waiting for the previous holder
+            throwIfClosed();
         } catch (CancellationException e) {
             lock.unlock();
             throw e;
         }
-        return holder = new Permit(acquireGeneration);
+        Permit permit = new Permit();
+        holder = permit;
+        return permit;
     }
 
     /**
-     * Cancels the current holder and all threads waiting for the lock, leaving the lock usable for later
-     * acquisitions. Waiting threads are not woken up by this call, they fail once the holder has released the lock,
-     * so the holder must register a cancel action that makes it do so promptly.
+     * Rejects all future acquisitions and cancels the current holder and all threads waiting for the lock. Waiting
+     * threads are not woken up by this call, they fail once the holder has released the lock, so the holder must
+     * register a cancel action that makes it do so promptly.
      */
-    void cancelAll() {
-        generation.incrementAndGet();
+    void close() {
+        closed = true;
         Permit permit = holder;
-        // A holder that acquired the lock after the increment above is not cancelled
-        if (permit != null && permit.isCancelled()) {
+        if (permit != null) {
             permit.runCancelAction();
         }
     }
 
-    /**
-     * Cancels all current and waiting holders as {@link #cancelAll()} does, and rejects all future acquisitions.
-     */
-    void close() {
-        closed = true;
-        cancelAll();
-    }
-
-    private void throwIfCancelled(long acquireGeneration) {
-        if (closed || generation.get() != acquireGeneration) {
-            throw new CancellationException("Cancelled");
+    private void throwIfClosed() {
+        if (closed) {
+            throw new CancellationException("Closed");
         }
     }
 
@@ -93,31 +81,22 @@ class CancellableLock {
      */
     class Permit implements AutoCloseable {
 
-        private final long acquireGeneration;
         private volatile @Nullable Runnable cancelAction;
 
-        private Permit(long acquireGeneration) {
-            this.acquireGeneration = acquireGeneration;
+        private Permit() {
         }
 
         /**
          * Registers an action that aborts the work done while holding the lock. It is run by the thread that calls
-         * {@link CancellableLock#cancelAll()} or {@link CancellableLock#close()}, so it must be thread safe and
-         * must not block.
+         * {@link CancellableLock#close()}, so it must be thread safe and must not block.
          *
-         * @throws CancellationException if the holder was already cancelled, in which case the action is not run
+         * @throws CancellationException if the lock was already closed, in which case the action is not run
          */
         void onCancel(Runnable action) {
-            // Registered before checking, and cancellation counts before reading the action, so that one of the two
-            // always notices the other.
+            // Registered before checking, and the lock is marked closed before the action is read, so that one of
+            // the two always notices the other.
             cancelAction = action;
-            if (isCancelled()) {
-                throw new CancellationException("Cancelled");
-            }
-        }
-
-        private boolean isCancelled() {
-            return closed || generation.get() != acquireGeneration;
+            throwIfClosed();
         }
 
         private void runCancelAction() {
