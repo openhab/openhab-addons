@@ -900,7 +900,11 @@ public class VerisureSession {
             }
         } catch (ExecutionException | InterruptedException | TimeoutException | URISyntaxException
                 | HttpResponseException e) {
-            logger.warn("Failed to login {}", e.getMessage());
+            if (disposed) {
+                logger.debug("The login is ended as the session is disposed");
+            } else {
+                logger.warn("Failed to login {}", e.getMessage());
+            }
         }
         return false;
     }
