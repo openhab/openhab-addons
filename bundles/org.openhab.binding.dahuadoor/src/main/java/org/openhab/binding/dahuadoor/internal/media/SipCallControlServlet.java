@@ -23,6 +23,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.dahuadoor.internal.DahuaDoorBaseHandler;
 import org.openhab.binding.dahuadoor.internal.DahuaDoorHandlerFactory;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.servlet.whiteboard.HttpWhiteboardConstants;
@@ -45,6 +46,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * - POST /dahuadoor/sip/hangup?thing={thingUid}
  *
  * @author Sven Schad - Initial contribution
+ * @author Leo Siepel - Apply openHAB API Security
  */
 @NonNullByDefault
 public class SipCallControlServlet extends HttpServlet {
@@ -54,11 +56,14 @@ public class SipCallControlServlet extends HttpServlet {
 
     private final BundleContext bundleContext;
     private final DahuaDoorHandlerFactory handlerFactory;
+    private final AuthFilter authFilter;
     private @Nullable ServiceRegistration<Servlet> registration;
 
-    public SipCallControlServlet(BundleContext bundleContext, DahuaDoorHandlerFactory handlerFactory) {
+    public SipCallControlServlet(BundleContext bundleContext, DahuaDoorHandlerFactory handlerFactory,
+            AuthFilter authFilter) {
         this.bundleContext = bundleContext;
         this.handlerFactory = handlerFactory;
+        this.authFilter = authFilter;
     }
 
     public void activate() {
@@ -91,6 +96,9 @@ public class SipCallControlServlet extends HttpServlet {
     @NonNullByDefault({})
     protected void doGet(@Nullable HttpServletRequest req, @Nullable HttpServletResponse resp) throws IOException {
         if (req == null || resp == null) {
+            return;
+        }
+        if (!MediaRequestAuthorization.authorize(authFilter, req, resp)) {
             return;
         }
         addCorsHeaders(resp);
@@ -167,6 +175,9 @@ public class SipCallControlServlet extends HttpServlet {
     @NonNullByDefault({})
     protected void doPost(@Nullable HttpServletRequest req, @Nullable HttpServletResponse resp) throws IOException {
         if (req == null || resp == null) {
+            return;
+        }
+        if (!MediaRequestAuthorization.authorize(authFilter, req, resp)) {
             return;
         }
         addCorsHeaders(resp);

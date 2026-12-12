@@ -35,6 +35,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.dahuadoor.internal.DahuaDoorBaseHandler;
 import org.openhab.binding.dahuadoor.internal.DahuaDoorHandlerFactory;
 import org.openhab.binding.dahuadoor.internal.sip.SipClient;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.servlet.whiteboard.HttpWhiteboardConstants;
@@ -75,6 +76,7 @@ import jakarta.servlet.http.HttpSession;
  *
  * @author Dan Cunningham - Initial contribution
  * @author Sven Schad - Adapted for DahuaDoor binding
+ * @author Leo Siepel - Apply openHAB API Security
  */
 @NonNullByDefault
 public class PlayStreamServlet extends HttpServlet {
@@ -96,6 +98,7 @@ public class PlayStreamServlet extends HttpServlet {
 
     private final BundleContext bundleContext;
     private final DahuaDoorHandlerFactory handlerFactory;
+    private final AuthFilter authFilter;
     private @Nullable ServiceRegistration<Servlet> registration;
 
     /**
@@ -121,9 +124,11 @@ public class PlayStreamServlet extends HttpServlet {
     /** Number of currently registered streams; used to decide when to unregister the servlet. */
     private volatile int registrationCount = 0;
 
-    public PlayStreamServlet(BundleContext bundleContext, DahuaDoorHandlerFactory handlerFactory) {
+    public PlayStreamServlet(BundleContext bundleContext, DahuaDoorHandlerFactory handlerFactory,
+            AuthFilter authFilter) {
         this.bundleContext = bundleContext;
         this.handlerFactory = handlerFactory;
+        this.authFilter = authFilter;
     }
 
     // -------------------------------------------------------------------------
@@ -191,6 +196,9 @@ public class PlayStreamServlet extends HttpServlet {
     protected void doPost(@Nullable HttpServletRequest req, @Nullable HttpServletResponse resp)
             throws ServletException, IOException {
         if (req == null || resp == null) {
+            return;
+        }
+        if (!MediaRequestAuthorization.authorize(authFilter, req, resp)) {
             return;
         }
         addCorsHeaders(resp);
