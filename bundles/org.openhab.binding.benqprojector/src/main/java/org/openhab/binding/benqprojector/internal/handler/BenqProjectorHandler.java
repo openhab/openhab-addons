@@ -21,7 +21,6 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.benqprojector.internal.BenqProjectorCommandException;
-import org.openhab.binding.benqprojector.internal.BenqProjectorCommandType;
 import org.openhab.binding.benqprojector.internal.BenqProjectorDevice;
 import org.openhab.binding.benqprojector.internal.BenqProjectorException;
 import org.openhab.binding.benqprojector.internal.configuration.BenqProjectorConfiguration;
@@ -78,7 +77,7 @@ public class BenqProjectorHandler extends BaseThingHandler {
                     updateChannelState(channel);
                 }
             } else {
-                sendDataToDevice(BenqProjectorCommandType.getCommandType(channelUID.getId()), command);
+                sendDataToDevice(channelUID.getId(), command);
             }
         }
     }
@@ -143,7 +142,7 @@ public class BenqProjectorHandler extends BaseThingHandler {
                 return;
             }
 
-            final State state = queryDataFromDevice(BenqProjectorCommandType.getCommandType(channel.getUID().getId()));
+            final State state = queryDataFromDevice(channel.getUID().getId());
 
             if (state != null) {
                 if (isLinked(channel.getUID())) {
@@ -160,7 +159,7 @@ public class BenqProjectorHandler extends BaseThingHandler {
     }
 
     @Nullable
-    private State queryDataFromDevice(BenqProjectorCommandType commandType) {
+    private State queryDataFromDevice(String commandType) {
         final BenqProjectorDevice remoteController = device.get();
 
         try {
@@ -169,23 +168,23 @@ public class BenqProjectorHandler extends BaseThingHandler {
             }
 
             switch (commandType) {
-                case POWER:
+                case CHANNEL_TYPE_POWER:
                     final OnOffType powerState = remoteController.getPower();
                     isPowerOn = powerState == OnOffType.ON;
                     return powerState;
-                case SOURCE:
+                case CHANNEL_TYPE_SOURCE:
                     return new StringType(remoteController.getSource());
-                case PICTUREMODE:
+                case CHANNEL_TYPE_PICTUREMODE:
                     return new StringType(remoteController.getPictureMode());
-                case ASPECTRATIO:
+                case CHANNEL_TYPE_ASPECTRATIO:
                     return new StringType(remoteController.getAspectRatio());
-                case FREEZE:
+                case CHANNEL_TYPE_FREEZE:
                     return remoteController.getFreeze();
-                case BLANK:
+                case CHANNEL_TYPE_BLANK:
                     return remoteController.getBlank();
-                case DIRECTCMD:
+                case CHANNEL_TYPE_DIRECTCMD:
                     break;
-                case LAMPTIME:
+                case CHANNEL_TYPE_LAMPTIME:
                     return new DecimalType(remoteController.getLampTime());
                 default:
                     logger.warn("Unknown '{}' command!", commandType);
@@ -203,7 +202,7 @@ public class BenqProjectorHandler extends BaseThingHandler {
         return UnDefType.UNDEF;
     }
 
-    private void sendDataToDevice(BenqProjectorCommandType commandType, Command command) {
+    private void sendDataToDevice(String commandType, Command command) {
         final BenqProjectorDevice remoteController = device.get();
 
         try {
@@ -212,7 +211,7 @@ public class BenqProjectorHandler extends BaseThingHandler {
             }
 
             switch (commandType) {
-                case POWER:
+                case CHANNEL_TYPE_POWER:
                     remoteController.setPower((OnOffType) command);
                     isPowerOn = (OnOffType) command == OnOffType.ON;
 
@@ -226,22 +225,22 @@ public class BenqProjectorHandler extends BaseThingHandler {
                         }
                     }
                     break;
-                case SOURCE:
+                case CHANNEL_TYPE_SOURCE:
                     remoteController.setSource(command.toString());
                     break;
-                case PICTUREMODE:
+                case CHANNEL_TYPE_PICTUREMODE:
                     remoteController.setPictureMode(command.toString());
                     break;
-                case ASPECTRATIO:
+                case CHANNEL_TYPE_ASPECTRATIO:
                     remoteController.setAspectRatio(command.toString());
                     break;
-                case FREEZE:
+                case CHANNEL_TYPE_FREEZE:
                     remoteController.setFreeze((OnOffType) command);
                     break;
-                case BLANK:
+                case CHANNEL_TYPE_BLANK:
                     remoteController.setBlank((OnOffType) command);
                     break;
-                case DIRECTCMD:
+                case CHANNEL_TYPE_DIRECTCMD:
                     remoteController.sendDirectCommand(command.toString());
                     break;
                 default:

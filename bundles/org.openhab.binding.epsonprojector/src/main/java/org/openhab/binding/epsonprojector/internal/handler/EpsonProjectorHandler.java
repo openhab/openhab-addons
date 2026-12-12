@@ -23,7 +23,6 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.epsonprojector.internal.EpsonProjectorCommandException;
-import org.openhab.binding.epsonprojector.internal.EpsonProjectorCommandType;
 import org.openhab.binding.epsonprojector.internal.EpsonProjectorDevice;
 import org.openhab.binding.epsonprojector.internal.EpsonProjectorException;
 import org.openhab.binding.epsonprojector.internal.EpsonProjectorPasswordException;
@@ -97,7 +96,7 @@ public class EpsonProjectorHandler extends BaseThingHandler {
                     updateChannelState(channel);
                 }
             } else {
-                sendDataToDevice(EpsonProjectorCommandType.getCommandType(channelUID.getId()), command);
+                sendDataToDevice(channelUID.getId(), command);
             }
         }
     }
@@ -166,7 +165,7 @@ public class EpsonProjectorHandler extends BaseThingHandler {
                 return;
             }
 
-            final State state = queryDataFromDevice(EpsonProjectorCommandType.getCommandType(channel.getUID().getId()));
+            final State state = queryDataFromDevice(channel.getUID().getId());
 
             if (state != null) {
                 if (isLinked(channel.getUID())) {
@@ -183,7 +182,7 @@ public class EpsonProjectorHandler extends BaseThingHandler {
     }
 
     @Nullable
-    private State queryDataFromDevice(EpsonProjectorCommandType commandType) {
+    private State queryDataFromDevice(String commandType) {
         final EpsonProjectorDevice remoteController = device.get();
 
         try {
@@ -197,7 +196,7 @@ public class EpsonProjectorHandler extends BaseThingHandler {
             }
 
             // When polling for PWR status, also try to get SOURCELIST when enabled until successful
-            if (EpsonProjectorCommandType.POWER == commandType && loadSourceList && !isSourceListLoaded) {
+            if (CHANNEL_TYPE_POWER.equals(commandType) && loadSourceList && !isSourceListLoaded) {
                 final List<StateOption> sourceListOptions = remoteController.getSourceList();
 
                 // If a SOURCELIST was retrieved, load it in the source channel state options
@@ -209,7 +208,7 @@ public class EpsonProjectorHandler extends BaseThingHandler {
             }
 
             // When polling for PWR status, also try to get projector model and serial number
-            if (EpsonProjectorCommandType.POWER == commandType && !isMetadataLoaded) {
+            if (CHANNEL_TYPE_POWER.equals(commandType) && !isMetadataLoaded) {
                 try {
                     thing.setProperty(Thing.PROPERTY_MODEL_ID, remoteController.getModel());
                 } catch (EpsonProjectorCommandException e) {
@@ -225,47 +224,47 @@ public class EpsonProjectorHandler extends BaseThingHandler {
             }
 
             switch (commandType) {
-                case AUTOKEYSTONE:
+                case CHANNEL_TYPE_AUTOKEYSTONE:
                     return remoteController.getAutoKeystone();
-                case ASPECTRATIO:
+                case CHANNEL_TYPE_ASPECTRATIO:
                     return new StringType(remoteController.getAspectRatio().toString());
-                case BACKGROUND:
+                case CHANNEL_TYPE_BACKGROUND:
                     return new StringType(remoteController.getBackground().toString());
-                case BRIGHTNESS:
+                case CHANNEL_TYPE_BRIGHTNESS:
                     return new DecimalType(remoteController.getBrightness());
-                case COLORMODE:
+                case CHANNEL_TYPE_COLORMODE:
                     return new StringType(remoteController.getColorMode().toString());
-                case COLORTEMPERATURE:
+                case CHANNEL_TYPE_COLORTEMPERATURE:
                     return new DecimalType(remoteController.getColorTemperature());
-                case CONTRAST:
+                case CHANNEL_TYPE_CONTRAST:
                     return new DecimalType(remoteController.getContrast());
-                case DENSITY:
+                case CHANNEL_TYPE_DENSITY:
                     return new DecimalType(remoteController.getDensity());
-                case ERRCODE:
+                case CHANNEL_TYPE_ERRCODE:
                     return new DecimalType(remoteController.getError());
-                case ERRMESSAGE:
+                case CHANNEL_TYPE_ERRMESSAGE:
                     return new StringType(remoteController.getErrorString());
-                case FREEZE:
+                case CHANNEL_TYPE_FREEZE:
                     return remoteController.getFreeze();
-                case FLESHTEMPERATURE:
+                case CHANNEL_TYPE_FLESHTEMPERATURE:
                     return new DecimalType(remoteController.getFleshColor());
-                case GAMMA:
+                case CHANNEL_TYPE_GAMMA:
                     return new StringType(remoteController.getGamma().toString());
-                case HORIZONTALKEYSTONE:
+                case CHANNEL_TYPE_HORIZONTALKEYSTONE:
                     return new DecimalType(remoteController.getHorizontalKeystone());
-                case HORIZONTALPOSITION:
+                case CHANNEL_TYPE_HORIZONTALPOSITION:
                     return new DecimalType(remoteController.getHorizontalPosition());
-                case HORIZONTALREVERSE:
+                case CHANNEL_TYPE_HORIZONTALREVERSE:
                     return remoteController.getHorizontalReverse();
-                case KEYCODE:
+                case CHANNEL_TYPE_KEYCODE:
                     break;
-                case LAMPTIME:
+                case CHANNEL_TYPE_LAMPTIME:
                     return new DecimalType(remoteController.getLampTime());
-                case LUMINANCE:
+                case CHANNEL_TYPE_LUMINANCE:
                     return new StringType(remoteController.getLuminance().toString());
-                case MUTE:
+                case CHANNEL_TYPE_MUTE:
                     return remoteController.getMute();
-                case POWER:
+                case CHANNEL_TYPE_POWER:
                     final PowerStatus powerStatus = remoteController.getPowerStatus();
                     if (isLinked(CHANNEL_TYPE_POWERSTATE)) {
                         updateState(CHANNEL_TYPE_POWERSTATE, new StringType(powerStatus.toString()));
@@ -278,19 +277,19 @@ public class EpsonProjectorHandler extends BaseThingHandler {
                         isPowerOn = false;
                         return OnOffType.OFF;
                     }
-                case POWERSTATE:
+                case CHANNEL_TYPE_POWERSTATE:
                     return null;
-                case SOURCE:
+                case CHANNEL_TYPE_SOURCE:
                     return new StringType(remoteController.getSource());
-                case TINT:
+                case CHANNEL_TYPE_TINT:
                     return new DecimalType(remoteController.getTint());
-                case VERTICALKEYSTONE:
+                case CHANNEL_TYPE_VERTICALKEYSTONE:
                     return new DecimalType(remoteController.getVerticalKeystone());
-                case VERTICALPOSITION:
+                case CHANNEL_TYPE_VERTICALPOSITION:
                     return new DecimalType(remoteController.getVerticalPosition());
-                case VERTICALREVERSE:
+                case CHANNEL_TYPE_VERTICALREVERSE:
                     return remoteController.getVerticalReverse();
-                case VOLUME:
+                case CHANNEL_TYPE_VOLUME:
                     // Each volume step falls within several percentage values, only change the UI if the polled step is
                     // different than the step of the current percent. Without this logic the UI would snap back to the
                     // closest whole % value for that step. e.g., UI set to 51% would snap back to 50% on the next
@@ -321,7 +320,7 @@ public class EpsonProjectorHandler extends BaseThingHandler {
         return UnDefType.UNDEF;
     }
 
-    private void sendDataToDevice(EpsonProjectorCommandType commandType, Command command) {
+    private void sendDataToDevice(String commandType, Command command) {
         EpsonProjectorDevice remoteController = device.get();
 
         try {
@@ -335,58 +334,58 @@ public class EpsonProjectorHandler extends BaseThingHandler {
             }
 
             switch (commandType) {
-                case AUTOKEYSTONE:
+                case CHANNEL_TYPE_AUTOKEYSTONE:
                     remoteController.setAutoKeystone((OnOffType) command);
                     break;
-                case ASPECTRATIO:
+                case CHANNEL_TYPE_ASPECTRATIO:
                     remoteController.setAspectRatio(AspectRatio.valueOf(command.toString()));
                     break;
-                case BACKGROUND:
+                case CHANNEL_TYPE_BACKGROUND:
                     remoteController.setBackground(Background.valueOf(command.toString()));
                     break;
-                case BRIGHTNESS:
+                case CHANNEL_TYPE_BRIGHTNESS:
                     remoteController.setBrightness(((DecimalType) command).intValue());
                     break;
-                case COLORMODE:
+                case CHANNEL_TYPE_COLORMODE:
                     remoteController.setColorMode(ColorMode.valueOf(command.toString()));
                     break;
-                case COLORTEMPERATURE:
+                case CHANNEL_TYPE_COLORTEMPERATURE:
                     remoteController.setColorTemperature(((DecimalType) command).intValue());
                     break;
-                case CONTRAST:
+                case CHANNEL_TYPE_CONTRAST:
                     remoteController.setContrast(((DecimalType) command).intValue());
                     break;
-                case DENSITY:
+                case CHANNEL_TYPE_DENSITY:
                     remoteController.setDensity(((DecimalType) command).intValue());
                     break;
-                case FLESHTEMPERATURE:
+                case CHANNEL_TYPE_FLESHTEMPERATURE:
                     remoteController.setFleshColor(((DecimalType) command).intValue());
                     break;
-                case FREEZE:
+                case CHANNEL_TYPE_FREEZE:
                     remoteController.setFreeze((OnOffType) command);
                     break;
-                case GAMMA:
+                case CHANNEL_TYPE_GAMMA:
                     remoteController.setGamma(Gamma.valueOf(command.toString()));
                     break;
-                case HORIZONTALKEYSTONE:
+                case CHANNEL_TYPE_HORIZONTALKEYSTONE:
                     remoteController.setHorizontalKeystone(((DecimalType) command).intValue());
                     break;
-                case HORIZONTALPOSITION:
+                case CHANNEL_TYPE_HORIZONTALPOSITION:
                     remoteController.setHorizontalPosition(((DecimalType) command).intValue());
                     break;
-                case HORIZONTALREVERSE:
+                case CHANNEL_TYPE_HORIZONTALREVERSE:
                     remoteController.setHorizontalReverse((OnOffType) command);
                     break;
-                case KEYCODE:
+                case CHANNEL_TYPE_KEYCODE:
                     remoteController.sendKeyCode(command.toString());
                     break;
-                case LUMINANCE:
+                case CHANNEL_TYPE_LUMINANCE:
                     remoteController.setLuminance(Luminance.valueOf(command.toString()));
                     break;
-                case MUTE:
+                case CHANNEL_TYPE_MUTE:
                     remoteController.setMute((OnOffType) command);
                     break;
-                case POWER:
+                case CHANNEL_TYPE_POWER:
                     remoteController.setPower((OnOffType) command);
                     isPowerOn = (OnOffType) command == OnOffType.ON;
 
@@ -400,22 +399,22 @@ public class EpsonProjectorHandler extends BaseThingHandler {
                         }
                     }
                     break;
-                case SOURCE:
+                case CHANNEL_TYPE_SOURCE:
                     remoteController.setSource(command.toString());
                     break;
-                case TINT:
+                case CHANNEL_TYPE_TINT:
                     remoteController.setTint(((DecimalType) command).intValue());
                     break;
-                case VERTICALKEYSTONE:
+                case CHANNEL_TYPE_VERTICALKEYSTONE:
                     remoteController.setVerticalKeystone(((DecimalType) command).intValue());
                     break;
-                case VERTICALPOSITION:
+                case CHANNEL_TYPE_VERTICALPOSITION:
                     remoteController.setVerticalPosition(((DecimalType) command).intValue());
                     break;
-                case VERTICALREVERSE:
+                case CHANNEL_TYPE_VERTICALREVERSE:
                     remoteController.setVerticalReverse((OnOffType) command);
                     break;
-                case VOLUME:
+                case CHANNEL_TYPE_VOLUME:
                     final int newVolumeStep = (int) Math
                             .round(((PercentType) command).doubleValue() / 100.0 * maxVolume);
                     if (curVolumeStep != newVolumeStep) {
@@ -423,10 +422,10 @@ public class EpsonProjectorHandler extends BaseThingHandler {
                         remoteController.setVolume(curVolumeStep);
                     }
                     break;
-                case ERRCODE:
-                case ERRMESSAGE:
-                case LAMPTIME:
-                case POWERSTATE:
+                case CHANNEL_TYPE_ERRCODE:
+                case CHANNEL_TYPE_ERRMESSAGE:
+                case CHANNEL_TYPE_LAMPTIME:
+                case CHANNEL_TYPE_POWERSTATE:
                     logger.warn("'{}' is a read-only channel", commandType);
                     break;
                 default:
