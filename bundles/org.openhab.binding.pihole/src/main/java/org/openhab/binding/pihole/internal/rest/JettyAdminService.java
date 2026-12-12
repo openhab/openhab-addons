@@ -48,8 +48,11 @@ public class JettyAdminService extends AdminService {
         var url = baseUrl.resolve("/admin/api.php?summaryRaw&auth=" + token);
         var request = client.newRequest(url).timeout(TIMEOUT_SECONDS, SECONDS);
         var response = send(request);
-        var content = response.getContentAsString();
-        return Optional.ofNullable(gson.fromJson(content, DnsStatistics.class));
+        // v5 answers a wrong token with 200 and an empty list
+        if ("[]".equals(response.getContentAsString().trim())) {
+            throw new PiHoleException(null, response.getStatus(), "handler.comm.unauthorizedV5", server(url));
+        }
+        return Optional.ofNullable(parse(response, DnsStatistics.class));
     }
 
     @Override
