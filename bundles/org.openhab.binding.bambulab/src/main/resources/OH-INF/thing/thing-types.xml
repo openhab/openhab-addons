@@ -250,6 +250,14 @@
 				<default>true</default>
 				<advanced>true</advanced>
 			</parameter>
+			<parameter name="minReportsPerMinute" type="integer" min="0">
+				<label>Minimum Reports per Minute</label>
+				<description>Reconnect when fewer reports than this arrive per minute for five minutes in a row: after bad WiFi a
+					connection can stay open but crawl, and the values are old. 0 is off. Only for a printer that reports at a steady
+					rate also when idle (a P2S sends about 55 per minute, 30 is a good value).</description>
+				<default>0</default>
+				<advanced>true</advanced>
+			</parameter>
 			<!-- 🟥Common -->
 			<!-- 🟩MQTT -->
 			<parameter name="scheme" type="text" required="false" groupName="mqtt">

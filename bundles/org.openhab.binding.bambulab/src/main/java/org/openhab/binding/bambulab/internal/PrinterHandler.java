@@ -20,6 +20,7 @@ import static java.time.ZoneOffset.UTC;
 import static java.util.Arrays.stream;
 import static java.util.Collections.synchronizedList;
 import static java.util.Objects.requireNonNull;
+import static java.util.concurrent.TimeUnit.MINUTES;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static java.util.function.Function.identity;
 import static org.openhab.binding.bambulab.internal.BambuApiException.findSerial;
@@ -106,6 +107,8 @@ public class PrinterHandler extends BaseBridgeHandler
     private @Nullable Camera camera;
     private final AtomicInteger reconnectTimes = new AtomicInteger();
     private final AtomicReference<@Nullable ScheduledFuture<?>> reconnectSchedule = new AtomicReference<>();
+    private final ReportRate reportRate = new ReportRate();
+    private final AtomicReference<@Nullable ScheduledFuture<?>> reportRateSchedule = new AtomicReference<>();
     private final PrinterWatcher printerWatcher = new PrinterWatcher();
     private @Nullable PrinterClientConfig config;
     private final Collection<AmsDeviceHandler> amses = synchronizedList(new ArrayList<>());
@@ -254,7 +257,8 @@ public class PrinterHandler extends BaseBridgeHandler
     @Override
     public void connectComplete(boolean reconnect) {
         logger.debug("connectComplete({})", reconnect);
-        if (getConfigAs(PrinterConfiguration.class).pushAllOnConnect) {
+        var config = getConfigAs(PrinterConfiguration.class);
+        if (config.pushAllOnConnect) {
             // send request to update all channels
             scheduler.schedule(this::refreshChannels, 1, SECONDS);
         } else {
@@ -262,6 +266,31 @@ public class PrinterHandler extends BaseBridgeHandler
         }
         reconnectTimes.set(0);
         updateStatus(ONLINE);
+        watchReportRate(config.minReportsPerMinute);
+    }
+
+    private void watchReportRate(int minReportsPerMinute) {
+        closeReportRateSchedule();
+        reportRate.reset();
+        if (minReportsPerMinute > 0) {
+            reportRateSchedule
+                    .set(scheduler.scheduleWithFixedDelay(() -> checkReportRate(minReportsPerMinute), 1, 1, MINUTES));
+        }
+    }
+
+    /** Runs once a minute while connected; makes a connection that has crawled for minutes anew. */
+    void checkReportRate(int minReportsPerMinute) {
+        if (!reportRate.minuteEnded(minReportsPerMinute)) {
+            return;
+        }
+        logger.warn("Fewer than {} reports per minute for {} minutes, reconnecting", minReportsPerMinute,
+                ReportRate.MINUTES);
+        updateStatus(COMMUNICATION_ERROR, "@text/printer.handler.tooFewReports");
+        reconnectNow();
+    }
+
+    boolean isReportRateWatched() {
+        return reportRateSchedule.get() != null;
     }
 
     @Override
@@ -332,6 +361,7 @@ public class PrinterHandler extends BaseBridgeHandler
         try {
             latestPrinterState.set(null);
             printerWatcher.close();
+            closeReportRateSchedule();
             closeConfig();
             closeReconnectSchedule();
             closeCamera();
@@ -378,6 +408,14 @@ public class PrinterHandler extends BaseBridgeHandler
         }
     }
 
+    private void closeReportRateSchedule() {
+        var localReportRateSchedule = reportRateSchedule.getAndSet(null);
+        if (localReportRateSchedule != null) {
+            // no interrupt: checkReportRate() reconnects from this very task
+            localReportRateSchedule.cancel(false);
+        }
+    }
+
     private void closeValidateAccessCodeSchedule() {
         var validateAccessCodeSchedule = this.validateAccessCodeSchedule;
         this.validateAccessCodeSchedule = null;
@@ -389,6 +427,7 @@ public class PrinterHandler extends BaseBridgeHandler
     @Override
     public void newState(@Nullable Report delta, @Nullable Report fullState) {
         logger.trace("New Printer state from delta {}", delta);
+        reportRate.report();
         if (fullState != null) {
             latestPrinterState.set(fullState);
         }
