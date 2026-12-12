@@ -109,6 +109,7 @@ public class ShellyDevices {
     public static final String SHELLYDT_PLUSFLOODG4 = "S4SN-0071A"; // Shelly Flood Gen4
     public static final String SHELLYDT_PLUSFLOODSG4 = "S4SN-0071Z"; // Shelly Flood S Gen4
     public static final String SHELLYDT_PLUSPRESENCE = "S4SN-0U61X"; // Shelly Presence Gen4
+    public static final String SHELLYDT_CAMERA = "S1CM-0DXW00"; // Shelly Camera (Gen3)
     public static final String SHELLYDT_PLUSUNI = "SNSN-0043X";
     public static final String SHELLYDT_PLUSDIMMEREU = "SNDM-0011EU";
     public static final String SHELLYDT_PLUSDIMMERUS = "SNDM-0013US";
@@ -283,6 +284,7 @@ public class ShellyDevices {
     public static final ThingTypeUID THING_TYPE_SHELLYPLUSSMOKE = new ThingTypeUID(BINDING_ID, "shellyplussmoke");
     public static final ThingTypeUID THING_TYPE_SHELLYPLUSFLOOD = new ThingTypeUID(BINDING_ID, "shellyplusflood");
     public static final ThingTypeUID THING_TYPE_SHELLYPLUSPRESENCE = new ThingTypeUID(BINDING_ID, "shellypluspresence");
+    public static final ThingTypeUID THING_TYPE_SHELLYPLUSCAMERA = new ThingTypeUID(BINDING_ID, "shellypluscamera");
     public static final ThingTypeUID THING_TYPE_SHELLYPLUSPLUGS = new ThingTypeUID(BINDING_ID, "shellyplusplug");
     public static final ThingTypeUID THING_TYPE_SHELLYPLUSPLUGUS = new ThingTypeUID(BINDING_ID, "shellyplusplugus");
     public static final ThingTypeUID THING_TYPE_SHELLYPLUSPLUGCPM = new ThingTypeUID(BINDING_ID, "shellyplusplugcpm");
@@ -405,6 +407,8 @@ public class ShellyDevices {
 
     // Presence Sensors (mmWave radar)
     public static final Set<ThingTypeUID> GROUP_PRESENCE_THING_TYPES = Set.of(THING_TYPE_SHELLYPLUSPRESENCE);
+
+    public static final Set<ThingTypeUID> GROUP_CAMERA_THING_TYPES = Set.of(THING_TYPE_SHELLYPLUSCAMERA);
 
     // Flood Sensors
     public static final Set<ThingTypeUID> GROUP_FLOOD_THING_TYPES = Set.of(THING_TYPE_SHELLYFLOOD,
@@ -613,7 +617,10 @@ public class ShellyDevices {
             Map.entry(SHELLYDT_PLUSWALLDISPLAYXL, THING_TYPE_SHELLYPLUSWALLDISPLAY),
 
             // Presence sensor
-            Map.entry(SHELLYDT_PLUSPRESENCE, THING_TYPE_SHELLYPLUSPRESENCE));
+            Map.entry(SHELLYDT_PLUSPRESENCE, THING_TYPE_SHELLYPLUSPRESENCE),
+
+            // Camera
+            Map.entry(SHELLYDT_CAMERA, THING_TYPE_SHELLYPLUSCAMERA));
 
     // Relay devices (mode="relay")
     public static final Map<String, ThingTypeUID> RELAY_THING_TYPE_BY_DEVICE_TYPE = Map.ofEntries(
@@ -820,6 +827,9 @@ public class ShellyDevices {
             Map.entry("shellypluspresence", THING_TYPE_SHELLYPLUSPRESENCE), //
             Map.entry("shellypresenceg4", THING_TYPE_SHELLYPLUSPRESENCE), //
             Map.entry("shellypresence", THING_TYPE_SHELLYPLUSPRESENCE), // older firmware
+
+            Map.entry("shellycamera", THING_TYPE_SHELLYPLUSCAMERA), //
+            Map.entry("shellypluscamera", THING_TYPE_SHELLYPLUSCAMERA), //
 
             // Password protected device
             Map.entry(THING_TYPE_SHELLYPROTECTED_STR, THING_TYPE_SHELLYPROTECTED));
