@@ -271,7 +271,8 @@ public class VolvoCarsOAuthClient {
         } catch (TimeoutException e) {
             throw new VolvoCarsException("Volvo ID token request timed out", e);
         } catch (ExecutionException e) {
-            throw new VolvoCarsException("Volvo ID token request failed", e);
+            Throwable cause = e.getCause();
+            throw new VolvoCarsException("Volvo ID token request failed", cause != null ? cause : e);
         } catch (JsonSyntaxException e) {
             // A parser exception can contain part of the token response.
             throw new VolvoCarsException("Volvo ID returned an invalid token response");

@@ -19,8 +19,8 @@ import static org.mockito.Mockito.*;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.security.cert.CertificateExpiredException;
+import java.util.Arrays;
 import java.util.Map;
-import java.util.concurrent.ExecutionException;
 
 import javax.net.ssl.SSLHandshakeException;
 
@@ -95,7 +95,10 @@ class VolvoCarsAuthServletTest {
         assertFalse(body.toString().contains(description));
         assertFalse(body.toString().contains("client secret"));
         verify(logger).debug("Volvo ID authorization redirect error: {}", loggedError);
-        verifyNoMoreInteractions(logger);
+        assertLogOmits(logger, description);
+        if ("unrecognized".equals(loggedError)) {
+            assertLogOmits(logger, error);
+        }
     }
 
     @Test
@@ -162,8 +165,7 @@ class VolvoCarsAuthServletTest {
 
         SSLHandshakeException handshake = new SSLHandshakeException("Transport diagnostic");
         handshake.initCause(new CertificateExpiredException("Certificate diagnostic"));
-        VolvoCarsException failure = new VolvoCarsException("Volvo ID token request failed",
-                new ExecutionException(handshake));
+        VolvoCarsException failure = new VolvoCarsException("Volvo ID token request failed", handshake);
         doThrow(failure).when(account).authorize(code, state);
 
         HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
@@ -180,10 +182,19 @@ class VolvoCarsAuthServletTest {
         servlet.doGet(request, response);
 
         assertFalse(body.toString().contains("CertificateExpiredException"));
-        verify(logger).isDebugEnabled();
         verify(logger).debug("Authorization of {} failed: {}{}", uid, "Volvo ID token request failed",
-                " (caused by ExecutionException -> SSLHandshakeException -> CertificateExpiredException)");
-        verifyNoMoreInteractions(logger);
+                " (caused by SSLHandshakeException -> CertificateExpiredException)");
+        assertLogOmits(logger, "Transport diagnostic", "Certificate diagnostic");
+    }
+
+    private static void assertLogOmits(Logger logger, String... sensitiveValues) {
+        var arguments = mockingDetails(logger).getInvocations().stream()
+                .flatMap(invocation -> Arrays.stream(invocation.getArguments())).toList();
+        assertFalse(arguments.stream().anyMatch(Throwable.class::isInstance), "Log contains an exception object");
+        for (String value : sensitiveValues) {
+            assertFalse(arguments.stream().map(String::valueOf).anyMatch(argument -> argument.contains(value)),
+                    "Log contains a sensitive OAuth detail");
+        }
     }
 
     private static VolvoCarsAuthServlet createServlet(Logger logger) {

@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.volvocars.internal.VolvoCarsBindingConstants.*;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -207,6 +209,22 @@ class VolvoCarsOAuthClientTest {
 
         assertEquals(0, e.getHttpStatus());
         assertEquals("Volvo ID token request timed out", e.getMessage());
+    }
+
+    @Test
+    void authorizationExecutionFailurePreservesTheUnderlyingCause() throws Exception {
+        Request request = mock(Request.class, RETURNS_SELF);
+        doReturn(request).when(http.httpClient).newRequest(TOKEN_URL);
+        IOException cause = new IOException("Transport diagnostic");
+        when(request.send()).thenThrow(new ExecutionException(cause));
+        VolvoCarsOAuthClient client = createClient();
+        String state = stateOf(client.createAuthorizationUrl());
+
+        VolvoCarsException e = assertThrows(VolvoCarsException.class, () -> client.authorize("code", state));
+
+        assertEquals(0, e.getHttpStatus());
+        assertEquals("Volvo ID token request failed", e.getMessage());
+        assertSame(cause, e.getCause());
     }
 
     @Test
