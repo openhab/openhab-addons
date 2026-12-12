@@ -119,7 +119,9 @@ public class MailMessageParser {
             }
         } else if (rawContent instanceof IMAPInputStream imapInputStream) {
             logger.trace("Detected IMAPInputStream message");
-            return new String(imapInputStream.readAllBytes(), StandardCharsets.UTF_8);
+            try (IMAPInputStream stream = imapInputStream) {
+                return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            }
         } else if (rawContent != null) {
             logger.warn("Failed to convert mail content from '{}' with subject '{}' to String: {}", getSender(message),
                     getSubject(message), rawContent.getClass());

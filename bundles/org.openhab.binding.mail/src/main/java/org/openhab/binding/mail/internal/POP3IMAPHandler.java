@@ -159,12 +159,12 @@ public class POP3IMAPHandler extends BaseThingHandler {
             idleMonitors.clear();
             stopPolling();
             folderHealthMap.clear();
+            folderUidStates.clear();
         }
         // Stop monitors outside the handler lock so network cleanup never blocks lifecycle callers
         for (ImapIdleFolderMonitor monitor : monitorsToStop) {
             monitor.stop();
         }
-        folderUidStates.clear();
     }
 
     private boolean isActiveGeneration(long generation) {

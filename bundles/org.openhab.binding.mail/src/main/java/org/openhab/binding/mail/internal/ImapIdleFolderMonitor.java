@@ -55,6 +55,7 @@ public class ImapIdleFolderMonitor {
     private final Listener listener;
     private final String threadName;
 
+    private final Object keepAliveLock = new Object();
     private volatile boolean disposing = false;
     private final CountDownLatch stopLatch = new CountDownLatch(1);
     private final AtomicBoolean syncRequested = new AtomicBoolean(false);
@@ -62,7 +63,7 @@ public class ImapIdleFolderMonitor {
     private @Nullable Thread monitorThread;
     private volatile @Nullable Store activeStore;
     private volatile @Nullable Folder activeFolder;
-    private volatile @Nullable ScheduledFuture<?> keepAliveFuture;
+    private @Nullable ScheduledFuture<?> keepAliveFuture;
 
     /**
      * Functional interface for opening a connected JavaMail {@link Store}.
@@ -272,20 +273,31 @@ public class ImapIdleFolderMonitor {
     }
 
     private void scheduleKeepAlive(IMAPFolder imapFolder) {
-        cancelKeepAlive();
-        keepAliveFuture = scheduler.schedule(() -> {
-            if (!disposing && imapFolder.isOpen()) {
-                try {
-                    logger.trace("Sending IMAP keep-alive on folder '{}'", folderName);
-                    imapFolder.getMessageCount();
-                } catch (MessagingException e) {
-                    logger.debug("IMAP keep-alive failed on folder '{}': {}", folderName, e.getMessage());
-                }
+        synchronized (keepAliveLock) {
+            cancelKeepAliveLocked();
+            if (disposing) {
+                return;
             }
-        }, idleTimeoutSeconds, TimeUnit.SECONDS);
+            keepAliveFuture = scheduler.schedule(() -> {
+                if (!disposing && imapFolder.isOpen()) {
+                    try {
+                        logger.trace("Sending IMAP keep-alive on folder '{}'", folderName);
+                        imapFolder.getMessageCount();
+                    } catch (MessagingException e) {
+                        logger.debug("IMAP keep-alive failed on folder '{}': {}", folderName, e.getMessage());
+                    }
+                }
+            }, idleTimeoutSeconds, TimeUnit.SECONDS);
+        }
     }
 
     private void cancelKeepAlive() {
+        synchronized (keepAliveLock) {
+            cancelKeepAliveLocked();
+        }
+    }
+
+    private void cancelKeepAliveLocked() {
         ScheduledFuture<?> future = keepAliveFuture;
         if (future != null) {
             future.cancel(false);
@@ -303,7 +315,7 @@ public class ImapIdleFolderMonitor {
                         folder.close(false);
                     }
                 }
-            } catch (MessagingException e) {
+            } catch (MessagingException | IllegalStateException e) {
                 logger.debug("Failed closing IMAP folder '{}': {}", folderName, e.getMessage());
             }
         }
@@ -312,7 +324,7 @@ public class ImapIdleFolderMonitor {
                 if (store.isConnected()) {
                     store.close();
                 }
-            } catch (MessagingException e) {
+            } catch (MessagingException | IllegalStateException e) {
                 logger.debug("Failed closing IMAP store for folder '{}': {}", folderName, e.getMessage());
             }
         }
