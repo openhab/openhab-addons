@@ -283,3 +283,4 @@ Existing file-based Items that show SI base units may need explicit `unit` metad
 - Use the Rachio app for full schedule, program, account, and device management.
 - Smart Hose Timer state can be asynchronous; `state-matches` may remain `OFF` until the valve applies a change.
 - Zone images are proxied through openHAB because Rachio can return image URLs without the expected media type.
+  The image proxy follows openHAB API Security, including Implicit User Role and Trusted Networks. Use HTTPS when credentials are required.
