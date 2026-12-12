@@ -19,6 +19,7 @@ import static org.openhab.binding.homekit.internal.HomekitBindingConstants.*;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -125,6 +126,27 @@ class HomekitAccessoryHandlerMultiServiceTest {
               ]}
             ]}
             """.formatted(LIGHT_BULB, ON, HUE, BRIGHTNESS);
+
+    /**
+     * Two colored light services where the HUE characteristic of the second service (iid 24) is first in channel map
+     * iteration order, so the legacy combined HSB channel was linked to the second service, not the lowest iid.
+     */
+    private static final String LEGACY_HUE_ON_SECOND_LIGHT_JSON = """
+            {"aid":1,"services":[
+              {"type":"%1$s","iid":10,"characteristics":[
+                {"type":"%2$s","iid":11,"value":true},
+                {"type":"%3$s","iid":12,"value":120},
+                {"type":"%4$s","iid":13,"value":50},
+                {"type":"%5$s","iid":14,"value":80}
+              ]},
+              {"type":"%1$s","iid":20,"characteristics":[
+                {"type":"%2$s","iid":21,"value":false},
+                {"type":"%3$s","iid":24,"value":200},
+                {"type":"%4$s","iid":23,"value":30},
+                {"type":"%5$s","iid":22,"value":60}
+              ]}
+            ]}
+            """.formatted(LIGHT_BULB, ON, HUE, SATURATION, BRIGHTNESS);
 
     private static class TestHandler extends HomekitAccessoryHandler {
         TestHandler(Thing thing, Go2RtcCameraServlet servlet) {
@@ -234,8 +256,27 @@ class HomekitAccessoryHandlerMultiServiceTest {
 
     private static void finalizeLights(HomekitAccessoryHandler handler, Accessory accessory,
             Map<String, Channel> channels) throws Exception {
-        invokePrivate(handler, "lightModelFinalize", new Class<?>[] { Accessory.class, Map.class, Map.class },
-                accessory, lightModelsByService(handler, accessory), channels);
+        Map<Long, LightModel> models = lightModelsByService(handler, accessory);
+        invokePrivate(handler, "lightModelFinalize",
+                new Class<?>[] { Accessory.class, Map.class, String.class, Map.class }, accessory, models,
+                legacyOwnerRecord(handler, accessory, models, channels), channels);
+    }
+
+    private static @Nullable String legacyOwnerRecord(HomekitAccessoryHandler handler, Accessory accessory,
+            Map<Long, LightModel> models, Map<String, Channel> channels) throws Exception {
+        return (String) invokePrivate(handler, "legacyHsbOwnerRecord",
+                new Class<?>[] { Accessory.class, Map.class, Map.class }, accessory, models, channels);
+    }
+
+    /** Returns characteristic channels keyed by channel ID, inserted in accessory order as createChannels() does. */
+    private static Map<String, Channel> characteristicChannels(Accessory accessory) {
+        Map<String, Channel> channels = new HashMap<>();
+        for (Service service : accessory.services) {
+            for (Characteristic cxx : service.characteristics) {
+                channels.put(cxx.getCharacteristicType().getOpenhabType() + "-" + cxx.iid, channel(cxx.iid));
+            }
+        }
+        return channels;
     }
 
     @SuppressWarnings("unchecked")
@@ -316,6 +357,23 @@ class HomekitAccessoryHandlerMultiServiceTest {
             LightModel second = (LightModel) accessor(instances.get(1), "lightModel");
             assertEquals(300.0, second.getHue(), 0.0001);
             assertNotEquals(300.0, first.getHue(), 0.0001);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void firstRebuildKeepsLegacyHsbChannelWithTheLightItControlled() throws Exception {
+        TestHandler handler = newHandler(thingWithProperties(Map.of()));
+        try {
+            Accessory accessory = parseAccessory(LEGACY_HUE_ON_SECOND_LIGHT_JSON);
+            Map<String, Channel> channels = characteristicChannels(accessory);
+
+            assertEquals("20",
+                    legacyOwnerRecord(handler, accessory, lightModelsByService(handler, accessory), channels));
+            finalizeLights(handler, accessory, channels);
+
+            assertEquals(List.of("hsb-combined-channel-10", "hsb-combined-channel"), hsbChannelIds(handler));
         } finally {
             handler.dispose();
         }

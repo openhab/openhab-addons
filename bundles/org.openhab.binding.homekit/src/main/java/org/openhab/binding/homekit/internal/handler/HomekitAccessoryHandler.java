@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -152,6 +153,10 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     private static final Set<CharacteristicType> LIGHT_MODEL_RELEVANT_TYPES = Set.of(CharacteristicType.HUE,
             CharacteristicType.SATURATION, CharacteristicType.BRIGHTNESS, CharacteristicType.COLOR_TEMPERATURE,
             CharacteristicType.ON);
+
+    // Characteristic types written by the legacy combined HSB channel, in the priority used to choose its owner
+    private static final List<CharacteristicType> LEGACY_HSB_TYPES = List.of(CharacteristicType.HUE,
+            CharacteristicType.SATURATION, CharacteristicType.BRIGHTNESS, CharacteristicType.ON);
 
     // Channel ID of the combined HSB channel of the light service that was originally the only light service
     private static final String LEGACY_HSB_CHANNEL_ID = "hsb-combined-channel";
@@ -500,7 +505,8 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             }
         });
 
-        lightModelFinalize(accessory, lightModelsByService, uniqueChannelsMap);
+        String legacyHsbOwnerRecord = legacyHsbOwnerRecord(accessory, lightModelsByService, uniqueChannelsMap);
+        lightModelFinalize(accessory, lightModelsByService, legacyHsbOwnerRecord, uniqueChannelsMap);
         stopMoveFinalize(accessory, uniqueChannelsMap);
         eventingPollingFinalize(accessory, uniqueChannelsMap);
 
@@ -513,7 +519,6 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
         } else {
             newProperties = null;
         }
-        String legacyHsbOwnerRecord = legacyHsbOwnerRecord(lightModelsByService);
         if (legacyHsbOwnerRecord != null
                 && !legacyHsbOwnerRecord.equals(oldProperties.get(PROPERTY_LEGACY_HSB_OWNER))) {
             newProperties = newProperties != null ? newProperties : new HashMap<>(oldProperties);
@@ -837,12 +842,13 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      *
      * @param accessory the accessory containing the characteristics
      * @param lightModelsByService the light models created by lightModelInitialize, keyed by service iid
+     * @param legacyOwnerRecord the recorded owner iid of the legacy HSB channel ID, or null if there is none
      * @param channels the list of channels to finalize
      */
     private void lightModelFinalize(Accessory accessory, Map<Long, LightModel> lightModelsByService,
-            Map<String, Channel> channels) {
+            @Nullable String legacyOwnerRecord, Map<String, Channel> channels) {
         Map<String, Channel> channelsByIid = mapChannelsByIid(channels);
-        Long legacyOwner = legacyHsbOwner(lightModelsByService);
+        Long legacyOwner = legacyHsbOwner(legacyOwnerRecord, lightModelsByService);
         List<LightModelInstance> instances = new ArrayList<>();
         for (Service service : accessory.services) {
             if (!(service.iid instanceof Long serviceIid)
@@ -875,10 +881,10 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      * absent. The owner is recorded in the thing properties (see legacyHsbOwnerRecord), so the legacy ID is not given
      * to another light service while its owner is removed, and returns to its owner when it reappears.
      *
+     * @param ownerRecord the recorded owner iid, or null if there is none
      * @param lightModelsByService the light models keyed by the iid of their service
      */
-    private @Nullable Long legacyHsbOwner(Map<Long, LightModel> lightModelsByService) {
-        String ownerRecord = legacyHsbOwnerRecord(lightModelsByService);
+    private @Nullable Long legacyHsbOwner(@Nullable String ownerRecord, Map<Long, LightModel> lightModelsByService) {
         for (Long iid : lightModelsByService.keySet()) {
             if (String.valueOf(iid).equals(ownerRecord)) {
                 return iid;
@@ -889,16 +895,66 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
 
     /**
      * Returns the iid of the legacy HSB channel owner as recorded in the thing properties. If nothing has been recorded
-     * yet, the first light service becomes the owner. The record is independent of the channels, so it survives the
-     * removal of the owner's channel and is only changed when it is first written.
+     * yet, the owner is derived from the channels, as they were linked before the service iid was part of the channel
+     * IDs (see legacyHsbOwnerFromChannels). The record is independent of the channels, so it survives the removal of
+     * the owner's channel and is only changed when it is first written.
      *
+     * @param accessory the accessory containing the characteristics
      * @param lightModelsByService the light models keyed by the iid of their service
+     * @param channels the characteristic channels, before the combined HSB channels are added
      */
-    private @Nullable String legacyHsbOwnerRecord(Map<Long, LightModel> lightModelsByService) {
+    private @Nullable String legacyHsbOwnerRecord(Accessory accessory, Map<Long, LightModel> lightModelsByService,
+            Map<String, Channel> channels) {
         if (thing.getProperties().get(PROPERTY_LEGACY_HSB_OWNER) instanceof String recorded) {
             return recorded;
         }
-        return lightModelsByService.isEmpty() ? null : String.valueOf(Collections.min(lightModelsByService.keySet()));
+        Long owner = legacyHsbOwnerFromChannels(accessory, lightModelsByService, channels);
+        if (owner == null && !lightModelsByService.isEmpty()) {
+            owner = Collections.min(lightModelsByService.keySet());
+        }
+        return owner != null ? String.valueOf(owner) : null;
+    }
+
+    /**
+     * Returns the iid of the light service that the legacy HSB channel controlled before channel IDs included the
+     * service iid, or null if no light characteristic channel exists. The legacy channel linked the first channel, in
+     * channel map iteration order, for each characteristic type. The owner is the light service of the first HUE
+     * channel, falling back to the first of the other types in LEGACY_HSB_TYPES order.
+     *
+     * @param accessory the accessory containing the characteristics
+     * @param lightModelsByService the light models keyed by the iid of their service
+     * @param channels the characteristic channels, in the iteration order used by createChannels
+     */
+    private @Nullable Long legacyHsbOwnerFromChannels(Accessory accessory, Map<Long, LightModel> lightModelsByService,
+            Map<String, Channel> channels) {
+        Map<CharacteristicType, Long> firstServiceByType = new EnumMap<>(CharacteristicType.class);
+        for (Channel channel : channels.values()) {
+            if (!(channel.getProperties().get(PROPERTY_IID) instanceof String iid)) {
+                continue;
+            }
+            for (Service service : accessory.services) {
+                if (!(service.iid instanceof Long serviceIid) || !lightModelsByService.containsKey(serviceIid)) {
+                    continue;
+                }
+                for (Characteristic cxx : service.characteristics) {
+                    CharacteristicType cxxType = cxx.getCharacteristicType();
+                    if (iid.equals(String.valueOf(cxx.iid)) && LEGACY_HSB_TYPES.contains(cxxType)) {
+                        firstServiceByType.putIfAbsent(cxxType, serviceIid);
+                    }
+                }
+            }
+        }
+        Long owner = null;
+        for (CharacteristicType cxxType : LEGACY_HSB_TYPES) {
+            if (owner == null && firstServiceByType.get(cxxType) instanceof Long serviceIid) {
+                owner = serviceIid;
+            }
+        }
+        if (owner != null && firstServiceByType.values().stream().distinct().count() > 1) {
+            logger.info("{} legacy HSB channel targets differ between light services, keeping light service {}",
+                    thing.getUID(), owner);
+        }
+        return owner;
     }
 
     /**
