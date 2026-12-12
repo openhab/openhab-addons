@@ -70,6 +70,10 @@ class CancellableLock {
         }
     }
 
+    boolean isClosed() {
+        return closed;
+    }
+
     private void throwIfClosed() {
         if (closed) {
             throw new CancellationException("Closed");

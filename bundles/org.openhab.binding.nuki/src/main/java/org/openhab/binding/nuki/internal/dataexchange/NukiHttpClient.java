@@ -93,6 +93,14 @@ public class NukiHttpClient implements AutoCloseable {
         requestLock.close();
     }
 
+    /**
+     * @return true if {@link #close()} was called, i.e. the owner of this client is gone and results received through
+     *         it must not be used anymore
+     */
+    public boolean isClosed() {
+        return requestLock.isClosed();
+    }
+
     private ContentResponse executeRequest(URI uri) throws InterruptedException, ExecutionException, TimeoutException {
         try (CancellableLock.Permit permit = requestLock.acquire()) {
             logger.debug("executeRequest({})", uri);

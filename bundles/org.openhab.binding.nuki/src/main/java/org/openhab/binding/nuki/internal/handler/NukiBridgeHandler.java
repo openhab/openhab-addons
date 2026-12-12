@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -74,6 +75,8 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
     @Nullable
     private ScheduledFuture<?> checkBridgeOnlineJob;
     private NukiBridgeConfiguration config = new NukiBridgeConfiguration();
+    /** Client of the initialization which is running, if any */
+    private final AtomicReference<@Nullable NukiHttpClient> initializing = new AtomicReference<>();
 
     public NukiBridgeHandler(Bridge bridge, HttpClient httpClient, @Nullable String callbackUrl) {
         super(bridge);
@@ -87,14 +90,21 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
     }
 
     public void withHttpClient(Consumer<NukiHttpClient> consumer) {
-        withHttpClient(client -> {
+        withHttpClient(this.nukiHttpClient, client -> {
             consumer.accept(client);
             return null;
         }, null);
     }
 
-    protected <@Nullable U> @Nullable U withHttpClient(Function<NukiHttpClient, U> consumer, @Nullable U defaultValue) {
-        NukiHttpClient client = this.nukiHttpClient;
+    protected void withHttpClient(@Nullable NukiHttpClient client, Consumer<NukiHttpClient> consumer) {
+        withHttpClient(client, c -> {
+            consumer.accept(c);
+            return null;
+        }, null);
+    }
+
+    protected <@Nullable U> @Nullable U withHttpClient(@Nullable NukiHttpClient client,
+            Function<NukiHttpClient, U> consumer, @Nullable U defaultValue) {
         if (client == null) {
             logger.warn("Nuki HTTP client is null. This is a bug in Nuki Binding, please report it",
                     new IllegalStateException());
@@ -128,10 +138,10 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
         } else {
             NukiLinkBuilder builder = new NukiLinkBuilder(ip, port, apiToken, this.config.secureToken);
             linkBuilder = builder;
-            nukiHttpClient = new NukiHttpClient(httpClient, builder, config.timeout);
-            scheduler.execute(this::initializeHandler);
-            checkBridgeOnlineJob = scheduler.scheduleWithFixedDelay(this::checkBridgeOnline, JOB_INTERVAL, JOB_INTERVAL,
-                    TimeUnit.SECONDS);
+            NukiHttpClient client = nukiHttpClient = new NukiHttpClient(httpClient, builder, config.timeout);
+            scheduler.execute(() -> initializeHandler(client));
+            checkBridgeOnlineJob = scheduler.scheduleWithFixedDelay(() -> this.checkBridgeOnline(client), JOB_INTERVAL,
+                    JOB_INTERVAL, TimeUnit.SECONDS);
         }
     }
 
@@ -172,9 +182,41 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
         return Set.of(NukiDeviceDiscoveryService.class);
     }
 
-    private synchronized void initializeHandler() {
-        withHttpClient(client -> {
+    /**
+     * Initializes the handler, unless an initialization is already running. That one does the same work, so a second
+     * run would only repeat the requests and could register the callback twice.
+     */
+    private void initializeHandler(NukiHttpClient httpClient) {
+        if (!startInitialization(httpClient)) {
+            return;
+        }
+        try {
+            initializeHandlerInternal(httpClient);
+        } finally {
+            initializing.compareAndSet(httpClient, null);
+        }
+    }
+
+    private boolean startInitialization(NukiHttpClient client) {
+        while (true) {
+            NukiHttpClient running = initializing.get();
+            // The initialization of a closed client is being aborted, it must not hold up the one of its successor
+            if (running != null && !running.isClosed()) {
+                logger.debug("Initialization of Bridge[{}] is already running", this.config.ip);
+                return false;
+            }
+            if (initializing.compareAndSet(running, client)) {
+                return true;
+            }
+        }
+    }
+
+    private void initializeHandlerInternal(NukiHttpClient httpClient) {
+        withHttpClient(httpClient, client -> {
             BridgeInfoResponse bridgeInfoResponse = client.getBridgeInfo();
+            if (client.isClosed()) {
+                return;
+            }
             if (bridgeInfoResponse.getStatus() == HttpStatus.OK_200) {
                 updateProperty(NukiBindingConstants.PROPERTY_FIRMWARE_VERSION, bridgeInfoResponse.getFirmwareVersion());
                 updateProperty(NukiBindingConstants.PROPERTY_WIFI_FIRMWARE_VERSION,
@@ -184,7 +226,10 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
                 updateProperty(NukiBindingConstants.PROPERTY_SERVER_ID,
                         Integer.toString(bridgeInfoResponse.getServerId()));
                 if (this.config.manageCallbacks) {
-                    manageNukiBridgeCallbacks();
+                    manageNukiBridgeCallbacks(httpClient);
+                }
+                if (client.isClosed()) {
+                    return;
                 }
                 logger.debug("Bridge[{}] responded with status[{}]. Switching the bridge online.", this.config.ip,
                         bridgeInfoResponse.getStatus());
@@ -198,11 +243,24 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
     }
 
     public void checkBridgeOnline() {
+        NukiHttpClient client = this.nukiHttpClient;
+        if (client == null) {
+            // the Bridge is not configured, so there is nothing to check
+            logger.debug("Bridge[{}] has no client, not checking it", this.config.ip);
+            return;
+        }
+        checkBridgeOnline(client);
+    }
+
+    private void checkBridgeOnline(NukiHttpClient httpClient) {
         logger.debug("checkBridgeOnline():bridgeIp[{}] status[{}]", this.config.ip, getThing().getStatus());
         if (getThing().getStatus().equals(ThingStatus.ONLINE)) {
-            withHttpClient(client -> {
+            withHttpClient(httpClient, client -> {
                 logger.debug("Requesting BridgeInfo to ensure Bridge[{}] is online.", this.config.ip);
                 BridgeInfoResponse bridgeInfoResponse = client.getBridgeInfo();
+                if (client.isClosed()) {
+                    return;
+                }
                 int status = bridgeInfoResponse.getStatus();
                 if (status == HttpStatus.OK_200) {
                     logger.debug("Bridge[{}] responded with status[{}]. Bridge is online.", this.config.ip, status);
@@ -217,7 +275,7 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
                 }
             });
         } else {
-            initializeHandler();
+            initializeHandler(httpClient);
         }
     }
 
@@ -253,7 +311,7 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
                 .map(BridgeApiCallbackListCallbackDto::getId).toList();
     }
 
-    private void manageNukiBridgeCallbacks() {
+    private void manageNukiBridgeCallbacks(NukiHttpClient httpClient) {
         String callback = callbackUrl;
         if (callback == null) {
             logger.debug("Cannot manage callbacks - no URL available");
@@ -262,7 +320,7 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
 
         logger.debug("manageNukiBridgeCallbacks() for Bridge[{}].", this.config.ip);
 
-        List<BridgeApiCallbackListCallbackDto> callbacks = withHttpClient(this::listCallbacks, null);
+        List<BridgeApiCallbackListCallbackDto> callbacks = withHttpClient(httpClient, this::listCallbacks, null);
         if (callbacks == null) {
             return;
         }
@@ -281,7 +339,7 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
         }
 
         callbacksToRemove.forEach(callbackId -> {
-            withHttpClient(client -> {
+            withHttpClient(httpClient, client -> {
                 BridgeCallbackRemoveResponse bridgeCallbackRemoveResponse = client.getBridgeCallbackRemove(callbackId);
                 if (bridgeCallbackRemoveResponse.getStatus() == HttpStatus.OK_200) {
                     logger.debug("Successfully removed callbackUrl[{}] on Bridge[{}]!", callback, this.config.ip);
@@ -289,7 +347,7 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
             });
         });
 
-        withHttpClient(client -> {
+        withHttpClient(httpClient, client -> {
             logger.debug("Adding callbackUrl[{}] to Bridge[{}]!", callbackUrl, this.config.ip);
             BridgeCallbackAddResponse bridgeCallbackAddResponse = client.getBridgeCallbackAdd(callback);
             if (bridgeCallbackAddResponse.getStatus() == HttpStatus.OK_200) {

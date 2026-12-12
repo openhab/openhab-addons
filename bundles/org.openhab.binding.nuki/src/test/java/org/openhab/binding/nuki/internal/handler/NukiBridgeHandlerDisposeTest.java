@@ -14,12 +14,15 @@ package org.openhab.binding.nuki.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -70,6 +73,10 @@ class NukiBridgeHandlerDisposeTest {
 
     // far longer than the tests: only cancelling the requests can make them finish in time
     private static final int REQUEST_TIMEOUT_SECONDS = 120;
+    private static final String INFO_JSON = """
+            {"bridgeType":1,"ids":{"hardwareId":123,"serverId":456},\
+            "versions":{"firmwareVersion":"1.2.3","wifiFirmwareVersion":"4.5.6"},\
+            "uptime":10,"currentTime":"2026-01-01T00:00:00Z","serverConnected":true,"scanResults":[]}""";
     private static final String CALLBACK_URL = "http://192.168.0.10:8080/nuki/bcb?callbackId=instance-1";
 
     private @Mock @NonNullByDefault({}) ThingHandlerCallback callback;
@@ -79,6 +86,7 @@ class NukiBridgeHandlerDisposeTest {
     private final CountDownLatch releaseHandlers = new CountDownLatch(1);
     private final CountDownLatch infoRequestReceived = new CountDownLatch(1);
     private final CountDownLatch callbackListRequestReceived = new CountDownLatch(1);
+    private volatile boolean answerInfo;
     private final List<String> requestedPaths = new CopyOnWriteArrayList<>();
     private final HttpServer server = createServer();
 
@@ -99,6 +107,14 @@ class NukiBridgeHandlerDisposeTest {
             requestedPaths.add(path);
             if ("/info".equals(path)) {
                 infoRequestReceived.countDown();
+                if (answerInfo) {
+                    byte[] body = INFO_JSON.getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.getResponseBody().write(body);
+                    exchange.close();
+                    return;
+                }
             } else if ("/callback/list".equals(path)) {
                 callbackListRequestReceived.countDown();
             }
@@ -182,5 +198,37 @@ class NukiBridgeHandlerDisposeTest {
         for (ThingStatusInfo status : statuses.getAllValues()) {
             assertNotEquals(ThingStatus.OFFLINE, status.getStatus(), "stale status published: " + status);
         }
+    }
+
+    @Test
+    void initializationInterruptedByDisposeDoesNotReportOnline() throws Exception {
+        // the Bridge answers, but disposal cancels the callback management which comes next
+        answerInfo = true;
+        NukiBridgeHandler handler = createHandler();
+        handler.initialize();
+        assertTrue(callbackListRequestReceived.await(10, TimeUnit.SECONDS));
+
+        handler.dispose();
+
+        // generous, as there is nothing to wait for if the stale initialization behaves correctly
+        verify(callback, after(1000).never()).statusUpdated(any(Thing.class),
+                argThat((ThingStatusInfo status) -> status.getStatus() == ThingStatus.ONLINE));
+    }
+
+    private long infoRequests() {
+        return requestedPaths.stream().filter("/info"::equals).count();
+    }
+
+    @Test
+    void concurrentInitializationIsSkippedInsteadOfWaiting() throws Exception {
+        NukiBridgeHandler handler = createHandler();
+        handler.initialize();
+        assertTrue(infoRequestReceived.await(10, TimeUnit.SECONDS));
+
+        // the Thing is not online, so this tries to initialize while the first initialization is still running
+        CompletableFuture.runAsync(handler::checkBridgeOnline).get(10, TimeUnit.SECONDS);
+
+        assertEquals(1, infoRequests(), "initialization must not be repeated while it is running");
+        handler.dispose();
     }
 }
