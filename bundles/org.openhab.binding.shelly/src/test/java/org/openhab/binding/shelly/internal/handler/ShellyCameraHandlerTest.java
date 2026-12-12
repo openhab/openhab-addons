@@ -241,6 +241,22 @@ public class ShellyCameraHandlerTest {
         verify(handler, never()).triggerChannel(anyString(), anyString(), anyString());
     }
 
+    @Test
+    public void windowCameraWithoutNightVisionGetsNoNightVisionChannels() {
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(new ThingUID("shelly", "shellypluscamera", "test"));
+        Shelly2CameraConfig config = gson.fromJson(CONFIG_JSON, Shelly2GetConfigResult.class).camera0;
+        config.nightVision = null;
+        Shelly2CameraStatus status = gson.fromJson(STATUS_JSON, Shelly2DeviceStatusResult.class).camera0;
+
+        var channels = ShellyChannelDefinitions.createCameraChannels(thing, config, status);
+
+        assertFalse(channels.containsKey(CHANNEL_GROUP_CAMERA + "#" + CHANNEL_CAMERA_NIGHT_VISION));
+        assertFalse(channels.containsKey(CHANNEL_GROUP_CAMERA + "#" + CHANNEL_CAMERA_IR_LEDS));
+        assertTrue(channels.containsKey(CHANNEL_GROUP_CAMERA + "#" + CHANNEL_CAMERA_MOTION_SENSITIVITY));
+        assertTrue(channels.containsKey(CHANNEL_GROUP_MEDIA + "#" + CHANNEL_MEDIA_VOLUME));
+    }
+
     private Shelly2ApiRpc api = mock(Shelly2ApiRpc.class);
     private ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUSCAMERA);
 

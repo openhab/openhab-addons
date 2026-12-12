@@ -121,7 +121,7 @@ See section [Discovery](#discovery) for details.
 | shellyplussmoke      | Shelly Plus Smoke sensor                                 | SNSN-0031Z                                                                |
 | shellyplusflood      | Shelly Flood Gen4 / Flood S Gen4 water leak sensor       | S4SN-0071A, S4SN-0071Z                                                    |
 | shellypluspresence   | Shelly Presence Gen4 mmWave radar sensor                 | S4SN-0U61X                                                                |
-| shellypluscamera     | Shelly Camera (Gen3) indoor Wi-Fi camera                 | S1CM-0DXW00                                                               |
+| shellypluscamera     | Shelly Camera / Window Camera (Gen3) Wi-Fi camera        | S1CM-0DXW00, S1CM-0DXW10                                                  |
 | shellypluswdus       | Shelly Plus Wall Dimmer US                               | SNDM-0013US, S4DM-0A102US                                                 |
 | shellyplusdimmer     | Shelly Plus Dimmer                                       | SNDM-0011EU, S3DM-0A101WWL, S4DM-0A101WWL                                 |
 | shellyplusdalidimmer | Shelly Plus DALI Dimmer                                  | S3DM-0A1WW, S4DM-0A1WW                                                    |
@@ -1944,9 +1944,10 @@ Readings from the other zones are not published.
 
 Real Presence Gen4 hardware never reports a numeric lux value, only the `illumination` class - `lux` stays `NULL`/undefined.
 
-### Shelly Camera (thing-type: shellypluscamera)
+### Shelly Camera, Shelly Window Camera (thing-type: shellypluscamera)
 
-Mains-powered (USB-C) indoor Wi-Fi camera with motion detection, night vision, microphone and speaker.
+Mains-powered (USB-C) Wi-Fi camera with motion detection, microphone and speaker.
+The Window Camera has no infrared night vision, so `nightVisionMode` and `irLeds` are not created for it.
 `armed`, `privacy` and `motion` are pushed in real time when the device reports a change and are also refreshed on every poll cycle.
 Channels are only created for settings the device reports.
 

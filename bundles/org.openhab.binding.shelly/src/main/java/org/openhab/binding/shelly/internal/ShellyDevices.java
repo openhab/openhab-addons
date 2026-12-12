@@ -110,6 +110,7 @@ public class ShellyDevices {
     public static final String SHELLYDT_PLUSFLOODSG4 = "S4SN-0071Z"; // Shelly Flood S Gen4
     public static final String SHELLYDT_PLUSPRESENCE = "S4SN-0U61X"; // Shelly Presence Gen4
     public static final String SHELLYDT_CAMERA = "S1CM-0DXW00"; // Shelly Camera (Gen3)
+    public static final String SHELLYDT_WINDOWCAMERA = "S1CM-0DXW10"; // Shelly Window Camera (Gen3)
     public static final String SHELLYDT_PLUSUNI = "SNSN-0043X";
     public static final String SHELLYDT_PLUSDIMMEREU = "SNDM-0011EU";
     public static final String SHELLYDT_PLUSDIMMERUS = "SNDM-0013US";
@@ -620,7 +621,8 @@ public class ShellyDevices {
             Map.entry(SHELLYDT_PLUSPRESENCE, THING_TYPE_SHELLYPLUSPRESENCE),
 
             // Camera
-            Map.entry(SHELLYDT_CAMERA, THING_TYPE_SHELLYPLUSCAMERA));
+            Map.entry(SHELLYDT_CAMERA, THING_TYPE_SHELLYPLUSCAMERA),
+            Map.entry(SHELLYDT_WINDOWCAMERA, THING_TYPE_SHELLYPLUSCAMERA));
 
     // Relay devices (mode="relay")
     public static final Map<String, ThingTypeUID> RELAY_THING_TYPE_BY_DEVICE_TYPE = Map.ofEntries(
@@ -830,6 +832,7 @@ public class ShellyDevices {
 
             Map.entry("shellycamera", THING_TYPE_SHELLYPLUSCAMERA), //
             Map.entry("shellypluscamera", THING_TYPE_SHELLYPLUSCAMERA), //
+            Map.entry("shellycamwindow", THING_TYPE_SHELLYPLUSCAMERA), //
 
             // Password protected device
             Map.entry(THING_TYPE_SHELLYPROTECTED_STR, THING_TYPE_SHELLYPROTECTED));
