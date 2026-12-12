@@ -108,8 +108,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                     SHELLY_WAKEUPT_POWERON, SHELLY_WAKEUPT_EXT_POWER, SHELLY_WAKEUPT_UNKNOWN,
                     Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_USB, Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_UPDATE,
                     Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_UNDEFINED, Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_BUTTON,
-                    Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_PERIODIC, Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_ALARM,
-                    Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_ALARM_TEST, Shelly2ApiJsonDTO.SHELLY2_EVENT_OTASTART,
+                    Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_PERIODIC, Shelly2ApiJsonDTO.SHELLY2_EVENT_OTASTART,
                     Shelly2ApiJsonDTO.SHELLY2_EVENT_OTAPROGRESS, Shelly2ApiJsonDTO.SHELLY2_EVENT_OTADONE,
                     SHELLY_EVENT_ROLLER_CALIB, ALARM_TYPE_NONE)
             .map(e -> e.toUpperCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
