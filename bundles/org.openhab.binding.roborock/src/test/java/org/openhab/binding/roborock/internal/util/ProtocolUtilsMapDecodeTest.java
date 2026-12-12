@@ -54,11 +54,21 @@ class ProtocolUtilsMapDecodeTest {
         System.arraycopy(encryptedBody, 0, payload, transportHeader.length, encryptedBody.length);
 
         byte[] message = buildMessage(PROTOCOL_MAP, 12345, payload, "unused");
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", nonce, "ABCDEF==");
+        RequestCorrelationTracker requests = new RequestCorrelationTracker();
+        requests.register(COMMAND_GET_MAP, 42);
+        requests.setMapKey(42, nonce);
+        requests.register(COMMAND_GET_MAP, 43);
+        requests.setMapKey(43, new byte[AES_BLOCK_SIZE]);
 
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", "ABCDEF==", -1, -1,
+                requests::findMapKey);
         ProtocolUtils.MapPayloadResponse map = assertInstanceOf(ProtocolUtils.MapPayloadResponse.class, decoded);
         assertEquals(42, map.requestId());
         assertArrayEquals(decompressedPayload, map.payload());
+
+        requests.removeByRequestId(42);
+        assertInstanceOf(ProtocolUtils.IgnoredResponse.class,
+                ProtocolUtils.decodeMessage(message, "unused", "ABCDEF==", -1, -1, requests::findMapKey));
     }
 
     @Test

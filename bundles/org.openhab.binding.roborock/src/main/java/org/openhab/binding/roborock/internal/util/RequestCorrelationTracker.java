@@ -13,7 +13,6 @@
 package org.openhab.binding.roborock.internal.util;
 
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -22,61 +21,51 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Tracks outgoing request ids and correlates them with method names.
+ * Correlates responses with the method and map key of the outgoing request.
  *
  * @author reyhard - Initial contribution
+ * @author Leo Siepel - Track the key alongside each map request
  */
 @NonNullByDefault
 public class RequestCorrelationTracker {
     private final Logger logger = LoggerFactory.getLogger(RequestCorrelationTracker.class);
-    private final Map<String, Set<Integer>> requestIdsByMethod = new ConcurrentHashMap<>();
-    private final Map<Integer, String> methodsByRequestId = new ConcurrentHashMap<>();
-    private final Map<Integer, Long> requestTimestampsById = new ConcurrentHashMap<>();
 
-    public void register(String methodName, int requestId) {
-        if (requestId <= 0) {
-            return;
-        }
+    private record Request(String methodName, long registeredAt, byte @Nullable [] mapKey) {
+    }
 
-        methodsByRequestId.put(requestId, methodName);
-        requestTimestampsById.put(requestId, System.currentTimeMillis());
-        Set<Integer> requestIds = requestIdsByMethod.computeIfAbsent(methodName,
-                ignored -> ConcurrentHashMap.newKeySet());
-        if (requestIds != null) {
-            requestIds.add(requestId);
-        }
+    private final Map<Integer, Request> requests = new ConcurrentHashMap<>();
+
+    public boolean register(String methodName, int requestId) {
+        return requestId > 0
+                && requests.putIfAbsent(requestId, new Request(methodName, System.currentTimeMillis(), null)) == null;
     }
 
     public @Nullable String findMethodByRequestId(int requestId) {
-        return methodsByRequestId.get(requestId);
+        Request request = requests.get(requestId);
+        return request == null ? null : request.methodName();
     }
 
     public boolean isRequestIdInUse(int requestId) {
-        return methodsByRequestId.containsKey(requestId);
+        return requests.containsKey(requestId);
+    }
+
+    public boolean setMapKey(int requestId, byte[] mapKey) {
+        Request request = requests.get(requestId);
+        return request != null && isMapRelatedMethod(request.methodName()) && requests.replace(requestId, request,
+                new Request(request.methodName(), request.registeredAt(), mapKey));
+    }
+
+    public byte @Nullable [] findMapKey(int requestId) {
+        Request request = requests.get(requestId);
+        return request == null ? null : request.mapKey();
     }
 
     public void removeByMethod(String methodName) {
-        Set<Integer> requestIds = requestIdsByMethod.remove(methodName);
-        if (requestIds != null) {
-            for (Integer requestId : requestIds) {
-                methodsByRequestId.remove(requestId.intValue(), methodName);
-                requestTimestampsById.remove(requestId.intValue());
-            }
-        }
+        requests.values().removeIf(request -> methodName.equals(request.methodName()));
     }
 
     public void removeByRequestId(int requestId) {
-        String methodName = methodsByRequestId.remove(requestId);
-        requestTimestampsById.remove(requestId);
-        if (methodName != null) {
-            Set<Integer> requestIds = requestIdsByMethod.get(methodName);
-            if (requestIds != null) {
-                requestIds.remove(Integer.valueOf(requestId));
-                if (requestIds.isEmpty()) {
-                    requestIdsByMethod.remove(methodName, requestIds);
-                }
-            }
-        }
+        requests.remove(requestId);
     }
 
     /**
@@ -86,20 +75,16 @@ public class RequestCorrelationTracker {
      */
     public void cleanupExpired(long timeoutMs) {
         if (timeoutMs <= 0) {
-            methodsByRequestId.keySet().forEach(this::removeByRequestId);
+            requests.clear();
             return;
         }
 
         long now = System.currentTimeMillis();
-        requestTimestampsById.forEach((requestId, timestamp) -> {
-            if (now - timestamp.longValue() >= timeoutMs) {
-                String methodName = methodsByRequestId.get(requestId);
-                if (isMapRelatedMethod(methodName)) {
-                    long ageMs = now - timestamp.longValue();
-                    logger.debug("Map correlation expired for request id {}, method '{}', age {}ms", requestId,
-                            methodName, ageMs);
-                }
-                removeByRequestId(requestId.intValue());
+        requests.forEach((requestId, request) -> {
+            long ageMs = now - request.registeredAt();
+            if (ageMs >= timeoutMs && requests.remove(requestId, request) && isMapRelatedMethod(request.methodName())) {
+                logger.debug("Map correlation expired for request id {}, method '{}', age {}ms", requestId,
+                        request.methodName(), ageMs);
             }
         });
     }
@@ -114,6 +99,7 @@ public class RequestCorrelationTracker {
         if (methodName == null) {
             return false;
         }
-        return "getMap".equals(methodName) || "get_map_v1".equals(methodName) || "mapDownload".equals(methodName);
+        return "getMap".equals(methodName) || "get_map_v1".equals(methodName) || "mapDownload".equals(methodName)
+                || "downloadRrMap".equals(methodName);
     }
 }

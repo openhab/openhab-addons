@@ -112,6 +112,7 @@ import com.google.gson.JsonSyntaxException;
  * sent to one of the channels.
  *
  * @author Paul Smedley - Initial contribution
+ * @author Leo Siepel - Correlate map responses with per-request keys
  */
 @NonNullByDefault
 public class RoborockVacuumHandler extends BaseThingHandler {
@@ -138,7 +139,6 @@ public class RoborockVacuumHandler extends BaseThingHandler {
     private boolean b01 = false;
     private boolean q7 = false;
     private boolean q10 = false;
-    private final byte[] nonce = new byte[16];
     private boolean hasChannelStructure;
     private RoborockCommunicationMode communicationMode = RoborockCommunicationMode.CLOUD;
     private @Nullable RoborockCommandTransport cloudTransport;
@@ -175,7 +175,6 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         initTask = new SchedulerTask(scheduler, logger, "Init", this::initDevice);
         pollTask = new SchedulerTask(scheduler, logger, "Poll", this::pollData);
         statusPollTask = new SchedulerTask(scheduler, logger, "StatusPoll", this::pollStatusOnly);
-        secureRandom.nextBytes(nonce);
     }
 
     protected String getTokenFromBridge() {
@@ -403,7 +402,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         }
         bridgeHandler = accountHandler;
         b01 = isB01Device();
-        cloudTransport = new CloudMqttTransport(accountHandler, config.duid, nonce, b01, q7, q10);
+        cloudTransport = new CloudMqttTransport(accountHandler, config.duid, requestCorrelationTracker, b01, q7, q10);
         LocalDirectTransport localDirectTransport = new LocalDirectTransport();
         localDirectTransport.setMessageConsumer(this::handleMessage);
         directTransport = localDirectTransport;
@@ -725,8 +724,8 @@ public class RoborockVacuumHandler extends BaseThingHandler {
                 ackNonce = localDirect.getAckNonce();
             }
 
-            ProtocolUtils.DecodedMessage decodedMessage = ProtocolUtils.decodeMessage(payload, localKey, nonce,
-                    endpointPrefix, connectNonce, ackNonce);
+            ProtocolUtils.DecodedMessage decodedMessage = ProtocolUtils.decodeMessage(payload, localKey, endpointPrefix,
+                    connectNonce, ackNonce, requestCorrelationTracker::findMapKey);
             if (decodedMessage instanceof ProtocolUtils.IgnoredResponse) {
                 return;
             }
@@ -1329,11 +1328,10 @@ public class RoborockVacuumHandler extends BaseThingHandler {
 
             do {
                 requestId = secureRandom.nextInt(22767 + 1) + 10000;
-            } while (requestCorrelationTracker.isRequestIdInUse(requestId));
+            } while (!requestCorrelationTracker.register(MAP_DOWNLOAD_REQUEST_METHOD, requestId));
 
             CompletableFuture<byte[]> rrMapFuture = new CompletableFuture<>();
             pendingRrMapDownloads.put(Integer.valueOf(requestId), rrMapFuture);
-            registerRequest(MAP_DOWNLOAD_REQUEST_METHOD, requestId);
             int sentRequestId = selectedTransport.sendCommand(COMMAND_GET_MAP, "[]", requestId);
             if (sentRequestId <= 0) {
                 logger.debug("Cannot download RR map because request id {} could not be sent.", sentRequestId);
@@ -1529,13 +1527,6 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         }
         try {
             requestCorrelationTracker.cleanupExpired(MAP_REQUEST_CORRELATION_TIMEOUT_MS);
-            @Nullable
-            String methodName = null;
-            int id;
-            do {
-                id = secureRandom.nextInt(22767 + 1) + 10000;
-                methodName = requestCorrelationTracker.isRequestIdInUse(id) ? "inUse" : null;
-            } while (methodName != null);
             RoborockCommunicationMode selectedMode = RoborockTransportRouting.selectTransportMode(communicationMode,
                     method);
             RoborockCommandTransport selectedTransport = selectedMode == RoborockCommunicationMode.DIRECT
@@ -1558,18 +1549,24 @@ public class RoborockVacuumHandler extends BaseThingHandler {
             boolean preRegisterForCloudMap = selectedMode == RoborockCommunicationMode.CLOUD
                     && COMMAND_GET_MAP.equals(method);
             boolean preRegisterRequest = preRegisterForDirect || preRegisterForCloudMap;
-            if (preRegisterRequest) {
-                requestCorrelationTracker.register(method, id);
-                if (preRegisterForCloudMap) {
-                    logger.debug("Pre-registered cloud map correlation for request id {}", id);
+            int id;
+            do {
+                id = secureRandom.nextInt(22767 + 1) + 10000;
+            } while (preRegisterRequest ? !requestCorrelationTracker.register(method, id)
+                    : requestCorrelationTracker.isRequestIdInUse(id));
+            if (preRegisterForCloudMap) {
+                logger.debug("Pre-registered cloud map correlation for request id {}", id);
+            }
+
+            int requestId = 0;
+            try {
+                requestId = selectedTransport.sendCommand(method, params, id);
+            } finally {
+                if (preRegisterRequest && requestId <= 0) {
+                    requestCorrelationTracker.removeByRequestId(id);
                 }
             }
-            int requestId = selectedTransport.sendCommand(method, params, id);
-            if (requestId <= 0 && preRegisterRequest) {
-                requestCorrelationTracker.removeByRequestId(id);
-                return requestId;
-            }
-            if (preRegisterRequest && !requestCorrelationTracker.isRequestIdInUse(id)) {
+            if (requestId > 0 && preRegisterRequest && !requestCorrelationTracker.isRequestIdInUse(id)) {
                 return REQUEST_ID_SYNC_DIRECT_COMPLETED;
             }
             return requestId;
@@ -1613,6 +1610,10 @@ public class RoborockVacuumHandler extends BaseThingHandler {
             String methodName = requestCorrelationTracker.findMethodByRequestId(messageId);
             if (methodName == null) {
                 logger.trace("Received response for unknown or already handled message ID: {}", messageId);
+                return;
+            }
+            if (RequestCorrelationTracker.isMapRelatedMethod(methodName)) {
+                // Keep the key until the separately delivered binary map arrives.
                 return;
             }
 

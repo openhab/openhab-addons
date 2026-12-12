@@ -12,25 +12,50 @@
  */
 package org.openhab.binding.roborock.internal;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.openhab.binding.roborock.internal.RoborockBindingConstants.*;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.MockedStatic;
+import org.openhab.binding.roborock.internal.api.HomeData;
 import org.openhab.binding.roborock.internal.api.enums.RobotCapabilities;
+import org.openhab.core.common.ThreadPoolManager;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.storage.Storage;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.types.UnDefType;
+
+import com.google.gson.Gson;
 
 /**
  * Tests the getMap / getRoomMapping response ordering: the two requests are independent, so a map
@@ -54,7 +79,7 @@ class RoborockVacuumHandlerResponseOrderingTest {
 
     @Test
     void roomMappingArrivingAfterTheMapReresolvesTheCachedMap() throws Exception {
-        ThingUID thingUID = new ThingUID(RoborockBindingConstants.ROBOROCK_VACUUM, "test");
+        ThingUID thingUID = new ThingUID(ROBOROCK_VACUUM, "test");
         ChannelUID currentRoomUID = new ChannelUID(thingUID, RobotCapabilities.CURRENT_ROOM.getChannel());
         Channel currentRoomChannel = ChannelBuilder.create(currentRoomUID, "String").build();
 
@@ -68,7 +93,8 @@ class RoborockVacuumHandlerResponseOrderingTest {
         handler.setCallback(callback);
 
         handler.registerRequest("getMap", 1);
-        handler.handleGetMap(1, mapPayloadWithRobotOnSegment());
+        handler.handleMessage(mapRequestAcknowledgement());
+        handler.handleGetMap(1, mapPayloadWithRobotOnSegment(SEGMENT));
         // the map resolves the robot's segment, but its name is not known yet
         verify(callback).stateUpdated(currentRoomUID, UnDefType.UNDEF);
 
@@ -77,12 +103,123 @@ class RoborockVacuumHandlerResponseOrderingTest {
         verify(callback).stateUpdated(currentRoomUID, new StringType("Flur"));
     }
 
-    /** A parseable map payload whose robot position sits on a pixel of {@link #SEGMENT}. */
-    private static byte[] mapPayloadWithRobotOnSegment() throws Exception {
+    @Test
+    @Timeout(10)
+    void overlappingMapRefreshAndExportHandleRepliesInReverseOrder(@TempDir Path directory) throws Exception {
+        try (MockedStatic<ThreadPoolManager> threadPools = mockStatic(ThreadPoolManager.class)) {
+            threadPools.when(() -> ThreadPoolManager.getScheduledPool("thingHandler"))
+                    .thenReturn(mock(ScheduledExecutorService.class));
+
+            RoborockAccountHandler account = mock(RoborockAccountHandler.class);
+            ThingUID bridgeUID = new ThingUID(ROBOROCK_ACCOUNT, "account");
+            Bridge bridge = mock(Bridge.class);
+            when(bridge.getHandler()).thenReturn(account);
+            when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
+            when(account.getThing()).thenReturn(bridge);
+
+            ThingUID thingUID = new ThingUID(ROBOROCK_VACUUM, bridgeUID, "test");
+            ChannelUID currentRoomUID = new ChannelUID(thingUID, RobotCapabilities.CURRENT_ROOM.getChannel());
+            Thing thing = mock(Thing.class);
+            when(thing.getUID()).thenReturn(thingUID);
+            when(thing.getBridgeUID()).thenReturn(bridgeUID);
+            when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("duid", "device")));
+            when(thing.getChannel(currentRoomUID.getId()))
+                    .thenReturn(ChannelBuilder.create(currentRoomUID, "String").build());
+
+            HomeData.Devices device = new HomeData.Devices();
+            device.duid = "device";
+            device.localKey = "";
+            device.online = true;
+            HomeData homeData = new HomeData();
+            homeData.result = new HomeData.Result();
+            homeData.result.devices = new HomeData.Devices[] { device };
+            when(account.getHomeData()).thenReturn(homeData);
+
+            ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+            when(callback.getBridge(bridgeUID)).thenReturn(bridge);
+            RoborockVacuumHandler handler = new RoborockVacuumHandler(thing, mock(ChannelTypeRegistry.class),
+                    mock(RoborockStateDescriptionOptionProvider.class));
+            handler.setCallback(callback);
+
+            Storage<String> storage = mock();
+            RoborockAccountHandler packetBuilder = new RoborockAccountHandler(mock(Bridge.class), storage,
+                    mock(HttpClient.class));
+            byte[] exportPayload = mapPayloadWithRobotOnSegment(SEGMENT + 1);
+            List<MapRequest> requests = new ArrayList<>();
+            when(account.sendRPCCommand(eq(COMMAND_GET_MAP), eq("[]"), eq("device"), eq(""), any(byte[].class),
+                    anyInt())).thenAnswer(invocation -> {
+                        MapRequest request = new MapRequest(invocation.getArgument(5), invocation.getArgument(4));
+                        requests.add(request);
+                        if (requests.size() == 2) {
+                            handler.handleMessage(mapRequestAcknowledgement(packetBuilder, requests.getFirst().id()));
+                            handler.handleMessage(mapRequestAcknowledgement(packetBuilder, request.id()));
+                            handler.handleMessage(mapResponse(packetBuilder, request, exportPayload));
+                        }
+                        return request.id();
+                    });
+
+            try {
+                handler.initialize();
+                handler.installSegmentRoomNames(Map.of(SEGMENT, "Hall", SEGMENT + 1, "Kitchen"));
+                handler.pollData();
+                assertEquals(1, requests.size());
+
+                String exportedPath = handler.downloadRrMap(directory.toString());
+                assertNotNull(exportedPath);
+                assertEquals(2, requests.size());
+                assertNotEquals(requests.getFirst().id(), requests.getLast().id());
+                verify(callback).stateUpdated(currentRoomUID, new StringType("Kitchen"));
+                try (GZIPInputStream input = new GZIPInputStream(Files.newInputStream(Path.of(exportedPath)))) {
+                    assertArrayEquals(exportPayload, input.readAllBytes());
+                }
+
+                handler.handleMessage(
+                        mapResponse(packetBuilder, requests.getFirst(), mapPayloadWithRobotOnSegment(SEGMENT)));
+                verify(callback).stateUpdated(currentRoomUID, new StringType("Hall"));
+            } finally {
+                handler.dispose();
+            }
+        }
+    }
+
+    private record MapRequest(int id, byte[] key) {
+    }
+
+    private static byte[] mapResponse(RoborockAccountHandler account, MapRequest request, byte[] map) throws Exception {
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(compressed)) {
+            gzip.write(map);
+        }
+
+        Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(request.key(), "AES"),
+                new IvParameterSpec(new byte[AES_BLOCK_SIZE]));
+        byte[] encrypted = cipher.doFinal(compressed.toByteArray());
+        byte[] payload = new byte[MAP_TRANSPORT_HEADER_LENGTH + encrypted.length];
+        writeUInt16LE(payload, MAP_REQUEST_ID_OFFSET, request.id());
+        System.arraycopy(encrypted, 0, payload, MAP_TRANSPORT_HEADER_LENGTH, encrypted.length);
+        return account.build("", PROTOCOL_MAP, 12345, payload);
+    }
+
+    private static byte[] mapRequestAcknowledgement() {
+        Storage<String> storage = mock();
+        RoborockAccountHandler account = new RoborockAccountHandler(mock(Bridge.class), storage,
+                mock(HttpClient.class));
+        return mapRequestAcknowledgement(account, 1);
+    }
+
+    private static byte[] mapRequestAcknowledgement(RoborockAccountHandler account, int requestId) {
+        String reply = "{\"id\":%d,\"result\": [\"ok\"]}".formatted(requestId);
+        String payload = new Gson().toJson(Map.of("dps", Map.of("102", reply)));
+        return account.build("", PROTOCOL_JSON, 12345, payload.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A parseable map payload with the robot positioned inside the given segment. */
+    private static byte[] mapPayloadWithRobotOnSegment(int segment) throws Exception {
         byte[] imageData = new byte[WIDTH * HEIGHT];
         for (int i = 0; i < imageData.length; i++) {
             // classifier 7 in the low 3 bits, segment id in the high 5 bits
-            imageData[i] = (byte) ((SEGMENT << 3) | 0x07);
+            imageData[i] = (byte) ((segment << 3) | 0x07);
         }
 
         ByteArrayOutputStream payload = new ByteArrayOutputStream();
