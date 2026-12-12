@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -46,14 +48,22 @@ import org.openhab.core.types.TimeSeries;
  * The {@link TibberHandlerCallbackMock} sets the callback for handler
  *
  * @author Bernd Weymann - Initial contribution
+ * @author Bernd Weymann - Capture history state updates and time series
  */
 @NonNullByDefault
 public class TibberHandlerCallbackMock implements ThingHandlerCallback {
     private static final int STATUS_WAIT_TIME = 10;
     ThingStatusInfo thingStatusInfo = new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null);
 
+    // The handler publishes states and time series from scheduler threads while the tests poll them, so all
+    // captured data must be visible across threads.
+    private final Map<ChannelUID, State> stateUpdates = new ConcurrentHashMap<>();
+    private final Map<ChannelUID, TimeSeries> timeSeriesSends = new ConcurrentHashMap<>();
+    private final Set<ChannelUID> linkedChannels = ConcurrentHashMap.newKeySet();
+
     @Override
     public void stateUpdated(ChannelUID channelUID, State state) {
+        stateUpdates.put(channelUID, state);
     }
 
     @Override
@@ -62,6 +72,40 @@ public class TibberHandlerCallbackMock implements ThingHandlerCallback {
 
     @Override
     public void sendTimeSeries(ChannelUID channelUID, TimeSeries timeSeries) {
+        timeSeriesSends.put(channelUID, timeSeries);
+    }
+
+    /**
+     * Returns the last state which was sent for the given channel, or null if no state was sent.
+     */
+    public @Nullable State getStateUpdate(ChannelUID channelUID) {
+        return stateUpdates.get(channelUID);
+    }
+
+    /**
+     * Returns the last time series which was sent for the given channel, or null if none was sent.
+     */
+    public @Nullable TimeSeries getTimeSeriesSend(ChannelUID channelUID) {
+        return timeSeriesSends.get(channelUID);
+    }
+
+    /**
+     * Clears all captured states and time series.
+     */
+    public void clearCapturedUpdates() {
+        stateUpdates.clear();
+        timeSeriesSends.clear();
+    }
+
+    /**
+     * Defines whether {@link ThingHandlerCallback#isChannelLinked(ChannelUID)} reports the channel as linked.
+     */
+    public void setChannelLinked(ChannelUID channelUID, boolean linked) {
+        if (linked) {
+            linkedChannels.add(channelUID);
+        } else {
+            linkedChannels.remove(channelUID);
+        }
     }
 
     @Override
@@ -140,7 +184,7 @@ public class TibberHandlerCallbackMock implements ThingHandlerCallback {
 
     @Override
     public boolean isChannelLinked(ChannelUID channelUID) {
-        return false;
+        return linkedChannels.contains(channelUID);
     }
 
     @Override
