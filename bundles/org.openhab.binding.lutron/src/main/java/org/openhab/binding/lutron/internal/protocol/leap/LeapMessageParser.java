@@ -482,10 +482,7 @@ public class LeapMessageParser {
     }
 
     private void parseMultipleDeviceStatus(JsonObject messageBody) {
-        List<DeviceStatus> statusList = parseBodyMultiple(messageBody, "DeviceStatuses", DeviceStatus.class);
-        for (DeviceStatus status : statusList) {
-            callback.handleDeviceStatus(status);
-        }
+        callback.handleDeviceStatuses(parseBodyMultiple(messageBody, "DeviceStatuses", DeviceStatus.class));
     }
 
     /**

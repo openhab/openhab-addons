@@ -465,8 +465,29 @@ class LeapBridgeHandlerTest {
         verify(pico).handleBatteryLevel("Low");
         assertEquals("Low", handler.getBatteryLevel(3));
         assertEquals("Unknown", handler.getBatteryLevel(2));
-        assertNull(handler.getBatteryLevel(1));
+        assertEquals("Unknown", handler.getBatteryLevel(1));
         verify(dimmer, never()).handleUpdate(any(), any(String[].class));
+    }
+
+    @Test
+    void picoThatAStatusListLeavesOutGetsAnUnknownLevel() {
+        PicoKeypadHandler reported = mock(PicoKeypadHandler.class);
+        when(reported.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(reported, mock(Thing.class));
+        PicoKeypadHandler leftOut = mock(PicoKeypadHandler.class);
+        when(leftOut.getIntegrationId()).thenReturn(4);
+        handler.childHandlerInitialized(leftOut, mock(Thing.class));
+        assertNull(handler.getBatteryLevel(4));
+
+        new LeapMessageParser(handler).handleMessage("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Good"}}]}}""");
+
+        verify(reported).handleBatteryLevel("Good");
+        verify(reported, never()).handleBatteryLevel("Unknown");
+        verify(leftOut).handleBatteryLevel("Unknown");
+        assertEquals("Unknown", handler.getBatteryLevel(4));
     }
 
     @Test

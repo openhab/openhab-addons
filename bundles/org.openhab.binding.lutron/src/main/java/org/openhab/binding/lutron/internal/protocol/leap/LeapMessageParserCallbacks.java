@@ -66,4 +66,9 @@ public interface LeapMessageParserCallbacks {
     void handleAwayStatus(AwayStatus awayStatus);
 
     void handleDeviceStatus(DeviceStatus deviceStatus);
+
+    /**
+     * Handles the status list of every device, as the bridge sends it for a subscription or a read of /device/status.
+     */
+    void handleDeviceStatuses(List<DeviceStatus> deviceStatuses);
 }
