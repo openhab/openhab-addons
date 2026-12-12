@@ -377,6 +377,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     private void startConnection(long generation, SSLSocket socket, BufferedReader reader, BufferedWriter writer) {
         sslsocket = socket;
+        leapMessageParser.reset();
         connectedOnce = true;
         Thread readerThread = new Thread(() -> readerThreadJob(generation, reader),
                 "OH-binding-" + getThing().getUID() + "-BridgeReader");
@@ -835,6 +836,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         } else {
             logger.debug("No thing configured for integration ID {}", integrationId);
         }
+    }
+
+    @Override
+    public void sendRequest(String request) {
+        sendCommand(new LeapCommand(request));
     }
 
     @Override
