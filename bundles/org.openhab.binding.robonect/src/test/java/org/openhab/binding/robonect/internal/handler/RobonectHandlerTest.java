@@ -718,6 +718,12 @@ public class RobonectHandlerTest {
         subject.handleCommand(new ChannelUID(thing.getUID(), "battery-1-charge"), RefreshType.REFRESH);
         verify(callbackMock, atLeastOnce()).thingUpdated(updated.capture());
         assertNotNull(updated.getValue().getChannel("battery-2-charge"));
+        assertEquals(java.util.Set.of("Measurement", "Energy"),
+                Objects.requireNonNull(updated.getValue().getChannel("battery-2-charge")).getDefaultTags());
+        assertEquals(java.util.Set.of("Measurement", "Voltage"),
+                Objects.requireNonNull(updated.getValue().getChannel("battery-2-voltage")).getDefaultTags());
+        assertEquals(java.util.Set.of("Measurement", "Temperature"),
+                Objects.requireNonNull(updated.getValue().getChannel("battery-2-temperature")).getDefaultTags());
         assertEquals("Battery 2 Charge",
                 Objects.requireNonNull(updated.getValue().getChannel("battery-2-charge")).getLabel());
         assertNotNull(updated.getValue().getChannel("wire-sensor-5-label"));
@@ -754,6 +760,29 @@ public class RobonectHandlerTest {
         assertNotNull(subject.getThing().getChannel("wire-sensor-1-label"));
         verify(callbackMock, never()).stateUpdated(argThat(channel -> channel.getId().matches("battery-[a-z].*")),
                 any());
+    }
+
+    @Test
+    public void shouldAddMissingDynamicTagsAndPreserveExistingTags() {
+        ThingUID uid = new ThingUID("robonect:mower:test");
+        ChannelUID voltage = new ChannelUID(uid, "battery-1-voltage");
+        ChannelUID current = new ChannelUID(uid, "battery-1-current");
+        Thing thing = ThingBuilder.create(RobonectBindingConstants.THING_TYPE_AUTOMOWER, uid)
+                .withChannels(ChannelBuilder.create(voltage, "Number:ElectricPotential").build(),
+                        ChannelBuilder.create(current, "Number:ElectricCurrent")
+                                .withDefaultTags(java.util.Set.of("Status", "Info")).build())
+                .build();
+        subject = createHandler(thing, httpClientFactoryMock, timeZoneProvider, pushServletMock);
+        subject.setCallback(callbackMock);
+
+        Channel updatedVoltage = subject.createChannel("battery-1-voltage", "Number:ElectricPotential",
+                "batteryVoltageType", "Voltage");
+        Channel preservedCurrent = subject.createChannel("battery-1-current", "Number:ElectricCurrent",
+                "batteryCurrentType", "Current");
+        assertEquals(java.util.Set.of("Measurement", "Voltage"), updatedVoltage.getDefaultTags());
+        assertEquals(java.util.Set.of("Status", "Info"), preservedCurrent.getDefaultTags());
+        subject.addDynamicChannels(List.of(updatedVoltage, preservedCurrent));
+        verify(callbackMock).thingUpdated(any());
     }
 
     /** Checks that changing the enter setting retains the reported leave setting. */

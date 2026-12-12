@@ -304,11 +304,29 @@ public class RobonectHandler extends BaseThingHandler {
      */
     Channel createChannel(String id, String itemType, String channelType, String label) {
         Channel existing = getThing().getChannel(id);
+        Set<String> tags = switch (channelType) {
+            case "batteryChargeType" -> Set.of("Measurement", "Energy");
+            case "batteryVoltageType" -> Set.of("Measurement", "Voltage");
+            case "batteryCurrentType" -> Set.of("Measurement", "Current");
+            case "batteryTemperatureType" -> Set.of("Measurement", "Temperature");
+            case "batteryCapacityType", "batteryRemainingCapacityType", "wireSensorValueType" -> Set.of("Measurement");
+            case "batteryIdType", "wireSensorLabelType" -> Set.of("Status", "Info");
+            case "wireSensorQualityType" -> Set.of("Measurement", "SignalStrength");
+            case "timerEnabledType", "timerDayType", "pushTriggerSwitchType" -> Set.of("Switch", "Enabled");
+            case "timerTimeType" -> Set.of("Setpoint");
+            case "jobTimeType" -> Set.of("Status", "Timestamp");
+            case "pushModeType" -> Set.of("Control", "Mode");
+            default -> Set.of();
+        };
         if (existing != null) {
-            return ChannelBuilder.create(existing).withLabel(label).build();
+            ChannelBuilder builder = ChannelBuilder.create(existing).withLabel(label);
+            if (existing.getDefaultTags().isEmpty() && !tags.isEmpty()) {
+                builder.withDefaultTags(tags);
+            }
+            return builder.build();
         }
         return ChannelBuilder.create(new ChannelUID(getThing().getUID(), id), itemType)
-                .withType(new ChannelTypeUID(BINDING_ID, channelType)).withLabel(label).build();
+                .withType(new ChannelTypeUID(BINDING_ID, channelType)).withLabel(label).withDefaultTags(tags).build();
     }
 
     /**
@@ -325,7 +343,8 @@ public class RobonectHandler extends BaseThingHandler {
         Set<ChannelUID> desired = desiredChannels.stream().map(Channel::getUID).collect(Collectors.toSet());
         if (current.equals(desired) && desiredChannels.stream().allMatch(channel -> {
             Channel existing = getThing().getChannel(channel.getUID());
-            return existing != null && Objects.equals(existing.getLabel(), channel.getLabel());
+            return existing != null && Objects.equals(existing.getLabel(), channel.getLabel())
+                    && existing.getDefaultTags().equals(channel.getDefaultTags());
         })) {
             return;
         }
@@ -348,7 +367,8 @@ public class RobonectHandler extends BaseThingHandler {
             if (existing == null) {
                 channels.add(channel);
                 changed = true;
-            } else if (!Objects.equals(existing.getLabel(), channel.getLabel())) {
+            } else if (!Objects.equals(existing.getLabel(), channel.getLabel())
+                    || !existing.getDefaultTags().equals(channel.getDefaultTags())) {
                 channels.set(channels.indexOf(existing), channel);
                 changed = true;
             }

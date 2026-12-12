@@ -20,6 +20,10 @@
 				<type>robonect:textSettingType</type>
 				<label>Mower Name</label>
 				<description>Name displayed for the mower in Robonect. Accepts a new name as a command.</description>
+				<tags>
+					<point>Control</point>
+					<property>Info</property>
+				</tags>
 			</update-channel>
 			<add-channel id="id">
 				<type>robonect:readOnlyStringType</type>
@@ -60,8 +64,8 @@
 				<label>Mower Battery Level</label>
 				<description>Battery charge level as a percentage.</description>
 				<tags>
-					<tag>Measurement</tag>
-					<tag>Energy</tag>
+					<point>Measurement</point>
+					<property>Energy</property>
 				</tags>
 			</update-channel>
 			<update-channel id="wlan-signal">
@@ -69,8 +73,8 @@
 				<label>WLAN Signal Quality</label>
 				<description>WLAN signal quality, converted to a scale from 0 (weakest) to 4 (strongest).</description>
 				<tags>
-					<tag>Measurement</tag>
-					<tag>SignalStrength</tag>
+					<point>Measurement</point>
+					<property>SignalStrength</property>
 				</tags>
 			</update-channel>
 			<add-channel id="wlan-signal-strength">
@@ -447,8 +451,8 @@
 				<label>Weather Temperature</label>
 				<description>Current outdoor temperature reported by the weather service.</description>
 				<tags>
-					<tag>Measurement</tag>
-					<tag>Temperature</tag>
+					<point>Measurement</point>
+					<property>Temperature</property>
 				</tags>
 			</add-channel>
 			<add-channel id="weather-humidity">
@@ -456,8 +460,8 @@
 				<label>Weather Relative Humidity</label>
 				<description>Current relative air humidity reported by the weather service.</description>
 				<tags>
-					<tag>Measurement</tag>
-					<tag>Humidity</tag>
+					<point>Measurement</point>
+					<property>Humidity</property>
 				</tags>
 			</add-channel>
 			<add-channel id="weather-day">
@@ -618,6 +622,10 @@
 				<type>robonect:statisticsHoursType</type>
 				<label>Mower Operating Hours</label>
 				<description>Accumulated mower operating hours.</description>
+				<tags>
+					<point>Measurement</point>
+					<property>Duration</property>
+				</tags>
 			</update-channel>
 			<update-channel id="mode">
 				<type>robonect:modeType</type>
@@ -626,8 +634,8 @@
 					mower for a separate lawn, and EOD returns home until the next day. Distinguishing EOD from HOME in state updates
 					requires the localized Ajax web-interface request enabled by useAjaxApi.</description>
 				<tags>
-					<tag>Control</tag>
-					<tag>Mode</tag>
+					<point>Control</point>
+					<property>Mode</property>
 				</tags>
 			</update-channel>
 			<update-channel id="start">
@@ -636,8 +644,8 @@
 				<description>ON releases automatic starts and requests a start; OFF blocks automatic starts and requests a stop. The
 					actual mower activity is shown by Mower Status.</description>
 				<tags>
-					<tag>Switch</tag>
-					<tag>Power</tag>
+					<point>Switch</point>
+					<property>Power</property>
 				</tags>
 			</update-channel>
 			<update-channel id="status">
@@ -645,8 +653,8 @@
 				<label>Mower Status</label>
 				<description>Current mower activity, such as parking, mowing, searching, or charging.</description>
 				<tags>
-					<tag>Status</tag>
-					<tag>Info</tag>
+					<point>Status</point>
+					<property>Info</property>
 				</tags>
 			</update-channel>
 			<add-channel id="prevent">
@@ -663,21 +671,36 @@
 				<type>robonect:durationMinuteType</type>
 				<label>Current Status Duration</label>
 				<description>Time spent in the current mower status.</description>
+				<tags>
+					<point>Measurement</point>
+					<property>Duration</property>
+				</tags>
 			</update-channel>
 			<update-channel id="status-distance">
 				<type>robonect:distanceType</type>
 				<label>Current Remote-Start Distance</label>
 				<description>Distance travelled from the charging station while travelling to a remote-start point.</description>
+				<tags>
+					<point>Measurement</point>
+				</tags>
 			</update-channel>
 			<update-channel id="timer-status">
 				<type>robonect:timerStatusType</type>
 				<label>Mowing Schedule Status</label>
 				<description>Current mowing schedule state: inactive, active, or standby.</description>
+				<tags>
+					<point>Status</point>
+					<property>Mode</property>
+				</tags>
 			</update-channel>
 			<update-channel id="timer-next">
 				<type>robonect:dateTimeType</type>
 				<label>Next Scheduled Start</label>
 				<description>Next start time reported by the mower schedule.</description>
+				<tags>
+					<point>Status</point>
+					<property>Timestamp</property>
+				</tags>
 			</update-channel>
 			<update-channel id="job">
 				<type>robonect:jobType</type>
@@ -686,6 +709,9 @@
 					uses the localized Ajax web-interface response when useAjaxApi is enabled; otherwise it uses the binding's
 					tracked
 					job state.</description>
+				<tags>
+					<point>Control</point>
+				</tags>
 			</update-channel>
 			<update-channel id="offlineTrigger">
 				<type>robonect:offlineTriggerType</type>
@@ -703,47 +729,61 @@
 				<type>robonect:readOnlyNumberType</type>
 				<label>Current Error Code</label>
 				<description>Manufacturer-defined code of the mower's current error.</description>
+				<tags>
+					<point>Status</point>
+				</tags>
 			</update-channel>
 			<update-channel id="error-message">
 				<type>robonect:errorMessageType</type>
 				<label>Current Error Message</label>
 				<description>Description of the mower's current error.</description>
 				<tags>
-					<tag>Alarm</tag>
-					<tag>Info</tag>
+					<point>Alarm</point>
+					<property>Info</property>
 				</tags>
 			</update-channel>
 			<update-channel id="error-date">
 				<type>robonect:errorDateType</type>
 				<label>Current Error Time</label>
 				<description>Date and time of the mower's current error.</description>
+				<tags>
+					<point>Status</point>
+					<property>Timestamp</property>
+				</tags>
 			</update-channel>
 			<update-channel id="last-error-code">
 				<type>robonect:readOnlyNumberType</type>
 				<label>Last Recorded Error Code</label>
 				<description>Manufacturer-defined code of the latest error in the mower's error history.</description>
+				<tags>
+					<point>Status</point>
+				</tags>
 			</update-channel>
 			<update-channel id="last-error-message">
 				<type>robonect:errorMessageType</type>
 				<label>Last Recorded Error Message</label>
 				<description>Description of the latest error in the mower's error history.</description>
 				<tags>
-					<tag>Alarm</tag>
-					<tag>Info</tag>
+					<point>Alarm</point>
+					<property>Info</property>
 				</tags>
 			</update-channel>
 			<update-channel id="last-error-date">
 				<type>robonect:errorDateType</type>
 				<label>Last Recorded Error Time</label>
 				<description>Date and time of the latest error in the mower's error history.</description>
+				<tags>
+					<point>Status</point>
+					<property>Timestamp</property>
+				</tags>
 			</update-channel>
 			<update-channel id="health-temperature">
 				<type>robonect:temperatureType</type>
 				<label>Robonect Internal Temperature</label>
 				<description>Temperature measured inside the Robonect module.</description>
 				<tags>
-					<tag>Measurement</tag>
-					<tag>Temperature</tag>
+					<point>Measurement</point>
+					<property>Temperature</property>
 				</tags>
 			</update-channel>
 			<update-channel id="health-humidity">
@@ -751,24 +791,36 @@
 				<label>Robonect Internal Humidity</label>
 				<description>Relative humidity measured inside the Robonect module.</description>
 				<tags>
-					<tag>Measurement</tag>
-					<tag>Humidity</tag>
+					<point>Measurement</point>
+					<property>Humidity</property>
 				</tags>
 			</update-channel>
 			<update-channel id="blades-quality">
 				<type>robonect:blades-quality</type>
 				<label>Blade Remaining Quality</label>
 				<description>Remaining blade quality estimated by Robonect, as a percentage.</description>
+				<tags>
+					<point>Measurement</point>
+					<property>Level</property>
+				</tags>
 			</update-channel>
 			<update-channel id="blades-replacement-days">
 				<type>robonect:blades-replacement-days</type>
 				<label>Blade Age</label>
 				<description>Number of days since the blade replacement date recorded in Robonect.</description>
+				<tags>
+					<point>Measurement</point>
+					<property>Duration</property>
+				</tags>
 			</update-channel>
 			<update-channel id="blades-usage-hours">
 				<type>robonect:blades-usage-hours</type>
 				<label>Blade Operating Time</label>
 				<description>Accumulated blade operating time since the last replacement recorded in Robonect.</description>
+				<tags>
+					<point>Measurement</point>
+					<property>Duration</property>
+				</tags>
 			</update-channel>
 			<add-channel id="weather-service-enabled">
 				<type>robonect:switchCommandAdvancedType</type>
