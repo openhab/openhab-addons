@@ -6,7 +6,7 @@
 
 	<thing-type id="shellypluscamera">
 		<label>Shelly Camera</label>
-		<description>Shelly Camera - Indoor Wi-Fi camera with motion detection, night vision and two-way audio</description>
+		<description>Shelly Camera / Window Camera - Wi-Fi camera with motion detection and two-way audio</description>
 		<category>Camera</category>
 		<semantic-equipment-tag>Camera</semantic-equipment-tag>
 		<channel-groups>

@@ -159,6 +159,7 @@ public class ShellyThingCreatorTest {
                 Arguments.of("shellypluspresence-" + DEVICE_ID, "", THING_TYPE_SHELLYPLUSPRESENCE), //
                 Arguments.of("shellycamera-" + DEVICE_ID, "", THING_TYPE_SHELLYPLUSCAMERA), //
                 Arguments.of("shellypluscamera-" + DEVICE_ID, "", THING_TYPE_SHELLYPLUSCAMERA), //
+                Arguments.of("shellycamwindow-" + DEVICE_ID, "", THING_TYPE_SHELLYPLUSCAMERA), //
 
                 // Shelly BLU
                 Arguments.of("shellyblubutton-" + DEVICE_ID, "", THING_TYPE_SHELLYBLUBUTTON1), //
@@ -266,6 +267,7 @@ public class ShellyThingCreatorTest {
                 Arguments.of(SHELLYDT_PLUSFLOODSG4, "", THING_TYPE_SHELLYPLUSFLOOD), //
                 Arguments.of(SHELLYDT_PLUSPRESENCE, "", THING_TYPE_SHELLYPLUSPRESENCE), //
                 Arguments.of(SHELLYDT_CAMERA, "", THING_TYPE_SHELLYPLUSCAMERA), //
+                Arguments.of(SHELLYDT_WINDOWCAMERA, "", THING_TYPE_SHELLYPLUSCAMERA), //
                 Arguments.of(SHELLYDT_PLUSUNI, "", THING_TYPE_SHELLYPLUSUNI), //
                 Arguments.of(SHELLYDT_PLUSDIMMEREU, "", THING_TYPE_SHELLYPLUSDIMMER), //
                 Arguments.of(SHELLYDT_PLUSDIMMERG3, "", THING_TYPE_SHELLYPLUSDIMMER), //
