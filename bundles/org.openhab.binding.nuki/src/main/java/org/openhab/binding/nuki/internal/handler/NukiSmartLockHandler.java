@@ -13,10 +13,10 @@
 package org.openhab.binding.nuki.internal.handler;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nuki.internal.configuration.NukiSmartLockConfiguration;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.constants.SmartLockAction;
-import org.openhab.binding.nuki.internal.dataexchange.BridgeLockActionResponse;
 import org.openhab.binding.nuki.internal.dto.BridgeApiDeviceStateDto;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -40,7 +40,7 @@ public class NukiSmartLockHandler extends AbstractNukiDeviceHandler<NukiSmartLoc
     }
 
     @Override
-    public void refreshState(BridgeApiDeviceStateDto state) {
+    protected void publishDeviceState(BridgeApiDeviceStateDto state) {
         updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK,
                 state.getState() == NukiBindingConstants.LOCK_STATES_LOCKED, OnOffType::from);
         updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_BATTERY_LEVEL, state.getBatteryChargeState(),
@@ -55,46 +55,28 @@ public class NukiSmartLockHandler extends AbstractNukiDeviceHandler<NukiSmartLoc
     }
 
     @Override
-    protected int getDeviceType() {
-        return this.configuration.deviceType;
+    protected int getDeviceType(NukiSmartLockConfiguration configuration) {
+        return configuration.deviceType;
     }
 
     @Override
-    protected boolean doHandleCommand(ChannelUID channelUID, Command command) {
-        switch (channelUID.getId()) {
-            case NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK:
-                if (command instanceof OnOffType) {
-                    final SmartLockAction action;
-
-                    if (command == OnOffType.OFF) {
-                        action = configuration.unlatch ? SmartLockAction.UNLATCH : SmartLockAction.UNLOCK;
-                    } else {
-                        action = SmartLockAction.LOCK;
-                    }
-
-                    withHttpClient(client -> {
-                        BridgeLockActionResponse bridgeLockActionResponse = client
-                                .getSmartLockAction(configuration.nukiId, action, getDeviceType());
-                        handleResponse(bridgeLockActionResponse, channelUID.getAsString(), command.toString());
-                    });
-
-                    return true;
-                }
-                break;
-            case NukiBindingConstants.CHANNEL_SMARTLOCK_STATE:
-                if (command instanceof DecimalType decimalCommand) {
-                    SmartLockAction action = SmartLockAction.fromAction(decimalCommand.intValue());
-                    if (action != null) {
-                        withHttpClient(client -> {
-                            BridgeLockActionResponse bridgeLockActionResponse = client
-                                    .getSmartLockAction(configuration.nukiId, action, getDeviceType());
-                            handleResponse(bridgeLockActionResponse, channelUID.getAsString(), command.toString());
-                        });
-                    }
-                    return true;
-                }
+    protected @Nullable Integer getDeviceAction(NukiSmartLockConfiguration configuration, ChannelUID channelUID,
+            Command command) {
+        @Nullable
+        SmartLockAction action;
+        if (NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK.equals(channelUID.getId()) && command instanceof OnOffType) {
+            if (command == OnOffType.OFF) {
+                action = configuration.unlatch ? SmartLockAction.UNLATCH : SmartLockAction.UNLOCK;
+            } else {
+                action = SmartLockAction.LOCK;
+            }
+        } else if (NukiBindingConstants.CHANNEL_SMARTLOCK_STATE.equals(channelUID.getId())
+                && command instanceof DecimalType decimal) {
+            action = SmartLockAction.fromAction(decimal.intValue());
+        } else {
+            return null;
         }
-        return false;
+        return action != null ? action.getAction() : null;
     }
 
     @Override

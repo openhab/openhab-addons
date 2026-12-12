@@ -19,17 +19,19 @@ import java.util.Arrays;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.HttpResponseException;
+import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.http.HttpStatus;
-import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.constants.NukiLinkBuilder;
-import org.openhab.binding.nuki.internal.constants.OpenerAction;
-import org.openhab.binding.nuki.internal.constants.SmartLockAction;
 import org.openhab.binding.nuki.internal.dto.BridgeApiCallbackAddDto;
+import org.openhab.binding.nuki.internal.dto.BridgeApiCallbackListCallbackDto;
 import org.openhab.binding.nuki.internal.dto.BridgeApiCallbackListDto;
 import org.openhab.binding.nuki.internal.dto.BridgeApiCallbackRemoveDto;
 import org.openhab.binding.nuki.internal.dto.BridgeApiInfoDto;
@@ -40,6 +42,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 
 /**
  * The {@link NukiHttpClient} class is responsible for getting data from the Nuki Bridge.
@@ -47,12 +50,14 @@ import com.google.gson.Gson;
  * @author Markus Katter - Initial contribution
  * @author Jan Vybíral - Hashed token authentication
  * @author Reto Hui - Bound bridge request time
+ * @author Leo Siepel - Bound callback cleanup during shutdown
  */
 @NonNullByDefault
 public class NukiHttpClient {
 
     // Lock actions and direct state reads wait for Bluetooth.
     private static final long REQUEST_TIMEOUT_MS = 45_000;
+    private static final long CLEANUP_TIMEOUT_MS = 2_000;
 
     private final Logger logger = LoggerFactory.getLogger(NukiHttpClient.class);
 
@@ -60,6 +65,9 @@ public class NukiHttpClient {
     private final Gson gson;
     private final NukiLinkBuilder linkBuilder;
     private final long requestTimeoutMs;
+    private final ReentrantLock requestLock = new ReentrantLock();
+    private volatile boolean closed;
+    private @Nullable Request inFlight;
 
     public NukiHttpClient(HttpClient httpClient, NukiLinkBuilder linkBuilder) {
         this(httpClient, linkBuilder, REQUEST_TIMEOUT_MS);
@@ -73,16 +81,102 @@ public class NukiHttpClient {
         gson = new Gson();
     }
 
-    private synchronized ContentResponse executeRequest(URI uri)
+    private ContentResponse executeRequest(URI uri) throws InterruptedException, ExecutionException, TimeoutException {
+        return executeRequest(uri, () -> true);
+    }
+
+    private ContentResponse executeRequest(URI uri, BooleanSupplier active)
             throws InterruptedException, ExecutionException, TimeoutException {
-        logger.debug("executeRequest({})", uri);
-        ContentResponse contentResponse = httpClient.newRequest(uri).timeout(requestTimeoutMs, TimeUnit.MILLISECONDS)
-                .send();
-        logger.debug("contentResponseAsString[{}]", contentResponse.getContentAsString());
-        return contentResponse;
+        if (closed || !active.getAsBoolean()) {
+            throw new TimeoutException("Nuki request is no longer active");
+        }
+        requestLock.lockInterruptibly();
+        try {
+            Request request = httpClient.newRequest(uri).timeout(requestTimeoutMs, TimeUnit.MILLISECONDS);
+            synchronized (this) {
+                // A child handler can be disposed while its request is waiting behind another bridge call.
+                if (closed || !active.getAsBoolean()) {
+                    throw new TimeoutException("Nuki request is no longer active");
+                }
+                inFlight = request;
+            }
+            try {
+                logger.debug("executeRequest({})", uri.getPath());
+                ContentResponse response = request.send();
+                logger.debug("contentResponseAsString[{}]", response.getContentAsString());
+                return response;
+            } finally {
+                synchronized (this) {
+                    inFlight = null;
+                }
+            }
+        } finally {
+            requestLock.unlock();
+        }
+    }
+
+    /**
+     * Prevents child handlers that still hold this client from starting a request during disposal.
+     */
+    public synchronized void stopAcceptingRequests() {
+        closed = true;
+    }
+
+    /**
+     * Aborts the active request and removes the matching callback if this can finish within the cleanup budget.
+     */
+    public void close(@Nullable String callbackUrl) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(CLEANUP_TIMEOUT_MS);
+        Request request;
+        synchronized (this) {
+            closed = true;
+            request = inFlight;
+        }
+        if (request != null) {
+            request.abort(new TimeoutException("Nuki HTTP client is closed"));
+        }
+        if (callbackUrl == null) {
+            return;
+        }
+        try {
+            if (requestLock.tryLock(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+                try {
+                    BridgeCallbackListResponse response = parseCallbackList(
+                            executeCleanupRequest(linkBuilder.callbackList(), deadline));
+                    for (BridgeApiCallbackListCallbackDto callback : response.getCallbacks()) {
+                        if (callbackUrl.equals(callback.getUrl())) {
+                            ContentResponse removed = executeCleanupRequest(
+                                    linkBuilder.callbackRemove(callback.getId()), deadline);
+                            if (removed.getStatus() != HttpStatus.OK_200) {
+                                logger.debug("Nuki bridge rejected callback removal with HTTP {}", removed.getStatus());
+                            }
+                        }
+                    }
+                } finally {
+                    requestLock.unlock();
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException | JsonParseException e) {
+            logger.debug("Could not finish Nuki callback cleanup: {}", e.getMessage());
+        }
+    }
+
+    private ContentResponse executeCleanupRequest(URI uri, long deadline)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+        if (remainingMs <= 0) {
+            throw new TimeoutException("Nuki callback cleanup deadline elapsed");
+        }
+        return httpClient.newRequest(uri).timeout(remainingMs, TimeUnit.MILLISECONDS).send();
     }
 
     private NukiBaseResponse handleException(Exception e) {
+        if (e instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+            return new NukiBaseResponse(HttpStatus.REQUEST_TIMEOUT_408, "Nuki bridge request interrupted");
+        }
         if (e instanceof TimeoutException) {
             logger.debug("Nuki bridge request timed out: {}", e.getMessage());
             return new NukiBaseResponse(HttpStatus.REQUEST_TIMEOUT_408, "Timeout while calling the Nuki bridge");
@@ -133,10 +227,10 @@ public class NukiHttpClient {
         }
     }
 
-    public BridgeListResponse getList() {
+    public BridgeListResponse getList(BooleanSupplier active) {
         logger.debug("getList() in thread {}", Thread.currentThread().threadId());
         try {
-            ContentResponse contentResponse = executeRequest(linkBuilder.list());
+            ContentResponse contentResponse = executeRequest(linkBuilder.list(), active);
             int status = contentResponse.getStatus();
             String response = contentResponse.getContentAsString();
             logger.debug("getList status[{}] response[{}]", status, response);
@@ -156,11 +250,11 @@ public class NukiHttpClient {
         }
     }
 
-    public BridgeLockStateResponse getBridgeLockState(String nukiId, int deviceType) {
+    public BridgeLockStateResponse getBridgeLockState(String nukiId, int deviceType, BooleanSupplier active) {
         logger.debug("getBridgeLockState({}) in thread {}", nukiId, Thread.currentThread().threadId());
 
         try {
-            ContentResponse contentResponse = executeRequest(linkBuilder.lockState(nukiId, deviceType));
+            ContentResponse contentResponse = executeRequest(linkBuilder.lockState(nukiId, deviceType), active);
             int status = contentResponse.getStatus();
             String response = contentResponse.getContentAsString();
             logger.debug("getBridgeLockState status[{}] response[{}]", status, response);
@@ -178,18 +272,12 @@ public class NukiHttpClient {
         }
     }
 
-    public BridgeLockActionResponse getSmartLockAction(String nukiId, SmartLockAction action, int deviceType) {
-        return getBridgeLockAction(nukiId, action.getAction(), deviceType);
-    }
-
-    public BridgeLockActionResponse getOpenerAction(String nukiId, OpenerAction action) {
-        return getBridgeLockAction(nukiId, action.getAction(), NukiBindingConstants.DEVICE_OPENER);
-    }
-
-    private BridgeLockActionResponse getBridgeLockAction(String nukiId, int lockAction, int deviceType) {
+    public BridgeLockActionResponse getBridgeLockAction(String nukiId, int lockAction, int deviceType,
+            BooleanSupplier active) {
         logger.debug("getBridgeLockAction({}, {}) in thread {}", nukiId, lockAction, Thread.currentThread().threadId());
         try {
-            ContentResponse contentResponse = executeRequest(linkBuilder.lockAction(nukiId, deviceType, lockAction));
+            ContentResponse contentResponse = executeRequest(linkBuilder.lockAction(nukiId, deviceType, lockAction),
+                    active);
             int status = contentResponse.getStatus();
             String response = contentResponse.getContentAsString();
             logger.debug("getBridgeLockAction status[{}] response[{}]", status, response);
@@ -232,23 +320,21 @@ public class NukiHttpClient {
     public BridgeCallbackListResponse getBridgeCallbackList() {
         logger.debug("getBridgeCallbackList() in thread {}", Thread.currentThread().threadId());
         try {
-            ContentResponse contentResponse = executeRequest(linkBuilder.callbackList());
-            int status = contentResponse.getStatus();
-            String response = contentResponse.getContentAsString();
-            logger.debug("getBridgeCallbackList status[{}] response[{}]", status, response);
-            if (status == HttpStatus.OK_200) {
-                BridgeApiCallbackListDto bridgeApiCallbackListDto = gson.fromJson(response,
-                        BridgeApiCallbackListDto.class);
-                logger.debug("getBridgeCallbackList OK");
-                return new BridgeCallbackListResponse(status, contentResponse.getReason(), bridgeApiCallbackListDto);
-            } else {
-                logger.debug("Could not execute Callback List! Status[{}] - Response[{}]", status, response);
-                return new BridgeCallbackListResponse(status, contentResponse.getReason(), null);
-            }
+            return parseCallbackList(executeRequest(linkBuilder.callbackList()));
         } catch (Exception e) {
             logger.debug("Could not execute Callback List! Exception[{}]", e.getMessage());
             return new BridgeCallbackListResponse(handleException(e));
         }
+    }
+
+    private BridgeCallbackListResponse parseCallbackList(ContentResponse response) {
+        int status = response.getStatus();
+        String body = response.getContentAsString();
+        logger.debug("getBridgeCallbackList status[{}] response[{}]", status, body);
+        BridgeApiCallbackListDto callbacks = status == HttpStatus.OK_200
+                ? gson.fromJson(body, BridgeApiCallbackListDto.class)
+                : null;
+        return new BridgeCallbackListResponse(status, response.getReason(), callbacks);
     }
 
     public BridgeCallbackRemoveResponse getBridgeCallbackRemove(int id) {
