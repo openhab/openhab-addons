@@ -17,6 +17,7 @@ import java.util.List;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.unifi.internal.protect.api.priv.dto.devices.Camera;
+import org.openhab.binding.unifi.internal.protect.api.priv.dto.gson.JsonUtil;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -32,64 +33,67 @@ import com.google.gson.JsonPrimitive;
 @NonNullByDefault
 public final class PrivacyZoneHelper {
 
-    public static final String OPENHAB_PRIVACY_ZONE_NAME = "openHAB Privacy Mode";
-
     private static final String OPENHAB_PRIVACY_ZONE_COLOR = "#586CED";
+    private static final List<List<Double>> FULL_FRAME = List.of(List.of(0.0, 0.0), List.of(1.0, 0.0),
+            List.of(1.0, 1.0), List.of(0.0, 1.0));
 
     private PrivacyZoneHelper() {
     }
 
-    public static boolean isPrivacyModeEnabled(@Nullable List<Camera.PrivacyZone> privacyZones) {
-        return privacyZones != null
-                && privacyZones.stream().anyMatch(zone -> OPENHAB_PRIVACY_ZONE_NAME.equals(zone.name));
+    private static String zoneName(String owner, int id) {
+        return "openHAB " + owner + "-" + id;
+    }
+
+    private static boolean isManagedZone(Camera.@Nullable PrivacyZone zone, String owner) {
+        return zone != null && zone.id != null && zone.id > 0 && zoneName(owner, zone.id).equals(zone.name)
+                && FULL_FRAME.equals(zone.points);
+    }
+
+    public static boolean isPrivacyModeEnabled(@Nullable List<Camera.PrivacyZone> privacyZones,
+            @Nullable String owner) {
+        return owner != null && !owner.isBlank() && privacyZones != null
+                && privacyZones.stream().anyMatch(zone -> isManagedZone(zone, owner));
     }
 
     /**
-     * Return a copy of the supplied privacy-zone array with the openHAB privacy zone added or removed.
-     * Existing zone objects are copied as raw JSON so fields unknown to this binding are preserved.
+     * Preserve the raw JSON of unrelated zones, including masks edited in Protect.
+     * The owner marker is persisted on the camera Thing. Including the ID in the name
+     * prevents a copy with a different ID from being mistaken for the original.
      */
-    public static JsonArray updatePrivacyZones(@Nullable JsonArray privacyZones, boolean enabled) {
+    public static JsonArray updatePrivacyZones(JsonArray privacyZones, boolean enabled, String owner) {
+        if (owner.isBlank()) {
+            throw new IllegalArgumentException("Missing privacy zone owner");
+        }
         JsonArray updated = new JsonArray();
         int nextId = 1;
         boolean managedZoneKept = false;
 
-        if (privacyZones != null) {
-            for (JsonElement zoneElement : privacyZones) {
-                if (zoneElement.isJsonObject()) {
-                    JsonObject zone = zoneElement.getAsJsonObject();
-                    JsonElement idElement = zone.get("id");
-                    if (idElement instanceof JsonPrimitive primitive && primitive.isNumber()) {
-                        nextId = Math.max(nextId, primitive.getAsInt() + 1);
-                    }
-
-                    if (isManagedZone(zone)) {
-                        if (!enabled || managedZoneKept) {
-                            continue;
-                        }
-                        managedZoneKept = true;
-                    }
-                }
-                updated.add(zoneElement.deepCopy());
+        for (JsonElement zoneElement : privacyZones) {
+            JsonObject zone = zoneElement.getAsJsonObject();
+            if (!(zone.get("id") instanceof JsonPrimitive id) || !id.isNumber()) {
+                throw new IllegalArgumentException("Invalid privacy zone ID");
             }
+            int zoneId = id.getAsBigDecimal().intValueExact();
+            nextId = Math.max(nextId, Math.incrementExact(zoneId));
+            if (isManagedZone(JsonUtil.getGson().fromJson(zone, Camera.PrivacyZone.class), owner)) {
+                if (!enabled || managedZoneKept) {
+                    continue;
+                }
+                managedZoneKept = true;
+            }
+            updated.add(zone.deepCopy());
         }
 
         if (enabled && !managedZoneKept) {
-            updated.add(createManagedZone(nextId));
+            updated.add(createManagedZone(nextId, owner));
         }
-
         return updated;
     }
 
-    private static boolean isManagedZone(JsonObject zone) {
-        JsonElement nameElement = zone.get("name");
-        return nameElement instanceof JsonPrimitive primitive && primitive.isString()
-                && OPENHAB_PRIVACY_ZONE_NAME.equals(primitive.getAsString());
-    }
-
-    private static JsonObject createManagedZone(int id) {
+    private static JsonObject createManagedZone(int id, String owner) {
         JsonObject zone = new JsonObject();
         zone.addProperty("id", id);
-        zone.addProperty("name", OPENHAB_PRIVACY_ZONE_NAME);
+        zone.addProperty("name", zoneName(owner, id));
         zone.addProperty("color", OPENHAB_PRIVACY_ZONE_COLOR);
 
         JsonArray points = new JsonArray();

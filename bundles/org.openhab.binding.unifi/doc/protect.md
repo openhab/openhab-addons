@@ -170,9 +170,12 @@ The NVR bridge provides comprehensive monitoring channels for system health, sto
 | privacy-mode       | Switch    | RW  | Enable/disable an openHAB-managed full-frame privacy mask | true     |
 | active-patrol-slot | Number    | RW  | Active PTZ patrol slot (set 0 to stop)                    | false    |
 
-When `privacy-mode` is enabled, the binding adds a dedicated full-frame privacy zone named `openHAB Privacy Mode`.
-Disabling it removes only that zone; privacy zones configured separately in Protect are preserved.
-The channel state is read from the zone stored on the camera, including after an openHAB or binding restart.
+Enabling `privacy-mode` adds a full-frame video mask in Protect.
+The zone name includes a random marker stored on the camera Thing and the zone ID.
+The switch reports ON only when the camera confirms a matching full-frame mask, including after a restart.
+Disabling the switch removes only that mask.
+Renamed or resized zones and older zones named simply `openHAB Privacy Mode` are preserved.
+If you delete and recreate the Thing, it loses the marker. Review any remaining masks in Protect before removing them manually.
 Repeated privacy commands for the same camera are processed in order.
 
 **This channel masks video only.**

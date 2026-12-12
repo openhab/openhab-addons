@@ -51,6 +51,7 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 @Timeout(10)
 class PrivacyModeConcurrencyTest {
+    private static final String OWNER = "abcd0123456789ef";
 
     private final ManualClient client = new ManualClient();
 
@@ -67,8 +68,8 @@ class PrivacyModeConcurrencyTest {
         recording.addProperty("mode", "motion");
         baseline.add("recordingSettings", recording);
 
-        CompletableFuture<Camera> on = client.setCameraPrivacyMode("camera1", true);
-        CompletableFuture<Camera> off = client.setCameraPrivacyMode("camera1", false);
+        CompletableFuture<Camera> on = client.setCameraPrivacyMode("camera1", true, OWNER);
+        CompletableFuture<Camera> off = client.setCameraPrivacyMode("camera1", false, OWNER);
         assertEquals(1, client.calls.size());
         assertFalse(on.isDone());
         assertFalse(off.isDone());
@@ -86,7 +87,7 @@ class PrivacyModeConcurrencyTest {
         assertEquals(3, client.calls.size(), "OFF must not begin until the ON read-back completes");
         assertFalse(on.isDone());
         client.answer(2, camera(masked));
-        assertTrue(PrivacyZoneHelper.isPrivacyModeEnabled(completed(on).privacyZones));
+        assertTrue(PrivacyZoneHelper.isPrivacyModeEnabled(completed(on).privacyZones, OWNER));
         assertEquals(4, client.calls.size());
         assertEquals(HttpMethod.GET, client.calls.get(3).method());
 
@@ -99,7 +100,7 @@ class PrivacyModeConcurrencyTest {
         client.answer(4, camera(restored));
         assertFalse(off.isDone());
         client.answer(5, camera(restored));
-        assertFalse(PrivacyZoneHelper.isPrivacyModeEnabled(completed(off).privacyZones));
+        assertFalse(PrivacyZoneHelper.isPrivacyModeEnabled(completed(off).privacyZones, OWNER));
         assertEquals(6, client.calls.size());
         assertTrue(baseline.get("isMicEnabled").getAsBoolean());
         assertEquals("motion", baseline.getAsJsonObject("recordingSettings").get("mode").getAsString());
@@ -107,8 +108,8 @@ class PrivacyModeConcurrencyTest {
 
     @Test
     void differentCamerasDoNotBlockEachOther() {
-        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", false);
-        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera2", false);
+        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", false, OWNER);
+        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera2", false, OWNER);
         assertEquals(2, client.calls.size());
         assertEquals("cameras/camera1", client.calls.get(0).path());
         assertEquals("cameras/camera2", client.calls.get(1).path());
@@ -135,8 +136,8 @@ class PrivacyModeConcurrencyTest {
     }
 
     private void verifyFailureRecovery(int failingCall) {
-        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true);
-        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false);
+        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true, OWNER);
+        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false, OWNER);
         if (failingCall > 0) {
             client.answer(0, cameraJson(new JsonArray()));
         }
@@ -149,17 +150,17 @@ class PrivacyModeConcurrencyTest {
         assertSame(failure, assertThrows(CompletionException.class, first::join).getCause());
         assertEquals(failingCall + 2, client.calls.size());
         client.answer(failingCall + 1, cameraJson(new JsonArray()));
-        assertFalse(PrivacyZoneHelper.isPrivacyModeEnabled(completed(second).privacyZones));
+        assertFalse(PrivacyZoneHelper.isPrivacyModeEnabled(completed(second).privacyZones, OWNER));
     }
 
     @Test
     void callerCancellationDoesNotReleaseAnInFlightTransaction() {
-        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true);
-        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false);
+        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true, OWNER);
+        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false, OWNER);
         first.cancel(false);
         assertEquals(1, client.calls.size());
         client.answer(0, cameraJson(new JsonArray()));
-        JsonArray masked = PrivacyZoneHelper.updatePrivacyZones(new JsonArray(), true);
+        JsonArray masked = PrivacyZoneHelper.updatePrivacyZones(new JsonArray(), true, OWNER);
         client.answer(1, camera(masked));
         assertEquals(3, client.calls.size());
         assertFalse(second.isDone());
@@ -172,8 +173,8 @@ class PrivacyModeConcurrencyTest {
 
     @Test
     void missingZoneArrayFailsWithoutWritingAndQueueRecovers() {
-        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true);
-        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false);
+        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true, OWNER);
+        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false, OWNER);
         client.answer(0, new JsonObject());
         assertTrue(first.isCompletedExceptionally());
         assertEquals(2, client.calls.size());
@@ -184,7 +185,7 @@ class PrivacyModeConcurrencyTest {
 
     @Test
     void missingReadBackZonesAreNotReportedAsPrivacyOff() {
-        CompletableFuture<Camera> result = client.setCameraPrivacyMode("camera1", true);
+        CompletableFuture<Camera> result = client.setCameraPrivacyMode("camera1", true, OWNER);
         client.answer(0, cameraJson(new JsonArray()));
         client.answer(1, camera(new JsonArray()));
         client.answer(2, new Camera());
@@ -193,20 +194,20 @@ class PrivacyModeConcurrencyTest {
 
     @Test
     void closePreventsQueuedUpdatesAndLateReadFromWriting() {
-        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true);
-        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false);
+        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true, OWNER);
+        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false, OWNER);
         client.close();
         assertTrue(second.isCompletedExceptionally());
         client.answer(0, cameraJson(new JsonArray()));
         assertTrue(first.isCompletedExceptionally());
         assertEquals(1, client.calls.size());
-        assertTrue(client.setCameraPrivacyMode("camera1", true).isCompletedExceptionally());
+        assertTrue(client.setCameraPrivacyMode("camera1", true, OWNER).isCompletedExceptionally());
     }
 
     @Test
     void closeDuringPatchPreventsReadBackAndQueuedUpdates() {
-        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true);
-        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false);
+        CompletableFuture<Camera> first = client.setCameraPrivacyMode("camera1", true, OWNER);
+        CompletableFuture<Camera> second = client.setCameraPrivacyMode("camera1", false, OWNER);
         client.answer(0, cameraJson(new JsonArray()));
         client.close();
         client.answer(1, camera(new JsonArray()));
@@ -225,7 +226,7 @@ class PrivacyModeConcurrencyTest {
             for (int i = 0; i < count; i++) {
                 submitted.add(workers.submit(() -> {
                     assertTrue(start.await(5, TimeUnit.SECONDS));
-                    return client.setCameraPrivacyMode("camera1", false);
+                    return client.setCameraPrivacyMode("camera1", false, OWNER);
                 }));
             }
             start.countDown();
@@ -242,11 +243,11 @@ class PrivacyModeConcurrencyTest {
     }
 
     @Test
-    void restartUsesCameraMaskAndDoesNotRequireLocalBackups() {
-        JsonArray zones = PrivacyZoneHelper.updatePrivacyZones(new JsonArray(), true);
-        CompletableFuture<Camera> result = client.setCameraPrivacyMode("camera1", true);
+    void restartUsesCameraMaskWithPersistedOwner() {
+        JsonArray zones = PrivacyZoneHelper.updatePrivacyZones(new JsonArray(), true, OWNER);
+        CompletableFuture<Camera> result = client.setCameraPrivacyMode("camera1", true, OWNER);
         client.answer(0, cameraJson(zones));
-        assertTrue(PrivacyZoneHelper.isPrivacyModeEnabled(completed(result).privacyZones));
+        assertTrue(PrivacyZoneHelper.isPrivacyModeEnabled(completed(result).privacyZones, OWNER));
         assertEquals(1, client.calls.size(), "An existing mask is a no-op on a new client");
     }
 

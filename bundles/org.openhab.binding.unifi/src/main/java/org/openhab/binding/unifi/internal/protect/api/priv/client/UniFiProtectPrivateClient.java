@@ -463,9 +463,10 @@ public class UniFiProtectPrivateClient {
      *
      * @param cameraId The camera ID
      * @param enabled True to add the openHAB full-frame privacy zone, false to remove it
+     * @param owner Persistent marker of the camera Thing
      * @return CompletableFuture with updated Camera
      */
-    public CompletableFuture<Camera> setCameraPrivacyMode(String cameraId, boolean enabled) {
+    public CompletableFuture<Camera> setCameraPrivacyMode(String cameraId, boolean enabled, String owner) {
         CompletableFuture<Boolean> start = new CompletableFuture<>();
         CompletableFuture<Camera> update;
         synchronized (privacyUpdates) {
@@ -477,7 +478,7 @@ public class UniFiProtectPrivateClient {
                     : previous.handle((camera, failure) -> Boolean.TRUE);
             // Install the entire read-modify-write-read transaction before allowing it to start.
             update = ready.thenCompose(ignored -> start)
-                    .thenCompose(ignored -> updateCameraPrivacyMode(cameraId, enabled));
+                    .thenCompose(ignored -> updateCameraPrivacyMode(cameraId, enabled, owner));
             privacyUpdates.put(cameraId, update);
         }
         update.whenComplete((camera, failure) -> {
@@ -491,7 +492,7 @@ public class UniFiProtectPrivateClient {
         return update.copy();
     }
 
-    private CompletableFuture<Camera> updateCameraPrivacyMode(String cameraId, boolean enabled) {
+    private CompletableFuture<Camera> updateCameraPrivacyMode(String cameraId, boolean enabled, String owner) {
         if (privacyUpdatesClosed) {
             return CompletableFuture.failedFuture(new IllegalStateException("Protect client is closed"));
         }
@@ -505,7 +506,7 @@ public class UniFiProtectPrivateClient {
                         new IllegalStateException("Camera response did not contain a privacyZones array"));
             }
             JsonArray privacyZones = privacyZonesElement.getAsJsonArray();
-            JsonArray updatedPrivacyZones = PrivacyZoneHelper.updatePrivacyZones(privacyZones, enabled);
+            JsonArray updatedPrivacyZones = PrivacyZoneHelper.updatePrivacyZones(privacyZones, enabled, owner);
 
             if (updatedPrivacyZones.equals(privacyZones)) {
                 return CompletableFuture.completedFuture(JsonUtil.getGson().fromJson(cameraJson, Camera.class));

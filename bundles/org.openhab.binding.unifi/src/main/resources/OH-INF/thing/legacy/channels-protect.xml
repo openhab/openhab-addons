@@ -516,6 +516,7 @@
 		<tags>
 			<tag>Control</tag>
 		</tags>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="mic-enabled" advanced="true">
