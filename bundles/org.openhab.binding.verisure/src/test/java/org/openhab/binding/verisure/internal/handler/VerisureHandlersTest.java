@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import org.openhab.binding.verisure.internal.dto.VerisureClimatesDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureGatewayDTO;
 import org.openhab.binding.verisure.internal.dto.VerisureGatewayDTO.CommunicationState;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.types.UnDefType;
@@ -55,14 +57,35 @@ class VerisureHandlersTest {
                   }
                 }
                 """;
-        VerisureClimatesDTO dto = gson.fromJson(json, VerisureClimatesDTO.class);
-        assertNotNull(dto);
+        VerisureClimatesDTO dto = Objects.requireNonNull(gson.fromJson(json, VerisureClimatesDTO.class));
 
         Thing thing = ThingBuilder.create(THING_TYPE_SMOKEDETECTOR, new ThingUID(THING_TYPE_SMOKEDETECTOR, "sm1"))
                 .build();
         VerisureClimateDeviceThingHandler handler = new VerisureClimateDeviceThingHandler(thing);
 
         assertEquals(UnDefType.UNDEF, handler.getValue(CHANNEL_HUMIDITY, dto));
+    }
+
+    @Test
+    void climateDeviceRoutesTriggerChannelPerThingType() {
+        assertClimateTriggerChannel(THING_TYPE_SMOKEDETECTOR, "smokeDetectorTriggerChannel");
+        assertClimateTriggerChannel(THING_TYPE_WATERDETECTOR, "waterDetectorTriggerChannel");
+        assertClimateTriggerChannel(THING_TYPE_SIREN, "sirenTriggerChannel");
+        assertClimateTriggerChannel(THING_TYPE_NIGHT_CONTROL, "nightControlTriggerChannel");
+    }
+
+    private void assertClimateTriggerChannel(ThingTypeUID thingTypeUID, String expectedChannelId) {
+        Thing thing = ThingBuilder.create(thingTypeUID, new ThingUID(thingTypeUID, "dev1")).build();
+        final String[] triggered = new String[1];
+        VerisureClimateDeviceThingHandler handler = new VerisureClimateDeviceThingHandler(thing) {
+            @Override
+            protected void triggerChannel(String channelID, String event) {
+                triggered[0] = channelID + ":" + event;
+            }
+        };
+
+        handler.updateTriggerChannel("TEST_EVENT");
+        assertEquals(expectedChannelId + ":TEST_EVENT", triggered[0]);
     }
 
     @Test
@@ -80,17 +103,16 @@ class VerisureHandlersTest {
                   }
                 }
                 """;
-        VerisureGatewayDTO dto = gson.fromJson(json, VerisureGatewayDTO.class);
-        assertNotNull(dto);
-        List<CommunicationState> states = dto.getData().getInstallation().getCommunicationState();
-        assertNotNull(states);
+        VerisureGatewayDTO dto = Objects.requireNonNull(gson.fromJson(json, VerisureGatewayDTO.class));
+        List<CommunicationState> states = Objects
+                .requireNonNull(dto.getData().getInstallation().getCommunicationState());
 
-        CommunicationState gsmUdp = VerisureGatewayThingHandler.findCarrier(states, "GSM", "UDP");
-        CommunicationState gsmSms = VerisureGatewayThingHandler.findCarrier(states, "GSM", "SMS");
-        CommunicationState ethUdp = VerisureGatewayThingHandler.findCarrier(states, "ETH", "UDP");
-        assertNotNull(gsmUdp);
-        assertNotNull(gsmSms);
-        assertNotNull(ethUdp);
+        CommunicationState gsmUdp = Objects
+                .requireNonNull(VerisureGatewayThingHandler.findCarrier(states, "GSM", "UDP"));
+        CommunicationState gsmSms = Objects
+                .requireNonNull(VerisureGatewayThingHandler.findCarrier(states, "GSM", "SMS"));
+        CommunicationState ethUdp = Objects
+                .requireNonNull(VerisureGatewayThingHandler.findCarrier(states, "ETH", "UDP"));
         assertEquals("OK", gsmUdp.getResult());
         assertEquals("FAIL", gsmSms.getResult());
         assertEquals("OK", ethUdp.getResult());

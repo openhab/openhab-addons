@@ -116,6 +116,9 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
 
     @Override
     public void initialize() {
+        synchronized (triggerLock) {
+            disposed = false;
+        }
         // Do not go online
         config = getConfigAs(VerisureThingConfiguration.class);
         // Set status to UNKNOWN and let background task set correct status
@@ -129,10 +132,13 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     @Override
     public void dispose() {
         logger.debug("dispose on thing: {}", thing);
-        for (ScheduledFuture<?> job : pendingTriggerJobs) {
-            job.cancel(false);
+        synchronized (triggerLock) {
+            disposed = true;
+            for (ScheduledFuture<?> job : pendingTriggerJobs) {
+                job.cancel(false);
+            }
+            pendingTriggerJobs.clear();
         }
-        pendingTriggerJobs.clear();
         VerisureSession session = getSession();
         if (session != null) {
             session.unregisterDeviceStatusListener(this);
@@ -275,11 +281,16 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
                         default:
                             logger.debug("Unhandled event type: {}, event category: {}", eventType, eventCategory);
                     }
-                    logger.debug("Schedule vth {} and event {} with delay {}", vth, eventTranslation, delay);
-                    ScheduledFuture<?> future = scheduler.schedule(new EventTrigger(vth, eventTranslation), delay,
-                            TimeUnit.MILLISECONDS);
-                    pendingTriggerJobs.add(future);
-                    pendingTriggerJobs.removeIf(ScheduledFuture::isDone);
+                    synchronized (triggerLock) {
+                        if (disposed) {
+                            return;
+                        }
+                        logger.debug("Schedule vth {} and event {} with delay {}", vth, eventTranslation, delay);
+                        ScheduledFuture<?> future = scheduler.schedule(new EventTrigger(vth, eventTranslation), delay,
+                                TimeUnit.MILLISECONDS);
+                        pendingTriggerJobs.add(future);
+                        pendingTriggerJobs.removeIf(ScheduledFuture::isDone);
+                    }
                     delay = delay + config.getEventTriggerDelay();
                 } else {
                     logger.debug("Thing is null!");
@@ -339,7 +350,9 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
     private static final long ALERT_LIMIT_HOLD_NANOS = TimeUnit.SECONDS.toNanos(60);
 
     private final Object alertLimitLock = new Object();
+    private final Object triggerLock = new Object();
     private final Set<ScheduledFuture<?>> pendingTriggerJobs = ConcurrentHashMap.newKeySet();
+    private volatile boolean disposed;
 
     private final AtomicReference<@Nullable ChangedAlertLimits> changedAlertLimits = new AtomicReference<>();
 
@@ -520,10 +533,11 @@ public abstract class VerisureThingHandler<@NonNull T extends VerisureThingDTO> 
 
         @Override
         public void run() {
-            logger.debug("Trigger Event {} on {} at time {}", event, vth, ZonedDateTime.now());
+            VerisureThingHandler<?> target = vth;
             String localEvent = event;
-            if (vth != null && localEvent != null) {
-                vth.updateTriggerChannel(localEvent);
+            if (!disposed && target != null && !target.disposed && localEvent != null) {
+                logger.debug("Trigger Event {} on {} at time {}", localEvent, target, ZonedDateTime.now());
+                target.updateTriggerChannel(localEvent);
             }
         }
     }
