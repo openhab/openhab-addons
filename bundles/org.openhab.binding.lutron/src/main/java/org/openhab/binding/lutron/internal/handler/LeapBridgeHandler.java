@@ -114,6 +114,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private static final long KEEPALIVE_TIMEOUT_SECONDS = 30;
     // Battery levels change slowly, and it is not known whether the bridge reports a change to subscribers
     private static final long BATTERY_READ_HOURS = 24;
+    private static final String UNKNOWN_BATTERY_LEVEL = "Unknown";
 
     private static final String STATUS_INITIALIZING = "Initializing";
     // Processor-based systems describe their loads by area and zone, unlike the Caseta Smart Bridge
@@ -129,6 +130,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private volatile boolean isProcessor = false;
     // Set once the project of the current connection is read, so that isProcessor is valid
     private volatile boolean projectKnown = false;
+    // Set once the status list of every device arrives on the current connection
+    private volatile boolean batteryLevelsRead = false;
 
     private @NonNullByDefault({}) SSLSocketFactory sslsocketfactory;
     private @Nullable SSLSocket sslsocket;
@@ -206,6 +209,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         childHandlerMap.clear();
         groupHandlerMap.clear();
         batteryLevels.clear();
+        batteryLevelsRead = false;
 
         config = getConfigAs(LeapBridgeConfig.class);
         String keystorePassword = (config.keystorePassword == null) ? "" : config.keystorePassword;
@@ -467,6 +471,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         projectKnown = false;
         // The bridge sends all levels again on the next connection
         batteryLevels.clear();
+        batteryLevelsRead = false;
     }
 
     private void closeSocket(@Nullable SSLSocket socket) {
@@ -898,11 +903,31 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     /**
-     * Returns the last battery level the bridge reported for a device, such as Good, Low or Unknown.
+     * A device that a status list leaves out, or reports without a battery level, has an unknown level, so a Pico that
+     * the bridge no longer reports does not keep showing its last level.
+     */
+    @Override
+    public void handleDeviceStatuses(List<DeviceStatus> deviceStatuses) {
+        for (DeviceStatus deviceStatus : deviceStatuses) {
+            handleDeviceStatus(deviceStatus);
+        }
+        batteryLevelsRead = true;
+        for (LutronHandler child : childHandlerMap.values()) {
+            if (child instanceof PicoKeypadHandler pico && !batteryLevels.containsKey(pico.getIntegrationId())) {
+                pico.handleBatteryLevel(UNKNOWN_BATTERY_LEVEL);
+            }
+        }
+    }
+
+    /**
+     * Returns the last battery level the bridge reported for a device, such as Good, Low or Unknown. A device that
+     * the last status list left out has the level Unknown. Before the first list of a connection arrives, the level
+     * is null.
      */
     @Nullable
     String getBatteryLevel(int deviceId) {
-        return batteryLevels.get(deviceId);
+        String level = batteryLevels.get(deviceId);
+        return level == null && batteryLevelsRead ? UNKNOWN_BATTERY_LEVEL : level;
     }
 
     /**

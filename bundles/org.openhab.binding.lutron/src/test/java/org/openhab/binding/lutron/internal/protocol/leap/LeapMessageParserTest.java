@@ -85,12 +85,15 @@ class LeapMessageParserTest {
                 {"href":"/device/1/status","Device":{"href":"/device/1"},"FailedTransfers":{"Count":0}},\
                 {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Good"}}]}}""");
 
-        ArgumentCaptor<DeviceStatus> captor = ArgumentCaptor.forClass(DeviceStatus.class);
-        verify(callback, times(2)).handleDeviceStatus(captor.capture());
-        assertEquals(1, captor.getAllValues().get(0).getDevice());
-        assertNull(captor.getAllValues().get(0).batteryStatus);
-        assertEquals(3, captor.getAllValues().get(1).getDevice());
-        assertEquals("Good", captor.getAllValues().get(1).batteryStatus.levelState);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<DeviceStatus>> captor = ArgumentCaptor.forClass(List.class);
+        verify(callback).handleDeviceStatuses(captor.capture());
+        List<DeviceStatus> statuses = captor.getValue();
+        assertEquals(2, statuses.size());
+        assertEquals(1, statuses.get(0).getDevice());
+        assertNull(statuses.get(0).batteryStatus);
+        assertEquals(3, statuses.get(1).getDevice());
+        assertEquals("Good", statuses.get(1).batteryStatus.levelState);
     }
 
     @Test
