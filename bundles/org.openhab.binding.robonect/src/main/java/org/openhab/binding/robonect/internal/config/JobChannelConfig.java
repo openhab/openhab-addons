@@ -30,6 +30,8 @@ public class JobChannelConfig {
 
     private @Nullable Integer durationMinutes;
 
+    private @Nullable Integer duration;
+
     private @Nullable String startTime;
 
     private @Nullable String endTime;
@@ -71,12 +73,17 @@ public class JobChannelConfig {
     }
 
     /**
-     * Returns the job duration.
+     * Returns the job duration, preferring the current parameter over the legacy parameter.
      *
      * @return the duration in minutes, or {@code null} if unset
      */
     public @Nullable Integer getDurationMinutes() {
-        return durationMinutes;
+        Integer configuredDuration = durationMinutes;
+        if (configuredDuration != null) {
+            return configuredDuration;
+        }
+        Integer legacyDuration = duration;
+        return legacyDuration != null && legacyDuration == 0 ? null : legacyDuration;
     }
 
     /**

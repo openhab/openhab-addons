@@ -1507,6 +1507,66 @@ public class RobonectHandlerTest {
         assertNull(settings.getValue().getAfterMode());
     }
 
+    /** Checks legacy and current duration settings through channel configuration and job tracking. */
+    @ParameterizedTest
+    @CsvSource({ "180,,180,180", ",90,90,90", "180,90,90,90", "0,,,60", ",,,60", "0,90,90,90" })
+    public void shouldResolveJobDuration(Integer legacy, Integer current, Integer expected, int trackedMinutes) {
+        ThingUID uid = new ThingUID("robonect:mower:test");
+        ChannelUID jobChannel = new ChannelUID(uid, "job#custom");
+        Map<String, Object> parameters = new HashMap<>();
+        if (legacy != null) {
+            parameters.put("duration", BigDecimal.valueOf(legacy));
+        }
+        if (current != null) {
+            parameters.put("durationMinutes", BigDecimal.valueOf(current));
+        }
+        Thing thing = ThingBuilder.create(RobonectBindingConstants.THING_TYPE_AUTOMOWER, uid)
+                .withChannel(
+                        ChannelBuilder.create(jobChannel, "Switch").withType(new ChannelTypeUID("robonect", "jobType"))
+                                .withConfiguration(new Configuration(parameters)).build())
+                .build();
+        subject = createHandler(thing, httpClientFactoryMock, timeZoneProvider, pushServletMock);
+        subject.setCallback(callbackMock);
+        subject.createEndpointHandlers(robonectClientMock);
+        when(mowerApiMock.startJob(any())).thenReturn(new RobonectAnswer());
+
+        subject.handleCommand(jobChannel, OnOffType.ON);
+
+        var settings = ArgumentCaptor.forClass(RobonectClient.JobSettings.class);
+        verify(mowerApiMock).startJob(settings.capture());
+        assertEquals(expected, settings.getValue().getDuration());
+        ZonedDateTime now = ZonedDateTime.of(2026, 11, 8, 10, 0, 0, 0, TIME_ZONE);
+        var tracked = RobonectMowerHandler.estimateJob(jobChannel.getId(), settings.getValue(), now);
+        assertEquals(now.plusMinutes(trackedMinutes), tracked.end());
+    }
+
+    /** Rejects invalid resolved durations rather than falling back to another setting. */
+    @ParameterizedTest
+    @CsvSource({ "-1,", "1440,", "180,0", "180,1440" })
+    public void shouldRejectInvalidJobChannelDuration(Integer legacy, Integer current) {
+        ThingUID uid = new ThingUID("robonect:mower:test");
+        ChannelUID jobChannel = new ChannelUID(uid, "job#custom");
+        Map<String, Object> parameters = new HashMap<>();
+        if (legacy != null) {
+            parameters.put("duration", BigDecimal.valueOf(legacy));
+        }
+        if (current != null) {
+            parameters.put("durationMinutes", BigDecimal.valueOf(current));
+        }
+        Thing thing = ThingBuilder.create(RobonectBindingConstants.THING_TYPE_AUTOMOWER, uid)
+                .withChannel(
+                        ChannelBuilder.create(jobChannel, "Switch").withType(new ChannelTypeUID("robonect", "jobType"))
+                                .withConfiguration(new Configuration(parameters)).build())
+                .build();
+        subject = createHandler(thing, httpClientFactoryMock, timeZoneProvider, pushServletMock);
+        subject.setCallback(callbackMock);
+        subject.createEndpointHandlers(robonectClientMock);
+
+        subject.handleCommand(jobChannel, OnOffType.ON);
+
+        verify(mowerApiMock, never()).startJob(any());
+    }
+
     /** Checks the Thing Action result and API settings with both omitted and explicit inputs. */
     @Test
     public void shouldStartJobsFromTheThingActionWithOptionalInputs() {

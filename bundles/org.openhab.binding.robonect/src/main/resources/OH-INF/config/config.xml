@@ -21,6 +21,12 @@
 	</config-description>
 
 	<config-description uri="channel-type:robonect:jobType">
+		<parameter name="duration" type="integer" min="0" max="1439" unit="m">
+			<context>time</context>
+			<label>Legacy Job Duration</label>
+			<description>Legacy job duration in minutes. Ignored when durationMinutes is set; zero means unset.</description>
+			<advanced>true</advanced>
+		</parameter>
 		<parameter name="durationMinutes" type="integer" min="1" max="1439" unit="m">
 			<context>time</context>
 			<label>Job Duration</label>

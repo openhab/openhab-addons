@@ -261,6 +261,9 @@ A `jobType` channel starts a job on `ON` and stops the active job on `OFF`. The 
 
 If both `startTime` and `endTime` are set, they determine the binding's estimated job window; a configured `durationMinutes` is still sent to the mower but does not affect that estimate.
 
+For compatibility, the legacy channel setting `duration` is accepted in minutes.
+If both duration settings are present, `durationMinutes` takes precedence; a legacy `duration` of `0` is treated as unset.
+
 The function definition for the **Mowing Job** Thing Action looks like this:
 
 ```java
