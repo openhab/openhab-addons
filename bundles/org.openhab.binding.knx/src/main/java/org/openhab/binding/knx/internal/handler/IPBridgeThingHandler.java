@@ -72,6 +72,7 @@ public class IPBridgeThingHandler extends KNXBridgeBaseThingHandler {
         // initialization would take too long and show a warning during binding startup
         // KNX secure is adding serious delay
         updateStatus(ThingStatus.UNKNOWN);
+        warnIfGroupActionsEnabled();
         synchronized (lifecycleLock) {
             long current = generation;
             initJob = scheduler.submit(() -> initializeLater(current));

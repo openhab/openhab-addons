@@ -69,6 +69,7 @@ At its base, the _ip_ bridge accepts the following configuration parameters:
 | keyringFile         | No           | KNX secure: Keyring file exported from ETS and placed in openHAB config/misc folder. Mandatory to decode secure group addresses. | -                                                         |
 | keyringPassword     | No           | KNX secure: Keyring file password (set during export from ETS)                                                                   | -                                                         |
 | tunnelSourceAddress | No           | KNX secure: Physical KNX address of tunnel in secure mode to identify tunnel. If given, openHAB will read tunnelUserId, tunnelUserPassword, tunnelDeviceAuthentication from keyring.  | -    |
+| enableGroupActions  | No           | Enables the [rule actions](#rule-actions) `writeGroup` and `readGroup`. **Security risk, not recommended for daily use**, see [Rule Actions](#rule-actions). | false |
 
 ### Serial Gateway
 
@@ -84,6 +85,7 @@ The _serial_ bridge accepts the following configuration parameters:
 | useCemi             | N        | Use newer CEMI message format, useful for newer devices like KNX RF sticks, kBerry, etc.                                         | false         |
 | keyringFile         | N        | KNX secure: Keyring file exported from ETS and placed in openHAB config/misc folder. Mandatory to decode secure group addresses. | -             |
 | keyringPassword     | N        | KNX secure: Keyring file password (set during export from ETS)                                                                   | -             |
+| enableGroupActions  | N        | Enables the [rule actions](#rule-actions) `writeGroup` and `readGroup`. **Security risk, not recommended for daily use**, see [Rule Actions](#rule-actions). | false |
 
 ## Things
 
@@ -648,13 +650,43 @@ Dimmer        demoDimmer         "Dimmer [%d %%]"           <light>          { c
 
 ## Rule Actions
 
-The bridge offers two actions to reach any group address from a rule, without defining a channel for it.
+The bridge offers two actions to reach any group address without defining a channel for it.
+They are meant for development and commissioning, for example to test devices, or to let a script or an AI assistant tune an installation through the REST API.
+They are **disabled by default**.
+
+::: warning Security risk: not recommended for daily use
+Normally, openHAB can only reach the group addresses that an administrator has configured in channels.
+These actions bypass that safeguard: they write to and read from **any** group address, including door openers, alarm systems or heating.
+They also bypass items and channels, so nothing in openHAB shows what was written.
+
+Thing actions are not limited to rules.
+They can also be executed through the REST API by any client with user rights.
+With the default API security settings ("Implicit User Role" enabled), this includes every client in your network, **without any login**.
+
+Enable the actions only while you need them, and disable them again afterwards.
+:::
+
+### Enabling the Actions
+
+Set `enableGroupActions` to `true` in the advanced settings of the bridge, or in a `.things` file:
+
+```java
+Bridge knx:ip:bridge [ type="TUNNEL", ipAddress="192.168.0.10", enableGroupActions=true ] {
+}
+```
+
+Whenever a bridge starts with the actions enabled, a warning is logged.
+While they are disabled, both actions do nothing, return `false` and log a warning.
+
+To reduce the risk while the actions are enabled, turn off "Implicit User Role" in the API Security settings, so that the REST API requires a login or an API token.
+Even then, every user account and every API token can execute the actions.
+
+### Using the Actions
 
 - `writeGroup(groupAddress, dpt, value)` sends a value, given as text like an item command (e.g. `ON`, `21.5 °C`, `50`).
 - `readGroup(groupAddress, dpt)` sends a read request. The answer updates every channel listening to that group address.
 
-Both return `false` when the bridge is not connected or an argument is invalid; the reason is logged.
-They bypass items and channels, so nothing in openHAB shows what was written.
+Both return `false` when the actions are disabled, the bridge is not connected or an argument is invalid; the reason is logged.
 
 :::: tabs
 
@@ -679,6 +711,16 @@ knx.readGroup("1/2/4", "9.001")
 :::
 
 ::::
+
+To call the actions through the REST API, first list the actions of the bridge with `GET /rest/actions/knx:ip:bridge`.
+Each entry contains an `actionUid`, e.g. `knx.writeGroup#…`.
+Then execute the action with its inputs (in the URL, `#` must be encoded as `%23`):
+
+```shell
+curl -X POST -H "Authorization: Bearer <API token>" -H "Content-Type: application/json" \
+  -d '{"groupAddress": "1/2/3", "dpt": "1.001", "value": "ON"}' \
+  "http://openhab:8080/rest/actions/knx:ip:bridge/knx.writeGroup%23<hash>"
+```
 
 ## Console Commands
 
