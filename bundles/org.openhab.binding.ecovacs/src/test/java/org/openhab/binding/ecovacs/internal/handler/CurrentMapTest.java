@@ -18,23 +18,25 @@ import static org.mockito.Mockito.*;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
-import org.openhab.binding.ecovacs.internal.api.commands.GetActiveMapIdCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapLayoutCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapPositionsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapRoomsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapTraceCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.GetSavedMapsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetVirtualWallsCommand;
 import org.openhab.binding.ecovacs.internal.api.model.MapLayout;
 import org.openhab.binding.ecovacs.internal.api.model.MapPoint;
 import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
 import org.openhab.binding.ecovacs.internal.api.model.MapRoom;
 import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
+import org.openhab.binding.ecovacs.internal.api.model.SavedMap;
 
 /**
  * @author Andreas Rothstein - Initial contribution
@@ -47,7 +49,8 @@ class CurrentMapTest {
         List<MapPoint> outline = List.of(new MapPoint(0, 0), new MapPoint(2000, 0), new MapPoint(2000, 1000),
                 new MapPoint(0, 1000));
         EcovacsDevice device = mock(EcovacsDevice.class);
-        when(device.sendCommand(any(GetActiveMapIdCommand.class))).thenReturn("1");
+        when(device.sendCommand(any(GetSavedMapsCommand.class)))
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", true, 0))));
         when(device.sendCommand(any(GetMapLayoutCommand.class)))
                 .thenReturn(new MapLayout(List.of(new MapLayout.Area("0", outline)), List.of(), List.of(outline)));
         when(device.sendCommand(any(GetMapRoomsCommand.class)))
@@ -66,6 +69,30 @@ class CurrentMapTest {
         // a failing trace request doesn't affect the rooms fetched before
         assertThrows(EcovacsApiException.class, () -> map.refreshPositions(device));
         assertNotNull(map.describeRooms());
+    }
+
+    @Test
+    void dropsMapWithoutActiveMap() throws Exception {
+        List<MapPoint> outline = List.of(new MapPoint(0, 0), new MapPoint(2000, 0), new MapPoint(2000, 1000),
+                new MapPoint(0, 1000));
+        EcovacsDevice device = mock(EcovacsDevice.class);
+        when(device.sendCommand(any(GetSavedMapsCommand.class)))
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", true, 0))))
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", false, 0))));
+        when(device.sendCommand(any(GetMapLayoutCommand.class)))
+                .thenReturn(new MapLayout(List.of(new MapLayout.Area("0", outline)), List.of(), List.of(outline)));
+        when(device.sendCommand(any(GetMapRoomsCommand.class)))
+                .thenReturn(List.of(new MapRoom("0", "Kitchen", new MapPoint(1000, 500))));
+        when(device.sendCommand(any(GetVirtualWallsCommand.class))).thenReturn(List.of());
+        CurrentMap map = new CurrentMap();
+        assertTrue(map.refreshLayout(device));
+        map.addTrace(new MapTrace("trace", 0, 1, List.of(new MapTrace.Point(new MapPoint(100, 100), true))));
+
+        assertFalse(map.refreshLayout(device));
+
+        assertNull(map.describeRooms());
+        assertNull(map.render());
+        assertEquals(0, map.traceLength());
     }
 
     @Test
