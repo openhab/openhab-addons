@@ -640,6 +640,65 @@ public class RobonectHandlerTest {
         }
     }
 
+    /** Checks responses that arrive after disposal or reinitialization. */
+    @ParameterizedTest
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    @Timeout(30)
+    public void shouldIgnoreDynamicChannelsFromPreviousSession(boolean reinitialize, boolean partial) throws Exception {
+        initializePolling(Map.of());
+        TimersInfo timers = ModelParser.parse("""
+                {"successful":true,"timer":[{"id":1,"start":"08:15","end":"09:15"}]}
+                """, TimersInfo.class);
+        PushInfo push = ModelParser.parse("""
+                {"successful":true,"push":{"trigger":{"trigger12":
+                {"name":"Way home","enter":false,"leave":true}}}}
+                """, PushInfo.class);
+        CountDownLatch requestEntered = new CountDownLatch(1);
+        CountDownLatch releaseRequest = new CountDownLatch(1);
+        if (partial) {
+            when(pushApiMock.getPushInfo()).thenReturn(push);
+            when(pushApiMock.updatePush("trigger12", "3")).thenAnswer(invocation -> {
+                requestEntered.countDown();
+                assertTrue(releaseRequest.await(10, TimeUnit.SECONDS));
+                return push;
+            });
+        } else {
+            when(timerApiMock.getTimersInfo()).thenAnswer(invocation -> {
+                requestEntered.countDown();
+                assertTrue(releaseRequest.await(10, TimeUnit.SECONDS));
+                return timers;
+            });
+        }
+        ThingUID uid = new ThingUID("1:2:3");
+        ChannelUID channel = new ChannelUID(uid, partial ? "push-trigger-12-way_home-enter" : "timer-1-start");
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> request = executor
+                    .submit(() -> subject.handleCommand(channel, partial ? OnOffType.ON : RefreshType.REFRESH));
+            assertTrue(requestEntered.await(10, TimeUnit.SECONDS));
+            if (reinitialize) {
+                subject.initialize();
+                subject.createEndpointHandlers(robonectClientMock);
+            } else {
+                subject.dispose();
+            }
+            clearInvocations(callbackMock);
+            releaseRequest.countDown();
+            request.get(10, TimeUnit.SECONDS);
+            verify(callbackMock, never()).thingUpdated(any());
+            assertNull(subject.getThing().getChannel(channel));
+            if (reinitialize) {
+                subject.handleCommand(channel, partial ? OnOffType.ON : RefreshType.REFRESH);
+                assertNotNull(subject.getThing().getChannel(channel));
+                verify(callbackMock).thingUpdated(any());
+            }
+        } finally {
+            releaseRequest.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
     /**
      * Initializes a Thing with mocked clients and captures the polling tasks for manual execution.
      *

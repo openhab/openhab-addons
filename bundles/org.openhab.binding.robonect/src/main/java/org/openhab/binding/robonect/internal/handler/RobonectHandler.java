@@ -336,6 +336,9 @@ public class RobonectHandler extends BaseThingHandler {
      * @param desiredChannels the channels to publish
      */
     void updateDynamicChannels(Pattern channelPattern, List<Channel> desiredChannels) {
+        if (!canPublishState()) {
+            return;
+        }
         List<Channel> existingChannels = getThing().getChannels();
         Set<ChannelUID> current = existingChannels.stream()
                 .filter(channel -> channelPattern.matcher(channel.getUID().getId()).matches()).map(Channel::getUID)
@@ -351,7 +354,9 @@ public class RobonectHandler extends BaseThingHandler {
         List<Channel> channels = new ArrayList<>(existingChannels.stream()
                 .filter(channel -> !channelPattern.matcher(channel.getUID().getId()).matches()).toList());
         channels.addAll(desiredChannels);
-        updateThing(editThing().withChannels(channels).build());
+        if (canPublishState()) {
+            updateThing(editThing().withChannels(channels).build());
+        }
     }
 
     /**
@@ -360,6 +365,9 @@ public class RobonectHandler extends BaseThingHandler {
      * @param desiredChannels the channels to publish
      */
     void addDynamicChannels(List<Channel> desiredChannels) {
+        if (!canPublishState()) {
+            return;
+        }
         List<Channel> channels = new ArrayList<>(getThing().getChannels());
         boolean changed = false;
         for (Channel channel : desiredChannels) {
@@ -373,7 +381,7 @@ public class RobonectHandler extends BaseThingHandler {
                 changed = true;
             }
         }
-        if (!changed) {
+        if (!changed || !canPublishState()) {
             return;
         }
         updateThing(editThing().withChannels(channels).build());
