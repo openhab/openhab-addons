@@ -429,4 +429,162 @@ public class POP3IMAPHandlerTest {
             handler.dispose();
         }
     }
+
+    @Test
+    public void disposeDuringMessageReadPreventsPublishAndMarkAsRead() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "dispose-read");
+        ChannelUID contentUid = new ChannelUID(thingUid, "inbox");
+
+        Channel contentChannel = ChannelBuilder.create(contentUid, "String")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_MAIL_CONTENT)
+                .withConfiguration(
+                        new Configuration(Map.of("folder", "INBOX", "contentFormat", "PLAIN_TEXT", "markAsRead", true)))
+                .build();
+
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL",
+                        "username", "user", "password", "pass", "refresh", 3600)))
+                .withChannels(List.of(contentChannel)).build();
+
+        CountDownLatch contentReadEntered = new CountDownLatch(1);
+        CountDownLatch releaseContentRead = new CountDownLatch(1);
+
+        Message slowMessage = mock(Message.class);
+        when(slowMessage.getSubject()).thenReturn("Slow subject");
+        when(slowMessage.getFrom()).thenReturn(new InternetAddress[] { new InternetAddress("sender@example.com") });
+        when(slowMessage.isMimeType("text/plain")).thenReturn(true);
+        when(slowMessage.getContent()).thenAnswer(invocation -> {
+            contentReadEntered.countDown();
+            try {
+                releaseContentRead.await(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                // Simulate blocking I/O returning just after dispose()
+            }
+            return "Body loaded after dispose";
+        });
+
+        IMAPStore store = mock(IMAPStore.class);
+        IMAPFolder folder = mock(IMAPFolder.class);
+        when(store.getFolder("INBOX")).thenReturn(folder);
+        when(folder.search(any(SearchTerm.class))).thenReturn(new Message[] { slowMessage });
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) {
+                return store;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+
+        assertTrue(contentReadEntered.await(2, TimeUnit.SECONDS));
+        handler.dispose();
+        releaseContentRead.countDown();
+
+        Thread.sleep(200);
+        verify(callback, never()).stateUpdated(eq(contentUid), any());
+        verify(slowMessage, never()).setFlag(Flags.Flag.SEEN, true);
+    }
+
+    @Test
+    public void idleFallbackInvalidatesStaleIdleSyncAndStatusCallbacks() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "fallback-handoff");
+        ChannelUID inboxUid = new ChannelUID(thingUid, "inbox");
+        ChannelUID alertsUid = new ChannelUID(thingUid, "alerts");
+
+        Channel inboxChannel = ChannelBuilder.create(inboxUid, "String")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_MAIL_CONTENT)
+                .withConfiguration(
+                        new Configuration(Map.of("folder", "INBOX", "contentFormat", "PLAIN_TEXT", "markAsRead", true)))
+                .build();
+        Channel alertsChannel = ChannelBuilder.create(alertsUid, "Number")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_FOLDER_MAILCOUNT)
+                .withConfiguration(new Configuration(Map.of("folder", "Alerts", "type", "TOTAL"))).build();
+
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL",
+                        "username", "user", "password", "pass", "useIdle", true, "refresh", 3600, "idleTimeout", 60)))
+                .withChannels(List.of(inboxChannel, alertsChannel)).build();
+
+        CountDownLatch idleInboxSyncEntered = new CountDownLatch(1);
+        CountDownLatch releaseIdleInboxSync = new CountDownLatch(1);
+        CountDownLatch pollingStarted = new CountDownLatch(1);
+
+        Message idleMsg = mock(Message.class);
+        when(idleMsg.getSubject()).thenReturn("Unread");
+        when(idleMsg.getFrom()).thenReturn(new InternetAddress[] { new InternetAddress("sender@example.com") });
+        when(idleMsg.isMimeType("text/plain")).thenReturn(true);
+        when(idleMsg.getContent()).thenAnswer(invocation -> {
+            idleInboxSyncEntered.countDown();
+            try {
+                releaseIdleInboxSync.await(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                // Simulate blocking I/O returning just after fallback invalidated IDLE generation
+            }
+            return "From stale IDLE";
+        });
+
+        MimeMessage pollMsg = new MimeMessage(session);
+        pollMsg.setFrom(new InternetAddress("sender@example.com"));
+        pollMsg.setSubject("Unread");
+        pollMsg.setText("From polling", StandardCharsets.UTF_8.name());
+
+        IMAPStore idleInboxStore = mock(IMAPStore.class);
+        IMAPFolder idleInboxFolder = mock(IMAPFolder.class);
+        when(idleInboxStore.hasCapability("IDLE")).thenReturn(true);
+        when(idleInboxStore.isConnected()).thenReturn(true);
+        when(idleInboxStore.getFolder("INBOX")).thenReturn(idleInboxFolder);
+        when(idleInboxFolder.isOpen()).thenReturn(true);
+        when(idleInboxFolder.getUIDValidity()).thenReturn(1L);
+        when(idleInboxFolder.getUIDNext()).thenReturn(2L);
+        when(idleInboxFolder.search(any(SearchTerm.class))).thenReturn(new Message[] { idleMsg });
+
+        IMAPStore idleAlertsStore = mock(IMAPStore.class);
+        when(idleAlertsStore.hasCapability("IDLE")).thenReturn(false);
+
+        IMAPStore pollStore = mock(IMAPStore.class);
+        IMAPFolder pollInboxFolder = mock(IMAPFolder.class);
+        IMAPFolder pollAlertsFolder = mock(IMAPFolder.class);
+        when(pollStore.getFolder("INBOX")).thenReturn(pollInboxFolder);
+        when(pollStore.getFolder("Alerts")).thenReturn(pollAlertsFolder);
+        when(pollInboxFolder.search(any(SearchTerm.class))).thenReturn(new Message[] { pollMsg });
+        when(pollAlertsFolder.getMessageCount()).thenReturn(4);
+
+        AtomicInteger idleConnectCount = new AtomicInteger(0);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) {
+                if (!forIdle) {
+                    pollingStarted.countDown();
+                    return pollStore;
+                }
+                if (idleConnectCount.getAndIncrement() == 0) {
+                    return idleInboxStore;
+                }
+                // Wait until INBOX IDLE monitor is mid-sync before Alerts triggers fallback
+                try {
+                    idleInboxSyncEntered.await(2, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return idleAlertsStore;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        try {
+            assertTrue(idleInboxSyncEntered.await(2, TimeUnit.SECONDS));
+            assertTrue(pollingStarted.await(2, TimeUnit.SECONDS));
+            releaseIdleInboxSync.countDown();
+
+            verify(callback, timeout(3000)).stateUpdated(eq(inboxUid), eq(new StringType("From polling")));
+            verify(callback, timeout(3000)).stateUpdated(eq(alertsUid), eq(new DecimalType(4)));
+            verify(callback, never()).stateUpdated(eq(inboxUid), eq(new StringType("From stale IDLE")));
+            verify(idleMsg, never()).setFlag(Flags.Flag.SEEN, true);
+        } finally {
+            handler.dispose();
+        }
+    }
 }

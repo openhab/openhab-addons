@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
@@ -73,6 +74,7 @@ public class POP3IMAPHandler extends BaseThingHandler {
     private final TimeZoneProvider timeZoneProvider;
     private final String baseProtocol;
     private final Map<String, ImapFolderUidState> folderUidStates = new ConcurrentHashMap<>();
+    private final Map<String, Object> folderSyncLocks = new ConcurrentHashMap<>();
     private final Map<String, FolderHealth> folderHealthMap = new LinkedHashMap<>();
     private final List<ImapIdleFolderMonitor> idleMonitors = new ArrayList<>();
     private final AtomicBoolean fellBackToPolling = new AtomicBoolean(false);
@@ -237,18 +239,20 @@ public class POP3IMAPHandler extends BaseThingHandler {
 
     private void handleIdleUnsupported(long generation) {
         List<ImapIdleFolderMonitor> monitorsToStop;
+        long pollingGeneration;
         synchronized (this) {
             if (!isActiveGeneration(generation) || !fellBackToPolling.compareAndSet(false, true)) {
                 return;
             }
+            pollingGeneration = lifecycleGeneration.incrementAndGet();
             monitorsToStop = new ArrayList<>(idleMonitors);
             idleMonitors.clear();
             folderHealthMap.clear();
-            startPolling(generation);
         }
         for (ImapIdleFolderMonitor monitor : monitorsToStop) {
             monitor.stop();
         }
+        startPolling(pollingGeneration);
     }
 
     private synchronized void updateFolderHealth(long generation, String folderName, FolderHealth health) {
@@ -378,69 +382,81 @@ public class POP3IMAPHandler extends BaseThingHandler {
 
     void syncFolderChannels(long generation, String folderName, Folder mailbox, List<Channel> folderChannels,
             boolean useUidTracking) throws MessagingException, IOException {
-        List<Channel> contentChannels = new ArrayList<>();
-        List<Channel> countChannels = new ArrayList<>();
-        for (Channel channel : folderChannels) {
-            if (CHANNEL_TYPE_UID_MAIL_CONTENT.equals(channel.getChannelTypeUID())) {
-                contentChannels.add(channel);
-            } else if (CHANNEL_TYPE_UID_FOLDER_MAILCOUNT.equals(channel.getChannelTypeUID())) {
-                countChannels.add(channel);
-            }
-        }
-
-        if (!contentChannels.isEmpty()) {
-            if (useUidTracking) {
-                ImapFolderUidState uidState = folderUidStates.get(folderName);
-                if (uidState == null) {
-                    uidState = new ImapFolderUidState();
-                    ImapFolderUidState existing = folderUidStates.putIfAbsent(folderName, uidState);
-                    if (existing != null) {
-                        uidState = existing;
-                    }
-                }
-                List<UidMessage> messages = uidState.fetchNewMessages(mailbox, config.skipUnread);
-                for (UidMessage uidMessage : messages) {
-                    if (!isActiveGeneration(generation)) {
-                        return;
-                    }
-                    processMessageForChannels(uidMessage.message(), contentChannels);
-                    if (uidMessage.uid() != ImapFolderUidState.NO_UID) {
-                        uidState.markProcessed(uidMessage.uid());
-                    }
-                }
-            } else {
-                Message[] messages = mailbox.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false));
-                for (Message message : messages) {
-                    if (!isActiveGeneration(generation)) {
-                        return;
-                    }
-                    processMessageForChannels(message, contentChannels);
-                }
-            }
-        }
-
-        for (Channel channel : countChannels) {
+        Object folderLock = folderSyncLocks.computeIfAbsent(folderName, key -> new Object());
+        synchronized (folderLock) {
             if (!isActiveGeneration(generation)) {
                 return;
             }
-            POP3IMAPMailCountChannelConfig channelConfig = channel.getConfiguration()
-                    .as(POP3IMAPMailCountChannelConfig.class);
-            if (channelConfig.type == MailCountChannelType.TOTAL) {
-                updateState(channel.getUID(), new DecimalType(mailbox.getMessageCount()));
-            } else {
-                updateState(channel.getUID(),
-                        new DecimalType(mailbox.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false)).length));
+            List<Channel> contentChannels = new ArrayList<>();
+            List<Channel> countChannels = new ArrayList<>();
+            for (Channel channel : folderChannels) {
+                if (CHANNEL_TYPE_UID_MAIL_CONTENT.equals(channel.getChannelTypeUID())) {
+                    contentChannels.add(channel);
+                } else if (CHANNEL_TYPE_UID_FOLDER_MAILCOUNT.equals(channel.getChannelTypeUID())) {
+                    countChannels.add(channel);
+                }
+            }
+
+            if (!contentChannels.isEmpty()) {
+                if (useUidTracking) {
+                    ImapFolderUidState uidState = folderUidStates.get(folderName);
+                    if (uidState == null) {
+                        uidState = new ImapFolderUidState();
+                        ImapFolderUidState existing = folderUidStates.putIfAbsent(folderName, uidState);
+                        if (existing != null) {
+                            uidState = existing;
+                        }
+                    }
+                    List<UidMessage> messages = uidState.fetchNewMessages(mailbox, config.skipUnread);
+                    for (UidMessage uidMessage : messages) {
+                        if (!isActiveGeneration(generation)) {
+                            return;
+                        }
+                        if (processMessageForChannels(generation, uidMessage.message(), contentChannels)
+                                && uidMessage.uid() != ImapFolderUidState.NO_UID) {
+                            uidState.markProcessed(uidMessage.uid());
+                        }
+                    }
+                } else {
+                    Message[] messages = mailbox.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false));
+                    for (Message message : messages) {
+                        if (!isActiveGeneration(generation)) {
+                            return;
+                        }
+                        processMessageForChannels(generation, message, contentChannels);
+                    }
+                }
+            }
+
+            for (Channel channel : countChannels) {
+                if (!isActiveGeneration(generation)) {
+                    return;
+                }
+                POP3IMAPMailCountChannelConfig channelConfig = channel.getConfiguration()
+                        .as(POP3IMAPMailCountChannelConfig.class);
+                int count = channelConfig.type == MailCountChannelType.TOTAL ? mailbox.getMessageCount()
+                        : mailbox.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false)).length;
+                if (!isActiveGeneration(generation)) {
+                    return;
+                }
+                updateState(channel.getUID(), new DecimalType(count));
             }
         }
     }
 
-    private void processMessageForChannels(Message message, List<Channel> contentChannels)
+    private boolean processMessageForChannels(long generation, Message message, List<Channel> contentChannels)
             throws MessagingException, IOException {
         String subject = messageParser.getSubject(message);
         String sender = messageParser.getSender(message);
+        if (!isActiveGeneration(generation)) {
+            return false;
+        }
         boolean shouldMarkAsRead = false;
 
         for (Channel channel : contentChannels) {
+            if (!isActiveGeneration(generation)) {
+                return false;
+            }
             POP3IMAPContentChannelConfig channelConfig = channel.getConfiguration()
                     .as(POP3IMAPContentChannelConfig.class);
             logger.debug("Processing `{}` from `{}`", subject, sender);
@@ -454,12 +470,19 @@ public class POP3IMAPHandler extends BaseThingHandler {
             }
 
             String contentAsString = messageParser.formatContent(message, channelConfig.contentFormat);
+            if (!isActiveGeneration(generation)) {
+                return false;
+            }
             if (contentAsString == null) {
                 continue;
             }
             logger.trace("Found content '{}'", contentAsString);
-            new ChannelTransformation(channelConfig.transformation).apply(contentAsString)
-                    .ifPresent(result -> updateState(channel.getUID(), new StringType(result)));
+            Optional<String> transformed = new ChannelTransformation(channelConfig.transformation)
+                    .apply(contentAsString);
+            if (!isActiveGeneration(generation)) {
+                return false;
+            }
+            transformed.ifPresent(result -> updateState(channel.getUID(), new StringType(result)));
 
             if (channelConfig.markAsRead) {
                 shouldMarkAsRead = true;
@@ -467,7 +490,11 @@ public class POP3IMAPHandler extends BaseThingHandler {
         }
 
         if (shouldMarkAsRead) {
+            if (!isActiveGeneration(generation)) {
+                return false;
+            }
             message.setFlag(Flags.Flag.SEEN, true);
         }
+        return isActiveGeneration(generation);
     }
 }
