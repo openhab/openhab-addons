@@ -94,6 +94,7 @@ import org.openhab.binding.shelly.internal.api2.dto.ShellyLightJsonDTO.Shelly2RG
 import org.openhab.binding.shelly.internal.api2.dto.ShellyLoraJsonDTO.Shelly2NotifyEventLoraInfo;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.Shelly2StatusPresence;
 import org.openhab.binding.shelly.internal.config.ShellyApiConfiguration;
+import org.openhab.binding.shelly.internal.handler.ShellyCameraHandler;
 import org.openhab.binding.shelly.internal.handler.ShellyComponents;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
 import org.openhab.binding.shelly.internal.handler.ShellyThingTable;
@@ -696,6 +697,10 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         for (Shelly2NotifyEvent e : events) {
             String event = getString(e.event);
             int id = getInteger(e.id);
+            if (getProfile().isCamera && getString(e.component).startsWith(SHELLY2_CAMERA_COMPONENT_PREFIX)) {
+                handleCameraEvent(event);
+                continue;
+            }
             switch (event) {
                 case SHELLY2_EVENT_BTNUP:
                 case SHELLY2_EVENT_BTNDOWN:
@@ -1298,6 +1303,17 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         params.enable = enable;
         apiRequest(SHELLYRPC_METHOD_PRESENCE_SETSENSOR, params, String.class);
         sensorData.sensorEnable = enable; // status has no such field, keep the cached config in sync
+    }
+
+    private void handleCameraEvent(String event) throws ShellyApiException {
+        Shelly2CameraStatus delta = new Shelly2CameraStatus();
+        if (!ShellyCameraHandler.applyEvent(delta, event)) {
+            logger.debug("{}: Unhandled camera event {}", thingName, event);
+            return;
+        }
+        ShellyDeviceProfile profile = getProfile();
+        profile.status.camera = ShellyCameraHandler.mergeStatus(profile.status.camera, delta);
+        getThing().updateDeviceStatus(profile.status);
     }
 
     public void setCamera(@Nullable Boolean arm, @Nullable Boolean privacy) throws ShellyApiException {
