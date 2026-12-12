@@ -82,6 +82,9 @@ public class ShellyComponentMedia {
      * component (dis)appearing.
      */
     public static void updateChannels(ShellyThingInterface thingHandler, ShellySettingsStatus status) {
+        if (status.camera != null) {
+            return; // the camera has no Media component, its media group (incl. volume) is managed by the handler
+        }
         Shelly2DeviceStatusMedia media = status.media;
         Shelly2DeviceStatusMediaPlayback playback = media != null ? media.playback : null;
         if (playback == null) {
