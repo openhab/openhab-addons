@@ -15,6 +15,7 @@ package org.openhab.binding.shelly.internal.api2.dto;
 import java.util.ArrayList;
 
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCoverJsonDTO.Shelly2CoverStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyLightJsonDTO.Shelly2DaliStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyLightJsonDTO.Shelly2DeviceStatusLight;
@@ -258,6 +259,9 @@ public class Shelly2StatusJsonDTO {
 
             @SerializedName("dali")
             public @Nullable Shelly2DaliStatus dali;
+
+            @SerializedName("camera:0")
+            public @Nullable Shelly2CameraStatus camera0;
 
             // Media is a singleton (Media.GetStatus takes no id), some firmware reports it indexed
             @SerializedName(value = "media", alternate = { "media:0" })
