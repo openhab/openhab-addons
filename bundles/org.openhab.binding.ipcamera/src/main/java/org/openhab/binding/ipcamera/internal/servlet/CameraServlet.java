@@ -12,14 +12,18 @@
  */
 package org.openhab.binding.ipcamera.internal.servlet;
 
+import static org.openhab.binding.ipcamera.internal.IpCameraBindingConstants.FFMPEG_UPLOAD_HEADER;
 import static org.openhab.binding.ipcamera.internal.IpCameraBindingConstants.HLS_STARTUP_DELAY_MS;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Dictionary;
 import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -29,8 +33,10 @@ import org.openhab.binding.ipcamera.internal.Ffmpeg;
 import org.openhab.binding.ipcamera.internal.InstarHandler;
 import org.openhab.binding.ipcamera.internal.IpCameraBindingConstants.FFmpegFormat;
 import org.openhab.binding.ipcamera.internal.handler.IpCameraHandler;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.ops4j.pax.web.service.http.HttpService;
 
+import io.netty.util.NetUtil;
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,6 +48,7 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @author Matthew Skinner - Initial contribution
  * @author Kai Kreuzer - Clean up MJPEG client streams
+ * @author Leo Siepel - Protect media and FFmpeg uploads
  */
 @NonNullByDefault
 public class CameraServlet extends IpCameraServlet {
@@ -51,13 +58,33 @@ public class CameraServlet extends IpCameraServlet {
             Map.of("async-supported", "true"));
 
     private final IpCameraHandler handler;
+    private final String ffmpegUploadToken;
+    private final String cameraHost;
+    private volatile List<InetAddress> cameraAddresses = List.of();
     public OpenStreams openStreams = new OpenStreams();
     private OpenStreams openSnapshotStreams = new OpenStreams();
     private OpenStreams openAutoFpsStreams = new OpenStreams();
 
-    public CameraServlet(IpCameraHandler handler, HttpService httpService) {
-        super(handler, httpService, INIT_PARAMETERS);
+    public CameraServlet(IpCameraHandler handler, HttpService httpService, AuthFilter authFilter,
+            String ffmpegUploadToken, String cameraHost) {
+        super(handler, httpService, authFilter, INIT_PARAMETERS);
         this.handler = handler;
+        this.ffmpegUploadToken = ffmpegUploadToken;
+        this.cameraHost = cameraHost;
+        refreshCameraAddresses();
+        startListening();
+    }
+
+    public void refreshCameraAddresses() {
+        if (cameraHost.isBlank()) {
+            return;
+        }
+        try {
+            cameraAddresses = List.of(InetAddress.getAllByName(cameraHost));
+        } catch (UnknownHostException e) {
+            cameraAddresses = List.of();
+            logger.debug("Could not resolve camera host {} for event callbacks", cameraHost);
+        }
     }
 
     @Override
@@ -67,6 +94,11 @@ public class CameraServlet extends IpCameraServlet {
         }
         String pathInfo = req.getPathInfo();
         if (pathInfo == null) {
+            return;
+        }
+        if (("/ipcamera.jpg".equals(pathInfo) || "/snapshot.jpg".equals(pathInfo))
+                && !ffmpegUploadToken.equals(req.getHeader(FFMPEG_UPLOAD_HEADER))) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
         switch (pathInfo) {
@@ -82,7 +114,7 @@ public class CameraServlet extends IpCameraServlet {
                 snapshotData.close();
                 break;
             case "/OnvifEvent":
-                if (!isOnvifEventRequestAllowed(req)) {
+                if (!isCameraEventRequestAllowed(req)) {
                     resp.sendError(HttpServletResponse.SC_FORBIDDEN);
                     return;
                 }
@@ -113,7 +145,20 @@ public class CameraServlet extends IpCameraServlet {
             return;
         }
         logger.debug("GET:{}, received from {}", pathInfo, req.getRemoteHost());
+        if ("/instar".equals(pathInfo)) {
+            if (isCameraEventRequestAllowed(req)) {
+                InstarHandler instar = new InstarHandler(handler);
+                instar.alarmTriggered(pathInfo + "?" + req.getQueryString());
+            } else {
+                resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            }
+            return;
+        }
         if (!isRequestAllowed(req)) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        if (!authorizeMediaRequest(req, resp)) {
             return;
         }
         switch (pathInfo) {
@@ -275,10 +320,6 @@ public class CameraServlet extends IpCameraServlet {
                     }
                 }
                 return;
-            case "/instar":
-                InstarHandler instar = new InstarHandler(handler);
-                instar.alarmTriggered(pathInfo + "?" + req.getQueryString());
-                return;
             default:
                 if (pathInfo.endsWith(".ts")) {
                     sendFile(resp, pathInfo, "video/MP2T");
@@ -301,14 +342,19 @@ public class CameraServlet extends IpCameraServlet {
         }
         String requestIP = "(" + req.getRemoteAddr() + ")";
         if (!ipWhitelist.contains(requestIP)) {
-            logger.warn("The request made from {} was not in the whiteList and will be ignored.", requestIP);
+            logger.debug("The request made from {} was not in the whiteList and will be ignored.", requestIP);
             return false;
         }
         return true;
     }
 
-    private boolean isOnvifEventRequestAllowed(HttpServletRequest req) {
-        return handler.cameraConfig.getIp().equals(req.getRemoteAddr()) || isRequestAllowed(req);
+    private boolean isCameraEventRequestAllowed(HttpServletRequest req) {
+        String remoteAddress = req.getRemoteAddr();
+        if (handler.getWhiteList().contains("(" + remoteAddress + ")")) {
+            return true;
+        }
+        InetAddress address = NetUtil.createInetAddressFromIpAddressString(remoteAddress);
+        return address != null && cameraAddresses.contains(address);
     }
 
     @Override
