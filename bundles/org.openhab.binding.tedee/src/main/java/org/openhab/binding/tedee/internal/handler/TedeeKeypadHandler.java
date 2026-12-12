@@ -20,6 +20,7 @@ import org.openhab.binding.tedee.internal.configuration.TedeeKeypadConfiguration
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.types.UnDefType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -90,9 +91,8 @@ public class TedeeKeypadHandler extends BaseThingHandler {
         if (batteryLevel != null) {
             updateState(TedeeBindingConstants.C_KEYPAD_BATTERY, new DecimalType(batteryLevel.intValue()));
         }
-        if (connectedLockName != null) {
-            updateState(TedeeBindingConstants.C_KEYPAD_CONNECTED_LOCK, new StringType(connectedLockName));
-        }
+        updateState(TedeeBindingConstants.C_KEYPAD_CONNECTED_LOCK,
+                connectedLockName == null ? UnDefType.UNDEF : new StringType(connectedLockName));
         if (keypad.isConnected) {
             updateStatus(ThingStatus.ONLINE);
         } else {
