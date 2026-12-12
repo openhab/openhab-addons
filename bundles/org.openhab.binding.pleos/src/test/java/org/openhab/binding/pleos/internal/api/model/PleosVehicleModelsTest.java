@@ -103,7 +103,7 @@ public class PleosVehicleModelsTest {
                             "plugin": "PLUGGED",
                             "status": "CHARGING_AC",
                             "remainTime": "45",
-                            "batteryCapacity": "77400",
+                            "batteryCapacity": "77.4",
                             "targetStateOfCharge": {
                                 "standard": "90",
                                 "quick": "80"
@@ -124,7 +124,7 @@ public class PleosVehicleModelsTest {
         assertEquals("PLUGGED", charge.plugin());
         assertEquals("CHARGING_AC", charge.status());
         assertEquals("45", charge.remainTime());
-        assertEquals("77400", charge.batteryCapacity());
+        assertEquals("77.4", charge.batteryCapacity());
         TargetSoC target = charge.targetStateOfCharge();
         assertNotNull(target);
         assertEquals("90", target.standard());

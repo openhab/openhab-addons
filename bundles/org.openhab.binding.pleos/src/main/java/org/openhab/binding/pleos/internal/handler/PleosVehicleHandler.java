@@ -326,7 +326,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
             if (generation != refreshGeneration.get()) {
                 return false;
             }
-            if (!e.isNoDataAvailable()) {
+            if (e.isNoDataAvailable()) {
                 logger.debug("{} endpoint for {} not available (4045): {}", endpointName, vin, e.getMessage());
                 return true;
             }
@@ -498,7 +498,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
         return ChannelBuilder.create(channelUID, itemType).withType(channelTypeUID);
     }
 
-    private void updateBatteryStatus(BatteryResponse response) {
+    void updateBatteryStatus(BatteryResponse response) {
         BatteryData data = response.data();
         ChargeInfo charge = data != null ? data.charge() : null;
         if (charge == null) {
@@ -557,10 +557,14 @@ public class PleosVehicleHandler extends BaseThingHandler {
         List<DistanceInfo> distances = data.distanceToEmpties();
         if (distances != null && !distances.isEmpty()) {
             DistanceInfo primary = distances.get(0);
-            Unit<?> distUnit = "mile".equalsIgnoreCase(primary.unit()) ? ImperialUnits.MILE
-                    : MetricPrefix.KILO(SIUnits.METRE);
+            Unit<?> distUnit = parseDistanceUnit(primary.unit());
             // Do not update if the API returns null or 0 simply because the car is turned off
-            updateChannelIfPositive(GROUP_VEHICLE, CHANNEL_DISTANCE_TO_EMPTY, primary.value(), distUnit);
+            if (distUnit != null) {
+                updateChannelIfPositive(GROUP_VEHICLE, CHANNEL_DISTANCE_TO_EMPTY, primary.value(), distUnit);
+            } else {
+                logger.debug("Unsupported or missing distance unit for distanceToEmpty: {}", primary.unit());
+                updateChannelValidated(GROUP_VEHICLE, CHANNEL_DISTANCE_TO_EMPTY, null);
+            }
 
             String rawType = primary.type();
             if (rawType != null && !rawType.isBlank()) {
@@ -612,8 +616,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
             updateChannelIfValid(GROUP_VEHICLE, CHANNEL_LOCATION, UnDefType.UNDEF);
         }
 
-        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_SPEED,
-                parseQuantityOrUndef(loc.extractRawSpeed(), SIUnits.KILOMETRE_PER_HOUR));
+        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_SPEED, toSpeedOrUndef(loc));
 
         Double heading = parseDouble(loc.heading());
         updateChannelIfValid(GROUP_VEHICLE, CHANNEL_HEADING,
@@ -658,11 +661,12 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
         OdometerInfo odo = data.odometer();
         if (odo != null) {
-            Double val = odo.value();
-            if (val != null) {
-                Unit<?> odoUnit = "mile".equalsIgnoreCase(odo.unit()) ? ImperialUnits.MILE
-                        : MetricPrefix.KILO(SIUnits.METRE);
+            Unit<?> odoUnit = parseDistanceUnit(odo.unit());
+            if (odoUnit != null) {
                 updateChannelIfPositive(GROUP_VEHICLE, CHANNEL_ODOMETER, odo.value(), odoUnit);
+            } else {
+                logger.debug("Unsupported or missing odometer unit: {}", odo.unit());
+                updateChannelValidated(GROUP_VEHICLE, CHANNEL_ODOMETER, null);
             }
         }
 
@@ -828,6 +832,44 @@ public class PleosVehicleHandler extends BaseThingHandler {
         }
     }
 
+    static @Nullable Unit<?> parseDistanceUnit(@Nullable String rawUnit) {
+        if (rawUnit == null) {
+            return null;
+        }
+        return switch (rawUnit.trim().toLowerCase(Locale.ROOT)) {
+            case "km", "kilometer", "kilometers", "kilometre", "kilometres" -> MetricPrefix.KILO(SIUnits.METRE);
+            case "m", "meter", "meters", "metre", "metres" -> SIUnits.METRE;
+            case "mi", "mile", "miles" -> ImperialUnits.MILE;
+            case "ft", "foot", "feet" -> ImperialUnits.FOOT;
+            default -> null;
+        };
+    }
+
+    static @Nullable Unit<?> parseSpeedUnit(@Nullable String rawUnit) {
+        if (rawUnit == null || rawUnit.isBlank()) {
+            // Fallback for plain values without an explicit unit
+            return SIUnits.KILOMETRE_PER_HOUR;
+        }
+        return switch (rawUnit.trim().toLowerCase(Locale.ROOT)) {
+            case "km/h", "kmh", "kph" -> SIUnits.KILOMETRE_PER_HOUR;
+            case "mph", "mi/h" -> ImperialUnits.MILES_PER_HOUR;
+            case "m/s", "mps" -> Units.METRE_PER_SECOND;
+            default -> null;
+        };
+    }
+
+    static State toSpeedOrUndef(@Nullable GpsLocation loc) {
+        if (loc == null) {
+            return UnDefType.UNDEF;
+        }
+        Double val = parseDouble(loc.extractRawSpeed());
+        if (val == null) {
+            return UnDefType.UNDEF;
+        }
+        Unit<?> unit = parseSpeedUnit(loc.extractSpeedUnit());
+        return unit != null ? new QuantityType<>(val, unit) : UnDefType.UNDEF;
+    }
+
     private void updateTireRow(@Nullable TireRow row, String leftChannel, String rightChannel) {
         String unit = row != null ? row.unit() : null;
         if (row == null || unit == null) {
@@ -910,7 +952,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
         return val != null ? new QuantityType<>(val, unit) : UnDefType.UNDEF;
     }
 
-    private @Nullable Double parseDouble(@Nullable String raw) {
+    static @Nullable Double parseDouble(@Nullable String raw) {
         if (raw == null) {
             return null;
         }

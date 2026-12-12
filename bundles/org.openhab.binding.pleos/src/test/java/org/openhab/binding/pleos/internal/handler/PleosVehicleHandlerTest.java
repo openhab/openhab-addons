@@ -13,7 +13,7 @@
 package org.openhab.binding.pleos.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
@@ -28,6 +28,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.pleos.internal.PleosBindingConstants;
 import org.openhab.binding.pleos.internal.api.PleosApiClient;
+import org.openhab.binding.pleos.internal.api.PleosApiException;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.BatteryResponse;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.DrivingResponse;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.FreezerResponse;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.LocationResponse;
@@ -37,6 +39,7 @@ import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.Powertrai
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.PowertrainResponse.PowertrainData;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehicleStatusResponse;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehicleStatusResponse.ValueWithUnit;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehiclesResponse;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
@@ -47,6 +50,8 @@ import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
@@ -131,6 +136,129 @@ public class PleosVehicleHandlerTest {
 
         State fahrenheit = PleosVehicleHandler.toTemperatureOrUndef(new ValueWithUnit(72.0, "F"));
         assertEquals("72 °F", fahrenheit.toString());
+    }
+
+    @Test
+    public void testUpdateBatteryStatusPublishesCapacityQuantity() {
+        ThingUID thingUID = new ThingUID("pleos", "vehicle", "testvin");
+
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(thingUID);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+
+        PleosVehicleHandler handler = new PleosVehicleHandler(thing);
+        handler.setCallback(callback);
+
+        var charge = new BatteryResponse.ChargeInfo("80", false, "disconnected", "notcharging", "0", "77.4", null);
+        var response = new BatteryResponse(new BatteryResponse.BatteryData(charge));
+
+        handler.updateBatteryStatus(response);
+
+        ChannelUID expectedChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING,
+                PleosBindingConstants.CHANNEL_CAPACITY);
+        verify(callback).stateUpdated(eq(expectedChannel), eq(new QuantityType<>(77.4, Units.KILOWATT_HOUR)));
+    }
+
+    @Test
+    public void testEndpointPermissionDeniedDoesNotStopAccountOrOtherEndpoints() throws Exception {
+        ThingUID thingUID = new ThingUID("pleos", "vehicle", "testvin");
+
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(thingUID);
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("vin", "TESTVIN123")));
+        when(thing.getProperties()).thenReturn(Map.of(PleosBindingConstants.PROPERTY_VEHICLE_TYPE, "EV"));
+        when(thing.getStatus()).thenReturn(ThingStatus.UNKNOWN);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        PleosAccountHandler accountHandler = mock(PleosAccountHandler.class);
+        PleosApiClient apiClient = mock(PleosApiClient.class);
+
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(accountHandler);
+        when(accountHandler.getApiClient()).thenReturn(apiClient);
+        when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
+        when(callback.getBridge(any())).thenReturn(bridge);
+
+        var vehicleInfo = new VehiclesResponse.VehicleInfo("TESTVIN123", "EV", "IONIQ 5", "My Car", "NE");
+        when(apiClient.getVehicles())
+                .thenReturn(new VehiclesResponse(new VehiclesResponse.VehiclesData(List.of(vehicleInfo))));
+
+        var charge = new BatteryResponse.ChargeInfo("75", false, "disconnected", "notcharging", "0", "77.4", null);
+        when(apiClient.getBatteryStatus(any()))
+                .thenReturn(new BatteryResponse(new BatteryResponse.BatteryData(charge)));
+        when(apiClient.getPowertrainStatus(any())).thenReturn(new PowertrainResponse(null));
+        when(apiClient.getLocationInfo(any())).thenReturn(new LocationResponse(null));
+        when(apiClient.getOperationStatus(any())).thenReturn(new DrivingResponse(null));
+        when(apiClient.getVehicleStatus(any())).thenReturn(new VehicleStatusResponse(null));
+        when(apiClient.getFreezerStatus(any())).thenThrow(new PleosApiException("Forbidden", "403", false));
+
+        PleosVehicleHandler handler = new PleosVehicleHandler(thing);
+        handler.setCallback(callback);
+        handler.initialize();
+        // handler.vehicleType = VehicleType.EV; // falls package-private, sonst über Configuration + initialize()
+
+        // handler.doRefreshVehicleData(accountHandler, apiClient, 1);
+        verify(callback, timeout(2000).atLeastOnce()).statusUpdated(any(Thing.class),
+                argThat(status -> status.getStatus() == ThingStatus.ONLINE));
+
+        verify(accountHandler, never()).handleFatalAuthError(any(), any(), anyBoolean());
+
+        verify(callback).stateUpdated(
+                eq(new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING, PleosBindingConstants.CHANNEL_SOC)),
+                eq(new QuantityType<>(75, Units.PERCENT)));
+
+        // verify(callback).statusUpdated(eq(thing), argThat(status -> status.getStatus() == ThingStatus.ONLINE));
+
+        handler.dispose();
+    }
+
+    @Test
+    public void testAllEndpointsPermissionDeniedSetsVehicleAuthorizationPendingWithoutStoppingAccount()
+            throws Exception {
+        ThingUID thingUID = new ThingUID("pleos", "vehicle", "testvin");
+
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(thingUID);
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("vin", "TESTVIN123")));
+        when(thing.getStatus()).thenReturn(ThingStatus.UNKNOWN);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        PleosAccountHandler accountHandler = mock(PleosAccountHandler.class);
+        PleosApiClient apiClient = mock(PleosApiClient.class);
+
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(accountHandler);
+        when(accountHandler.getApiClient()).thenReturn(apiClient);
+        when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
+        when(callback.getBridge(any())).thenReturn(bridge);
+
+        var vehicleInfo = new VehiclesResponse.VehicleInfo("TESTVIN123", "EV", "IONIQ 5", "My Car", "NE");
+        when(apiClient.getVehicles())
+                .thenReturn(new VehiclesResponse(new VehiclesResponse.VehiclesData(List.of(vehicleInfo))));
+
+        PleosApiException forbidden = new PleosApiException("Forbidden", "403", false);
+        when(apiClient.getBatteryStatus(any())).thenThrow(forbidden);
+        when(apiClient.getPowertrainStatus(any())).thenThrow(forbidden);
+        when(apiClient.getLocationInfo(any())).thenThrow(forbidden);
+        when(apiClient.getOperationStatus(any())).thenThrow(forbidden);
+        when(apiClient.getVehicleStatus(any())).thenThrow(forbidden);
+        when(apiClient.getFreezerStatus(any())).thenThrow(forbidden);
+
+        PleosVehicleHandler handler = new PleosVehicleHandler(thing);
+        handler.setCallback(callback);
+        handler.initialize();
+        // handler.vehicleType = VehicleType.EV;
+
+        // handler.doRefreshVehicleData(accountHandler, apiClient, 1);
+
+        verify(callback, timeout(2000).atLeastOnce()).statusUpdated(any(Thing.class),
+                argThat(status -> status.getStatus() == ThingStatus.OFFLINE
+                        && status.getStatusDetail() == ThingStatusDetail.AUTHORIZATION_PENDING));
+
+        verify(accountHandler, never()).handleFatalAuthError(any(), any(), anyBoolean());
+
+        handler.dispose();
     }
 
     @Test

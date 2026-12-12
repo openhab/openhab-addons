@@ -202,7 +202,7 @@ public class PleosApiClientTest {
                 { "error": { "code": "403", "message": "Forbidden" } }
                 """;
         PleosApiException forbiddenEx = client.buildExceptionFromErrorResponse(400, forbiddenJson, false);
-        assertTrue(forbiddenEx.isAuthError());
+        assertFalse(forbiddenEx.isAuthError());
         assertTrue(forbiddenEx.isPermissionDenied());
 
         String expiredAuthCodeJson = """

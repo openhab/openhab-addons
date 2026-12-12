@@ -86,6 +86,15 @@ public class PleosVehicleModels {
                 }
                 return speedElement.isJsonPrimitive() ? speedElement.getAsString() : null;
             }
+
+            public @Nullable String extractSpeedUnit() {
+                JsonElement speedElement = this.speed;
+                if (speedElement != null && speedElement.isJsonObject()) {
+                    var obj = speedElement.getAsJsonObject();
+                    return (obj.has("unit") && !obj.get("unit").isJsonNull()) ? obj.get("unit").getAsString() : null;
+                }
+                return null;
+            }
         }
     }
 
