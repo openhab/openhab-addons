@@ -88,6 +88,36 @@ class ViessmannAccountHandlerTest {
         assertEquals(List.of(0L, 15L), fixture.delays);
     }
 
+    @Test
+    void ignoresAuthStatusFromRetryAfterApiReplacement() {
+        LoginFixture fixture = new LoginFixture();
+        ViessmannApi replacement = mock(ViessmannApi.class);
+        doReturn(fixture.api, replacement).when(fixture.handler).createApi();
+        when(fixture.api.doAuthorize()).thenReturn(false).thenAnswer(call -> {
+            fixture.handler.dispose();
+            fixture.handler.initialize();
+            clearInvocations(fixture.callback);
+
+            fixture.handler.updateAuthStatus(fixture.api, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                    "Old login failed");
+            fixture.handler.updateAuthStatus(fixture.api, ThingStatus.ONLINE, null, null);
+            verifyNoInteractions(fixture.callback);
+
+            fixture.handler.updateAuthStatus(replacement, ThingStatus.ONLINE, null, null);
+            verify(fixture.callback).statusUpdated(eq(fixture.bridge),
+                    argThat(status -> status.getStatus() == ThingStatus.ONLINE));
+            return false;
+        });
+        try {
+            fixture.handler.initialize();
+            fixture.tasks.remove().run();
+            fixture.tasks.remove().run();
+            verify(fixture.api, times(2)).doAuthorize();
+        } finally {
+            fixture.handler.dispose();
+        }
+    }
+
     private static class LoginFixture {
         final Bridge bridge = mock(Bridge.class);
         final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);

@@ -14,6 +14,7 @@ package org.openhab.binding.viessmann.internal.interfaces;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.viessmann.internal.api.ViessmannApi;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 
@@ -67,6 +68,15 @@ public interface ApiInterface {
      */
     void updateBridgeStatusExtended(@Nullable ThingStatus status, @Nullable ThingStatusDetail statusDetail,
             @Nullable String statusMessage);
+
+    default void updateAuthStatus(ViessmannApi source, ThingStatus status, @Nullable ThingStatusDetail detail,
+            @Nullable String message) {
+        if (detail == null) {
+            updateBridgeStatus(status);
+        } else {
+            updateBridgeStatusExtended(status, detail, message);
+        }
+    }
 
     /**
      * Returns the UID of the related Thing as a string.

@@ -124,7 +124,7 @@ public class ViessmannAuth {
                 getRefreshTokens();
                 break;
             case COMPLETE:
-                bridgeHandler.updateBridgeStatus(ThingStatus.ONLINE);
+                bridgeHandler.updateAuthStatus(api, ThingStatus.ONLINE, null, null);
                 break;
         }
         return state;
@@ -228,7 +228,7 @@ public class ViessmannAuth {
             }
             if (tokenResponse == null || tokenResponse.expiresIn == null || tokenResponse.accessToken == null
                     || tokenResponse.refreshToken == null) {
-                bridgeHandler.updateBridgeStatusExtended(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                bridgeHandler.updateAuthStatus(api, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
                         "ViessmannAuth: Invalid token response from Viessmann API");
                 return;
             }
@@ -262,7 +262,7 @@ public class ViessmannAuth {
             if (tokenResponse != null && "invalid_grant".equals(tokenResponse.error)) {
                 api.setTokenResponseDTO(null);
             }
-            bridgeHandler.updateBridgeStatusExtended(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+            bridgeHandler.updateAuthStatus(api, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
                     "Viessmann API did not return a usable refreshed access token");
             setState(ViessmannAuthState.NEED_AUTH);
             return;
@@ -275,21 +275,21 @@ public class ViessmannAuth {
         api.setTokenExpiryDate(TimeUnit.SECONDS.toMillis(tokenResponse.expiresIn));
 
         setState(ViessmannAuthState.COMPLETE);
-        bridgeHandler.updateBridgeStatus(ThingStatus.ONLINE);
+        bridgeHandler.updateAuthStatus(api, ThingStatus.ONLINE, null, null);
     }
 
     private void updateBridgeStatusLogin() {
-        bridgeHandler.updateBridgeStatusExtended(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+        bridgeHandler.updateAuthStatus(api, ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
                 "Login fails. Please check user and password.");
     }
 
     private void updateBridgeStatusApiKey() {
-        bridgeHandler.updateBridgeStatusExtended(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+        bridgeHandler.updateAuthStatus(api, ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
                 "The login failed. Please check API Key.");
     }
 
     private void updateBridgeStatusRedirectionUri() {
-        bridgeHandler.updateBridgeStatusExtended(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+        bridgeHandler.updateAuthStatus(api, ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
                 "The login failed. Please check the Redirection URI for your client in the Viessmann Developer Portal. <br> It must be <b>"
                         + callbackUrl + "/viessmann/authcode/</b>");
     }

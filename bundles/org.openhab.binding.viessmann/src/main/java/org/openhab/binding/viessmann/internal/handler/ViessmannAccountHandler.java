@@ -626,6 +626,14 @@ public class ViessmannAccountHandler extends BaseBridgeHandler implements ApiInt
     }
 
     @Override
+    public synchronized void updateAuthStatus(ViessmannApi source, ThingStatus status,
+            @Nullable ThingStatusDetail detail, @Nullable String message) {
+        if (!disposed && source.equals(api)) {
+            ApiInterface.super.updateAuthStatus(source, status, detail, message);
+        }
+    }
+
+    @Override
     public void updateBridgeStatus(@Nullable ThingStatus status) {
         if (!disposed && status != null) {
             updateStatus(status);
