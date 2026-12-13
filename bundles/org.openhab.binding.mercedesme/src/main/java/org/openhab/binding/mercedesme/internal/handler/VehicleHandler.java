@@ -388,7 +388,7 @@ public class VehicleHandler extends BaseThingHandler {
                         }
                         break;
                     case OH_CHANNEL_TEMPERATURE_VEHICLE:
-                        if (!supports(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE)) {
+                        if (!supports(MB_KEY_COMMAND_TEMPERATURE_CONFIGURE)) {
                             logger.trace("Air Conditioning Temperature Setting not supported");
                             return;
                         }
@@ -664,7 +664,7 @@ public class VehicleHandler extends BaseThingHandler {
             logger.trace("No temperature value given");
             return false;
         }
-        if (!supports(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE)) {
+        if (!supports(MB_KEY_COMMAND_TEMPERATURE_CONFIGURE)) {
             logger.trace("Air Conditioning Temperature Setting not supported");
             return false;
         }

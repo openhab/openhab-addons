@@ -284,7 +284,8 @@ class VehicleHandlerTest {
     }
 
     private static HvacFixture createConfigurableFixture() {
-        return createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "true"));
+        return createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "true",
+                MB_KEY_COMMAND_TEMPERATURE_CONFIGURE, "true"));
     }
 
     private static HvacFixture createSeatFixture() {
@@ -1269,7 +1270,7 @@ class VehicleHandlerTest {
 
     @Test
     void whenTemperatureCommandIsNotSupportedThenNothingIsSent() {
-        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "false"));
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_TEMPERATURE_CONFIGURE, "false"));
         f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
 
         f.handler().handleCommand(f.channel("temperature"), QuantityType.valueOf("22.5 °C"));
@@ -1445,7 +1446,7 @@ class VehicleHandlerTest {
 
     @Test
     void whenTemperatureCommandIsNotSupportedThenVehicleTemperatureSendsNothing() {
-        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "false"));
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_TEMPERATURE_CONFIGURE, "false"));
         f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
 
         f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), QuantityType.valueOf("22 °C"));
@@ -1657,7 +1658,7 @@ class VehicleHandlerTest {
 
     @Test
     void whenTemperatureCommandIsNotSupportedThenSetTemperaturesSendsNothingAndReturnsFalse() {
-        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "false"));
+        HvacFixture f = createHvacFixture(Map.of(MB_KEY_COMMAND_TEMPERATURE_CONFIGURE, "false"));
         f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
 
         boolean sent = f.handler().setTemperatures(22, null, null, null);
@@ -2170,9 +2171,9 @@ class VehicleHandlerTest {
     }
 
     private static HvacFixture createTrackingFixture() {
-        return createHvacFixture(
-                Map.of(MB_KEY_COMMAND_ZEV_PRECONDITIONING_START, "true", MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE,
-                        "true", MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE_SEATS, "true"));
+        return createHvacFixture(Map.of(MB_KEY_COMMAND_ZEV_PRECONDITIONING_START, "true",
+                MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE, "true", MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE_SEATS,
+                "true", MB_KEY_COMMAND_TEMPERATURE_CONFIGURE, "true"));
     }
 
     /** Sends one command through a writable channel and returns the request id of the sent message. */
