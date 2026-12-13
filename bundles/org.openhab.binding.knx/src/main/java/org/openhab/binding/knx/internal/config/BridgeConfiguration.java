@@ -28,6 +28,7 @@ public class BridgeConfiguration {
     private int responseTimeout = 0;
     private String keyringFile = "";
     private String keyringPassword = "";
+    private boolean enableGroupActions = false;
 
     public int getAutoReconnectPeriod() {
         return autoReconnectPeriod;
@@ -55,5 +56,9 @@ public class BridgeConfiguration {
 
     public String getKeyringPassword() {
         return keyringPassword;
+    }
+
+    public boolean isEnableGroupActions() {
+        return enableGroupActions;
     }
 }

@@ -31,6 +31,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.knx.internal.client.KNXClient;
 import org.openhab.binding.knx.internal.client.StatusUpdateCallback;
+import org.openhab.binding.knx.internal.config.BridgeConfiguration;
 import org.openhab.core.OpenHAB;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.thing.Bridge;
@@ -40,6 +41,8 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import io.calimero.GroupAddress;
 import io.calimero.IndividualAddress;
@@ -91,6 +94,7 @@ public abstract class KNXBridgeBaseThingHandler extends BaseBridgeHandler implem
     public record CommandExtensionData(SortedMap<String, Long> unknownGA) {
     }
 
+    private final Logger logger = LoggerFactory.getLogger(KNXBridgeBaseThingHandler.class);
     private final ScheduledExecutorService knxScheduler = ThreadPoolManager.getScheduledPool("knx");
     private final ScheduledExecutorService backgroundScheduler = Executors.newSingleThreadScheduledExecutor();
     @Nullable
@@ -122,6 +126,22 @@ public abstract class KNXBridgeBaseThingHandler extends BaseBridgeHandler implem
 
     public CommandExtensionData getCommandExtensionData() {
         return commandExtensionData;
+    }
+
+    /**
+     * Whether the rule actions writeGroup and readGroup may run. Off by default: thing actions can also be executed
+     * through the REST API with user rights, which would bypass the group addresses the admin configured.
+     */
+    public boolean isGroupActionsEnabled() {
+        return getConfigAs(BridgeConfiguration.class).isEnableGroupActions();
+    }
+
+    protected void warnIfGroupActionsEnabled() {
+        if (isGroupActionsEnabled()) {
+            logger.warn(
+                    "Group actions are enabled on bridge {}. Any client with user access to the REST API can now write to and read from any group address. This is not recommended for daily use, disable 'enableGroupActions' when done.",
+                    thing.getUID());
+        }
     }
 
     /***
