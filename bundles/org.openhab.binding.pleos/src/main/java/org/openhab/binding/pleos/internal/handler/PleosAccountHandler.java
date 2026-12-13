@@ -268,8 +268,8 @@ public class PleosAccountHandler extends BaseBridgeHandler {
             cancelJob(this.refreshJob);
             this.refreshJob = null;
             detail = permissionDenied ? ThingStatusDetail.AUTHORIZATION_PENDING : ThingStatusDetail.CONFIGURATION_ERROR;
+            updateStatus(detail, reason);
         }
-        updateStatus(detail, reason);
         return true;
     }
 
