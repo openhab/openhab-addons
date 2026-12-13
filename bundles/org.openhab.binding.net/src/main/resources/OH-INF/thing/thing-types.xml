@@ -1,0 +1,402 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="net" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<bridge-type id="udp-server">
+		<label>UDP Server</label>
+		<description>Listens for incoming UDP datagrams (unicast, broadcast, or multicast).</description>
+
+		<channels>
+			<channel id="data-received" typeId="data-received"/>
+			<channel id="last-sender" typeId="last-sender"/>
+		</channels>
+
+		<config-description>
+			<parameter name="port" type="integer" required="true" min="1" max="65535">
+				<label>UDP Port</label>
+				<description>Local UDP port to listen on.</description>
+				<default>5000</default>
+			</parameter>
+			<parameter name="bindAddress" type="text">
+				<label>Bind Address</label>
+				<description>Optional local IP address or interface to bind to. Leave empty to bind to all interfaces.</description>
+				<context>network-address</context>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="multicastGroup" type="text">
+				<label>Multicast Group</label>
+				<description>Optional multicast group IP address to join (e.g. 224.0.0.251).</description>
+				<context>network-address</context>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="bufferSize" type="integer" min="1" max="65507">
+				<label>Receive Buffer Size</label>
+				<description>Maximum UDP datagram size in bytes.</description>
+				<default>2048</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="encoding" type="text" required="true">
+				<label>Payload Encoding</label>
+				<description>How incoming bytes are converted into a string payload.</description>
+				<options>
+					<option value="BINARY">Binary (Hexadecimal String)</option>
+					<option value="HEX">Hexadecimal Text (HEX)</option>
+					<option value="BASE64">Binary (Base64)</option>
+					<option value="UTF-8">UTF-8 Text</option>
+					<option value="US-ASCII">US-ASCII Text</option>
+					<option value="ISO-8859-1">ISO-8859-1 Text</option>
+				</options>
+				<limitToOptions>false</limitToOptions>
+				<default>BINARY</default>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
+	<bridge-type id="tcp-server">
+		<label>TCP Server</label>
+		<description>Accepts incoming TCP or TLS connections and receives framed or raw data.</description>
+
+		<channels>
+			<channel id="data-received" typeId="data-received"/>
+			<channel id="last-sender" typeId="last-sender"/>
+		</channels>
+
+		<config-description>
+			<parameter name="port" type="integer" required="true" min="1" max="65535">
+				<label>TCP Port</label>
+				<description>Local TCP port to listen on.</description>
+				<default>5000</default>
+			</parameter>
+			<parameter name="bindAddress" type="text">
+				<label>Bind Address</label>
+				<description>Optional local IP address to bind to. Leave empty to bind to all interfaces.</description>
+				<context>network-address</context>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="encoding" type="text" required="true">
+				<label>Payload Encoding</label>
+				<description>How incoming bytes are converted into a string payload.</description>
+				<options>
+					<option value="BINARY">Binary (Hexadecimal String)</option>
+					<option value="HEX">Hexadecimal Text (HEX)</option>
+					<option value="BASE64">Binary (Base64)</option>
+					<option value="UTF-8">UTF-8 Text</option>
+					<option value="US-ASCII">US-ASCII Text</option>
+					<option value="ISO-8859-1">ISO-8859-1 Text</option>
+				</options>
+				<limitToOptions>false</limitToOptions>
+				<default>BINARY</default>
+			</parameter>
+			<parameter name="framing" type="text">
+				<label>Framing Mode</label>
+				<description>How the TCP byte stream is split into discrete frames.</description>
+				<options>
+					<option value="RAW">Raw (each socket read)</option>
+					<option value="DELIMITER">Delimiter-separated</option>
+					<option value="FIXED_LENGTH">Fixed byte length</option>
+					<option value="IDLE_TIMEOUT">Idle timeout</option>
+				</options>
+				<limitToOptions>true</limitToOptions>
+				<default>RAW</default>
+			</parameter>
+			<parameter name="frameDelimiter" type="text">
+				<label>Frame Delimiter</label>
+				<description>Delimiter string (e.g. \n, \r\n) or hex bytes prefixed with 0x (e.g. 0x0D0A) for DELIMITER mode.</description>
+				<default>\n</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="frameLength" type="integer" min="1" max="65536">
+				<label>Frame Length</label>
+				<description>Exact number of bytes per frame for FIXED_LENGTH mode.</description>
+				<default>16</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="frameIdleTimeout" type="integer" unit="ms" min="10" max="60000">
+				<label>Frame Idle Timeout</label>
+				<description>Silence duration in milliseconds that ends a frame in IDLE_TIMEOUT mode.</description>
+				<default>100</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="maxFrameSize" type="integer" min="1" max="1048576">
+				<label>Max Frame Size</label>
+				<description>Maximum buffered frame size in bytes.</description>
+				<default>65536</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="tls" type="boolean">
+				<label>Enable TLS</label>
+				<description>Enable TLS encryption for incoming TCP connections.</description>
+				<default>false</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="keystorePath" type="text">
+				<label>Keystore Path</label>
+				<description>Path to a PKCS12 or JKS keystore file used when TLS is enabled.</description>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="keystorePassword" type="text">
+				<label>Keystore Password</label>
+				<description>Password for the TLS keystore.</description>
+				<context>password</context>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
+	<bridge-type id="tcp-client">
+		<label>TCP Client</label>
+		<description>Connects to a remote TCP or TLS server and receives framed or raw data.</description>
+
+		<channels>
+			<channel id="data-received" typeId="data-received"/>
+			<channel id="last-sender" typeId="last-sender"/>
+		</channels>
+
+		<config-description>
+			<parameter name="host" type="text" required="true">
+				<label>Host</label>
+				<description>Hostname or IP address of the remote TCP server.</description>
+				<context>network-address</context>
+			</parameter>
+			<parameter name="port" type="integer" required="true" min="1" max="65535">
+				<label>TCP Port</label>
+				<description>Remote TCP port to connect to.</description>
+				<default>5000</default>
+			</parameter>
+			<parameter name="reconnectInterval" type="integer" unit="s" min="1" max="3600">
+				<label>Reconnect Interval</label>
+				<description>Delay in seconds before attempting to reconnect after a disconnect.</description>
+				<default>10</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="connectTimeout" type="integer" unit="ms" min="100" max="60000">
+				<label>Connect Timeout</label>
+				<description>Connection timeout in milliseconds.</description>
+				<default>5000</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="keepAlive" type="boolean">
+				<label>TCP Keep-Alive</label>
+				<description>Enable SO_KEEPALIVE on the TCP socket.</description>
+				<default>true</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="encoding" type="text" required="true">
+				<label>Payload Encoding</label>
+				<description>How incoming bytes are converted into a string payload.</description>
+				<options>
+					<option value="BINARY">Binary (Hexadecimal String)</option>
+					<option value="HEX">Hexadecimal Text (HEX)</option>
+					<option value="BASE64">Binary (Base64)</option>
+					<option value="UTF-8">UTF-8 Text</option>
+					<option value="US-ASCII">US-ASCII Text</option>
+					<option value="ISO-8859-1">ISO-8859-1 Text</option>
+				</options>
+				<limitToOptions>false</limitToOptions>
+				<default>BINARY</default>
+			</parameter>
+			<parameter name="framing" type="text">
+				<label>Framing Mode</label>
+				<description>How the TCP byte stream is split into discrete frames.</description>
+				<options>
+					<option value="RAW">Raw (each socket read)</option>
+					<option value="DELIMITER">Delimiter-separated</option>
+					<option value="FIXED_LENGTH">Fixed byte length</option>
+					<option value="IDLE_TIMEOUT">Idle timeout</option>
+				</options>
+				<limitToOptions>true</limitToOptions>
+				<default>RAW</default>
+			</parameter>
+			<parameter name="frameDelimiter" type="text">
+				<label>Frame Delimiter</label>
+				<description>Delimiter string (e.g. \n, \r\n) or hex bytes prefixed with 0x (e.g. 0x0D0A) for DELIMITER mode.</description>
+				<default>\n</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="frameLength" type="integer" min="1" max="65536">
+				<label>Frame Length</label>
+				<description>Exact number of bytes per frame for FIXED_LENGTH mode.</description>
+				<default>16</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="frameIdleTimeout" type="integer" unit="ms" min="10" max="60000">
+				<label>Frame Idle Timeout</label>
+				<description>Silence duration in milliseconds that ends a frame in IDLE_TIMEOUT mode.</description>
+				<default>100</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="maxFrameSize" type="integer" min="1" max="1048576">
+				<label>Max Frame Size</label>
+				<description>Maximum buffered frame size in bytes.</description>
+				<default>65536</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="tls" type="boolean">
+				<label>Enable TLS</label>
+				<description>Connect using TLS encryption.</description>
+				<default>false</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="trustAllCertificates" type="boolean">
+				<label>Trust All Certificates</label>
+				<description>Skip TLS certificate validation (use only on trusted local networks).</description>
+				<default>false</default>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
+	<bridge-type id="http-server">
+		<label>HTTP Server</label>
+		<description>Listens for incoming HTTP or HTTPS requests on a dedicated port.</description>
+
+		<channels>
+			<channel id="data-received" typeId="data-received"/>
+			<channel id="last-sender" typeId="last-sender"/>
+		</channels>
+
+		<config-description>
+			<parameter name="port" type="integer" required="true" min="1" max="65535">
+				<label>HTTP Port</label>
+				<description>Local port for the HTTP server.</description>
+				<default>8085</default>
+			</parameter>
+			<parameter name="bindAddress" type="text">
+				<label>Bind Address</label>
+				<description>Optional local IP address to bind to. Leave empty to bind to all interfaces.</description>
+				<context>network-address</context>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="path" type="text">
+				<label>Context Path</label>
+				<description>Base URI path prefix to accept requests on.</description>
+				<default>/</default>
+			</parameter>
+			<parameter name="methods" type="text">
+				<label>Allowed HTTP Methods</label>
+				<description>Comma-separated list of accepted HTTP methods (e.g. POST,PUT,GET).</description>
+				<default>POST,PUT</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="encoding" type="text" required="true">
+				<label>Payload Encoding</label>
+				<description>How incoming request body bytes are converted into a string payload.</description>
+				<options>
+					<option value="UTF-8">UTF-8 Text</option>
+					<option value="BINARY">Binary (Hexadecimal String)</option>
+					<option value="HEX">Hexadecimal Text (HEX)</option>
+					<option value="BASE64">Binary (Base64)</option>
+					<option value="US-ASCII">US-ASCII Text</option>
+					<option value="ISO-8859-1">ISO-8859-1 Text</option>
+				</options>
+				<limitToOptions>false</limitToOptions>
+				<default>UTF-8</default>
+			</parameter>
+			<parameter name="authToken" type="text">
+				<label>Bearer Auth Token</label>
+				<description>Optional bearer token required in the Authorization header.</description>
+				<context>password</context>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="tls" type="boolean">
+				<label>Enable HTTPS (TLS)</label>
+				<description>Enable TLS encryption for the HTTP server.</description>
+				<default>false</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="keystorePath" type="text">
+				<label>Keystore Path</label>
+				<description>Path to a PKCS12 or JKS keystore file used when TLS is enabled.</description>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="keystorePassword" type="text">
+				<label>Keystore Password</label>
+				<description>Password for the TLS keystore.</description>
+				<context>password</context>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
+	<thing-type id="data-handler"
+		extensible="color,contact,datetime,dimmer,image,location,number,player,rollershutter,string,switch">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="udp-server"/>
+			<bridge-type-ref id="tcp-server"/>
+			<bridge-type-ref id="tcp-client"/>
+			<bridge-type-ref id="http-server"/>
+		</supported-bridge-type-refs>
+
+		<label>Data Parser</label>
+		<description>Parses incoming data frames from a network bridge or rule action into channels using transformations.</description>
+
+		<config-description>
+			<parameter name="sourceFilter" type="text">
+				<label>Source Filter</label>
+				<description>Optional sender IP/address or HTTP request path filter. Supports exact matches, * and ? wildcards,
+					comma-separated lists (e.g. 192.168.1.50, 192.168.1.*), or a full regex prefixed with REGEX:.</description>
+			</parameter>
+			<parameter name="patternFilter" type="text">
+				<label>Payload Pattern Filter</label>
+				<description>Optional regex matched against the incoming payload string before transformation.</description>
+			</parameter>
+			<parameter name="checksumAlgorithm" type="text">
+				<label>Checksum Algorithm</label>
+				<description>Optional checksum or CRC algorithm to verify incoming raw frame bytes before parsing. Corrupted frames
+					are dropped.</description>
+				<options>
+					<option value="NONE">None</option>
+					<option value="CRC-8">CRC-8 (SMBUS)</option>
+					<option value="CRC-8/MAXIM">CRC-8/MAXIM (1-Wire)</option>
+					<option value="CRC-16/MODBUS">CRC-16/MODBUS</option>
+					<option value="CRC-16/CCITT-FALSE">CRC-16/CCITT-FALSE</option>
+					<option value="CRC-16/XMODEM">CRC-16/XMODEM</option>
+					<option value="CRC-16/ARC">CRC-16/ARC (IBM)</option>
+					<option value="CRC-16/KERMIT">CRC-16/KERMIT</option>
+					<option value="CRC-16/X25">CRC-16/X25</option>
+					<option value="CRC-32">CRC-32 (IEEE)</option>
+					<option value="SUM-8">SUM-8 (8-bit additive sum)</option>
+					<option value="SUM-16">SUM-16 (16-bit additive sum)</option>
+					<option value="LRC-8">LRC-8 (Two's complement sum)</option>
+					<option value="ONES-COMP-8">ONES-COMP-8 (Inverted 8-bit sum)</option>
+					<option value="XOR-8">XOR-8 (8-bit XOR)</option>
+					<option value="FLETCHER-16">FLETCHER-16</option>
+					<option value="ADLER-32">ADLER-32</option>
+				</options>
+				<limitToOptions>false</limitToOptions>
+				<default>NONE</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="checksumByteOrder" type="text">
+				<label>Checksum Byte Order</label>
+				<description>Byte order of multi-byte checksums stored in the frame.</description>
+				<options>
+					<option value="BIG_ENDIAN">Big Endian</option>
+					<option value="LITTLE_ENDIAN">Little Endian</option>
+				</options>
+				<limitToOptions>true</limitToOptions>
+				<default>BIG_ENDIAN</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="checksumStartOffset" type="integer" min="0">
+				<label>Checksum Start Offset</label>
+				<description>Number of leading bytes to skip before computing the checksum (e.g. 2 to skip a 2-byte sync header).</description>
+				<default>0</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="checksumOffset" type="integer" min="-1">
+				<label>Checksum Byte Offset</label>
+				<description>Byte index where the checksum is stored in the frame, or -1 for the last 1/2/4 bytes.</description>
+				<default>-1</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="transform" type="text" multiple="true">
+				<label>Thing Transformation</label>
+				<description>Optional transformation chain applied to the incoming payload before per-channel transformations (e.g.
+					BIN2JSON:byte a; byte b;). Multiple transformations can be chained with "∩" or on separate lines.</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+</thing:thing-descriptions>

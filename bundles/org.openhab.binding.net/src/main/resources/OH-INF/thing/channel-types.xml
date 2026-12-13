@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="net" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<channel-type id="data-received">
+		<kind>trigger</kind>
+		<label>Data Received</label>
+		<description>Triggered whenever a data frame is received by the bridge.</description>
+	</channel-type>
+
+	<channel-type id="last-sender" advanced="true">
+		<item-type>String</item-type>
+		<label>Last Sender</label>
+		<description>Network address of the last peer that sent data.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="color">
+		<item-type>Color</item-type>
+		<label>Color</label>
+		<description>Parsed color value.</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config-color"/>
+	</channel-type>
+
+	<channel-type id="contact">
+		<item-type>Contact</item-type>
+		<label>Contact</label>
+		<description>Parsed open/closed contact state.</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config-contact"/>
+	</channel-type>
+
+	<channel-type id="datetime">
+		<item-type>DateTime</item-type>
+		<label>Date/Time</label>
+		<description>Parsed date and/or time value.</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config"/>
+	</channel-type>
+
+	<channel-type id="dimmer">
+		<item-type>Dimmer</item-type>
+		<label>Dimmer</label>
+		<description>Parsed dimmer percentage value.</description>
+		<state min="0" max="100" step="1" readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config-dimmer"/>
+	</channel-type>
+
+	<channel-type id="image">
+		<item-type>Image</item-type>
+		<label>Image</label>
+		<description>Raw binary image payload.</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config"/>
+	</channel-type>
+
+	<channel-type id="location">
+		<item-type>Location</item-type>
+		<label>Location</label>
+		<description>Parsed GPS coordinates (Latitude,Longitude[,Altitude]).</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config"/>
+	</channel-type>
+
+	<channel-type id="number">
+		<item-type>Number</item-type>
+		<label>Number</label>
+		<description>Parsed numeric value (optionally with a unit).</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config-number"/>
+	</channel-type>
+
+	<channel-type id="player">
+		<item-type>Player</item-type>
+		<label>Player</label>
+		<description>Parsed media player state.</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config-player"/>
+	</channel-type>
+
+	<channel-type id="rollershutter">
+		<item-type>Rollershutter</item-type>
+		<label>Rollershutter</label>
+		<description>Parsed rollershutter position or state.</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config-rollershutter"/>
+	</channel-type>
+
+	<channel-type id="string">
+		<item-type>String</item-type>
+		<label>String</label>
+		<description>Parsed string value.</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config"/>
+	</channel-type>
+
+	<channel-type id="switch">
+		<item-type>Switch</item-type>
+		<label>Switch</label>
+		<description>Parsed ON/OFF switch state.</description>
+		<state readOnly="true"/>
+		<config-description-ref uri="channel-type:net:channel-config-switch"/>
+	</channel-type>
+
+</thing:thing-descriptions>
