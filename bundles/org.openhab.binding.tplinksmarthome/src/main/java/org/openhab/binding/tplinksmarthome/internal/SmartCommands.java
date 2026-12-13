@@ -31,6 +31,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Translates the Kasa (IOT) JSON commands that the device classes send into TP-Link's SMART JSON, and the SMART
@@ -229,8 +230,7 @@ class SmartCommands {
         if (reply.get("result") instanceof JsonObject result
                 && result.get("responses") instanceof JsonArray responses) {
             for (JsonElement element : responses) {
-                if (element instanceof JsonObject answer && answer.has("error_code")
-                        && integer(answer, "error_code") == 0
+                if (element instanceof JsonObject answer && errorCode(answer) instanceof Integer code && code == 0
                         && answer.get("result") instanceof JsonObject answerResult) {
                     results.put(string(answer, "method"), answerResult);
                 }
@@ -251,11 +251,29 @@ class SmartCommands {
     }
 
     private static void checkError(JsonObject reply, String method) throws IOException {
-        // Every SMART answer carries an error code, so one without it isn't a success
-        final int errorCode = reply.has("error_code") ? integer(reply, "error_code") : Integer.MIN_VALUE;
+        final Integer errorCode = errorCode(reply);
+        if (errorCode == null) {
+            throw new IOException("The device answered " + method + " without a valid error code");
+        }
         if (errorCode != 0) {
             throw new IOException("The device answered " + method + " with error " + errorCode);
         }
+    }
+
+    /**
+     * Every SMART answer carries an integer error code, so an answer without one isn't a success.
+     *
+     * @return the error code, or null if it is missing or not an integer
+     */
+    private static @Nullable Integer errorCode(JsonObject answer) {
+        if (answer.get("error_code") instanceof JsonPrimitive value && value.isNumber()) {
+            try {
+                return value.getAsBigDecimal().intValueExact();
+            } catch (ArithmeticException | NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static JsonObject okResponse(String command) {

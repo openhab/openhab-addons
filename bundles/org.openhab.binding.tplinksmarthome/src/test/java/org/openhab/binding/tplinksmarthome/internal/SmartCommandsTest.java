@@ -220,6 +220,25 @@ public class SmartCommandsTest {
     }
 
     @Test
+    public void testAnswerWithMalformedErrorCodeIsNoSuccess() {
+        for (String errorCode : List.of("null", "{}", "[]", "\"0\"", "0.5")) {
+            assertThrows(IOException.class, () -> smartCommands.send(new Commands().setRelayState(OnOffType.ON, null),
+                    request -> "{\"error_code\":" + errorCode + "}"), errorCode);
+        }
+    }
+
+    @Test
+    public void testResultWithMalformedErrorCodeIsNoSuccess() {
+        for (String errorCode : List.of("null", "{}", "[]", "\"0\"", "0.5")) {
+            final String answer = """
+                    {"error_code":0,"result":{"responses":[{"method":"get_device_info","error_code":%s,
+                    "result":%s}]}}""".formatted(errorCode, DEVICE_INFO);
+            assertThrows(IOException.class, () -> smartCommands.send(Commands.getSysinfo(), request -> answer),
+                    errorCode);
+        }
+    }
+
+    @Test
     public void testFailsWhenTheDeviceDoesNotAnswerDeviceInfo() {
         assertThrows(IOException.class, () -> send(Commands.getSysinfo()));
     }
