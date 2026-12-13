@@ -22,8 +22,10 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.Normalizer;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
@@ -783,7 +785,10 @@ public class WhisperSTTService implements STTService {
         AudioInputStream audioInputStreamTemp = new AudioInputStream(new ByteArrayInputStream(byteBuffer.array()),
                 jAudioFormat, size);
         try {
-            var scapedTranscription = transcription.replaceAll("[^a-zA-ZÀ-ú0-9.-]", "_");
+            // keep the file name ASCII-only: with a non UTF-8 JVM file name encoding (sun.jnu.encoding),
+            // non-ASCII characters would make Path.of throw an InvalidPathException
+            var scapedTranscription = Normalizer.normalize(transcription, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                    .replaceAll("[^a-zA-Z0-9.-]", "_");
             if (scapedTranscription.length() > 60) {
                 scapedTranscription = scapedTranscription.substring(0, 60);
             }
@@ -800,7 +805,8 @@ public class WhisperSTTService implements STTService {
             FileOutputStream propertiesFileOutputStream = new FileOutputStream(propertiesPath.toFile());
             propertiesFileOutputStream.write(properties.getBytes(StandardCharsets.UTF_8));
             propertiesFileOutputStream.close();
-        } catch (IOException e) {
+        } catch (IOException | InvalidPathException e) {
+            // storing the sample is optional and must never break the transcription
             logger.warn("Unable to store sample.", e);
         }
     }
