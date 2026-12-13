@@ -749,6 +749,17 @@ class OcppConnectorHandlerTest {
     }
 
     @Test
+    void aLimitThatRoundsToZeroIsNotSentAsAChargePointMaxProfile() {
+        OcppChargePointHandler chargePoint = attachChargePointMax(Map.of());
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(10));
+        clearInvocations(chargePoint);
+
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(0.04));
+
+        verify(chargePoint, never()).send(argThat(r -> r instanceof SetChargingProfileRequest));
+    }
+
+    @Test
     void aSecondChargePointMaxConnectorOnTheSameChargerSendsNothing() {
         when(thing.getConfiguration())
                 .thenReturn(new Configuration(Map.of("profilePurpose", PURPOSE_CHARGE_POINT_MAX, "connectorId", 2)));

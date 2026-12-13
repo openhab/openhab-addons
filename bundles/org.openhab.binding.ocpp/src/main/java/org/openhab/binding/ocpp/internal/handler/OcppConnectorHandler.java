@@ -652,7 +652,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         } else if (transactionId != null && !forceTxDefaultProfile) {
             limitHeldByTxProfile = true;
         }
-        if (chargePointMax && claim.wireValue() == 0) {
+        if (chargePointMax && ChargingProfileBuilder.wireLimit(claim.wireValue()) == 0) {
             refuseStop(claim);
         } else if (!claim.paused() && Double.isNaN(claim.wireValue())) {
             // A 0 A profile suspends the EVSE, so 'no cap' must clear the profile.
@@ -678,7 +678,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
                     publishAcceptedLimit(claim);
                     lastAccepted = claim;
                     if (persists) {
-                        rememberPersistedStop(claim.wireValue() == 0);
+                        rememberPersistedStop(ChargingProfileBuilder.wireLimit(claim.wireValue()) == 0);
                     }
                 } else {
                     logger.debug("Stale SetChargingProfile confirmation on connector {} ignored", connectorId);

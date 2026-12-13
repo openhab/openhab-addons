@@ -71,9 +71,15 @@ public final class ChargingProfileBuilder {
         return new SetChargingProfileRequest(0, profile);
     }
 
+    /**
+     * The limit as it goes on the wire: OCPP 1.6 allows one decimal in a schedule period limit.
+     */
+    public static double wireLimit(double value) {
+        return Double.isNaN(value) ? value : Math.round(value * 10) / 10.0;
+    }
+
     private static ChargingSchedule schedule(ChargingRateUnitType unit, double value, @Nullable Integer numberPhases) {
-        // OCPP 1.6 allows one decimal in a schedule period limit.
-        ChargingSchedulePeriod period = new ChargingSchedulePeriod(0, Math.round(value * 10) / 10.0);
+        ChargingSchedulePeriod period = new ChargingSchedulePeriod(0, wireLimit(value));
         if (numberPhases != null) {
             period.setNumberPhases(numberPhases);
         }

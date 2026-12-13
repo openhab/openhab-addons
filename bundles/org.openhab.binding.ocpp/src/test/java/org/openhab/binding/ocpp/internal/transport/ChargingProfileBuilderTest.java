@@ -15,6 +15,7 @@ package org.openhab.binding.ocpp.internal.transport;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -141,5 +142,13 @@ class ChargingProfileBuilderTest {
         assertEquals(0, request.getConnectorId().intValue());
         assertEquals(ChargingProfilePurposeType.ChargePointMaxProfile, request.getChargingProfilePurpose());
         assertEquals(0, request.getStackLevel().intValue());
+    }
+
+    @Test
+    void theWireLimitKeepsOneDecimal() {
+        assertEquals(0.0, ChargingProfileBuilder.wireLimit(0.04));
+        assertEquals(0.1, ChargingProfileBuilder.wireLimit(0.05));
+        assertEquals(16.0, ChargingProfileBuilder.wireLimit(16));
+        assertTrue(Double.isNaN(ChargingProfileBuilder.wireLimit(Double.NaN)));
     }
 }
