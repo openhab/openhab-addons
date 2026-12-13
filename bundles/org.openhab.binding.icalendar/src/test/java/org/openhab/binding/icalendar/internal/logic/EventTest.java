@@ -25,7 +25,7 @@ import org.openhab.core.library.types.StringType;
 /**
  * Tests of Command Tag extraction from (HTML formatted) event descriptions in {@link Event}.
  *
- * @author Contributors - Initial contribution
+ * @author Michael Loercher - Initial contribution
  */
 @NonNullByDefault
 public class EventTest {
@@ -79,18 +79,33 @@ public class EventTest {
     }
 
     @Test
-    public void testQuotedStringWithAngleBracketsIsPreservedInHtml() {
+    public void testMarkupInQuotedStringIsStrippedInHtml() {
         Event event = createEvent("<p>BEGIN:Notification:\"<b>Meeting</b>\"</p><p>END:Notification:'a &amp; b'</p>");
         assertEquals(2, event.commandTags.size());
-        assertEquals(new StringType("<b>Meeting</b>"), event.commandTags.get(0).getCommand());
-        assertEquals(new StringType("a &amp; b"), event.commandTags.get(1).getCommand());
+        assertEquals(new StringType("Meeting"), event.commandTags.get(0).getCommand());
+        assertEquals(new StringType("a & b"), event.commandTags.get(1).getCommand());
     }
 
     @Test
-    public void testEntitiesInQuotedStringArePreserved() {
+    public void testEntitiesInQuotedStringAreDecodedInHtml() {
         Event event = createEvent("<span>BEGIN:Notification:\"Tom &amp; Jerry\"</span><br>END:Notification:\"x\"");
         assertEquals(2, event.commandTags.size());
-        assertEquals(new StringType("Tom &amp; Jerry"), event.commandTags.get(0).getCommand());
+        assertEquals(new StringType("Tom & Jerry"), event.commandTags.get(0).getCommand());
+    }
+
+    @Test
+    public void testEscapedMarkupInQuotedStringIsSentLiterallyInHtml() {
+        Event event = createEvent("<p>BEGIN:Notification:\"&lt;b&gt;Meeting&lt;/b&gt;\"</p>");
+        assertEquals(1, event.commandTags.size());
+        assertEquals(new StringType("<b>Meeting</b>"), event.commandTags.get(0).getCommand());
+    }
+
+    @Test
+    public void testUnclosedQuoteDoesNotSwallowMarkup() {
+        Event event = createEvent("<p>Time:'tis late</p><p>BEGIN:A:ON</p><p>Don't forget</p>");
+        assertEquals(1, event.commandTags.size());
+        assertEquals(CommandTagType.BEGIN, event.commandTags.get(0).getTagType());
+        assertEquals(OnOffType.ON, event.commandTags.get(0).getCommand());
     }
 
     @Test

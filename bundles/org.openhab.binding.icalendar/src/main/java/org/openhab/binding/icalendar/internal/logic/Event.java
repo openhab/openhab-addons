@@ -28,11 +28,13 @@ import org.eclipse.jdt.annotation.Nullable;
  *
  * @author Michael Wodniok - Initial contribution
  * @author Andrew Fiddian-Green - Added support for event description
+ * @author Michael Loercher - Added stripping of HTML from event descriptions
  */
 @NonNullByDefault
 public class Event implements Comparable<Event> {
-    private static final Pattern HTML_TOKEN = Pattern.compile("(?<quoted>(?<=:)(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'))" //
-            + "|(?<br><br\\s*/?>|</(?:p|div|li)\\s*>)" //
+    private static final Pattern QUOTED_VALUE = Pattern
+            .compile("(?<=(?:BEGIN|END):\\w{1,200}:)(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*')");
+    private static final Pattern HTML_TOKEN = Pattern.compile("(?<br><br\\s*/?>|</(?:p|div|li)\\s*>)" //
             + "|(?<tag></?[a-zA-Z][\\w:-]*(?:\\s[^>]*)?/?>)" //
             + "|(?<entity>&(?:nbsp|lt|gt|quot|amp|#39);)", Pattern.CASE_INSENSITIVE);
     private static final Map<String, String> ENTITIES = Map.of("&nbsp;", " ", "&lt;", "<", "&gt;", ">", "&quot;", "\"",
@@ -66,40 +68,45 @@ public class Event implements Comparable<Event> {
     /**
      * Converts a (possibly HTML formatted) event description to plain text. Calendar providers like Google Calendar
      * insert HTML markup into the description, which would otherwise break the Command Tags.
-     * Line breaking elements are converted to line breaks, all other tags are removed and the most common entities are
-     * decoded.
      * <p>
-     * Quoted String values of a Command Tag (e.g. <code>BEGIN:Item:"&lt;b&gt;text&lt;/b&gt;"</code>) are passed
-     * through literally. Descriptions without any markup outside of such values are returned unchanged.
+     * Whether the description is HTML is decided by markup outside of quoted Command Tag values (e.g.
+     * <code>BEGIN:Item:"&lt;b&gt;text&lt;/b&gt;"</code>). Descriptions without such markup are plain text and are
+     * returned unchanged. Otherwise the whole description, quoted values included, is treated as HTML: line breaking
+     * elements are converted to line breaks, all other tags are removed and the most common entities are decoded.
+     * Escaped markup (e.g. <code>&amp;lt;b&amp;gt;</code>) is therefore sent as literal text.
      *
      * @param description the raw description of the event
      * @return the description as plain text
      */
     static String stripHtml(String description) {
+        if (!hasMarkup(description)) {
+            return description;
+        }
         StringBuilder result = new StringBuilder();
-        boolean hasMarkup = false;
         int last = 0;
         Matcher matcher = HTML_TOKEN.matcher(description);
         while (matcher.find()) {
             result.append(description, last, matcher.start());
             last = matcher.end();
-            if (matcher.group("quoted") != null) {
-                result.append(matcher.group());
-            } else if (matcher.group("br") != null) {
-                hasMarkup = true;
+            if (matcher.group("br") != null) {
                 result.append('\n');
-            } else if (matcher.group("tag") != null) {
-                hasMarkup = true;
-            } else {
+            } else if (matcher.group("entity") != null) {
                 String entity = matcher.group();
                 result.append(ENTITIES.getOrDefault(entity.toLowerCase(Locale.ROOT), entity));
             }
         }
-        if (!hasMarkup) {
-            return description;
-        }
         result.append(description, last, description.length());
         return result.toString();
+    }
+
+    private static boolean hasMarkup(String description) {
+        Matcher matcher = HTML_TOKEN.matcher(QUOTED_VALUE.matcher(description).replaceAll(""));
+        while (matcher.find()) {
+            if (matcher.group("entity") == null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
