@@ -68,7 +68,7 @@ class MyVaillantApiTest {
         assertEquals("{ \"message\": \"Out of call volume quota.\" }",
                 MyVaillantApi.abbreviate("{\n  \"message\":   \"Out of call volume quota.\"\n}\n"));
         String abbreviated = MyVaillantApi.abbreviate("x".repeat(500));
-        assertEquals(203, abbreviated.length());
+        assertEquals(200, abbreviated.length());
         assertTrue(abbreviated.endsWith("..."));
     }
 

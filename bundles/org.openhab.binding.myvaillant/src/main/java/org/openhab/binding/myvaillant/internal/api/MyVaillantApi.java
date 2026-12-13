@@ -774,9 +774,8 @@ public class MyVaillantApi {
 
     /** The response on one line and shortened, it can be an HTML page */
     static String abbreviate(String content) {
-        String line = content.replaceAll("\\s+", " ").trim();
-        return line.length() > MAX_LOGGED_RESPONSE_LENGTH ? line.substring(0, MAX_LOGGED_RESPONSE_LENGTH) + "..."
-                : line;
+        return Objects.requireNonNull(
+                StringUtils.abbreviate(content.replaceAll("\\s+", " ").trim(), MAX_LOGGED_RESPONSE_LENGTH));
     }
 
     private void countRequest() {
