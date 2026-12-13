@@ -13,7 +13,6 @@
 package org.openhab.binding.tplinksmarthome.internal.transport.aes;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -25,9 +24,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 import javax.crypto.Cipher;
@@ -44,9 +41,9 @@ import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http.HttpCookieStore;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
-import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 import org.openhab.binding.tplinksmarthome.internal.klap.TPLinkCredentials;
 import org.openhab.binding.tplinksmarthome.internal.transport.DeviceTransport;
+import org.openhab.binding.tplinksmarthome.internal.transport.RequestGate;
 import org.openhab.binding.tplinksmarthome.internal.transport.TransportAuthenticationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -92,8 +89,8 @@ public class AesTransport implements DeviceTransport {
     private @Nullable String host;
     // Volatile so that close() can drop the session without waiting for an exchange in progress
     private volatile @Nullable Session session;
-    // Set for good by close(), so an exchange that captured this transport before then doesn't log in again
-    private volatile boolean closed;
+    // Closed for good by close(), so an exchange that captured this transport before then doesn't log in again
+    private final RequestGate gate = new RequestGate();
 
     private record Session(SecretKeySpec key, IvParameterSpec iv, String cookie, String token, long renewAt) {
     }
@@ -126,7 +123,7 @@ public class AesTransport implements DeviceTransport {
 
     @Override
     public void close() {
-        closed = true;
+        gate.close();
         dropSession();
     }
 
@@ -357,9 +354,6 @@ public class AesTransport implements DeviceTransport {
     }
 
     private ContentResponse post(Request request, String body, String cookie) throws IOException {
-        if (closed) {
-            throw new ConnectionClosedException();
-        }
         request.headers(headers -> {
             headers.put(HttpHeader.ACCEPT, CONTENT_TYPE_JSON);
             headers.put("requestByApp", "true");
@@ -367,21 +361,11 @@ public class AesTransport implements DeviceTransport {
                 headers.put(HttpHeader.COOKIE, cookie);
             }
         });
-        try {
-            ContentResponse response = request.method(HttpMethod.POST)
-                    .body(new StringRequestContent(CONTENT_TYPE_JSON, body, StandardCharsets.UTF_8))
-                    .timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).send();
-            forgetStoredSessionCookies(request.getURI());
-            return response;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new InterruptedIOException("Interrupted while waiting for the device");
-        } catch (TimeoutException e) {
-            throw new IOException("Timeout waiting for the device", e);
-        } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            throw new IOException(cause != null ? cause.getMessage() : e.getMessage(), e);
-        }
+        ContentResponse response = gate.send(request.method(HttpMethod.POST)
+                .body(new StringRequestContent(CONTENT_TYPE_JSON, body, StandardCharsets.UTF_8))
+                .timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS));
+        forgetStoredSessionCookies(request.getURI());
+        return response;
     }
 
     /**

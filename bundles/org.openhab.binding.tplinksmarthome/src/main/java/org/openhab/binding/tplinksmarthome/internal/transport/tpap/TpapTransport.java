@@ -13,7 +13,6 @@
 package org.openhab.binding.tplinksmarthome.internal.transport.tpap;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -22,9 +21,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -36,9 +33,9 @@ import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
-import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 import org.openhab.binding.tplinksmarthome.internal.klap.TPLinkCredentials;
 import org.openhab.binding.tplinksmarthome.internal.transport.DeviceTransport;
+import org.openhab.binding.tplinksmarthome.internal.transport.RequestGate;
 import org.openhab.binding.tplinksmarthome.internal.transport.TransportAuthenticationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,8 +78,8 @@ public class TpapTransport implements DeviceTransport {
     private final TpapSession session;
 
     private @Nullable String host;
-    // Set for good by close(), so an exchange that captured this transport before then doesn't log in again
-    private volatile boolean closed;
+    // Closed for good by close(), so an exchange that captured this transport before then doesn't log in again
+    private final RequestGate gate = new RequestGate();
 
     /**
      * Login parameters the device announces in its {@code discover} reply.
@@ -117,7 +114,7 @@ public class TpapTransport implements DeviceTransport {
 
     @Override
     public void close() {
-        closed = true;
+        gate.close();
         dropSession();
     }
 
@@ -355,19 +352,6 @@ public class TpapTransport implements DeviceTransport {
     }
 
     private ContentResponse post(Request request, Request.Content content) throws IOException {
-        if (closed) {
-            throw new ConnectionClosedException();
-        }
-        try {
-            return request.method(HttpMethod.POST).body(content).timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).send();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new InterruptedIOException("Interrupted while waiting for the device");
-        } catch (TimeoutException e) {
-            throw new IOException("Timeout waiting for the device", e);
-        } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            throw new IOException(cause != null ? cause.getMessage() : e.getMessage(), e);
-        }
+        return gate.send(request.method(HttpMethod.POST).body(content).timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS));
     }
 }

@@ -13,7 +13,6 @@
 package org.openhab.binding.tplinksmarthome.internal.klap;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -21,9 +20,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -36,8 +33,8 @@ import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http.HttpCookieStore;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
-import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 import org.openhab.binding.tplinksmarthome.internal.transport.DeviceTransport;
+import org.openhab.binding.tplinksmarthome.internal.transport.RequestGate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,8 +71,8 @@ public class KlapTransport implements DeviceTransport {
     private volatile @Nullable KlapCipher cipher;
     private volatile String cookie = "";
     private volatile long renewAt;
-    // Set for good by close(), so an exchange that captured this transport before then doesn't log in again
-    private volatile boolean closed;
+    // Closed for good by close(), so an exchange that captured this transport before then doesn't log in again
+    private final RequestGate gate = new RequestGate();
 
     /**
      * @param httpClient started HTTP client
@@ -169,7 +166,7 @@ public class KlapTransport implements DeviceTransport {
 
     @Override
     public void close() {
-        closed = true;
+        gate.close();
         dropSession();
     }
 
@@ -323,27 +320,14 @@ public class KlapTransport implements DeviceTransport {
     }
 
     private ContentResponse post(Request request, byte[] body) throws IOException {
-        if (closed) {
-            throw new ConnectionClosedException();
-        }
         String sessionCookie = cookie;
         if (!sessionCookie.isEmpty()) {
             request.headers(headers -> headers.put(HttpHeader.COOKIE, sessionCookie));
         }
-        try {
-            ContentResponse response = request.method(HttpMethod.POST).body(new BytesRequestContent(body))
-                    .timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).send();
-            forgetStoredSessionCookies(request.getURI());
-            return response;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new InterruptedIOException("Interrupted while waiting for the device");
-        } catch (TimeoutException e) {
-            throw new IOException("Timeout waiting for the device", e);
-        } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            throw new IOException(cause != null ? cause.getMessage() : e.getMessage(), e);
-        }
+        ContentResponse response = gate.send(request.method(HttpMethod.POST).body(new BytesRequestContent(body))
+                .timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS));
+        forgetStoredSessionCookies(request.getURI());
+        return response;
     }
 
     /**

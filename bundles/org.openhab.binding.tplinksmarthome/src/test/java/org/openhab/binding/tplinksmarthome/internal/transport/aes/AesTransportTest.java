@@ -115,6 +115,18 @@ class AesTransportTest {
     }
 
     @Test
+    void sendsNothingWhenClosedAfterTheClosedCheck() {
+        device.expected = new Expected(ACCOUNT, 2);
+        AesTransport transport = transport(2);
+        // close() runs after the request passed the closed check, while send() queues it
+        httpClient.getRequestListeners().addQueuedListener(request -> transport.close());
+
+        assertThrows(ConnectionClosedException.class, () -> transport.exchange(REQUEST));
+        assertThat(device.handshakes.get(), is(0));
+        assertThat(device.requests.isEmpty(), is(true));
+    }
+
+    @Test
     void sendsPlainPasswordInLoginVersion1() throws IOException {
         device.expected = new Expected(ACCOUNT, 1);
 

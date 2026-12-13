@@ -122,6 +122,16 @@ class TpapTransportTest {
     }
 
     @Test
+    void sendsNothingWhenClosedAfterTheClosedCheck() {
+        replies = Map.of("discover", DISCOVER_USERPW);
+        // close() runs after the request passed the closed check, while send() queues it
+        httpClient.getRequestListeners().addQueuedListener(request -> transport.close());
+
+        assertThrows(ConnectionClosedException.class, () -> transport.exchange("{}"));
+        assertThat(steps.isEmpty(), is(true));
+    }
+
+    @Test
     void reportsALockedDeviceAsAuthenticationError() {
         replies = Map.of("discover", DISCOVER_USERPW, "pake_register",
                 "{\"error_code\":-40413,\"error_info\":{\"lockedMinute\":30}}");
