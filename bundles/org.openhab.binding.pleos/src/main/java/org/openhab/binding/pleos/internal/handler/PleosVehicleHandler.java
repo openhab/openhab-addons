@@ -235,17 +235,17 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
         try {
             synchronized (refreshLock) {
-                if (generation != refreshGeneration.get()) {
+                if (!isRefreshValid(accountHandler, apiClient, generation)) {
                     return;
                 }
                 doRefreshVehicleData(accountHandler, apiClient, generation);
             }
         } catch (PleosApiException e) {
-            if (generation == refreshGeneration.get()) {
+            if (isRefreshValid(accountHandler, apiClient, generation)) {
                 handleApiException(accountHandler, apiClient, e);
             }
         } catch (Exception e) {
-            if (generation == refreshGeneration.get()) {
+            if (isRefreshValid(accountHandler, apiClient, generation)) {
                 logger.error("Unexpected error while refreshing vehicle data", e);
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
             }
@@ -275,22 +275,22 @@ public class PleosVehicleHandler extends BaseThingHandler {
         // “no data available” does NOT abort the remaining updates.
         // --------------------------------------------------------------------
         if (vehicleType.supportsCharging()) {
-            anyEndpointAllowed |= fetchAndUpdate(generation, "Battery", () -> apiClient.getBatteryStatus(vin),
-                    this::updateBatteryStatus);
+            anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Battery",
+                    () -> apiClient.getBatteryStatus(vin), this::updateBatteryStatus);
         }
-        anyEndpointAllowed |= fetchAndUpdate(generation, "Powertrain", () -> apiClient.getPowertrainStatus(vin),
-                this::updatePowertrainStatus);
-        anyEndpointAllowed |= fetchAndUpdate(generation, "Location", () -> apiClient.getLocationInfo(vin),
-                this::updateLocationStatus);
-        anyEndpointAllowed |= fetchAndUpdate(generation, "Driving", () -> apiClient.getOperationStatus(vin),
-                this::updateDrivingStatus);
-        anyEndpointAllowed |= fetchAndUpdate(generation, "Vehicle-status", () -> apiClient.getVehicleStatus(vin),
-                this::updateVehicleStatus);
+        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Powertrain",
+                () -> apiClient.getPowertrainStatus(vin), this::updatePowertrainStatus);
+        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Location",
+                () -> apiClient.getLocationInfo(vin), this::updateLocationStatus);
+        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Driving",
+                () -> apiClient.getOperationStatus(vin), this::updateDrivingStatus);
+        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Vehicle-status",
+                () -> apiClient.getVehicleStatus(vin), this::updateVehicleStatus);
         // Freezer is an optional feature; 4045 (no data) is expected if not equipped
-        anyEndpointAllowed |= fetchAndUpdate(generation, "Freezer", () -> apiClient.getFreezerStatus(vin),
-                this::updateFreezerStatus);
+        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Freezer",
+                () -> apiClient.getFreezerStatus(vin), this::updateFreezerStatus);
 
-        if (generation != refreshGeneration.get()) {
+        if (!isRefreshValid(accountHandler, apiClient, generation)) {
             return;
         }
 
@@ -310,20 +310,20 @@ public class PleosVehicleHandler extends BaseThingHandler {
         T get() throws PleosApiException;
     }
 
-    private <T> boolean fetchAndUpdate(int generation, String endpointName, EndpointSupplier<T> fetcher,
-            Consumer<T> updater) throws PleosApiException {
-        if (generation != refreshGeneration.get()) {
+    private <T> boolean fetchAndUpdate(PleosAccountHandler accountHandler, PleosApiClient apiClient, int generation,
+            String endpointName, EndpointSupplier<T> fetcher, Consumer<T> updater) throws PleosApiException {
+        if (!isRefreshValid(accountHandler, apiClient, generation)) {
             return false;
         }
         try {
             T response = fetcher.get();
-            if (generation != refreshGeneration.get()) {
+            if (!isRefreshValid(accountHandler, apiClient, generation)) {
                 return false;
             }
             updater.accept(response);
             return true;
         } catch (PleosApiException e) {
-            if (generation != refreshGeneration.get()) {
+            if (!isRefreshValid(accountHandler, apiClient, generation)) {
                 return false;
             }
             if (e.isNoDataAvailable()) {
@@ -336,6 +336,10 @@ public class PleosVehicleHandler extends BaseThingHandler {
             }
             throw e;
         }
+    }
+
+    private boolean isRefreshValid(PleosAccountHandler accountHandler, PleosApiClient apiClient, int generation) {
+        return generation == refreshGeneration.get() && accountHandler.isCurrentClient(apiClient);
     }
 
     private void handleApiException(PleosAccountHandler accountHandler, PleosApiClient apiClient, PleosApiException e) {
@@ -368,7 +372,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
             throws PleosApiException {
         try {
             VehiclesResponse resp = apiClient.getVehicles();
-            if (generation != refreshGeneration.get()) {
+            if (!isRefreshValid(accountHandler, apiClient, generation)) {
                 return false;
             }
             VehiclesData data = resp.data();
@@ -400,7 +404,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
                 }
             }
         } catch (PleosApiException e) {
-            if (generation != refreshGeneration.get()) {
+            if (!isRefreshValid(accountHandler, apiClient, generation)) {
                 return false;
             }
             if (e.isAuthError()) {

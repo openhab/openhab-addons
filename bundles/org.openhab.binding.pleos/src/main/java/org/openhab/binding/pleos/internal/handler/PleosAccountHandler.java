@@ -214,6 +214,10 @@ public class PleosAccountHandler extends BaseBridgeHandler {
         return Thread.currentThread().isInterrupted() || clientChanged;
     }
 
+    public synchronized boolean isCurrentClient(@Nullable PleosApiClient client) {
+        return client != null && this.apiClient == client; // NOPMD - intentional reference comparison for thread safety
+    }
+
     @Override
     public synchronized void dispose() {
         logger.debug("Terminate Pleo's account handler (dispose).");

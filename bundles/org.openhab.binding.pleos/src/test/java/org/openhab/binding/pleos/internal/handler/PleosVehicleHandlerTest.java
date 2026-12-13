@@ -177,6 +177,7 @@ public class PleosVehicleHandlerTest {
         Bridge bridge = mock(Bridge.class);
         when(bridge.getHandler()).thenReturn(accountHandler);
         when(accountHandler.getApiClient()).thenReturn(apiClient);
+        when(accountHandler.isCurrentClient(apiClient)).thenReturn(true);
         when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
         when(callback.getBridge(any())).thenReturn(bridge);
 
@@ -226,6 +227,7 @@ public class PleosVehicleHandlerTest {
         Bridge bridge = mock(Bridge.class);
         when(bridge.getHandler()).thenReturn(accountHandler);
         when(accountHandler.getApiClient()).thenReturn(apiClient);
+        when(accountHandler.isCurrentClient(apiClient)).thenReturn(true);
         when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
         when(callback.getBridge(any())).thenReturn(bridge);
 

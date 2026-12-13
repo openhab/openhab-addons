@@ -62,6 +62,10 @@ public class PleosVehicleDiscoveryService extends AbstractThingHandlerDiscoveryS
 
         try {
             VehiclesResponse response = apiClient.getVehicles();
+            if (!thingHandler.isCurrentClient(apiClient)) {
+                logger.debug("Discovery aborted: API client was replaced while scan was in flight.");
+                return;
+            }
             VehiclesData data = response.data();
             List<VehicleInfo> vehicles = data != null ? data.vehicles() : null;
 
