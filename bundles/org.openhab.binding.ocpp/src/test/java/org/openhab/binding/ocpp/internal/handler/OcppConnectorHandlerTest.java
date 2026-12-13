@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -31,6 +32,10 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +58,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
 import eu.chargetime.ocpp.model.Request;
@@ -1049,6 +1055,50 @@ class OcppConnectorHandlerTest {
 
         assertChannel(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
         assertChannel(CHANNEL_SESSION_ENERGY, new QuantityType<>(1500, Units.WATT_HOUR));
+    }
+
+    @Test
+    void aRefreshCannotReplayATransactionThatAStopEndedMeanwhile() throws Exception {
+        CountDownLatch inRefresh = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean pauseNextReplay = new AtomicBoolean(false);
+        OcppConnectorHandler racing = new OcppConnectorHandler(thing) {
+            @Override
+            protected void updateState(ChannelUID channelUID, State state) {
+                if (CHANNEL_TRANSACTION_ID.equals(channelUID.getId()) && state instanceof DecimalType
+                        && pauseNextReplay.getAndSet(false)) {
+                    inRefresh.countDown();
+                    try {
+                        release.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                super.updateState(channelUID, state);
+            }
+        };
+        racing.setCallback(callback);
+        racing.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 100,
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), 7);
+        List<State> seen = new CopyOnWriteArrayList<>();
+        doAnswer(invocation -> seen.add(invocation.getArgument(1))).when(callback)
+                .stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_TRANSACTION_ID)), any());
+        pauseNextReplay.set(true);
+
+        Thread refresh = new Thread(
+                () -> racing.handleCommand(new ChannelUID(THING_UID, CHANNEL_TRANSACTION_ID), RefreshType.REFRESH));
+        refresh.start();
+        assertTrue(inRefresh.await(5, TimeUnit.SECONDS));
+        Thread stop = new Thread(
+                () -> racing.onTransactionStopped(new eu.chargetime.ocpp.model.core.StopTransactionRequest(1600,
+                        java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7)));
+        stop.start();
+        stop.join(300);
+        release.countDown();
+        refresh.join(5000);
+        stop.join(5000);
+
+        assertEquals(UnDefType.UNDEF, seen.get(seen.size() - 1));
     }
 
     @Test

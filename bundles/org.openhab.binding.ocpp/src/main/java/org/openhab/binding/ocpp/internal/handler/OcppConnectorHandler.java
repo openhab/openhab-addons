@@ -338,9 +338,11 @@ public class OcppConnectorHandler extends BaseThingHandler {
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
-            State last = published.get(channelUID.getId());
-            if (last != null) {
-                super.updateState(channelUID, last);
+            synchronized (published) {
+                State last = published.get(channelUID.getId());
+                if (last != null) {
+                    updateState(channelUID, last);
+                }
             }
             return;
         }
@@ -973,8 +975,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     @Override
     protected void updateState(ChannelUID channelUID, State state) {
-        published.put(channelUID.getId(), state);
-        super.updateState(channelUID, state);
+        synchronized (published) {
+            published.put(channelUID.getId(), state);
+            super.updateState(channelUID, state);
+        }
     }
 
     private void ensureDynamicChannels(Set<String> reportedChannelIds) {
