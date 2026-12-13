@@ -34,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -107,7 +108,6 @@ public class VerisureSession {
     private int apiServerInUseIndex = 0;
     private int numberOfEvents = 15;
     private static final int REQUEST_TIMEOUT_MS = 10_000;
-    private static final int DISPOSE_TIMEOUT_MS = 5_000;
     private static final Pattern PIN_CODE = Pattern.compile("(\"code\"\\s*:\\s*\")[^\"]*\"");
     private static final String USER_NAME = "username";
     private static final String VID = "vid";
@@ -155,13 +155,14 @@ public class VerisureSession {
             this.userName = userName;
             this.password = password;
             this.mfaCode = mfaCode;
-            synchronized (requests) {
-                // A session that is replaced must not take the store back from the next session
-                if (disposed) {
+            try {
+                // The client is shared, so the cookies can belong to the session of another user
+                if (!cookieStore().claim(this, userName, () -> disposed)) {
                     return false;
                 }
-                // The client is shared, so the cookies can belong to the session of another user
-                cookieStore().claim(this, userName);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
             }
             // Forgets the trusted device of another user
             loadTrustToken(userName);
@@ -190,8 +191,8 @@ public class VerisureSession {
     }
 
     /**
-     * Stops the session from logging in and from changing the cookies or the trust token. Returns when the requests
-     * of the session have ended, as the client adds the cookies of a response to the store of the current session.
+     * Stops the session from logging in and from changing the cookies or the trust token, and aborts its requests.
+     * The next session does not get the cookie store before these requests have ended.
      */
     public void dispose() {
         synchronized (storage) {
@@ -200,30 +201,22 @@ public class VerisureSession {
         synchronized (requests) {
             Throwable cause = new CancellationException("The session is disposed");
             List.copyOf(requests).forEach(request -> request.abort(cause));
-            long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DISPOSE_TIMEOUT_MS);
-            try {
-                for (long left = end - System.nanoTime(); !requests.isEmpty()
-                        && left > 0; left = end - System.nanoTime()) {
-                    TimeUnit.NANOSECONDS.timedWait(requests, left);
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            if (!requests.isEmpty()) {
-                logger.warn("{} requests of the previous session have not ended", requests.size());
-            }
         }
     }
 
     /**
-     * Sends a request that {@link #dispose()} aborts and waits for.
+     * Sends a request that {@link #dispose()} aborts and that the next session waits for.
      */
     ContentResponse send(Request request) throws ExecutionException, InterruptedException, TimeoutException {
         synchronized (requests) {
-            if (disposed) {
+            if (disposed || !cookieStore().begin(this)) {
                 throw new ExecutionException(new CancellationException("The session is disposed"));
             }
             requests.add(request);
+        }
+        if (request.getTimeout() <= 0) {
+            // The next session waits for the request
+            request.timeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS);
         }
         // An interrupted send returns before the request has ended
         request.onComplete(result -> ended(request));
@@ -238,8 +231,9 @@ public class VerisureSession {
 
     private void ended(Request request) {
         synchronized (requests) {
-            requests.remove(request);
-            requests.notifyAll();
+            if (requests.remove(request)) {
+                cookieStore().end();
+            }
         }
     }
 
@@ -1793,18 +1787,53 @@ public class VerisureSession {
         private HttpCookieStore temporary;
         private Object owner;
         private String userName = "";
+        private int requests;
 
         /**
          * Makes a session the owner of the store. The cookies are kept if the session is for the same user. A previous
          * session that is still running can no longer switch the store.
+         *
+         * Waits until the requests of the previous owner have ended, as the client adds the cookies of their responses
+         * to this store.
+         *
+         * @param retired tells if the session is replaced, it then does not get the store
+         * @return false if the session is replaced
          */
-        synchronized void claim(Object owner, String userName) {
+        synchronized boolean claim(Object owner, String userName, BooleanSupplier retired) throws InterruptedException {
+            while (!retired.getAsBoolean() && requests > 0 && !owner.equals(this.owner)) {
+                wait();
+            }
+            if (retired.getAsBoolean()) {
+                return false;
+            }
             if (!userName.equals(this.userName)) {
                 delegate = new HttpCookieStore.Default();
                 this.userName = userName;
             }
             temporary = null;
             this.owner = owner;
+            return true;
+        }
+
+        /**
+         * Registers a request of the owner.
+         *
+         * @return false if the session is not the owner, the request must then not be sent
+         */
+        synchronized boolean begin(Object owner) {
+            if (!owner.equals(this.owner)) {
+                return false;
+            }
+            requests++;
+            return true;
+        }
+
+        /**
+         * Ends a request that was registered with {@link #begin(Object)}.
+         */
+        synchronized void end() {
+            requests--;
+            notifyAll();
         }
 
         /**

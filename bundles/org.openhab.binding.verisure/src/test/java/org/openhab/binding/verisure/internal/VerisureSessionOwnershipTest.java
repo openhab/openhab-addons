@@ -31,6 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -59,26 +60,26 @@ public class VerisureSessionOwnershipTest {
     @Test
     public void cookiesAreKeptForTheSameUserOnly() {
         SwitchableCookieStore store = new SwitchableCookieStore();
-        store.claim("session1", USER);
+        claim(store, "session1", USER);
         store.add(API, HttpCookie.from("vs-access", "token"));
 
-        store.claim("session2", USER);
+        claim(store, "session2", USER);
         assertEquals(1, store.all().size());
 
-        store.claim("session3", OTHER_USER);
+        claim(store, "session3", OTHER_USER);
         assertTrue(store.all().isEmpty());
     }
 
     @Test
     public void previousSessionCannotRestoreItsCookies() {
         SwitchableCookieStore store = new SwitchableCookieStore();
-        store.claim("session1", USER);
+        claim(store, "session1", USER);
         store.add(API, HttpCookie.from("vs-access", "token"));
         HttpCookieStore cookiesOfSession1 = store.getDelegate();
         store.setTemporary("session1", new HttpCookieStore.Empty());
         assertTrue(store.all().isEmpty());
 
-        store.claim("session2", OTHER_USER);
+        claim(store, "session2", OTHER_USER);
         store.add(API, HttpCookie.from("vs-access", "other"));
         store.setTemporary("session1", null);
         store.setDelegate("session1", cookiesOfSession1);
@@ -116,11 +117,11 @@ public class VerisureSessionOwnershipTest {
     @Test
     public void previousSessionCannotChangeTheCookies() {
         SwitchableCookieStore store = new SwitchableCookieStore();
-        store.claim("session1", USER);
+        claim(store, "session1", USER);
         HttpCookieStore cookiesOfSession1 = store.of("session1");
         assertTrue(cookiesOfSession1.add(API, HttpCookie.from("vs-access", "token")));
 
-        store.claim("session2", USER);
+        claim(store, "session2", USER);
         assertTrue(cookiesOfSession1.all().isEmpty());
         assertTrue(cookiesOfSession1.match(API).isEmpty());
         assertFalse(cookiesOfSession1.add(API, HttpCookie.from("username", USER)));
@@ -135,7 +136,7 @@ public class VerisureSessionOwnershipTest {
         when(httpClient.getHttpCookieStore()).thenReturn(store);
         VerisureSession previous = new VerisureSession(httpClient, new VerisureMfaState(), storage, BRIDGE);
         previous.dispose();
-        store.claim("session2", OTHER_USER);
+        claim(store, "session2", OTHER_USER);
         store.add(API, HttpCookie.from("vs-access", "other"));
 
         assertFalse(previous.initialize("auth", null, USER, "password", null));
@@ -143,7 +144,25 @@ public class VerisureSessionOwnershipTest {
     }
 
     @Test
-    public void disposeEndsTheRequestsOfTheSession() throws Exception {
+    public void nextSessionWaitsForTheRequestsOfThePreviousSession() throws Exception {
+        SwitchableCookieStore store = new SwitchableCookieStore();
+        claim(store, "session1", USER);
+        assertTrue(store.begin("session1"));
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> next = executor.submit(() -> store.claim("session2", USER, () -> false));
+            assertThrows(TimeoutException.class, () -> next.get(200, TimeUnit.MILLISECONDS));
+
+            store.end();
+            assertTrue(next.get(10, TimeUnit.SECONDS));
+            assertFalse(store.begin("session1"));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void disposeAbortsTheRequestsOfTheSession() throws Exception {
         CountDownLatch requestReceived = new CountDownLatch(1);
         CountDownLatch sessionDisposed = new CountDownLatch(1);
         CountDownLatch responseSent = new CountDownLatch(1);
@@ -174,12 +193,12 @@ public class VerisureSessionOwnershipTest {
             });
             httpClient.start();
             VerisureSession previous = new VerisureSession(httpClient, new VerisureMfaState(), storage, BRIDGE);
-            store.claim(previous, USER);
+            claim(store, previous, USER);
             Future<?> request = executor.submit(() -> previous.send(httpClient.newRequest(url)));
             assertTrue(requestReceived.await(10, TimeUnit.SECONDS));
 
             previous.dispose();
-            store.claim("session2", USER);
+            claim(store, "session2", USER);
             sessionDisposed.countDown();
 
             assertTrue(responseSent.await(10, TimeUnit.SECONDS));
@@ -189,6 +208,14 @@ public class VerisureSessionOwnershipTest {
         } finally {
             executor.shutdownNow();
             httpClient.stop();
+        }
+    }
+
+    private static void claim(SwitchableCookieStore store, Object owner, String userName) {
+        try {
+            assertTrue(store.claim(owner, userName, () -> false));
+        } catch (InterruptedException e) {
+            fail(e);
         }
     }
 
