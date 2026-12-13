@@ -99,7 +99,6 @@ public class ViessmannAuth {
 
     public void setRefreshToken(String newRefreshToken) {
         if (!newRefreshToken.equals(refreshToken)) {
-            logger.debug("ViessmannAuth: Change refreshToken from {} to {}", refreshToken, newRefreshToken);
             refreshToken = newRefreshToken;
         }
     }
@@ -254,19 +253,24 @@ public class ViessmannAuth {
         String response = executeUrlToken(url.toString());
 
         TokenResponseDTO tokenResponse = api.getGson().fromJson(response, TokenResponseDTO.class);
-        if (tokenResponse == null) {
-            logger.debug("ViessmannAuth: Got null token response from Viessmann API");
+        if (tokenResponse == null || tokenResponse.accessToken == null || tokenResponse.expiresIn == null) {
+            if (tokenResponse != null && "invalid_grant".equals(tokenResponse.error)) {
+                api.setTokenResponseDTO(null);
+            }
             bridgeHandler.updateBridgeStatusExtended(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
-                    "ViessmannAuth: Got null token response from Viessmann API");
+                    "Viessmann API did not return a usable refreshed access token");
             setState(ViessmannAuthState.NEED_AUTH);
             return;
         }
-        logger.trace("ViessmannAuth: Got a valid token response: {}", response);
-        bridgeHandler.updateBridgeStatus(ThingStatus.ONLINE);
+        logger.trace("ViessmannAuth: Refreshed the access token");
+        if (tokenResponse.refreshToken == null) {
+            tokenResponse.refreshToken = refreshToken;
+        }
         api.setTokenResponseDTO(tokenResponse);
         api.setTokenExpiryDate(TimeUnit.SECONDS.toMillis(tokenResponse.expiresIn));
 
         setState(ViessmannAuthState.COMPLETE);
+        bridgeHandler.updateBridgeStatus(ThingStatus.ONLINE);
     }
 
     private void updateBridgeStatusLogin() {

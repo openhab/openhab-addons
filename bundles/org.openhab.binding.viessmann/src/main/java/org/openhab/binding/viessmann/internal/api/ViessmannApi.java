@@ -23,6 +23,7 @@ import java.util.Properties;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.viessmann.internal.dto.device.DeviceDTO;
 import org.openhab.binding.viessmann.internal.dto.error.ViErrorDTO;
@@ -49,6 +50,7 @@ import com.google.gson.JsonSyntaxException;
  * the Viessmann API service.
  *
  * @author Ronny Grun - Initial contribution
+ * @author Ronny Grun - Recovery from rejected access tokens
  */
 @NonNullByDefault
 public class ViessmannApi {
@@ -99,9 +101,9 @@ public class ViessmannApi {
         return GSON;
     }
 
-    private @Nullable TokenResponseDTO tokenResponse;
+    private volatile @Nullable TokenResponseDTO tokenResponse;
 
-    public void setTokenResponseDTO(TokenResponseDTO newTokenResponse) {
+    public void setTokenResponseDTO(@Nullable TokenResponseDTO newTokenResponse) {
         tokenResponse = newTokenResponse;
     }
 
@@ -141,7 +143,7 @@ public class ViessmannApi {
      * response, then assume that the Viessmann authorization process is complete. Otherwise,
      * start the Viessmann authorization process.
      */
-    private boolean authorize() {
+    private synchronized boolean authorize() {
         try {
             TokenResponseDTO localAccessTokenResponseDTO = getTokenResponseDTO();
             if (localAccessTokenResponseDTO != null) {
@@ -150,8 +152,13 @@ public class ViessmannApi {
                     logger.debug("Checking if new access token is needed...");
                     long difference = getTokenExpiryDate() - System.currentTimeMillis();
                     if (difference <= TOKEN_MIN_DIFF_MS) {
-                        viessmannAuth.setState(ViessmannAuthState.NEED_REFRESH_TOKEN);
-                        viessmannAuth.setRefreshToken(localAccessTokenResponseDTO.refreshToken);
+                        String refreshToken = localAccessTokenResponseDTO.refreshToken;
+                        if (refreshToken == null || refreshToken.isBlank()) {
+                            viessmannAuth.setState(ViessmannAuthState.NEED_AUTH);
+                        } else {
+                            viessmannAuth.setState(ViessmannAuthState.NEED_REFRESH_TOKEN);
+                            viessmannAuth.setRefreshToken(refreshToken);
+                        }
                     } else {
                         viessmannAuth.setState(ViessmannAuthState.COMPLETE);
                     }
@@ -176,7 +183,7 @@ public class ViessmannApi {
         return false;
     }
 
-    public void checkExpiringToken() {
+    public synchronized void checkExpiringToken() {
         logger.debug("Checking if new access token is expired...");
         TokenResponseDTO localAccessTokenResponseDTO;
         try {
@@ -188,8 +195,13 @@ public class ViessmannApi {
                 } else {
                     long difference = getTokenExpiryDate() - System.currentTimeMillis();
                     if (difference <= TOKEN_MIN_DIFF_MS) {
-                        viessmannAuth.setState(ViessmannAuthState.NEED_REFRESH_TOKEN);
-                        viessmannAuth.setRefreshToken(localAccessTokenResponseDTO.refreshToken);
+                        String refreshToken = localAccessTokenResponseDTO.refreshToken;
+                        if (refreshToken == null || refreshToken.isBlank()) {
+                            viessmannAuth.setState(ViessmannAuthState.NEED_AUTH);
+                        } else {
+                            viessmannAuth.setState(ViessmannAuthState.NEED_REFRESH_TOKEN);
+                            viessmannAuth.setRefreshToken(refreshToken);
+                        }
                     } else {
                         viessmannAuth.setState(ViessmannAuthState.COMPLETE);
                     }
@@ -330,17 +342,21 @@ public class ViessmannApi {
 
     private @Nullable String executeGet(ApiInterface interfaceHandler, String url)
             throws ViessmannCommunicationException {
+        TokenResponseDTO token = tokenResponse;
         String response = null;
         try {
             logger.debug("API: GET Request URL is '{}'", url);
             long startTime = System.currentTimeMillis();
-            response = HttpUtil.executeUrl(HTTP_METHOD_GET, url, setHeaders(), null, null, API_TIMEOUT_MS);
+            response = HttpUtil.executeUrl(HTTP_METHOD_GET, url, setHeaders(token), null, null, API_TIMEOUT_MS);
             logger.trace("API: Response took {} msec: {}", System.currentTimeMillis() - startTime, response);
-            if (response.contains(PARAM_VI_ERROR_ID)) {
-                handleViError(interfaceHandler, response);
+            if (response != null && response.contains(PARAM_VI_ERROR_ID)) {
+                handleViError(interfaceHandler, response, token);
                 return null;
             }
         } catch (IOException e) {
+            if (isUnauthorized(e)) {
+                throw rejectAccessToken(token, e);
+            }
             logger.warn("API IOException: Unable to execute GET: {}", e.getMessage());
         } catch (ViessmannAuthException e) {
             logger.warn("API AuthException: Unable to execute GET: {}", e.getMessage());
@@ -351,19 +367,23 @@ public class ViessmannApi {
 
     private boolean executePost(ApiInterface interfaceHandler, String url, String json)
             throws ViessmannCommunicationException {
+        TokenResponseDTO token = tokenResponse;
         try {
             logger.debug("API: POST Request URL is '{}', JSON is '{}'", url, json);
             long startTime = System.currentTimeMillis();
             byte[] payload = json.getBytes(StandardCharsets.UTF_8);
-            String response = HttpUtil.executeUrl(HTTP_METHOD_POST, url, setHeaders(),
+            String response = HttpUtil.executeUrl(HTTP_METHOD_POST, url, setHeaders(token),
                     new ByteArrayInputStream(payload), CONTENT_TYPE_APPLICATION_JSON, API_TIMEOUT_MS);
             logger.trace("API: Response took {} msec: {}", System.currentTimeMillis() - startTime, response);
-            if (response.contains(PARAM_VI_ERROR_ID)) {
-                handleViError(interfaceHandler, response);
+            if (response != null && response.contains(PARAM_VI_ERROR_ID)) {
+                handleViError(interfaceHandler, response, token);
                 return false;
             }
-            return true;
+            return response != null;
         } catch (IOException e) {
+            if (isUnauthorized(e)) {
+                throw rejectAccessToken(token, e);
+            }
             logger.warn("API IOException: Unable to execute POST: {}", e.getMessage());
         } catch (ViessmannAuthException e) {
             logger.warn("API AuthException: Unable to execute POST: {}", e.getMessage());
@@ -372,22 +392,37 @@ public class ViessmannApi {
         return false;
     }
 
-    private Properties setHeaders() throws ViessmannAuthException {
-        TokenResponseDTO atr = getTokenResponseDTO();
-
-        if (atr == null) {
-            throw new ViessmannAuthException("Can not set auth header because access token is null");
-        }
-        if (atr.accessToken == null) {
+    private Properties setHeaders(@Nullable TokenResponseDTO token) throws ViessmannAuthException {
+        if (token == null || token.accessToken == null) {
             throw new ViessmannAuthException("Can not set auth header because access token is null");
         }
         Properties headers = new Properties();
         headers.putAll(httpHeaders);
-        headers.put("Authorization", "Bearer " + atr.accessToken);
+        headers.put("Authorization", "Bearer " + token.accessToken);
         return headers;
     }
 
-    private void handleViError(ApiInterface interfaceHandler, String response) throws ViessmannCommunicationException {
+    static boolean isUnauthorized(IOException failure) {
+        for (Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof HttpResponseException httpFailure) {
+                return httpFailure.getResponse().getStatus() == HttpStatus.UNAUTHORIZED_401;
+            }
+        }
+        return false;
+    }
+
+    @SuppressWarnings("PMD.CompareObjectsWithEquals") // Compare the exact token instance sent by the request.
+    private synchronized ViessmannCommunicationException rejectAccessToken(@Nullable TokenResponseDTO rejectedToken,
+            @Nullable Throwable cause) {
+        // A request sent before a refresh may fail after the new token has already been installed.
+        if (rejectedToken != null && rejectedToken == tokenResponse) {
+            tokenExpiryDate = 0;
+        }
+        return new ViessmannCommunicationException("Viessmann API rejected the access token (HTTP 401)", cause);
+    }
+
+    private void handleViError(ApiInterface interfaceHandler, String response, @Nullable TokenResponseDTO token)
+            throws ViessmannCommunicationException {
         ViErrorDTO viError = GSON.fromJson(response, ViErrorDTO.class);
         if (viError != null) {
             if ("INTERNAL_SERVER_ERROR".equals(viError.getErrorType())) {
@@ -403,6 +438,8 @@ public class ViessmannApi {
                     return;
                 }
                 switch (statusCode) {
+                    case HttpStatus.UNAUTHORIZED_401:
+                        throw rejectAccessToken(token, null);
                     case HttpStatus.TOO_MANY_REQUESTS_429:
                         logger.warn("ViError: {} | Resetting Limit at {}", viError.getMessage(),
                                 viError.getExtendedPayload().getLimitResetDateTime());
