@@ -1,4 +1,4 @@
-import { Endpoint, Logger } from "@matter/main";
+import { Bytes, Endpoint, Logger } from "@matter/main";
 import { FixedLabelServer } from "@matter/main/behaviors";
 import { BridgedDeviceBasicInformationServer } from "@matter/node/behaviors/bridged-device-basic-information";
 import { BridgeController } from "../BridgeController";
@@ -32,7 +32,7 @@ export abstract class BaseDeviceType {
         protected identity: EndpointIdentity = {},
     ) {
         this.nodeLabel = this.#truncateString(nodeLabel);
-        this.productLabel = this.#truncateString(productLabel);
+        this.productLabel = this.#truncateString(productLabel, 64);
         this.productName = this.#truncateString(productName);
         this.serialNumber = this.#truncateString(serialNumber);
         this.endpoint = this.createEndpoint(
@@ -91,8 +91,9 @@ export abstract class BaseDeviceType {
         return [BridgedDeviceBasicInformationServer, FixedLabelServer];
     }
 
-    #truncateString(str: string, maxLength: number = 32): string {
-        return str.slice(0, maxLength);
+    // Matter string limits count UTF-8 bytes, not characters
+    #truncateString(str: string, maxBytes: number = 32): string {
+        return Bytes.truncateUtf8(str, maxBytes);
     }
 
     #generateAttributes<T extends Record<string, any>, U extends Partial<T>>(defaults: T, overrides: U): T {
