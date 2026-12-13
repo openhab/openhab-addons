@@ -508,7 +508,13 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
         // Do not update if the API returns null or 0 simply because the car is turned off.
         updateChannelIfPositive(GROUP_CHARGING, CHANNEL_SOC, charge.stateOfCharge(), Units.PERCENT);
-        updateChannelIfPositive(GROUP_CHARGING, CHANNEL_CAPACITY, charge.batteryCapacity(), Units.KILOWATT_HOUR);
+        String rawCapacity = charge.batteryCapacity();
+        if (rawCapacity != null && !rawCapacity.isBlank()) {
+            logger.debug("Received raw batteryCapacity value '{}' for VIN {} (conversion pending verification)",
+                    rawCapacity, vin);
+        }
+        // Keep capacity UNDEF until the raw API unit (e.g., Wh vs. kJ) is confirmed with a real vehicle response
+        updateChannel(GROUP_CHARGING, CHANNEL_CAPACITY, UnDefType.UNDEF);
 
         Boolean charging = charge.charging();
         updateChannelIfValid(GROUP_CHARGING, CHANNEL_CHARGING,

@@ -150,14 +150,14 @@ public class PleosVehicleHandlerTest {
         PleosVehicleHandler handler = new PleosVehicleHandler(thing);
         handler.setCallback(callback);
 
-        var charge = new BatteryResponse.ChargeInfo("80", false, "disconnected", "notcharging", "0", "77.4", null);
+        var charge = new BatteryResponse.ChargeInfo("80", false, "disconnected", "notcharging", "0", "77400", null);
         var response = new BatteryResponse(new BatteryResponse.BatteryData(charge));
 
         handler.updateBatteryStatus(response);
 
         ChannelUID expectedChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING,
                 PleosBindingConstants.CHANNEL_CAPACITY);
-        verify(callback).stateUpdated(eq(expectedChannel), eq(new QuantityType<>(77.4, Units.KILOWATT_HOUR)));
+        verify(callback).stateUpdated(eq(expectedChannel), eq(UnDefType.UNDEF));
     }
 
     @Test
@@ -184,7 +184,7 @@ public class PleosVehicleHandlerTest {
         when(apiClient.getVehicles())
                 .thenReturn(new VehiclesResponse(new VehiclesResponse.VehiclesData(List.of(vehicleInfo))));
 
-        var charge = new BatteryResponse.ChargeInfo("75", false, "disconnected", "notcharging", "0", "77.4", null);
+        var charge = new BatteryResponse.ChargeInfo("75", false, "disconnected", "notcharging", "0", "77400", null);
         when(apiClient.getBatteryStatus(any()))
                 .thenReturn(new BatteryResponse(new BatteryResponse.BatteryData(charge)));
         when(apiClient.getPowertrainStatus(any())).thenReturn(new PowertrainResponse(null));
@@ -196,9 +196,7 @@ public class PleosVehicleHandlerTest {
         PleosVehicleHandler handler = new PleosVehicleHandler(thing);
         handler.setCallback(callback);
         handler.initialize();
-        // handler.vehicleType = VehicleType.EV; // falls package-private, sonst über Configuration + initialize()
 
-        // handler.doRefreshVehicleData(accountHandler, apiClient, 1);
         verify(callback, timeout(2000).atLeastOnce()).statusUpdated(any(Thing.class),
                 argThat(status -> status.getStatus() == ThingStatus.ONLINE));
 
@@ -207,8 +205,6 @@ public class PleosVehicleHandlerTest {
         verify(callback).stateUpdated(
                 eq(new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING, PleosBindingConstants.CHANNEL_SOC)),
                 eq(new QuantityType<>(75, Units.PERCENT)));
-
-        // verify(callback).statusUpdated(eq(thing), argThat(status -> status.getStatus() == ThingStatus.ONLINE));
 
         handler.dispose();
     }
@@ -248,9 +244,6 @@ public class PleosVehicleHandlerTest {
         PleosVehicleHandler handler = new PleosVehicleHandler(thing);
         handler.setCallback(callback);
         handler.initialize();
-        // handler.vehicleType = VehicleType.EV;
-
-        // handler.doRefreshVehicleData(accountHandler, apiClient, 1);
 
         verify(callback, timeout(2000).atLeastOnce()).statusUpdated(any(Thing.class),
                 argThat(status -> status.getStatus() == ThingStatus.OFFLINE
@@ -283,18 +276,15 @@ public class PleosVehicleHandlerTest {
 
         try {
             harness.handler().initialize();
-            // Wait until the scheduled refresh enters the mocked HTTP call
+
             assertTrue(requestStarted.await(5, TimeUnit.SECONDS), "Timed out waiting for in-flight HTTP request");
             clearInvocations(harness.callback());
 
-            // Dispose handler while the HTTP request is still running
             harness.handler().dispose();
 
-            // Release the delayed response and wait for the worker thread to finish processing it
             releaseResponse.countDown();
             assertTrue(requestFinished.await(5, TimeUnit.SECONDS), "Timed out waiting for worker thread to finish");
 
-            // Give the thread a brief moment after returning from fetcher.get() to ensure no updates run
             verify(harness.callback(), after(200).never()).stateUpdated(any(ChannelUID.class), any(State.class));
             verify(harness.callback(), never()).statusUpdated(any(), any());
             verify(harness.apiClient(), never()).getLocationInfo(any());
