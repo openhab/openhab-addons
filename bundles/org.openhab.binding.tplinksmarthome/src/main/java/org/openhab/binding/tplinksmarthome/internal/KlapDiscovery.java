@@ -167,6 +167,14 @@ final class KlapDiscovery {
     }
 
     /**
+     * @return the JSON of a discovery reply, without the header
+     */
+    static String json(final byte[] data, final int length) {
+        return length <= HEADER_LENGTH ? ""
+                : new String(data, HEADER_LENGTH, length - HEADER_LENGTH, StandardCharsets.UTF_8);
+    }
+
+    /**
      * @return the device if the reply comes from a device on secured firmware: a Kasa device that speaks the Kasa JSON
      *         over KLAP, or a device that speaks the SMART JSON over KLAP, AES or TPAP. Devices that still use the
      *         legacy protocol are left out.
@@ -176,8 +184,7 @@ final class KlapDiscovery {
             return Optional.empty();
         }
         try {
-            final JsonElement reply = JsonParser
-                    .parseString(new String(data, HEADER_LENGTH, length - HEADER_LENGTH, StandardCharsets.UTF_8));
+            final JsonElement reply = JsonParser.parseString(json(data, length));
             if (!reply.isJsonObject() || !(reply.getAsJsonObject().get("result") instanceof JsonObject result)) {
                 return Optional.empty();
             }

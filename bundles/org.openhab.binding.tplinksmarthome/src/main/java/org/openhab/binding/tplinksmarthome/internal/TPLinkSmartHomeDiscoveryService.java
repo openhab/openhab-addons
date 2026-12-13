@@ -255,6 +255,10 @@ public class TPLinkSmartHomeDiscoveryService extends AbstractDiscoveryService im
      * Thing gets it from the device once it's online. The account is filled in if there is only one.
      */
     private void detectKlapThing(DatagramPacket packet) {
+        if (logger.isTraceEnabled()) {
+            logger.trace("Discovery reply from {} on port {}: {}", packet.getAddress().getHostAddress(),
+                    KlapDiscovery.PORT, KlapDiscovery.json(packet.getData(), packet.getLength()));
+        }
         final Optional<KlapDiscovery.Device> found = KlapDiscovery.parse(packet.getData(), packet.getLength());
         if (found.isEmpty()) {
             logger.trace("Ignoring a discovery reply from {} that isn't from a device on secured firmware",
