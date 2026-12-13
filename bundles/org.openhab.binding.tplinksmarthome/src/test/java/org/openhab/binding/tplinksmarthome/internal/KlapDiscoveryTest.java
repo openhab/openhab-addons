@@ -24,6 +24,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.tplinksmarthome.internal.KlapDiscovery.Login;
 
 /**
@@ -91,6 +92,28 @@ public class KlapDiscoveryTest {
         assertEquals(Optional.of(
                 new KlapDiscovery.Device("EP25(US)", HASHED_DEVICE_ID, "00-11-22-33-44-55", "1.0", true, login, 80, 2)),
                 KlapDiscovery.parse(packet, packet.length));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "AES", "KLAP", "SOMETHING_NEW" })
+    public void testTpapObjectSelectsTpapOnSmartProtocol(String encryptType) {
+        byte[] packet = replyPacket(withTpapObject(reply("SMART.KASASWITCH", encryptType, "HS200(US)")));
+
+        assertEquals(Optional.of(Login.TPAP),
+                KlapDiscovery.parse(packet, packet.length).map(KlapDiscovery.Device::login));
+    }
+
+    @Test
+    public void testTpapObjectDoesNotChangeKasaDeviceUsingKlap() {
+        byte[] packet = replyPacket(withTpapObject(reply("IOT.SMARTPLUGSWITCH", "KLAP")));
+
+        assertEquals(Optional.of(Login.KLAP),
+                KlapDiscovery.parse(packet, packet.length).map(KlapDiscovery.Device::login));
+    }
+
+    private static String withTpapObject(String reply) {
+        return reply.replace("\"mgt_encrypt_schm\"",
+                "\"tpap\":{\"tls\":0,\"pake\":[2],\"port\":80},\"mgt_encrypt_schm\"");
     }
 
     @Test

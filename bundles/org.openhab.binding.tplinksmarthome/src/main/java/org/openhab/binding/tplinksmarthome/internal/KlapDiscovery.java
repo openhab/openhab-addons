@@ -67,7 +67,8 @@ final class KlapDiscovery {
     private static final int DEFAULT_LOGIN_VERSION = 2;
 
     /**
-     * The secured login a device announces in {@code mgt_encrypt_schm.encrypt_type}.
+     * The secured login a device announces in {@code mgt_encrypt_schm.encrypt_type}, or TPAP if the reply has a
+     * {@code tpap} object.
      */
     enum Login {
         KLAP,
@@ -187,10 +188,15 @@ final class KlapDiscovery {
                     : new JsonObject();
             final boolean smart = deviceType.startsWith(SMART_PREFIX);
             final Login login;
-            try {
-                login = Login.valueOf(string(scheme, "encrypt_type").toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException e) {
-                return Optional.empty();
+            if (smart && result.get("tpap") instanceof JsonObject) {
+                // Devices that moved to TPAP may still announce AES in encrypt_type, and reject an AES handshake
+                login = Login.TPAP;
+            } else {
+                try {
+                    login = Login.valueOf(string(scheme, "encrypt_type").toUpperCase(Locale.ROOT));
+                } catch (IllegalArgumentException e) {
+                    return Optional.empty();
+                }
             }
             if (!(smart || (deviceType.startsWith(IOT_PREFIX) && login == Login.KLAP)) || model.isEmpty()
                     || deviceId.isEmpty()) {
