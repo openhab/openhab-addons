@@ -215,6 +215,8 @@ class DreameVacuumStatusTest {
                 DreameVacuumStatus.channelUpdates(Map.of("4/23", 0x1401)).get("cleaning-mode"));
         assertEquals(new StringType("SWEEPING"),
                 DreameVacuumStatus.channelUpdates(Map.of("4/23", 0x1402)).get("cleaning-mode"));
+        assertEquals(new StringType("MOPPING_AFTER_SWEEPING"),
+                DreameVacuumStatus.channelUpdates(Map.of("4/23", 0x1403)).get("cleaning-mode"));
     }
 
     @Test
