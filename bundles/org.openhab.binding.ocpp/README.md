@@ -69,6 +69,7 @@ For the charger's own offline authorization cache, see the `chargepoint` `local-
 | --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | -------- | -------- |
 | connectorId           | integer | OCPP connector number (1..N)                                                                                                                                       | 1       | no       | no       |
 | forceTxDefaultProfile | boolean | Always send the charge limit as a TxDefaultProfile, even during a transaction. Needed for chargers that reject a TxProfile outside one                             | false   | no       | yes      |
+| profilePurpose        | text    | `auto` (TxProfile during a transaction, TxDefaultProfile outside one) or `ChargePointMaxProfile` (the limit as the charger's maximum on connector 0). See below          | auto    | no       | yes      |
 | profileMinIntervalMs  | integer | Minimum spacing (ms) between SetChargingProfile sends; rapid changes are coalesced. 0 disables                                                                     | 0       | no       | yes      |
 | startLimit            | decimal | Current (A) every new charge starts at: when a charge ends the connector goes back to it with pause off. Empty carries the last limit and pause over               | (empty) | no       | yes      |
 | hardwareMaxCurrentKey | text    | Vendor ChangeConfiguration key backing the `hardware-max-current` channel. Empty disables that channel                                                             | (empty) | no       | yes      |
@@ -82,6 +83,13 @@ For the charger's own offline authorization cache, see the `chargepoint` `local-
 Most connectors need no configuration beyond `connectorId`.
 The rest cover specific charger behaviors.
 `forceTxDefaultProfile` is for chargers that reject a `TxProfile` when no transaction is active — a Phoenix CHARX does: the charge limit is then sent as a `TxDefaultProfile`, which such chargers accept and apply through their own load management.
+`profilePurpose` set to `ChargePointMaxProfile` is for chargers that accept a `TxDefaultProfile` and never apply it — an EN+ charger on firmware V1.10.311 does this, and also rejects a `TxProfile`.
+The limit then goes out as a `ChargePointMaxProfile` on connector 0, OCPP's maximum for the whole charger, which such a charger applies within a minute, during a charge too.
+It caps the whole charger, so on a charger with two connectors both share the one limit.
+Set it on one connector only: a second connector of the same charger set to it sends no limit, and the log says which connector keeps it.
+It stays in the charger after the charge, until `clear-limit` removes it, so send `clear-limit` before switching back to `auto`.
+A limit of 0 does not stop a charge in this mode, so `pause`, a `charge-limit` of 0 and a `power-limit` of 0 are not sent: the last limit stays and a warning is logged.
+Stop and start the charge with `charging` instead.
 `profileMinIntervalMs` coalesces rapid limit changes into at most one `SetChargingProfile` per interval, which keeps a solar-tracking rule that adjusts the limit every few seconds from flooding the charger.
 `refreshInterval` actively polls a connector for `MeterValues` for chargers that do not push them on their own; a poll is skipped while the previous one is still outstanding, so a charger that stops answering cannot build a backlog.
 `hardwareMaxCurrentKey` binds the `hardware-max-current` channel to a vendor `ChangeConfiguration` key, since the hardware ceiling is not a standard OCPP setting; the channel appears only once that key is set.
@@ -174,6 +182,7 @@ It only takes effect on a charger that supports phase switching (its `ConnectorS
 `pause` suspends charging with a 0 A profile without ending the transaction; switching it off resumes — at your `charge-limit` if one is set, otherwise by removing the cap so the charger returns to its own maximum — distinct from `charging`, which ends the session.
 A pause is a 0 A limit, so a resume must lift the cap rather than send another 0 A, which a charger reads as "stay suspended".
 A `charge-limit` set during a pause is kept and sent when the pause ends.
+With `profilePurpose` set to `ChargePointMaxProfile` a pause is not sent at all, since 0 does not stop a charge in that mode; use `charging`.
 `availability` takes the connector Operative or Inoperative, `unlock` releases the cable lock, and the `chargepoint`-level `reset` performs a soft reset of the whole charger.
 
 ## Full Example
@@ -296,6 +305,7 @@ Every charger dials `ws://<openhab-host>:<port>/<chargePointId>`; the only real 
 | Mennekes Amtron (Bender controller) | Backend URL `ws://<host>:8887/` plus ChargeBoxIdentity `<id>` in a separate field | The controller joins them into `ws://<host>:8887/<id>`. Do not copy the `/OCPPJProxy/v16/` path from the Bender docs — that is only for their proxy backend.         |
 | V2C Trydan                          | `ws://<host>:8887/<id>`                                                           | Sends a short-password HTTP Basic-auth header on every connection; accepted (the binding relaxes the library's password-length check when no `authPassword` is set). |
 | Easee                               | `ws://<host>:8887/<id>`                                                           | Answers `Accepted` to a 6 A limit but does not start charging on it; 7 A works. After a reboot one unit ignored every limit until its dynamic circuit limit was set again in the Easee app. |
+| EN+ (also sold as Evon, Malmbergs)  | `ws://<host>:8887/<id>`                                                           | Firmware V1.10.311 stores a `TxDefaultProfile` without applying it: set `profilePurpose` to `ChargePointMaxProfile` on one `connector`, and stop and start with `charging`. Firmware V1.9.728 obeys the default profiles. |
 
 ## Security
 

@@ -12,6 +12,9 @@
  */
 package org.openhab.binding.ocpp.internal.transport;
 
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
@@ -34,6 +37,8 @@ public final class ChargingProfileBuilder {
 
     static final int TX_DEFAULT_SUFFIX = 1;
     static final int TX_PROFILE_SUFFIX = 2;
+    private static final int CHARGE_POINT_MAX_PROFILE_ID = 3;
+    private static final long ABSOLUTE_START_LEAD_SECONDS = 60;
     private static final int PROFILE_ID_STRIDE = 10;
     private static final int STACK_LEVEL = 0;
 
@@ -46,18 +51,33 @@ public final class ChargingProfileBuilder {
         ChargingProfilePurposeType purpose = useTxProfile ? ChargingProfilePurposeType.TxProfile
                 : ChargingProfilePurposeType.TxDefaultProfile;
 
+        ChargingProfile profile = new ChargingProfile(profileId(connectorId, useTxProfile), STACK_LEVEL, purpose,
+                ChargingProfileKindType.Relative, schedule(unit, value, numberPhases));
+        if (useTxProfile) {
+            profile.setTransactionId(transactionId);
+        }
+        return new SetChargingProfileRequest(connectorId, profile);
+    }
+
+    /** The cap for the whole charge point, which also bounds a running transaction on every connector. */
+    public static SetChargingProfileRequest chargePointMaxLimit(ChargingRateUnitType unit, double value,
+            @Nullable Integer numberPhases, ZonedDateTime now) {
+        ChargingSchedule schedule = schedule(unit, value, numberPhases);
+        // Absolute needs a startSchedule; set in the past so a charger clock running a little behind still applies it.
+        schedule.setStartSchedule(
+                now.withZoneSameInstant(ZoneOffset.UTC).withNano(0).minusSeconds(ABSOLUTE_START_LEAD_SECONDS));
+        ChargingProfile profile = new ChargingProfile(CHARGE_POINT_MAX_PROFILE_ID, STACK_LEVEL,
+                ChargingProfilePurposeType.ChargePointMaxProfile, ChargingProfileKindType.Absolute, schedule);
+        return new SetChargingProfileRequest(0, profile);
+    }
+
+    private static ChargingSchedule schedule(ChargingRateUnitType unit, double value, @Nullable Integer numberPhases) {
         // OCPP 1.6 allows one decimal in a schedule period limit.
         ChargingSchedulePeriod period = new ChargingSchedulePeriod(0, Math.round(value * 10) / 10.0);
         if (numberPhases != null) {
             period.setNumberPhases(numberPhases);
         }
-        ChargingSchedule schedule = new ChargingSchedule(unit, new ChargingSchedulePeriod[] { period });
-        ChargingProfile profile = new ChargingProfile(profileId(connectorId, useTxProfile), STACK_LEVEL, purpose,
-                ChargingProfileKindType.Relative, schedule);
-        if (useTxProfile) {
-            profile.setTransactionId(transactionId);
-        }
-        return new SetChargingProfileRequest(connectorId, profile);
+        return new ChargingSchedule(unit, new ChargingSchedulePeriod[] { period });
     }
 
     /** Removes this binding's cap from a connector, by connector and stack level. */
@@ -72,6 +92,12 @@ public final class ChargingProfileBuilder {
     public static ClearChargingProfileRequest clearDefaultLimit(int connectorId) {
         ClearChargingProfileRequest request = clearLimit(connectorId);
         request.setChargingProfilePurpose(ChargingProfilePurposeType.TxDefaultProfile);
+        return request;
+    }
+
+    public static ClearChargingProfileRequest clearChargePointMaxLimit() {
+        ClearChargingProfileRequest request = clearLimit(0);
+        request.setChargingProfilePurpose(ChargingProfilePurposeType.ChargePointMaxProfile);
         return request;
     }
 

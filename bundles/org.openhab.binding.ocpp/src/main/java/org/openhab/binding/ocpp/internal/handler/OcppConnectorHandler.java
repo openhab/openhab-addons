@@ -14,6 +14,7 @@ package org.openhab.binding.ocpp.internal.handler;
 
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -82,6 +83,7 @@ import eu.chargetime.ocpp.model.smartcharging.ChargingProfileStatus;
 import eu.chargetime.ocpp.model.smartcharging.ClearChargingProfileConfirmation;
 import eu.chargetime.ocpp.model.smartcharging.ClearChargingProfileStatus;
 import eu.chargetime.ocpp.model.smartcharging.SetChargingProfileConfirmation;
+import eu.chargetime.ocpp.model.smartcharging.SetChargingProfileRequest;
 
 /**
  * Handles one connector (outlet) of a charger: status, metering and transaction channels plus the
@@ -148,6 +150,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     private volatile int connectorId = 1;
     private volatile boolean forceTxDefaultProfile;
+    private volatile boolean chargePointMax;
     private volatile int profileMinIntervalMs;
     private volatile String hardwareMaxCurrentKey = "";
     private volatile String remoteStartTag = "openhab";
@@ -180,6 +183,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private volatile boolean rememberedStopUnchecked = true;
     private volatile boolean smartChargingUnsupportedLogged;
     private volatile boolean phaseSwitchWarningLogged;
+    private volatile boolean stopRefusalLogged;
+    private volatile boolean secondCapLogged;
+    private volatile @Nullable ProfileClaim lastAccepted;
 
     // Dedicated lock: the base class synchronizes on the handler monitor.
     private final Object lock = new Object();
@@ -212,6 +218,14 @@ public class OcppConnectorHandler extends BaseThingHandler {
         OcppConnectorConfiguration config = getConfigAs(OcppConnectorConfiguration.class);
         connectorId = config.connectorId;
         forceTxDefaultProfile = config.forceTxDefaultProfile;
+        chargePointMax = PURPOSE_CHARGE_POINT_MAX.equals(config.profilePurpose);
+        stopRefusalLogged = false;
+        secondCapLogged = false;
+        lastAccepted = null;
+        if (chargePointMax) {
+            // A stop left in the connector's default by the other mode is not overwritten by this one.
+            rememberedStopUnchecked = true;
+        }
         profileMinIntervalMs = config.profileMinIntervalMs;
         hardwareMaxCurrentKey = config.hardwareMaxCurrentKey;
         remoteStartTag = config.remoteStartTag;
@@ -321,6 +335,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
             parent.unregisterConnector(connectorId, this);
         }
         chargePoint = null;
+    }
+
+    public boolean sendsChargePointMax() {
+        return chargePointMax;
     }
 
     private @Nullable OcppChargePointHandler chargePointHandler() {
@@ -490,7 +508,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             return;
         }
         rememberedStopUnchecked = false;
-        if (paused || !Double.isNaN(currentLimitAmps) || !Double.isNaN(powerLimitWatts)) {
+        if (!chargePointMax && (paused || !Double.isNaN(currentLimitAmps) || !Double.isNaN(powerLimitWatts))) {
             // This run has an intent of its own, and sending it already overwrote whatever was there.
             return;
         }
@@ -503,11 +521,13 @@ public class OcppConnectorHandler extends BaseThingHandler {
                         logger.info("Connector {} released a 0 A charging profile left by an earlier run; "
                                 + "it would have suspended every charge", connectorId);
                         rememberPersistedStop(false);
-                        // Items restored from persistence may still say paused; a rule that only writes on
-                        // change would then never send the pause it still wants.
-                        updateState(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
-                        updateState(CHANNEL_POWER_LIMIT, UnDefType.UNDEF);
-                        updateState(CHANNEL_PAUSE, OnOffType.OFF);
+                        if (!chargePointMax) {
+                            // Items restored from persistence may still say paused; a rule that only writes on
+                            // change would then never send the pause it still wants.
+                            updateState(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
+                            updateState(CHANNEL_POWER_LIMIT, UnDefType.UNDEF);
+                            updateState(CHANNEL_PAUSE, OnOffType.OFF);
+                        }
                     } else if (ex != null) {
                         // Worth another attempt on the next reconnect: until it lands the stop still binds.
                         rememberedStopUnchecked = true;
@@ -622,11 +642,20 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     private void sendProfile(ProfileClaim claim) {
-        if (transactionId != null && !forceTxDefaultProfile) {
+        if (chargePointMax) {
+            OcppChargePointHandler cp = chargePoint;
+            int owner = cp != null ? cp.chargePointMaxOwner().orElse(connectorId) : connectorId;
+            if (owner != connectorId) {
+                refuseSecondCap(claim, owner);
+                return;
+            }
+        } else if (transactionId != null && !forceTxDefaultProfile) {
             limitHeldByTxProfile = true;
         }
-        // A 0 A profile suspends the EVSE, so 'no cap' must clear the profile.
-        if (!claim.paused() && Double.isNaN(claim.wireValue())) {
+        if (chargePointMax && claim.wireValue() == 0) {
+            refuseStop(claim);
+        } else if (!claim.paused() && Double.isNaN(claim.wireValue())) {
+            // A 0 A profile suspends the EVSE, so 'no cap' must clear the profile.
             clearProfile(claim);
         } else {
             setProfile(claim);
@@ -635,27 +664,32 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     private void setProfile(ProfileClaim claim) {
         // A TxProfile lapses with its transaction; anything else lands in the charger's persistent default.
-        boolean persists = forceTxDefaultProfile || transactionId == null;
-        dispatch(ChargingProfileBuilder.limit(connectorId, claim.wireUnit(), claim.wireValue(), claim.numberPhases(),
-                forceTxDefaultProfile, transactionId), "SetChargingProfile").whenComplete((confirmation, ex) -> {
-                    if (ex == null && confirmation instanceof SetChargingProfileConfirmation profile
-                            && profile.getStatus() == ChargingProfileStatus.Accepted) {
-                        if (claimPublication(claim)) {
-                            profileLanded();
-                            publishAcceptedLimit(claim);
-                            if (persists) {
-                                rememberPersistedStop(claim.wireValue() == 0);
-                            }
-                        } else {
-                            logger.debug("Stale SetChargingProfile confirmation on connector {} ignored", connectorId);
-                        }
-                    } else if (ex == null) {
-                        logger.debug("SetChargingProfile on connector {} not accepted: {}", connectorId, confirmation);
-                    } else {
-                        limitDeferred = true;
-                        retryProfileLater();
+        boolean persists = !chargePointMax && (forceTxDefaultProfile || transactionId == null);
+        SetChargingProfileRequest request = chargePointMax
+                ? ChargingProfileBuilder.chargePointMaxLimit(claim.wireUnit(), claim.wireValue(), claim.numberPhases(),
+                        ZonedDateTime.now(ZoneOffset.UTC))
+                : ChargingProfileBuilder.limit(connectorId, claim.wireUnit(), claim.wireValue(), claim.numberPhases(),
+                        forceTxDefaultProfile, transactionId);
+        dispatch(request, "SetChargingProfile").whenComplete((confirmation, ex) -> {
+            if (ex == null && confirmation instanceof SetChargingProfileConfirmation profile
+                    && profile.getStatus() == ChargingProfileStatus.Accepted) {
+                if (claimPublication(claim)) {
+                    profileLanded();
+                    publishAcceptedLimit(claim);
+                    lastAccepted = claim;
+                    if (persists) {
+                        rememberPersistedStop(claim.wireValue() == 0);
                     }
-                });
+                } else {
+                    logger.debug("Stale SetChargingProfile confirmation on connector {} ignored", connectorId);
+                }
+            } else if (ex == null) {
+                logger.debug("SetChargingProfile on connector {} not accepted: {}", connectorId, confirmation);
+            } else {
+                limitDeferred = true;
+                retryProfileLater();
+            }
+        });
     }
 
     /**
@@ -703,8 +737,61 @@ public class OcppConnectorHandler extends BaseThingHandler {
         updateState(CHANNEL_PAUSE, OnOffType.from(claim.paused()));
     }
 
+    /**
+     * A ChargePointMaxProfile of 0 is no stop: an EN+ charger on firmware V1.10.311 answered one by applying its
+     * own 32 A maximum and the car charged on.
+     */
+    private void refuseStop(ProfileClaim claim) {
+        if (!claimPublication(claim)) {
+            return;
+        }
+        String what = claim.paused() ? "pause" : "a limit of 0";
+        if (!stopRefusalLogged) {
+            stopRefusalLogged = true;
+            logger.warn(
+                    "Connector {} sends its limit as a ChargePointMaxProfile, where 0 does not stop a charge: "
+                            + "{} was not sent and the last limit stays. Use the charging channel to stop and start.",
+                    connectorId, what);
+        } else {
+            logger.debug("Connector {}: {} not sent as a ChargePointMaxProfile", connectorId, what);
+        }
+        ProfileClaim last = lastAccepted;
+        paused = false;
+        currentLimitAmps = last != null ? last.limitAmps() : Double.NaN;
+        powerLimitWatts = last != null && last.powerSourced() ? last.limitWatts() : Double.NaN;
+        if (last != null) {
+            publishAcceptedLimit(last);
+        } else {
+            updateState(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
+            updateState(CHANNEL_POWER_LIMIT, UnDefType.UNDEF);
+            updateState(CHANNEL_PAUSE, OnOffType.OFF);
+        }
+    }
+
+    private void refuseSecondCap(ProfileClaim claim, int owner) {
+        if (!claimPublication(claim)) {
+            return;
+        }
+        if (!secondCapLogged) {
+            secondCapLogged = true;
+            logger.warn("Connectors {} and {} are both set to profilePurpose ChargePointMaxProfile, but a charger has "
+                    + "one such limit: connector {} keeps it and connector {} sends none. Set it on one connector "
+                    + "only.", owner, connectorId, owner, connectorId);
+        } else {
+            logger.debug("Connector {}: limit not sent, connector {} holds the ChargePointMaxProfile", connectorId,
+                    owner);
+        }
+        paused = false;
+        currentLimitAmps = Double.NaN;
+        powerLimitWatts = Double.NaN;
+        updateState(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
+        updateState(CHANNEL_POWER_LIMIT, UnDefType.UNDEF);
+        updateState(CHANNEL_PAUSE, OnOffType.OFF);
+    }
+
     private void clearProfile(ProfileClaim claim) {
-        dispatch(ChargingProfileBuilder.clearLimit(connectorId), "ClearChargingProfile")
+        dispatch(chargePointMax ? ChargingProfileBuilder.clearChargePointMaxLimit()
+                : ChargingProfileBuilder.clearLimit(connectorId), "ClearChargingProfile")
                 .whenComplete((confirmation, ex) -> {
                     if (ex == null && isCleared(confirmation)) {
                         if (claimPublication(claim)) {
@@ -712,7 +799,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
                             updateState(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
                             updateState(CHANNEL_POWER_LIMIT, UnDefType.UNDEF);
                             updateState(CHANNEL_PAUSE, OnOffType.OFF);
-                            rememberPersistedStop(false);
+                            lastAccepted = null;
+                            if (!chargePointMax) {
+                                rememberPersistedStop(false);
+                            }
                         } else {
                             logger.debug("Stale ClearChargingProfile confirmation on connector {} ignored",
                                     connectorId);
