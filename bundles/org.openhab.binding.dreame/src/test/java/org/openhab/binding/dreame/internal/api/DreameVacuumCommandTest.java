@@ -68,6 +68,37 @@ class DreameVacuumCommandTest {
     }
 
     @Test
+    void sendsMoppingAfterSweepingForMopLiftingModel() throws Exception {
+        Fixture f = new Fixture();
+        List<String> bodies = new ArrayList<>();
+        doAnswer(invocation -> {
+            Request.Content content = invocation.getArgument(0);
+            bodies.add(Content.Source.asString(content, StandardCharsets.UTF_8));
+            return f.request;
+        }).when(f.request).body(any(Request.Content.class));
+        doReturn(response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0,\"value\":5120}]}}"),
+                response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0}]}}")).when(f.request)
+                .send();
+        DreameDevice device = device("dreame.vacuum.r2538a");
+
+        f.client.getVacuumProperties(device, channel -> false, () -> true);
+        f.client.setVacuumSetting(device, DreameVacuumSetting.CLEANING_MODE, 3, () -> true);
+
+        var property = JsonParser.parseString(bodies.getLast()).getAsJsonObject().getAsJsonObject("data")
+                .getAsJsonArray("params").get(0).getAsJsonObject();
+        assertEquals(5123, property.get("value").getAsInt());
+    }
+
+    @Test
+    void rejectsMoppingAfterSweepingForNonLiftingModel() throws Exception {
+        Fixture f = new Fixture();
+
+        assertThrows(DreameCloudException.class, () -> f.client.setVacuumSetting(device("dreame.vacuum.p2008"),
+                DreameVacuumSetting.CLEANING_MODE, 3, () -> true));
+        verify(f.request, never()).send();
+    }
+
+    @Test
     void keepsDirectCleaningModeEncodingForNonLiftingModels() throws Exception {
         Fixture f = new Fixture();
         List<String> bodies = new ArrayList<>();

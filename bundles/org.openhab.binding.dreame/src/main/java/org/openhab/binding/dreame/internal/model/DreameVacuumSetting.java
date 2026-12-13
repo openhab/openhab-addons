@@ -27,7 +27,8 @@ import org.eclipse.jdt.annotation.Nullable;
 public enum DreameVacuumSetting {
     SUCTION_LEVEL("suction-level", 4, 4, Map.of("QUIET", 0, "STANDARD", 1, "STRONG", 2, "TURBO", 3)),
     WATER_VOLUME("water-volume", 4, 5, Map.of("LOW", 1, "MEDIUM", 2, "HIGH", 3)),
-    CLEANING_MODE("cleaning-mode", 4, 23, Map.of("SWEEPING", 0, "MOPPING", 1, "SWEEPING_AND_MOPPING", 2)),
+    CLEANING_MODE("cleaning-mode", 4, 23,
+            Map.of("SWEEPING", 0, "MOPPING", 1, "SWEEPING_AND_MOPPING", 2, "MOPPING_AFTER_SWEEPING", 3)),
     DRYING_TIME("drying-time", 4, 40, Map.of("2H", 2, "3H", 3, "4H", 4)),
     CLEAN_GENIUS("clean-genius", 4, 50, "SmartHost", Map.of("OFF", 0, "ROUTINE", 1, "DEEP", 2)),
     CLEANING_ROUTE("cleaning-route", 4, 50, "CleanRoute", Map.of("STANDARD", 1, "QUICK", 4));
