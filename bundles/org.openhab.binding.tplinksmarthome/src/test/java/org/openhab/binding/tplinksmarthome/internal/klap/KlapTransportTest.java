@@ -37,6 +37,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -139,6 +140,16 @@ class KlapTransportTest {
 
         assertThrows(IOException.class, () -> transport.exchange(REQUEST));
         assertThat(transport.isLoggedIn(), is(false));
+    }
+
+    @Test
+    void sendsNothingAfterClose() throws IOException {
+        transport.login();
+        transport.close();
+
+        assertThrows(ConnectionClosedException.class, () -> transport.exchange(REQUEST));
+        assertThat(device.handshakes.get(), is(1));
+        assertThat(device.requests.isEmpty(), is(true));
     }
 
     @Test

@@ -36,6 +36,7 @@ import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
+import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 import org.openhab.binding.tplinksmarthome.internal.klap.TPLinkCredentials;
 import org.openhab.binding.tplinksmarthome.internal.transport.DeviceTransport;
 import org.openhab.binding.tplinksmarthome.internal.transport.TransportAuthenticationException;
@@ -80,6 +81,8 @@ public class TpapTransport implements DeviceTransport {
     private final TpapSession session;
 
     private @Nullable String host;
+    // Set for good by close(), so an exchange that captured this transport before then doesn't log in again
+    private volatile boolean closed;
 
     /**
      * Login parameters the device announces in its {@code discover} reply.
@@ -108,12 +111,17 @@ public class TpapTransport implements DeviceTransport {
     public synchronized void setHost(String host) {
         if (!host.equals(this.host)) {
             this.host = host;
-            close();
+            dropSession();
         }
     }
 
     @Override
     public void close() {
+        closed = true;
+        dropSession();
+    }
+
+    private void dropSession() {
         session.reset();
     }
 
@@ -136,7 +144,7 @@ public class TpapTransport implements DeviceTransport {
                     return session.decryptResponse(body, request.sequence());
                 }
                 // A device that dropped the session can't encrypt its answer, so a plain reply reports an error
-                close();
+                dropSession();
                 Integer code = plainReply == null ? null : errorCode(plainReply, "err_code");
                 if (code != null && AUTHENTICATION_ERRORS.contains(code)) {
                     throw new TransportAuthenticationException(
@@ -152,7 +160,7 @@ public class TpapTransport implements DeviceTransport {
     }
 
     private void login(TPLinkCredentials account) throws IOException {
-        close();
+        dropSession();
         Parameters params = discover();
         if (params.tls() || params.dac()) {
             throw new IOException("The device asks for TLS or device attestation for its TPAP login");
@@ -347,6 +355,9 @@ public class TpapTransport implements DeviceTransport {
     }
 
     private ContentResponse post(Request request, Request.Content content) throws IOException {
+        if (closed) {
+            throw new ConnectionClosedException();
+        }
         try {
             return request.method(HttpMethod.POST).body(content).timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).send();
         } catch (InterruptedException e) {

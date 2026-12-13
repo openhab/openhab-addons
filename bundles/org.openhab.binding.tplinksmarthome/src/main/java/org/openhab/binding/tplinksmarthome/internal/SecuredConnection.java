@@ -242,8 +242,14 @@ public class SecuredConnection extends Connection {
                     response = iotResponse;
                 }
             }
+            if (openedIn != generation.get()) {
+                // The answer arrived after close(), so the Thing that sent the command may already be disposed
+                throw new ConnectionClosedException();
+            }
             logger.trace("Command response: {}", response);
             return response;
+        } catch (ConnectionClosedException e) {
+            throw e;
         } catch (TransportAuthenticationException e) {
             if (active.login() == Login.TPAP) {
                 loginBlockedUntil = clock.getAsLong() + TPAP_REJECTION_BACKOFF_MS;

@@ -36,6 +36,7 @@ import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http.HttpCookieStore;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
+import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 import org.openhab.binding.tplinksmarthome.internal.transport.DeviceTransport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,6 +74,8 @@ public class KlapTransport implements DeviceTransport {
     private volatile @Nullable KlapCipher cipher;
     private volatile String cookie = "";
     private volatile long renewAt;
+    // Set for good by close(), so an exchange that captured this transport before then doesn't log in again
+    private volatile boolean closed;
 
     /**
      * @param httpClient started HTTP client
@@ -94,7 +97,7 @@ public class KlapTransport implements DeviceTransport {
     public synchronized void setHost(String host) {
         if (!host.equals(this.host)) {
             this.host = host;
-            close();
+            dropSession();
         }
     }
 
@@ -132,11 +135,11 @@ public class KlapTransport implements DeviceTransport {
                 try {
                     return activeCipher.decrypt(response.getContent(), seq);
                 } catch (GeneralSecurityException e) {
-                    close();
+                    dropSession();
                     throw new IOException("Failed to decrypt KLAP response", e);
                 }
             }
-            close();
+            dropSession();
             if (status != 403 || attempt >= 2) {
                 throw new IOException("KLAP request failed with HTTP status " + status);
             }
@@ -164,19 +167,23 @@ public class KlapTransport implements DeviceTransport {
         return cipher != null && System.currentTimeMillis() < renewAt;
     }
 
-    /**
-     * Drops the current session. The next {@link #exchange(String)} logs in again. It doesn't wait for an exchange in
-     * progress, so it can be called while a Thing is disposed.
-     */
     @Override
     public void close() {
+        closed = true;
+        dropSession();
+    }
+
+    /**
+     * Drops the current session, so the next {@link #exchange(String)} logs in again.
+     */
+    private void dropSession() {
         cipher = null;
         cookie = "";
         renewAt = 0;
     }
 
     private KlapCipher handshake(List<TPLinkCredentials> candidates) throws IOException {
-        close();
+        dropSession();
         if (candidates.isEmpty()) {
             throw new KlapAuthenticationException("No TP-Link account credentials available");
         }
@@ -229,10 +236,10 @@ public class KlapTransport implements DeviceTransport {
             logger.trace("KLAP {} session established with {}", version, host);
             return newCipher;
         } catch (GeneralSecurityException e) {
-            close();
+            dropSession();
             throw new IOException("KLAP handshake failed", e);
         } catch (IOException e) {
-            close();
+            dropSession();
             throw e;
         }
     }
@@ -316,6 +323,9 @@ public class KlapTransport implements DeviceTransport {
     }
 
     private ContentResponse post(Request request, byte[] body) throws IOException {
+        if (closed) {
+            throw new ConnectionClosedException();
+        }
         String sessionCookie = cookie;
         if (!sessionCookie.isEmpty()) {
             request.headers(headers -> headers.put(HttpHeader.COOKIE, sessionCookie));

@@ -235,6 +235,18 @@ public class SecuredConnectionTest {
     }
 
     @Test
+    public void testDropsAnAnswerThatArrivesAfterClose() {
+        SecuredConnection connection = connection(true, Optional.of(device(false, Login.KLAP, 80)));
+        transports.answer = request -> {
+            connection.close();
+            return SYSINFO;
+        };
+
+        assertThrows(ConnectionClosedException.class, () -> connection.sendCommand(Commands.getSysinfo()));
+        assertEquals(1, transports.closed);
+    }
+
+    @Test
     public void testKeepsTheSessionAfterAFailureWhenTheDeviceAnsweredTheQuery() throws IOException {
         SecuredConnection connection = connection(true, Optional.of(device(false, Login.KLAP, 80)));
         transports.answer = request -> {

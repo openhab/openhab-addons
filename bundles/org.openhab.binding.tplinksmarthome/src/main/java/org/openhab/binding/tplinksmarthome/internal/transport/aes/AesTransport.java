@@ -44,6 +44,7 @@ import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http.HttpCookieStore;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
+import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 import org.openhab.binding.tplinksmarthome.internal.klap.TPLinkCredentials;
 import org.openhab.binding.tplinksmarthome.internal.transport.DeviceTransport;
 import org.openhab.binding.tplinksmarthome.internal.transport.TransportAuthenticationException;
@@ -91,6 +92,8 @@ public class AesTransport implements DeviceTransport {
     private @Nullable String host;
     // Volatile so that close() can drop the session without waiting for an exchange in progress
     private volatile @Nullable Session session;
+    // Set for good by close(), so an exchange that captured this transport before then doesn't log in again
+    private volatile boolean closed;
 
     private record Session(SecretKeySpec key, IvParameterSpec iv, String cookie, String token, long renewAt) {
     }
@@ -117,12 +120,17 @@ public class AesTransport implements DeviceTransport {
     public synchronized void setHost(String host) {
         if (!host.equals(this.host)) {
             this.host = host;
-            close();
+            dropSession();
         }
     }
 
     @Override
     public void close() {
+        closed = true;
+        dropSession();
+    }
+
+    private void dropSession() {
         session = null;
     }
 
@@ -140,7 +148,7 @@ public class AesTransport implements DeviceTransport {
                 if (errorCode == 0) {
                     return decryptResult(active, reply);
                 }
-                close();
+                dropSession();
                 if (AUTHENTICATION_ERRORS.contains(errorCode)) {
                     throw new TransportAuthenticationException(
                             "The device rejected the TP-Link account credentials (" + errorCode + ")");
@@ -154,7 +162,7 @@ public class AesTransport implements DeviceTransport {
     }
 
     private Session login(List<TPLinkCredentials> candidates) throws IOException {
-        close();
+        dropSession();
         if (candidates.isEmpty()) {
             throw new TransportAuthenticationException("No TP-Link account credentials available");
         }
@@ -349,6 +357,9 @@ public class AesTransport implements DeviceTransport {
     }
 
     private ContentResponse post(Request request, String body, String cookie) throws IOException {
+        if (closed) {
+            throw new ConnectionClosedException();
+        }
         request.headers(headers -> {
             headers.put(HttpHeader.ACCEPT, CONTENT_TYPE_JSON);
             headers.put("requestByApp", "true");

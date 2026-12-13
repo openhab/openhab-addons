@@ -39,7 +39,9 @@ public interface DeviceTransport {
     void setHost(String host);
 
     /**
-     * Drops the current session without waiting for an exchange in progress.
+     * Drops the current session and retires the transport, without waiting for an exchange in progress. Every later
+     * request to the device, including one by an exchange in progress, fails with a
+     * {@link org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException}.
      */
     void close();
 }

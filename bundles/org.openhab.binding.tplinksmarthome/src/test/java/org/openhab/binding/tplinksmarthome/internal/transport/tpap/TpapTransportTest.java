@@ -29,6 +29,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 import org.openhab.binding.tplinksmarthome.internal.klap.TPLinkCredentials;
 import org.openhab.binding.tplinksmarthome.internal.transport.TransportAuthenticationException;
 
@@ -51,6 +52,7 @@ class TpapTransportTest {
     private final HttpClient httpClient = new HttpClient();
     private final List<String> steps = new CopyOnWriteArrayList<>();
     private volatile Map<String, String> replies = Map.of();
+    private volatile String closeOnStep = "";
     private HttpServer server;
     private TpapTransport transport;
 
@@ -74,6 +76,9 @@ class TpapTransportTest {
         String step = JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("params").get("sub_method")
                 .getAsString();
         steps.add(step);
+        if (step.equals(closeOnStep)) {
+            transport.close();
+        }
         byte[] reply = replies.getOrDefault(step, "{\"error_code\":-1}").getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(200, reply.length);
         try (OutputStream output = exchange.getResponseBody()) {
@@ -104,6 +109,15 @@ class TpapTransportTest {
         replies = Map.of("discover", DISCOVER_USERPW.replace(",\"pake\":[2]", ""));
 
         assertThrows(IOException.class, () -> transport.exchange("{}"));
+        assertThat(steps, is(List.of("discover")));
+    }
+
+    @Test
+    void stopsTheLoginWhenClosedMeanwhile() {
+        replies = Map.of("discover", DISCOVER_USERPW);
+        closeOnStep = "discover";
+
+        assertThrows(ConnectionClosedException.class, () -> transport.exchange("{}"));
         assertThat(steps, is(List.of("discover")));
     }
 

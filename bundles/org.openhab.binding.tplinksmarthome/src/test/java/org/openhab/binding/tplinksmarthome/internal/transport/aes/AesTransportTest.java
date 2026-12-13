@@ -42,6 +42,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 import org.openhab.binding.tplinksmarthome.internal.klap.TPLinkCredentials;
 import org.openhab.binding.tplinksmarthome.internal.transport.TransportAuthenticationException;
 
@@ -98,6 +99,19 @@ class AesTransportTest {
         assertThat(device.handshakes.get(), is(1));
         assertThat(device.requests, is(List.of(REQUEST, REQUEST)));
         assertThat(device.lastCookie.get(), is("TP_SESSIONID=session1"));
+    }
+
+    @Test
+    void sendsNothingAfterClose() throws IOException {
+        device.expected = new Expected(ACCOUNT, 2);
+        AesTransport transport = transport(2);
+        transport.exchange(REQUEST);
+
+        transport.close();
+
+        assertThrows(ConnectionClosedException.class, () -> transport.exchange(REQUEST));
+        assertThat(device.handshakes.get(), is(1));
+        assertThat(device.requests, is(List.of(REQUEST)));
     }
 
     @Test
