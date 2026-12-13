@@ -367,24 +367,15 @@ public class VehicleHandler extends BaseThingHandler {
                             logger.trace("Air Conditioning Temperature Setting not supported");
                             return;
                         }
-                        if (command instanceof QuantityType<?> quantityTypeCommand) {
-                            QuantityType<?> targetTempCelsius = quantityTypeCommand.toInvertibleUnit(SIUnits.CELSIUS);
-                            if (targetTempCelsius == null) {
-                                logger.trace("Cannot handle temperature command {}", quantityTypeCommand);
-                                return;
-                            }
-                            // vehicle accepts half degree steps - round to nearest 0.5 °C instead of truncating
-                            double targetTemp = Math.round(targetTempCelsius.doubleValue() * 2) / 2.0;
+                        Double targetCelsius = roundToHalfDegreeCelsius(command);
+                        if (targetCelsius != null) {
                             TemperatureConfigure tc = TemperatureConfigure.newBuilder()
                                     .addTemperaturePoints(
                                             TemperaturePoint.newBuilder().setZoneValue(activeTemperaturePoint)
-                                                    .setTemperatureInCelsius(targetTemp).build())
+                                                    .setTemperatureInCelsius(targetCelsius).build())
                                     .build();
                             CommandRequest cr = crBuilder.setTemperatureConfigure(tc).build();
                             submitCommand(localAccountHandler, cr);
-                        } else {
-                            logger.trace("Temperature {} shall be QuantityType with degree Celsius or Fahrenheit",
-                                    command);
                         }
                         break;
                     case OH_CHANNEL_TEMPERATURE_VEHICLE:
@@ -608,6 +599,11 @@ public class VehicleHandler extends BaseThingHandler {
         }
     }
 
+    /**
+     * The vehicle accepts half degree steps, so the temperature is rounded to the nearest 0.5 °C instead of truncated.
+     *
+     * @return the temperature in °C, or null if the command is no temperature
+     */
     private @Nullable Double roundToHalfDegreeCelsius(Command command) {
         if (!(command instanceof QuantityType<?> quantityTypeCommand)) {
             logger.trace("Temperature {} shall be QuantityType with degree Celsius or Fahrenheit", command);
