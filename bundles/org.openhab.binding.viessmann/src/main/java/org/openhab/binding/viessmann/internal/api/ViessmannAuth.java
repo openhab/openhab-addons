@@ -215,18 +215,23 @@ public class ViessmannAuth {
             url.append("&code_verifier=").append(codeVerifier);
             url.append("&code=").append(code);
 
-            logger.trace("ViessmannAuth: Posting token URL={}", url);
-            String response = executeUrlToken(url.toString());
+            // The server may consume the code even if the response is lost or unusable.
+            code = null;
+            setState(ViessmannAuthState.NEED_AUTH);
 
-            TokenResponseDTO tokenResponse = api.getGson().fromJson(response, TokenResponseDTO.class);
-            if (tokenResponse == null) {
-                logger.debug("ViessmannAuth: Got null token response from Viessmann API");
+            String response = executeUrlToken(url.toString());
+            TokenResponseDTO tokenResponse = null;
+            try {
+                tokenResponse = api.getGson().fromJson(response, TokenResponseDTO.class);
+            } catch (JsonSyntaxException e) {
+                logger.debug("ViessmannAuth: Could not parse the token response");
+            }
+            if (tokenResponse == null || tokenResponse.expiresIn == null || tokenResponse.accessToken == null
+                    || tokenResponse.refreshToken == null) {
                 bridgeHandler.updateBridgeStatusExtended(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
-                        "ViessmannAuth: Got null token response from Viessmann API");
-                setState(ViessmannAuthState.NEED_AUTH);
+                        "ViessmannAuth: Invalid token response from Viessmann API");
                 return;
             }
-            logger.debug("ViessmannAuth: Got a valid token response: {}", response);
             api.setTokenResponseDTO(tokenResponse);
             refreshToken = tokenResponse.refreshToken;
             api.setTokenExpiryDate(TimeUnit.SECONDS.toMillis(tokenResponse.expiresIn));
