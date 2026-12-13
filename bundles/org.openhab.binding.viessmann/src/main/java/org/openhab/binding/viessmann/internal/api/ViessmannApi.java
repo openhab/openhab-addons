@@ -14,16 +14,20 @@ package org.openhab.binding.viessmann.internal.api;
 
 import static org.openhab.binding.viessmann.internal.ViessmannBindingConstants.*;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.HttpResponseException;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.viessmann.internal.dto.device.DeviceDTO;
 import org.openhab.binding.viessmann.internal.dto.error.ViErrorDTO;
@@ -35,7 +39,6 @@ import org.openhab.binding.viessmann.internal.dto.installation.InstallationDTO;
 import org.openhab.binding.viessmann.internal.dto.oauth.TokenResponseDTO;
 import org.openhab.binding.viessmann.internal.handler.ViessmannBridgeHandler;
 import org.openhab.binding.viessmann.internal.interfaces.ApiInterface;
-import org.openhab.core.io.net.http.HttpUtil;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.slf4j.Logger;
@@ -347,7 +350,7 @@ public class ViessmannApi {
         try {
             logger.debug("API: GET Request URL is '{}'", url);
             long startTime = System.currentTimeMillis();
-            response = HttpUtil.executeUrl(HTTP_METHOD_GET, url, setHeaders(token), null, null, API_TIMEOUT_MS);
+            response = executeRequest(HTTP_METHOD_GET, url, token, null);
             logger.trace("API: Response took {} msec: {}", System.currentTimeMillis() - startTime, response);
             if (response != null && response.contains(PARAM_VI_ERROR_ID)) {
                 handleViError(interfaceHandler, response, token);
@@ -371,9 +374,7 @@ public class ViessmannApi {
         try {
             logger.debug("API: POST Request URL is '{}', JSON is '{}'", url, json);
             long startTime = System.currentTimeMillis();
-            byte[] payload = json.getBytes(StandardCharsets.UTF_8);
-            String response = HttpUtil.executeUrl(HTTP_METHOD_POST, url, setHeaders(token),
-                    new ByteArrayInputStream(payload), CONTENT_TYPE_APPLICATION_JSON, API_TIMEOUT_MS);
+            String response = executeRequest(HTTP_METHOD_POST, url, token, json);
             logger.trace("API: Response took {} msec: {}", System.currentTimeMillis() - startTime, response);
             if (response != null && response.contains(PARAM_VI_ERROR_ID)) {
                 handleViError(interfaceHandler, response, token);
@@ -390,6 +391,33 @@ public class ViessmannApi {
             authorize();
         }
         return false;
+    }
+
+    private @Nullable String executeRequest(String method, String url, @Nullable TokenResponseDTO token,
+            @Nullable String json) throws IOException, ViessmannAuthException, ViessmannCommunicationException {
+        Properties headers = setHeaders(token);
+        Request request = httpClient.newRequest(url).method(method).timeout(API_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .headers(fields -> headers.stringPropertyNames()
+                        .forEach(name -> fields.put(name, headers.getProperty(name))));
+        if (json != null) {
+            request.body(new StringRequestContent(CONTENT_TYPE_APPLICATION_JSON, json));
+        }
+        try {
+            ContentResponse response = request.send();
+            if (response.getStatus() == HttpStatus.UNAUTHORIZED_401) {
+                throw rejectAccessToken(token, null);
+            }
+            String body = response.getContentAsString();
+            if (!HttpStatus.isSuccess(response.getStatus()) && (body == null || !body.contains(PARAM_VI_ERROR_ID))) {
+                throw new IOException("Unexpected HTTP status " + response.getStatus());
+            }
+            return body;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
+        } catch (ExecutionException | TimeoutException e) {
+            throw new IOException(e);
+        }
     }
 
     private Properties setHeaders(@Nullable TokenResponseDTO token) throws ViessmannAuthException {

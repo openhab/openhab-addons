@@ -17,7 +17,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
-import java.util.Properties;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -33,7 +32,6 @@ import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.viessmann.internal.dto.oauth.TokenResponseDTO;
 import org.openhab.binding.viessmann.internal.interfaces.ApiInterface;
-import org.openhab.core.io.net.http.HttpUtil;
 
 /**
  * Tests the recovery from a rejected Viessmann access token.
@@ -65,40 +63,44 @@ class ViessmannApiTest {
         api.setTokenExpiryDate(TimeUnit.HOURS.toMillis(1));
         api.setRefreshTokenExpiryDate(TimeUnit.HOURS.toMillis(1));
 
-        Response unauthorized = mock(Response.class);
-        when(unauthorized.getStatus()).thenReturn(HttpStatus.UNAUTHORIZED_401);
-        IOException failure = new IOException(
-                new ExecutionException(new HttpResponseException("challenge", unauthorized)));
+        Request rejected = stubRequest(client, "/test", HttpStatus.UNAUTHORIZED_401, "");
+        stubRequest(client, "/features/", HttpStatus.OK_200, "{\"data\":[]}");
 
-        try (var http = mockStatic(HttpUtil.class)) {
-            http.when(() -> HttpUtil.executeUrl(eq("POST"), anyString(), any(), any(), anyString(), anyInt()))
-                    .thenThrow(failure);
+        assertThrows(ViessmannCommunicationException.class,
+                () -> api.setData(handler, "https://api.viessmann.com/test", "{}"));
+        api.checkExpiringToken();
 
-            assertThrows(ViessmannCommunicationException.class,
-                    () -> api.setData(handler, "https://api.viessmann.com/test", "{}"));
-            api.checkExpiringToken();
+        assertNotNull(api.getAllFeatures(handler, "device"));
+        verify(rejected).send();
+        verify(refreshRequest).send();
+        TokenResponseDTO refreshed = api.getTokenResponseDTO();
+        assertNotNull(refreshed);
+        assertEquals("new-access-token", refreshed.accessToken);
+        assertEquals("refresh-token", refreshed.refreshToken);
+    }
 
-            Properties refreshedHeaders = new Properties();
-            refreshedHeaders.putAll(api.httpHeaders);
-            refreshedHeaders.setProperty("Authorization", "Bearer new-access-token");
-            http.when(() -> HttpUtil.executeUrl(eq("GET"), anyString(), eq(refreshedHeaders), isNull(), isNull(),
-                    anyInt())).thenReturn("{\"data\":[]}");
-            assertNotNull(api.getAllFeatures(handler, "device"));
+    @Test
+    void expiresTokenWhenGetCompletesWithUnauthorized() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        Request request = stubRequest(client, "/features/", HttpStatus.UNAUTHORIZED_401, "");
+        ApiInterface handler = mock(ApiInterface.class);
+        ViessmannApi api = new ViessmannApi("client", client, "user", "password", "installation", "gateway", null);
+        TokenResponseDTO token = new TokenResponseDTO();
+        token.accessToken = "access-token";
+        api.setTokenResponseDTO(token);
+        api.setTokenExpiryDate(TimeUnit.HOURS.toMillis(1));
 
-            verify(refreshRequest).send();
-            http.verify(() -> HttpUtil.executeUrl(eq("POST"), anyString(), any(), any(), anyString(), anyInt()));
-            TokenResponseDTO refreshed = api.getTokenResponseDTO();
-            assertNotNull(refreshed);
-            assertEquals("new-access-token", refreshed.accessToken);
-            assertEquals("refresh-token", refreshed.refreshToken);
-        }
+        assertThrows(ViessmannCommunicationException.class, () -> api.getAllFeatures(handler, "device"));
+
+        assertEquals(0, api.getTokenExpiryDate());
+        verify(request).send();
     }
 
     @Test
     void keepsReplacementTokenWhenAnOlderRequestReturnsUnauthorized() throws Exception {
         ApiInterface handler = mock(ApiInterface.class);
-        ViessmannApi api = new ViessmannApi("client", mock(HttpClient.class), "user", "password", "installation",
-                "gateway", null);
+        HttpClient client = mock(HttpClient.class);
+        ViessmannApi api = new ViessmannApi("client", client, "user", "password", "installation", "gateway", null);
         api.createOAuthClientService(handler);
         TokenResponseDTO oldToken = new TokenResponseDTO();
         oldToken.accessToken = "old-access-token";
@@ -107,26 +109,21 @@ class ViessmannApiTest {
 
         TokenResponseDTO replacement = new TokenResponseDTO();
         replacement.accessToken = "replacement-access-token";
+        Request request = mock(Request.class, RETURNS_SELF);
+        when(client.newRequest(contains("/test"))).thenReturn(request);
         Response unauthorized = mock(Response.class);
         when(unauthorized.getStatus()).thenReturn(HttpStatus.UNAUTHORIZED_401);
-        IOException failure = new IOException(new HttpResponseException("unauthorized", unauthorized));
+        when(request.send()).thenAnswer(call -> {
+            api.setTokenResponseDTO(replacement);
+            api.setTokenExpiryDate(TimeUnit.HOURS.toMillis(1));
+            throw new ExecutionException(new HttpResponseException("unauthorized", unauthorized));
+        });
 
-        try (var http = mockStatic(HttpUtil.class)) {
-            http.when(() -> HttpUtil.executeUrl(eq("POST"), anyString(), any(), any(), anyString(), anyInt()))
-                    .thenAnswer(call -> {
-                        Properties headers = call.getArgument(2);
-                        assertEquals("Bearer old-access-token", headers.getProperty("Authorization"));
-                        api.setTokenResponseDTO(replacement);
-                        api.setTokenExpiryDate(TimeUnit.HOURS.toMillis(1));
-                        throw failure;
-                    });
+        assertThrows(ViessmannCommunicationException.class,
+                () -> api.setData(handler, "https://api.viessmann.com/test", "{}"));
 
-            assertThrows(ViessmannCommunicationException.class,
-                    () -> api.setData(handler, "https://api.viessmann.com/test", "{}"));
-
-            assertSame(replacement, api.getTokenResponseDTO());
-            assertTrue(api.getTokenExpiryDate() > System.currentTimeMillis());
-        }
+        assertSame(replacement, api.getTokenResponseDTO());
+        assertTrue(api.getTokenExpiryDate() > System.currentTimeMillis());
     }
 
     @Test
@@ -170,13 +167,14 @@ class ViessmannApiTest {
         verify(client).newRequest(endsWith("&code=new-code"));
     }
 
-    private void stubRequest(HttpClient client, String query, int status, String body) throws Exception {
+    private Request stubRequest(HttpClient client, String query, int status, String body) throws Exception {
         Request request = mock(Request.class, RETURNS_SELF);
         ContentResponse response = mock(ContentResponse.class);
         when(response.getStatus()).thenReturn(status);
         when(response.getContentAsString()).thenReturn(body);
         when(request.send()).thenReturn(response);
         when(client.newRequest(contains(query))).thenReturn(request);
+        return request;
     }
 
     @Test
