@@ -697,7 +697,9 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         for (Shelly2NotifyEvent e : events) {
             String event = getString(e.event);
             int id = getInteger(e.id);
-            if (getProfile().isCamera && getString(e.component).startsWith(SHELLY2_CAMERA_COMPONENT_PREFIX)) {
+            // config_changed (e.g. from the Shelly app) takes the common path below, which re-reads the config
+            if (getProfile().isCamera && getString(e.component).startsWith(SHELLY2_CAMERA_COMPONENT_PREFIX)
+                    && !SHELLY2_EVENT_CFGCHANGED.equals(event)) {
                 handleCameraEvent(event);
                 continue;
             }
