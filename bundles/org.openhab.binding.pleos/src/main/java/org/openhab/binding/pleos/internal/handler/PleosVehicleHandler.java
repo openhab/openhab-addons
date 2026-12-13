@@ -140,7 +140,23 @@ public class PleosVehicleHandler extends BaseThingHandler {
             return;
         }
         this.vin = configuredVin.trim();
-        this.vehicleType = VehicleType.fromApiValue(getThing().getProperties().get(PROPERTY_VEHICLE_TYPE));
+
+        Map<String, String> existingProps = getThing().getProperties();
+        String cachedVin = existingProps.get(PROPERTY_VIN);
+
+        if (this.vin.equalsIgnoreCase(cachedVin)) {
+            this.vehicleType = VehicleType.fromApiValue(getThing().getProperties().get(PROPERTY_VEHICLE_TYPE));
+        } else {
+            this.vehicleType = VehicleType.UNKNOWN;
+            if (cachedVin != null || existingProps.containsKey(PROPERTY_VEHICLE_TYPE)) {
+                Map<String, String> cleanedProps = new HashMap<>(existingProps);
+                cleanedProps.remove(PROPERTY_VIN);
+                cleanedProps.remove(PROPERTY_VEHICLE_TYPE);
+                cleanedProps.remove(PROPERTY_MODEL_NAME);
+                cleanedProps.remove(PROPERTY_MODEL_CODE);
+                updateProperties(cleanedProps);
+            }
+        }
         if (this.vehicleType != VehicleType.UNKNOWN) {
             createDynamicChannels();
         }
@@ -390,6 +406,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
                     Map<String, String> props = new HashMap<>(getThing().getProperties());
                     props.put(PROPERTY_VEHICLE_TYPE, detected.name());
+                    props.put(PROPERTY_VIN, this.vin);
                     String sellname = info.sellname();
                     if (sellname != null && !sellname.isBlank()) {
                         props.put(PROPERTY_MODEL_NAME, sellname.trim());

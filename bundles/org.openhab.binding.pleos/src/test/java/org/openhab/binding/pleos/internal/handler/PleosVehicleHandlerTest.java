@@ -40,6 +40,7 @@ import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.Powertrai
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehicleStatusResponse;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehicleStatusResponse.ValueWithUnit;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehiclesResponse;
+import org.openhab.binding.pleos.internal.model.VehicleType;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
@@ -48,6 +49,7 @@ import org.openhab.core.library.unit.MetricPrefix;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -55,6 +57,7 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -161,6 +164,60 @@ public class PleosVehicleHandlerTest {
     }
 
     @Test
+    public void testVinChangeClearsCachedTypeReloadsMetadataAndReconcilesChannels() throws Exception {
+        ThingUID thingUID = new ThingUID("pleos", "vehicle", "testvin");
+
+        Channel oldSocChannel = ChannelBuilder.create(
+                new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING, PleosBindingConstants.CHANNEL_SOC),
+                "Number:Dimensionless").build();
+
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(thingUID);
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("vin", "NEWICEVIN456")));
+        when(thing.getProperties()).thenReturn(Map.of(PleosBindingConstants.PROPERTY_VIN, "OLDVIN123",
+                PleosBindingConstants.PROPERTY_VEHICLE_TYPE, "EV"));
+        when(thing.getChannels()).thenReturn(List.of(oldSocChannel));
+        when(thing.getChannelsOfGroup(PleosBindingConstants.GROUP_CHARGING)).thenReturn(List.of(oldSocChannel));
+        when(thing.getChannelsOfGroup(PleosBindingConstants.GROUP_FUEL)).thenReturn(List.of());
+        when(thing.getStatus()).thenReturn(ThingStatus.UNKNOWN);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        PleosAccountHandler accountHandler = mock(PleosAccountHandler.class);
+        PleosApiClient apiClient = mock(PleosApiClient.class);
+
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(accountHandler);
+        when(accountHandler.getApiClient()).thenReturn(apiClient);
+        when(accountHandler.isCurrentClient(apiClient)).thenReturn(true);
+        when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
+        when(callback.getBridge(any())).thenReturn(bridge);
+
+        var iceInfo = new VehiclesResponse.VehicleInfo("NEWICEVIN456", "Daily", "i30", VehicleType.GN.name(), "PD");
+        when(apiClient.getVehicles())
+                .thenReturn(new VehiclesResponse(new VehiclesResponse.VehiclesData(List.of(iceInfo))));
+        when(apiClient.getPowertrainStatus(any()))
+                .thenReturn(new PowertrainResponse(new PowertrainData(new EngineInfo("65"), List.of())));
+        when(apiClient.getLocationInfo(any())).thenReturn(new LocationResponse(null));
+        when(apiClient.getOperationStatus(any())).thenReturn(new DrivingResponse(null));
+        when(apiClient.getVehicleStatus(any())).thenReturn(new VehicleStatusResponse(null));
+        when(apiClient.getFreezerStatus(any())).thenReturn(new FreezerResponse(null));
+
+        PleosVehicleHandler handler = new PleosVehicleHandler(thing);
+        handler.setCallback(callback);
+        handler.initialize();
+
+        verify(callback, timeout(2000).atLeastOnce()).statusUpdated(any(Thing.class),
+                argThat(status -> status.getStatus() == ThingStatus.ONLINE));
+
+        verify(apiClient, never()).getBatteryStatus(any());
+        verify(callback).stateUpdated(eq(
+                new ChannelUID(thingUID, PleosBindingConstants.GROUP_FUEL, PleosBindingConstants.CHANNEL_FUEL_LEVEL)),
+                eq(new QuantityType<>(65, Units.PERCENT)));
+
+        handler.dispose();
+    }
+
+    @Test
     public void testEndpointPermissionDeniedDoesNotStopAccountOrOtherEndpoints() throws Exception {
         ThingUID thingUID = new ThingUID("pleos", "vehicle", "testvin");
 
@@ -264,6 +321,10 @@ public class PleosVehicleHandlerTest {
         CountDownLatch releaseResponse = new CountDownLatch(1);
         CountDownLatch requestFinished = new CountDownLatch(1);
 
+        var defaultVehicle = new VehiclesResponse.VehicleInfo("KMH12345678901234", "Test Car", "AE", "GN", "IONIQ");
+        when(harness.apiClient.getVehicles())
+                .thenReturn(new VehiclesResponse(new VehiclesResponse.VehiclesData(List.of(defaultVehicle))));
+
         PowertrainResponse populatedResponse = new PowertrainResponse(
                 new PowertrainData(new EngineInfo("75"), List.of(new DistanceInfo("ICE", "km", "500"))));
         when(harness.apiClient().getPowertrainStatus("KMH12345678901234")).thenAnswer(invocation -> {
@@ -328,13 +389,15 @@ public class PleosVehicleHandlerTest {
         when(harness.apiClient().getOperationStatus("KMH12345678901234")).thenReturn(new DrivingResponse(null));
         when(harness.apiClient().getVehicleStatus("KMH12345678901234")).thenReturn(new VehicleStatusResponse(null));
         when(harness.apiClient().getFreezerStatus("KMH12345678901234")).thenReturn(new FreezerResponse(null));
+        var defaultVehicle = new VehiclesResponse.VehicleInfo("KMH12345678901234", "Test Car", "AE", "GN", "IONIQ");
+        when(harness.apiClient.getVehicles())
+                .thenReturn(new VehiclesResponse(new VehiclesResponse.VehiclesData(List.of(defaultVehicle))));
 
         try {
             harness.handler().initialize();
             assertTrue(firstRequestStarted.await(5, TimeUnit.SECONDS),
                     "Timed out waiting for first in-flight HTTP request");
 
-            // Re-initialize while the first request is in-flight, advancing refreshGeneration
             harness.handler().initialize();
 
             releaseFirstResponse.countDown();
@@ -371,6 +434,7 @@ public class PleosVehicleHandlerTest {
         Bridge bridge = mock(Bridge.class);
         PleosAccountHandler accountHandler = mock(PleosAccountHandler.class);
         PleosApiClient apiClient = mock(PleosApiClient.class);
+        when(accountHandler.isCurrentClient(any())).thenReturn(true);
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
 
         when(bridge.getHandler()).thenReturn(accountHandler);
