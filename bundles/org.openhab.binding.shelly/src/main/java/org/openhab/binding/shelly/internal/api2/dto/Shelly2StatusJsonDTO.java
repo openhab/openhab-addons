@@ -28,6 +28,7 @@ import org.openhab.binding.shelly.internal.api2.dto.ShellyMeterJsonDTO.Shelly2De
 import org.openhab.binding.shelly.internal.api2.dto.ShellyMeterJsonDTO.Shelly2DeviceStatusVoltage;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyMeterJsonDTO.Shelly2Energy;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyMeterJsonDTO.Shelly2StatusEm1;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyStorageJsonDTO.Shelly2DeviceStatusStorage;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyThermostatJsonDTO.Shelly2DeviceStatusThermostat;
 
 import com.google.gson.annotations.SerializedName;
@@ -262,6 +263,9 @@ public class Shelly2StatusJsonDTO {
 
             @SerializedName("camera:0")
             public @Nullable Shelly2CameraStatus camera0;
+
+            @SerializedName("storage:0")
+            public @Nullable Shelly2DeviceStatusStorage storage0;
 
             // Media is a singleton (Media.GetStatus takes no id), some firmware reports it indexed
             @SerializedName(value = "media", alternate = { "media:0" })

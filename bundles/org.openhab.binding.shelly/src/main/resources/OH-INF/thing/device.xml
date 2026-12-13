@@ -97,6 +97,50 @@
 		<state readOnly="true">
 		</state>
 	</channel-type>
+	<channel-type id="storageState" advanced="true">
+		<item-type>String</item-type>
+		<label>Storage State</label>
+		<description>State of the media storage (microSD card or NFS share)</description>
+		<state readOnly="true">
+			<options>
+				<option value="ready">Ready</option>
+				<option value="inactive">Not mounted</option>
+				<option value="missing">No storage</option>
+				<option value="needs_formatting">Needs formatting</option>
+				<option value="mounting">Mounting</option>
+				<option value="mount_failed">NFS mount failed</option>
+				<option value="mounting_nfs">Mounting NFS share</option>
+				<option value="unmounting_nfs">Unmounting NFS share</option>
+				<option value="unmount_failed">Unmount failed</option>
+				<option value="resolving_nfs_host">Resolving NFS host</option>
+				<option value="filesystem_error">Filesystem error</option>
+				<option value="formatting">Formatting</option>
+				<option value="format_failed">Format failed</option>
+				<option value="ejected">Ejected</option>
+				<option value="eject_failed">Eject failed</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="storageSize" advanced="true">
+		<item-type>Number:DataAmount</item-type>
+		<label>Storage Size</label>
+		<description>Total size of the media storage (microSD card or NFS share), 0 when not mounted</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state pattern="%.1f GiB" readOnly="true">
+		</state>
+	</channel-type>
+	<channel-type id="storageFree" advanced="true">
+		<item-type>Number:DataAmount</item-type>
+		<label>Free Storage Space</label>
+		<description>Free space on the media storage (microSD card or NFS share), 0 when not mounted</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state pattern="%.1f GiB" readOnly="true">
+		</state>
+	</channel-type>
 	<channel-type id="charger" advanced="true">
 		<item-type>Switch</item-type>
 		<label>External Power</label>

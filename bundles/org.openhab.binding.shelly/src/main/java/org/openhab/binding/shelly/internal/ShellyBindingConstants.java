@@ -298,6 +298,9 @@ public class ShellyBindingConstants {
     public static final String CHANNEL_DEVST_FIRMWARE = "firmware";
     public static final String CHANNEL_DEVST_RELAY_IN_THERMOSTAT = "relayInThermostat";
     public static final String CHANNEL_DEVST_SENSOR_IN_THERMOSTAT = "sensorInThermostat";
+    public static final String CHANNEL_DEVST_STORAGE_STATE = "storageState";
+    public static final String CHANNEL_DEVST_STORAGE_SIZE = "storageSize";
+    public static final String CHANNEL_DEVST_STORAGE_FREE = "storageFree";
 
     // Diagnostics (Gen2+ only)
     public static final String CHANNEL_GROUP_DIAG = "diagnostics";
