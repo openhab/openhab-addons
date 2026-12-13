@@ -71,7 +71,6 @@ import com.google.gson.JsonSyntaxException;
  * The {@link ViessmannAccountHandler} is responsible for handling the api connection.
  *
  * @author Ronny Grun - Initial contribution
- * @author Ronny Grun - Account login recovery
  */
 @NonNullByDefault
 public class ViessmannAccountHandler extends BaseBridgeHandler implements ApiInterface {
