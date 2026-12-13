@@ -224,6 +224,9 @@ public class ShellyChannelDefinitions {
                         ITEMT_SWITCH))
                 .add(new ShellyChannel(m, CHGR_DEVST, CHANNEL_DEVST_SENSOR_IN_THERMOSTAT, "sensorInThermostat",
                         ITEMT_SWITCH))
+                .add(new ShellyChannel(m, CHGR_DEVST, CHANNEL_DEVST_STORAGE_STATE, "storageState", ITEMT_STRING))
+                .add(new ShellyChannel(m, CHGR_DEVST, CHANNEL_DEVST_STORAGE_SIZE, "storageSize", ITEMT_DATA))
+                .add(new ShellyChannel(m, CHGR_DEVST, CHANNEL_DEVST_STORAGE_FREE, "storageFree", ITEMT_DATA))
 
                 // Diagnostics (Gen2+ only)
                 .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_TOTALMEM, "diagTotalMem", ITEMT_DATA))

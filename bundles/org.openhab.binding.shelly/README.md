@@ -1969,11 +1969,18 @@ Channels are only created for settings the device reports.
 |         | recordOnMotion    | Switch   | r/w       | ON: A recording is started when motion is detected                              |
 |         | rtspEnabled       | Switch   | r/w       | ON: RTSP video streams are enabled                                              |
 | device  | statusLed         | Switch   | r/w       | ON: Status LED disabled                                                         |
+|         | storageState      | String   | yes       | Media storage state: `ready`, `inactive`, `missing` or the reported error       |
+|         | storageSize       | Number   | yes       | Total size of the microSD card or NFS share, 0 when not mounted                 |
+|         | storageFree       | Number   | yes       | Free space on the microSD card or NFS share, 0 when not mounted                 |
 
 RTSP streaming is disabled by default, switch on `rtspEnabled` to use the streams.
 The Thing properties `rtspStreamMain` (`rtsp://<device ip>/stream/0`) and `rtspStreamSub` (`rtsp://<device ip>/stream/1`, lower resolution) contain the stream URLs.
 The URLs never include credentials, so the device password doesn't end up in a Thing property.
 If device authentication is enabled, configure user `admin` and the device password in your video client.
+
+The `storage*` channels report the microSD card (or the NFS share configured in the Shelly app), they are refreshed with every poll cycle.
+`diagnostics#totalFS` and `freeFS` refer to the device's internal filesystem, which the camera reports as 0.
+A changed camera configuration (e.g. in the Shelly app) is read again after the device reports it.
 
 ### Shelly Plus Wall Dimmer US (thing-type: shellypluswdus)
 
