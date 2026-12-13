@@ -351,7 +351,7 @@ public class POP3IMAPHandler extends BaseThingHandler {
             }
 
             Map<String, List<Channel>> channelsByFolder = groupChannelsByFolder();
-            boolean useUidTracking = "imap".equals(baseProtocol) && config.skipUnread;
+            boolean useUidTracking = "imap".equals(baseProtocol) && (config.skipUnread || fellBackToPolling.get());
 
             for (Map.Entry<String, List<Channel>> entry : channelsByFolder.entrySet()) {
                 if (!isActiveGeneration(generation)) {

@@ -539,6 +539,7 @@ public class POP3IMAPHandlerTest {
         when(idleInboxFolder.getUIDValidity()).thenReturn(1L);
         when(idleInboxFolder.getUIDNext()).thenReturn(2L);
         when(idleInboxFolder.search(any(SearchTerm.class))).thenReturn(new Message[] { idleMsg });
+        when(idleInboxFolder.getUID(idleMsg)).thenReturn(1L);
 
         IMAPStore idleAlertsStore = mock(IMAPStore.class);
         when(idleAlertsStore.hasCapability("IDLE")).thenReturn(false);
@@ -548,7 +549,10 @@ public class POP3IMAPHandlerTest {
         IMAPFolder pollAlertsFolder = mock(IMAPFolder.class);
         when(pollStore.getFolder("INBOX")).thenReturn(pollInboxFolder);
         when(pollStore.getFolder("Alerts")).thenReturn(pollAlertsFolder);
-        when(pollInboxFolder.search(any(SearchTerm.class))).thenReturn(new Message[] { pollMsg });
+        when(pollInboxFolder.getUIDValidity()).thenReturn(1L);
+        when(pollInboxFolder.getMessageCount()).thenReturn(1);
+        when(pollInboxFolder.getMessagesByUID(1L, UIDFolder.LASTUID)).thenReturn(new Message[] { pollMsg });
+        when(pollInboxFolder.getUID(pollMsg)).thenReturn(1L);
         when(pollAlertsFolder.getMessageCount()).thenReturn(4);
 
         AtomicInteger idleConnectCount = new AtomicInteger(0);
@@ -583,6 +587,98 @@ public class POP3IMAPHandlerTest {
             verify(callback, timeout(3000)).stateUpdated(eq(alertsUid), eq(new DecimalType(4)));
             verify(callback, never()).stateUpdated(eq(inboxUid), eq(new StringType("From stale IDLE")));
             verify(idleMsg, never()).setFlag(Flags.Flag.SEEN, true);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void idleFallbackPreservesUidCheckpointWithDefaultSkipUnread() throws Exception {
+        ThingUID thingUid = new ThingUID(MailBindingConstants.THING_TYPE_IMAPSERVER, "fallback-uid");
+        ChannelUID inboxUid = new ChannelUID(thingUid, "inbox");
+        ChannelUID alertsUid = new ChannelUID(thingUid, "alerts");
+
+        Channel inboxChannel = ChannelBuilder.create(inboxUid, "String")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_MAIL_CONTENT).withConfiguration(new Configuration(
+                        Map.of("folder", "INBOX", "contentFormat", "PLAIN_TEXT", "markAsRead", false)))
+                .build();
+        Channel alertsChannel = ChannelBuilder.create(alertsUid, "Number")
+                .withType(MailBindingConstants.CHANNEL_TYPE_UID_FOLDER_MAILCOUNT)
+                .withConfiguration(new Configuration(Map.of("folder", "Alerts", "type", "TOTAL"))).build();
+
+        Thing thing = ThingBuilder.create(MailBindingConstants.THING_TYPE_IMAPSERVER, thingUid)
+                .withConfiguration(new Configuration(Map.of("hostname", "imap.example.com", "security", "SSL",
+                        "username", "user", "password", "pass", "useIdle", true, "refresh", 3600, "idleTimeout", 60)))
+                .withChannels(List.of(inboxChannel, alertsChannel)).build();
+
+        MimeMessage existingUnread = new MimeMessage(session);
+        existingUnread.setFrom(new InternetAddress("sender@example.com"));
+        existingUnread.setSubject("Unread");
+        existingUnread.setText("Already delivered", StandardCharsets.UTF_8.name());
+
+        CountDownLatch idleInitialSyncDone = new CountDownLatch(1);
+
+        IMAPStore idleInboxStore = mock(IMAPStore.class);
+        IMAPFolder idleInboxFolder = mock(IMAPFolder.class);
+        when(idleInboxStore.hasCapability("IDLE")).thenReturn(true);
+        when(idleInboxStore.isConnected()).thenReturn(true);
+        when(idleInboxStore.getFolder("INBOX")).thenReturn(idleInboxFolder);
+        when(idleInboxFolder.isOpen()).thenReturn(true);
+        when(idleInboxFolder.getUIDValidity()).thenReturn(1L);
+        when(idleInboxFolder.getUIDNext()).thenReturn(11L);
+        when(idleInboxFolder.search(any(SearchTerm.class))).thenReturn(new Message[] { existingUnread });
+        when(idleInboxFolder.getUID(existingUnread)).thenReturn(10L);
+        doAnswer(invocation -> {
+            idleInitialSyncDone.countDown();
+            try {
+                Thread.sleep(5000);
+            } catch (InterruptedException e) {
+                // Stopped by fallback
+            }
+            return null;
+        }).when(idleInboxFolder).idle(true);
+
+        IMAPStore idleAlertsStore = mock(IMAPStore.class);
+        when(idleAlertsStore.hasCapability("IDLE")).thenReturn(false);
+
+        IMAPStore pollStore = mock(IMAPStore.class);
+        IMAPFolder pollInboxFolder = mock(IMAPFolder.class);
+        IMAPFolder pollAlertsFolder = mock(IMAPFolder.class);
+        when(pollStore.getFolder("INBOX")).thenReturn(pollInboxFolder);
+        when(pollStore.getFolder("Alerts")).thenReturn(pollAlertsFolder);
+        when(pollInboxFolder.getUIDValidity()).thenReturn(1L);
+        when(pollInboxFolder.getMessageCount()).thenReturn(1);
+        // RFC 3501: UID FETCH 11:* may still return the highest message (UID 10)
+        when(pollInboxFolder.getMessagesByUID(11L, UIDFolder.LASTUID)).thenReturn(new Message[] { existingUnread });
+        when(pollInboxFolder.getUID(existingUnread)).thenReturn(10L);
+        when(pollAlertsFolder.getMessageCount()).thenReturn(4);
+
+        AtomicInteger idleConnectCount = new AtomicInteger(0);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
+            @Override
+            Store connectStore(boolean forIdle) {
+                if (!forIdle) {
+                    return pollStore;
+                }
+                if (idleConnectCount.getAndIncrement() == 0) {
+                    return idleInboxStore;
+                }
+                // Wait until INBOX IDLE has delivered UID 10 before Alerts triggers fallback
+                try {
+                    idleInitialSyncDone.await(2, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return idleAlertsStore;
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        try {
+            verify(callback, timeout(3000)).stateUpdated(eq(alertsUid), eq(new DecimalType(4)));
+            verify(callback, times(1)).stateUpdated(eq(inboxUid), eq(new StringType("Already delivered")));
+            verify(pollInboxFolder, never()).search(any(SearchTerm.class));
         } finally {
             handler.dispose();
         }
