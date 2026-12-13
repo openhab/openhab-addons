@@ -77,7 +77,7 @@ public class NukiOpenerHandler extends AbstractNukiDeviceHandler<NukiDeviceConfi
                     if (action != null) {
                         return withHttpClient(client -> {
                             BridgeLockActionResponse response = client.getOpenerAction(configuration.nukiId, action);
-                            return handleResponse(response, channelUID.getAsString(), command.toString());
+                            return handleResponse(client, response, channelUID.getAsString(), command.toString());
                         }, false);
                     }
                 }

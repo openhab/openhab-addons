@@ -251,4 +251,51 @@ class NukiHttpClientTest {
         assertEquals(123, response.getHardwareId());
         assertEquals("1.2.3", response.getFirmwareVersion());
     }
+
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
+    void actionIsRunOnlyWhileClientIsOpen() {
+        AtomicInteger runs = new AtomicInteger();
+        NukiHttpClient client = createClient(5);
+
+        assertTrue(client.runIfOpen(runs::incrementAndGet));
+        client.close();
+        assertFalse(client.runIfOpen(runs::incrementAndGet));
+
+        assertEquals(1, runs.get());
+    }
+
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
+    void closeWaitsForRunningActionAndRejectsLaterOnes() throws Exception {
+        NukiHttpClient client = createClient(5);
+        CountDownLatch actionStarted = new CountDownLatch(1);
+        CountDownLatch finishAction = new CountDownLatch(1);
+        AtomicBoolean lateActionRun = new AtomicBoolean();
+        CompletableFuture<Boolean> action = CompletableFuture.supplyAsync(() -> client.runIfOpen(() -> {
+            actionStarted.countDown();
+            try {
+                finishAction.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        assertTrue(actionStarted.await(10, TimeUnit.SECONDS));
+
+        Thread closing = new Thread(client::close);
+        closing.setDaemon(true);
+        closing.start();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (closing.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+        }
+        assertEquals(Thread.State.BLOCKED, closing.getState(), "close did not wait for the running action");
+
+        finishAction.countDown();
+        closing.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertTrue(action.get(10, TimeUnit.SECONDS));
+        assertFalse(client.runIfOpen(() -> lateActionRun.set(true)));
+        assertFalse(lateActionRun.get());
+    }
 }

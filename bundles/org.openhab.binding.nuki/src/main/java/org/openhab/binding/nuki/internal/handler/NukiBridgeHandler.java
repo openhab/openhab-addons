@@ -214,17 +214,19 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
     private void initializeHandlerInternal(NukiHttpClient httpClient) {
         withHttpClient(httpClient, client -> {
             BridgeInfoResponse bridgeInfoResponse = client.getBridgeInfo();
-            if (client.isClosed()) {
-                return;
-            }
             if (bridgeInfoResponse.getStatus() == HttpStatus.OK_200) {
-                updateProperty(NukiBindingConstants.PROPERTY_FIRMWARE_VERSION, bridgeInfoResponse.getFirmwareVersion());
-                updateProperty(NukiBindingConstants.PROPERTY_WIFI_FIRMWARE_VERSION,
-                        bridgeInfoResponse.getWifiFirmwareVersion());
-                updateProperty(NukiBindingConstants.PROPERTY_HARDWARE_ID,
-                        Integer.toString(bridgeInfoResponse.getHardwareId()));
-                updateProperty(NukiBindingConstants.PROPERTY_SERVER_ID,
-                        Integer.toString(bridgeInfoResponse.getServerId()));
+                if (!client.runIfOpen(() -> {
+                    updateProperty(NukiBindingConstants.PROPERTY_FIRMWARE_VERSION,
+                            bridgeInfoResponse.getFirmwareVersion());
+                    updateProperty(NukiBindingConstants.PROPERTY_WIFI_FIRMWARE_VERSION,
+                            bridgeInfoResponse.getWifiFirmwareVersion());
+                    updateProperty(NukiBindingConstants.PROPERTY_HARDWARE_ID,
+                            Integer.toString(bridgeInfoResponse.getHardwareId()));
+                    updateProperty(NukiBindingConstants.PROPERTY_SERVER_ID,
+                            Integer.toString(bridgeInfoResponse.getServerId()));
+                })) {
+                    return;
+                }
                 if (this.config.manageCallbacks) {
                     manageNukiBridgeCallbacks(httpClient);
                 }
@@ -233,11 +235,12 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
                 }
                 logger.debug("Bridge[{}] responded with status[{}]. Switching the bridge online.", this.config.ip,
                         bridgeInfoResponse.getStatus());
-                updateStatus(ThingStatus.ONLINE);
+                client.runIfOpen(() -> updateStatus(ThingStatus.ONLINE));
             } else {
                 logger.debug("Bridge[{}] responded with status[{}]. Switching the bridge offline!", this.config.ip,
                         bridgeInfoResponse.getStatus());
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, bridgeInfoResponse.getMessage());
+                client.runIfOpen(
+                        () -> updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, bridgeInfoResponse.getMessage()));
             }
         });
     }
@@ -271,7 +274,8 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
                 } else {
                     logger.debug("Bridge[{}] responded with status[{}]. Switching the bridge offline!", this.config.ip,
                             status);
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, bridgeInfoResponse.getMessage());
+                    client.runIfOpen(
+                            () -> updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, bridgeInfoResponse.getMessage()));
                 }
             });
         } else {

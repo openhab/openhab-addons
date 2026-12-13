@@ -159,14 +159,15 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
                 this.nukiHttpClient = bridgeHandler.getNukiHttpClient();
                 withHttpClient(client -> {
                     BridgeListResponse bridgeListResponse = client.getList();
-                    if (handleResponse(bridgeListResponse, null, null)) {
+                    if (handleResponse(client, bridgeListResponse, null, null)) {
                         BridgeApiListDeviceDto device = bridgeListResponse.getDevice(configuration.nukiId);
                         if (device == null) {
                             logger.warn("Configured Smart Lock [{}] not present in bridge device list",
                                     configuration.nukiId);
-                        } else {
+                        } else if (client.runIfOpen(() -> {
                             updateStatus(ThingStatus.ONLINE);
                             refreshData(device);
+                        })) {
                             stopReInitJob();
                         }
                     }
@@ -252,10 +253,12 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
                 withHttpClient(client -> {
                     BridgeLockStateResponse bridgeLockStateResponse = client.getBridgeLockState(configuration.nukiId,
                             getDeviceType());
-                    if (handleResponse(bridgeLockStateResponse, channelUID.getAsString(), command.toString())) {
-                        if (!doHandleRefreshCommand(channelUID, command, bridgeLockStateResponse)) {
-                            logger.debug("Command[{}] for channelUID[{}] not implemented!", command, channelUID);
-                        }
+                    if (handleResponse(client, bridgeLockStateResponse, channelUID.getAsString(), command.toString())) {
+                        client.runIfOpen(() -> {
+                            if (!doHandleRefreshCommand(channelUID, command, bridgeLockStateResponse)) {
+                                logger.debug("Command[{}] for channelUID[{}] not implemented!", command, channelUID);
+                            }
+                        });
                     }
                 });
             });
@@ -311,8 +314,14 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
         return true;
     }
 
-    protected boolean handleResponse(NukiBaseResponse nukiBaseResponse, @Nullable String channelUID,
-            @Nullable String command) {
+    /**
+     * Checks the response of a request and reports a failure.
+     *
+     * @param client Client which was used to make the request, nothing is reported if it was closed meanwhile
+     * @return true if the request succeeded
+     */
+    protected boolean handleResponse(NukiHttpClient client, NukiBaseResponse nukiBaseResponse,
+            @Nullable String channelUID, @Nullable String command) {
         if (nukiBaseResponse.getStatus() == 200 && nukiBaseResponse.isSuccess()) {
             logger.debug("Command[{}] succeeded for channelUID[{}] on nukiId[{}]!", command, channelUID,
                     configuration.nukiId);
@@ -328,9 +337,12 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
         logger.debug("Could not handle command[{}] for channelUID[{}] on nukiId[{}]!", command, channelUID,
                 configuration.nukiId);
 
-        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, nukiBaseResponse.getMessage());
-
-        resetState();
+        if (!client.runIfOpen(() -> {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, nukiBaseResponse.getMessage());
+            resetState();
+        })) {
+            return false;
+        }
 
         withBridgeAsync(bridge -> {
             bridge.checkBridgeOnline();

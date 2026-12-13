@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -29,7 +30,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
+import org.openhab.binding.nuki.internal.constants.NukiLinkBuilder;
 import org.openhab.binding.nuki.internal.dataexchange.NukiBaseResponse;
+import org.openhab.binding.nuki.internal.dataexchange.NukiHttpClient;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -55,6 +58,10 @@ class NukiDeviceHandlerCommunicationErrorTest {
 
     private @Mock @NonNullByDefault({}) ThingHandlerCallback callback;
 
+    /** Never used to make a request, only the state of it matters */
+    private final NukiHttpClient client = new NukiHttpClient(new HttpClient(),
+            new NukiLinkBuilder("localhost", 8080, "token", false), 1);
+
     private Thing createThing(ThingTypeUID type, String... channelIds) {
         ThingUID uid = new ThingUID(type, "device");
         List<Channel> channels = java.util.Arrays.stream(channelIds)
@@ -76,7 +83,7 @@ class NukiDeviceHandlerCommunicationErrorTest {
         NukiSmartLockHandler handler = new NukiSmartLockHandler(thing, true);
         handler.setCallback(callback);
 
-        assertFalse(handler.handleResponse(new NukiBaseResponse(408, "timeout"), null, null));
+        assertFalse(handler.handleResponse(client, new NukiBaseResponse(408, "timeout"), null, null));
 
         ChannelUID lock = channel(thing, NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK);
         verify(callback).stateUpdated(lock, UnDefType.UNDEF);
@@ -93,7 +100,7 @@ class NukiDeviceHandlerCommunicationErrorTest {
         NukiOpenerHandler handler = new NukiOpenerHandler(thing, true);
         handler.setCallback(callback);
 
-        assertFalse(handler.handleResponse(new NukiBaseResponse(408, "timeout"), null, null));
+        assertFalse(handler.handleResponse(client, new NukiBaseResponse(408, "timeout"), null, null));
 
         verify(callback).stateUpdated(channel(thing, NukiBindingConstants.CHANNEL_OPENER_STATE),
                 new DecimalType(NukiBindingConstants.OPENER_STATES_UNDEFINED));
@@ -105,8 +112,23 @@ class NukiDeviceHandlerCommunicationErrorTest {
         NukiOpenerHandler handler = new NukiOpenerHandler(thing, true);
         handler.setCallback(callback);
 
-        handler.handleResponse(new NukiBaseResponse(408, "timeout"), null, null);
+        handler.handleResponse(client, new NukiBaseResponse(408, "timeout"), null, null);
 
         verify(callback, never()).stateUpdated(eq(channel(thing, NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK)), any());
+    }
+
+    @Test
+    void nothingIsReportedForResponseOfClosedClient() {
+        Thing thing = createThing(NukiBindingConstants.THING_TYPE_SMARTLOCK,
+                NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK, NukiBindingConstants.CHANNEL_SMARTLOCK_STATE,
+                NukiBindingConstants.CHANNEL_SMARTLOCK_DOOR_STATE);
+        NukiSmartLockHandler handler = new NukiSmartLockHandler(thing, true);
+        handler.setCallback(callback);
+        client.close();
+
+        assertFalse(handler.handleResponse(client, new NukiBaseResponse(408, "timeout"), null, null));
+
+        verify(callback, never()).statusUpdated(any(), any());
+        verify(callback, never()).stateUpdated(any(), any());
     }
 }

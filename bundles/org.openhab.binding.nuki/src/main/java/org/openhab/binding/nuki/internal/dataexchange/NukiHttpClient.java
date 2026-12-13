@@ -71,6 +71,9 @@ public class NukiHttpClient implements AutoCloseable {
      * requests can be released by cancelling the lock.
      */
     private final CancellableLock requestLock = new CancellableLock();
+    /** Taken by {@link #close()} to mark the client closed and while publishing results, see {@link #runIfOpen} */
+    private final Object publishLock = new Object();
+    private volatile boolean closed;
 
     /**
      * @param requestTimeoutSeconds total time limit for a single Bridge request. Lock actions are answered by the
@@ -90,6 +93,10 @@ public class NukiHttpClient implements AutoCloseable {
      */
     @Override
     public void close() {
+        // Only marking the client is done under the lock, aborting the request is not needed to stop publishing
+        synchronized (publishLock) {
+            closed = true;
+        }
         requestLock.close();
     }
 
@@ -98,7 +105,27 @@ public class NukiHttpClient implements AutoCloseable {
      *         it must not be used anymore
      */
     public boolean isClosed() {
-        return requestLock.isClosed();
+        return closed;
+    }
+
+    /**
+     * Runs the given action unless this client is closed. Results of requests have to be published this way, as
+     * checking {@link #isClosed()} and publishing right after would leave a gap in which the client can be closed.
+     * {@link #close()} waits for an action which is running, so nothing is published after it returned.
+     *
+     * <p>
+     * The action must be quick and must not make requests, as it blocks {@link #close()}.
+     *
+     * @return true if the action was run
+     */
+    public boolean runIfOpen(Runnable action) {
+        synchronized (publishLock) {
+            if (closed) {
+                return false;
+            }
+            action.run();
+            return true;
+        }
     }
 
     private ContentResponse executeRequest(URI uri) throws InterruptedException, ExecutionException, TimeoutException {

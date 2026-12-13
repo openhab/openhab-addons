@@ -88,7 +88,7 @@ public class NukiSmartLockHandler extends AbstractNukiDeviceHandler<NukiSmartLoc
                     withHttpClient(client -> {
                         BridgeLockActionResponse bridgeLockActionResponse = client
                                 .getSmartLockAction(configuration.nukiId, action, getDeviceType());
-                        handleResponse(bridgeLockActionResponse, channelUID.getAsString(), command.toString());
+                        handleResponse(client, bridgeLockActionResponse, channelUID.getAsString(), command.toString());
                     });
 
                     return true;
@@ -101,7 +101,8 @@ public class NukiSmartLockHandler extends AbstractNukiDeviceHandler<NukiSmartLoc
                         withHttpClient(client -> {
                             BridgeLockActionResponse bridgeLockActionResponse = client
                                     .getSmartLockAction(configuration.nukiId, action, getDeviceType());
-                            handleResponse(bridgeLockActionResponse, channelUID.getAsString(), command.toString());
+                            handleResponse(client, bridgeLockActionResponse, channelUID.getAsString(),
+                                    command.toString());
                         });
                     }
                     return true;
