@@ -711,7 +711,6 @@ final class RachioWebhookCoordinator {
         updateWebhookRegistrationState(bridgeHandler, context, "requesting cloud webhook URL");
         CloudWebhookLease acquiredWebhook = null;
         boolean acquisitionSucceeded = false;
-        boolean shouldScheduleRetry = true;
         try {
             if (!isRegistrationCurrent(bridgeHandler, context)) {
                 return "";
@@ -765,7 +764,6 @@ final class RachioWebhookCoordinator {
         } catch (CloudWebhookException e) {
             String message = getString(e.getMessage());
             if (CLOUD_WEBHOOK_SERVICE_UNAVAILABLE.equals(message)) {
-                shouldScheduleRetry = false;
                 if (updateCloudWebhookFailureState(bridgeHandler, lifecycle, retryGeneration,
                         CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_STATE)) {
                     logger.debug(CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_MESSAGE);
@@ -784,7 +782,7 @@ final class RachioWebhookCoordinator {
                         e.getClass().getSimpleName());
             }
         } finally {
-            if (!acquisitionSucceeded && shouldScheduleRetry) {
+            if (!acquisitionSucceeded) {
                 scheduleCloudWebhookRetry(bridgeHandler, lifecycle, retryGeneration);
             }
             if (acquiredWebhook != null
@@ -960,7 +958,7 @@ final class RachioWebhookCoordinator {
 
     private void scheduleCloudWebhookRetry(RachioBridgeHandler bridgeHandler, LifecycleSnapshot lifecycle,
             long retryGeneration) {
-        if (!usesCloudWebhook(lifecycle.configuration())) {
+        if (!usesCloudWebhook(lifecycle.configuration()) || !cloudWebhookRegistry.hasProvider()) {
             return;
         }
         bridgeHandler.publishWebhookStateIfCurrent(lifecycle, () -> {

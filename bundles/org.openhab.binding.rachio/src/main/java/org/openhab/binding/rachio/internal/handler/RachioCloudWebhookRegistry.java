@@ -300,6 +300,10 @@ public final class RachioCloudWebhookRegistry {
         return true;
     }
 
+    synchronized boolean hasProvider() {
+        return currentProvider() != null;
+    }
+
     private @Nullable WebhookService currentProvider() {
         return providerManaged ? managedProvider : webhookServiceSupplier.get();
     }
