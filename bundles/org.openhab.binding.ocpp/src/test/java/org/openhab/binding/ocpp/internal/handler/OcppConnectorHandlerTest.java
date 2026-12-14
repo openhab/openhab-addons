@@ -1116,6 +1116,24 @@ class OcppConnectorHandlerTest {
     }
 
     @Test
+    void aProfileAnsweredAfterDisposeIsNotReplayedByARefresh() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> late = new CompletableFuture<>();
+        when(chargePoint.send(argThat(r -> r instanceof SetChargingProfileRequest))).thenReturn(late);
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(10));
+        verify(chargePoint, timeout(2000)).send(argThat(r -> r instanceof SetChargingProfileRequest));
+        handler.dispose();
+        handler.initialize();
+        handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+
+        late.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+        clearInvocations(callback);
+        command(CHANNEL_CHARGE_LIMIT, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_CHARGE_LIMIT)), any());
+    }
+
+    @Test
     void aRefreshNeverAsksTheCharger() {
         OcppChargePointHandler chargePoint = attachReadyChargePoint();
         handler.onStatusNotification(status(ChargePointStatus.Charging));
