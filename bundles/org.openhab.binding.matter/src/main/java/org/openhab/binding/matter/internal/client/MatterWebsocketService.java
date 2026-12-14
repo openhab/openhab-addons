@@ -221,17 +221,24 @@ public class MatterWebsocketService {
             } finally {
                 try {
                     Files.deleteIfExists(scriptPath);
-                    notifyExitListeners(exitCode);
                 } catch (IOException e) {
                     logger.debug("Failed to delete temporary script file", e);
                 }
 
-                if (state != ServiceState.SHUTTING_DOWN) {
-                    // the process died unexpectedly; drop a pending READY transition so it cannot flip a
-                    // dead process to READY, then schedule the restart
-                    cancelNotifyFuture();
-                    logger.debug("trying to restart, state: {}", state);
-                    scheduledStart(STARTUP_DELAY_SECONDS);
+                boolean current;
+                synchronized (this) {
+                    // Not current after stopNode() or once a newer process has replaced it
+                    current = process.equals(nodeProcess);
+                    if (current) {
+                        // the process died unexpectedly; drop a pending READY transition so it cannot flip a
+                        // dead process to READY, then schedule the restart
+                        cancelNotifyFuture();
+                        logger.debug("trying to restart, state: {}", state);
+                        scheduledStart(STARTUP_DELAY_SECONDS);
+                    }
+                }
+                if (current) {
+                    notifyExitListeners(exitCode);
                 }
             }
         });
