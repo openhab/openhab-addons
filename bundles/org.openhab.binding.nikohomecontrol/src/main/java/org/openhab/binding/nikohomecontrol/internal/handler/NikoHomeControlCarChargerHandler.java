@@ -47,6 +47,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -317,10 +318,28 @@ public class NikoHomeControlCarChargerHandler extends NikoHomeControlBaseHandler
         }
         updateState(CHANNEL_BOOST, OnOffType.from(boost));
         if (targetTime != null) {
-            updateState(CHANNEL_TARGET_TIME, DateTimeType.valueOf(targetTime));
+            if (targetTime.isEmpty()) {
+                updateState(CHANNEL_TARGET_TIME, UnDefType.UNDEF);
+            } else {
+                try {
+                    updateState(CHANNEL_TARGET_TIME, DateTimeType.valueOf(targetTime));
+                } catch (IllegalArgumentException e) {
+                    logger.debug("Invalid target time received from car charger device with ID {}: {}", deviceId,
+                            targetTime);
+                }
+            }
         }
         if (nextChargingTime != null) {
-            updateState(CHANNEL_NEXT_CHARGING_TIME, DateTimeType.valueOf(nextChargingTime));
+            if (nextChargingTime.isEmpty()) {
+                updateState(CHANNEL_NEXT_CHARGING_TIME, UnDefType.UNDEF);
+            } else {
+                try {
+                    updateState(CHANNEL_NEXT_CHARGING_TIME, DateTimeType.valueOf(nextChargingTime));
+                } catch (IllegalArgumentException e) {
+                    logger.debug("Invalid next charging time received from car charger device with ID {}: {}", deviceId,
+                            nextChargingTime);
+                }
+            }
         }
         updateStatus(ThingStatus.ONLINE);
     }
