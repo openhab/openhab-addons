@@ -25,8 +25,6 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
-import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -270,15 +268,11 @@ public class NikoHomeControlCarChargerHandler extends NikoHomeControlBaseHandler
     }
 
     private void updateProperties(NhcCarCharger nhcCarCharger) {
-        Map<String, String> properties = new HashMap<>();
-
         if (nhcCarCharger instanceof NhcCarCharger2 access) {
-            properties.put(PROPERTY_DEVICE_TYPE, access.getDeviceType());
-            properties.put(PROPERTY_DEVICE_TECHNOLOGY, access.getDeviceTechnology());
-            properties.put(PROPERTY_DEVICE_MODEL, access.getDeviceModel());
+            updateProperty(PROPERTY_DEVICE_TYPE, access.getDeviceType());
+            updateProperty(PROPERTY_DEVICE_TECHNOLOGY, access.getDeviceTechnology());
+            updateProperty(PROPERTY_DEVICE_MODEL, access.getDeviceModel());
         }
-
-        thing.setProperties(properties);
     }
 
     @Override
