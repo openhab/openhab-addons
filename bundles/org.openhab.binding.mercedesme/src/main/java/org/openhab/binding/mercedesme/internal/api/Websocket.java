@@ -67,7 +67,9 @@ import com.daimler.mbcarkit.proto.VehicleEvents.PushMessage;
 public class Websocket extends RestApi {
     // Jetty's idle timeout is bidirectional, so our own outgoing pings keep resetting it - it only acts as a
     // coarse backstop. Dead connections are detected by the missed-pong watchdog (isPongOverdue()) instead.
-    private static final int WS_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+    // set on the session in onConnect(): WebSocketClient.setIdleTimeout() would also set it on the shared HttpClient
+    // passed in, i.e. for every binding that uses it. Package-private for WebsocketTest.
+    static final int WS_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
     // Jetty's handshake timeout is off by default; without it a handshake that never gets an answer keeps the
     // state at STARTED forever because no endpoint callback fires
     private static final long WS_HANDSHAKE_TIMEOUT_MS = 30 * 1000L;
@@ -254,7 +256,6 @@ public class Websocket extends RestApi {
         if (!disposed && webSocketClient == null) {
             WebSocketClient localWebSocketClient = new WebSocketClient(httpClient);
             try {
-                localWebSocketClient.setIdleTimeout(Duration.ofMillis(WS_IDLE_TIMEOUT_MS));
                 ClientUpgradeRequest request = getClientUpgradeRequest();
                 String websocketURL = Utils.getWebsocketServer(config.region);
                 logger.trace("Websocket start {} max message size {}", websocketURL,
@@ -487,6 +488,7 @@ public class Websocket extends RestApi {
 
     @OnWebSocketOpen
     public void onConnect(Session session) {
+        session.setIdleTimeout(Duration.ofMillis(WS_IDLE_TIMEOUT_MS));
         this.session = session;
         state = WebsocketState.CONNECTED;
         pingSentAt.set(null);
