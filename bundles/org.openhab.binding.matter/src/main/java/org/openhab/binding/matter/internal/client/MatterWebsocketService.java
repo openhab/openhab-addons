@@ -175,8 +175,9 @@ public class MatterWebsocketService {
                 synchronized (this) {
                     if (startGeneration == generation) {
                         restarting.set(false);
-                        logger.warn("Failed to start the Matter Node process, retrying in {} seconds",
-                                STARTUP_RETRY_DELAY_SECONDS);
+                        logger.warn("Failed to start the Matter Node process: {}, retrying in {} seconds",
+                                e.getMessage(), STARTUP_RETRY_DELAY_SECONDS);
+                        logger.debug("Matter Node process start failure", e);
                         scheduledStart(STARTUP_RETRY_DELAY_SECONDS);
                     }
                 }
