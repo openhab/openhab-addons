@@ -35,7 +35,7 @@ It discovers and controls devices that publish Home Assistant MQTT Discovery mes
 
 `hassbridge` communicates directly with a running Home Assistant instance through its WebSocket API.
 It requires a Home Assistant server but does not require MQTT.
-Home Assistant handles the device integrations, while `hassbridge` exposes Home Assistant devices and entities as native openHAB Things, Channels, and Items.
+Home Assistant handles the device integrations, while `hassbridge` represents Home Assistant devices and entities as native openHAB Things and Channels.
 
 [[toc]]
 
