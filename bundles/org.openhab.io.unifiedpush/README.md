@@ -57,6 +57,9 @@ All endpoints except `GET /vapid` require an authenticated openHAB user, e.g. vi
 `since` is an ISO 8601 time like `2026-12-10T08:00:00.000Z`; only notifications created after it are returned.
 The endpoint is meant for catching up, e.g. when the app starts, not for polling: the notifications themselves arrive by push.
 
+Apps can call `GET /vapid` to find out whether the add-on is available: it needs no authentication and returns 404 if the add-on is not installed or not running.
+In that case, and on 401 or 403, apps should not retry periodically, but check again on the next occasion such as an app start or a change of the server connection.
+
 ## Rule Actions
 
 The actions have the same parameters as the notification actions of the [openHAB Cloud Connector](https://www.openhab.org/addons/integrations/openhabcloud/), but their own names, so both add-ons can be used side by side.
