@@ -115,7 +115,9 @@ public class DeviceRegistry implements RegistryChangeListener<User> {
 
         String key = key(user, deviceId);
         Device existing = storage.get(key);
-        if (existing == null && getDevices(user).size() >= current.maxDevicesPerUser()) {
+        // a device of the same user with this endpoint is replaced below, so it does not count
+        if (existing == null && getDevices(user).stream().filter(d -> !d.endpoint().equals(endpoint)).count() >= current
+                .maxDevicesPerUser()) {
             throw new RegistrationException(Reason.LIMIT_EXCEEDED,
                     "maximum number of " + current.maxDevicesPerUser() + " devices reached");
         }

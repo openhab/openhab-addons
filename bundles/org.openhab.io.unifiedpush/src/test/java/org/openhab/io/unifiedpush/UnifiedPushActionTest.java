@@ -109,6 +109,16 @@ class UnifiedPushActionTest {
     }
 
     @Test
+    void missingUserIsNotABroadcast() {
+        UnifiedPushAction.sendUnifiedPushNotification(null, "Door code 1234");
+        UnifiedPushAction.sendUnifiedPushNotification(" ", "Door code 1234");
+        UnifiedPushAction.hideUnifiedPushNotificationByReferenceId(null, "door");
+        UnifiedPushAction.hideUnifiedPushNotificationByTag(null, "alarm");
+
+        verify(service, never()).dispatch(any());
+    }
+
+    @Test
     void noServiceDoesNotThrow() {
         UnifiedPushAction.unsetService(service);
 

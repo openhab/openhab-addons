@@ -298,7 +298,7 @@ public class UnifiedPushService implements ActionService {
                 throw new RegistrationException(Reason.INVALID,
                         Objects.requireNonNullElse(e.getMessage(), "endpoint is not allowed"));
             } catch (UnknownHostException e) {
-                throw new RegistrationException(Reason.INVALID, "endpoint host cannot be resolved");
+                throw new RegistrationException(Reason.UNAVAILABLE, "endpoint host cannot be resolved right now");
             }
         }
         return deviceRegistry.register(user, registration);

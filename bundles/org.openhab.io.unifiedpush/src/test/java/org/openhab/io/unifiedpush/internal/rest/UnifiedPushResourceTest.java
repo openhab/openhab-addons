@@ -142,10 +142,12 @@ class UnifiedPushResourceTest {
     void refusedRegistrationMapsToStatus() throws RegistrationException {
         when(service.registerDevice(eq("alice"), any()))
                 .thenThrow(new RegistrationException(Reason.INVALID, "endpoint is missing"))
-                .thenThrow(new RegistrationException(Reason.LIMIT_EXCEEDED, "too many"));
+                .thenThrow(new RegistrationException(Reason.LIMIT_EXCEEDED, "too many"))
+                .thenThrow(new RegistrationException(Reason.UNAVAILABLE, "cannot resolve"));
 
         assertEquals(400, resource.registerDevice(user("alice", false), registration()).getStatus());
         assertEquals(409, resource.registerDevice(user("alice", false), registration()).getStatus());
+        assertEquals(503, resource.registerDevice(user("alice", false), registration()).getStatus());
         assertEquals(400, resource.registerDevice(user("alice", false), null).getStatus());
     }
 

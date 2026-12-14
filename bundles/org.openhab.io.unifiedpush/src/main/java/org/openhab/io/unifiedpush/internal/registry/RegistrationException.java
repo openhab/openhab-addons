@@ -28,7 +28,9 @@ public class RegistrationException extends Exception {
         /** A value of the registration is missing or invalid. */
         INVALID,
         /** The user already has the maximum number of devices. */
-        LIMIT_EXCEEDED
+        LIMIT_EXCEEDED,
+        /** The registration cannot be checked right now, e.g. because DNS resolution failed; try again later. */
+        UNAVAILABLE
     }
 
     private final Reason reason;

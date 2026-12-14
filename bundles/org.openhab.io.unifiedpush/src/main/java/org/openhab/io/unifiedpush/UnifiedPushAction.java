@@ -57,21 +57,24 @@ public class UnifiedPushAction {
     }
 
     @ActionDoc(text = "Sends a UnifiedPush notification to the devices of an openHAB user")
-    public static void sendUnifiedPushNotification(String user, @Nullable String message) {
+    public static void sendUnifiedPushNotification(@Nullable String user, @Nullable String message) {
         sendUnifiedPushNotification(user, message, null, null);
     }
 
     @ActionDoc(text = "Sends a UnifiedPush notification to the devices of an openHAB user")
-    public static void sendUnifiedPushNotification(String user, @Nullable String message, @Nullable String icon,
-            @Nullable String tag) {
+    public static void sendUnifiedPushNotification(@Nullable String user, @Nullable String message,
+            @Nullable String icon, @Nullable String tag) {
         sendUnifiedPushNotification(user, message, icon, tag, null, null, null, null, null, null, null);
     }
 
     @ActionDoc(text = "Sends a UnifiedPush notification to the devices of an openHAB user")
-    public static void sendUnifiedPushNotification(String user, @Nullable String message, @Nullable String icon,
-            @Nullable String tag, @Nullable String title, @Nullable String referenceId, @Nullable String onClickAction,
-            @Nullable String mediaAttachmentUrl, @Nullable String actionButton1, @Nullable String actionButton2,
-            @Nullable String actionButton3) {
+    public static void sendUnifiedPushNotification(@Nullable String user, @Nullable String message,
+            @Nullable String icon, @Nullable String tag, @Nullable String title, @Nullable String referenceId,
+            @Nullable String onClickAction, @Nullable String mediaAttachmentUrl, @Nullable String actionButton1,
+            @Nullable String actionButton2, @Nullable String actionButton3) {
+        if (isMissing("sendUnifiedPushNotification", user)) {
+            return;
+        }
         dispatch("sendUnifiedPushNotification",
                 Notification.notification(Instant.now(), user, Objects.requireNonNullElse(message, ""), icon, tag,
                         title, referenceId, onClickAction, mediaAttachmentUrl, actionButton1, actionButton2,
@@ -113,7 +116,10 @@ public class UnifiedPushAction {
     }
 
     @ActionDoc(text = "Hides the notifications with a reference id on the devices of an openHAB user")
-    public static void hideUnifiedPushNotificationByReferenceId(String user, String referenceId) {
+    public static void hideUnifiedPushNotificationByReferenceId(@Nullable String user, String referenceId) {
+        if (isMissing("hideUnifiedPushNotificationByReferenceId", user)) {
+            return;
+        }
         dispatch("hideUnifiedPushNotificationByReferenceId", Notification.hide(Instant.now(), user, referenceId, null));
     }
 
@@ -124,13 +130,27 @@ public class UnifiedPushAction {
     }
 
     @ActionDoc(text = "Hides the notifications with a tag on the devices of an openHAB user")
-    public static void hideUnifiedPushNotificationByTag(String user, String tag) {
+    public static void hideUnifiedPushNotificationByTag(@Nullable String user, String tag) {
+        if (isMissing("hideUnifiedPushNotificationByTag", user)) {
+            return;
+        }
         dispatch("hideUnifiedPushNotificationByTag", Notification.hide(Instant.now(), user, null, tag));
     }
 
     @ActionDoc(text = "Hides the notifications with a tag on the devices of all users")
     public static void hideBroadcastUnifiedPushNotificationByTag(String tag) {
         dispatch("hideBroadcastUnifiedPushNotificationByTag", Notification.hide(Instant.now(), null, null, tag));
+    }
+
+    /**
+     * A missing user must not turn into a broadcast, which {@code null} means for {@link Notification}.
+     */
+    private static boolean isMissing(String action, @Nullable String user) {
+        if (user == null || user.isBlank()) {
+            LOGGER.warn("Unable to execute {}() because no user is given", action);
+            return true;
+        }
+        return false;
     }
 
     private static void dispatch(String action, Notification notification) {

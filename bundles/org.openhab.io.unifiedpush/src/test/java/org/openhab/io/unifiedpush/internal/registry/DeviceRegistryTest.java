@@ -22,6 +22,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -170,6 +172,18 @@ class DeviceRegistryTest {
         // updating an existing device and registering for another user is still possible
         registry.register("alice", registration("b", "https://push.example.org/2b"));
         registry.register("bob", registration("c", "https://push.example.org/3"));
+    }
+
+    @Test
+    void newIdForOwnEndpointReplacesDeviceAtLimit() throws RegistrationException {
+        registry = createRegistry(new DeviceRegistry.Settings(2, false));
+        registry.register("alice", registration("a", "https://push.example.org/1"));
+        registry.register("alice", registration("b", "https://push.example.org/2"));
+
+        registry.register("alice", registration("c", "https://push.example.org/2"));
+
+        assertEquals(Set.of("a", "c"),
+                registry.getDevices("alice").stream().map(Device::deviceId).collect(Collectors.toSet()));
     }
 
     @Test

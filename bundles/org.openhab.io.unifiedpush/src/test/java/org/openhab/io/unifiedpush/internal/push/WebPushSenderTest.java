@@ -228,13 +228,30 @@ class WebPushSenderTest {
     }
 
     @Test
-    void unknownHostFails() {
+    void unknownHostFailsAfterRetries() {
         target = new PushTarget("https://unknown.example.org/up", target.p256dh(), target.auth());
 
         PushResult result = sendAndRun(message(null));
 
         assertEquals(Outcome.FAILED, result.outcome());
+        assertEquals("unknown host", result.detail());
         assertTrue(transport.requests.isEmpty());
+        assertEquals(List.of(Duration.ZERO, Duration.ofSeconds(2), Duration.ofSeconds(8)), scheduler.delays);
+    }
+
+    @Test
+    void temporaryDnsFailureIsRetried() throws IOException {
+        addresses.remove("push.example.org");
+        CompletableFuture<PushResult> future = sender.send(target, message(null));
+        assertTrue(scheduler.runNext());
+        assertFalse(future.isDone());
+
+        addresses.put("push.example.org", InetAddress.getByName("93.184.215.14"));
+        transport.respond(201);
+        assertTrue(scheduler.runNext());
+
+        assertEquals(Outcome.DELIVERED, future.join().outcome());
+        assertEquals(1, transport.requests.size());
     }
 
     @Test

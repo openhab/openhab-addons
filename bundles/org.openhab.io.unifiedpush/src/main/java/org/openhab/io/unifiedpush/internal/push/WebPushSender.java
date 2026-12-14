@@ -115,7 +115,7 @@ public class WebPushSender {
      */
     public CompletableFuture<PushResult> send(PushTarget target, PushMessage message) {
         CompletableFuture<PushResult> result = new CompletableFuture<>();
-        // endpoint check (DNS) and encryption run on the scheduler, not on the caller's thread
+        // encryption and the endpoint check (DNS) run on the scheduler, not on the caller's thread
         schedule(() -> prepare(target, message, result), Duration.ZERO, result);
         return result;
     }
@@ -133,23 +133,14 @@ public class WebPushSender {
     }
 
     private void prepare(PushTarget target, PushMessage message, CompletableFuture<PushResult> result) {
-        Settings currentSettings = settings;
         URI endpoint;
         byte[] body;
         try {
             endpoint = new URI(target.endpoint());
-            endpointPolicy.check(endpoint, currentSettings.allowHttp(), currentSettings.allowPrivate());
             body = encryptor.encrypt(message.payload(), EcKeys.fromBase64Url(target.p256dh()),
                     EcKeys.fromBase64Url(target.auth()));
         } catch (URISyntaxException e) {
             result.complete(new PushResult(Outcome.REJECTED, PushResult.NO_STATUS, "invalid endpoint URL"));
-            return;
-        } catch (EndpointNotAllowedException e) {
-            result.complete(new PushResult(Outcome.REJECTED, PushResult.NO_STATUS,
-                    Objects.requireNonNullElse(e.getMessage(), "endpoint not allowed")));
-            return;
-        } catch (UnknownHostException e) {
-            result.complete(new PushResult(Outcome.FAILED, PushResult.NO_STATUS, "unknown host"));
             return;
         } catch (IllegalArgumentException | GeneralSecurityException e) {
             // malformed keys or payload; message texts of these exceptions contain no secrets
@@ -164,6 +155,18 @@ public class WebPushSender {
             CompletableFuture<PushResult> result) {
         if (disposed) {
             result.complete(stopped());
+            return;
+        }
+        // checked on every attempt: the host is resolved again, so a temporary DNS failure is retried
+        Settings currentSettings = settings;
+        try {
+            endpointPolicy.check(endpoint, currentSettings.allowHttp(), currentSettings.allowPrivate());
+        } catch (EndpointNotAllowedException e) {
+            result.complete(new PushResult(Outcome.REJECTED, PushResult.NO_STATUS,
+                    Objects.requireNonNullElse(e.getMessage(), "endpoint not allowed")));
+            return;
+        } catch (UnknownHostException e) {
+            retryOrFail(endpoint, body, message, attempt, result, PushResult.NO_STATUS, "unknown host", null);
             return;
         }
         Map<String, String> headers;
