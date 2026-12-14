@@ -202,6 +202,31 @@ play(String context_uri, String device_id)
 play(String context_uri, String device_id, int offset, int position_ms)
 ```
 
+The `search` action searches the Spotify catalog for tracks, albums, artists and/or playlists.
+It returns a list of results, each a map with the keys `type`, `name`, `uri` and `artists` (comma separated, empty for artists and playlists).
+The `uri` of a result can be passed to the `play` action or sent to the `trackPlay` channel.
+
+```java
+search(String query)
+search(String query, String types, int limit)
+```
+
+| Parameter | Description                                                                                                  |
+|-----------|--------------------------------------------------------------------------------------------------------------|
+| `query`   | The search query, e.g. an album or artist name.                                                              |
+| `types`   | Comma separated list of types to search for: `track`, `album`, `artist`, `playlist`. Results are returned in this order. Default: all types. |
+| `limit`   | Maximum number of results per type (1-50). Default: 5.                                                       |
+
+Example (JavaScript):
+
+```javascript
+const spotify = actions.thingActions('spotify', 'spotify:player:user1');
+const results = spotify.search('Abbey Road', 'album', 1);
+if (results.size() > 0) {
+  items.getItem('spotifyTrackPlay').sendCommand(results.get(0).get('uri'));
+}
+```
+
 ## Full Example
 
 In this example there is a bridge configured with Thing ID **user1**, illustrating that the bridge is authorized to play in the context of the Spotify user account **user1**.
