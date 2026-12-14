@@ -52,8 +52,8 @@ public class HomeAssistantPythonBridge {
     private final Logger logger = LoggerFactory.getLogger(HomeAssistantPythonBridge.class);
     private final Context context;
     private final Value newRawTemplateMeth, newCommandTemplateMeth, newValueTemplateMeth, renderCommandTemplateMeth,
-            renderValueTemplateMeth, renderCommandTemplateWithVariablesMeth, renderValueTemplateWithVariablesMeth,
-            parseTemporalStateMeth, processDiscoveryConfigMeth, listMeth, decodePayloadMeth, encodePayloadMeth;
+            renderValueTemplateMeth, renderCommandTemplateWithVariablesMeth, parseTemporalStateMeth,
+            processDiscoveryConfigMeth, listMeth, decodePayloadMeth, encodePayloadMeth;
 
     @Activate
     public HomeAssistantPythonBridge() {
@@ -125,10 +125,10 @@ public class HomeAssistantPythonBridge {
                         def new_value_template(template):
                             return MqttValueTemplate(template)
 
-                        def render_value_template(template, payload, default, raw):
+                        def render_value_template(template, payload, default, raw, variables=None):
                             if raw:
                                 payload = payload.encode("latin-1")
-                            result = template.render_with_possible_json_value(payload=payload, default=default)
+                            result = template.render_with_possible_json_value(payload=payload, default=default, variables=variables)
                             return result.decode("latin-1") if isinstance(result, (bytes, bytearray)) else result
 
                         def decode_payload(payload, encoding):
@@ -142,9 +142,6 @@ public class HomeAssistantPythonBridge {
                                 return payload.encode(encoding).decode("latin-1")
                             except (LookupError, UnicodeError):
                                 return None
-
-                        def render_value_template_with_variables(template, payload, default, variables):
-                            return template.render_with_possible_json_value(payload=payload, default=default, variables=variables)
                         """);
 
         newRawTemplateMeth = bindings.getMember("new_raw_template");
@@ -155,7 +152,6 @@ public class HomeAssistantPythonBridge {
         renderValueTemplateMeth = bindings.getMember("render_value_template");
         decodePayloadMeth = bindings.getMember("decode_payload");
         encodePayloadMeth = bindings.getMember("encode_payload");
-        renderValueTemplateWithVariablesMeth = bindings.getMember("render_value_template_with_variables");
         parseTemporalStateMeth = bindings.getMember("parse_temporal_state");
         processDiscoveryConfigMeth = bindings.getMember("process_discovery_config");
         listMeth = bindings.getMember("list");
@@ -211,9 +207,9 @@ public class HomeAssistantPythonBridge {
         return encodePayloadMeth.execute(payload, encoding).asString();
     }
 
-    public String renderValueTemplate(Value template, Object payload, String defaultValue,
+    String renderValueTemplate(Value template, Object payload, String defaultValue, boolean raw,
             Map<String, @Nullable Object> variables) {
-        return renderValueTemplateWithVariablesMeth.execute(template, payload, defaultValue, variables).asString();
+        return renderValueTemplateMeth.execute(template, payload, defaultValue, raw, variables).asString();
     }
 
     public List<MqttComponentConfig> processDiscoveryConfig(String topic, String payload) {

@@ -142,7 +142,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
     public @Nullable Object transform(Object value, Map<String, @Nullable Object> variables) {
         try {
             return command ? python.renderCommandTemplate(template, value, raw, variables)
-                    : python.renderValueTemplate(template, value, defaultValue, variables);
+                    : python.renderValueTemplate(template, value, defaultValue, raw, variables);
         } catch (PolyglotException e) {
             logger.warn("Applying template for component {} failed: {}", component.getHaID().toShortTopic(),
                     e.getMessage());

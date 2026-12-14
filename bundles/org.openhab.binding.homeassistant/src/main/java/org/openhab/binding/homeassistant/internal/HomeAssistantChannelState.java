@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.homeassistant.internal;
 
+import java.util.HexFormat;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
@@ -36,6 +37,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Anton Kharuzhy - Initial contribution
  * @author Cody Cutrer - Publish raw MQTT command bytes
+ * @author Cody Cutrer - Publish byte payloads rendered during command conversion
  */
 @NonNullByDefault
 public class HomeAssistantChannelState extends ChannelState {
@@ -86,20 +88,33 @@ public class HomeAssistantChannelState extends ChannelState {
         if (!raw) {
             return super.publishValue(command);
         }
-        if (!readOnly && outgoingTransformation instanceof HomeAssistantChannelTransformation transformation) {
-            Command value = cachedValue.parseCommand(command);
+        if (!readOnly) {
+            Command value;
+            try {
+                value = cachedValue.parseCommand(command);
+            } catch (IllegalArgumentException e) {
+                if (outgoingTransformation instanceof HomeAssistantChannelTransformation) {
+                    throw e;
+                }
+                logger.debug("Ignoring unsupported command {} for raw MQTT channel {}", command, channelUID);
+                return CompletableFuture.completedFuture(false);
+            }
             if (value == null) {
                 return CompletableFuture.completedFuture(false);
             }
-            if (value instanceof QuantityType<?> quantity) {
-                value = new DecimalType(quantity.toBigDecimal());
+            String topic = command == StopMoveType.STOP && !config.stopCommandTopic.isEmpty() ? config.stopCommandTopic
+                    : getCommandTopic();
+            if (value instanceof RenderedBytes bytes) {
+                return publishRenderedBytes(topic, bytes.payload());
             }
-            if (transformation
-                    .transformChannelValue(cachedValue.getMQTTpublishValue(value, "%s")) instanceof byte[] bytes) {
-                String topic = command == StopMoveType.STOP && !config.stopCommandTopic.isEmpty()
-                        ? config.stopCommandTopic
-                        : getCommandTopic();
-                return publishRenderedBytes(topic, bytes);
+            if (outgoingTransformation instanceof HomeAssistantChannelTransformation transformation) {
+                if (value instanceof QuantityType<?> quantity) {
+                    value = new DecimalType(quantity.toBigDecimal());
+                }
+                if (transformation
+                        .transformChannelValue(cachedValue.getMQTTpublishValue(value, "%s")) instanceof byte[] bytes) {
+                    return publishRenderedBytes(topic, bytes);
+                }
             }
         }
         logger.debug("Ignoring command without a byte payload for raw MQTT channel {}", channelUID);
@@ -118,5 +133,18 @@ public class HomeAssistantChannelState extends ChannelState {
         Integer configuredQos = config.qos;
         int qos = configuredQos != null ? configuredQos : connection.getQos();
         return connection.publish(topic, payload, qos, config.retained);
+    }
+
+    /** A byte payload rendered during command conversion, before the channel publishes it. */
+    public record RenderedBytes(byte[] payload) implements Command {
+        @Override
+        public String format(String pattern) {
+            return pattern.formatted(toFullString());
+        }
+
+        @Override
+        public String toFullString() {
+            return HexFormat.of().formatHex(payload);
+        }
     }
 }
