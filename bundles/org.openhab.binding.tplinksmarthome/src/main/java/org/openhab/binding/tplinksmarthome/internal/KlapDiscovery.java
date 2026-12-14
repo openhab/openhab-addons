@@ -24,6 +24,7 @@ import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
@@ -36,6 +37,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Discovery of Kasa devices on firmware that secures the legacy protocol. They no longer answer the port 9999
@@ -65,10 +67,13 @@ final class KlapDiscovery {
     private static final String SMART_PREFIX = "SMART.";
     private static final int DEFAULT_HTTP_PORT = 80;
     private static final int DEFAULT_LOGIN_VERSION = 2;
+    // The reply members that name the protocol and login, which carry no identifier of the device or its owner
+    private static final List<String> LOGIN_MEMBERS = List.of("device_type", "device_model", "hw_ver",
+            "mgt_encrypt_schm", "tpap");
 
     /**
      * The secured login a device announces in {@code mgt_encrypt_schm.encrypt_type}, or TPAP if the reply has a
-     * {@code tpap} object.
+     * {@code tpap} object that asks for neither TLS nor device attestation.
      */
     enum Login {
         KLAP,
@@ -167,9 +172,32 @@ final class KlapDiscovery {
     }
 
     /**
+     * @return the members of a discovery reply that name the protocol and login, for the log. The MAC address, the
+     *         device id and the owner are left out.
+     */
+    static String loginMembers(final byte[] data, final int length) {
+        try {
+            if (JsonParser.parseString(json(data, length)) instanceof JsonObject reply
+                    && reply.get("result") instanceof JsonObject result) {
+                final JsonObject members = new JsonObject();
+                for (final String member : LOGIN_MEMBERS) {
+                    final @Nullable JsonElement value = result.get(member);
+                    if (value != null) {
+                        members.add(member, value);
+                    }
+                }
+                return members.toString();
+            }
+            return "no result object";
+        } catch (JsonParseException e) {
+            return "no valid JSON";
+        }
+    }
+
+    /**
      * @return the JSON of a discovery reply, without the header
      */
-    static String json(final byte[] data, final int length) {
+    private static String json(final byte[] data, final int length) {
         return length <= HEADER_LENGTH ? ""
                 : new String(data, HEADER_LENGTH, length - HEADER_LENGTH, StandardCharsets.UTF_8);
     }
@@ -195,8 +223,11 @@ final class KlapDiscovery {
                     : new JsonObject();
             final boolean smart = deviceType.startsWith(SMART_PREFIX);
             final Login login;
-            if (smart && result.get("tpap") instanceof JsonObject) {
-                // Devices that moved to TPAP may still announce AES in encrypt_type, and reject an AES handshake
+            if (smart && result.get("tpap") instanceof JsonObject tpap && tpapLevel(tpap, "tls") == 0
+                    && tpapLevel(tpap, "dac") != 1) {
+                // Devices that moved to TPAP may still announce AES in encrypt_type, and reject an AES handshake.
+                // The TPAP login supports neither TLS nor device attestation, so a device that asks for one keeps the
+                // login of encrypt_type.
                 login = Login.TPAP;
             } else {
                 try {
@@ -228,6 +259,20 @@ final class KlapDiscovery {
         } catch (final GeneralSecurityException e) {
             // Every Java runtime has to provide MD5
             throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * @return the member as the TPAP login reads it: {@code true} is 1, and a missing or malformed value is 0
+     */
+    private static int tpapLevel(final JsonObject tpap, final String member) {
+        if (!(tpap.get(member) instanceof JsonPrimitive value)) {
+            return 0;
+        }
+        try {
+            return value.isBoolean() ? (value.getAsBoolean() ? 1 : 0) : value.getAsInt();
+        } catch (final NumberFormatException e) {
+            return 0;
         }
     }
 

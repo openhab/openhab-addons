@@ -111,9 +111,44 @@ public class KlapDiscoveryTest {
                 KlapDiscovery.parse(packet, packet.length).map(KlapDiscovery.Device::login));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "\"tls\":1", "\"tls\":true", "\"tls\":0,\"dac\":1", "\"tls\":0,\"dac\":true" })
+    public void testTpapObjectAskingForTlsOrAttestationKeepsAnnouncedLogin(String members) {
+        byte[] packet = replyPacket(withTpapObject(reply("SMART.KASASWITCH", "AES", "HS200(US)"), members));
+
+        assertEquals(Optional.of(Login.AES),
+                KlapDiscovery.parse(packet, packet.length).map(KlapDiscovery.Device::login));
+    }
+
+    @Test
+    public void testLoginMembersLeaveOutDeviceAndOwnerIdentifiers() {
+        byte[] packet = replyPacket(withTpapObject(reply("SMART.KASASWITCH", "AES", "HS200(US)")));
+
+        String logged = KlapDiscovery.loginMembers(packet, packet.length);
+
+        assertTrue(logged.contains("\"device_model\":\"HS200(US)\""), logged);
+        assertTrue(logged.contains("\"encrypt_type\":\"AES\""), logged);
+        assertTrue(logged.contains("\"tpap\""), logged);
+        assertFalse(logged.contains("device_id"), logged);
+        assertFalse(logged.contains("owner"), logged);
+        assertFalse(logged.contains("mac"), logged);
+        assertFalse(logged.contains("192.168.1.20"), logged);
+    }
+
+    @Test
+    public void testLoginMembersOfMalformedReply() {
+        byte[] packet = replyPacket("not json");
+
+        assertEquals("no valid JSON", KlapDiscovery.loginMembers(packet, packet.length));
+    }
+
     private static String withTpapObject(String reply) {
+        return withTpapObject(reply, "\"tls\":0");
+    }
+
+    private static String withTpapObject(String reply, String members) {
         return reply.replace("\"mgt_encrypt_schm\"",
-                "\"tpap\":{\"tls\":0,\"pake\":[2],\"port\":80},\"mgt_encrypt_schm\"");
+                "\"tpap\":{" + members + ",\"pake\":[2],\"port\":80},\"mgt_encrypt_schm\"");
     }
 
     @Test

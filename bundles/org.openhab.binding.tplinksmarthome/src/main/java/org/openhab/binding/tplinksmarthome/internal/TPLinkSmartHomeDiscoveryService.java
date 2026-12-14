@@ -257,7 +257,7 @@ public class TPLinkSmartHomeDiscoveryService extends AbstractDiscoveryService im
     private void detectKlapThing(DatagramPacket packet) {
         if (logger.isTraceEnabled()) {
             logger.trace("Discovery reply from {} on port {}: {}", packet.getAddress().getHostAddress(),
-                    KlapDiscovery.PORT, KlapDiscovery.json(packet.getData(), packet.getLength()));
+                    KlapDiscovery.PORT, KlapDiscovery.loginMembers(packet.getData(), packet.getLength()));
         }
         final Optional<KlapDiscovery.Device> found = KlapDiscovery.parse(packet.getData(), packet.getLength());
         if (found.isEmpty()) {
