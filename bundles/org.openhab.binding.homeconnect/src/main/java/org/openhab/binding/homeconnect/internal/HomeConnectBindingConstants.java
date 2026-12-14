@@ -119,6 +119,7 @@ public class HomeConnectBindingConstants {
     public static final String CHANNEL_OPERATION_STATE = "operation_state";
     public static final String CHANNEL_ACTIVE_PROGRAM_STATE = "active_program_state";
     public static final String CHANNEL_SELECTED_PROGRAM_STATE = "selected_program_state";
+    public static final String CHANNEL_BASE_PROGRAM_STATE = "base_program_state";
     public static final String CHANNEL_BASIC_ACTIONS_STATE = "basic_actions_state";
     public static final String CHANNEL_REMOTE_START_ALLOWANCE_STATE = "remote_start_allowance_state";
     public static final String CHANNEL_REMOTE_CONTROL_ACTIVE_STATE = "remote_control_active_state";
@@ -186,6 +187,7 @@ public class HomeConnectBindingConstants {
     public static final String STATE_EVENT_PRESENT_STATE_OFF = "BSH.Common.EnumType.EventPresentState.Off";
 
     // List of program options
+    public static final String OPTION_BASE_PROGRAM = "BSH.Common.Option.BaseProgram";
     public static final String OPTION_FINISH_IN_RELATIVE = "BSH.Common.Option.FinishInRelative";
     public static final String OPTION_REMAINING_PROGRAM_TIME = "BSH.Common.Option.RemainingProgramTime";
     public static final String OPTION_PROGRAM_PROGRESS = "BSH.Common.Option.ProgramProgress";

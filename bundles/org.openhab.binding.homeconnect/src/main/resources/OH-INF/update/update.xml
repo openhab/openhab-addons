@@ -19,4 +19,12 @@
 		</instruction-set>
 	</thing-type>
 
+	<thing-type uid="homeconnect:coffeemaker">
+		<instruction-set targetVersion="1">
+			<add-channel id="base_program_state">
+				<type>homeconnect:base_program_state</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
 </update:update-descriptions>

@@ -1490,6 +1490,11 @@ public abstract class AbstractHomeConnectThingHandler extends BaseThingHandler i
     protected void processProgramOptions(List<Option> options) {
         String operationState = getOperationState();
 
+        // A program started from a favourite is reported by the API as an opaque
+        // BSH.Common.Program.Favorite.00x key. The BaseProgram option carries the program it
+        // actually runs, which is the only way to tell what the appliance is doing.
+        setStringChannelFromOption(CHANNEL_BASE_PROGRAM_STATE, options, OPTION_BASE_PROGRAM, UnDefType.UNDEF);
+
         Map.of(CHANNEL_WASHER_TEMPERATURE, OPTION_WASHER_TEMPERATURE, CHANNEL_WASHER_SPIN_SPEED,
                 OPTION_WASHER_SPIN_SPEED, CHANNEL_WASHER_IDOS1_LEVEL, OPTION_WASHER_IDOS_1_DOSING_LEVEL,
                 CHANNEL_WASHER_IDOS2_LEVEL, OPTION_WASHER_IDOS_2_DOSING_LEVEL, CHANNEL_DRYER_DRYING_TARGET,
