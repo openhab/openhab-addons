@@ -74,14 +74,14 @@ public class ImapFolderUidState {
                 logger.debug("UIDVALIDITY changed for folder '{}' ({} -> {}), resetting UID state",
                         folder.getFullName(), uidValidity, currentValidity);
             }
-            uidValidity = currentValidity;
-            initialized = true;
 
             long uidNext = uidFolder.getUIDNext();
             long baselineUid = Math.max(0, uidNext > 0 ? uidNext - 1 : resolveHighestUid(folder, uidFolder));
 
             if (skipUnread) {
+                uidValidity = currentValidity;
                 lastSeenUid = baselineUid;
+                initialized = true;
                 logger.debug("Skipping existing unread messages in folder '{}' (baseline UID={})", folder.getFullName(),
                         lastSeenUid);
                 return List.of();
@@ -89,7 +89,9 @@ public class ImapFolderUidState {
 
             Message[] unread = folder.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false));
             if (unread.length == 0) {
+                uidValidity = currentValidity;
                 lastSeenUid = baselineUid;
+                initialized = true;
                 return List.of();
             }
 
@@ -103,7 +105,9 @@ public class ImapFolderUidState {
                 }
             }
             result.sort(Comparator.comparingLong(UidMessage::uid));
+            uidValidity = currentValidity;
             lastSeenUid = Math.max(0, minUnreadUid - 1);
+            initialized = true;
             return result;
         }
 

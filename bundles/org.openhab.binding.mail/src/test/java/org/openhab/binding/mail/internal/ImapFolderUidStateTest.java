@@ -164,6 +164,42 @@ public class ImapFolderUidStateTest {
     }
 
     @Test
+    public void uidValidityChangeRecoversAfterFailedLookup() throws MessagingException {
+        IMAPFolder folder = mock(IMAPFolder.class);
+        when(folder.getFullName()).thenReturn("INBOX");
+        when(folder.getUIDValidity()).thenReturn(100L);
+        when(folder.getUIDNext()).thenReturn(50L);
+
+        ImapFolderUidState state = new ImapFolderUidState();
+        state.fetchNewMessages(folder, true);
+        assertEquals(100L, state.getUidValidity());
+        assertEquals(49L, state.getLastSeenUid());
+
+        // Server recreates mailbox with new UIDVALIDITY=200 and lower UIDs, but initial unread search fails
+        Message newMsg = mock(Message.class);
+        when(folder.getUIDValidity()).thenReturn(200L);
+        when(folder.getUIDNext()).thenReturn(2L);
+        when(folder.search(any(SearchTerm.class))).thenThrow(new MessagingException("Temporary error"))
+                .thenReturn(new Message[] { newMsg });
+        when(folder.getUID(newMsg)).thenReturn(1L);
+
+        assertThrows(MessagingException.class, () -> state.fetchNewMessages(folder, false));
+        // Previous validity and baseline must remain unchanged after failed lookup
+        assertEquals(100L, state.getUidValidity());
+        assertEquals(49L, state.getLastSeenUid());
+
+        // Next sync re-runs initialization for UIDVALIDITY=200 and delivers UID 1
+        List<UidMessage> recovered = state.fetchNewMessages(folder, false);
+        assertEquals(1, recovered.size());
+        assertSame(newMsg, recovered.get(0).message());
+        assertEquals(200L, state.getUidValidity());
+        assertEquals(0L, state.getLastSeenUid());
+
+        state.markProcessed(recovered.get(0).uid());
+        assertEquals(1L, state.getLastSeenUid());
+    }
+
+    @Test
     public void nonUidFolderFallsBackToUnseenSearch() throws MessagingException {
         Folder pop3Folder = mock(Folder.class);
         Message msg = mock(Message.class);
