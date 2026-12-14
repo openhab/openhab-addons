@@ -1096,6 +1096,17 @@ public class IpCameraHandler extends BaseThingHandler {
     }
 
     /**
+     * Requests the abilities of the camera, or of the Home Hub / NVR including all its channels. The reply is
+     * evaluated by {@link org.openhab.binding.ipcamera.internal.ReolinkHandler}.
+     */
+    public void requestReolinkAbility() {
+        // admin user in case username in config is a restricted user account. This may cause channels to be removed
+        // due to restricted user, causing missing channels to be falsely reported as a bug.
+        sendHttpPOST("/api.cgi?cmd=GetAbility" + reolinkAuth,
+                "[{ \"cmd\":\"GetAbility\", \"param\":{ \"User\":{ \"userName\":\"admin\" }}}]");
+    }
+
+    /**
      * Releases a Reolink token that is no longer used, so that the camera or NVR does not run out of sessions.
      *
      * @param auth the "&token=..." part of the URL that was used with this token
@@ -1872,8 +1883,7 @@ public class IpCameraHandler extends BaseThingHandler {
                 } else {
                     reolinkAuth = "&user=" + cameraConfig.getUser() + "&password=" + cameraConfig.getPassword();
                     // The reply to api.cgi?cmd=Login also sends this only with a token
-                    sendHttpPOST("/api.cgi?cmd=GetAbility" + reolinkAuth,
-                            "[{ \"cmd\":\"GetAbility\", \"param\":{ \"User\":{ \"userName\":\"admin\" }}}]");
+                    requestReolinkAbility();
                 }
                 if (snapshotUri.isEmpty()) {
                     // ReolinkHandler will change the snapshotUri in the response to /api.cgi?cmd=Login

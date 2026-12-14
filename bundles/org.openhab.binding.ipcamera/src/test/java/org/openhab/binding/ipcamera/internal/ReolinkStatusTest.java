@@ -179,4 +179,20 @@ public class ReolinkStatusTest {
         assertEquals(3, ch2.supportAudioAlarm.ver);
         assertEquals(3, outOfRange.ptzType.ver);
     }
+
+    @Test
+    public void offlineChannelReportsNoAbilities() {
+        // Home Hub with a camera on channel 1 that is offline because of an empty battery
+        String reply = "[{\"cmd\":\"GetAbility\",\"code\":0,\"value\":{\"Ability\":{\"abilityChn\":["
+                + "{\"supportAiPeople\":{\"permit\":6,\"ver\":1},\"battery\":{\"permit\":6,\"ver\":2}},"
+                + "{\"supportAiPeople\":{\"permit\":0,\"ver\":0},\"battery\":{\"permit\":0,\"ver\":0},"
+                + "\"ptzType\":{\"permit\":0,\"ver\":0}},{\"supportAudioAlarm\":{\"permit\":0,\"ver\":1}}]}}}]";
+        GetAbilityResponse[] response = new Gson().fromJson(reply, GetAbilityResponse[].class);
+        assertNotNull(response);
+        Ability ability = response[0].value.ability;
+        assertTrue(ReolinkHandler.hasChannelAbilities(ReolinkHandler.channelAbility(ability, 0)));
+        assertFalse(ReolinkHandler.hasChannelAbilities(ReolinkHandler.channelAbility(ability, 1)));
+        assertTrue(ReolinkHandler.hasChannelAbilities(ReolinkHandler.channelAbility(ability, 2)));
+        assertFalse(ReolinkHandler.hasChannelAbilities(ability.new AbilityChn()));
+    }
 }

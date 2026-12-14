@@ -64,6 +64,8 @@ public class ReolinkStatus {
     private final IpCameraHandler handler;
     private volatile boolean batterySupported = false;
     private volatile boolean initialized = false;
+    /** GetAbility reported no abilities for the channel, e.g. because the camera was offline. */
+    private volatile boolean abilitiesPending = false;
     private int cycle = 0;
     private int statusCycle = 0;
 
@@ -74,6 +76,7 @@ public class ReolinkStatus {
     public void dispose() {
         initialized = false;
         batterySupported = false;
+        abilitiesPending = false;
         cycle = 0;
         statusCycle = 0;
     }
@@ -89,15 +92,21 @@ public class ReolinkStatus {
     /**
      * Called after GetAbility was evaluated. Adds the supported channels to things that were created before these
      * channels existed and reads all values once.
+     *
+     * @param battery the camera channel reports a battery
+     * @param abilitiesKnown false if the Home Hub / NVR reported no abilities for the channel, e.g. because the camera
+     *            is offline. The battery channels are then kept unchanged and GetAbility is requested again once the
+     *            camera is reported online.
      */
-    public void initialize(boolean battery) {
+    public void initialize(boolean battery, boolean abilitiesKnown) {
         batterySupported = battery;
+        abilitiesPending = !abilitiesKnown;
         initialized = true;
         List<String> add = new ArrayList<>(List.of(CHANNEL_CAMERA_ONLINE, CHANNEL_CAMERA_SLEEPING,
                 CHANNEL_STORAGE_USAGE, CHANNEL_STORAGE_ERROR, CHANNEL_SPEAKER_VOLUME));
         if (battery) {
             add.addAll(List.of(CHANNEL_BATTERY_LEVEL, CHANNEL_BATTERY_LOW, CHANNEL_BATTERY_CHARGING));
-        } else {
+        } else if (abilitiesKnown) {
             removeChannels(List.of(CHANNEL_BATTERY_LEVEL, CHANNEL_BATTERY_LOW, CHANNEL_BATTERY_CHARGING));
         }
         for (String id : add) {
@@ -127,7 +136,8 @@ public class ReolinkStatus {
         int statusCycles = statusPollCycles(handler.cameraConfig.getChannelStatusInterval());
         if (statusCycles > 0 && ++statusCycle >= statusCycles) {
             statusCycle = 0;
-            if (handler.isChannelLinked(CHANNEL_CAMERA_ONLINE) || handler.isChannelLinked(CHANNEL_CAMERA_SLEEPING)) {
+            if (abilitiesPending || handler.isChannelLinked(CHANNEL_CAMERA_ONLINE)
+                    || handler.isChannelLinked(CHANNEL_CAMERA_SLEEPING)) {
                 requestChannelStatus();
             }
         }
@@ -144,7 +154,8 @@ public class ReolinkStatus {
     }
 
     private void poll(boolean all) {
-        if (all || handler.isChannelLinked(CHANNEL_CAMERA_ONLINE) || handler.isChannelLinked(CHANNEL_CAMERA_SLEEPING)) {
+        if (all || abilitiesPending || handler.isChannelLinked(CHANNEL_CAMERA_ONLINE)
+                || handler.isChannelLinked(CHANNEL_CAMERA_SLEEPING)) {
             requestChannelStatus();
         }
         if (batterySupported && (all || handler.isChannelLinked(CHANNEL_BATTERY_LEVEL)
@@ -250,6 +261,11 @@ public class ReolinkStatus {
         }
         handler.setChannelState(CHANNEL_CAMERA_ONLINE, OnOffType.from(status[0] == 1));
         handler.setChannelState(CHANNEL_CAMERA_SLEEPING, OnOffType.from(status[1] == 1));
+        if (abilitiesPending && status[0] == 1) {
+            abilitiesPending = false;
+            handler.logger.debug("Channel {} is online again, requesting its abilities.", channel());
+            handler.requestReolinkAbility();
+        }
     }
 
     public void handleBatteryResponse(String content) {
