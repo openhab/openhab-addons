@@ -108,6 +108,9 @@ public class NukiBindingConstants {
     public static final int LOCK_STATES_UNLOCKING_LOCKNGO = 1002;
     public static final int LOCK_STATES_UNLATCHING_LOCKNGO = 1007;
 
+    // Nuki Bridge API Opener States
+    public static final int OPENER_STATES_UNDEFINED = 255;
+
     // Nuki Binding Door States
     public static final int DOORSENSOR_STATES_UNAVAILABLE = 0;
     public static final int DOORSENSOR_STATES_DEACTIVATED = 1;
