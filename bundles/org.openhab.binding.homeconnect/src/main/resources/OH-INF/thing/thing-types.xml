@@ -261,6 +261,15 @@
 			<channel id="coffeemaker_drip_tray_full_state" typeId="coffeemaker_drip_tray_full_state"/>
 			<channel id="coffeemaker_water_tank_empty_state" typeId="coffeemaker_water_tank_empty_state"/>
 			<channel id="coffeemaker_bean_container_empty_state" typeId="coffeemaker_bean_container_empty_state"/>
+			<channel id="coffeemaker_counter_coffee" typeId="coffeemaker_counter_coffee"/>
+			<channel id="coffeemaker_counter_powder_coffee" typeId="coffeemaker_counter_powder_coffee"/>
+			<channel id="coffeemaker_counter_hot_water" typeId="coffeemaker_counter_hot_water"/>
+			<channel id="coffeemaker_counter_hot_water_cups" typeId="coffeemaker_counter_hot_water_cups"/>
+			<channel id="coffeemaker_counter_hot_milk" typeId="coffeemaker_counter_hot_milk"/>
+			<channel id="coffeemaker_counter_frothy_milk" typeId="coffeemaker_counter_frothy_milk"/>
+			<channel id="coffeemaker_counter_milk" typeId="coffeemaker_counter_milk"/>
+			<channel id="coffeemaker_counter_coffee_and_milk" typeId="coffeemaker_counter_coffee_and_milk"/>
+			<channel id="coffeemaker_counter_ristretto_espresso" typeId="coffeemaker_counter_ristretto_espresso"/>
 		</channels>
 		<representation-property>haId</representation-property>
 		<config-description>
@@ -419,6 +428,97 @@
 			<property>Level</property>
 		</tags>
 		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="coffeemaker_counter_coffee">
+		<item-type>Number</item-type>
+		<label>Coffee Counter</label>
+		<description>Number of prepared cups of coffee.</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="coffeemaker_counter_powder_coffee">
+		<item-type>Number</item-type>
+		<label>Powder Coffee Counter</label>
+		<description>Number of prepared cups of coffee made from ground coffee.</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="coffeemaker_counter_hot_water">
+		<item-type>Number:Volume</item-type>
+		<label>Hot Water Counter</label>
+		<description>Quantity of heated water.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Water</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="coffeemaker_counter_hot_water_cups">
+		<item-type>Number</item-type>
+		<label>Hot Water Cups Counter</label>
+		<description>Number of prepared cups of hot water.</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="coffeemaker_counter_hot_milk">
+		<item-type>Number</item-type>
+		<label>Hot Milk Counter</label>
+		<description>Number of prepared cups of hot milk.</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="coffeemaker_counter_frothy_milk">
+		<item-type>Number</item-type>
+		<label>Frothy Milk Counter</label>
+		<description>Number of prepared cups of frothy milk.</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="coffeemaker_counter_milk">
+		<item-type>Number</item-type>
+		<label>Milk Counter</label>
+		<description>Number of prepared cups of milk.</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="coffeemaker_counter_coffee_and_milk">
+		<item-type>Number</item-type>
+		<label>Coffee and Milk Counter</label>
+		<description>Number of prepared cups of coffee with milk.</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="coffeemaker_counter_ristretto_espresso">
+		<item-type>Number</item-type>
+		<label>Ristretto and Espresso Counter</label>
+		<description>Number of prepared cups of ristretto or espresso.</description>
+		<tags>
+			<point>Measurement</point>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
 	</channel-type>
 	<channel-type id="door_state">
 		<item-type>Contact</item-type>
