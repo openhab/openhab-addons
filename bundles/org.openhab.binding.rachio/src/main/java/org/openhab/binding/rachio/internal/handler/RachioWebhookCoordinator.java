@@ -67,7 +67,7 @@ final class RachioWebhookCoordinator {
     private static final Duration CLOUD_WEBHOOK_REFRESH_SAFETY_WINDOW = Duration.ofHours(1);
     private static final String CLOUD_WEBHOOK_SERVICE_UNAVAILABLE = RachioCloudWebhookRegistry.WEBHOOK_SERVICE_UNAVAILABLE;
     private static final String CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_STATE = "cloud WebhookService unavailable";
-    private static final String CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_MESSAGE = "RachioCloud: openHAB core WebhookService is not available; automatic openHAB Cloud webhook URL acquisition is disabled on this runtime";
+    private static final String CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_MESSAGE = "RachioCloud: openHAB core WebhookService is not yet available; deferring automatic openHAB Cloud webhook URL acquisition";
     private static final String MODERN_WEBHOOK_VERIFICATION_DEFERRED_STATE = "registered; verification deferred";
 
     private final Logger logger = LoggerFactory.getLogger(RachioWebhookCoordinator.class);
@@ -711,6 +711,7 @@ final class RachioWebhookCoordinator {
         updateWebhookRegistrationState(bridgeHandler, context, "requesting cloud webhook URL");
         CloudWebhookLease acquiredWebhook = null;
         boolean acquisitionSucceeded = false;
+        boolean shouldScheduleRetry = true;
         try {
             if (!isRegistrationCurrent(bridgeHandler, context)) {
                 return "";
@@ -764,9 +765,10 @@ final class RachioWebhookCoordinator {
         } catch (CloudWebhookException e) {
             String message = getString(e.getMessage());
             if (CLOUD_WEBHOOK_SERVICE_UNAVAILABLE.equals(message)) {
+                shouldScheduleRetry = false;
                 if (updateCloudWebhookFailureState(bridgeHandler, lifecycle, retryGeneration,
                         CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_STATE)) {
-                    logger.warn(CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_MESSAGE);
+                    logger.debug(CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_MESSAGE);
                 }
                 return "";
             }
@@ -782,7 +784,7 @@ final class RachioWebhookCoordinator {
                         e.getClass().getSimpleName());
             }
         } finally {
-            if (!acquisitionSucceeded) {
+            if (!acquisitionSucceeded && shouldScheduleRetry) {
                 scheduleCloudWebhookRetry(bridgeHandler, lifecycle, retryGeneration);
             }
             if (acquiredWebhook != null
