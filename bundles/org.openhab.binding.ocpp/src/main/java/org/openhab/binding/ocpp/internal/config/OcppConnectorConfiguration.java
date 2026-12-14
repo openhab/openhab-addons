@@ -25,6 +25,7 @@ public class OcppConnectorConfiguration {
     public int connectorId = 1;
     public boolean forceTxDefaultProfile = false;
     public String profilePurpose = "auto";
+    public boolean disableSmartCharging = false;
     public int profileMinIntervalMs = 0;
     public double startLimit = -1;
     public String hardwareMaxCurrentKey = "";

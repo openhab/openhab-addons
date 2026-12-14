@@ -72,7 +72,7 @@ class WebhookServletTest {
         when(localAccountHandler.getId()).thenReturn("account");
         lenient().when(timeZoneProvider.getTimeZone()).thenReturn(Objects.requireNonNull(ZoneId.systemDefault()));
         servlet = new WebhookServlet(localAccountHandler, localHttpService, new NADeserializer(localTimeZoneProvider),
-                localWebhookApi) {
+                localWebhookApi, "test-secret") {
             @Override
             protected void registerEndpoint() {
             }
