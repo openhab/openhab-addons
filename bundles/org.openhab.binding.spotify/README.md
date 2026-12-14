@@ -227,6 +227,22 @@ if (results.size() > 0) {
 }
 ```
 
+The device Thing supports the `searchAndPlay` action, which searches the Spotify catalog and plays the best match on that device.
+The first result of the first type (in the given order) with a result is played.
+It returns the played result (same keys as `search`) or an empty map if nothing was found.
+
+```java
+searchAndPlay(String query)
+searchAndPlay(String query, String types)
+```
+
+Example (JavaScript):
+
+```javascript
+const device = actions.thingActions('spotify', 'spotify:device:user1:device1');
+const played = device.searchAndPlay('Abbey Road', 'album');
+```
+
 ## Full Example
 
 In this example there is a bridge configured with Thing ID **user1**, illustrating that the bridge is authorized to play in the context of the Spotify user account **user1**.

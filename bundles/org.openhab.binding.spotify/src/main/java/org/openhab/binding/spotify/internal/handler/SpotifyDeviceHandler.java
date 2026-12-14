@@ -14,7 +14,12 @@ package org.openhab.binding.spotify.internal.handler;
 
 import static org.openhab.binding.spotify.internal.SpotifyBindingConstants.*;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.binding.spotify.internal.actions.SpotifyDeviceActions;
 import org.openhab.binding.spotify.internal.api.SpotifyApi;
 import org.openhab.binding.spotify.internal.api.exception.SpotifyException;
 import org.openhab.binding.spotify.internal.api.model.Device;
@@ -29,6 +34,7 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
@@ -59,6 +65,41 @@ public class SpotifyDeviceHandler extends BaseThingHandler {
      */
     public SpotifyDeviceHandler(Thing thing) {
         super(thing);
+    }
+
+    @Override
+    public Collection<Class<? extends ThingHandlerService>> getServices() {
+        return List.of(SpotifyDeviceActions.class);
+    }
+
+    /**
+     * Searches the Spotify catalog and plays the first result of the first type with a result on this device.
+     *
+     * @param query search query
+     * @param types types to search for, in order of preference
+     * @return the played search result or an empty map if nothing was found
+     */
+    public Map<String, String> searchAndPlay(String query, List<String> types) {
+        final SpotifyApi api = spotifyApi;
+
+        if (api == null || deviceId.isEmpty()) {
+            throw new IllegalStateException("Spotify device " + deviceName + " is not available");
+        }
+        final List<Map<String, String>> results = api.search(query, String.join(",", types), 1).toList(types);
+
+        if (results.isEmpty()) {
+            logger.debug("No Spotify search result for '{}' ({})", query, types);
+            return Map.of();
+        }
+        final Map<String, String> result = results.get(0);
+        final String uri = result.get("uri");
+
+        if (uri == null) {
+            return Map.of();
+        }
+        logger.debug("Playing Spotify search result {} for '{}' on {}", result, query, deviceName);
+        api.playTrack(deviceId, uri, 0, 0);
+        return result;
     }
 
     @Override
