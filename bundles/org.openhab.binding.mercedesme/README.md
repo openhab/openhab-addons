@@ -284,6 +284,9 @@ States and controls are depending on your vehicle capabilities.
 | rear-right          | Switch               |  AC Seat Rear Right              | X    |       |
 | zone                | Number               |  AC Zone                         | X    | X     |
 | temperature         | Number:Temperature   |  AC Desired Temperature          | X    | X     |
+| whole-car           | Switch               |  AC Whole Car                    | X    | X     |
+| temperature-left    | Number:Temperature   |  AC Temperature Left             | X    | X     |
+| temperature-right   | Number:Temperature   |  AC Temperature Right            | X    | X     |
 | activate            | Switch               |  AC Precondition Control         | X    | X     |
 | ac-status           | Number               |  AC Precondition Status          | X    |       |
 | aux-heat            | Switch               |  Auxiliary Heating               | X    | X     |
@@ -306,11 +309,32 @@ Command Options
 Automatically calculated based on your vehicle capabilities.
 Only options are shown which are supported by your vehicle.
 
-Triggers `- PRECONDCONFIGURESEATS` from [Command Name Mapping](#command-name-mapping)
+Selects the zone for the `temperature` channel.
+
+#### Whole Car
+
+Same as the _whole car_ button in the Mercedes app, switched on by default.
+
+- `ON` : every temperature command configures all zones with the same temperature.
+  Switching on takes over the front left temperature for all zones.
+- `OFF` : temperature commands configure only the addressed zone.
+
+The vehicle doesn't report this mode.
+It's switched off automatically if the vehicle reports different temperatures for front left and front right.
+After a restart of the binding it starts switched on unless the reported front temperatures differ.
+
+Note: while the vehicle is asleep the API sometimes reports 22 °C for zones which weren't part of the last command or haven't been updated for a while.
+These values are corrected with the next update of the vehicle.
+
+#### Temperature Left / Right
+
+Temperature of the front left and front right zone.
+With `whole-car` switched off each zone can be configured separately.
+Same limits as [Temperature Setting](#temperature-setting).
 
 #### Temperature Setting
 
-Pre-configure selected zone with desired temperature.
+Pre-configure the selected zone with the desired temperature, or all zones if `whole-car` is switched on.
 Minimum and maximum temperature depends on your local settings either Degree Celsius or Fahrenheit.
 
 Celsius

@@ -250,6 +250,12 @@ public class Constants {
     public static final String OH_CHANNEL_TEMPERATURE = "temperature";
     public static final String OH_CHANNEL_AUX_HEAT = "aux-heat";
     public static final String OH_CHANNEL_ZONE = "zone";
+    public static final String OH_CHANNEL_WHOLE_CAR = "whole-car";
+    public static final String OH_CHANNEL_TEMPERATURE_LEFT = "temperature-left";
+    public static final String OH_CHANNEL_TEMPERATURE_RIGHT = "temperature-right";
+    // temperature zone numbers, see Utils.getZoneNumber
+    public static final int ZONE_FRONT_LEFT = 1;
+    public static final int ZONE_FRONT_RIGHT = 2;
     public static final String OH_CHANNEL_SIGNAL = "signal";
     public static final String OH_CHANNEL_AUTO_UNLOCK = "auto-unlock";
     public static final String OH_CHANNEL_MAX_SOC = "max-soc";

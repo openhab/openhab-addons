@@ -18,7 +18,9 @@ import static org.openhab.binding.mercedesme.internal.Constants.*;
 
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeAll;
@@ -33,6 +35,7 @@ import org.openhab.binding.mercedesme.internal.utils.Utils;
 import org.openhab.core.events.EventPublisher;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -77,7 +80,7 @@ class VehicleHandlerTest {
     public static final int GROUP_COUNT = 12;
 
     public static final int ECOSCORE_UPDATE_COUNT = 4;
-    public static final int HVAC_UPDATE_COUNT = 9;
+    public static final int HVAC_UPDATE_COUNT = 10;
     public static final int POSITIONING_UPDATE_COUNT = 3;
 
     // 78 instead of 77: the full update also clears the service-distance channel because this vehicle reports days
@@ -759,6 +762,69 @@ class VehicleHandlerTest {
         assertEquals(15.5, ahm.getCommand().getDouble("temperature_in_celsius"), "60 °F rounds to 15.5 °C");
         vh.handleCommand(cuid, QuantityType.valueOf("84 °F"));
         assertEquals(29.0, ahm.getCommand().getDouble("temperature_in_celsius"), "84 °F rounds to 29.0 °C");
+    }
+
+    @Test
+    public void testWholeCar() {
+        Thing thingMock = mock(Thing.class);
+        when(thingMock.getThingTypeUID()).thenReturn(Constants.THING_TYPE_BEV);
+        when(thingMock.getUID()).thenReturn(new ThingUID("test", Constants.BEV));
+        when(thingMock.getProperties()).thenReturn(Map.of(MB_KEY_COMMAND_TEMPERATURE_CONFIGURE, "true"));
+        AccountHandlerMock ahm = new AccountHandlerMock();
+        VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
+                mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
+        vh.accountHandler = ahm;
+        vh.config = new VehicleConfiguration();
+        ThingCallbackListener updateListener = new ThingCallbackListener();
+        vh.setCallback(updateListener);
+        // front left 22 °C, front right 19 °C
+        vh.enqueueUpdate(buildTwoZoneTemperatureUpdate());
+        updateListener.waitForUpdates();
+
+        String prefix = thingMock.getUID() + ":" + Constants.GROUP_HVAC + "#";
+        assertEquals("22 °C", updateListener.updatesReceived.get(prefix + "temperature-left").toFullString(),
+                "Front left");
+        assertEquals("19 °C", updateListener.updatesReceived.get(prefix + "temperature-right").toFullString(),
+                "Front right");
+        assertEquals(OnOffType.OFF, updateListener.updatesReceived.get(prefix + "whole-car"),
+                "Different zone temperatures mean whole car is off");
+
+        // separate zones: only the addressed zone is configured
+        ChannelUID rightUid = new ChannelUID(thingMock.getUID(), Constants.GROUP_HVAC, "temperature-right");
+        vh.handleCommand(rightUid, QuantityType.valueOf("20 °C"));
+        assertEquals("[\"frontRight\"]", ahm.getCommand().getJSONArray("zones").toString(), "Front right only");
+        assertEquals(20, ahm.getCommand().getDouble("temperature_in_celsius"), "Front right temperature");
+
+        // whole car on: driver temperature is taken over for all zones
+        ChannelUID wholeCarUid = new ChannelUID(thingMock.getUID(), Constants.GROUP_HVAC, "whole-car");
+        vh.handleCommand(wholeCarUid, OnOffType.ON);
+        assertEquals(OnOffType.ON, updateListener.updatesReceived.get(prefix + "whole-car"), "Whole car on");
+        assertEquals("[\"frontLeft\",\"frontRight\"]", ahm.getCommand().getJSONArray("zones").toString(),
+                "Whole car synchronizes zones");
+        assertEquals("[22,22]", ahm.getCommand().getJSONArray("temperatures").toString(), "Driver temperature");
+
+        // whole car: every temperature command configures all zones
+        vh.handleCommand(rightUid, QuantityType.valueOf("18.5 °C"));
+        assertEquals("[18.5,18.5]", ahm.getCommand().getJSONArray("temperatures").toString(), "Zone channel");
+        ChannelUID zoneUid = new ChannelUID(thingMock.getUID(), Constants.GROUP_HVAC, "zone");
+        vh.handleCommand(zoneUid, new DecimalType(2));
+        ChannelUID tempUid = new ChannelUID(thingMock.getUID(), Constants.GROUP_HVAC, "temperature");
+        vh.handleCommand(tempUid, QuantityType.valueOf("19 °C"));
+        assertEquals("[\"frontLeft\",\"frontRight\"]", ahm.getCommand().getJSONArray("zones").toString(),
+                "Temperature channel");
+        assertEquals("[19,19]", ahm.getCommand().getJSONArray("temperatures").toString(), "Same temperature");
+
+        // whole car off: temperature channel configures the selected zone only
+        vh.handleCommand(wholeCarUid, OnOffType.OFF);
+        vh.handleCommand(tempUid, QuantityType.valueOf("21 °C"));
+        assertEquals("[\"frontRight\"]", ahm.getCommand().getJSONArray("zones").toString(), "Selected zone");
+    }
+
+    @Test
+    public void testZonesToConfigure() {
+        assertEquals(List.of(1, 2), VehicleHandler.zonesToConfigure(Set.of(2, 1), 2, true), "Whole car");
+        assertEquals(List.of(2), VehicleHandler.zonesToConfigure(Set.of(2, 1), 2, false), "Separate zones");
+        assertEquals(List.of(3), VehicleHandler.zonesToConfigure(Set.of(), 3, true), "Fallback to given zone");
     }
 
     @Test
