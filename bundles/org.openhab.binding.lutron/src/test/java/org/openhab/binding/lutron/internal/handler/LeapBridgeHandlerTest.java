@@ -61,19 +61,26 @@ import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.types.RefreshType;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * Tests connection recovery through the LEAP handler lifecycle.
  *
  * @author Cody Cutrer - Initial contribution
- * @author Christopher Smith - Button group mapping and processor detection tests
+ * @author Christopher Smith - Button group mapping, processor detection, Smart Away and battery tests
  */
 @NonNullByDefault
 @Timeout(20)
@@ -112,6 +119,7 @@ class LeapBridgeHandlerTest {
     private final BlockingQueue<ThingStatusInfo> statuses = new LinkedBlockingQueue<>();
     private final BlockingQueue<ScheduledTask> tasks = new LinkedBlockingQueue<>();
     private final BlockingQueue<Runnable> heartbeats = new LinkedBlockingQueue<>();
+    private final BlockingQueue<Runnable> batteryReads = new LinkedBlockingQueue<>();
     private final LeapBridgeHandler handler = new LeapBridgeHandler(bridge, scheduler) {
         @Override
         SSLSocket createSocket(SSLSocketFactory factory) {
@@ -150,7 +158,8 @@ class LeapBridgeHandlerTest {
         });
         when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
                 .thenAnswer(invocation -> {
-                    heartbeats.add(invocation.getArgument(0));
+                    TimeUnit unit = invocation.getArgument(3);
+                    (unit == TimeUnit.HOURS ? batteryReads : heartbeats).add(invocation.getArgument(0));
                     return mock(ScheduledFuture.class);
                 });
     }
@@ -325,8 +334,20 @@ class LeapBridgeHandlerTest {
 
         hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", productType).getBytes(StandardCharsets.UTF_8));
 
-        awaitRequest(requests, Request.getZoneStatuses());
-        awaitRequest(requests, Request.subscribeZoneStatus());
+        List<String> sent = requestsForProject(requests);
+        assertTrue(sent.contains(Request.getZoneStatuses()));
+        assertTrue(sent.contains(Request.subscribeZoneStatus()));
+        assertFalse(sent.contains(Request.subscribeAwayStatus()));
+        assertFalse(sent.contains(Request.subscribeDeviceStatus()));
+        assertFalse(sent.stream().anyMatch(LeapBridgeHandlerTest::isDeviceStatusRead));
+        assertEquals(Boolean.FALSE, handler.reportsBatteryLevels());
+
+        ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
+        handler.handleCommand(smartAway, OnOffType.ON);
+        handler.handleCommand(smartAway, RefreshType.REFRESH);
+        String marker = Request.getDevices();
+        handler.handleCommand(new ChannelUID(bridge.getUID(), "command"), new StringType(marker));
+        assertEquals(marker, requests.poll(5, TimeUnit.SECONDS));
     }
 
     @ParameterizedTest
@@ -344,15 +365,241 @@ class LeapBridgeHandlerTest {
         hub.write(PROJECT_RESPONSE.replace("\"ProductType\":\"Lutron Caseta Project\",", productType)
                 .getBytes(StandardCharsets.UTF_8));
 
-        // The occupancy subscription is the last request sent for the project definition
+        List<String> sent = requestsForProject(requests);
+        assertTrue(sent.contains(Request.getDevices()));
+        assertFalse(sent.contains(Request.subscribeZoneStatus()));
+        assertTrue(sent.contains(Request.subscribeAwayStatus()));
+        assertTrue(sent.contains(Request.subscribeDeviceStatus()));
+        assertTrue(sent.stream().anyMatch(LeapBridgeHandlerTest::isDeviceStatusRead));
+        assertEquals(Boolean.TRUE, handler.reportsBatteryLevels());
+    }
+
+    /**
+     * Collects the requests sent for a project definition. The occupancy subscription is the last of them.
+     */
+    private List<String> requestsForProject(BlockingQueue<String> requests) throws InterruptedException {
         List<String> sent = new ArrayList<>();
         do {
             String request = requests.poll(5, TimeUnit.SECONDS);
             assertNotNull(request, "Missing occupancy group subscription");
             sent.add(request);
         } while (!Request.subscribeOccupancyGroupStatus().equals(sent.get(sent.size() - 1)));
-        assertTrue(sent.contains(Request.getDevices()));
-        assertFalse(sent.contains(Request.subscribeZoneStatus()));
+        return sent;
+    }
+
+    @Test
+    void awayStatusUpdatesSmartAwayChannel() {
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
+
+        parser.handleMessage(awayStatus("Enabled"));
+        verify(callback).stateUpdated(smartAway, OnOffType.ON);
+
+        parser.handleMessage(awayStatus("Disabled"));
+        verify(callback).stateUpdated(smartAway, OnOffType.OFF);
+    }
+
+    private static String awayStatus(String enabledState) {
+        return """
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneAwayStatus",\
+                "StatusCode":"200 OK","Url":"/system/away/1/status"},"Body":{"AwayStatus":\
+                {"href":"/system/away/1/status","EnabledState":"%s","ActiveState":"Inactive"}}}\
+                """.formatted(enabledState);
+    }
+
+    @Test
+    void smartAwayCommandsBeforeTheProjectAreIgnored() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        assertNull(handler.reportsBatteryLevels());
+
+        ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
+        handler.handleCommand(smartAway, OnOffType.ON);
+        handler.handleCommand(smartAway, RefreshType.REFRESH);
+        String marker = Request.getDevices();
+        handler.handleCommand(new ChannelUID(bridge.getUID(), "command"), new StringType(marker));
+        assertEquals(marker, requests.poll(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void smartAwayCommandsAreSentToTheBridge() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+        requestsForProject(requests);
+        ChannelUID smartAway = new ChannelUID(bridge.getUID(), "smartAway");
+
+        handler.handleCommand(smartAway, OnOffType.ON);
+        awaitRequest(requests, Request.setAwayStatus(true));
+        handler.handleCommand(smartAway, OnOffType.OFF);
+        awaitRequest(requests, Request.setAwayStatus(false));
+        handler.handleCommand(smartAway, RefreshType.REFRESH);
+        awaitRequest(requests, Request.getAwayStatus());
+        handler.handleCommand(smartAway, new StringType("ON"));
+        handler.handleCommand(smartAway, RefreshType.REFRESH);
+        assertEquals(Request.getAwayStatus(), requests.poll(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void batteryLevelsAreKeptAndSentToPicos() {
+        PicoKeypadHandler pico = mock(PicoKeypadHandler.class);
+        when(pico.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(pico, mock(Thing.class));
+        LutronHandler dimmer = mock(LutronHandler.class);
+        when(dimmer.getIntegrationId()).thenReturn(2);
+        handler.childHandlerInitialized(dimmer, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage(
+                """
+                        {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                        "StatusCode":"200 OK","Url":"/device/status","ClientTag":"openhab-device-status-1"},"Body":{"DeviceStatuses":[\
+                        {"href":"/device/1/status","Device":{"href":"/device/1"},"FailedTransfers":{"Count":0}},\
+                        {"href":"/device/2/status","Device":{"href":"/device/2"},"BatteryStatus":{"LevelState":"Unknown"}},\
+                        {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Low"}}]}}""");
+
+        verify(pico).handleBatteryLevel("Low");
+        assertEquals("Low", handler.getBatteryLevel(3));
+        assertEquals("Unknown", handler.getBatteryLevel(2));
+        assertEquals("Unknown", handler.getBatteryLevel(1));
+        verify(dimmer, never()).handleUpdate(any(), any(String[].class));
+    }
+
+    @Test
+    void picoThatAStatusListLeavesOutGetsAnUnknownLevel() {
+        PicoKeypadHandler reported = mock(PicoKeypadHandler.class);
+        when(reported.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(reported, mock(Thing.class));
+        PicoKeypadHandler leftOut = mock(PicoKeypadHandler.class);
+        when(leftOut.getIntegrationId()).thenReturn(4);
+        handler.childHandlerInitialized(leftOut, mock(Thing.class));
+        assertNull(handler.getBatteryLevel(4));
+
+        new LeapMessageParser(handler).handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status","ClientTag":"openhab-device-status-1"},\
+                "Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Good"}}]}}""");
+
+        verify(reported).handleBatteryLevel("Good");
+        verify(reported, never()).handleBatteryLevel("Unknown");
+        verify(leftOut).handleBatteryLevel("Unknown");
+        assertEquals("Unknown", handler.getBatteryLevel(4));
+    }
+
+    @Test
+    void picoThatALaterReadLeavesOutGetsAnUnknownLevel() {
+        PicoKeypadHandler pico = mock(PicoKeypadHandler.class);
+        when(pico.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(pico, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        String read = """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status","ClientTag":"openhab-device-status-%d"},\
+                "Body":{"DeviceStatuses":[%s]}}""";
+        parser.handleMessage(read.formatted(1,
+                "{\"href\":\"/device/3/status\",\"Device\":{\"href\":\"/device/3\"},\"BatteryStatus\":{\"LevelState\":\"Good\"}}"));
+        assertEquals("Good", handler.getBatteryLevel(3));
+
+        // The next daily read reports the Pico without a battery level
+        parser.handleMessage(read.formatted(2, "{\"href\":\"/device/3/status\",\"Device\":{\"href\":\"/device/3\"}}"));
+
+        verify(pico).handleBatteryLevel("Unknown");
+        assertEquals("Unknown", handler.getBatteryLevel(3));
+    }
+
+    @Test
+    void batteryPushForOnePicoLeavesTheOtherPicosAsTheyAre() {
+        PicoKeypadHandler changed = mock(PicoKeypadHandler.class);
+        when(changed.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(changed, mock(Thing.class));
+        PicoKeypadHandler other = mock(PicoKeypadHandler.class);
+        when(other.getIntegrationId()).thenReturn(4);
+        handler.childHandlerInitialized(other, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status","ClientTag":"openhab-device-status-1"},\
+                "Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Good"}},\
+                {"href":"/device/4/status","Device":{"href":"/device/4"},"BatteryStatus":{"LevelState":"Good"}}]}}""");
+
+        // A push for the subscription lists only the device that changed
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Low"}}]}}""");
+
+        verify(changed).handleBatteryLevel("Low");
+        verify(other, never()).handleBatteryLevel("Unknown");
+        assertEquals("Good", handler.getBatteryLevel(4));
+    }
+
+    @Test
+    void batteryLevelsAreForgottenWhenTheBridgeIsInitializedAgain() {
+        new LeapMessageParser(handler).handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Low"}}]}}""");
+        assertEquals("Low", handler.getBatteryLevel(3));
+
+        handler.dispose();
+        handler.initialize();
+
+        assertNull(handler.getBatteryLevel(3));
+    }
+
+    @Test
+    void batteryLevelsAndSystemTypeAreForgottenWhenTheConnectionIsLost() throws Exception {
+        PipedOutputStream hub = startOnline(true, new AtomicBoolean());
+        PicoKeypadHandler pico = mock(PicoKeypadHandler.class);
+        when(pico.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(pico, mock(Thing.class));
+        hub.write(PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+        hub.write("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Low"}}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+        verify(pico, timeout(5_000)).handleBatteryLevel("Low");
+        assertEquals("Low", handler.getBatteryLevel(3));
+        assertEquals(Boolean.TRUE, handler.reportsBatteryLevels());
+
+        addConnection(false, new AtomicBoolean());
+        hub.close();
+        assertLostConnection();
+
+        assertNull(handler.getBatteryLevel(3));
+        assertNull(handler.reportsBatteryLevels());
+    }
+
+    @Test
+    void batteryLevelsAreReadAgainEveryDay() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        verify(scheduler).scheduleWithFixedDelay(any(Runnable.class), eq(24L), eq(24L), eq(TimeUnit.HOURS));
+
+        Runnable batteryRead = batteryReads.poll(5, TimeUnit.SECONDS);
+        assertNotNull(batteryRead);
+        batteryRead.run();
+
+        String request;
+        do {
+            request = requests.poll(5, TimeUnit.SECONDS);
+            assertNotNull(request, "Missing the device status read");
+        } while (!isDeviceStatusRead(request));
     }
 
     @Test
@@ -381,6 +628,17 @@ class LeapBridgeHandlerTest {
         parser.handleMessage(buttonPress(999));
 
         verify(keypad, never()).handleUpdate(any(), any(String[].class));
+    }
+
+    /**
+     * A read of /device/status, which carries a tag of its own each time.
+     */
+    private static boolean isDeviceStatusRead(String request) {
+        JsonObject json = JsonParser.parseString(request).getAsJsonObject();
+        JsonObject header = json.getAsJsonObject("Header");
+        return "ReadRequest".equals(json.get("CommuniqueType").getAsString())
+                && "/device/status".equals(header.get("Url").getAsString()) && header.has("ClientTag")
+                && header.get("ClientTag").getAsString().startsWith(Request.DEVICE_STATUS_TAG_PREFIX);
     }
 
     private static String buttonPress(int button) {
