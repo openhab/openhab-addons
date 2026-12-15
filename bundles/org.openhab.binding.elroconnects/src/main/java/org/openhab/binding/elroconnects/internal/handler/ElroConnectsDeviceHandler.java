@@ -14,9 +14,6 @@ package org.openhab.binding.elroconnects.internal.handler;
 
 import static org.openhab.binding.elroconnects.internal.ElroConnectsBindingConstants.*;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.elroconnects.internal.ElroConnectsBindingConstants.ElroDeviceType;
@@ -140,9 +137,7 @@ public class ElroConnectsDeviceHandler extends BaseThingHandler {
     protected void updateProperties(ElroConnectsBridgeHandler bridgeHandler) {
         ElroConnectsDevice device = bridgeHandler.getDevice(deviceId);
         if (device != null) {
-            Map<String, String> properties = new HashMap<>();
-            properties.put("deviceType", ElroConnectsUtil.stringOrEmpty(device.getDeviceType()));
-            thing.setProperties(properties);
+            updateProperty("deviceType", ElroConnectsUtil.stringOrEmpty(device.getDeviceType()));
         }
     }
 
