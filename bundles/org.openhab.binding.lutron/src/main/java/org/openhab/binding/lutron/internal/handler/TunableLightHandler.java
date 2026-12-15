@@ -106,6 +106,10 @@ public class TunableLightHandler extends LutronHandler {
         if (bridge == null) {
             logger.debug("Bridge unavailable for Thing: {}", thing.getUID());
         } else if (bridge.getStatus() == ThingStatus.ONLINE) {
+            if (getBridgeHandler() instanceof LeapBridgeHandler leapBridge && leapBridge.isKnownNonProcessor()) {
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-needs-processor");
+                return;
+            }
             updateStatus(ThingStatus.UNKNOWN, "Awaiting initial response");
             queryOutput(TargetType.DIMMER, OutputCommand.ACTION_ZONELEVEL);
         } else {

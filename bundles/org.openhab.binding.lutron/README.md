@@ -261,7 +261,8 @@ Thing fan porchfan [ integrationId=12 ]
 #### Tunable Lights
 
 Ketra lamps and Lumaris tape lights on RadioRA 3, HomeWorks QSX and Athena processors are interfaced with using the **tunablelight** Thing.
-It works only with a **leapbridge**.
+It works only with a **leapbridge** on a processor.
+On a Caseta or RA2 Select bridge, it goes offline with a configuration error.
 Besides `integrationId`, which is the zone ID, it accepts a `controlType` parameter that discovery sets from the zone:
 
 - "SpectrumTune" for Ketra lamps (the default);
@@ -454,6 +455,7 @@ On RadioRA 3, HomeWorks QSX and Athena processors, a leapbridge reads the button
 
 Keypads of RadioRA 3, HomeWorks QSX and Athena processors, such as Sunnata, seeTouch, Palladiom and Alisse keypads, use the **leapkeypad** Thing.
 It accepts only the `integrationId` parameter, which is the device ID of the keypad.
+On a Caseta or RA2 Select bridge, it goes offline with a configuration error, because those bridges report no keypad buttons.
 The binding reads the keypad's buttons from the processor and creates a `buttonN` trigger channel for each button, labeled with the button's engraving.
 For each button with an indicator LED, it also creates a `ledN` switch channel.
 N counts from 1 in the order of the processor's button numbers.

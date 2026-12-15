@@ -38,6 +38,9 @@ import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
@@ -172,6 +175,27 @@ class TunableLightHandlerTest {
         verify(leapBridge).sendCommand(sent.capture());
         LeapCommand leap = sent.getValue().leapCommand(leapBridge, 985);
         return String.valueOf(leap);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, OFFLINE, CONFIGURATION_ERROR", "false, UNKNOWN, NONE" })
+    void onlyAProcessorRunsATunableLight(boolean nonProcessor, ThingStatus expected, ThingStatusDetail detail) {
+        when(leapBridge.isKnownNonProcessor()).thenReturn(nonProcessor);
+        Thing thing = ThingBuilder.create(new ThingTypeUID("lutron", "tunablelight"), LIGHT_UID).withBridge(BRIDGE_UID)
+                .withConfiguration(new Configuration(Map.of("integrationId", 985, "controlType", "WhiteTune"))).build();
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(leapBridge);
+        when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(callback.getBridge(BRIDGE_UID)).thenReturn(bridge);
+        TunableLightHandler handler = new TunableLightHandler(thing);
+        handler.setCallback(callback);
+
+        handler.initialize();
+
+        ArgumentCaptor<ThingStatusInfo> status = ArgumentCaptor.forClass(ThingStatusInfo.class);
+        verify(callback, atLeastOnce()).statusUpdated(any(Thing.class), status.capture());
+        assertEquals(expected, status.getValue().getStatus());
+        assertEquals(detail, status.getValue().getStatusDetail());
     }
 
     private TunableLightHandler createHandler(String controlType) {
