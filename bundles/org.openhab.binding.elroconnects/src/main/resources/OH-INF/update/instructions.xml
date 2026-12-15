@@ -71,4 +71,12 @@
 		</instruction-set>
 	</thing-type>
 
+	<thing-type uid="elroconnects:motionsensor">
+		<instruction-set targetVersion="1">
+			<add-channel id="tamper">
+				<type>elroconnects:tamper</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
 </update:update-descriptions>

@@ -211,10 +211,14 @@
 		<channels>
 			<channel id="motionAlarm" typeId="motionalarm"/>
 			<channel id="motion" typeId="system.motion"/>
+			<channel id="tamper" typeId="tamper"/>
 			<channel id="signal" typeId="system.signal-strength"/>
 			<channel id="battery" typeId="system.battery-level"/>
 			<channel id="lowBattery" typeId="system.low-battery"/>
 		</channels>
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 		<representation-property>deviceId</representation-property>
 		<config-description>
 			<parameter name="deviceId" type="integer" required="true">
@@ -344,6 +348,16 @@
 			<point>Alarm</point>
 			<property>Presence</property>
 		</tags>
+	</channel-type>
+	<channel-type id="tamper">
+		<item-type>Switch</item-type>
+		<label>Tamper</label>
+		<description>ON when the sensor reports it has been tampered with</description>
+		<tags>
+			<point>Alarm</point>
+			<property>Tampered</property>
+		</tags>
+		<state readOnly="true"/>
 	</channel-type>
 	<channel-type id="entry">
 		<item-type>Contact</item-type>

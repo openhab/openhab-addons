@@ -80,6 +80,7 @@ public class ElroConnectsBindingConstants {
 
     public static final String ENTRY = "entry";
     public static final String MOTION = "motion";
+    public static final String TAMPER = "tamper";
 
     public static final String POWER_STATE = "powerState";
 
@@ -205,6 +206,7 @@ public class ElroConnectsBindingConstants {
         TEST,
         SILENCE,
         OPEN,
+        TAMPERED,
         FAULT,
         UNDEF
     }

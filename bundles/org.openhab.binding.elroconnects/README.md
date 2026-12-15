@@ -143,11 +143,15 @@ The `motionsensor` thing has the following channels:
 | Channel ID         | Item Type            | Access Mode | Description                                 |
 |--------------------|----------------------|:-----------:|---------------------------------------------|
 | `motion`           | Switch               | R           | on when motion detected                     |
+| `tamper`           | Switch               | R           | on when the sensor reports it has been tampered with |
 | `signal`           | Number               | R           | signal strength between 0 and 4, higher is stronger |
 | `battery`          | Number               | R           | battery level in %                          |
 | `lowBattery`       | Switch               | R           | on for low battery (below 15%)               |
 
 The `motionsensor` thing also has a trigger channel, `motionAlarm`.
+
+When the sensor reports it has been tampered with, both `tamper` and `motion` are set to ON.
+Both go back to OFF when the sensor reports its normal state again, which can take up to the `refreshInterval` of the `connector`.
 
 ### Temperature and humidity monitor
 
