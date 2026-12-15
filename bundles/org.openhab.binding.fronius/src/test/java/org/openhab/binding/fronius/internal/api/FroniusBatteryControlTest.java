@@ -15,6 +15,7 @@ package org.openhab.binding.fronius.internal.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -143,5 +144,21 @@ class FroniusBatteryControlTest {
 
         assertEquals(List.of("NaN:NaN", "23:59"),
                 Arrays.stream(control.getTimeOfUse().records()).map(record -> record.timeTable().end()).toList());
+    }
+
+    @Test
+    void powerIsValidatedBeforeItIsNarrowedToWholeWatts() throws Exception {
+        FakeInverter inverter = new FakeInverter("{\"timeofuse\":[]}", false);
+        FroniusBatteryControl control = new FroniusBatteryControl(inverter, SemverVersion.fromString("1.41.10"), "http",
+                "fronius", "customer", "secret");
+
+        // -0.5 W would be truncated to 0 W, which blocks charging, and 5 GW would wrap around to a positive int
+        assertThrows(IllegalArgumentException.class,
+                () -> control.setAllTimeSchedule(ScheduleType.CHARGE_MAX, new QuantityType<>(-0.5, Units.WATT)));
+        assertThrows(IllegalArgumentException.class, () -> control.setAllTimeSchedule(ScheduleType.CHARGE_MAX,
+                new QuantityType<>(5_000_000_000L, Units.WATT)));
+        assertThrows(IllegalArgumentException.class, () -> control.addSchedule(LocalTime.of(22, 0),
+                LocalTime.of(23, 59), ScheduleType.DISCHARGE_MAX, new QuantityType<>(-0.5, Units.WATT)));
+        assertEquals(0, control.getTimeOfUse().records().length);
     }
 }

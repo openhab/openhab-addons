@@ -14,6 +14,7 @@ package org.openhab.binding.fronius.internal.api;
 
 import static org.openhab.binding.fronius.internal.api.dto.inverter.batterycontrol.BatteriesConfig.*;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -65,6 +66,12 @@ public class FroniusBatteryControl {
 
     private static final LocalTime BEGIN_OF_DAY = LocalTime.of(0, 0);
     private static final LocalTime END_OF_DAY = LocalTime.of(23, 59);
+
+    /**
+     * Upper bound of the integer watt value of time of use entries. Declared in the config API metadata of a GEN24
+     * (firmware 1.41.10-1), which rejects values outside of 0 to this bound with HTTP 400.
+     */
+    private static final BigDecimal MAX_TIME_OF_USE_POWER = BigDecimal.valueOf(2_000_000_000);
 
     /**
      * How often written time of use settings are read back for verification before giving up. Measured on a GEN24
@@ -250,10 +257,11 @@ public class FroniusBatteryControl {
         if (powerInWatts == null) {
             throw new IllegalArgumentException("power must be convertible to Watt unit");
         }
-        if (powerInWatts.intValue() < 0) {
-            throw new IllegalArgumentException("power must be non-negative");
+        BigDecimal watts = powerInWatts.toBigDecimal();
+        if (watts.signum() < 0 || watts.compareTo(MAX_TIME_OF_USE_POWER) > 0) {
+            throw new IllegalArgumentException("power must be between 0 and " + MAX_TIME_OF_USE_POWER + " W");
         }
-        TimeOfUseRecord allTimeEntry = new TimeOfUseRecord(true, powerInWatts.intValue(), scheduleType,
+        TimeOfUseRecord allTimeEntry = new TimeOfUseRecord(true, watts.intValue(), scheduleType,
                 new TimeTableRecord(BEGIN_OF_DAY.format(TIME_FORMATTER), END_OF_DAY.format(TIME_FORMATTER)),
                 new WeekdaysRecord(true, true, true, true, true, true, true));
         modifyTimeOfUse(() -> {
@@ -317,10 +325,11 @@ public class FroniusBatteryControl {
         if (powerInWatts == null) {
             throw new IllegalArgumentException("power must be convertible to Watt unit");
         }
-        if (powerInWatts.intValue() < 0) {
-            throw new IllegalArgumentException("power must be non-negative");
+        BigDecimal watts = powerInWatts.toBigDecimal();
+        if (watts.signum() < 0 || watts.compareTo(MAX_TIME_OF_USE_POWER) > 0) {
+            throw new IllegalArgumentException("power must be between 0 and " + MAX_TIME_OF_USE_POWER + " W");
         }
-        TimeOfUseRecord holdCharge = new TimeOfUseRecord(true, powerInWatts.intValue(), scheduleType,
+        TimeOfUseRecord holdCharge = new TimeOfUseRecord(true, watts.intValue(), scheduleType,
                 new TimeTableRecord(from.format(TIME_FORMATTER), until.format(TIME_FORMATTER)),
                 new WeekdaysRecord(weekdays.contains(DayOfWeek.MONDAY), weekdays.contains(DayOfWeek.TUESDAY),
                         weekdays.contains(DayOfWeek.WEDNESDAY), weekdays.contains(DayOfWeek.THURSDAY),
