@@ -26,6 +26,9 @@
 		<item-type>String</item-type>
 		<label>Command Result</label>
 		<description>Result of the last command sent by the binding</description>
+		<tags>
+			<point>Status</point>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 	<channel-type id="cmd-id">
@@ -38,6 +41,10 @@
 		<item-type>String</item-type>
 		<label>Command Error</label>
 		<description>Error text reported by the vehicle for the last failed command</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 </thing:thing-descriptions>
