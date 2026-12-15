@@ -35,7 +35,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -70,14 +72,22 @@ import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParserCallbacks;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroupExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.ColorTuningStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.LedStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Project;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.VirtualButton;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.Zone;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneStatus;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -88,6 +98,9 @@ import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -97,6 +110,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Bob Adair - Initial contribution
  * @author Cody Cutrer - Automatic connection recovery
+ * @author Christopher Smith - Smart Away, battery status, processor zones, keypads and scene names
  */
 @NonNullByDefault
 public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessageParserCallbacks {
@@ -105,11 +119,30 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private static final int DEFAULT_HEARTBEAT_MINUTES = 1;
     private static final int CONNECTION_TIMEOUT_MILLIS = 30_000;
     private static final long KEEPALIVE_TIMEOUT_SECONDS = 30;
+    // Battery levels change slowly, and it is not known whether the bridge reports a change to subscribers
+    private static final long BATTERY_READ_HOURS = 24;
+    private static final String UNKNOWN_BATTERY_LEVEL = "Unknown";
 
     private static final String STATUS_INITIALIZING = "Initializing";
     // Processor-based systems describe their loads by area and zone, unlike the Caseta Smart Bridge
     private static final Set<String> PROCESSOR_PROJECTS = Set.of("Lutron RadioRA 3 Project", "Lutron HWQS Project",
             "Lutron Athena Project");
+
+    /** Keypad device types of processors, as pylutron-caseta lists them, plus the international seeTouch keypad */
+    public static final Set<String> KEYPAD_DEVICE_TYPES = Set.of("SeeTouchTabletopKeypad", "SunnataKeypad",
+            "SunnataHybridKeypad", "SeeTouchHybridKeypad", "SeeTouchKeypad", "SeeTouchInternational", "HomeownerKeypad",
+            "GrafikTHybridKeypad", "AlisseKeypad", "PalladiomKeypad", "PhantomKeypad");
+    private static final Set<String> PICO_DEVICE_TYPES = Set.of("Pico1Button", "Pico2Button", "Pico2ButtonRaiseLower",
+            "Pico3Button", "Pico3ButtonRaiseLower", "Pico4Button", "Pico4ButtonScene", "Pico4ButtonZone",
+            "PaddleSwitchPico");
+
+    /**
+     * A keypad button that a processor reports in an expanded button group.
+     *
+     * @param led the ID of the button's LED, or 0 if it has none
+     */
+    public record KeypadButton(int button, String label, int led) {
+    }
 
     private final Logger logger = LoggerFactory.getLogger(LeapBridgeHandler.class);
 
@@ -118,6 +151,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private int heartbeatInterval;
     private int sendDelay;
     private volatile boolean isProcessor = false;
+    // Set once the project of the current connection is read, so that isProcessor is valid
+    private volatile boolean projectKnown = false;
+    // Set once the status list of every device arrives on the current connection
+    private volatile boolean batteryLevelsRead = false;
 
     private @NonNullByDefault({}) SSLSocketFactory sslsocketfactory;
     private @Nullable SSLSocket sslsocket;
@@ -138,6 +175,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private @Nullable Thread readerThread;
 
     private @Nullable ScheduledFuture<?> keepAliveJob;
+    private @Nullable ScheduledFuture<?> batteryReadJob;
     private @Nullable ScheduledFuture<?> keepAliveReconnectJob;
     private @Nullable ScheduledFuture<?> connectRetryJob;
     private long keepAliveSequence;
@@ -145,6 +183,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private final Map<Integer, Integer> zoneToDevice = new HashMap<>();
     private final Map<Integer, Integer> deviceToZone = new HashMap<>();
     private final Object zoneMapsLock = new Object();
+    // Zones of a processor by ID, read per area. Processors number devices and zones from one sequence, so a zone that
+    // no device claims, such as a panel load or a Ketra lamp, is addressed by its zone ID. Guarded by zoneMapsLock.
+    private final Map<Integer, Zone> processorZones = new HashMap<>();
 
     private final Object zoneIdToNameLock = new Object();
     private final Map<Integer, String> zoneIdToName = new HashMap<>();
@@ -154,11 +195,22 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private @Nullable Map<Integer, List<Integer>> deviceButtonMap;
     private Map<Integer, Integer> buttonToDevice = new HashMap<>();
     private final Object deviceButtonMapLock = new Object();
+    // Buttons of processor keypads and Picos, which /buttongroup does not list, in the order of their index. Guarded by
+    // deviceButtonMapLock.
+    private final Map<Integer, List<KeypadButton>> expandedButtons = new HashMap<>();
+    private final Map<Integer, Integer> expandedButtonToDevice = new HashMap<>();
+    private final Map<Integer, Integer> ledToDevice = new HashMap<>();
+    // Devices whose buttons and LEDs are subscribed on the current connection
+    private final Set<Integer> subscribedKeypads = new HashSet<>();
+    // Names of the programmed virtual buttons (scenes), by button number
+    private volatile Map<Integer, String> sceneNames = Map.of();
 
     private volatile boolean deviceDataLoaded = false;
     private volatile boolean buttonDataLoaded = false;
 
     private final Map<Integer, LutronHandler> childHandlerMap = new ConcurrentHashMap<>();
+    // Last battery level reported for each device, for handlers that initialize after the report
+    private final Map<Integer, String> batteryLevels = new ConcurrentHashMap<>();
     private final Map<Integer, OGroupHandler> groupHandlerMap = new ConcurrentHashMap<>();
 
     private @Nullable LeapDeviceDiscoveryService discoveryService;
@@ -191,6 +243,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
         childHandlerMap.clear();
         groupHandlerMap.clear();
+        batteryLevels.clear();
+        batteryLevelsRead = false;
 
         config = getConfigAs(LeapBridgeConfig.class);
         String keystorePassword = (config.keystorePassword == null) ? "" : config.keystorePassword;
@@ -392,6 +446,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
         keepAliveJob = connectionScheduler.scheduleWithFixedDelay(() -> sendKeepAlive(generation), heartbeatInterval,
                 heartbeatInterval, TimeUnit.MINUTES);
+        batteryReadJob = connectionScheduler.scheduleWithFixedDelay(() -> readBatteryLevels(generation),
+                BATTERY_READ_HOURS, BATTERY_READ_HOURS, TimeUnit.HOURS);
         readerThread.start();
         senderThread.start();
         updateStatus(ThingStatus.OFFLINE, STATUS_INITIALIZING);
@@ -424,6 +480,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             keepAliveJob.cancel(false);
             this.keepAliveJob = null;
         }
+        ScheduledFuture<?> batteryReadJob = this.batteryReadJob;
+        if (batteryReadJob != null) {
+            batteryReadJob.cancel(false);
+            this.batteryReadJob = null;
+        }
         cancelKeepAliveTimeout();
 
         SSLSocket socket = sslsocket;
@@ -442,6 +503,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         connectionInitialized = false;
         deviceDataLoaded = false;
         buttonDataLoaded = false;
+        projectKnown = false;
+        // The bridge sends all levels again on the next connection
+        batteryLevels.clear();
+        batteryLevelsRead = false;
     }
 
     private void closeSocket(@Nullable SSLSocket socket) {
@@ -583,7 +648,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         // dispatch update to proper thing handler
         LutronHandler handler = findThingHandler(integrationId);
         if (handler != null) {
-            if (zoneStatus.fanSpeed != null) {
+            if (zoneStatus.ccoLevel != null) {
+                // A CCO zone reports Closed or Open instead of a level
+                handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_STATE.toString(),
+                        "Closed".equals(zoneStatus.ccoLevel) ? "100" : "0");
+            } else if (zoneStatus.fanSpeed != null) {
                 // handle fan controller
                 FanSpeedType fanSpeed = zoneStatus.fanSpeed;
                 try {
@@ -595,15 +664,27 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                     logger.warn("Runtime exception while processing update");
                 }
             } else {
-                // handle switch/dimmer/shade
+                // handle switch/dimmer/shade/blind
                 try {
-                    handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(),
-                            Integer.valueOf(zoneStatus.level).toString());
+                    Integer level = zoneStatus.level;
+                    if (level != null) {
+                        handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(),
+                                level.toString());
+                    }
+                    Integer tilt = zoneStatus.tilt;
+                    if (tilt != null) {
+                        handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_TILTLEVEL.toString(),
+                                tilt.toString());
+                    }
                 } catch (NumberFormatException e) {
                     logger.warn("Number format exception parsing update");
                 } catch (RuntimeException e) {
                     logger.warn("Runtime exception while processing update");
                 }
+            }
+            ColorTuningStatus colorTuning = zoneStatus.colorTuningStatus;
+            if (colorTuning != null && handler instanceof TunableLightHandler tunableLight) {
+                tunableLight.handleColorTuning(colorTuning);
             }
         } else {
             logger.debug("No thing configured for integration ID {}", integrationId);
@@ -686,7 +767,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             int deviceId = device.getDevice();
             int zoneId = device.getZone();
 
-            if (zoneId > 0 && deviceId > 0) {
+            if (zoneId > 0 && deviceId > 0 && claimsZone(device)) {
                 zoneToDevice.put(zoneId, deviceId);
                 deviceToZone.put(deviceId, zoneId);
             }
@@ -713,7 +794,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                 Integer zoneid = device.getZone();
                 Integer deviceid = device.getDevice();
                 logger.trace("Found device: {} id: {} zone: {}", device.name, deviceid, zoneid);
-                if (zoneid > 0 && deviceid > 0) {
+                if (zoneid > 0 && deviceid > 0 && claimsZone(device)) {
                     zoneToDevice.put(zoneid, deviceid);
                     deviceToZone.put(deviceid, zoneid);
                 }
@@ -729,6 +810,170 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         if (discoveryService != null) {
             discoveryService.processDeviceDefinitions(deviceList, zoneIdToName, areaIdToName);
         }
+        discoverUnclaimedZones();
+
+        if (isProcessor) {
+            if (discoveryService != null) {
+                discoveryService.processOccupancySensorAreas(deviceList, areaIdToName);
+            }
+            for (Device device : deviceList) {
+                int deviceId = device.getDevice();
+                String deviceType = device.deviceType;
+                if (deviceId > 0 && deviceType != null
+                        && (KEYPAD_DEVICE_TYPES.contains(deviceType) || PICO_DEVICE_TYPES.contains(deviceType))) {
+                    sendCommand(new LeapCommand(Request.getExpandedButtonGroups(deviceId)));
+                }
+            }
+        }
+    }
+
+    @Override
+    public void handleMultipleButtonGroupExpandedDefinition(List<ButtonGroupExpanded> buttonGroups) {
+        Map<Integer, List<KeypadButton>> byDevice = new HashMap<>();
+        for (ButtonGroupExpanded group : buttonGroups) {
+            int deviceId = group.getParentDevice();
+            ButtonGroupExpanded.Button[] groupButtons = group.buttons;
+            if (deviceId <= 0 || groupButtons == null) {
+                continue;
+            }
+            List<KeypadButton> buttons = new ArrayList<>(byDevice.getOrDefault(deviceId, List.of()));
+            Arrays.stream(groupButtons).sorted(Comparator.comparingInt(button -> button.buttonNumber))
+                    .map(button -> new KeypadButton(button.getButton(), button.getLabel(), button.getLed()))
+                    .forEach(buttons::add);
+            byDevice.put(deviceId, buttons);
+        }
+
+        // A discovery scan reads the buttons again, so only subscribe and notify when something changed
+        Set<Integer> toSubscribe = new HashSet<>();
+        Set<Integer> changed = new HashSet<>();
+        synchronized (deviceButtonMapLock) {
+            for (Entry<Integer, List<KeypadButton>> entry : byDevice.entrySet()) {
+                int deviceId = entry.getKey();
+                if (!entry.getValue().equals(expandedButtons.get(deviceId))) {
+                    changed.add(deviceId);
+                }
+                if (subscribedKeypads.add(deviceId) || changed.contains(deviceId)) {
+                    toSubscribe.add(deviceId);
+                }
+                expandedButtonToDevice.values().removeIf(device -> device == deviceId);
+                ledToDevice.values().removeIf(device -> device == deviceId);
+                expandedButtons.put(deviceId, List.copyOf(entry.getValue()));
+                for (KeypadButton button : entry.getValue()) {
+                    expandedButtonToDevice.put(button.button(), deviceId);
+                    if (button.led() > 0) {
+                        ledToDevice.put(button.led(), deviceId);
+                    }
+                }
+            }
+        }
+
+        for (Entry<Integer, List<KeypadButton>> entry : byDevice.entrySet()) {
+            if (toSubscribe.contains(entry.getKey())) {
+                for (KeypadButton button : entry.getValue()) {
+                    sendCommand(new LeapCommand(Request.subscribeButtonStatus(button.button())));
+                    if (button.led() > 0) {
+                        sendCommand(new LeapCommand(Request.subscribeLedStatus(button.led())));
+                    }
+                }
+            }
+            if (changed.contains(entry.getKey())
+                    && findThingHandler(entry.getKey()) instanceof LeapKeypadHandler keypad) {
+                keypad.buttonsChanged();
+            }
+        }
+    }
+
+    @Override
+    public void handleLedStatus(LedStatus ledStatus) {
+        int led = ledStatus.getLed();
+        int deviceId;
+        int index;
+        synchronized (deviceButtonMapLock) {
+            Integer device = ledToDevice.get(led);
+            List<KeypadButton> buttons = device == null ? null : expandedButtons.get(device);
+            if (device == null || buttons == null) {
+                logger.debug("Unable to map LED {} to device", led);
+                return;
+            }
+            deviceId = device;
+            index = 1;
+            while (index <= buttons.size() && buttons.get(index - 1).led() != led) {
+                index++;
+            }
+            if (index > buttons.size()) {
+                logger.debug("LED {} is not among the buttons of device {}", led, device);
+                return;
+            }
+        }
+        LutronHandler handler = findThingHandler(deviceId);
+        if (handler != null) {
+            handler.handleUpdate(LutronCommandType.DEVICE, String.valueOf(index),
+                    DeviceCommand.ACTION_LED_STATE.toString(),
+                    ("On".equals(ledStatus.state) ? DeviceCommand.LED_ON : DeviceCommand.LED_OFF).toString());
+        } else {
+            logger.debug("No thing configured for integration ID {}", deviceId);
+        }
+    }
+
+    @Override
+    public void handleMultipleVirtualButtonDefinition(List<VirtualButton> virtualButtons) {
+        Map<Integer, String> names = new HashMap<>();
+        for (VirtualButton virtualButton : virtualButtons) {
+            String name = virtualButton.name;
+            // Like pylutron-caseta, skip the unnamed virtual buttons of scene Picos
+            if (virtualButton.isProgrammed && name != null && !name.isBlank() && virtualButton.getButton() > 0) {
+                names.put(virtualButton.getButton(), name);
+            }
+        }
+        if (names.equals(sceneNames)) {
+            return;
+        }
+        sceneNames = Map.copyOf(names);
+        for (LutronHandler handler : childHandlerMap.values()) {
+            if (handler instanceof VirtualKeypadHandler virtualKeypad) {
+                virtualKeypad.sceneNamesChanged();
+            }
+        }
+    }
+
+    /**
+     * Returns the name of the scene of a virtual button, or null if the button is not programmed.
+     */
+    public @Nullable String getSceneName(int virtualButton) {
+        return sceneNames.get(virtualButton);
+    }
+
+    /**
+     * Returns whether the bridge is a RadioRA 3, HomeWorks QSX or Athena processor rather than a Caseta or RA2 Select
+     * bridge.
+     */
+    public boolean isProcessor() {
+        return isProcessor;
+    }
+
+    /**
+     * Returns whether the bridge is known to be a Caseta or RA2 Select bridge, which lacks the processor features of
+     * RadioRA 3, HomeWorks QSX and Athena. Until the project of the current connection is read, this is false.
+     */
+    public boolean isKnownNonProcessor() {
+        return projectKnown && !isProcessor;
+    }
+
+    /**
+     * Returns the buttons that a processor reports for a keypad or Pico, in the order of their index.
+     */
+    public List<KeypadButton> getKeypadButtons(int deviceId) {
+        synchronized (deviceButtonMapLock) {
+            return expandedButtons.getOrDefault(deviceId, List.of());
+        }
+    }
+
+    /**
+     * Returns the ID of the LED of the button at an index, counted from 1, or 0 if there is none.
+     */
+    public int getLed(int deviceId, int index) {
+        List<KeypadButton> buttons = getKeypadButtons(deviceId);
+        return index >= 1 && index <= buttons.size() ? buttons.get(index - 1).led() : 0;
     }
 
     @Override
@@ -761,6 +1006,57 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         if (discoveryService != null) {
             discoveryService.setAreas(areaList);
         }
+
+        if (isProcessor) {
+            for (Area area : areaList) {
+                int areaId = area.getArea();
+                if (areaId > 0) {
+                    sendCommand(new LeapCommand(Request.getAssociatedZones(areaId)));
+                }
+            }
+        }
+    }
+
+    @Override
+    public void handleMultipleZoneDefinition(List<Zone> zones) {
+        List<Integer> unclaimedZones = new ArrayList<>();
+        synchronized (zoneMapsLock) {
+            for (Zone zone : zones) {
+                int zoneId = zone.getZone();
+                if (zoneId > 0 && processorZones.put(zoneId, zone) == null && !zoneToDevice.containsKey(zoneId)) {
+                    unclaimedZones.add(zoneId);
+                }
+            }
+        }
+        // The status of these zones arrived before they could be mapped, and their Things' queries were dropped
+        for (int zoneId : unclaimedZones) {
+            sendCommand(new LeapCommand(Request.getZoneStatus(zoneId)));
+        }
+        if (deviceDataLoaded) {
+            discoverUnclaimedZones();
+        }
+    }
+
+    /**
+     * Proposes the processor zones that no device claims. Zones are only proposed after the device list is complete,
+     * so that a zone of a discovered device is not proposed a second time.
+     */
+    private void discoverUnclaimedZones() {
+        LeapDeviceDiscoveryService discoveryService = this.discoveryService;
+        if (discoveryService == null) {
+            return;
+        }
+        List<Zone> unclaimed = new ArrayList<>();
+        synchronized (zoneMapsLock) {
+            for (Entry<Integer, Zone> entry : processorZones.entrySet()) {
+                if (!zoneToDevice.containsKey(entry.getKey())) {
+                    unclaimed.add(entry.getValue());
+                }
+            }
+        }
+        if (!unclaimed.isEmpty()) {
+            discoveryService.processZoneDefinitions(unclaimed, areaIdToName);
+        }
     }
 
     @Override
@@ -774,19 +1070,35 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     @Override
     public void handleProjectDefinition(Project project) {
         isProcessor = project.productType != null && PROCESSOR_PROJECTS.contains(project.productType);
+        projectKnown = true;
+        // Read the zones of the areas again on each connection, so that zones removed from the project are dropped
+        synchronized (zoneMapsLock) {
+            processorZones.clear();
+        }
+        synchronized (deviceButtonMapLock) {
+            subscribedKeypads.clear();
+        }
 
         if (project.masterDeviceList.devices.length > 0 && project.masterDeviceList.devices[0].href != null) {
             sendCommand(new LeapCommand(Request.getDevices(true)));
         }
 
         sendCommand(new LeapCommand(Request.getButtonGroups()));
+        sendCommand(new LeapCommand(Request.getVirtualButtons()));
         queryDiscoveryData();
 
         if (!isProcessor) {
             logger.debug("Caseta Bridge Detected: {}", project.productType);
+            // Smart Away and device status are read the way pylutron-caseta reads them, on Caseta bridges only
+            sendCommand(new LeapCommand(Request.subscribeAwayStatus()));
+            sendCommand(new LeapCommand(Request.subscribeDeviceStatus()));
+            // A subscribe response is not paged, so a read gets the levels of every device
+            sendCommand(new LeapCommand(Request.getDeviceStatuses()));
         } else {
             logger.debug("Detected a processor-based system: {}", project.productType);
             sendCommand(new LeapCommand(Request.subscribeZoneStatus()));
+            // Processors report occupancy per area, as pylutron-caseta reads it
+            sendCommand(new LeapCommand(Request.subscribeAreaStatus()));
         }
         sendCommand(new LeapCommand(Request.subscribeOccupancyGroupStatus()));
     }
@@ -835,6 +1147,84 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             }
         } else {
             logger.debug("No thing configured for integration ID {}", integrationId);
+        }
+    }
+
+    @Override
+    public void handleAwayStatus(AwayStatus awayStatus) {
+        State state;
+        if ("Enabled".equals(awayStatus.enabledState)) {
+            state = OnOffType.ON;
+        } else if ("Disabled".equals(awayStatus.enabledState)) {
+            state = OnOffType.OFF;
+        } else {
+            logger.debug("Unknown Smart Away state {}", awayStatus.enabledState);
+            state = UnDefType.UNDEF;
+        }
+        updateState(CHANNEL_SMART_AWAY, state);
+    }
+
+    @Override
+    public void handleDeviceStatus(DeviceStatus deviceStatus) {
+        int deviceId = deviceStatus.getDevice();
+        DeviceStatus.BatteryStatus batteryStatus = deviceStatus.batteryStatus;
+        String level = batteryStatus == null ? null : batteryStatus.levelState;
+        if (deviceId <= 0 || level == null) {
+            return;
+        }
+        batteryLevels.put(deviceId, level);
+        if (findThingHandler(deviceId) instanceof PicoKeypadHandler pico) {
+            pico.handleBatteryLevel(level);
+        }
+    }
+
+    /**
+     * Replaces the battery levels with those of a complete status list. A device that the list leaves out, or reports
+     * without a battery level, has an unknown level, so a Pico that the bridge no longer reports does not keep showing
+     * its last level.
+     */
+    @Override
+    public void handleDeviceStatuses(List<DeviceStatus> deviceStatuses) {
+        Set<Integer> reported = new HashSet<>();
+        for (DeviceStatus deviceStatus : deviceStatuses) {
+            DeviceStatus.BatteryStatus batteryStatus = deviceStatus.batteryStatus;
+            if (batteryStatus != null && batteryStatus.levelState != null) {
+                reported.add(deviceStatus.getDevice());
+            }
+            handleDeviceStatus(deviceStatus);
+        }
+        batteryLevels.keySet().retainAll(reported);
+        batteryLevelsRead = true;
+        for (LutronHandler child : childHandlerMap.values()) {
+            if (child instanceof PicoKeypadHandler pico && !reported.contains(pico.getIntegrationId())) {
+                pico.handleBatteryLevel(UNKNOWN_BATTERY_LEVEL);
+            }
+        }
+    }
+
+    /**
+     * Returns the last battery level the bridge reported for a device, such as Good, Low or Unknown. A device that
+     * the last status list left out has the level Unknown. Before the first list of a connection arrives, the level
+     * is null.
+     */
+    @Nullable
+    String getBatteryLevel(int deviceId) {
+        String level = batteryLevels.get(deviceId);
+        return level == null && batteryLevelsRead ? UNKNOWN_BATTERY_LEVEL : level;
+    }
+
+    /**
+     * Whether the bridge reports battery levels: true on a Caseta bridge, false on a processor, and null until the
+     * project of the current connection is read.
+     */
+    @Nullable
+    Boolean reportsBatteryLevels() {
+        return projectKnown ? !isProcessor : null;
+    }
+
+    private synchronized void readBatteryLevels(long generation) {
+        if (generation == connectionGeneration && !isProcessor) {
+            sendCommand(new LeapCommand(Request.getDeviceStatuses()));
         }
     }
 
@@ -895,18 +1285,17 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
      */
     public int getButton(int integrationID, int component) {
         synchronized (deviceButtonMapLock) {
-            if (deviceButtonMap != null) {
-                List<Integer> buttonList = deviceButtonMap.get(integrationID);
-                if (buttonList != null && component <= buttonList.size()) {
-                    return buttonList.get(component - 1);
-                } else {
-                    logger.debug("Could not find button component {} for id {}", component, integrationID);
-                    return 0;
-                }
-            } else {
-                logger.debug("Device to button map not populated");
-                return 0;
+            Map<Integer, List<Integer>> deviceButtonMap = this.deviceButtonMap;
+            List<Integer> buttonList = deviceButtonMap == null ? null : deviceButtonMap.get(integrationID);
+            List<KeypadButton> expanded = expandedButtons.get(integrationID);
+            if (buttonList == null && expanded != null) {
+                buttonList = expanded.stream().map(KeypadButton::button).toList();
             }
+            if (buttonList != null && component >= 1 && component <= buttonList.size()) {
+                return buttonList.get(component - 1);
+            }
+            logger.debug("Could not find button component {} for id {}", component, integrationID);
+            return 0;
         }
     }
 
@@ -922,9 +1311,24 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         return groupHandlerMap.get(integrationId);
     }
 
+    /**
+     * Whether a device's Thing addresses the device's zone. On a processor, a device whose type discovery does not
+     * turn into a load Thing leaves its zone to zone discovery, so the zone keeps its own ID. Several Ketra lamps, for
+     * example, share one zone. On Caseta, every device claims its zone, because Caseta zones are only known through
+     * devices.
+     */
+    private boolean claimsZone(Device device) {
+        String type = device.deviceType;
+        return !isProcessor || (type != null && LeapDeviceDiscoveryService.LOAD_DEVICE_TYPES.contains(type));
+    }
+
     private @Nullable Integer zoneToDevice(int zone) {
         synchronized (zoneMapsLock) {
-            return zoneToDevice.get(zone);
+            Integer device = zoneToDevice.get(zone);
+            if (device == null && processorZones.containsKey(zone) && !deviceToZone.containsKey(zone)) {
+                return zone;
+            }
+            return device;
         }
     }
 
@@ -933,18 +1337,29 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             return null;
         }
         synchronized (zoneMapsLock) {
-            return deviceToZone.get(device);
+            Integer zone = deviceToZone.get(device);
+            if (zone == null && processorZones.containsKey(device) && !zoneToDevice.containsKey(device)) {
+                return device;
+            }
+            return zone;
         }
     }
 
     private @Nullable Entry<Integer, Integer> buttonToDeviceAndIndex(int buttonId) {
         synchronized (deviceButtonMapLock) {
             Integer deviceId = buttonToDevice.get(buttonId);
+            List<Integer> buttonList;
+            if (deviceId != null) {
+                Map<Integer, List<Integer>> deviceButtonMap = this.deviceButtonMap;
+                buttonList = deviceButtonMap == null ? null : deviceButtonMap.get(deviceId);
+            } else {
+                deviceId = expandedButtonToDevice.get(buttonId);
+                List<KeypadButton> expanded = deviceId == null ? null : expandedButtons.get(deviceId);
+                buttonList = expanded == null ? null : expanded.stream().map(KeypadButton::button).toList();
+            }
             if (deviceId == null) {
                 return null;
             }
-            Map<Integer, List<Integer>> deviceButtonMap = this.deviceButtonMap;
-            List<Integer> buttonList = deviceButtonMap == null ? null : deviceButtonMap.get(deviceId);
             int buttonIndex = buttonList == null ? -1 : buttonList.indexOf(buttonId);
             if (buttonIndex == -1) {
                 return null;
@@ -985,6 +1400,12 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         if (channelUID.getId().equals(CHANNEL_COMMAND)) {
             if (command instanceof StringType) {
                 sendCommand(new LeapCommand(command.toString()));
+            }
+        } else if (channelUID.getId().equals(CHANNEL_SMART_AWAY) && projectKnown && !isProcessor) {
+            if (command instanceof OnOffType onOff) {
+                sendCommand(new LeapCommand(Request.setAwayStatus(onOff == OnOffType.ON)));
+            } else if (command instanceof RefreshType) {
+                sendCommand(new LeapCommand(Request.getAwayStatus()));
             }
         }
     }
