@@ -75,6 +75,8 @@ public class ElroConnectsBindingConstants {
     public static final String LOW_BATTERY = "lowBattery";
     public static final String MUTE_ALARM = "muteAlarm";
     public static final String TEST_ALARM = "testAlarm";
+    public static final String ALARM_STATE = "alarmState";
+    public static final String DEVICE_STATE = "deviceState";
 
     public static final String ENTRY = "entry";
     public static final String MOTION = "motion";

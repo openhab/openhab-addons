@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<update:update-descriptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:update="https://openhab.org/schemas/update-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/update-description/v1.0.0 https://openhab.org/schemas/update-description-1.0.0.xsd">
+
+	<thing-type uid="elroconnects:smokealarm">
+		<instruction-set targetVersion="1">
+			<add-channel id="alarmState">
+				<type>elroconnects:smokealarmstate</type>
+			</add-channel>
+			<add-channel id="deviceState">
+				<type>elroconnects:devicestate</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
+	<thing-type uid="elroconnects:coalarm">
+		<instruction-set targetVersion="1">
+			<add-channel id="alarmState">
+				<type>elroconnects:coalarmstate</type>
+			</add-channel>
+			<add-channel id="deviceState">
+				<type>elroconnects:devicestate</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
+	<thing-type uid="elroconnects:heatalarm">
+		<instruction-set targetVersion="1">
+			<add-channel id="alarmState">
+				<type>elroconnects:heatalarmstate</type>
+			</add-channel>
+			<add-channel id="deviceState">
+				<type>elroconnects:devicestate</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
+	<thing-type uid="elroconnects:wateralarm">
+		<instruction-set targetVersion="1">
+			<add-channel id="alarmState">
+				<type>elroconnects:wateralarmstate</type>
+			</add-channel>
+			<add-channel id="deviceState">
+				<type>elroconnects:devicestate</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+
+</update:update-descriptions>

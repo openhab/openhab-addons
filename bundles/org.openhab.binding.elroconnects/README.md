@@ -107,6 +107,8 @@ All these things have the same channels:
 
 | Channel ID         | Item Type            | Access Mode | Description                                 |
 |--------------------|----------------------|:-----------:|---------------------------------------------|
+| `alarmState`       | Switch               | R           | ON while in alarm or test alarm, OFF when back to normal or silenced |
+| `deviceState`      | String               | R           | device state: `NORMAL`, `TRIGGERED`, `TEST`, `SILENCE` or `FAULT` (advanced) |
 | `muteAlarm`        | Switch               | RW          | mute alarm                                  |
 | `testAlarm`        | Switch               | RW          | test alarm                                  |
 | `signal`           | Number               | R           | signal strength between 0 and 4, higher is stronger |
@@ -115,6 +117,11 @@ All these things have the same channels:
 
 Each also has a trigger channel, resp. `smokeAlarm`, `coAlarm`, `heatAlarm` and `waterAlarm`.
 The payload for these trigger channels is empty.
+
+The `alarmState` channel is set to ON as soon as an alarm is triggered.
+It is reset from the device state, which is received with each device sync.
+Therefore, it can take up to the `refreshInterval` of the `connector` before `alarmState` goes back to OFF after the alarm stops or is silenced.
+When the device does not sync, `alarmState` is UNDEF.
 
 ### Door/window contact
 
