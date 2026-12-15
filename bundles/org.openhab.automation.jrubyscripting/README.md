@@ -726,7 +726,7 @@ items.build do
 end
 ```
 
-Use {OpenHAB::DSL::Items::ItemBuilder#persist persist} to configure automatic state persistence:
+Use [persist](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/Items/ItemBuilder.html#persist-instance_method) to configure automatic state persistence:
 
 **Persistence must be configured through the UI to use this feature.** The selected
 service must already have an editable configuration. Configurations supplied by
@@ -1646,7 +1646,7 @@ Generic `component` / `c` keyword configuration uses Ruby snake_case: `action_it
 references become item names, including references to items not yet created. MainUI expression strings are preserved.
 Nested hashes and explicit `config:` keys retain their spelling. Use
 [component](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/UI/ComponentBuilder.html#component-instance_method), or its alias `c`, for arbitrary component names. For personal
-widgets, {OpenHAB::DSL::UI::ComponentBuilder#widget widget} automatically prefixes the UID with `widget:`:
+widgets, [widget](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/UI/ComponentBuilder.html#widget-instance_method) automatically prefixes the UID with `widget:`:
 
 ```ruby
 pages.build do
@@ -1679,7 +1679,7 @@ be read but cannot be replaced or removed.
 
 ### MainUI Widgets
 
-Create reusable MainUI widgets with {OpenHAB::Core::Widgets::Registry#build widgets.build}. Each widget has a UID,
+Create reusable MainUI widgets with [widgets.build](https://openhab.github.io/openhab-jruby/main/OpenHAB/Core/Widgets/Registry.html#build-instance_method). Each widget has a UID,
 optional tags, a property schema, and exactly one root component. The root component is the widget itself; the builder
 does not add a wrapper component.
 
@@ -1710,7 +1710,7 @@ end
 The `props` block uses the [parameter](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/ConfigDescription/Builder.html#parameter-instance_method) DSL, including types,
 labels, defaults, required flags, numeric limits, options, item contexts, and filter criteria. Property names retain
 their spelling, including underscores. Reference them with MainUI expressions such as `=props.light_item`.
-{OpenHAB::DSL::Widgets::PropertiesBuilder#group group} blocks assign their parameters to a property group; groups cannot
+[group](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/Widgets/PropertiesBuilder.html#group-instance_method) blocks assign their parameters to a property group; groups cannot
 be nested. A group with `context: "action"` can provide MainUI action settings without declaring individual parameters.
 Widgets can omit `props`, define only groups, or append declarations with multiple `props` blocks.
 
