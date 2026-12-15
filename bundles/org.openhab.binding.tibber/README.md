@@ -104,6 +104,10 @@ Channel `event` can trigger the following events:
 Live information from Tibber Pulse.
 All values are read-only.
 
+When a live channel is linked and live measurement is enabled, a failed connection or a server disconnect sets the Thing to `OFFLINE` with `COMMUNICATION_ERROR`.
+The binding retries the live connection automatically.
+Once it reconnects and subscribes again, the live connection error clears.
+
 | Channel ID          | Type                     | Description                                                                      |
 |---------------------|--------------------------|----------------------------------------------------------------------------------|
 | consumption         | Number:Power             | Consumption at the moment in watts                                               |

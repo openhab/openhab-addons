@@ -76,6 +76,7 @@ For the charger's own offline authorization cache, see the `chargepoint` `local-
 | refreshInterval       | integer | Poll this connector for MeterValues every N seconds via TriggerMessage. 0 disables polling                                                                         | 0       | no       | yes      |
 | nominalVoltage        | decimal | Line voltage for converting an amps charge-limit to watts on a charger that only accepts a power limit (W = A×V×phases)                                            | 230     | no       | yes      |
 | phases                | integer | Phases assumed in that amps→watts conversion — 1 single-phase, 3 three-phase                                                                                       | 1       | no       | yes      |
+| disableSmartCharging  | boolean | Never send a SetChargingProfile; charge-limit, power-limit, number-phases and pause do nothing. For a charger that refuses every profile                           | false   | no       | yes      |
 | stuckStateRecovery    | boolean | Send an UnlockConnector if the connector stays in a transient state (Preparing/Finishing) for more than 120 s. Off by default; enable only for a charger known to wedge there | false   | no       | yes      |
 | remoteStartRetries    | integer | Retry a RemoteStart the charger does not answer, this many times. 0 disables. For a charger that drops the first start request but accepts a retry                 | 0       | no       | yes      |
 
@@ -86,6 +87,13 @@ The rest cover specific charger behaviors.
 `refreshInterval` actively polls a connector for `MeterValues` for chargers that do not push them on their own; a poll is skipped while the previous one is still outstanding, so a charger that stops answering cannot build a backlog.
 `hardwareMaxCurrentKey` binds the `hardware-max-current` channel to a vendor `ChangeConfiguration` key, since the hardware ceiling is not a standard OCPP setting; the channel appears only once that key is set.
 `stuckStateRecovery` is left off because auto-unlocking a connector is a physical side effect, and `Preparing` and `Finishing` are normal states a charger can dwell in.
+`disableSmartCharging` is for a charger that lists `SmartCharging` in its feature profiles and then answers every `SetChargingProfile` with `NotSupported`; some of those end the running transaction on any profile, so pausing one stops the charge.
+The binding detects such a charger on its own: once a plain `TxDefaultProfile` in amps on three phases is answered `NotSupported`, or refused with a `NotSupported` or `NotImplemented` CALL ERROR, the connector sends no further profile and `charge-limit`, `power-limit`, `number-phases` and `pause` go `UNDEF`.
+Every profile carries a phase count, three unless `number-phases` asks for another; a profile asking for another count that is refused this way is sent once more on three phases, and that answer decides.
+A `Rejected` answer, a refused `ClearChargingProfile`, a refused `TxProfile` or a refused profile in watts does not count.
+After the next `BootNotification`, an edit of the connector configuration or an openHAB restart the binding tries again with the next profile it sends, a command or the `startLimit`; a reconnect does not.
+Set `disableSmartCharging` to skip even that first attempt.
+It leaves a profile already stored on the charger in place, so send `clear-limit` before turning it on.
 `remoteStartRetries` is for a charger that intermittently ignores the first `RemoteStartTransaction`: the binding re-sends it up to that many times, a few seconds apart, and stops as soon as a transaction starts, so it never double-starts.
 Off (0) by default, so a charger that answers first time is unaffected.
 
@@ -296,6 +304,7 @@ Every charger dials `ws://<openhab-host>:<port>/<chargePointId>`; the only real 
 | Mennekes Amtron (Bender controller) | Backend URL `ws://<host>:8887/` plus ChargeBoxIdentity `<id>` in a separate field | The controller joins them into `ws://<host>:8887/<id>`. Do not copy the `/OCPPJProxy/v16/` path from the Bender docs — that is only for their proxy backend.         |
 | V2C Trydan                          | `ws://<host>:8887/<id>`                                                           | Sends a short-password HTTP Basic-auth header on every connection; accepted (the binding relaxes the library's password-length check when no `authPassword` is set). |
 | Easee                               | `ws://<host>:8887/<id>`                                                           | Answers `Accepted` to a 6 A limit but does not start charging on it; 7 A works. After a reboot one unit ignored every limit until its dynamic circuit limit was set again in the Easee app. |
+| EV Partner / e-vision pro 11 kW     | `ws://<host>:8887/<id>`                                                           | Advertises `SmartCharging` and then answers every `SetChargingProfile` with `NotSupported`, ending the transaction on one. The binding stops sending profiles after the first such answer; `disableSmartCharging` skips even that. |
 
 ## Security
 

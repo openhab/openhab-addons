@@ -630,11 +630,13 @@ public class WhisperSTTService implements STTService {
                 return null;
             }
         } catch (IOException e) {
+            throw new STTException("Cannot use whisper locally", e);
+        } finally {
+            // the state holds native buffers (KV caches, compute buffers) that are not
+            // released by closing the context, so it must be freed after every run
             if (state != null) {
                 state.close();
             }
-            throw new STTException("Cannot use whisper locally", e);
-        } finally {
             if (releaseContext && ctx != null) {
                 ctx.close();
             }

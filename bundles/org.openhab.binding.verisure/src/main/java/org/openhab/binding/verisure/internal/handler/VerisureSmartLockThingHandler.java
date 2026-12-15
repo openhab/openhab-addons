@@ -118,8 +118,7 @@ public class VerisureSmartLockThingHandler extends VerisureThingHandler<Verisure
                     list.add(smartLockJSON);
 
                     String queryQLSmartLockSetState = gson.toJson(list);
-                    logger.debug("Trying to set SmartLock state to {} with URL {} and data {}", operation, url,
-                            queryQLSmartLockSetState);
+                    logger.debug("Trying to set SmartLock state to {} with URL {}", operation, url);
 
                     int httpResultCode = session.sendCommand(url, queryQLSmartLockSetState, installationId);
                     if (httpResultCode == HttpStatus.OK_200) {

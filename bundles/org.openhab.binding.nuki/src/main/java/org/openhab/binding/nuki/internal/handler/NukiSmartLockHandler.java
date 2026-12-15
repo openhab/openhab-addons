@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.nuki.internal.handler;
 
+import java.util.function.Function;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.nuki.internal.configuration.NukiSmartLockConfiguration;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
@@ -23,6 +25,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.UnDefType;
 
 /**
  * The {@link NukiSmartLockHandler} is responsible for handling commands, which are
@@ -55,6 +58,16 @@ public class NukiSmartLockHandler extends AbstractNukiDeviceHandler<NukiSmartLoc
     }
 
     @Override
+    protected void resetState() {
+        // OFF would claim that the lock is unlocked
+        updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK, UnDefType.UNDEF, Function.identity());
+        updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_STATE, NukiBindingConstants.LOCK_STATES_UNDEFINED,
+                DecimalType::new);
+        updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_DOOR_STATE, NukiBindingConstants.DOORSENSOR_STATES_UNKNOWN,
+                DecimalType::new);
+    }
+
+    @Override
     protected int getDeviceType() {
         return this.configuration.deviceType;
     }
@@ -75,7 +88,7 @@ public class NukiSmartLockHandler extends AbstractNukiDeviceHandler<NukiSmartLoc
                     withHttpClient(client -> {
                         BridgeLockActionResponse bridgeLockActionResponse = client
                                 .getSmartLockAction(configuration.nukiId, action, getDeviceType());
-                        handleResponse(bridgeLockActionResponse, channelUID.getAsString(), command.toString());
+                        handleResponse(client, bridgeLockActionResponse, channelUID.getAsString(), command.toString());
                     });
 
                     return true;
@@ -88,7 +101,8 @@ public class NukiSmartLockHandler extends AbstractNukiDeviceHandler<NukiSmartLoc
                         withHttpClient(client -> {
                             BridgeLockActionResponse bridgeLockActionResponse = client
                                     .getSmartLockAction(configuration.nukiId, action, getDeviceType());
-                            handleResponse(bridgeLockActionResponse, channelUID.getAsString(), command.toString());
+                            handleResponse(client, bridgeLockActionResponse, channelUID.getAsString(),
+                                    command.toString());
                         });
                     }
                     return true;

@@ -168,6 +168,119 @@ public class DreameVacuumMapStateTest {
     }
 
     @Test
+    void drawsEmbeddedSavedMapWhenLiveFrameHasNoPixels() {
+        DreameVacuumMapState state = new DreameVacuumMapState();
+        String saved = frame(79, 1, 'I', 0, 0, 2, 1, new byte[] { 1, 2 },
+                "{\"seg_inf\":{\"1\":{\"name\":\"S8O8Y2hl\"},\"2\":{\"name\":\"QmFk\"}}}");
+
+        DreameVacuumMapState.Images images = Objects.requireNonNull(
+                state.accept(frame(1, 2, 'I', 0, 0, 3, 3, new byte[9], "{\"ris\":2,\"rism\":\"" + saved + "\"}")));
+
+        String svg = new String(images.svg(), StandardCharsets.UTF_8);
+        assertEquals("1=Küche, 2=Bad", images.rooms());
+        assertTrue(svg.contains("viewBox=\"0 0 2 1\""));
+        assertTrue(svg.contains(">Küche (1)</text>"));
+        assertTrue(state.diagnostic().contains("/rism=map=79/rooms=2/ris=2/display=saved-map=79"));
+    }
+
+    @Test
+    void drawsSelectedSavedMapFromListWhenLiveFrameHasNoPixels() {
+        DreameVacuumMapState state = new DreameVacuumMapState();
+        assertEquals("", Objects.requireNonNull(state.accept(frame(1, 2, 'I', 0, 0, 3, 3, new byte[9], "{}"))).rooms());
+        String other = frame(80, 1, 'I', 0, 0, 1, 1, new byte[] { 3 }, "{\"seg_inf\":{\"3\":{\"name\":\"QmFk\"}}}");
+        String saved = frame(79, 1, 'I', 0, 0, 2, 1, new byte[] { 1, 2 },
+                "{\"seg_inf\":{\"1\":{\"name\":\"S8O8Y2hl\"},\"2\":{\"name\":\"QmFk\"}}}");
+
+        DreameVacuumMapState.Images images = Objects.requireNonNull(state.acceptMapList(
+                "{\"curr_id\":79,\"mapstr\":[{\"map\":\"" + other + "\"},{\"map\":\"" + saved + "\"}]}"));
+
+        assertEquals("1=Küche, 2=Bad", images.rooms());
+        assertTrue(state.diagnostic().startsWith("published-saved-map/live=1/saved=79/rooms=2"));
+        assertEquals("1=Küche, 2=Bad",
+                Objects.requireNonNull(state.accept(frame(1, 3, 'I', 0, 0, 3, 3, new byte[9], "{}"))).rooms());
+    }
+
+    @Test
+    void staleFrameDoesNotReplaceSavedMap() {
+        DreameVacuumMapState state = new DreameVacuumMapState();
+        String current = frame(79, 1, 'I', 0, 0, 1, 1, new byte[] { 1 },
+                "{\"seg_inf\":{\"1\":{\"name\":\"S8O8Y2hl\"}}}");
+        String older = frame(78, 1, 'I', 0, 0, 1, 1, new byte[] { 2 }, "{\"seg_inf\":{\"2\":{\"name\":\"QmFk\"}}}");
+        assertEquals("1=Küche",
+                Objects.requireNonNull(
+                        state.accept(frame(1, 5, 'I', 0, 0, 2, 2, new byte[4], "{\"rism\":\"" + current + "\"}")))
+                        .rooms());
+
+        assertNull(state.accept(frame(1, 4, 'I', 0, 0, 2, 2, new byte[4], "{\"rism\":\"" + older + "\"}")));
+        assertTrue(state.diagnostic().startsWith("stale/"));
+
+        assertEquals("1=Küche",
+                Objects.requireNonNull(state.accept(frame(1, 6, 'I', 0, 0, 2, 2, new byte[4], "{}"))).rooms());
+        assertTrue(state.diagnostic().endsWith("/display=saved-map=79"));
+    }
+
+    @Test
+    void unavailableSelectedMapDropsPreviousFloor() {
+        DreameVacuumMapState state = new DreameVacuumMapState();
+        assertNotNull(state.accept(frame(1, 2, 'I', 0, 0, 3, 3, new byte[9], "{}")));
+        String groundFloor = frame(79, 1, 'I', 0, 0, 1, 1, new byte[] { 1 },
+                "{\"seg_inf\":{\"1\":{\"name\":\"S8O8Y2hl\"}}}");
+        assertEquals("1=Küche",
+                Objects.requireNonNull(
+                        state.acceptMapList("{\"curr_id\":79,\"mapstr\":[{\"map\":\"" + groundFloor + "\"}]}"))
+                        .rooms());
+
+        String otherFloor = frame(81, 1, 'I', 0, 0, 1, 1, new byte[] { 2 }, "{}");
+        DreameVacuumMapState.Images withoutOldFloor = Objects.requireNonNull(state.acceptMapList(
+                "{\"curr_id\":80,\"mapstr\":[{\"map\":\"" + groundFloor + "\"},{\"map\":\"" + otherFloor + "\"}]}"));
+
+        assertEquals("", withoutOldFloor.rooms());
+        assertTrue(state.diagnostic().startsWith("map-list-no-matching-map/selected=80"));
+        assertEquals("", Objects.requireNonNull(state.accept(frame(1, 3, 'I', 0, 0, 3, 3, new byte[9], "{}"))).rooms());
+        assertTrue(state.diagnostic().endsWith("/display=live"));
+    }
+
+    @Test
+    void skipsUndecodableEntryBeforeSelectedMap() {
+        DreameVacuumMapState state = new DreameVacuumMapState();
+        assertNotNull(state.accept(frame(1, 2, 'I', 0, 0, 3, 3, new byte[9], "{}")));
+        String selected = frame(80, 1, 'I', 0, 0, 1, 1, new byte[] { 1 }, "{\"seg_inf\":{\"1\":{\"name\":\"QmFk\"}}}");
+
+        DreameVacuumMapState.Images images = Objects.requireNonNull(state.acceptMapList(
+                "{\"curr_id\":80,\"mapstr\":[{\"map\":\"not-base64!\"},{\"map\":\"" + selected + "\"}]}"));
+
+        assertEquals("1=Bad", images.rooms());
+        assertTrue(state.diagnostic().startsWith("published-saved-map/live=1/saved=80"));
+    }
+
+    @Test
+    void undecodableEntryDoesNotKeepPreviousFloor() {
+        DreameVacuumMapState state = new DreameVacuumMapState();
+        assertNotNull(state.accept(frame(1, 2, 'I', 0, 0, 3, 3, new byte[9], "{}")));
+        String groundFloor = frame(79, 1, 'I', 0, 0, 1, 1, new byte[] { 1 },
+                "{\"seg_inf\":{\"1\":{\"name\":\"S8O8Y2hl\"}}}");
+        assertNotNull(state.acceptMapList("{\"curr_id\":79,\"mapstr\":[{\"map\":\"" + groundFloor + "\"}]}"));
+
+        DreameVacuumMapState.Images images = Objects.requireNonNull(state.acceptMapList(
+                "{\"curr_id\":80,\"mapstr\":[{\"map\":\"" + groundFloor + "\"},{\"map\":\"not-base64!\"}]}"));
+
+        assertEquals("", images.rooms());
+        assertTrue(state.diagnostic().startsWith("map-list-no-matching-map/selected=80/maps=2/skipped=1"));
+    }
+
+    @Test
+    void keepsLiveFrameWhenItHasPixels() {
+        DreameVacuumMapState state = new DreameVacuumMapState();
+        String saved = frame(79, 1, 'I', 0, 0, 1, 1, new byte[] { 5 }, "{}");
+
+        DreameVacuumMapState.Images images = Objects.requireNonNull(
+                state.accept(frame(1, 2, 'I', 0, 0, 1, 1, new byte[] { 1 }, "{\"rism\":\"" + saved + "\"}")));
+
+        assertEquals("1", images.rooms());
+        assertTrue(state.diagnostic().endsWith("/display=live"));
+    }
+
+    @Test
     void rejectsMalformedAndOversizedInput() {
         DreameVacuumMapState state = new DreameVacuumMapState();
         assertNull(state.accept("not-base64"));

@@ -120,7 +120,8 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
                 final Instant startInstant = startDates.next().toInstant();
                 if (startInstant.isAfter(instant)) {
                     final Uid currentEventUid = currentEvent.getUid();
-                    if (currentEventUid == null || !isCounteredBy(startInstant, currentEventUid, negativeEvents)) {
+                    if (currentEventUid == null
+                            || !isCounteredBy(startInstant, currentEvent, currentEventUid, negativeEvents)) {
                         candidates.add(new VEventWPeriod(currentEvent, startInstant, startInstant.plus(duration)));
                         break;
                     }
@@ -239,7 +240,7 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
                 final VEventWPeriod resultingVEWP = new VEventWPeriod(positiveEvent, begInst, begInst.plus(duration));
                 final Uid eventUid = positiveEvent.getUid();
                 if (eventUid != null) {
-                    if (!isCounteredBy(begInst, eventUid, negativeEvents)) {
+                    if (!isCounteredBy(begInst, positiveEvent, eventUid, negativeEvents)) {
                         eventList.add(resultingVEWP);
                         foundInSeries++;
                         if (maximumPerSeries != 0 && foundInSeries >= maximumPerSeries) {
@@ -306,7 +307,7 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
                 final Instant endInstant = startInstant.plus(duration);
                 if (startInstant.isBefore(instant) && endInstant.isAfter(instant)) {
                     final Uid eventUid = currentEvent.getUid();
-                    if (eventUid == null || !isCounteredBy(startInstant, eventUid, negativeEvents)) {
+                    if (eventUid == null || !isCounteredBy(startInstant, currentEvent, eventUid, negativeEvents)) {
                         if (earliestEndingEvent == null || endInstant.isBefore(earliestEndingEvent.end)) {
                             earliestEndingEvent = new VEventWPeriod(currentEvent, startInstant, endInstant);
                         }
@@ -368,12 +369,18 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
      * Checks whether a counter event blocks an event with given uid and start.
      *
      * @param startInstant The start of the event.
+     * @param event The occurrence being checked.
      * @param eventUid The uid of the event.
      * @param counterEvents Events that may counter.
      * @return True if a counter event exists that matches uid and start, else false.
      */
-    private boolean isCounteredBy(Instant startInstant, Uid eventUid, Collection<VEvent> counterEvents) {
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    private boolean isCounteredBy(Instant startInstant, VEvent event, Uid eventUid, Collection<VEvent> counterEvents) {
         for (final VEvent counterEvent : counterEvents) {
+            if (counterEvent == event) {
+                // A recurrence override counters the original occurrence, not itself.
+                continue;
+            }
             final Uid counterEventUid = counterEvent.getUid();
             if (counterEventUid != null && eventUid.getValue().contentEquals(counterEventUid.getValue())) {
                 final RecurrenceId counterRecurrenceId = counterEvent.getRecurrenceId();

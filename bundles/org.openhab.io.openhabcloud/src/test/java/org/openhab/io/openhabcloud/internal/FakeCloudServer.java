@@ -375,6 +375,34 @@ public class FakeCloudServer implements AutoCloseable {
             }
         }
 
+        /**
+         * Waits until the given number of events with the given name have arrived, without removing them.
+         */
+        void awaitEventCount(String name, int count) throws InterruptedException {
+            long deadline = System.nanoTime() + TIMEOUT.toNanos();
+            synchronized (events) {
+                while (events.stream().filter(event -> event.name().equals(name)).count() < count) {
+                    long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+                    if (remaining <= 0) {
+                        fail("Fewer than " + count + " '" + name + "' events received within " + TIMEOUT);
+                    }
+                    events.wait(remaining);
+                }
+            }
+        }
+
+        /**
+         * Returns the names of the events about the given request, in the order they arrived.
+         */
+        List<String> eventNames(int requestId) {
+            synchronized (events) {
+                return events
+                        .stream().filter(event -> !event.args().isEmpty()
+                                && event.args().getFirst() instanceof JSONObject o && o.optInt("id", -1) == requestId)
+                        .map(ReceivedEvent::name).toList();
+            }
+        }
+
         private void onSocketIoPacket(String packet) {
             int pos = 0;
             char type = packet.charAt(pos++);

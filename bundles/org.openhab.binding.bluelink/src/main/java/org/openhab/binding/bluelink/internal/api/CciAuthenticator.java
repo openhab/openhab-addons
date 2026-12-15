@@ -102,8 +102,9 @@ class CciAuthenticator {
 
     private static final String CLIENT_VERSION = "1.3.3";
     private static final String LANGUAGE = "en";
-    private static final String USER_AGENT = "Mozilla/5.0 (Linux; Android 4.1.1; Galaxy Nexus Build/JRO03C) "
-            + "AppleWebKit/535.19 (KHTML, like Gecko) Chrome/18.0.1025.166 Mobile Safari/535.19_CCS_APP_AOS";
+    // the server sends outdated browsers back to the login page, as if the password was wrong
+    private static final String USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36_CCS_APP_AOS";
     private static final Duration DEFAULT_TOKEN_LIFETIME = Duration.ofHours(1);
     private static final Duration MAX_TOKEN_LIFETIME = Duration.ofHours(24);
     private static final CciTokens EMPTY = new CciTokens("", "", "", "", "", "", "");

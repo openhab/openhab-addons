@@ -27,7 +27,7 @@
 			<parameter name="address" type="text" required="true">
 				<label>Address</label>
 				<description>Bluetooth address in XX:XX:XX:XX:XX:XX format</description>
-				<context>network-address</context>
+				<context>mac-address</context>
 			</parameter>
 			<parameter name="dataTimeout" type="integer" min="1" unit="min">
 				<label>Data Timeout</label>

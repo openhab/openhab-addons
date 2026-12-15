@@ -49,6 +49,7 @@ import org.openhab.binding.unifi.internal.protect.api.pub.dto.events.RingEvent;
 import org.openhab.binding.unifi.internal.protect.config.UnifiProtectCameraConfiguration;
 import org.openhab.binding.unifi.internal.protect.config.UnifiProtectSnapshotConfig;
 import org.openhab.binding.unifi.internal.protect.config.UnifiProtectSnapshotConfig.Sequence;
+import org.openhab.binding.unifi.internal.protect.media.TalkbackRelay;
 import org.openhab.binding.unifi.internal.protect.media.UnifiMediaService;
 import org.openhab.binding.unifi.internal.protect.util.TranslationService;
 import org.openhab.core.library.types.DecimalType;
@@ -74,12 +75,16 @@ import com.google.gson.JsonNull;
  * Child handler for a UniFi Protect Camera.
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Mathias Schindler - Create talkback sessions on demand
  */
 @NonNullByDefault
 public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler<Camera> {
 
     private final UnifiMediaService media;
     private boolean enableWebRTC = true;
+    private @Nullable TalkbackRelay talkbackRelay;
+    // set by dispose(), so that a late refresh does not open a new relay
+    private volatile boolean disposed;
     private final String baseSourceId;
     private final TranslationService translationService;
     // Channel types must be resolved in the thing's own namespace: a legacy unifiprotect:* thing needs
@@ -98,14 +103,54 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
 
     @Override
     public void initialize() {
+        disposed = false;
         enableWebRTC = getConfigAs(UnifiProtectCameraConfiguration.class).enableWebRTC;
         super.initialize();
     }
 
     @Override
     public void dispose() {
+        disposed = true;
         super.dispose();
         media.unregisterHandler(this);
+        closeTalkbackRelay();
+    }
+
+    private synchronized @Nullable URI getTalkbackBackchannel(Camera privCamera) {
+        if (disposed) {
+            return null;
+        }
+        if (privCamera.featureFlags == null || !Boolean.TRUE.equals(privCamera.featureFlags.hasSpeaker)) {
+            closeTalkbackRelay();
+            return null;
+        }
+        TalkbackRelay relay = talkbackRelay;
+        if (relay == null) {
+            try {
+                // The talkback session is created by the relay when audio arrives, not here: an active session
+                // blocks talkback from the UniFi Protect apps until the camera expires it (about 40 minutes).
+                relay = new TalkbackRelay(getThing().getUID().getId(), () -> {
+                    String url = startTalkback().url;
+                    if (url == null) {
+                        throw new IOException("Talkback session without URL");
+                    }
+                    return url;
+                });
+                talkbackRelay = relay;
+            } catch (IOException e) {
+                logger.debug("Could not open talkback relay: {}", e.getMessage());
+                return null;
+            }
+        }
+        return relay.getLocalUri();
+    }
+
+    private synchronized void closeTalkbackRelay() {
+        TalkbackRelay relay = talkbackRelay;
+        talkbackRelay = null;
+        if (relay != null) {
+            relay.close();
+        }
     }
 
     @Override
@@ -794,14 +839,7 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
 
         // Register new streams if available
         if (enableWebRTC && rtsps != null) {
-            URI bc = null;
-            try {
-                TalkbackSession talkback = startTalkback();
-                bc = URI.create(talkback.url);
-            } catch (IOException e) {
-                logger.debug("Talkback not supported: {}", e.getMessage());
-            }
-            final URI backChannel = bc;
+            final URI backChannel = getTalkbackBackchannel(privCamera);
             // streamId -> sources (backchannel + main stream)
             Map<String, List<URI>> streams = new LinkedHashMap<>();
             BiConsumer<String, @Nullable String> add = (type, url) -> {

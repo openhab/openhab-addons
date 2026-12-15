@@ -436,6 +436,24 @@ class CloudClientTest extends JavaTest {
     }
 
     @Test
+    void sendsResponseEventsInOrder() throws Exception {
+        Connection connection = connect(createClient());
+        int first = 100;
+        int count = 2000;
+
+        for (int id = first; id < first + count; id++) {
+            connection.emit("request", request(id, "GET", "/rest/echo"));
+        }
+
+        connection.awaitEventCount("responseFinished", count);
+        for (int id = first; id < first + count; id++) {
+            List<String> names = connection.eventNames(id);
+            assertEquals("responseHeader", names.getFirst(), "events of request " + id + ": " + names);
+            assertEquals("responseFinished", names.getLast(), "events of request " + id + ": " + names);
+        }
+    }
+
+    @Test
     void forwardsRequestSourceAndProtocol() throws Exception {
         Connection connection = connect(createClient());
 

@@ -35,6 +35,7 @@ import org.openhab.binding.tesla.internal.protocol.dto.Vehicle;
 import org.openhab.binding.tesla.internal.protocol.dto.VehicleConfig;
 import org.openhab.binding.tesla.internal.protocol.dto.VehicleData;
 import org.openhab.binding.tesla.internal.protocol.dto.sso.TokenResponse;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -311,7 +312,11 @@ public class TeslaAccountHandler extends BaseBridgeHandler {
             }
 
             try {
-                this.logonToken = ssoHandler.getAccessToken(refreshToken);
+                TokenResponse newToken = ssoHandler.getAccessToken(refreshToken);
+                this.logonToken = newToken;
+                if (newToken != null) {
+                    storeRefreshToken(refreshToken, newToken.refreshToken);
+                }
             } catch (IOException e) {
                 logger.debug("Failed to obtain an access token, will try again: {}", e.getMessage());
                 this.logonToken = null;
@@ -325,6 +330,29 @@ public class TeslaAccountHandler extends BaseBridgeHandler {
         }
 
         return new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
+    }
+
+    /**
+     * Tesla issues a new refresh token with every access token, and the configured one expires after a few months.
+     * Storing the new one keeps the account working without the user entering a new refresh token from time to time.
+     * A refresh token that the configuration takes from a variable is left alone, as it cannot be stored there.
+     */
+    private void storeRefreshToken(String usedRefreshToken, @Nullable String newRefreshToken) {
+        if (newRefreshToken == null || newRefreshToken.isBlank() || newRefreshToken.equals(usedRefreshToken)) {
+            return;
+        }
+        Configuration configuration = editConfiguration();
+        if (!usedRefreshToken.equals(configuration.get(CONFIG_REFRESHTOKEN))) {
+            logger.debug("The refresh token is not configured directly, the new refresh token is not stored");
+            return;
+        }
+        configuration.put(CONFIG_REFRESHTOKEN, newRefreshToken);
+        try {
+            updateConfiguration(configuration);
+            logger.debug("Stored the new refresh token in the account configuration");
+        } catch (RuntimeException e) {
+            logger.warn("Failed to store the new refresh token in the account configuration: {}", e.getMessage());
+        }
     }
 
     /**
