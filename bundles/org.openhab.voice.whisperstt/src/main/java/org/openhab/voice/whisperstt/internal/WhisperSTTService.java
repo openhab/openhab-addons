@@ -761,6 +761,22 @@ public class WhisperSTTService implements STTService {
         }
     }
 
+    /**
+     * Builds the base name of a sample file from the recording time and the transcription. The name is kept ASCII-only:
+     * with a non UTF-8 JVM file name encoding (sun.jnu.encoding), non-ASCII characters would make Path.of throw an
+     * InvalidPathException. The timestamp is therefore formatted with {@link Locale#ROOT}, because some locales use
+     * non-ASCII digits.
+     */
+    static String sampleFileName(Date date, String transcription) {
+        String escapedTranscription = Normalizer.normalize(transcription, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .replaceAll("[^a-zA-Z0-9.-]", "_");
+        if (escapedTranscription.length() > 60) {
+            escapedTranscription = escapedTranscription.substring(0, 60);
+        }
+        return new SimpleDateFormat("yyyy-MM-dd.HH.mm.ss.SS", Locale.ROOT).format(date) + "(" + escapedTranscription
+                + ")";
+    }
+
     private void createAudioFile(short[] samples, int size, String transcription, String language) {
         createSamplesDir();
         javax.sound.sampled.AudioFormat jAudioFormat;
@@ -785,15 +801,7 @@ public class WhisperSTTService implements STTService {
         AudioInputStream audioInputStreamTemp = new AudioInputStream(new ByteArrayInputStream(byteBuffer.array()),
                 jAudioFormat, size);
         try {
-            // keep the file name ASCII-only: with a non UTF-8 JVM file name encoding (sun.jnu.encoding),
-            // non-ASCII characters would make Path.of throw an InvalidPathException
-            var scapedTranscription = Normalizer.normalize(transcription, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
-                    .replaceAll("[^a-zA-Z0-9.-]", "_");
-            if (scapedTranscription.length() > 60) {
-                scapedTranscription = scapedTranscription.substring(0, 60);
-            }
-            String fileName = new SimpleDateFormat("yyyy-MM-dd.HH.mm.ss.SS").format(new Date()) + "("
-                    + scapedTranscription + ")";
+            String fileName = sampleFileName(new Date(), transcription);
             Path audioPath = Path.of(SAMPLES_FOLDER.toString(), fileName + ".wav");
             Path propertiesPath = Path.of(SAMPLES_FOLDER.toString(), fileName + ".props");
             logger.debug("Saving audio file: {}", audioPath);

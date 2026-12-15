@@ -19,6 +19,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -61,6 +62,15 @@ public class WhisperSTTServiceTest {
         short[] speech = Arrays.copyOf(VADTest.speechSamples(), 24000);
 
         assertEquals(32000, transcribedAudio(speech, Map.of("removeSilence", false, "minSeconds", 2f)).length);
+    }
+
+    @Test
+    public void sampleFileNameIsAsciiOnly() {
+        String name = WhisperSTTService.sampleFileName(new Date(0), "Wann wird das nächste Mal der Müll abgeholt?");
+
+        assertTrue(name.matches(
+                "\\d{4}-\\d{2}-\\d{2}\\.\\d{2}\\.\\d{2}\\.\\d{2}\\.\\d+\\(Wann_wird_das_nachste_Mal_der_Mull_abgeholt_\\)"),
+                name);
     }
 
     @Test
