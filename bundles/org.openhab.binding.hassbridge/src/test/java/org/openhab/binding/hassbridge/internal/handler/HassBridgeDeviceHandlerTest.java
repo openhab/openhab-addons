@@ -599,6 +599,53 @@ class HassBridgeDeviceHandlerTest {
         handler.dispose();
     }
 
+    @Test
+    void goesOfflineWhenAllEntitiesAreUnavailable() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        EntityState unavailable = fixture.cache(new EntityState(ENTITY_ID, "unavailable", Map.of()));
+
+        fixture.handler.onEntityStateUpdate(unavailable);
+
+        verify(fixture.callback).statusUpdated(any(Thing.class), argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                && info.getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR));
+    }
+
+    @Test
+    void goesOnlineAgainWhenAnEntityRecovers() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "unavailable", Map.of())));
+
+        fixture.handler.onEntityStateUpdate(fixture.cache(fixture.entityState));
+
+        verify(fixture.callback).statusUpdated(any(Thing.class),
+                argThat(info -> info.getStatus() == ThingStatus.ONLINE));
+    }
+
+    @Test
+    void staysOnlineWhenOnlySomeEntitiesAreUnavailable() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        String otherEntityId = "sensor.other";
+        fixture.mappings.put(otherEntityId, Set.of(new ChannelUID(fixture.thing.getUID(), "other")));
+        fixture.cache(new EntityState(otherEntityId, "21.5", Map.of()));
+
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "unavailable", Map.of())));
+
+        verify(fixture.callback).statusUpdated(any(Thing.class),
+                argThat(info -> info.getStatus() == ThingStatus.ONLINE));
+        verify(fixture.callback, never()).statusUpdated(any(Thing.class),
+                argThat(info -> info.getStatus() == ThingStatus.OFFLINE));
+    }
+
+    @Test
+    void staysOnlineWhenEntityStateIsUnknown() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "unknown", Map.of())));
+
+        verify(fixture.callback, never()).statusUpdated(any(Thing.class),
+                argThat(info -> info.getStatus() == ThingStatus.OFFLINE));
+    }
+
     private static final class HandlerFixture {
         private final Thing thing;
         private final ChannelUID channelUID;
@@ -607,6 +654,7 @@ class HassBridgeDeviceHandlerTest {
         private final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         private final HassBridgeBridgeHandler bridgeHandler = mock(HassBridgeBridgeHandler.class);
         private final HassBridgeDeviceHandler handler;
+        private final Map<String, Set<ChannelUID>> mappings;
 
         HandlerFixture(ChannelKind channelKind) throws ReflectiveOperationException {
             ThingUID thingUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_DEVICE, "test_device");
@@ -638,6 +686,12 @@ class HassBridgeDeviceHandlerTest {
             @SuppressWarnings("unchecked")
             Map<String, Set<ChannelUID>> mappings = (Map<String, Set<ChannelUID>>) entityToChannelsMap.get(handler);
             mappings.put(ENTITY_ID, Set.of(channelUID));
+            this.mappings = mappings;
+        }
+
+        EntityState cache(EntityState state) {
+            when(bridgeHandler.getCachedEntityState(state.entityId())).thenReturn(state);
+            return state;
         }
     }
 }

@@ -247,8 +247,29 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             return;
         }
 
-        updateStatus(ThingStatus.ONLINE);
+        updateAvailabilityStatus();
         applyStateUpdates(entityState, channelDataDispatcher);
+    }
+
+    /**
+     * Sets the Thing OFFLINE when Home Assistant reports every mapped entity as {@code unavailable}, which happens when
+     * the integration or device providing them is down. {@code unknown} means the entity is available but has no value
+     * yet, so it does not count.
+     */
+    private void updateAvailabilityStatus() {
+        HassBridgeBridgeHandler bridgeHandler = getBridgeHandler();
+        if (bridgeHandler == null) {
+            return;
+        }
+        boolean allUnavailable = !entityToChannelsMap.isEmpty()
+                && entityToChannelsMap.keySet().stream().map(bridgeHandler::getCachedEntityState)
+                        .allMatch(entityState -> entityState != null && entityState.isUnavailable());
+        if (allUnavailable) {
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                    "All Home Assistant entities are unavailable");
+        } else {
+            updateStatus(ThingStatus.ONLINE);
+        }
     }
 
     @Override
@@ -461,7 +482,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
                     lastLoggedMissingEntities = Set.of();
                 }
 
-                updateStatus(ThingStatus.ONLINE);
+                updateAvailabilityStatus();
                 syncEntityStates(bridgeHandler);
             }
         } finally {
