@@ -79,6 +79,17 @@ public class SpeedtestHandler extends BaseThingHandler {
     private @Nullable Integer speedTestRunningInitId;
     private final Object lifecycleLock = new Object();
 
+    // Retry of a failed initialization, guarded by lifecycleLock
+    static final long INIT_RETRY_INITIAL_MINUTES = 1;
+    static final long INIT_RETRY_MAX_MINUTES = 60;
+    private int initFailures = 0;
+
+    private enum VersionCheck {
+        OK,
+        WRONG_TOOL,
+        NO_OUTPUT
+    }
+
     public static final String[] SHELL_WINDOWS = new String[] { "cmd" };
     public static final String[] SHELL_NIX = new String[] { "sh", "bash", "zsh", "csh" };
 
@@ -185,7 +196,13 @@ public class SpeedtestHandler extends BaseThingHandler {
 
     private void initializeAsync(int currentInitId) {
         try {
-            if (!getSpeedTestVersion(currentInitId) || !isCurrentInitId(currentInitId)) {
+            VersionCheck versionCheck = getSpeedTestVersion(currentInitId);
+            if (versionCheck == VersionCheck.WRONG_TOOL || !isCurrentInitId(currentInitId)) {
+                return;
+            }
+            if (versionCheck == VersionCheck.NO_OUTPUT) {
+                logger.warn("Speedtest CLI did not return its version");
+                scheduleInitializationRetry(currentInitId);
                 return;
             }
             getServerList(currentInitId);
@@ -193,6 +210,7 @@ public class SpeedtestHandler extends BaseThingHandler {
                 if (currentInitId != initId) {
                     return;
                 }
+                initFailures = 0;
                 updateStatus(ThingStatus.ONLINE);
                 if (currentInitId != initId) {
                     return;
@@ -202,8 +220,40 @@ public class SpeedtestHandler extends BaseThingHandler {
             }
         } catch (RuntimeException e) {
             logger.warn("An exception occurred while initializing Speedtest: '{}'", e.getMessage());
-            updateStatusIfCurrent(currentInitId, ThingStatus.OFFLINE);
+            scheduleInitializationRetry(currentInitId);
         }
+    }
+
+    /**
+     * Initialization failed for a reason that may go away by itself: set the Thing OFFLINE and try again later,
+     * with an increasing delay, so the Thing recovers without being disabled and enabled again.
+     */
+    private void scheduleInitializationRetry(int currentInitId) {
+        if (!checkExecutableIfCurrent(currentInitId)) {
+            return;
+        }
+        synchronized (lifecycleLock) {
+            if (currentInitId != initId) {
+                return;
+            }
+            initFailures++;
+            long delay = backoffMinutes(initFailures, INIT_RETRY_INITIAL_MINUTES, INIT_RETRY_MAX_MINUTES);
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.communication-error.init");
+            logger.debug("Retrying Speedtest initialization in {} minutes", delay);
+            initializationJob = scheduler.schedule(() -> initializeAsync(currentInitId), delay, TimeUnit.MINUTES);
+        }
+    }
+
+    /**
+     * Calculate an exponential back-off delay: <code>initial</code> after the first failure, doubling with each
+     * further failure, limited to <code>max</code>.
+     */
+    static long backoffMinutes(int failures, long initial, long max) {
+        if (failures <= 0) {
+            return 0;
+        }
+        int doublings = Math.min(failures - 1, 30);
+        return Math.min(initial << doublings, max);
     }
 
     /**
@@ -230,6 +280,7 @@ public class SpeedtestHandler extends BaseThingHandler {
         synchronized (lifecycleLock) {
             ++initId;
             isRunning = false;
+            initFailures = 0;
             initializationJob = this.initializationJob;
             this.initializationJob = null;
             pollingJob = this.pollingJob;
@@ -273,21 +324,21 @@ public class SpeedtestHandler extends BaseThingHandler {
     /**
      * Gets the version information from speedtest, this is really for debug in the event they change things
      */
-    private boolean getSpeedTestVersion(int currentInitId) {
+    private VersionCheck getSpeedTestVersion(int currentInitId) {
         String versionString = doExecuteRequest(" -V", String.class);
         if ((versionString != null) && !versionString.isBlank()) {
             int newLI = versionString.indexOf(System.lineSeparator());
             String versionLine = newLI >= 0 ? versionString.substring(0, newLI) : versionString.strip();
             if (versionString.contains("Speedtest by Ookla")) {
                 logger.debug("Speedtest Version: {}", versionLine);
-                return true;
+                return VersionCheck.OK;
             } else {
                 updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
                         "@text/offline.configuration-error.type");
-                return false;
+                return VersionCheck.WRONG_TOOL;
             }
         }
-        return false;
+        return VersionCheck.NO_OUTPUT;
     }
 
     /**

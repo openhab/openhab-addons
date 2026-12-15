@@ -72,6 +72,7 @@ The Thing only goes OFFLINE with a configuration error when the executable is mi
 When a run does not return a result for another reason, e.g. because Ookla's rate limit was hit ("Limit reached"), no test server could be reached or the network is down, the Thing goes OFFLINE with a communication error and the reason is logged as a warning.
 The channels keep the results of the last successful run.
 A failed test is not retried: the next test runs at the regular refresh interval, and the first successful test sets the Thing ONLINE again.
+If the Speedtest CLI cannot be queried during initialization, initialization is retried automatically with an increasing delay.
 
 Avoid very short refresh intervals, as frequent tests make it more likely to hit Ookla's rate limit.
 

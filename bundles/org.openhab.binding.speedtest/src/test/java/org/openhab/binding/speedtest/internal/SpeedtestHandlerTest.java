@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -365,6 +366,40 @@ class SpeedtestHandlerTest {
         assertEquals("@text/offline.configuration-error.server", reportedStatuses.get(0).getDescription());
     }
 
+    @Test
+    void initializationRetryDelayDoublesUpToMaximum() {
+        assertEquals(0, SpeedtestHandler.backoffMinutes(0, 1, 60));
+        assertEquals(1, SpeedtestHandler.backoffMinutes(1, 1, 60));
+        assertEquals(2, SpeedtestHandler.backoffMinutes(2, 1, 60));
+        assertEquals(32, SpeedtestHandler.backoffMinutes(6, 1, 60));
+        assertEquals(60, SpeedtestHandler.backoffMinutes(7, 1, 60));
+        assertEquals(60, SpeedtestHandler.backoffMinutes(100, 1, 60));
+    }
+
+    @Test
+    void failedInitializationIsRetried() throws Exception {
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put("execPath", "test-speedtest");
+        configuration.put("refreshInterval", 0);
+        when(thing.getConfiguration()).thenReturn(new Configuration(configuration));
+        NoVersionHandler handler = new NoVersionHandler(thing, timeZoneProvider);
+        handler.setCallback(callback);
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+
+        try {
+            handler.initialize();
+            assertTrue(handler.versionRequested.await(1, TimeUnit.SECONDS));
+            verify(callback, timeout(1000).atLeast(2)).statusUpdated(any(), any());
+        } finally {
+            handler.dispose();
+        }
+
+        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
+        assertEquals(ThingStatus.OFFLINE, lastStatus.getStatus());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, lastStatus.getStatusDetail());
+        assertEquals("@text/offline.communication-error.init", lastStatus.getDescription());
+    }
+
     private List<ThingStatusInfo> recordStatuses() {
         List<ThingStatusInfo> reportedStatuses = new CopyOnWriteArrayList<>();
         org.mockito.Mockito.doAnswer(invocation -> {
@@ -624,6 +659,35 @@ class SpeedtestHandlerTest {
             ResultsContainerServerList serverList = new ResultsContainerServerList();
             serverList.servers = List.of();
             return type.cast(serverList);
+        }
+    }
+
+    private static class NoVersionHandler extends SpeedtestHandler {
+        private final CountDownLatch versionRequested = new CountDownLatch(1);
+
+        NoVersionHandler(Thing thing, TimeZoneProvider timeZoneProvider) {
+            super(thing, timeZoneProvider);
+        }
+
+        @Override
+        public boolean checkConfig(String execPath) {
+            return true;
+        }
+
+        @Override
+        public boolean checkFileExists(File file) {
+            return true;
+        }
+
+        @Override
+        public boolean checkFileExecutable(File file) {
+            return true;
+        }
+
+        @Override
+        protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
+            versionRequested.countDown();
+            return type == String.class ? type.cast("") : null;
         }
     }
 
