@@ -36,6 +36,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -1131,6 +1132,64 @@ class OcppConnectorHandlerTest {
         command(CHANNEL_CHARGE_LIMIT, RefreshType.REFRESH);
 
         verify(callback, never()).stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_CHARGE_LIMIT)), any());
+    }
+
+    @Test
+    void aProfileConfirmedWhileTheConnectorIsDisposedIsNotReplayedByARefresh() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        AtomicBoolean disposed = new AtomicBoolean();
+        SetChargingProfileConfirmation accepted = new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted) {
+            @Override
+            public ChargingProfileStatus getStatus() {
+                if (disposed.compareAndSet(false, true)) {
+                    handler.dispose();
+                }
+                return super.getStatus();
+            }
+        };
+        when(chargePoint.send(argThat(r -> r instanceof SetChargingProfileRequest)))
+                .thenReturn(CompletableFuture.completedFuture(accepted));
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(10));
+        verify(chargePoint, timeout(2000)).send(argThat(r -> r instanceof SetChargingProfileRequest));
+        assertTrue(disposed.get());
+        handler.initialize();
+        handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+
+        clearInvocations(callback);
+        command(CHANNEL_CHARGE_LIMIT, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_CHARGE_LIMIT)), any());
+    }
+
+    @Test
+    void aMeterPollOutstandingAtDisposeDoesNotHoldBackPollingAfterReinitialize() throws InterruptedException {
+        when(thing.getConfiguration())
+                .thenReturn(new Configuration(Map.of("refreshInterval", new java.math.BigDecimal(1))));
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        AtomicInteger polls = new AtomicInteger();
+        CountDownLatch disposedWhileSending = new CountDownLatch(1);
+        when(chargePoint.send(argThat(OcppConnectorHandlerTest::isMeterPoll))).thenAnswer(invocation -> {
+            if (polls.incrementAndGet() == 2) {
+                handler.dispose();
+                disposedWhileSending.countDown();
+            }
+            return new CompletableFuture<>();
+        });
+        handler.initialize();
+        verify(chargePoint, timeout(3000)).send(argThat(OcppConnectorHandlerTest::isMeterPoll));
+
+        handler.dispose();
+        handler.initialize();
+        assertTrue(disposedWhileSending.await(3, TimeUnit.SECONDS));
+        handler.initialize();
+
+        verify(chargePoint, timeout(3000).times(3)).send(argThat(OcppConnectorHandlerTest::isMeterPoll));
+        handler.dispose();
+    }
+
+    private static boolean isMeterPoll(Request request) {
+        return request instanceof eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest trigger && trigger
+                .getRequestedMessage() == eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.MeterValues;
     }
 
     @Test
