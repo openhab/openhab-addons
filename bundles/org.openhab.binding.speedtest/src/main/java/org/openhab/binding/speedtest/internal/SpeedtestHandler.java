@@ -837,8 +837,9 @@ public class SpeedtestHandler extends BaseThingHandler {
             output.cancel(true);
             return "";
         } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
             logger.debug("Exception while collecting process output for '{}': {}", commandLine,
-                    e.getCause() == null ? e.getMessage() : e.getCause().getMessage());
+                    cause == null ? e.getMessage() : cause.getMessage());
             terminateProcess(process);
             return "";
         }
