@@ -82,8 +82,8 @@ public class WhisperSTTServiceTest {
     @Test
     public void keepsSpeechStartingAtEndOfInitialSilence() throws Exception {
         short[] speech = VADTest.speechSamples();
-        // speech fills only the end of the last step of the default 3 second initial silence
-        for (int lead : new int[] { 44000, 46000 }) {
+        // speech starts in the last step of the default 3 second initial silence, up to its final frame
+        for (int lead : new int[] { 44000, 46000, 47700, 47999 }) {
             int start = firstWordsStart(speech, transcribedAudio(withLeadingSilence(speech, lead), Map.of()));
             assertNotEquals(-1, start, "speech at sample " + lead);
         }

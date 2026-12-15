@@ -456,7 +456,9 @@ public class WhisperSTTService implements STTService {
                                         firstConsecutiveSilenceVADResult = lastVADResult;
                                     }
                                     silenceSamplesCounter += nSamplesStep;
-                                    int maxSilenceSamples = voiceDetected ? nMaxSilenceSamples : nInitSilenceSamples;
+                                    // One extra step lets the VAD confirm speech that starts right before the deadline.
+                                    int maxSilenceSamples = voiceDetected ? nMaxSilenceSamples
+                                            : nInitSilenceSamples + nSamplesStep;
                                     if (silenceSamplesCounter < maxSilenceSamples) {
                                         if (logger.isDebugEnabled()) {
                                             int totalSteps = maxSilenceSamples / nSamplesStep;
