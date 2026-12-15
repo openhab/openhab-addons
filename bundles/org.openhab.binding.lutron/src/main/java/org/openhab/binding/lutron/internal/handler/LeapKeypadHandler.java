@@ -25,6 +25,7 @@ import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.binding.lutron.internal.protocol.lip.TargetType;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
 
 /**
  * Handler for a keypad of a RadioRA 3, HomeWorks QSX or Athena processor. Its buttons and LEDs come from the
@@ -53,6 +54,9 @@ public class LeapKeypadHandler extends BaseKeypadHandler {
         if (getThing().getConfiguration().get("integrationId") instanceof Number id) {
             integrationId = id.intValue();
         }
+        if (needsProcessor()) {
+            return;
+        }
         if (awaitingButtons()) {
             // Keep the channels until the processor has reported the keypad's buttons, which calls buttonsChanged()
             updateStatus(ThingStatus.UNKNOWN, "Awaiting the keypad's buttons from the bridge");
@@ -63,11 +67,26 @@ public class LeapKeypadHandler extends BaseKeypadHandler {
 
     @Override
     public void initDeviceState() {
+        if (needsProcessor()) {
+            return;
+        }
         if (awaitingButtons()) {
             updateStatus(ThingStatus.UNKNOWN, "Awaiting the keypad's buttons from the bridge");
             return;
         }
         super.initDeviceState();
+    }
+
+    /**
+     * Sets the status and returns true if the bridge is a Caseta or RA2 Select bridge, which reports no keypad buttons.
+     */
+    private boolean needsProcessor() {
+        if (getBridgeHandler() instanceof LeapBridgeHandler leapBridge && leapBridge.isKnownNonProcessor()) {
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "@text/offline.config-error-needs-processor");
+            return true;
+        }
+        return false;
     }
 
     private boolean awaitingButtons() {

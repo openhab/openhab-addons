@@ -143,6 +143,29 @@ class LeapKeypadHandlerTest {
         assertTrue(thing().getChannels().stream().anyMatch(channel -> "button1".equals(channel.getUID().getId())));
     }
 
+    @Test
+    void aCasetaBridgeGetsAConfigurationError() {
+        Thing thing = ThingBuilder.create(new ThingTypeUID("lutron", "leapkeypad"), KEYPAD_UID).withBridge(BRIDGE_UID)
+                .withConfiguration(new Configuration(Map.of("integrationId", 12))).build();
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(leapBridge);
+        when(callback.getBridge(BRIDGE_UID)).thenReturn(bridge);
+        when(leapBridge.isKnownNonProcessor()).thenReturn(true);
+        LeapKeypadHandler handler = new LeapKeypadHandler(thing);
+        handler.setCallback(callback);
+
+        handler.initialize();
+        handler.initDeviceState();
+
+        ArgumentCaptor<ThingStatusInfo> status = ArgumentCaptor.forClass(ThingStatusInfo.class);
+        verify(callback, times(2)).statusUpdated(eq(thing), status.capture());
+        for (ThingStatusInfo info : status.getAllValues()) {
+            assertEquals(ThingStatus.OFFLINE, info.getStatus());
+            assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, info.getStatusDetail());
+        }
+        verify(callback, after(500).never()).thingUpdated(any());
+    }
+
     private Thing thing() {
         ArgumentCaptor<Thing> updated = ArgumentCaptor.forClass(Thing.class);
         verify(callback, timeout(5_000).atLeastOnce()).thingUpdated(updated.capture());

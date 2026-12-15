@@ -952,6 +952,14 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     /**
+     * Returns whether the bridge is known to be a Caseta or RA2 Select bridge, which lacks the processor features of
+     * RadioRA 3, HomeWorks QSX and Athena. Until the project of the current connection is read, this is false.
+     */
+    public boolean isKnownNonProcessor() {
+        return projectKnown && !isProcessor;
+    }
+
+    /**
      * Returns the buttons that a processor reports for a keypad or Pico, in the order of their index.
      */
     public List<KeypadButton> getKeypadButtons(int deviceId) {
