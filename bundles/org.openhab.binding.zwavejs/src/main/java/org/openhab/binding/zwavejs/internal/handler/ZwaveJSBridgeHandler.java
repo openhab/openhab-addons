@@ -72,6 +72,7 @@ import com.google.gson.Gson;
  * and provides controller-level operations like inclusion and exclusion.
  *
  * @author Leo Siepel - Initial contribution
+ * @author Arne Seime - Fix connection lifecycle
  */
 @NonNullByDefault
 public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEventListener {
@@ -132,8 +133,9 @@ public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEven
             }
             try {
                 client.setBufferSize(config.maxMessageSize);
-                client.start("ws://" + config.hostname + ":" + config.port);
+                // before connecting, as the server sends its version as soon as the connection is open
                 client.addEventListener(this);
+                client.start("ws://" + config.hostname + ":" + config.port);
                 // the thing is set to online when the response/events are received
                 stopInitialConnectionJob();
             } catch (CommunicationException e) {

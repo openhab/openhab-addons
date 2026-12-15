@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -42,6 +43,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.zwavejs.internal.DataUtil;
+import org.openhab.binding.zwavejs.internal.api.ZWaveJSClient;
 import org.openhab.binding.zwavejs.internal.api.dto.Args;
 import org.openhab.binding.zwavejs.internal.api.dto.Event;
 import org.openhab.binding.zwavejs.internal.api.dto.Metadata;
@@ -85,6 +87,33 @@ public class ZwaveJSBridgeHandlerTest {
             handler.dispose();
             handler.initialize();
             verify(wsClient, timeout(10000).times(2)).connect(any(), any(URI.class));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void versionSentRightAfterConnectingIsReceived() throws IOException {
+        final WebSocketClient wsClient = mock(WebSocketClient.class);
+        final WebSocketFactory wsFactory = mock(WebSocketFactory.class);
+        when(wsFactory.getCommonWebSocketClient()).thenReturn(wsClient);
+        doAnswer(invocation -> {
+            try {
+                ((ZWaveJSClient) invocation.getArgument(0)).onWebSocketText(
+                        "{\"type\":\"version\",\"driverVersion\":\"15.0.0\",\"serverVersion\":\"3.0.0\",\"homeId\":4147523321,\"minSchemaVersion\":0,\"maxSchemaVersion\":40}");
+            } catch (NullPointerException e) {
+                // the reply to the version needs the OSGi bundle version, after the listeners got the message
+            }
+            return null;
+        }).when(wsClient).connect(any(), any(URI.class));
+        final Bridge bridge = ZwaveJSBridgeHandlerMock.mockBridge("localhost");
+        final ZwaveJSBridgeHandler handler = new ZwaveJSBridgeHandler(bridge, wsFactory);
+        handler.setCallback(mock(ThingHandlerCallback.class));
+
+        try {
+            handler.initialize();
+            verify(bridge, timeout(10000))
+                    .setProperties(argThat(properties -> "3.0.0".equals(properties.get("serverVersion"))));
         } finally {
             handler.dispose();
         }

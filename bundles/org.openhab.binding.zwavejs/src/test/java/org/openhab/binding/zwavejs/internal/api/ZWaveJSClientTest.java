@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.zwavejs.internal.api;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -31,6 +32,8 @@ public class ZWaveJSClientTest {
 
     private final WebSocketClient webSocketClient = mock(WebSocketClient.class);
     private final ZWaveJSClient client = new ZWaveJSClient(webSocketClient);
+    private static final String RESULT_MESSAGE = "{\"type\":\"result\",\"messageId\":\"1\",\"success\":true}";
+
     private final ZwaveEventListener listener = mock(ZwaveEventListener.class);
 
     @AfterEach
@@ -44,6 +47,25 @@ public class ZWaveJSClientTest {
         client.addEventListener(listener);
 
         client.onWebSocketText(message);
+
+        verifyNoInteractions(listener);
+    }
+
+    @Test
+    public void messageIsPassedOnToTheListeners() {
+        client.addEventListener(listener);
+
+        client.onWebSocketText(RESULT_MESSAGE);
+
+        verify(listener).onEvent(any());
+    }
+
+    @Test
+    public void messageAfterStopIsNotPassedOnToTheListeners() {
+        client.addEventListener(listener);
+
+        client.stop();
+        client.onWebSocketText(RESULT_MESSAGE);
 
         verifyNoInteractions(listener);
     }

@@ -155,7 +155,9 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
     }
 
     /**
-     * Stops the WebSocket connection to the Z-Wave JS Webservice.
+     * Stops the WebSocket connection to the Z-Wave JS Webservice. A stopped client cannot be started again, so a new
+     * client is needed to connect again. Messages, errors and the close of the stopped connection are no longer passed
+     * on to the listeners.
      */
     public void stop() {
         logger.debug("Disconnecting from Z-Wave JS Webservice");
@@ -284,6 +286,10 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
 
     @Override
     public void onWebSocketText(@NonNullByDefault({}) String message) {
+        if (shuttingDown) {
+            logger.trace("Ignoring message after stop: {}", message);
+            return;
+        }
         BaseMessage baseEvent = null;
         try {
             baseEvent = gson.fromJson(message, BaseMessage.class);
