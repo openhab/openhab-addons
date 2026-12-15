@@ -116,7 +116,7 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
     private static final long REFRESH_DEBOUNCE_MS = 250;
     private final AtomicInteger refreshGeneration = new AtomicInteger();
-    private boolean active;
+    private volatile boolean active;
     private volatile @Nullable ScheduledFuture<?> pendingRefresh;
     private final Object refreshLock = new Object();
 
@@ -235,35 +235,38 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
         PleosAccountHandler accountHandler = getAccountHandler();
         if (accountHandler == null) {
-            if (generation == refreshGeneration.get()) {
-                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            synchronized (this) {
+                if (active && generation == refreshGeneration.get()) {
+                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+                }
             }
             return;
         }
 
         PleosApiClient apiClient = accountHandler.getApiClient();
         if (apiClient == null) {
-            if (generation == refreshGeneration.get()) {
-                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            synchronized (this) {
+                if (active && generation == refreshGeneration.get() && accountHandler.getApiClient() == null) {
+                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+                }
             }
             return;
         }
 
-        try {
-            synchronized (refreshLock) {
+        synchronized (refreshLock) {
+            try {
                 if (!isRefreshValid(accountHandler, apiClient, generation)) {
                     return;
                 }
                 doRefreshVehicleData(accountHandler, apiClient, generation);
-            }
-        } catch (PleosApiException e) {
-            if (isRefreshValid(accountHandler, apiClient, generation)) {
-                handleApiException(accountHandler, apiClient, e);
-            }
-        } catch (Exception e) {
-            if (isRefreshValid(accountHandler, apiClient, generation)) {
-                logger.error("Unexpected error while refreshing vehicle data", e);
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            } catch (PleosApiException e) {
+                runIfRefreshValid(accountHandler, apiClient, generation,
+                        () -> handleApiException(accountHandler, apiClient, e));
+            } catch (Exception e) {
+                runIfRefreshValid(accountHandler, apiClient, generation, () -> {
+                    logger.error("Unexpected error while refreshing vehicle data", e);
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                });
             }
         }
     }
@@ -273,52 +276,66 @@ public class PleosVehicleHandler extends BaseThingHandler {
      */
     private void doRefreshVehicleData(PleosAccountHandler accountHandler, PleosApiClient apiClient, int generation)
             throws PleosApiException {
-
         // If the car was added manually without using discovery, we determine the VehicleType on a one‑time basis.
-        if (vehicleType == VehicleType.UNKNOWN) {
-            if (!resolveVehicleMetadata(accountHandler, apiClient, generation)) {
-                return;
-            }
-            if (generation != refreshGeneration.get()) {
-                return;
-            }
+        if (vehicleType == VehicleType.UNKNOWN && !resolveVehicleMetadata(accountHandler, apiClient, generation)) {
+            return;
         }
-
-        boolean anyEndpointAllowed = false;
 
         // --------------------------------------------------------------------
         // Each endpoint is called in its own try/catch so that a 4045
         // “no data available” does NOT abort the remaining updates.
         // --------------------------------------------------------------------
+        List<EndpointTask> tasks = new ArrayList<>(6);
         if (vehicleType.supportsCharging()) {
-            anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Battery",
-                    () -> apiClient.getBatteryStatus(vin), this::updateBatteryStatus);
+            tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Battery",
+                    () -> apiClient.getBatteryStatus(vin), this::updateBatteryStatus));
         }
-        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Powertrain",
-                () -> apiClient.getPowertrainStatus(vin), this::updatePowertrainStatus);
-        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Location",
-                () -> apiClient.getLocationInfo(vin), this::updateLocationStatus);
-        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Driving",
-                () -> apiClient.getOperationStatus(vin), this::updateDrivingStatus);
-        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Vehicle-status",
-                () -> apiClient.getVehicleStatus(vin), this::updateVehicleStatus);
+        tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Powertrain",
+                () -> apiClient.getPowertrainStatus(vin), this::updatePowertrainStatus));
+        tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Location",
+                () -> apiClient.getLocationInfo(vin), this::updateLocationStatus));
+        tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Driving",
+                () -> apiClient.getOperationStatus(vin), this::updateDrivingStatus));
+        tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Vehicle-status",
+                () -> apiClient.getVehicleStatus(vin), this::updateVehicleStatus));
         // Freezer is an optional feature; 4045 (no data) is expected if not equipped
-        anyEndpointAllowed |= fetchAndUpdate(accountHandler, apiClient, generation, "Freezer",
-                () -> apiClient.getFreezerStatus(vin), this::updateFreezerStatus);
+        tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Freezer",
+                () -> apiClient.getFreezerStatus(vin), this::updateFreezerStatus));
 
-        if (!isRefreshValid(accountHandler, apiClient, generation)) {
-            return;
+        boolean anyEndpointAllowed = false;
+        for (EndpointTask task : tasks) {
+            EndpointOutcome outcome = task.run();
+            if (outcome == EndpointOutcome.INVALID) {
+                return;
+            }
+            if (outcome == EndpointOutcome.ALLOWED) {
+                anyEndpointAllowed = true;
+            }
         }
 
-        if (!anyEndpointAllowed) {
-            updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING,
-                    "@text/vehicle-handler.status.missing-vehicle-consent");
-            return;
-        }
+        final boolean allowed = anyEndpointAllowed;
+        runIfRefreshValid(accountHandler, apiClient, generation, () -> {
+            if (!allowed) {
+                updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING,
+                        "@text/vehicle-handler.status.missing-vehicle-consent");
+                return;
+            }
 
-        if (getThing().getStatus() != ThingStatus.ONLINE) {
-            updateStatus(ThingStatus.ONLINE);
-        }
+            if (getThing().getStatus() != ThingStatus.ONLINE) {
+                updateStatus(ThingStatus.ONLINE);
+            }
+        });
+    }
+
+    private enum EndpointOutcome {
+        ALLOWED,
+        PERMISSION_DENIED,
+        INVALID
+    }
+
+    @FunctionalInterface
+    private interface EndpointTask {
+        EndpointOutcome run() throws PleosApiException;
     }
 
     @FunctionalInterface
@@ -326,36 +343,49 @@ public class PleosVehicleHandler extends BaseThingHandler {
         T get() throws PleosApiException;
     }
 
-    private <T> boolean fetchAndUpdate(PleosAccountHandler accountHandler, PleosApiClient apiClient, int generation,
-            String endpointName, EndpointSupplier<T> fetcher, Consumer<T> updater) throws PleosApiException {
+    private <T> EndpointOutcome fetchAndUpdate(PleosAccountHandler accountHandler, PleosApiClient apiClient,
+            int generation, String endpointName, EndpointSupplier<T> fetcher, Consumer<T> updater)
+            throws PleosApiException {
         if (!isRefreshValid(accountHandler, apiClient, generation)) {
-            return false;
+            return EndpointOutcome.INVALID;
         }
         try {
             T response = fetcher.get();
-            if (!isRefreshValid(accountHandler, apiClient, generation)) {
-                return false;
-            }
-            updater.accept(response);
-            return true;
+            boolean published = runIfRefreshValid(accountHandler, apiClient, generation,
+                    () -> updater.accept(response));
+            return published ? EndpointOutcome.ALLOWED : EndpointOutcome.INVALID;
         } catch (PleosApiException e) {
             if (!isRefreshValid(accountHandler, apiClient, generation)) {
-                return false;
+                return EndpointOutcome.INVALID;
             }
             if (e.isNoDataAvailable()) {
                 logger.debug("{} endpoint for {} not available (4045): {}", endpointName, vin, e.getMessage());
-                return true;
+                return EndpointOutcome.ALLOWED;
             }
             if (e.isPermissionDenied()) {
                 logger.debug("{} endpoint for {} permission denied (403): {}", endpointName, vin, e.getMessage());
-                return false;
+                return EndpointOutcome.PERMISSION_DENIED;
             }
             throw e;
         }
     }
 
     private boolean isRefreshValid(PleosAccountHandler accountHandler, PleosApiClient apiClient, int generation) {
-        return generation == refreshGeneration.get() && accountHandler.isCurrentClient(apiClient);
+        return active && generation == refreshGeneration.get() && accountHandler.isCurrentClient(apiClient);
+    }
+
+    private boolean runIfRefreshValid(PleosAccountHandler accountHandler, PleosApiClient apiClient, int generation,
+            Runnable action) {
+        boolean[] executed = { false };
+        accountHandler.runIfCurrentClient(apiClient, () -> {
+            synchronized (this) {
+                if (active && generation == refreshGeneration.get()) {
+                    action.run();
+                    executed[0] = true;
+                }
+            }
+        });
+        return executed[0];
     }
 
     private void handleApiException(PleosAccountHandler accountHandler, PleosApiClient apiClient, PleosApiException e) {
@@ -388,38 +418,39 @@ public class PleosVehicleHandler extends BaseThingHandler {
             throws PleosApiException {
         try {
             VehiclesResponse resp = apiClient.getVehicles();
-            if (!isRefreshValid(accountHandler, apiClient, generation)) {
-                return false;
-            }
             VehiclesData data = resp.data();
             List<VehicleInfo> vehicles = data != null ? data.vehicles() : null;
             if (vehicles == null) {
-                return true;
+                return isRefreshValid(accountHandler, apiClient, generation);
             }
+            VehicleInfo matched = null;
             for (VehicleInfo info : vehicles) {
                 if (vin.equalsIgnoreCase(info.vin())) {
-                    if (generation != refreshGeneration.get()) {
-                        return false;
-                    }
-                    VehicleType detected = VehicleType.fromApiValue(info.type());
-                    this.vehicleType = detected;
-
-                    Map<String, String> props = new HashMap<>(getThing().getProperties());
-                    props.put(PROPERTY_VEHICLE_TYPE, detected.name());
-                    props.put(PROPERTY_VIN, this.vin);
-                    String sellname = info.sellname();
-                    if (sellname != null && !sellname.isBlank()) {
-                        props.put(PROPERTY_MODEL_NAME, sellname.trim());
-                    }
-                    String modelCode = info.name();
-                    if (modelCode != null && !modelCode.isBlank()) {
-                        props.put(PROPERTY_MODEL_CODE, modelCode.trim());
-                    }
-                    updateProperties(props);
-                    createDynamicChannels();
+                    matched = info;
                     break;
                 }
             }
+            if (matched == null) {
+                return isRefreshValid(accountHandler, apiClient, generation);
+            }
+            VehicleType detected = VehicleType.fromApiValue(matched.type());
+            String sellname = matched.sellname();
+            String modelCode = matched.name();
+            return runIfRefreshValid(accountHandler, apiClient, generation, () -> {
+                this.vehicleType = detected;
+
+                Map<String, String> props = new HashMap<>(getThing().getProperties());
+                props.put(PROPERTY_VEHICLE_TYPE, detected.name());
+                props.put(PROPERTY_VIN, this.vin);
+                if (sellname != null && !sellname.isBlank()) {
+                    props.put(PROPERTY_MODEL_NAME, sellname.trim());
+                }
+                if (modelCode != null && !modelCode.isBlank()) {
+                    props.put(PROPERTY_MODEL_CODE, modelCode.trim());
+                }
+                updateProperties(props);
+                createDynamicChannels();
+            });
         } catch (PleosApiException e) {
             if (!isRefreshValid(accountHandler, apiClient, generation)) {
                 return false;
@@ -429,11 +460,13 @@ public class PleosVehicleHandler extends BaseThingHandler {
             }
             if (e.isPermissionDenied()) {
                 logger.debug("Account consent missing while loading vehicle list: {}", e.getMessage());
-                if (accountHandler.handleFatalAuthError(apiClient,
-                        "@text/account-handler.status.missing-account-consent", true)) {
-                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE,
-                            "@text/account-handler.status.missing-account-consent");
-                }
+                runIfRefreshValid(accountHandler, apiClient, generation, () -> {
+                    if (accountHandler.handleFatalAuthError(apiClient,
+                            "@text/account-handler.status.missing-account-consent", true)) {
+                        updateStatus(ThingStatusDetail.BRIDGE_OFFLINE,
+                                "@text/account-handler.status.missing-account-consent");
+                    }
+                });
                 return false;
             }
             logger.debug("Could not reload vehicle metadata for {}: {}", vin, e.getMessage());

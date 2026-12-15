@@ -91,6 +91,7 @@ public class PleosAccountHandler extends BaseBridgeHandler {
         logger.debug("Initialize Pleos Account Handler...");
 
         synchronized (this) {
+            this.apiClient = null;
             cancelJob(this.initJob);
             this.initJob = null;
             cancelJob(this.refreshJob);
@@ -216,6 +217,21 @@ public class PleosAccountHandler extends BaseBridgeHandler {
 
     public synchronized boolean isCurrentClient(@Nullable PleosApiClient client) {
         return client != null && this.apiClient == client; // NOPMD - intentional reference comparison for thread safety
+    }
+
+    /**
+     * Executes {@code action} under the handler's lifecycle lock only if {@code client} is still the active API client.
+     *
+     * @param client the originating API client
+     * @param action the publication or state-transition step to perform
+     * @return {@code true} if {@code client} was still active and {@code action} was executed
+     */
+    public synchronized boolean runIfCurrentClient(PleosApiClient client, Runnable action) {
+        if (this.apiClient != client) { // NOPMD - intentional reference comparison for thread safety
+            return false;
+        }
+        action.run();
+        return true;
     }
 
     @Override

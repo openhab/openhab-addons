@@ -14,6 +14,7 @@ package org.openhab.binding.pleos.internal.discovery;
 
 import static org.openhab.binding.pleos.internal.PleosBindingConstants.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -26,6 +27,7 @@ import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehiclesR
 import org.openhab.binding.pleos.internal.handler.PleosAccountHandler;
 import org.openhab.binding.pleos.internal.model.VehicleType;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
+import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerService;
@@ -75,6 +77,7 @@ public class PleosVehicleDiscoveryService extends AbstractThingHandlerDiscoveryS
             }
 
             ThingUID bridgeUID = thingHandler.getThing().getUID();
+            List<DiscoveryResult> results = new ArrayList<>(vehicles.size());
 
             for (VehicleInfo vehicle : vehicles) {
                 String vin = vehicle.vin();
@@ -100,9 +103,14 @@ public class PleosVehicleDiscoveryService extends AbstractThingHandlerDiscoveryS
                     resultBuilder.withProperty(PROPERTY_MODEL_CODE, modelCode.trim());
                 }
 
-                thingDiscovered(resultBuilder.build());
+                results.add(resultBuilder.build());
+            }
+
+            if (!thingHandler.runIfCurrentClient(apiClient, () -> results.forEach(this::thingDiscovered))) {
+                logger.debug("Discovery aborted: API client was replaced before results could be published.");
             }
         } catch (PleosApiException e) {
+            boolean currentClient;
             if (e.isAuthError() || e.isPermissionDenied()) {
                 String reason;
                 if ("5006".equals(e.getErrorCode())) {
@@ -113,9 +121,15 @@ public class PleosVehicleDiscoveryService extends AbstractThingHandlerDiscoveryS
                     String msg = e.getMessage();
                     reason = msg != null ? msg : "Authentication failed";
                 }
-                thingHandler.handleFatalAuthError(apiClient, reason, e.isPermissionDenied());
+                currentClient = thingHandler.handleFatalAuthError(apiClient, reason, e.isPermissionDenied());
+            } else {
+                currentClient = thingHandler.isCurrentClient(apiClient);
             }
-            logger.warn("Error during Pleos vehicle scan: {}", e.getMessage());
+            if (currentClient) {
+                logger.warn("Error during Pleos vehicle scan: {}", e.getMessage());
+            } else {
+                logger.debug("Ignoring discovery error from replaced API client: {}", e.getMessage());
+            }
         }
     }
 

@@ -25,6 +25,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.measure.Unit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.ContentResponse;
+import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpMethod;
+import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.pleos.internal.PleosBindingConstants;
 import org.openhab.binding.pleos.internal.api.PleosApiClient;
@@ -42,6 +47,7 @@ import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehicleSt
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.VehiclesResponse;
 import org.openhab.binding.pleos.internal.model.VehicleType;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.ImperialUnits;
@@ -188,7 +194,7 @@ public class PleosVehicleHandlerTest {
         Bridge bridge = mock(Bridge.class);
         when(bridge.getHandler()).thenReturn(accountHandler);
         when(accountHandler.getApiClient()).thenReturn(apiClient);
-        when(accountHandler.isCurrentClient(apiClient)).thenReturn(true);
+        stubActiveClient(accountHandler, apiClient);
         when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
         when(callback.getBridge(any())).thenReturn(bridge);
 
@@ -234,7 +240,7 @@ public class PleosVehicleHandlerTest {
         Bridge bridge = mock(Bridge.class);
         when(bridge.getHandler()).thenReturn(accountHandler);
         when(accountHandler.getApiClient()).thenReturn(apiClient);
-        when(accountHandler.isCurrentClient(apiClient)).thenReturn(true);
+        stubActiveClient(accountHandler, apiClient);
         when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
         when(callback.getBridge(any())).thenReturn(bridge);
 
@@ -284,7 +290,7 @@ public class PleosVehicleHandlerTest {
         Bridge bridge = mock(Bridge.class);
         when(bridge.getHandler()).thenReturn(accountHandler);
         when(accountHandler.getApiClient()).thenReturn(apiClient);
-        when(accountHandler.isCurrentClient(apiClient)).thenReturn(true);
+        stubActiveClient(accountHandler, apiClient);
         when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
         when(callback.getBridge(any())).thenReturn(bridge);
 
@@ -417,6 +423,151 @@ public class PleosVehicleHandlerTest {
         }
     }
 
+    @Test
+    public void testClientReplacedBetweenCheckAndPublishDiscardsVehicleUpdate() throws Exception {
+        ThingUID bridgeUID = new ThingUID(new ThingTypeUID("pleos", "account"), "test-bridge");
+        ThingUID vehicleUID = new ThingUID(new ThingTypeUID("pleos", "vehicle"), bridgeUID, "test-vehicle");
+
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(vehicleUID);
+        when(thing.getBridgeUID()).thenReturn(bridgeUID);
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("vin", "KMH12345678901234")));
+        when(thing.getProperties()).thenReturn(Map.of(PleosBindingConstants.PROPERTY_VIN, "KMH12345678901234",
+                PleosBindingConstants.PROPERTY_VEHICLE_TYPE, "GN"));
+
+        Bridge bridge = mock(Bridge.class);
+        PleosAccountHandler accountHandler = mock(PleosAccountHandler.class);
+        PleosApiClient apiClient = mock(PleosApiClient.class);
+        when(bridge.getHandler()).thenReturn(accountHandler);
+        when(accountHandler.getApiClient()).thenReturn(apiClient);
+        // Simulate client still valid during request, but replaced right as publication enters lifecycle lock
+        when(accountHandler.isCurrentClient(apiClient)).thenReturn(true);
+        when(accountHandler.runIfCurrentClient(eq(apiClient), any())).thenReturn(false);
+
+        CountDownLatch powertrainFinished = new CountDownLatch(1);
+        when(apiClient.getPowertrainStatus("KMH12345678901234")).thenAnswer(invocation -> {
+            powertrainFinished.countDown();
+            return new PowertrainResponse(
+                    new PowertrainData(new EngineInfo("65"), List.of(new DistanceInfo("ICE", "km", "450"))));
+        });
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        when(callback.getBridge(bridgeUID)).thenReturn(bridge);
+
+        PleosVehicleHandler handler = new PleosVehicleHandler(thing);
+        handler.setCallback(callback);
+        try {
+            handler.initialize();
+            assertTrue(powertrainFinished.await(5, TimeUnit.SECONDS));
+            verify(callback, after(200).never()).stateUpdated(any(ChannelUID.class), any(State.class));
+            verify(callback, never()).statusUpdated(any(), argThat(status -> status.getStatus() == ThingStatus.ONLINE));
+            verify(apiClient, never()).getLocationInfo(any());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void testRealAccountHandlerClientReplacementDiscardsInFlightVehicleUpdates() throws Exception {
+        ThingUID bridgeUID = new ThingUID(PleosBindingConstants.THING_TYPE_BRIDGE, "testaccount");
+        ThingUID vehicleUID = new ThingUID(PleosBindingConstants.THING_TYPE_VEHICLE, bridgeUID, "KMH12345678901234");
+
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getUID()).thenReturn(bridgeUID);
+        when(bridge.getConfiguration())
+                .thenReturn(new Configuration(Map.of("clientId", "id", "clientSecret", "secret", "brand", "HYUNDAI")));
+
+        CountDownLatch vehicleRequestStarted = new CountDownLatch(1);
+        CountDownLatch releaseVehicleResponse = new CountDownLatch(1);
+        CountDownLatch vehicleRequestFinished = new CountDownLatch(1);
+
+        HttpClient httpClient = mock(HttpClient.class);
+        when(httpClient.newRequest(anyString())).thenAnswer(invocation -> {
+            String url = invocation.getArgument(0);
+            Request request = mock(Request.class);
+            when(request.method(any(HttpMethod.class))).thenReturn(request);
+            when(request.timeout(anyLong(), any(TimeUnit.class))).thenReturn(request);
+            when(request.headers(any())).thenReturn(request);
+            when(request.body(any())).thenReturn(request);
+
+            ContentResponse response = mock(ContentResponse.class);
+            when(response.getStatus()).thenReturn(HttpStatus.OK_200);
+            if (url.contains("personal-token")) {
+                when(response.getContentAsString())
+                        .thenReturn("{\"data\":{\"accessToken\":\"tok\",\"expiresIn\":3600}}");
+            } else if (url.contains("/powertrains")) {
+                when(response.getContentAsString())
+                        .thenReturn("{\"data\":{\"engine\":{\"fuelLevel\":\"75\"},\"distanceToEmpties\":[]}}");
+                when(request.send()).thenAnswer(sendInv -> {
+                    vehicleRequestStarted.countDown();
+                    releaseVehicleResponse.await(5, TimeUnit.SECONDS);
+                    try {
+                        return response;
+                    } finally {
+                        vehicleRequestFinished.countDown();
+                    }
+                });
+                return request;
+            } else {
+                when(response.getContentAsString()).thenReturn("{\"data\":null}");
+            }
+            when(request.send()).thenReturn(response);
+            return request;
+        });
+
+        TimeZoneProvider timeZoneProvider = mock(TimeZoneProvider.class);
+        when(timeZoneProvider.getTimeZone()).thenReturn(java.time.ZoneId.of("UTC"));
+        ThingHandlerCallback bridgeCallback = mock(ThingHandlerCallback.class);
+
+        PleosAccountHandler accountHandler = new PleosAccountHandler(bridge, httpClient, timeZoneProvider);
+        accountHandler.setCallback(bridgeCallback);
+        when(bridge.getHandler()).thenReturn(accountHandler);
+
+        Thing vehicleThing = mock(Thing.class);
+        when(vehicleThing.getUID()).thenReturn(vehicleUID);
+        when(vehicleThing.getBridgeUID()).thenReturn(bridgeUID);
+        when(vehicleThing.getConfiguration()).thenReturn(new Configuration(Map.of("vin", "KMH12345678901234")));
+        when(vehicleThing.getProperties()).thenReturn(Map.of(PleosBindingConstants.PROPERTY_VIN, "KMH12345678901234",
+                PleosBindingConstants.PROPERTY_VEHICLE_TYPE, "GN"));
+
+        ThingHandlerCallback vehicleCallback = mock(ThingHandlerCallback.class);
+        when(vehicleCallback.getBridge(bridgeUID)).thenReturn(bridge);
+
+        PleosVehicleHandler vehicleHandler = new PleosVehicleHandler(vehicleThing);
+        vehicleHandler.setCallback(vehicleCallback);
+
+        try {
+            accountHandler.initialize();
+            vehicleHandler.initialize();
+
+            assertTrue(vehicleRequestStarted.await(5, TimeUnit.SECONDS));
+            clearInvocations(vehicleCallback);
+
+            // Reconfigure/replace API client while the vehicle request is in flight
+            accountHandler.initialize();
+
+            releaseVehicleResponse.countDown();
+            assertTrue(vehicleRequestFinished.await(5, TimeUnit.SECONDS));
+
+            verify(vehicleCallback, after(200).never()).stateUpdated(any(ChannelUID.class), any(State.class));
+            verify(vehicleCallback, never()).statusUpdated(any(),
+                    argThat(status -> status.getStatus() == ThingStatus.ONLINE));
+        } finally {
+            releaseVehicleResponse.countDown();
+            vehicleHandler.dispose();
+            accountHandler.dispose();
+        }
+    }
+
+    private static void stubActiveClient(PleosAccountHandler accountHandler, PleosApiClient apiClient) {
+        when(accountHandler.isCurrentClient(apiClient)).thenReturn(true);
+        when(accountHandler.runIfCurrentClient(eq(apiClient), any())).thenAnswer(invocation -> {
+            Runnable action = invocation.getArgument(1);
+            action.run();
+            return true;
+        });
+    }
+
     private record TestHarness(ThingUID vehicleUID, PleosApiClient apiClient, ThingHandlerCallback callback,
             PleosVehicleHandler handler) {
     }
@@ -429,12 +580,18 @@ public class PleosVehicleHandlerTest {
         when(thing.getUID()).thenReturn(vehicleUID);
         when(thing.getBridgeUID()).thenReturn(bridgeUID);
         when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("vin", "KMH12345678901234")));
-        when(thing.getProperties()).thenReturn(Map.of(PleosBindingConstants.PROPERTY_VEHICLE_TYPE, "GN"));
+        when(thing.getProperties()).thenReturn(Map.of(PleosBindingConstants.PROPERTY_VIN, "KMH12345678901234",
+                PleosBindingConstants.PROPERTY_VEHICLE_TYPE, "GN"));
 
         Bridge bridge = mock(Bridge.class);
         PleosAccountHandler accountHandler = mock(PleosAccountHandler.class);
         PleosApiClient apiClient = mock(PleosApiClient.class);
         when(accountHandler.isCurrentClient(any())).thenReturn(true);
+        when(accountHandler.runIfCurrentClient(any(), any())).thenAnswer(invocation -> {
+            Runnable action = invocation.getArgument(1);
+            action.run();
+            return true;
+        });
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
 
         when(bridge.getHandler()).thenReturn(accountHandler);
