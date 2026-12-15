@@ -12,11 +12,16 @@
  */
 package org.openhab.binding.zwavejs.internal.api;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.websocket.api.StatusCode;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.zwavejs.internal.handler.ZwaveEventListener;
@@ -26,15 +31,58 @@ public class ZWaveJSClientTest {
 
     private final WebSocketClient webSocketClient = mock(WebSocketClient.class);
     private final ZWaveJSClient client = new ZWaveJSClient(webSocketClient);
+    private final ZwaveEventListener listener = mock(ZwaveEventListener.class);
+
+    @AfterEach
+    public void tearDown() {
+        client.stop();
+    }
 
     @ParameterizedTest
     @ValueSource(strings = { "not-json", "{\"type\":\"future-message\"}", "{}", "null" })
     public void invalidMessageDoesNotReportConnectionError(String message) {
-        ZwaveEventListener listener = mock(ZwaveEventListener.class);
         client.addEventListener(listener);
 
         client.onWebSocketText(message);
 
         verifyNoInteractions(listener);
+    }
+
+    @Test
+    public void closeAfterStopDoesNotReportConnectionError() {
+        client.addEventListener(listener);
+
+        client.stop();
+        client.onWebSocketClose(StatusCode.NORMAL, "Binding shutdown");
+
+        verifyNoInteractions(listener);
+    }
+
+    @Test
+    public void errorAfterStopDoesNotReportConnectionError() {
+        client.addEventListener(listener);
+
+        client.stop();
+        client.onWebSocketError(new IllegalStateException("closed"));
+
+        verifyNoInteractions(listener);
+    }
+
+    @Test
+    public void closeByTheServerReportsConnectionError() {
+        client.addEventListener(listener);
+
+        client.onWebSocketClose(StatusCode.SHUTDOWN, "Server shutdown");
+
+        verify(listener).onConnectionError("Connection closed: 1001, Server shutdown");
+    }
+
+    @Test
+    public void errorReportsConnectionError() {
+        client.addEventListener(listener);
+
+        client.onWebSocketError(new IllegalStateException("connection reset"));
+
+        verify(listener).onConnectionError(anyString());
     }
 }

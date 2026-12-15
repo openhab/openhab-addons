@@ -190,24 +190,18 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
     public void onWebSocketClose(int statusCode, @NonNullByDefault({}) String reason) {
         logger.debug("Closing WebSocket with status code {}, reason '{}'", statusCode, reason);
 
-        for (ZwaveEventListener listener : listeners) {
-            try {
-                listener.onConnectionError(String.format("Connection closed: %d, %s", statusCode, reason));
-            } catch (Exception e) {
-                logger.warn("Error invoking event listener on close", e);
-            }
-        }
-
         synchronized (lifecycleLock) {
             stopKeepAliveLocked();
             this.session = null;
             stopSessionFutureLocked();
         }
 
-        if (statusCode == StatusCode.NORMAL && BINDING_SHUTDOWN_MESSAGE.equals(reason)) {
+        if (shuttingDown) {
+            // closed by stop(), while the listeners are being disposed: no connection error to report
             logger.debug("Z-Wave JS Webservice closed normally");
             return;
         }
+        notifyListenersOnError(String.format("Connection closed: %d, %s", statusCode, reason));
         scheduleReconnect();
     }
 
@@ -275,6 +269,9 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
             }
         }
 
+        if (shuttingDown) {
+            return;
+        }
         notifyListenersOnError(String.format("Error: %s", localThrowable.getMessage()));
         scheduleReconnect();
     }
