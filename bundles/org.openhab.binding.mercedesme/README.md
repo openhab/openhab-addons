@@ -909,9 +909,6 @@ It returns `false` and sends nothing in these cases:
 
 The channels `temperature` and `temp-vehicle` accept only a quantity and ignore a plain number.
 
-Sending several commands in a short period of time results in failures, see [Commands](#commands).
-This applies for example to `setSeats` followed directly by `setTemperatures`.
-
 | Parameter   | Type              | Description                                          | Mandatory |
 |-------------|-------------------|------------------------------------------------------|-----------|
 | frontLeft   | Number / Quantity | temperature front left, `null` for unchanged         |     X     |
