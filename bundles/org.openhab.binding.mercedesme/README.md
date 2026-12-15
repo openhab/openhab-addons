@@ -748,6 +748,8 @@ It is `UNDEF` if there is no text, for example after `ok`, `timeout` and `no-con
 
 The result tells what the Mercedes API reports, not whether the vehicle applied the values.
 `ok` does not prove that the vehicle applied them.
+`failed` does not prove the opposite: temperature commands to 22 °C have been seen to end `failed` with the error `6501` although the vehicle had reported the new setpoint before the failure.
+The meaning of `6501` is unknown, it comes without a message text.
 `timeout` and `no-connection` do not prove that the vehicle did nothing, a command which is still waiting for a connection can be sent later.
 A restart of the binding or a new initialization of the Thing loses a pending result, an item with persistence can keep an outdated `pending`.
 
