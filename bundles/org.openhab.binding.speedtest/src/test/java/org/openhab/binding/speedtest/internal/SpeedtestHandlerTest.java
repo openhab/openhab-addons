@@ -451,11 +451,12 @@ class SpeedtestHandlerTest {
 
     @Test
     void commandWaitingForInputDoesNotBlockUntilTimeout() {
-        assumeTrue(SpeedtestHandler.getOperatingSystemType() != SpeedtestHandler.OS.WINDOWS);
         BlockingSpeedtestHandler handler = createHandler(null);
+        String command = SpeedtestHandler.getOperatingSystemType() == SpeedtestHandler.OS.WINDOWS
+                ? "set /p answer= & echo done"
+                : "read answer; echo done";
 
-        String output = assertTimeoutPreemptively(Duration.ofSeconds(3),
-                () -> handler.executeCmd("read answer; echo done", 10000));
+        String output = assertTimeoutPreemptively(Duration.ofSeconds(3), () -> handler.executeCmd(command, 10000));
         assertTrue(output.contains("done"));
     }
 
