@@ -13,9 +13,11 @@
 package org.openhab.binding.spotify.internal.actions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -50,5 +52,27 @@ public class SpotifyActionsTest {
         assertEquals(SpotifyActions.SEARCH_DEFAULT_LIMIT, SpotifyActions.clampLimit(0));
         assertEquals(10, SpotifyActions.clampLimit(10));
         assertEquals(SpotifyActions.SEARCH_MAX_LIMIT, SpotifyActions.clampLimit(500));
+    }
+
+    @Test
+    public void resolveMarketPrefersExplicitCode() {
+        assertEquals("AT", SpotifyActions.resolveMarket(" at ", Locale.GERMANY));
+    }
+
+    @Test
+    public void resolveMarketFallsBackToLocaleCountry() {
+        assertEquals("DE", SpotifyActions.resolveMarket("", Locale.GERMANY));
+        assertEquals("DE", SpotifyActions.resolveMarket(null, Locale.GERMANY));
+    }
+
+    @Test
+    public void resolveMarketWithoutCountryIsNull() {
+        assertNull(SpotifyActions.resolveMarket(null, Locale.GERMAN));
+        assertNull(SpotifyActions.resolveMarket(null, null));
+    }
+
+    @Test
+    public void resolveMarketRejectsInvalidCode() {
+        assertThrows(IllegalArgumentException.class, () -> SpotifyActions.resolveMarket("DEU", Locale.GERMANY));
     }
 }

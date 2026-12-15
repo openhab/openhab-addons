@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.spotify.internal.actions.SpotifyDeviceActions;
 import org.openhab.binding.spotify.internal.api.SpotifyApi;
 import org.openhab.binding.spotify.internal.api.exception.SpotifyException;
@@ -77,15 +78,16 @@ public class SpotifyDeviceHandler extends BaseThingHandler {
      *
      * @param query search query
      * @param types types to search for, in order of preference
+     * @param market ISO 3166-1 alpha-2 country code to search in, or null
      * @return the played search result or an empty map if nothing was found
      */
-    public Map<String, String> searchAndPlay(String query, List<String> types) {
+    public Map<String, String> searchAndPlay(String query, List<String> types, @Nullable String market) {
         final SpotifyApi api = spotifyApi;
 
         if (api == null || deviceId.isEmpty()) {
             throw new IllegalStateException("Spotify device " + deviceName + " is not available");
         }
-        final List<Map<String, String>> results = api.search(query, String.join(",", types), 1).toList(types);
+        final List<Map<String, String>> results = api.search(query, String.join(",", types), 1, market).toList(types);
 
         if (results.isEmpty()) {
             logger.debug("No Spotify search result for '{}' ({})", query, types);
