@@ -30,7 +30,7 @@ public enum DreameVacuumSetting {
     CLEANING_MODE("cleaning-mode", 4, 23, Map.of("SWEEPING", 0, "MOPPING", 1, "SWEEPING_AND_MOPPING", 2)),
     DRYING_TIME("drying-time", 4, 40, Map.of("2H", 2, "3H", 3, "4H", 4)),
     CLEAN_GENIUS("clean-genius", 4, 50, "SmartHost", Map.of("OFF", 0, "ROUTINE", 1, "DEEP", 2)),
-    CLEANING_ROUTE("cleaning-route", 4, 50, "CleanRoute", Map.of("STANDARD", 1, "QUICK", 4));
+    CLEANING_ROUTE("cleaning-route", 4, 50, "CleanRoute", Map.of("STANDARD", 1, "INTENSIVE", 2, "DEEP", 3, "QUICK", 4));
 
     private final String channelId;
     private final int serviceId;

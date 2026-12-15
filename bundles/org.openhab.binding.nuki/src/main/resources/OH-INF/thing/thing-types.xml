@@ -58,6 +58,15 @@
 				</description>
 				<default>true</default>
 			</parameter>
+			<parameter name="timeout" type="integer" min="1" unit="s" required="false">
+				<label>Request Timeout</label>
+				<description>
+					Maximum time in seconds to wait for a response to a single request to the Nuki Bridge. Lock actions are
+					answered by the bridge only after the lock has finished moving, so do not set this too low.
+				</description>
+				<default>30</default>
+				<advanced>true</advanced>
+			</parameter>
 		</config-description>
 	</bridge-type>
 

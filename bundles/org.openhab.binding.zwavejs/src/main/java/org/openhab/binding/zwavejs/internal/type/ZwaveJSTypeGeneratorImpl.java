@@ -16,6 +16,7 @@ import static org.openhab.binding.zwavejs.internal.BindingConstants.*;
 import static org.openhab.binding.zwavejs.internal.CommandClassConstants.COMMAND_CLASS_ALARM;
 import static org.openhab.binding.zwavejs.internal.CommandClassConstants.COMMAND_CLASS_DOOR_LOCK;
 import static org.openhab.binding.zwavejs.internal.CommandClassConstants.COMMAND_CLASS_SWITCH_COLOR;
+import static org.openhab.binding.zwavejs.internal.CommandClassConstants.COMMAND_CLASS_THERMOSTAT_MODE;
 
 import java.net.URI;
 import java.security.MessageDigest;
@@ -127,6 +128,10 @@ public class ZwaveJSTypeGeneratorImpl implements ZwaveJSTypeGenerator {
         URI uri = URI.create("thing:" + thingUID);
 
         for (Value value : node.values) {
+            if (value.commandClass == COMMAND_CLASS_THERMOSTAT_MODE && "manufacturerData".equals(value.property)) {
+                // This payload requires manufacturer-specific interpretation.
+                continue;
+            }
             if (!configurationAsChannels && CONFIGURATION_COMMAND_CLASSES.contains(value.commandClass)) {
                 ConfigMetadata metadata = new ConfigMetadata(node.nodeId, value);
                 configDescriptions.add(createConfigDescription(metadata));

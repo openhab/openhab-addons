@@ -41,14 +41,16 @@ import io.calimero.datapoint.Datapoint;
 class KNXActionsTest {
 
     private KNXClient client = mock(KNXClient.class);
+    private KNXBridgeBaseThingHandler handler = mock(KNXBridgeBaseThingHandler.class);
     private KNXActions actions = new KNXActions();
 
     @BeforeEach
     void setUp() {
         client = mock(KNXClient.class);
         when(client.isConnected()).thenReturn(true);
-        KNXBridgeBaseThingHandler handler = mock(KNXBridgeBaseThingHandler.class);
+        handler = mock(KNXBridgeBaseThingHandler.class);
         when(handler.getClient()).thenReturn(client);
+        when(handler.isGroupActionsEnabled()).thenReturn(true);
         actions = new KNXActions();
         actions.setThingHandler(handler);
     }
@@ -104,6 +106,16 @@ class KNXActionsTest {
     void readGroupRejectsUnknownDpt() {
         assertFalse(actions.readGroup("1/2/4", "not-a-dpt"));
         assertFalse(actions.readGroup("1/2/4", "9"));
+        verify(client, never()).readDatapoint(any());
+    }
+
+    @Test
+    void nothingIsSentWhileDisabled() throws Exception {
+        when(handler.isGroupActionsEnabled()).thenReturn(false);
+
+        assertFalse(actions.writeGroup("1/2/3", "1.001", "ON"));
+        assertFalse(actions.readGroup("1/2/3", "1.001"));
+        verify(client, never()).writeToKNX(any());
         verify(client, never()).readDatapoint(any());
     }
 

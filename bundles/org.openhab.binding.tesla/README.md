@@ -41,6 +41,11 @@ Please note that we in general consider it dangerous to enter your credentials i
 
 When using one of such apps, simply copy and paste the received refresh token into the account configuration.
 
+Tesla issues a new refresh token whenever the binding renews its access token, and a refresh token expires after a few months.
+The binding stores the new refresh token in the account configuration, so that it does not need to be entered again.
+For an account that is defined in a `.things` file, the new refresh token is only kept until openHAB restarts, and a refresh token that is taken from a variable is not replaced.
+In both cases, the configured refresh token has to be replaced before it expires.
+
 ## Thing Configuration Parameters
 
 The vehicle Thing requires the vehicle's VIN as a configuration parameter `vin`.

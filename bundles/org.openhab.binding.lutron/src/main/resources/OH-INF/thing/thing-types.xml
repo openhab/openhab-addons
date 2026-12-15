@@ -108,7 +108,7 @@
 				<label>Keepalive Heartbeat Interval</label>
 				<description>The period in minutes between connection heartbeat checks</description>
 				<unitLabel>minutes</unitLabel>
-				<default>5</default>
+				<default>1</default>
 				<advanced>true</advanced>
 			</parameter>
 			<parameter name="delay" type="integer" min="0" max="250" unit="ms">

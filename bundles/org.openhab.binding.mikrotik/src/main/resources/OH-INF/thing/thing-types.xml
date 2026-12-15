@@ -23,6 +23,7 @@
 			<property name="modelId">RouterOS</property>
 			<property name="firmware"/>
 			<property name="serial"/>
+			<property name="thingTypeVersion">1</property>
 		</properties>
 		<representation-property>name</representation-property>
 		<config-description>

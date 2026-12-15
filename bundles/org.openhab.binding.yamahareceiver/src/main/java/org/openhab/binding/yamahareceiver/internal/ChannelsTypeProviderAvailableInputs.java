@@ -31,6 +31,7 @@ import org.openhab.core.thing.type.ChannelType;
 import org.openhab.core.thing.type.ChannelTypeBuilder;
 import org.openhab.core.thing.type.ChannelTypeProvider;
 import org.openhab.core.thing.type.ChannelTypeUID;
+import org.openhab.core.types.StateDescription;
 import org.openhab.core.types.StateDescriptionFragment;
 import org.openhab.core.types.StateDescriptionFragmentBuilder;
 import org.openhab.core.types.StateOption;
@@ -123,13 +124,19 @@ public class ChannelsTypeProviderAvailableInputs implements ChannelTypeProvider,
                 .build();
     }
 
-    public void changeAvailableInputs(Map<String, String> availableInputs) {
+    public synchronized boolean changeAvailableInputs(Map<String, String> availableInputs) {
         List<StateOption> options = new ArrayList<>();
         for (Entry<String, String> inputEntry : availableInputs.entrySet()) {
             options.add(new StateOption(inputEntry.getKey(), inputEntry.getValue()));
         }
+        ChannelType currentType = channelType;
+        StateDescription currentState = currentType != null ? currentType.getState() : null;
+        if (currentState != null && currentState.getOptions().equals(options)) {
+            return false;
+        }
         createChannelType(StateDescriptionFragmentBuilder.create().withPattern("%s").withReadOnly(false)
                 .withOptions(options).build());
+        return true;
     }
 
     @Override

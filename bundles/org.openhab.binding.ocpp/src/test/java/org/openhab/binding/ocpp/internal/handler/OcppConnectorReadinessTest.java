@@ -12,10 +12,16 @@
  */
 package org.openhab.binding.ocpp.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
@@ -24,10 +30,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.ocpp.internal.transport.ChargerCapabilities;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DecimalType;
@@ -42,7 +50,15 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.types.UnDefType;
+import org.slf4j.LoggerFactory;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import eu.chargetime.ocpp.CallErrorException;
+import eu.chargetime.ocpp.model.Confirmation;
 import eu.chargetime.ocpp.model.Request;
 import eu.chargetime.ocpp.model.core.ChargePointErrorCode;
 import eu.chargetime.ocpp.model.core.ChargePointStatus;
@@ -50,9 +66,11 @@ import eu.chargetime.ocpp.model.core.ChargingRateUnitType;
 import eu.chargetime.ocpp.model.core.ChargingSchedule;
 import eu.chargetime.ocpp.model.core.GetConfigurationConfirmation;
 import eu.chargetime.ocpp.model.core.KeyValueType;
+import eu.chargetime.ocpp.model.core.StartTransactionRequest;
 import eu.chargetime.ocpp.model.core.StatusNotificationRequest;
 import eu.chargetime.ocpp.model.core.UnlockConnectorRequest;
 import eu.chargetime.ocpp.model.smartcharging.ChargingProfileStatus;
+import eu.chargetime.ocpp.model.smartcharging.ClearChargingProfileRequest;
 import eu.chargetime.ocpp.model.smartcharging.SetChargingProfileConfirmation;
 import eu.chargetime.ocpp.model.smartcharging.SetChargingProfileRequest;
 
@@ -80,6 +98,7 @@ class OcppConnectorReadinessTest {
         when(parent.isReady()).thenAnswer(invocation -> ready.get());
         when(parent.getChargePointId()).thenReturn("charger");
         when(parent.getCapabilities()).thenReturn(ChargerCapabilities.unknown());
+        when(parent.recoverTransactionId(anyInt())).thenReturn(null);
         when(parent.send(any())).thenReturn(
                 CompletableFuture.completedFuture(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted)));
 
@@ -450,6 +469,368 @@ class OcppConnectorReadinessTest {
         connector.setCallback(callback);
         connector.initialize();
         return connector;
+    }
+
+    private void answerProfilesWith(ChargingProfileStatus status) {
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile)))
+                .thenReturn(CompletableFuture.completedFuture(new SetChargingProfileConfirmation(status)));
+    }
+
+    private void failProfilesWith(String errorCode) {
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile)))
+                .thenReturn(CompletableFuture.failedFuture(new CallErrorException(errorCode, "refused", null)));
+    }
+
+    private static ChannelUID channel(String channelId) {
+        return new ChannelUID(CONN_UID, channelId);
+    }
+
+    private static boolean isClearChargingProfile(Request request) {
+        return request instanceof ClearChargingProfileRequest;
+    }
+
+    private static boolean isChargingProfileMessage(Request request) {
+        return isSetChargingProfile(request) || isClearChargingProfile(request);
+    }
+
+    @Test
+    void aNotSupportedProfileStopsEveryFurtherProfileIncludingAPause() {
+        ready.set(true);
+        answerProfilesWith(ChargingProfileStatus.NotSupported);
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_PAUSE), OnOffType.ON);
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aPlainRejectedLeavesSmartChargingOn() {
+        // A CHARX answers Rejected to a TxProfile outside a transaction and takes the next profile fine.
+        ready.set(true);
+        answerProfilesWith(ChargingProfileStatus.Rejected);
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aNotSupportedCallErrorStopsThemToo() {
+        ready.set(true);
+        failProfilesWith("NotSupported");
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_PAUSE), OnOffType.ON);
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aNotImplementedCallErrorStopsThemToo() {
+        ready.set(true);
+        failProfilesWith("NotImplemented");
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    private static boolean asksForPhases(Request request, int phases) {
+        return request instanceof SetChargingProfileRequest profile && Integer.valueOf(phases).equals(
+                profile.getCsChargingProfiles().getChargingSchedule().getChargingSchedulePeriod()[0].getNumberPhases());
+    }
+
+    private static boolean asksForOnePhase(Request request) {
+        return asksForPhases(request, 1);
+    }
+
+    private static boolean isProfileOnDefaultPhases(Request request) {
+        return asksForPhases(request, 3);
+    }
+
+    @Test
+    void aRefusedPhaseCountIsResentOnceOnThreePhasesAndLeavesSmartChargingOn() {
+        ready.set(true);
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile)))
+                .thenAnswer(invocation -> CompletableFuture.completedFuture(new SetChargingProfileConfirmation(
+                        asksForOnePhase(invocation.getArgument(0)) ? ChargingProfileStatus.NotSupported
+                                : ChargingProfileStatus.Accepted)));
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_NUMBER_PHASES), new DecimalType(1));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::asksForOnePhase));
+        verify(parent, times(3)).send(argThat(OcppConnectorReadinessTest::isProfileOnDefaultPhases));
+        verify(callback).stateUpdated(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        verify(callback, never()).stateUpdated(eq(channel(CHANNEL_CHARGE_LIMIT)), eq(UnDefType.UNDEF));
+    }
+
+    @Test
+    void aProfileRefusedOnOneAndOnThreePhasesStopsProfilesAfterOneResend() {
+        ready.set(true);
+        answerProfilesWith(ChargingProfileStatus.NotSupported);
+
+        handler.handleCommand(channel(CHANNEL_NUMBER_PHASES), new DecimalType(1));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::asksForOnePhase));
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isProfileOnDefaultPhases));
+    }
+
+    @Test
+    void aRefusedProfileAskingForThreePhasesIsNotResentAndStopsProfiles() {
+        ready.set(true);
+        answerProfilesWith(ChargingProfileStatus.NotSupported);
+
+        handler.handleCommand(channel(CHANNEL_NUMBER_PHASES), new DecimalType(3));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aRefusedTxProfileLeavesSmartChargingOn() {
+        ready.set(true);
+        answerProfilesWith(ChargingProfileStatus.NotSupported);
+        handler.onTransactionStarted(mock(StartTransactionRequest.class), 7);
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aRefusedWattProfileLeavesSmartChargingOn() {
+        ready.set(true);
+        failProfilesWith("NotSupported");
+
+        handler.handleCommand(channel(CHANNEL_POWER_LIMIT), new QuantityType<>(3000, Units.WATT));
+        handler.handleCommand(channel(CHANNEL_POWER_LIMIT), new QuantityType<>(2000, Units.WATT));
+
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aStaleNotSupportedAfterANewerAcceptedDoesNotStopProfiles() {
+        ready.set(true);
+        CompletableFuture<Confirmation> first = new CompletableFuture<>();
+        AtomicInteger sends = new AtomicInteger();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile)))
+                .thenAnswer(invocation -> sends.getAndIncrement() == 0 ? first
+                        : CompletableFuture
+                                .completedFuture(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted)));
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        first.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.NotSupported));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(12, Units.AMPERE));
+
+        verify(parent, times(3)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+        verify(callback, never()).stateUpdated(eq(channel(CHANNEL_CHARGE_LIMIT)), eq(UnDefType.UNDEF));
+    }
+
+    @Test
+    void aRefusalAfterABootIsLoggedAgain() {
+        LoggerContext logging = (LoggerContext) LoggerFactory.getILoggerFactory();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logging.getLogger(OcppConnectorHandler.class).addAppender(appender);
+        try {
+            ready.set(true);
+            answerProfilesWith(ChargingProfileStatus.NotSupported);
+            handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+            handler.onChargerBooted();
+            handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+            assertEquals(2, appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count());
+        } finally {
+            logging.getLogger(OcppConnectorHandler.class).detachAppender(appender);
+        }
+    }
+
+    @Test
+    void anOrdinarySendFailureIsStillRetriedOnceTheChargePointIsReadyAgain() {
+        ready.set(true);
+        AtomicInteger sends = new AtomicInteger();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile)))
+                .thenAnswer(invocation -> sends.getAndIncrement() == 0
+                        ? CompletableFuture.failedFuture(new IllegalStateException("Charger charger disconnected"))
+                        : CompletableFuture
+                                .completedFuture(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted)));
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.onChargePointReady();
+
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aCallErrorWithAnotherCodeTakesTheOrdinaryRetryPath() {
+        ready.set(true);
+        AtomicInteger sends = new AtomicInteger();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile)))
+                .thenAnswer(invocation -> sends.getAndIncrement() == 0
+                        ? CompletableFuture.failedFuture(new CallErrorException("GenericError", "busy", null))
+                        : CompletableFuture
+                                .completedFuture(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted)));
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.onChargePointReady();
+
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void theBackoffOutlivesAReconnectAndEndsOnlyOnAFreshBoot() {
+        ready.set(true);
+        answerProfilesWith(ChargingProfileStatus.NotSupported);
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.onChargePointReady();
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+
+        handler.onChargerBooted();
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(12, Units.AMPERE));
+
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aConfigEditClearsTheBackoff() {
+        ready.set(true);
+        answerProfilesWith(ChargingProfileStatus.NotSupported);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+
+        handler.thingUpdated(handler.getThing());
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(12, Units.AMPERE));
+
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void theControlChannelsStopReportingALimitTheBindingNoLongerHolds() {
+        ready.set(true);
+        AtomicInteger answered = new AtomicInteger();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile)))
+                .thenAnswer(invocation -> CompletableFuture.completedFuture(new SetChargingProfileConfirmation(
+                        answered.getAndIncrement() == 0 ? ChargingProfileStatus.Accepted
+                                : ChargingProfileStatus.NotSupported)));
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        clearInvocations(callback);
+        handler.handleCommand(channel(CHANNEL_PAUSE), OnOffType.ON);
+
+        for (String channelId : List.of(CHANNEL_CHARGE_LIMIT, CHANNEL_POWER_LIMIT, CHANNEL_NUMBER_PHASES,
+                CHANNEL_PAUSE)) {
+            verify(callback).stateUpdated(eq(channel(channelId)), eq(UnDefType.UNDEF));
+        }
+        verify(callback, never()).stateUpdated(eq(channel(CHANNEL_CHARGE_LIMIT)),
+                argThat(state -> state instanceof QuantityType<?>));
+    }
+
+    @Test
+    void aProfileStillInFlightCannotRepublishALimitTheBackoffJustCleared() {
+        ready.set(true);
+        CompletableFuture<Confirmation> first = new CompletableFuture<>();
+        CompletableFuture<Confirmation> second = new CompletableFuture<>();
+        AtomicInteger sends = new AtomicInteger();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile)))
+                .thenAnswer(invocation -> sends.getAndIncrement() == 0 ? first : second);
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        second.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.NotSupported));
+        clearInvocations(callback);
+        first.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+
+        verify(callback, never()).stateUpdated(eq(channel(CHANNEL_CHARGE_LIMIT)),
+                argThat(state -> state instanceof QuantityType<?>));
+    }
+
+    @Test
+    void disableSmartChargingNeverSendsEvenTheFirstProfile() {
+        ready.set(true);
+        OcppConnectorHandler off = newConnector(Map.of("connectorId", 1, "disableSmartCharging", true));
+
+        off.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        off.handleCommand(channel(CHANNEL_PAUSE), OnOffType.ON);
+
+        verify(parent, never()).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aPauseCoalescedBeforeTheRefusalNeverGoesOut() {
+        ready.set(true);
+        CompletableFuture<Confirmation> firstAnswer = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(firstAnswer);
+        OcppConnectorHandler coalescing = newConnector(Map.of("connectorId", 1, "profileMinIntervalMs", 200));
+
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        coalescing.handleCommand(channel(CHANNEL_PAUSE), OnOffType.ON);
+        firstAnswer.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.NotSupported));
+
+        verify(parent, after(600).times(1)).send(argThat(OcppConnectorReadinessTest::isChargingProfileMessage));
+    }
+
+    @Test
+    void aPauseTheBackoffSwallowedDoesNotGateTheLimitAfterABoot() {
+        ready.set(true);
+        answerProfilesWith(ChargingProfileStatus.NotSupported);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_PAUSE), OnOffType.ON);
+
+        handler.onChargerBooted();
+        answerProfilesWith(ChargingProfileStatus.Accepted);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+        ArgumentCaptor<Request> sent = ArgumentCaptor.forClass(Request.class);
+        verify(parent, times(2)).send(sent.capture());
+        SetChargingProfileRequest resent = (SetChargingProfileRequest) sent.getAllValues().get(1);
+        assertEquals(10.0, resent.getCsChargingProfiles().getChargingSchedule().getChargingSchedulePeriod()[0]
+                .getLimit().doubleValue());
+    }
+
+    @Test
+    void aPauseRefusedOnTheWireDoesNotGateTheLimitAfterABoot() {
+        ready.set(true);
+        AtomicInteger answered = new AtomicInteger();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile)))
+                .thenAnswer(invocation -> CompletableFuture.completedFuture(new SetChargingProfileConfirmation(
+                        answered.getAndIncrement() == 0 ? ChargingProfileStatus.Accepted
+                                : ChargingProfileStatus.NotSupported)));
+
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        handler.handleCommand(channel(CHANNEL_PAUSE), OnOffType.ON);
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+
+        handler.onChargerBooted();
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+        verify(parent, times(3)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aChargerThatLacksOnlyClearChargingProfileKeepsItsChargeLimit() {
+        ready.set(true);
+        when(parent.send(argThat(OcppConnectorReadinessTest::isClearChargingProfile)))
+                .thenReturn(CompletableFuture.failedFuture(new CallErrorException("NotSupported", "no clear", null)));
+
+        handler.handleCommand(channel(CHANNEL_CLEAR_LIMIT), OnOffType.ON);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isClearChargingProfile));
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
     }
 
     @Test

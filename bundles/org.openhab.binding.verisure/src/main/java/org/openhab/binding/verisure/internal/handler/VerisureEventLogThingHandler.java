@@ -36,6 +36,7 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
@@ -72,14 +73,26 @@ public class VerisureEventLogThingHandler extends VerisureThingHandler<VerisureE
     @Override
     public void initialize() {
         logger.debug("initialize on thing: {}", thing);
-        VerisureSession session = getSession();
         config = getConfigAs(VerisureThingConfiguration.class);
+        applyNumberOfEvents();
+        super.initialize();
+    }
+
+    @Override
+    public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
+        if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
+            applyNumberOfEvents();
+        }
+        super.bridgeStatusChanged(bridgeStatusInfo);
+    }
+
+    private void applyNumberOfEvents() {
+        VerisureSession session = getSession();
         if (session != null) {
             logger.debug("Set number of events to fetch from API to {} for thing {}", config.getNumberOfEvents(),
                     thing);
             session.setNumberOfEvents(config.getNumberOfEvents());
         }
-        super.initialize();
     }
 
     private void updateEventLogState(VerisureEventLogDTO eventLogJSON) {

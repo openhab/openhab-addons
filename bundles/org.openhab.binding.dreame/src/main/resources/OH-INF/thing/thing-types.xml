@@ -348,10 +348,12 @@
 	<channel-type id="vacuum-cleaning-route">
 		<item-type>String</item-type>
 		<label>Cleaning Route</label>
-		<description>Configured standard or quick cleaning route</description>
+		<description>Configured cleaning route</description>
 		<state>
 			<options>
 				<option value="STANDARD">Standard</option>
+				<option value="INTENSIVE">Intensive</option>
+				<option value="DEEP">Deep</option>
 				<option value="QUICK">Quick</option>
 			</options>
 		</state>

@@ -49,6 +49,7 @@ public class TadoAuthenticationServlet extends HttpServlet {
     private static final String PARAM_VALUE_START = "start";
 
     private static final String ERROR_BAD_URL = "no verification uri";
+    private static final String ERROR_AUTH_START_FAILED = "Unable to start Tado authentication. Please try again.";
 
     private static final String HTML_STATUS_PAGE_TEMPLATE = """
             <html>
@@ -159,8 +160,7 @@ public class TadoAuthenticationServlet extends HttpServlet {
                 dynamicHtml = HTML_AUTH_ERROR_TEMPLATE.replace(REPLACE_TAG, ERROR_BAD_URL);
             }
         } catch (OAuthException e) {
-            dynamicHtml = HTML_AUTH_ERROR_TEMPLATE.replace(REPLACE_TAG,
-                    e.getMessage() instanceof String message ? message : e.getClass().getName());
+            dynamicHtml = HTML_AUTH_ERROR_TEMPLATE.replace(REPLACE_TAG, ERROR_AUTH_START_FAILED);
         }
 
         if (dynamicHtml != null) {

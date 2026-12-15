@@ -13,9 +13,11 @@
 package org.openhab.binding.netatmo.internal.api.dto;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.*;
 
 import java.time.ZoneId;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -66,6 +68,23 @@ public class NAObjectTest {
                 """;
         WebhookEvent object = gson.deserialize(WebhookEvent.class, event);
         assertEquals(object.getEventType(), EventType.MOVEMENT);
+    }
+
+    @Test
+    public void testWebhookEventWithoutModules() throws NetatmoException {
+        String event = """
+                {\
+                  "extra_params": {\
+                    "room_id": "room-id"\
+                  },\
+                  "device_id": "device-id",\
+                  "home_id": "home-id"\
+                }\
+                """;
+        WebhookEvent object = gson.deserialize(WebhookEvent.class, event);
+
+        assertEquals(Set.of("home-id", "device-id", "room-id"), object.getNAObjects());
+        assertNull(object.getDashboard("dashboard-id"));
     }
 
     @Test

@@ -252,8 +252,17 @@ class RachioCloudWebhookRecoveryTest {
 
     @Test
     void configuredControllerKeepsItsRetryAcrossTemporaryCatalogueAbsence() throws Exception {
-        AtomicReference<@Nullable WebhookService> provider = new AtomicReference<>();
-        try (Fixture fixture = new Fixture(new RachioCloudWebhookRegistry(provider::get))) {
+        WebhookService service = mock(WebhookService.class);
+        AtomicBoolean allowWebhook = new AtomicBoolean();
+        when(service.requestWebhook(startsWith(SERVLET_CLOUD_WEBHOOK_PATH_PREFIX)))
+                .thenAnswer(invocation -> allowWebhook.get()
+                        ? CompletableFuture
+                                .completedFuture(new Webhook(URI.create("https://cloud.example.org/current").toURL(),
+                                        Instant.now().plusSeconds(86400)))
+                        : CompletableFuture.failedFuture(new java.io.IOException("transient")));
+        when(service.removeWebhook(startsWith(SERVLET_CLOUD_WEBHOOK_PATH_PREFIX)))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        try (Fixture fixture = new Fixture(new RachioCloudWebhookRegistry(() -> service))) {
             Thing thing = ThingBuilder
                     .create(THING_TYPE_DEVICE,
                             new ThingUID(THING_TYPE_DEVICE, fixture.bridge.getThing().getUID(), "controller"))
@@ -283,7 +292,7 @@ class RachioCloudWebhookRecoveryTest {
                 assertEquals(2, fixture.retries.size());
                 catalogue.set(device);
                 child.onDeviceCatalogChanged();
-                provider.set(provider());
+                allowWebhook.set(true);
                 fixture.retries.getLast().run();
                 verify(fixture.api).registerWebHook(eq("controller-A"), anyString(), eq(""), eq(""),
                         eq("recovery-test"), eq(false), eq(RequestPurpose.BACKGROUND_REFRESH));
@@ -317,8 +326,17 @@ class RachioCloudWebhookRecoveryTest {
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({ "false,false", "false,true", "true,false", "true,true" })
     void configuredControllerCaseDoesNotDropPendingTarget(boolean propertyOnly, boolean modelMissing) throws Exception {
-        AtomicReference<WebhookService> provider = new AtomicReference<>();
-        try (Fixture fixture = new Fixture(new RachioCloudWebhookRegistry(provider::get))) {
+        WebhookService service = mock(WebhookService.class);
+        AtomicBoolean allowWebhook = new AtomicBoolean();
+        when(service.requestWebhook(startsWith(SERVLET_CLOUD_WEBHOOK_PATH_PREFIX)))
+                .thenAnswer(invocation -> allowWebhook.get()
+                        ? CompletableFuture
+                                .completedFuture(new Webhook(URI.create("https://cloud.example.org/current").toURL(),
+                                        Instant.now().plusSeconds(86400)))
+                        : CompletableFuture.failedFuture(new java.io.IOException("transient")));
+        when(service.removeWebhook(startsWith(SERVLET_CLOUD_WEBHOOK_PATH_PREFIX)))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        try (Fixture fixture = new Fixture(new RachioCloudWebhookRegistry(() -> service))) {
             Thing thing = ThingBuilder
                     .create(THING_TYPE_DEVICE,
                             new ThingUID(THING_TYPE_DEVICE, fixture.bridge.getThing().getUID(), "controller"))
@@ -339,7 +357,7 @@ class RachioCloudWebhookRecoveryTest {
                 if (modelMissing) {
                     setField(child, "dev", null);
                 }
-                provider.set(provider());
+                allowWebhook.set(true);
                 fixture.retries.getFirst().run();
                 long registrations = org.mockito.Mockito.mockingDetails(fixture.api).getInvocations().stream()
                         .filter(i -> i.getMethod().getName().equals("registerWebHook")).count();

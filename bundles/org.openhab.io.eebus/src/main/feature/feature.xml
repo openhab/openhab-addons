@@ -11,6 +11,9 @@
 		<feature>openhab.tp-netty</feature>
 
 		<bundle dependency="true">mvn:com.google.code.findbugs/jsr305/3.0.2</bundle>
+		<bundle dependency="true">mvn:org.bouncycastle/bcprov-jdk18on/${bouncycastle.version}</bundle>
+		<bundle dependency="true">mvn:org.bouncycastle/bcutil-jdk18on/${bouncycastle.version}</bundle>
+		<bundle dependency="true">mvn:org.bouncycastle/bcpkix-jdk18on/${bouncycastle.version}</bundle>
 
 		<!-- SPINE still uses Jackson 2. openHAB's Jackson 3 feature supplies the shared annotations. -->
 		<bundle dependency="true">mvn:com.fasterxml.jackson.core/jackson-databind/${jackson2.version}</bundle>

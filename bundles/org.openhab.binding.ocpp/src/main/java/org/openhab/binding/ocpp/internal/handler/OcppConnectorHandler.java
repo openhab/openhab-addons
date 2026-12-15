@@ -59,6 +59,8 @@ import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import eu.chargetime.ocpp.CallErrorException;
+import eu.chargetime.ocpp.model.Confirmation;
 import eu.chargetime.ocpp.model.core.AvailabilityStatus;
 import eu.chargetime.ocpp.model.core.AvailabilityType;
 import eu.chargetime.ocpp.model.core.ChangeAvailabilityConfirmation;
@@ -101,6 +103,8 @@ public class OcppConnectorHandler extends BaseThingHandler {
             ChargePointStatus.Finishing);
     private static final long STUCK_STATE_SECONDS = 120;
     private static final int PROFILE_RETRY_LIMIT = 3;
+    // ChargingSchedulePeriod puts this on the wire when no phase count is set.
+    private static final int DEFAULT_PHASES = 3;
     private static final long REMOTE_START_RETRY_DELAY_SECONDS = 5;
 
     private record DynamicChannel(String channelTypeId, String itemType, @Nullable String label) {
@@ -148,6 +152,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     private volatile int connectorId = 1;
     private volatile boolean forceTxDefaultProfile;
+    private volatile boolean disableSmartCharging;
     private volatile int profileMinIntervalMs;
     private volatile String hardwareMaxCurrentKey = "";
     private volatile String remoteStartTag = "openhab";
@@ -179,6 +184,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     // Cleared once this run has accounted for a stop a previous run may have left on the charger.
     private volatile boolean rememberedStopUnchecked = true;
     private volatile boolean smartChargingUnsupportedLogged;
+    private volatile boolean smartChargingObservedUnsupported;
     private volatile boolean phaseSwitchWarningLogged;
 
     // Dedicated lock: the base class synchronizes on the handler monitor.
@@ -212,6 +218,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         OcppConnectorConfiguration config = getConfigAs(OcppConnectorConfiguration.class);
         connectorId = config.connectorId;
         forceTxDefaultProfile = config.forceTxDefaultProfile;
+        disableSmartCharging = config.disableSmartCharging;
         profileMinIntervalMs = config.profileMinIntervalMs;
         hardwareMaxCurrentKey = config.hardwareMaxCurrentKey;
         remoteStartTag = config.remoteStartTag;
@@ -221,6 +228,8 @@ public class OcppConnectorHandler extends BaseThingHandler {
         phases = config.phases;
         remoteStartRetries = config.remoteStartRetries;
         startLimit = config.startLimit;
+        smartChargingObservedUnsupported = false;
+        smartChargingUnsupportedLogged = false;
         OcppChargePointHandler parent = chargePointHandler();
         if (parent == null) {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
@@ -368,7 +377,8 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 }
                 break;
             case CHANNEL_PAUSE:
-                if (command instanceof OnOffType onOff) {
+                if (command instanceof OnOffType onOff && !smartChargingUnsupported()) {
+                    // A pause recorded but never sent would gate every later limit, and only pause OFF clears it.
                     paused = onOff == OnOffType.ON;
                     applyLimit();
                 }
@@ -429,18 +439,55 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     private boolean smartChargingUnsupported() {
+        if (smartChargingObservedUnsupported || disableSmartCharging) {
+            return true;
+        }
         OcppChargePointHandler cp = chargePoint;
         if (cp == null || !Boolean.FALSE.equals(cp.getCapabilities().supportsSmartCharging().orElse(null))) {
             return false;
         }
-        if (!smartChargingUnsupportedLogged) {
-            smartChargingUnsupportedLogged = true;
-            logger.warn(
-                    "Charger {} connector {} does not support OCPP SmartCharging; charge-limit and pause have "
-                            + "no effect and are not sent (some chargers stop charging on a profile)",
-                    cp.getChargePointId(), connectorId);
-        }
+        warnSmartChargingOff("does not support OCPP SmartCharging");
         return true;
+    }
+
+    private boolean isCurrent(ProfileClaim claim) {
+        synchronized (lock) {
+            return claim.generation() > lastPublishedGeneration;
+        }
+    }
+
+    private void observeSmartChargingUnsupported(String answer) {
+        synchronized (lock) {
+            if (smartChargingObservedUnsupported) {
+                return;
+            }
+            smartChargingObservedUnsupported = true;
+            // Outranks every profile still in flight, so a late Accepted cannot publish over the UNDEF below.
+            lastPublishedGeneration = profileGeneration;
+            paused = false;
+        }
+        warnSmartChargingOff("answered " + answer
+                + " to a charging profile and gets no more until it reboots or its configuration is edited");
+        updateState(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
+        updateState(CHANNEL_POWER_LIMIT, UnDefType.UNDEF);
+        updateState(CHANNEL_NUMBER_PHASES, UnDefType.UNDEF);
+        updateState(CHANNEL_PAUSE, UnDefType.UNDEF);
+    }
+
+    private void warnSmartChargingOff(String reason) {
+        if (smartChargingUnsupportedLogged) {
+            return;
+        }
+        smartChargingUnsupportedLogged = true;
+        logger.warn(
+                "Charger {} connector {} {}; charge-limit, power-limit, number-phases and pause have no "
+                        + "effect and are not sent (some chargers stop charging on a profile)",
+                chargePointId(), connectorId, reason);
+    }
+
+    private String chargePointId() {
+        OcppChargePointHandler cp = chargePoint;
+        return cp != null ? cp.getChargePointId() : "?";
     }
 
     /** A limit released before the charger reported its units may have gone out in one it rejects. */
@@ -476,6 +523,8 @@ public class OcppConnectorHandler extends BaseThingHandler {
     /** A genuine BootNotification; a charger that only drops and reopens its socket does not reach here. */
     public void onChargerBooted() {
         rememberedStopUnchecked = true;
+        smartChargingObservedUnsupported = false;
+        smartChargingUnsupportedLogged = false;
     }
 
     /**
@@ -622,6 +671,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     private void sendProfile(ProfileClaim claim) {
+        // A coalesced flush does not pass applyLimit() again.
+        if (smartChargingUnsupported()) {
+            return;
+        }
         if (transactionId != null && !forceTxDefaultProfile) {
             limitHeldByTxProfile = true;
         }
@@ -649,6 +702,17 @@ public class OcppConnectorHandler extends BaseThingHandler {
                         } else {
                             logger.debug("Stale SetChargingProfile confirmation on connector {} ignored", connectorId);
                         }
+                    } else if (!isCurrent(claim)) {
+                        logger.debug("Stale SetChargingProfile answer on connector {} ignored", connectorId);
+                    } else if (smartChargingRefusal(confirmation, ex) instanceof String refusal) {
+                        Integer phaseCount = claim.numberPhases();
+                        if (phaseCount != null && phaseCount != DEFAULT_PHASES) {
+                            resendWithDefaultPhases(claim);
+                        } else if (persists && claim.wireUnit() == ChargingRateUnitType.A) {
+                            observeSmartChargingUnsupported(refusal);
+                        } else {
+                            logger.debug("SetChargingProfile on connector {} refused: {}", connectorId, refusal);
+                        }
                     } else if (ex == null) {
                         logger.debug("SetChargingProfile on connector {} not accepted: {}", connectorId, confirmation);
                     } else {
@@ -656,6 +720,29 @@ public class OcppConnectorHandler extends BaseThingHandler {
                         retryProfileLater();
                     }
                 });
+    }
+
+    private void resendWithDefaultPhases(ProfileClaim claim) {
+        synchronized (lock) {
+            if (claim.generation() != profileGeneration) {
+                return;
+            }
+        }
+        sendProfile(new ProfileClaim(claim.generation(), claim.wireUnit(), claim.wireValue(), claim.limitAmps(),
+                claim.limitWatts(), claim.powerSourced(), null, claim.paused()));
+    }
+
+    private static @Nullable String smartChargingRefusal(@Nullable Confirmation confirmation, @Nullable Throwable ex) {
+        if (ex == null) {
+            return confirmation instanceof SetChargingProfileConfirmation profile
+                    && profile.getStatus() == ChargingProfileStatus.NotSupported ? "NotSupported" : null;
+        }
+        // dispatch() hands back a dependent stage, so a CALL ERROR always arrives wrapped.
+        if (ex.getCause() instanceof CallErrorException callError && ("NotSupported".equals(callError.getErrorCode())
+                || "NotImplemented".equals(callError.getErrorCode()))) {
+            return "CALL ERROR " + callError.getErrorCode();
+        }
+        return null;
     }
 
     /**
