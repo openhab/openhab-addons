@@ -67,7 +67,7 @@ final class RachioWebhookCoordinator {
     private static final Duration CLOUD_WEBHOOK_REFRESH_SAFETY_WINDOW = Duration.ofHours(1);
     private static final String CLOUD_WEBHOOK_SERVICE_UNAVAILABLE = RachioCloudWebhookRegistry.WEBHOOK_SERVICE_UNAVAILABLE;
     private static final String CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_STATE = "cloud WebhookService unavailable";
-    private static final String CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_MESSAGE = "RachioCloud: openHAB core WebhookService is not available; automatic openHAB Cloud webhook URL acquisition is disabled on this runtime";
+    private static final String CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_MESSAGE = "RachioCloud: openHAB core WebhookService is not yet available; deferring automatic openHAB Cloud webhook URL acquisition";
     private static final String MODERN_WEBHOOK_VERIFICATION_DEFERRED_STATE = "registered; verification deferred";
 
     private final Logger logger = LoggerFactory.getLogger(RachioWebhookCoordinator.class);
@@ -766,7 +766,7 @@ final class RachioWebhookCoordinator {
             if (CLOUD_WEBHOOK_SERVICE_UNAVAILABLE.equals(message)) {
                 if (updateCloudWebhookFailureState(bridgeHandler, lifecycle, retryGeneration,
                         CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_STATE)) {
-                    logger.warn(CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_MESSAGE);
+                    logger.debug(CLOUD_WEBHOOK_SERVICE_UNAVAILABLE_MESSAGE);
                 }
                 return "";
             }
@@ -958,7 +958,7 @@ final class RachioWebhookCoordinator {
 
     private void scheduleCloudWebhookRetry(RachioBridgeHandler bridgeHandler, LifecycleSnapshot lifecycle,
             long retryGeneration) {
-        if (!usesCloudWebhook(lifecycle.configuration())) {
+        if (!usesCloudWebhook(lifecycle.configuration()) || !cloudWebhookRegistry.hasProvider()) {
             return;
         }
         bridgeHandler.publishWebhookStateIfCurrent(lifecycle, () -> {
