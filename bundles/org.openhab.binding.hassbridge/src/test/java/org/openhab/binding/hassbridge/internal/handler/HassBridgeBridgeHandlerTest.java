@@ -12,12 +12,19 @@
  */
 package org.openhab.binding.hassbridge.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.hassbridge.internal.api.dto.CompressedEntityState;
@@ -51,5 +58,38 @@ class HassBridgeBridgeHandlerTest {
         handler.onAuthenticated("2026.1");
 
         assertNull(handler.getCachedEntityState("switch.test"));
+    }
+
+    @Test
+    void cachesWholeSnapshotBeforeDispatchingIt() {
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getProperties()).thenReturn(Map.of());
+        HassBridgeBridgeHandler handler = new HassBridgeBridgeHandler(bridge, mock(WebSocketFactory.class));
+        handler.setCallback(mock(ThingHandlerCallback.class));
+
+        HassBridgeDeviceHandler deviceHandler = mock(HassBridgeDeviceHandler.class);
+        when(deviceHandler.getRequiredEntityIds()).thenReturn(Set.of("sensor.first", "sensor.second"));
+        List<Boolean> allCachedAtDispatch = new ArrayList<>();
+        doAnswer(invocation -> {
+            allCachedAtDispatch.add(handler.getCachedEntityState("sensor.first") != null
+                    && handler.getCachedEntityState("sensor.second") != null);
+            return null;
+        }).when(deviceHandler).onEntityStateSnapshot(any());
+        handler.registerDeviceHandler(deviceHandler);
+
+        Map<String, CompressedEntityState> snapshot = new LinkedHashMap<>();
+        snapshot.put("sensor.first", unavailable());
+        snapshot.put("sensor.second", unavailable());
+        EntityStateCompressedEvent event = new EntityStateCompressedEvent();
+        event.a = snapshot;
+        handler.onCompressedEvent(event);
+
+        assertEquals(List.of(true, true), allCachedAtDispatch);
+    }
+
+    private static CompressedEntityState unavailable() {
+        CompressedEntityState state = new CompressedEntityState();
+        state.state = "unavailable";
+        return state;
     }
 }
