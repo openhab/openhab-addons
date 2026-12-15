@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -892,6 +893,8 @@ public class VehicleHandler extends BaseThingHandler {
                     TemperaturePointsValue tpValue = hvacTemperaturePointAttribute.getTemperaturePointsValue();
                     if (tpValue.getTemperaturePointsCount() > 0) {
                         List<VehicleEvents.TemperaturePoint> tPointList = tpValue.getTemperaturePointsList();
+                        QuantityType<Temperature> previousLeft = temperaturePointsStorage.get(ZONE_FRONT_LEFT);
+                        QuantityType<Temperature> previousRight = temperaturePointsStorage.get(ZONE_FRONT_RIGHT);
                         List<CommandOption> commandOptions = new ArrayList<>();
                         List<StateOption> stateOptions = new ArrayList<>();
                         tPointList.forEach(point -> {
@@ -950,9 +953,14 @@ public class VehicleHandler extends BaseThingHandler {
                         ChannelUID cuid = new ChannelUID(thing.getUID(), GROUP_HVAC, OH_CHANNEL_ZONE);
                         mmcop.setCommandOptions(cuid, commandOptions);
                         mmsop.setStateOptions(cuid, stateOptions);
-                        // whole car mode isn't reported - different front temperatures mean it's switched off
-                        if (!zonesSynchronized()) {
-                            wholeCar = false;
+                        /*
+                         * Whole car mode isn't reported. The vehicle switches it on at each start and then reports
+                         * the same temperature for all zones, so derive it from the front temperatures - but only if
+                         * they changed, otherwise a periodic update would undo a whole car OFF command.
+                         */
+                        if (!Objects.equals(previousLeft, temperaturePointsStorage.get(ZONE_FRONT_LEFT))
+                                || !Objects.equals(previousRight, temperaturePointsStorage.get(ZONE_FRONT_RIGHT))) {
+                            wholeCar = zonesSynchronized();
                         }
                         updateChannel(new ChannelStateMap(OH_CHANNEL_WHOLE_CAR, Constants.GROUP_HVAC,
                                 OnOffType.from(wholeCar)));

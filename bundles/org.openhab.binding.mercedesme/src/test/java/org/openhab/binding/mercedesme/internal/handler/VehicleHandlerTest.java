@@ -147,16 +147,22 @@ class VehicleHandlerTest {
      * more than one temperature zone, and the exact zone layout matters for the zone-switch command tests.
      */
     private static VehicleStatusAttributes buildTwoZoneTemperatureUpdate() {
+        return buildTwoZoneTemperatureUpdate(22.0, 19.0);
+    }
+
+    private static VehicleStatusAttributes buildTwoZoneTemperatureUpdate(double left, double right) {
         VSUMetadata metadata = VSUMetadata.newBuilder().setStatus(AttributeStatus.VALUE_VALID).build();
         TemperaturePointsArrayAttribute.TemperaturePoint zone1 = TemperaturePointsArrayAttribute.TemperaturePoint
                 .newBuilder().setZone(TemperaturePointsArrayAttribute.TemperaturePoint.Zone.FRONT_LEFT)
-                .setTemperature(DoubleTemperatureAttribute.newBuilder().setValue(22.0)
-                        .setUnit(VehicleAttributeStatus.TemperatureUnit.CELSIUS).setDisplayValue("22.0").build())
+                .setTemperature(DoubleTemperatureAttribute.newBuilder().setValue(left)
+                        .setUnit(VehicleAttributeStatus.TemperatureUnit.CELSIUS).setDisplayValue(Double.toString(left))
+                        .build())
                 .setActive(true).build();
         TemperaturePointsArrayAttribute.TemperaturePoint zone2 = TemperaturePointsArrayAttribute.TemperaturePoint
                 .newBuilder().setZone(TemperaturePointsArrayAttribute.TemperaturePoint.Zone.FRONT_RIGHT)
-                .setTemperature(DoubleTemperatureAttribute.newBuilder().setValue(19.0)
-                        .setUnit(VehicleAttributeStatus.TemperatureUnit.CELSIUS).setDisplayValue("19.0").build())
+                .setTemperature(DoubleTemperatureAttribute.newBuilder().setValue(right)
+                        .setUnit(VehicleAttributeStatus.TemperatureUnit.CELSIUS).setDisplayValue(Double.toString(right))
+                        .build())
                 .setActive(true).build();
         TemperaturePointsArrayAttribute temperaturePoints = TemperaturePointsArrayAttribute.newBuilder().addValue(zone1)
                 .addValue(zone2).setMetadata(metadata).build();
@@ -818,6 +824,24 @@ class VehicleHandlerTest {
         vh.handleCommand(wholeCarUid, OnOffType.OFF);
         vh.handleCommand(tempUid, QuantityType.valueOf("21 °C"));
         assertEquals("[\"frontRight\"]", ahm.getCommand().getJSONArray("zones").toString(), "Selected zone");
+
+        // vehicle start: zones are reset to the same temperature, whole car is on again
+        vh.enqueueUpdate(buildTwoZoneTemperatureUpdate(18.0, 18.0));
+        updateListener.waitForUpdates();
+        assertEquals(OnOffType.ON, updateListener.updatesReceived.get(prefix + "whole-car"), "Same zones");
+
+        // an unchanged report doesn't undo whole car off
+        vh.handleCommand(wholeCarUid, OnOffType.OFF);
+        vh.enqueueUpdate(buildTwoZoneTemperatureUpdate(18.0, 18.0));
+        updateListener.waitForUpdates();
+        assertEquals(OnOffType.OFF, updateListener.updatesReceived.get(prefix + "whole-car"), "Unchanged zones");
+
+        vh.enqueueUpdate(buildTwoZoneTemperatureUpdate(18.0, 16.0));
+        updateListener.waitForUpdates();
+        assertEquals(OnOffType.OFF, updateListener.updatesReceived.get(prefix + "whole-car"), "Different zones");
+        vh.enqueueUpdate(buildTwoZoneTemperatureUpdate(18.0, 18.0));
+        updateListener.waitForUpdates();
+        assertEquals(OnOffType.ON, updateListener.updatesReceived.get(prefix + "whole-car"), "Synchronized again");
     }
 
     @Test

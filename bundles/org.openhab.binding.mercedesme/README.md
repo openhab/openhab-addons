@@ -320,8 +320,8 @@ Same as the _whole car_ button in the Mercedes app, switched on by default.
 - `OFF` : temperature commands configure only the addressed zone.
 
 The vehicle doesn't report this mode.
-It's switched off automatically if the vehicle reports different temperatures for front left and front right.
-After a restart of the binding it starts switched on unless the reported front temperatures differ.
+It switches whole car on at each start and resets all zones to the same temperature.
+So the binding derives the mode from the reported front temperatures whenever they change: different values switch it off, same values switch it on.
 
 Note: while the vehicle is asleep the API sometimes reports 22 °C for zones which weren't part of the last command or haven't been updated for a while.
 These values are corrected with the next update of the vehicle.
