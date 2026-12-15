@@ -420,7 +420,7 @@
 		<label>Mute Alarm</label>
 		<description>Mute</description>
 		<tags>
-			<point>Alarm</point>
+			<point>Switch</point>
 			<property>SoundVolume</property>
 		</tags>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
@@ -430,7 +430,7 @@
 		<label>Test Alarm</label>
 		<description>Trigger alarm test sound</description>
 		<tags>
-			<point>Alarm</point>
+			<point>Switch</point>
 			<property>SoundVolume</property>
 		</tags>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
