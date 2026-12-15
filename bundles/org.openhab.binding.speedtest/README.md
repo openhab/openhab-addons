@@ -65,6 +65,8 @@ This can be used if you want to use the "Trigger Test" channel in order to test 
 
 Ensure that the user that openHAB is running with, has the permissions to access and execute the executable.
 
+On Windows, macOS and BSD, set `execPath`: Homebrew on macOS installs the executable in `/opt/homebrew/bin` (Apple silicon) or `/usr/local/bin` (Intel), not in `/usr/bin`.
+
 ## Properties
 
 | Property           | Description                                                                                                                                                                               |

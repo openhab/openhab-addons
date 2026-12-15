@@ -110,6 +110,7 @@ public class SpeedtestHandler extends BaseThingHandler {
         LINUX,
         MAC,
         SOLARIS,
+        BSD,
         UNKNOWN,
         NOT_SET
     }
@@ -276,7 +277,7 @@ public class SpeedtestHandler extends BaseThingHandler {
         String versionString = doExecuteRequest(" -V", String.class);
         if ((versionString != null) && !versionString.isEmpty()) {
             int newLI = versionString.indexOf(System.lineSeparator());
-            String versionLine = versionString.substring(0, newLI);
+            String versionLine = newLI >= 0 ? versionString.substring(0, newLI) : versionString.strip();
             if (versionString.contains("Speedtest by Ookla")) {
                 logger.debug("Speedtest Version: {}", versionLine);
                 return true;
@@ -294,7 +295,8 @@ public class SpeedtestHandler extends BaseThingHandler {
      * can see the list of servers closest to them.
      */
     private boolean getServerList(int currentInitId) {
-        ResultsContainerServerList tmpCont = doExecuteRequest(" -f json -L", ResultsContainerServerList.class);
+        ResultsContainerServerList tmpCont = doExecuteRequest(" -f json -L --accept-license --accept-gdpr",
+                ResultsContainerServerList.class);
         if (tmpCont != null) {
             int id = 1;
             Map<String, String> properties = editProperties();
@@ -640,6 +642,7 @@ public class SpeedtestHandler extends BaseThingHandler {
             case LINUX:
             case MAC:
             case SOLARIS:
+            case BSD:
                 // assume sh is present, should all be POSIX-compliant
                 shell = SHELL_NIX;
                 logger.debug("OS: *NIX ({})", getOperatingSystemName());
@@ -666,6 +669,12 @@ public class SpeedtestHandler extends BaseThingHandler {
         } catch (IOException | SecurityException e) {
             logger.debug("An exception occurred while executing '{}': '{}'", Arrays.asList(cmdArray), e.getMessage());
             return "";
+        }
+        try {
+            // The CLI must never wait for input, e.g. for an interactive license prompt
+            process.getOutputStream().close();
+        } catch (IOException e) {
+            logger.debug("Exception while closing process input stream: {}", e.getMessage());
         }
 
         CompletableFuture<String> output = CompletableFuture.supplyAsync(() -> readOutput(process, commandLine));
@@ -796,6 +805,8 @@ public class SpeedtestHandler extends BaseThingHandler {
                         os = OS.MAC;
                     } else if (operSys.contains("sunos")) {
                         os = OS.SOLARIS;
+                    } else if (operSys.contains("bsd")) {
+                        os = OS.BSD;
                     } else {
                         os = OS.UNKNOWN;
                     }

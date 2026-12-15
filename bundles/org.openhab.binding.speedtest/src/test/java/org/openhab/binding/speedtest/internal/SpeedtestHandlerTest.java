@@ -315,6 +315,16 @@ class SpeedtestHandlerTest {
     }
 
     @Test
+    void commandWaitingForInputDoesNotBlockUntilTimeout() {
+        assumeTrue(SpeedtestHandler.getOperatingSystemType() != SpeedtestHandler.OS.WINDOWS);
+        BlockingSpeedtestHandler handler = createHandler(null);
+
+        String output = assertTimeoutPreemptively(Duration.ofSeconds(3),
+                () -> handler.executeCmd("read answer; echo done", 10000));
+        assertTrue(output.contains("done"));
+    }
+
+    @Test
     void commandTimeoutBoundsOutputDrainAfterShellExits() {
         BlockingSpeedtestHandler handler = createHandler(null);
         String command = SpeedtestHandler.getOperatingSystemType() == SpeedtestHandler.OS.WINDOWS
