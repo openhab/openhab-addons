@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -80,6 +81,14 @@ class SpeedtestHandlerTest {
               "interface": { "internalIp": "192.0.2.1", "externalIp": "198.51.100.1" },
               "server": { "id": 1, "name": "Example", "location": "Test City" },
               "result": { "persisted": false }
+            }
+            """, ResultContainer.class);
+    private static final ResultContainer RATE_LIMITED = new Gson().fromJson("""
+            {
+              "type": "log",
+              "timestamp": "2026-10-02T10:00:00Z",
+              "message": "Limit reached: 429 Too Many Requests",
+              "level": "error"
             }
             """, ResultContainer.class);
 
@@ -286,6 +295,97 @@ class SpeedtestHandlerTest {
         }
 
         verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    @Test
+    void transientCliFailureSetsCommunicationErrorAndKeepsChannels() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(RATE_LIMITED);
+        handler.executableAvailable = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+
+        handler.releaseRequest();
+        handler.getSpeed(0);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatus.OFFLINE, reportedStatuses.get(0).getStatus());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+        assertEquals("@text/offline.communication-error.rate-limit", reportedStatuses.get(0).getDescription());
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void runWithoutOutputSetsCommunicationError() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(null);
+        handler.executableAvailable = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+
+        handler.releaseRequest();
+        handler.getSpeed(0);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+        assertEquals("@text/offline.communication-error.no-result", reportedStatuses.get(0).getDescription());
+    }
+
+    @Test
+    void successfulRunAfterFailureSetsThingOnline() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(RATE_LIMITED);
+        handler.executableAvailable = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        handler.releaseRequest();
+
+        handler.runSpeedTest();
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+
+        handler.result = RESULT;
+        handler.runSpeedTest();
+        assertEquals(ThingStatus.ONLINE, reportedStatuses.get(reportedStatuses.size() - 1).getStatus());
+    }
+
+    @Test
+    void unknownServerIsConfigurationError() throws Exception {
+        ResultContainer unknownServer = new Gson().fromJson("""
+                {
+                  "type": "log",
+                  "timestamp": "2026-10-02T10:00:00Z",
+                  "message": "Configuration - No servers defined (NoServersException)",
+                  "level": "error"
+                }
+                """, ResultContainer.class);
+        BlockingSpeedtestHandler handler = createHandler(unknownServer);
+        handler.executableAvailable = true;
+        handler.serverID = "12345";
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        handler.releaseRequest();
+
+        handler.runSpeedTest();
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+        assertEquals("@text/offline.configuration-error.server", reportedStatuses.get(0).getDescription());
+    }
+
+    private List<ThingStatusInfo> recordStatuses() {
+        List<ThingStatusInfo> reportedStatuses = new CopyOnWriteArrayList<>();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            reportedStatuses.add(invocation.getArgument(1));
+            return null;
+        }).when(callback).statusUpdated(any(), any());
+        return reportedStatuses;
+    }
+
+    @Test
+    void failedRunWithMissingExecutableIsConfigurationError() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(RATE_LIMITED);
+        handler.executableAvailable = false;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+
+        handler.releaseRequest();
+        handler.getSpeed(0);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatus.OFFLINE, reportedStatuses.get(0).getStatus());
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, reportedStatuses.get(0).getStatusDetail());
     }
 
     @Test
@@ -568,9 +668,10 @@ class SpeedtestHandlerTest {
     private static class BlockingSpeedtestHandler extends SpeedtestHandler {
         private final CountDownLatch requestStarted = new CountDownLatch(1);
         private final CountDownLatch requestRelease = new CountDownLatch(1);
-        private final @Nullable ResultContainer result;
+        volatile @Nullable ResultContainer result;
         final AtomicInteger requestCount = new AtomicInteger();
         volatile boolean throwAfterRelease;
+        volatile @Nullable Boolean executableAvailable;
 
         BlockingSpeedtestHandler(Thing thing, TimeZoneProvider timeZoneProvider, @Nullable ResultContainer result) {
             super(thing, timeZoneProvider);
@@ -597,6 +698,18 @@ class SpeedtestHandlerTest {
                 throw new IllegalStateException("test failure");
             }
             return result == null ? null : type.cast(result);
+        }
+
+        @Override
+        public boolean checkFileExists(File file) {
+            Boolean available = executableAvailable;
+            return available != null ? available : super.checkFileExists(file);
+        }
+
+        @Override
+        public boolean checkFileExecutable(File file) {
+            Boolean available = executableAvailable;
+            return available != null ? available : super.checkFileExecutable(file);
         }
 
         void awaitRequest() throws InterruptedException {

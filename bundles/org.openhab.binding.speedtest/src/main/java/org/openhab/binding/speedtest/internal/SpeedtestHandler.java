@@ -69,7 +69,7 @@ public class SpeedtestHandler extends BaseThingHandler {
     private SpeedtestConfiguration config = new SpeedtestConfiguration();
     private Gson gson = new Gson();
     private long pollingInterval = 60;
-    private String serverID = "";
+    String serverID = "";
     private final TimeZoneProvider timeZoneProvider;
 
     private @Nullable ScheduledFuture<?> pollingJob;
@@ -266,7 +266,7 @@ public class SpeedtestHandler extends BaseThingHandler {
             getSpeed(currentInitId);
         } catch (RuntimeException e) {
             logger.warn("An exception occurred while running Speedtest: '{}'", e.getMessage());
-            updateStatusIfCurrent(currentInitId, ThingStatus.OFFLINE);
+            registerRunFailure(currentInitId, false);
         }
     };
 
@@ -275,7 +275,7 @@ public class SpeedtestHandler extends BaseThingHandler {
      */
     private boolean getSpeedTestVersion(int currentInitId) {
         String versionString = doExecuteRequest(" -V", String.class);
-        if ((versionString != null) && !versionString.isEmpty()) {
+        if ((versionString != null) && !versionString.isBlank()) {
             int newLI = versionString.indexOf(System.lineSeparator());
             String versionLine = newLI >= 0 ? versionString.substring(0, newLI) : versionString.strip();
             if (versionString.contains("Speedtest by Ookla")) {
@@ -353,25 +353,101 @@ public class SpeedtestHandler extends BaseThingHandler {
         }
         ResultContainer tmpCont = doExecuteRequest(" -f json --accept-license --accept-gdpr" + postCommand,
                 ResultContainer.class);
-        if (tmpCont == null) {
-            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
-                    "@text/offline.configuration-error.results");
+        if (tmpCont == null || !SpeedtestOutputParser.TYPE_RESULT.equals(tmpCont.getType())) {
+            handleFailedRun(currentInitId, tmpCont);
             return;
         }
 
-        if ("result".equals(tmpCont.getType())) {
-            ResultSnapshot snapshot = parseResult(tmpCont);
-            synchronized (lifecycleLock) {
-                if (currentInitId != initId) {
-                    return;
-                }
-                applyResult(snapshot);
-                updateChannels(snapshotCurrentResult());
+        ResultSnapshot snapshot = parseResult(tmpCont);
+        synchronized (lifecycleLock) {
+            if (currentInitId != initId) {
+                return;
             }
-            if (!ThingStatus.ONLINE.equals(getThing().getStatus())) {
-                updateStatusIfCurrent(currentInitId, ThingStatus.ONLINE);
-            }
+            applyResult(snapshot);
+            updateChannels(snapshotCurrentResult());
         }
+        if (!ThingStatus.ONLINE.equals(getThing().getStatus())) {
+            updateStatusIfCurrent(currentInitId, ThingStatus.ONLINE);
+        }
+    }
+
+    /**
+     * Handle a Speedtest run that did not return a result.
+     * <p>
+     * A missing or non-executable CLI, or a configured server that Ookla does not know (any more), is a configuration
+     * problem. Anything else (Ookla's rate limit, no reachable test server, network problems, a timeout, ...) is a
+     * communication problem: the Thing goes OFFLINE and the channels keep the last results. The first successful run
+     * sets the Thing ONLINE again.
+     */
+    private void handleFailedRun(int currentInitId, @Nullable ResultContainer output) {
+        if (!checkExecutableIfCurrent(currentInitId)) {
+            return;
+        }
+
+        String reason;
+        if (output == null) {
+            reason = "no output, the Speedtest CLI timed out or could not be started";
+        } else {
+            String message = output.getMessage();
+            reason = (message != null && !message.isBlank()) ? message
+                    : "unexpected output of type '" + output.getType() + "'";
+        }
+        if (!serverID.isBlank() && SpeedtestOutputParser.isUnknownServer(reason)) {
+            logger.warn("Speedtest server '{}' is not available, check the server ID: {}", serverID, reason);
+            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "@text/offline.configuration-error.server");
+            return;
+        }
+        boolean rateLimited = SpeedtestOutputParser.isRateLimited(reason);
+        if (registerRunFailure(currentInitId, rateLimited)) {
+            logger.warn("Speedtest did not return a result: {}", reason);
+        }
+    }
+
+    /**
+     * Set the Thing OFFLINE after a failed run.
+     * <p>
+     * A failed run is deliberately not retried before the next scheduled run. Ookla does not document its rate limit,
+     * but on an installation with a 15 minute refresh interval, failed runs alternated with successful ones, which
+     * suggests a limit per client of about one test per 30 minutes. A retry a few minutes after a rate limited run
+     * would then fail as well and only use up another request.
+     *
+     * @return <code>false</code> if the run is stale
+     */
+    private boolean registerRunFailure(int currentInitId, boolean rateLimited) {
+        synchronized (lifecycleLock) {
+            if (currentInitId != initId) {
+                return false;
+            }
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                    rateLimited ? "@text/offline.communication-error.rate-limit"
+                            : "@text/offline.communication-error.no-result");
+            return true;
+        }
+    }
+
+    /**
+     * Check that the configured executable still exists and is executable.
+     *
+     * @return <code>false</code> if the check failed (the Thing is then OFFLINE with a configuration error) or the
+     *         init id is stale
+     */
+    private boolean checkExecutableIfCurrent(int currentInitId) {
+        if (!isCurrentInitId(currentInitId)) {
+            return false;
+        }
+        File file = new File(speedTestCommand);
+        if (!checkFileExists(file)) {
+            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "@text/offline.configuration-error.file");
+            return false;
+        }
+        if (!checkFileExecutable(file)) {
+            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "@text/offline.configuration-error.exec");
+            return false;
+        }
+        return true;
     }
 
     private void updateStatusIfCurrent(int currentInitId, ThingStatus status) {
@@ -526,6 +602,10 @@ public class SpeedtestHandler extends BaseThingHandler {
             @SuppressWarnings("unchecked")
             T obj = (T) dataOut;
             return obj;
+        }
+        if (type == ResultContainer.class) {
+            // stdout and stderr are merged, so log lines and plain text errors can surround or replace the result
+            return type.cast(SpeedtestOutputParser.parse(dataOut, gson));
         }
 
         try {
