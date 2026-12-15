@@ -23,16 +23,19 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -53,6 +56,7 @@ import org.openhab.binding.zwavejs.internal.api.dto.messages.ResultMessage;
 import org.openhab.binding.zwavejs.internal.api.dto.messages.VersionMessage;
 import org.openhab.binding.zwavejs.internal.discovery.NodeDiscoveryService;
 import org.openhab.binding.zwavejs.internal.handler.mock.ZwaveJSBridgeHandlerMock;
+import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
@@ -63,6 +67,28 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
  */
 @NonNullByDefault
 public class ZwaveJSBridgeHandlerTest {
+
+    @Test
+    public void connectsAgainWhenInitializedAfterDispose() throws IOException {
+        final WebSocketClient wsClient = mock(WebSocketClient.class);
+        final WebSocketFactory wsFactory = mock(WebSocketFactory.class);
+        when(wsFactory.getCommonWebSocketClient()).thenReturn(wsClient);
+        final ZwaveJSBridgeHandler handler = new ZwaveJSBridgeHandler(ZwaveJSBridgeHandlerMock.mockBridge("localhost"),
+                wsFactory);
+        handler.setCallback(mock(ThingHandlerCallback.class));
+
+        try {
+            handler.initialize();
+            verify(wsClient, timeout(10000)).connect(any(), any(URI.class));
+
+            // as on a configuration change, which reuses the handler
+            handler.dispose();
+            handler.initialize();
+            verify(wsClient, timeout(10000).times(2)).connect(any(), any(URI.class));
+        } finally {
+            handler.dispose();
+        }
+    }
 
     @Test
     public void testInvalidConfiguration() {

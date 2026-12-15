@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.zwavejs.internal.BindingConstants;
 import org.openhab.binding.zwavejs.internal.action.ZwaveJSActions;
 import org.openhab.binding.zwavejs.internal.api.ZWaveJSClient;
@@ -83,11 +84,13 @@ public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEven
     protected ScheduledExecutorService executorService = scheduler;
     private @Nullable NodeDiscoveryService discoveryService;
     private @Nullable ScheduledFuture<?> initialConnection;
-    private ZWaveJSClient client;
+    private final WebSocketClient wsClient;
+    private volatile ZWaveJSClient client;
 
     public ZwaveJSBridgeHandler(Bridge bridge, WebSocketFactory wsFactory) {
         super(bridge);
-        this.client = new ZWaveJSClient(wsFactory.getCommonWebSocketClient());
+        this.wsClient = wsFactory.getCommonWebSocketClient();
+        this.client = new ZWaveJSClient(wsClient);
     }
 
     @Override
@@ -97,6 +100,8 @@ public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEven
 
     @Override
     public void initialize() {
+        // a stopped client cannot be started again, and callbacks of its closing connection must stay ignored
+        client = new ZWaveJSClient(wsClient);
         ZwaveJSBridgeConfiguration config = getConfigAs(ZwaveJSBridgeConfiguration.class);
 
         if (!config.isValid()) {
@@ -114,6 +119,7 @@ public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEven
     }
 
     protected void startClient(ZwaveJSBridgeConfiguration config) {
+        ZWaveJSClient client = this.client;
         try {
             client.setBufferSize(config.maxMessageSize);
             client.start("ws://" + config.hostname + ":" + config.port);
