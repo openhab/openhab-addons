@@ -20,6 +20,8 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Set;
 
 import javax.jmdns.ServiceInfo;
@@ -47,7 +49,8 @@ class MoonrakerMDNSDiscoveryParticipantTest {
     void discoversThePrinterWithItsAdvertisedPortAndEncodedPrefix() throws Exception {
         ServiceInfo service = announcement();
         when(service.getInet4Addresses()).thenReturn(ipv4("192.0.2.21"));
-        when(service.getPropertyString("route_prefix")).thenReturn("/print%20farm/unit-one/");
+        when(service.getPropertyBytes("route_prefix"))
+                .thenReturn("/print%20farm/unit-one/".getBytes(StandardCharsets.UTF_8));
         DiscoveryResult result = participant.createResult(service);
 
         assertNotNull(result);
@@ -62,9 +65,21 @@ class MoonrakerMDNSDiscoveryParticipantTest {
     }
 
     @Test
+    void treatsEmptyJmDnsTxtEntriesAsHttpWithNoPrefix() throws Exception {
+        ServiceInfo service = spy(ServiceInfo.create(SERVICE_TYPE, "Moonraker @ workshop", 7125, 0, 0,
+                Map.of("uuid", ID, "https_port", "", "route_prefix", "")));
+        doReturn(ipv4("192.0.2.21")).when(service).getInet4Addresses();
+
+        DiscoveryResult result = participant.createResult(service);
+
+        assertNotNull(result);
+        assertEquals("http://192.0.2.21:7125", result.getProperties().get(CONFIG_URL));
+    }
+
+    @Test
     void prefersAdvertisedHttpsAndUsesTheDnsNameForCertificateValidation() {
         ServiceInfo service = announcement();
-        when(service.getPropertyString("https_port")).thenReturn("7130");
+        when(service.getPropertyBytes("https_port")).thenReturn("7130".getBytes(StandardCharsets.UTF_8));
         when(service.getServer()).thenReturn("workshop.local.");
         DiscoveryResult result = participant.createResult(service);
         assertNotNull(result);
@@ -121,7 +136,7 @@ class MoonrakerMDNSDiscoveryParticipantTest {
     void ignoresMalformedPrefixes(String prefix) throws Exception {
         ServiceInfo service = announcement();
         when(service.getInet4Addresses()).thenReturn(ipv4("192.0.2.21"));
-        when(service.getPropertyString("route_prefix")).thenReturn(prefix);
+        when(service.getPropertyBytes("route_prefix")).thenReturn(prefix.getBytes(StandardCharsets.UTF_8));
         assertNull(participant.createResult(service));
     }
 
@@ -139,11 +154,11 @@ class MoonrakerMDNSDiscoveryParticipantTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "invalid", "0", "65536" })
+    @ValueSource(strings = { "invalid", "true", "0", "65536" })
     void ignoresAnInvalidHttpsPort(String port) throws Exception {
         ServiceInfo service = announcement();
         when(service.getInet4Addresses()).thenReturn(ipv4("192.0.2.21"));
-        when(service.getPropertyString("https_port")).thenReturn(port);
+        when(service.getPropertyBytes("https_port")).thenReturn(port.getBytes(StandardCharsets.UTF_8));
         assertNull(participant.createResult(service));
     }
 

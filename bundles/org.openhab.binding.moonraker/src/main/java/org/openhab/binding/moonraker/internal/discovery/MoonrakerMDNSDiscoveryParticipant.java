@@ -17,6 +17,7 @@ import static org.openhab.binding.moonraker.internal.MoonrakerBindingConstants.*
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -90,8 +91,8 @@ public class MoonrakerMDNSDiscoveryParticipant implements MDNSDiscoveryParticipa
     }
 
     private static @Nullable URI endpoint(ServiceInfo service) {
-        String tlsPort = service.getPropertyString("https_port");
-        String routePrefix = service.getPropertyString("route_prefix");
+        String tlsPort = txtValue(service, "https_port");
+        String routePrefix = txtValue(service, "route_prefix");
         String prefix = routePrefix == null ? "" : routePrefix.replaceAll("/+$", "");
         if ((!prefix.isEmpty() && !prefix.startsWith("/")) || prefix.startsWith("//")) {
             return null;
@@ -125,6 +126,12 @@ public class MoonrakerMDNSDiscoveryParticipant implements MDNSDiscoveryParticipa
         } catch (NumberFormatException | URISyntaxException e) {
             return null;
         }
+    }
+
+    private static @Nullable String txtValue(ServiceInfo service, String key) {
+        // JmDNS returns "true" from getPropertyString for a TXT entry without a value.
+        byte[] value = service.getPropertyBytes(key);
+        return value == null ? null : new String(value, StandardCharsets.UTF_8);
     }
 
     private static @Nullable String address(InetAddress[] addresses) {
