@@ -122,9 +122,9 @@ API. `pin-result` reports `CREATED` or a non-secret error description.
 
 PIN values are accepted as commands only and are not published as Item state.
 
-The separate input commands do not create a PIN independently. 
+The separate input commands do not create a PIN independently.
 They populate transient fields in the Lock handler; all desired fields must be sent before
-the final `CREATE` command. 
+the final `CREATE` command.
 The values are lost if the Thing handler restarts.
 For example, the following commands create a PIN and can be used through individual gui fields.
 
@@ -213,7 +213,6 @@ The Lock Thing exposes these properties:
 | `firmwareVersion` | Firmware/software version reported by the Tedee API |
 
 ## Text `.things` Configuration
-
 
 ### Local Tedee Bridge
 
