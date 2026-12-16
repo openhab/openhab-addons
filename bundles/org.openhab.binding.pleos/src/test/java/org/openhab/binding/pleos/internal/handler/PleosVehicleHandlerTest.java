@@ -36,6 +36,8 @@ import org.openhab.binding.pleos.internal.api.PleosApiClient;
 import org.openhab.binding.pleos.internal.api.PleosApiException;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.BatteryResponse;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.DrivingResponse;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.DrivingResponse.DrivingData;
+import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.DrivingResponse.OdometerInfo;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.FreezerResponse;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.LocationResponse;
 import org.openhab.binding.pleos.internal.api.model.PleosVehicleModels.PowertrainResponse;
@@ -64,6 +66,7 @@ import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -167,6 +170,152 @@ public class PleosVehicleHandlerTest {
         ChannelUID expectedChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING,
                 PleosBindingConstants.CHANNEL_CAPACITY);
         verify(callback).stateUpdated(eq(expectedChannel), eq(UnDefType.UNDEF));
+    }
+
+    @Test
+    public void testSleepModeOnIgnoresZeroValuesAndKeepsPreviousState() throws Exception {
+        ThingUID thingUID = new ThingUID("pleos", "vehicle", "testvin");
+
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(thingUID);
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("vin", "KMHKR81AFNU104300")));
+        when(thing.getProperties()).thenReturn(Map.of(PleosBindingConstants.PROPERTY_VIN, "KMHKR81AFNU104300",
+                PleosBindingConstants.PROPERTY_VEHICLE_TYPE, "EV"));
+        when(thing.getStatus()).thenReturn(ThingStatus.UNKNOWN);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        PleosAccountHandler accountHandler = mock(PleosAccountHandler.class);
+        PleosApiClient apiClient = mock(PleosApiClient.class);
+
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(accountHandler);
+        when(accountHandler.getApiClient()).thenReturn(apiClient);
+        stubActiveClient(accountHandler, apiClient);
+        when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
+        when(callback.getBridge(any())).thenReturn(bridge);
+
+        // 1. Poll: sleepMode = "off" with real values
+        var awakeDriving = new DrivingResponse(
+                new DrivingData(null, "off", new OdometerInfo(76906.8, "km"), null, null));
+        var awakeCharge = new BatteryResponse.ChargeInfo("52.0", false, "disconnected", "notCharging", "0", null,
+                new BatteryResponse.TargetSoC("100", "100"));
+        var awakeBattery = new BatteryResponse(new BatteryResponse.BatteryData(awakeCharge));
+        var awakePowertrain = new PowertrainResponse(
+                new PowertrainData(null, List.of(new DistanceInfo("EV", "km", "320"))));
+
+        // 2. Poll: sleepMode = "on" with zero dummy values from API
+        var asleepDriving = new DrivingResponse(new DrivingData(null, "on", new OdometerInfo(0.0, "km"), null, null));
+        var asleepCharge = new BatteryResponse.ChargeInfo("0.0", false, "disconnected", "notCharging", "0", null,
+                new BatteryResponse.TargetSoC("0", "0"));
+        var asleepBattery = new BatteryResponse(new BatteryResponse.BatteryData(asleepCharge));
+        var asleepPowertrain = new PowertrainResponse(
+                new PowertrainData(null, List.of(new DistanceInfo("EV", "km", "0"))));
+
+        when(apiClient.getOperationStatus("KMHKR81AFNU104300")).thenReturn(awakeDriving, asleepDriving);
+        when(apiClient.getBatteryStatus("KMHKR81AFNU104300")).thenReturn(awakeBattery, asleepBattery);
+        when(apiClient.getPowertrainStatus("KMHKR81AFNU104300")).thenReturn(awakePowertrain, asleepPowertrain);
+        when(apiClient.getLocationInfo(any())).thenReturn(new LocationResponse(null));
+        when(apiClient.getVehicleStatus(any())).thenReturn(new VehicleStatusResponse(null));
+        when(apiClient.getFreezerStatus(any())).thenReturn(new FreezerResponse(null));
+
+        PleosVehicleHandler handler = new PleosVehicleHandler(thing);
+        handler.setCallback(callback);
+
+        try {
+            handler.initialize();
+
+            ChannelUID sleepModeChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_VEHICLE,
+                    PleosBindingConstants.CHANNEL_SLEEP_MODE);
+            ChannelUID socChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING,
+                    PleosBindingConstants.CHANNEL_SOC);
+            ChannelUID targetStdChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING,
+                    PleosBindingConstants.CHANNEL_TARGET_SOC_STANDARD);
+            ChannelUID distanceChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_VEHICLE,
+                    PleosBindingConstants.CHANNEL_DISTANCE_TO_EMPTY);
+            ChannelUID odometerChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_VEHICLE,
+                    PleosBindingConstants.CHANNEL_ODOMETER);
+
+            // Wait for 1st poll to complete
+            verify(callback, timeout(2000)).stateUpdated(eq(socChannel), eq(new QuantityType<>(52.0, Units.PERCENT)));
+            verify(callback).stateUpdated(eq(sleepModeChannel), eq(new StringType("OFF")));
+
+            // Trigger 2nd poll while vehicle is asleep
+            handler.handleCommand(socChannel, RefreshType.REFRESH);
+
+            verify(callback, timeout(2000)).stateUpdated(eq(sleepModeChannel), eq(new StringType("ON")));
+
+            // Ensure zero values during sleepMode=on were NOT published
+            verify(callback, never()).stateUpdated(eq(socChannel), eq(new QuantityType<>(0.0, Units.PERCENT)));
+            verify(callback, never()).stateUpdated(eq(targetStdChannel), eq(new QuantityType<>(0.0, Units.PERCENT)));
+            verify(callback, never()).stateUpdated(eq(distanceChannel),
+                    eq(new QuantityType<>(0.0, MetricPrefix.KILO(SIUnits.METRE))));
+            verify(callback, never()).stateUpdated(eq(odometerChannel),
+                    eq(new QuantityType<>(0.0, MetricPrefix.KILO(SIUnits.METRE))));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void testSleepModeOffAllowsZeroValues() throws Exception {
+        ThingUID thingUID = new ThingUID("pleos", "vehicle", "testvin");
+
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(thingUID);
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("vin", "KMHKR81AFNU104300")));
+        when(thing.getProperties()).thenReturn(Map.of(PleosBindingConstants.PROPERTY_VIN, "KMHKR81AFNU104300",
+                PleosBindingConstants.PROPERTY_VEHICLE_TYPE, "EV"));
+        when(thing.getStatus()).thenReturn(ThingStatus.UNKNOWN);
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        PleosAccountHandler accountHandler = mock(PleosAccountHandler.class);
+        PleosApiClient apiClient = mock(PleosApiClient.class);
+
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(accountHandler);
+        when(accountHandler.getApiClient()).thenReturn(apiClient);
+        stubActiveClient(accountHandler, apiClient);
+        when(thing.getBridgeUID()).thenReturn(new ThingUID("pleos", "account", "testaccount"));
+        when(callback.getBridge(any())).thenReturn(bridge);
+
+        var awakeDriving = new DrivingResponse(new DrivingData(null, "off", new OdometerInfo(0.0, "km"), null, null));
+        var awakeCharge = new BatteryResponse.ChargeInfo("0.0", false, "disconnected", "notCharging", "0", null,
+                new BatteryResponse.TargetSoC("0", "0"));
+        var awakeBattery = new BatteryResponse(new BatteryResponse.BatteryData(awakeCharge));
+        var awakePowertrain = new PowertrainResponse(
+                new PowertrainData(null, List.of(new DistanceInfo("EV", "km", "0"))));
+
+        when(apiClient.getOperationStatus("KMHKR81AFNU104300")).thenReturn(awakeDriving);
+        when(apiClient.getBatteryStatus("KMHKR81AFNU104300")).thenReturn(awakeBattery);
+        when(apiClient.getPowertrainStatus("KMHKR81AFNU104300")).thenReturn(awakePowertrain);
+        when(apiClient.getLocationInfo(any())).thenReturn(new LocationResponse(null));
+        when(apiClient.getVehicleStatus(any())).thenReturn(new VehicleStatusResponse(null));
+        when(apiClient.getFreezerStatus(any())).thenReturn(new FreezerResponse(null));
+
+        PleosVehicleHandler handler = new PleosVehicleHandler(thing);
+        handler.setCallback(callback);
+
+        try {
+            handler.initialize();
+
+            ChannelUID socChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING,
+                    PleosBindingConstants.CHANNEL_SOC);
+            ChannelUID targetStdChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_CHARGING,
+                    PleosBindingConstants.CHANNEL_TARGET_SOC_STANDARD);
+            ChannelUID distanceChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_VEHICLE,
+                    PleosBindingConstants.CHANNEL_DISTANCE_TO_EMPTY);
+            ChannelUID odometerChannel = new ChannelUID(thingUID, PleosBindingConstants.GROUP_VEHICLE,
+                    PleosBindingConstants.CHANNEL_ODOMETER);
+
+            verify(callback, timeout(2000)).stateUpdated(eq(socChannel), eq(new QuantityType<>(0.0, Units.PERCENT)));
+            verify(callback).stateUpdated(eq(targetStdChannel), eq(new QuantityType<>(0.0, Units.PERCENT)));
+            verify(callback).stateUpdated(eq(distanceChannel),
+                    eq(new QuantityType<>(0.0, MetricPrefix.KILO(SIUnits.METRE))));
+            verify(callback).stateUpdated(eq(odometerChannel),
+                    eq(new QuantityType<>(0.0, MetricPrefix.KILO(SIUnits.METRE))));
+        } finally {
+            handler.dispose();
+        }
     }
 
     @Test
@@ -331,9 +480,9 @@ public class PleosVehicleHandlerTest {
         when(harness.apiClient.getVehicles())
                 .thenReturn(new VehiclesResponse(new VehiclesResponse.VehiclesData(List.of(defaultVehicle))));
 
-        PowertrainResponse populatedResponse = new PowertrainResponse(
-                new PowertrainData(new EngineInfo("75"), List.of(new DistanceInfo("ICE", "km", "500"))));
-        when(harness.apiClient().getPowertrainStatus("KMH12345678901234")).thenAnswer(invocation -> {
+        DrivingResponse populatedResponse = new DrivingResponse(
+                new DrivingData(null, "off", new OdometerInfo(76906.8, "km"), null, null));
+        when(harness.apiClient().getOperationStatus("KMH12345678901234")).thenAnswer(invocation -> {
             requestStarted.countDown();
             releaseResponse.await(5, TimeUnit.SECONDS);
             try {
@@ -444,11 +593,10 @@ public class PleosVehicleHandlerTest {
         when(accountHandler.isCurrentClient(apiClient)).thenReturn(true);
         when(accountHandler.runIfCurrentClient(eq(apiClient), any())).thenReturn(false);
 
-        CountDownLatch powertrainFinished = new CountDownLatch(1);
-        when(apiClient.getPowertrainStatus("KMH12345678901234")).thenAnswer(invocation -> {
-            powertrainFinished.countDown();
-            return new PowertrainResponse(
-                    new PowertrainData(new EngineInfo("65"), List.of(new DistanceInfo("ICE", "km", "450"))));
+        CountDownLatch drivingFinished = new CountDownLatch(1);
+        when(apiClient.getOperationStatus("KMH12345678901234")).thenAnswer(invocation -> {
+            drivingFinished.countDown();
+            return new DrivingResponse(new DrivingData(null, "off", new OdometerInfo(76906.8, "km"), null, null));
         });
 
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
@@ -458,10 +606,10 @@ public class PleosVehicleHandlerTest {
         handler.setCallback(callback);
         try {
             handler.initialize();
-            assertTrue(powertrainFinished.await(5, TimeUnit.SECONDS));
+            assertTrue(drivingFinished.await(5, TimeUnit.SECONDS));
             verify(callback, after(200).never()).stateUpdated(any(ChannelUID.class), any(State.class));
             verify(callback, never()).statusUpdated(any(), argThat(status -> status.getStatus() == ThingStatus.ONLINE));
-            verify(apiClient, never()).getLocationInfo(any());
+            verify(apiClient, never()).getPowertrainStatus(any());
         } finally {
             handler.dispose();
         }

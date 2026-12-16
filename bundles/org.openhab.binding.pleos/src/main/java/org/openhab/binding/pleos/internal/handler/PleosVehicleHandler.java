@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -282,20 +283,23 @@ public class PleosVehicleHandler extends BaseThingHandler {
         }
 
         // --------------------------------------------------------------------
+        // Fetch Driving first so sleepMode is known for this poll cycle before
+        // evaluating zero values from Battery and Powertrain endpoints.
         // Each endpoint is called in its own try/catch so that a 4045
         // “no data available” does NOT abort the remaining updates.
         // --------------------------------------------------------------------
+        AtomicBoolean vehicleAsleep = new AtomicBoolean(false);
         List<EndpointTask> tasks = new ArrayList<>(6);
+        tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Driving",
+                () -> apiClient.getOperationStatus(vin), resp -> updateDrivingStatus(resp, vehicleAsleep)));
         if (vehicleType.supportsCharging()) {
             tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Battery",
-                    () -> apiClient.getBatteryStatus(vin), this::updateBatteryStatus));
+                    () -> apiClient.getBatteryStatus(vin), resp -> updateBatteryStatus(resp, vehicleAsleep.get())));
         }
         tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Powertrain",
-                () -> apiClient.getPowertrainStatus(vin), this::updatePowertrainStatus));
+                () -> apiClient.getPowertrainStatus(vin), resp -> updatePowertrainStatus(resp, vehicleAsleep.get())));
         tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Location",
                 () -> apiClient.getLocationInfo(vin), this::updateLocationStatus));
-        tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Driving",
-                () -> apiClient.getOperationStatus(vin), this::updateDrivingStatus));
         tasks.add(() -> fetchAndUpdate(accountHandler, apiClient, generation, "Vehicle-status",
                 () -> apiClient.getVehicleStatus(vin), this::updateVehicleStatus));
         // Freezer is an optional feature; 4045 (no data) is expected if not equipped
@@ -553,6 +557,10 @@ public class PleosVehicleHandler extends BaseThingHandler {
     }
 
     void updateBatteryStatus(BatteryResponse response) {
+        updateBatteryStatus(response, false);
+    }
+
+    private void updateBatteryStatus(BatteryResponse response, boolean vehicleAsleep) {
         BatteryData data = response.data();
         ChargeInfo charge = data != null ? data.charge() : null;
         if (charge == null) {
@@ -560,8 +568,8 @@ public class PleosVehicleHandler extends BaseThingHandler {
             return;
         }
 
-        // Do not update if the API returns null or 0 simply because the car is turned off.
-        updateChannelIfPositive(GROUP_CHARGING, CHANNEL_SOC, charge.stateOfCharge(), Units.PERCENT);
+        // The API reports 0.0 for stateOfCharge while sleepMode is "on"; allow 0% when awake.
+        updateQuantityChannel(GROUP_CHARGING, CHANNEL_SOC, charge.stateOfCharge(), Units.PERCENT, vehicleAsleep);
         String rawCapacity = charge.batteryCapacity();
         if (rawCapacity != null && !rawCapacity.isBlank()) {
             logger.debug("Received raw batteryCapacity value '{}' for VIN {} (conversion pending verification)",
@@ -596,13 +604,13 @@ public class PleosVehicleHandler extends BaseThingHandler {
                 parseQuantityOrUndef(charge.remainTime(), Units.MINUTE));
 
         TargetSoC target = charge.targetStateOfCharge();
-        updateChannelIfPositive(GROUP_CHARGING, CHANNEL_TARGET_SOC_STANDARD, target != null ? target.standard() : null,
-                Units.PERCENT);
-        updateChannelIfPositive(GROUP_CHARGING, CHANNEL_TARGET_SOC_QUICK, target != null ? target.quick() : null,
-                Units.PERCENT);
+        updateQuantityChannel(GROUP_CHARGING, CHANNEL_TARGET_SOC_STANDARD, target != null ? target.standard() : null,
+                Units.PERCENT, vehicleAsleep);
+        updateQuantityChannel(GROUP_CHARGING, CHANNEL_TARGET_SOC_QUICK, target != null ? target.quick() : null,
+                Units.PERCENT, vehicleAsleep);
     }
 
-    private void updatePowertrainStatus(PowertrainResponse response) {
+    private void updatePowertrainStatus(PowertrainResponse response, boolean vehicleAsleep) {
         PowertrainData data = response.data();
         if (data == null) {
             logger.debug("PowertrainResponse contained no data, keeping existing channel states");
@@ -611,16 +619,16 @@ public class PleosVehicleHandler extends BaseThingHandler {
 
         EngineInfo engine = data.engine();
         if (vehicleType.supportsFuel() && engine != null) {
-            updateChannelIfPositive(GROUP_FUEL, CHANNEL_FUEL_LEVEL, engine.fuelLevel(), Units.PERCENT);
+            updateQuantityChannel(GROUP_FUEL, CHANNEL_FUEL_LEVEL, engine.fuelLevel(), Units.PERCENT, vehicleAsleep);
         }
 
         List<DistanceInfo> distances = data.distanceToEmpties();
         if (distances != null && !distances.isEmpty()) {
             DistanceInfo primary = distances.get(0);
             Unit<?> distUnit = parseDistanceUnit(primary.unit());
-            // Do not update if the API returns null or 0 simply because the car is turned off
             if (distUnit != null) {
-                updateChannelIfPositive(GROUP_VEHICLE, CHANNEL_DISTANCE_TO_EMPTY, primary.value(), distUnit);
+                updateQuantityChannel(GROUP_VEHICLE, CHANNEL_DISTANCE_TO_EMPTY, primary.value(), distUnit,
+                        vehicleAsleep);
             } else {
                 logger.debug("Unsupported or missing distance unit for distanceToEmpty: {}", primary.unit());
                 updateChannelValidated(GROUP_VEHICLE, CHANNEL_DISTANCE_TO_EMPTY, null);
@@ -683,12 +691,18 @@ public class PleosVehicleHandler extends BaseThingHandler {
                 heading != null ? new QuantityType<>(heading.intValue(), Units.DEGREE_ANGLE) : UnDefType.UNDEF);
     }
 
-    private void updateDrivingStatus(DrivingResponse response) {
+    private void updateDrivingStatus(DrivingResponse response, AtomicBoolean vehicleAsleep) {
         DrivingData data = response.data();
         if (data == null) {
             logger.debug("DrivingResponse contained no location info, keeping existing channel states");
             return;
         }
+
+        String sleepMode = data.sleepMode();
+        boolean asleep = "on".equalsIgnoreCase(sleepMode);
+        vehicleAsleep.set(asleep);
+        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_SLEEP_MODE,
+                sleepMode != null ? new StringType(sleepMode.toUpperCase(Locale.ROOT)) : UnDefType.UNDEF);
 
         IgnitionInfo ignition = data.ignition();
         if (ignition != null) {
@@ -715,15 +729,11 @@ public class PleosVehicleHandler extends BaseThingHandler {
             }
         }
 
-        String sleepMode = data.sleepMode();
-        updateChannelIfValid(GROUP_VEHICLE, CHANNEL_SLEEP_MODE,
-                sleepMode != null ? new StringType(sleepMode.toUpperCase(Locale.ROOT)) : UnDefType.UNDEF);
-
         OdometerInfo odo = data.odometer();
         if (odo != null) {
             Unit<?> odoUnit = parseDistanceUnit(odo.unit());
             if (odoUnit != null) {
-                updateChannelIfPositive(GROUP_VEHICLE, CHANNEL_ODOMETER, odo.value(), odoUnit);
+                updateQuantityChannel(GROUP_VEHICLE, CHANNEL_ODOMETER, odo.value(), odoUnit, asleep);
             } else {
                 logger.debug("Unsupported or missing odometer unit: {}", odo.unit());
                 updateChannelValidated(GROUP_VEHICLE, CHANNEL_ODOMETER, null);
@@ -865,12 +875,18 @@ public class PleosVehicleHandler extends BaseThingHandler {
         updateChannelValidated(groupId, channelId, state != UnDefType.UNDEF ? state : null);
     }
 
-    private void updateChannelIfPositive(String groupId, String channelId, @Nullable String raw, Unit<?> unit) {
-        updateChannelIfPositive(groupId, channelId, parseDouble(raw), unit);
+    private void updateQuantityChannel(String groupId, String channelId, @Nullable String raw, Unit<?> unit,
+            boolean ignoreZero) {
+        updateQuantityChannel(groupId, channelId, parseDouble(raw), unit, ignoreZero);
     }
 
-    private void updateChannelIfPositive(String groupId, String channelId, @Nullable Double val, Unit<?> unit) {
-        updateChannelValidated(groupId, channelId, val != null && val > 0.0 ? new QuantityType<>(val, unit) : null);
+    private void updateQuantityChannel(String groupId, String channelId, @Nullable Double val, Unit<?> unit,
+            boolean ignoreZero) {
+        if (val != null && (ignoreZero ? val > 0.0 : val >= 0.0)) {
+            updateChannelValidated(groupId, channelId, new QuantityType<>(val, unit));
+        } else {
+            updateChannelValidated(groupId, channelId, null);
+        }
     }
 
     private void updateChannelValidated(String groupId, String channelId, @Nullable State validState) {
