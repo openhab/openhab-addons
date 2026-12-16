@@ -63,6 +63,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.annotations.SerializedName;
 
 /**
  * @author Artur Fedjukevits - Initial contribution
@@ -239,7 +240,13 @@ public class OpenAITTSService extends AbstractCachedTTSService {
     private byte[] getChatAudio(String response) throws TTSException {
         try {
             ChatCompletion completion = gson.fromJson(response, ChatCompletion.class);
-            ChatCompletion.Audio audio = completion == null ? null : completion.getAudio();
+            ChatCompletion.Choice choice = completion == null ? null : completion.firstChoice();
+            String finishReason = choice == null ? null : choice.finishReason();
+            // the audio of a response cut short is incomplete, and would be cached and played again
+            if ("length".equals(finishReason) || "content_filter".equals(finishReason)) {
+                throw new TTSException("The response ended early (" + finishReason + "), so its audio is incomplete");
+            }
+            ChatCompletion.Audio audio = choice == null ? null : choice.getAudio();
             String data = audio == null ? null : audio.data();
             if (audio == null || data == null || data.isEmpty()) {
                 throw new TTSException("The response contains no audio");
@@ -267,7 +274,14 @@ public class OpenAITTSService extends AbstractCachedTTSService {
 
     private record ChatCompletion(@Nullable List<@Nullable Choice> choices) {
 
-        private record Choice(@Nullable Message message) {
+        private record Choice(@Nullable Message message,
+                @SerializedName("finish_reason") @Nullable String finishReason) {
+
+            @Nullable
+            Audio getAudio() {
+                Message message = this.message;
+                return message == null ? null : message.audio();
+            }
         }
 
         private record Message(@Nullable Audio audio) {
@@ -277,11 +291,9 @@ public class OpenAITTSService extends AbstractCachedTTSService {
         }
 
         @Nullable
-        Audio getAudio() {
+        Choice firstChoice() {
             List<@Nullable Choice> choices = this.choices;
-            Choice choice = choices == null || choices.isEmpty() ? null : choices.getFirst();
-            Message message = choice == null ? null : choice.message();
-            return message == null ? null : message.audio();
+            return choices == null || choices.isEmpty() ? null : choices.getFirst();
         }
     }
 }

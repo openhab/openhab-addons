@@ -219,8 +219,7 @@ public class OpenAITTSServiceTest {
     public void savedOpenAIConfigurationUsesChatCompletions(Map<String, Object> savedConfig) throws Exception {
         responseBody = chatResponse(new byte[] { 1, 2, 3 });
         // sends the request for OpenAI to the local server
-        when(openAIClient.newRequest("https://api.openai.com/v1/chat/completions"))
-                .thenReturn(httpClient.newRequest(serverUrl("/v1/chat/completions")));
+        when(openAIClient.newRequest(anyString())).thenReturn(httpClient.newRequest(serverUrl("/v1/chat/completions")));
         HttpClientFactory httpClientFactory = mock(HttpClientFactory.class);
         when(httpClientFactory.getCommonHttpClient()).thenReturn(openAIClient);
         service = new OpenAITTSService(httpClientFactory, mock(TTSCache.class), Map.of());
@@ -238,7 +237,49 @@ public class OpenAITTSServiceTest {
                 Map.of("apiUrl", speechUrl, "model", "tts-1"), Map.of("apiUrl", speechUrl, "model", "tts-1-hd"),
                 Map.of("apiUrl", speechUrl, "model", "gpt-4o-mini-tts"),
                 Map.of("apiUrl", speechUrl, "model", "gpt-4o-mini-tts-2025-12-15"),
-                Map.of("apiUrl", speechUrl, "model", "gpt-audio-1.5"));
+                Map.of("apiUrl", speechUrl, "model", "gpt-audio-1.5"),
+                Map.of("apiUrl", "https://api.openai.com:443/v1/audio/speech", "model", "tts-1"),
+                Map.of("apiUrl", "https://API.OpenAI.com/v1/audio/speech", "model", "gpt-4o-mini-tts"),
+                Map.of("apiUrl", "https://api.openai.com:443/v1/chat/completions", "model", "tts-1"));
+    }
+
+    @Test
+    public void chatUrlWithQueryStringGetsChatRequest() throws Exception {
+        responseBody = chatResponse(new byte[] { 1, 2, 3 });
+        service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions?api-version=2025-01-01")));
+
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3);
+
+        assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
+        assertEquals("/v1/chat/completions", requestPath);
+        JsonObject request = JsonParser.parseString(requestBody).getAsJsonObject();
+        assertEquals(Set.of("model", "modalities", "audio", "messages"), request.keySet());
+        assertEquals("gpt-audio-1.5", request.get("model").getAsString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "length", "content_filter" })
+    public void chatResponseThatEndedEarlyFails(String finishReason) throws Exception {
+        responseBody = """
+                {"choices": [{"finish_reason": "%s", "message": {"audio": {"data": "%s"}}}]}
+                """.formatted(finishReason, Base64.getEncoder().encodeToString(wav(24000, 100)))
+                .getBytes(StandardCharsets.UTF_8);
+        service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
+
+        assertThrows(TTSException.class,
+                () -> service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), WAV_44K));
+    }
+
+    @Test
+    public void chatResponseThatStoppedIsReturned() throws Exception {
+        responseBody = """
+                {"choices": [{"finish_reason": "stop", "message": {"audio": {"data": "AQID"}}}]}
+                """.getBytes(StandardCharsets.UTF_8);
+        service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
+
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3);
+
+        assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
     }
 
     private String serverUrl(String path) {

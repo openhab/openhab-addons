@@ -12,9 +12,12 @@
  */
 package org.openhab.voice.openaitts.internal;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 /**
  * @author Artur Fedjukevits - Initial contribution
@@ -24,6 +27,9 @@ public class OpenAITTSConfiguration {
 
     static final String OPENAI_SPEECH_URL = "https://api.openai.com/v1/audio/speech";
     static final String OPENAI_CHAT_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions";
+    private static final String OPENAI_HOST = "api.openai.com";
+    private static final String OPENAI_SPEECH_PATH = "/v1/audio/speech";
+    private static final String OPENAI_CHAT_COMPLETIONS_PATH = "/v1/chat/completions";
     static final String CHAT_MODEL = "gpt-audio-1.5";
     static final String SPEECH_MODEL = "tts-1";
 
@@ -54,19 +60,43 @@ public class OpenAITTSConfiguration {
      * @return true if the configuration was changed
      */
     boolean replaceRetiredOpenAIModel() {
-        boolean speechUrl = OPENAI_SPEECH_URL.equals(apiUrl);
-        if (!speechUrl && !OPENAI_CHAT_COMPLETIONS_URL.equals(apiUrl)) {
+        URI uri = parseApiUrl();
+        if (uri == null || !isOpenAI(uri)) {
+            return false;
+        }
+        boolean speechUrl = OPENAI_SPEECH_PATH.equals(uri.getPath());
+        if (!speechUrl && !OPENAI_CHAT_COMPLETIONS_PATH.equals(uri.getPath())) {
             return false;
         }
         if (RETIRED_OPENAI_MODELS.contains(model) || (speechUrl && CHAT_MODEL.equals(model))) {
-            apiUrl = OPENAI_CHAT_COMPLETIONS_URL;
+            if (speechUrl) {
+                apiUrl = OPENAI_CHAT_COMPLETIONS_URL;
+            }
             model = CHAT_MODEL;
             return true;
         }
         return false;
     }
 
+    /**
+     * Picks the request format from the path of the API URL, so a query string does not change it.
+     */
     boolean usesChatCompletions() {
-        return apiUrl.endsWith("/chat/completions");
+        URI uri = parseApiUrl();
+        String path = uri == null ? null : uri.getPath();
+        return path != null && path.endsWith("/chat/completions");
+    }
+
+    private @Nullable URI parseApiUrl() {
+        try {
+            return new URI(apiUrl.trim());
+        } catch (URISyntaxException e) {
+            return null;
+        }
+    }
+
+    private static boolean isOpenAI(URI uri) {
+        return "https".equalsIgnoreCase(uri.getScheme()) && OPENAI_HOST.equalsIgnoreCase(uri.getHost())
+                && (uri.getPort() == -1 || uri.getPort() == 443);
     }
 }
