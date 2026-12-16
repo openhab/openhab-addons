@@ -16,9 +16,12 @@ import static org.openhab.binding.homekit.internal.HomekitBindingConstants.*;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -268,16 +271,28 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
      * discovery service only forwards announcements while background discovery is enabled.
      *
      * @param uniqueId the accessory's unique id
-     * @return the endpoint of the accessory, or null if it was not found
+     * @param failed an endpoint of the accessory that could not be connected to, or null; if the accessory announces
+     *            other addresses, one of those is returned instead
+     * @return the endpoint of the accessory, or null if this query did not find it
      */
-    public @Nullable HomekitEndpoint lookupEndpoint(String uniqueId) {
+    public @Nullable HomekitEndpoint lookupEndpoint(String uniqueId, @Nullable HomekitEndpoint failed) {
+        // an accessory may be listed once per network interface, each time with other addresses
+        Map<String, List<HomekitEndpoint>> found = new LinkedHashMap<>();
         for (ServiceInfo service : mdnsClient.list(SERVICE_TYPE, LOOKUP_TIMEOUT)) {
             DiscoveryInfo info = createDiscoveryInfo(service);
-            if (info != null) {
-                updateEndpoint(info, service);
+            if (info != null && info.port > 0) {
+                List<HomekitEndpoint> candidates = found.computeIfAbsent(endpointKey(info.uniqueId),
+                        k -> new ArrayList<>());
+                getEndpoints(info, service).filter(e -> !candidates.contains(e)).forEach(candidates::add);
             }
         }
-        return getEndpoint(uniqueId);
+        String key = endpointKey(uniqueId);
+        found.forEach((k, candidates) -> updateEndpoint(k, candidates, k.equals(key) ? failed : null));
+        if (!found.containsKey(key)) {
+            endpoints.remove(key); // no longer reachable via mDNS
+            return null;
+        }
+        return endpoints.get(key);
     }
 
     /**
@@ -289,7 +304,12 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
      * @param listener the listener
      */
     public void addEndpointListener(String uniqueId, Consumer<HomekitEndpoint> listener) {
-        endpointListeners.computeIfAbsent(endpointKey(uniqueId), k -> new CopyOnWriteArraySet<>()).add(listener);
+        // add within compute(), so that a concurrent removal of the last listener cannot drop the set meanwhile
+        endpointListeners.compute(endpointKey(uniqueId), (k, listeners) -> {
+            Set<Consumer<HomekitEndpoint>> set = listeners != null ? listeners : new CopyOnWriteArraySet<>();
+            set.add(listener);
+            return set;
+        });
     }
 
     /**
@@ -309,19 +329,30 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
         if (info.port <= 0) {
             return; // the accessory protocol always runs on an announced port; ignore incomplete records
         }
-        String key = endpointKey(info.uniqueId);
+        updateEndpoint(endpointKey(info.uniqueId), getEndpoints(info, service).toList(), null);
+    }
+
+    private Stream<HomekitEndpoint> getEndpoints(DiscoveryInfo info, ServiceInfo service) {
         String hostName = getHostName(info.server, info.port);
-        HomekitEndpoint known = endpoints.get(key);
-        if (known != null && known.hostName().equals(hostName)
-                && getIps(service).anyMatch(ip -> known.ipAddress().equals(ip + ":" + info.port))) {
-            // an accessory with several addresses may announce them in any order; keep the one already in use
+        return getIps(service).map(ip -> new HomekitEndpoint(ip + ":" + info.port, hostName));
+    }
+
+    /**
+     * Selects one of the announced endpoints of an accessory and notifies the listeners if it changed. An accessory
+     * with several addresses may announce them in any order, so the known endpoint is kept while it is announced,
+     * unless it failed.
+     */
+    private void updateEndpoint(String key, List<HomekitEndpoint> candidates, @Nullable HomekitEndpoint failed) {
+        if (candidates.isEmpty()) {
             return;
         }
-        HomekitEndpoint endpoint = new HomekitEndpoint(info.ip + ":" + info.port, hostName);
+        HomekitEndpoint known = endpoints.get(key);
+        HomekitEndpoint endpoint = known != null && !known.equals(failed) && candidates.contains(known) ? known
+                : candidates.stream().filter(e -> !e.equals(failed)).findFirst().orElse(candidates.getFirst());
         if (endpoint.equals(endpoints.put(key, endpoint))) {
             return;
         }
-        logger.debug("Accessory {} announced at {} ({})", info.uniqueId, endpoint.ipAddress(), endpoint.hostName());
+        logger.debug("Accessory {} announced at {} ({})", key, endpoint.ipAddress(), endpoint.hostName());
         Set<Consumer<HomekitEndpoint>> listeners = endpointListeners.get(key);
         if (listeners != null) {
             listeners.forEach(listener -> listener.accept(endpoint));

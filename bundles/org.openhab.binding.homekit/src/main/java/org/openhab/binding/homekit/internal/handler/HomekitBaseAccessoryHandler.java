@@ -155,6 +155,8 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
     private volatile boolean active;
     private volatile int lifecycle; // incremented by dispose(), so that work started before can tell it is stale
     private int attemptLifecycle; // the lifecycle of the running connection attempt or pairing; guarded by 'this'
+    private @Nullable HomekitEndpoint failedEndpoint; // the endpoint of the last failed attempt; guarded by 'this'
+    private @Nullable ScheduledFuture<?> fetchAfterUpgradeTask;
 
     /**
      * A helper class that runs a {@link Callable} and enforces a minimum delay between calls.
@@ -227,10 +229,13 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             }
         }
         ScheduledFuture<?> attemptTask;
+        ScheduledFuture<?> fetchTask;
         IpTransport transport;
         synchronized (connectionLock) {
             attemptTask = connectionAttemptTask;
             connectionAttemptTask = null;
+            fetchTask = fetchAfterUpgradeTask;
+            fetchAfterUpgradeTask = null;
             transport = ipTransport;
             ipTransport = null;
             transportEndpoint = null;
@@ -238,6 +243,9 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
         }
         if (attemptTask != null) {
             attemptTask.cancel(true);
+        }
+        if (fetchTask != null) {
+            fetchTask.cancel(true);
         }
         if (transport != null) {
             transport.close();
@@ -259,10 +267,16 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
      * Fetches accessories after a secure session upgrade has completed, ensuring that the
      * sessionUpgradeInProgress flag is reset afterwards.
      */
-    private void fetchAccessoriesAfterUpgrade() {
+    private void fetchAccessoriesAfterUpgrade(int upgradeLifecycle) {
+        if (upgradeLifecycle != lifecycle) {
+            return; // disposed since the upgrade; the flag belongs to a newer session now
+        }
         try {
             fetchAccessories();
         } finally {
+            synchronized (connectionLock) {
+                fetchAfterUpgradeTask = null;
+            }
             sessionUpgradeInProgress.set(false);
             reconnectIfEndpointChangeDeferred();
         }
@@ -374,8 +388,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
                 endpointChangeDeferred = true;
                 return;
             }
-            HomekitEndpoint current = transportEndpoint;
-            if (current != null && current.ipAddress().equals(announced.ipAddress())) {
+            if (announced.equals(transportEndpoint)) {
                 return;
             }
             logger.debug("{} accessory announced at {}; reconnecting", thing.getUID(), announced.ipAddress());
@@ -465,6 +478,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
 
         // create new transport
         if (checkedCreateIpTransport(endpoint) == null) {
+            failedEndpoint = endpoint;
             return false; // transport creation failed
         }
 
@@ -489,8 +503,14 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             throttler.reset();
 
             logger.debug("{} restored pairing was verified", thing.getUID());
-            scheduler.schedule(this::fetchAccessoriesAfterUpgrade, MIN_CONNECTION_ATTEMPT_DELAY_SECONDS,
-                    TimeUnit.SECONDS);
+            failedEndpoint = null;
+            int upgradeLifecycle = attemptLifecycle;
+            synchronized (connectionLock) {
+                if (active) {
+                    fetchAfterUpgradeTask = scheduler.schedule(() -> fetchAccessoriesAfterUpgrade(upgradeLifecycle),
+                            MIN_CONNECTION_ATTEMPT_DELAY_SECONDS, TimeUnit.SECONDS);
+                }
+            }
 
             return true; // pairing restore succeeded => exit
         } catch (InterruptedException e) {
@@ -506,6 +526,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             except = e;
         }
         logger.debug("{} restored pairing was not verified", thing.getUID(), except);
+        failedEndpoint = endpoint;
         sessionUpgradeInProgress.set(false);
         scheduleConnectionAttempt();
         updateStatus(detail, THING_STATUS_FMT.formatted("error.pairing-verification-failed", except.getMessage()));
@@ -637,40 +658,39 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
      * Returns the endpoint to connect to. The address announced via mDNS for the accessory's unique id takes
      * precedence, because accessories may change their address and port when they restart. The configured address
      * and HTTP host header (which contains the port) are only a fallback for accessories that cannot be found via
-     * mDNS. Sets {@link #isConfigured} to true unless the configuration is invalid, so that a missing accessory is
-     * retried.
+     * mDNS, and are only validated when they are needed. Sets {@link #isConfigured} to true, so that an accessory that
+     * is not found, or a fallback that is invalid, is retried: mDNS may find the accessory later.
      *
      * @param uniqueId the accessory's unique id
      * @param lookup true to actively query mDNS even if an endpoint is already known
-     * @return the endpoint, or null if the configuration is invalid or the accessory has not been found
+     * @return the endpoint, or null if the accessory has not been found and there is no valid fallback, or if the
+     *         handler was disposed meanwhile
      */
     private @Nullable HomekitEndpoint checkedEndpoint(String uniqueId, boolean lookup) {
-        // validate the fallback first, so that an invalid configuration is reported whether or not mDNS finds the
-        // accessory at the moment
-        String configuredHostName = checkedHostName();
-        if (configuredHostName == null) {
-            return null;
-        }
-        String configuredIpAddress = null;
-        if (getConfig().get(CONFIG_IP_ADDRESS) instanceof String ipAddress && !ipAddress.isBlank()) {
-            if (!IPV4_PATTERN.matcher(ipAddress).matches()) {
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/error.invalid-ip-address");
-                return null;
-            }
-            configuredIpAddress = ipAddress;
-        }
         isConfigured = true;
-
         HomekitEndpoint announced = lookup ? null : discoveryParticipant.getEndpoint(uniqueId);
         if (announced == null) {
-            announced = discoveryParticipant.lookupEndpoint(uniqueId);
+            announced = discoveryParticipant.lookupEndpoint(uniqueId, failedEndpoint);
+            if (isStale()) {
+                return null; // disposed while looking up the endpoint; do not report a status any more
+            }
         }
         if (announced != null) {
             return announced;
         }
+        String configuredIpAddress = getConfig().get(CONFIG_IP_ADDRESS) instanceof String ip && !ip.isBlank() ? ip
+                : null;
         if (configuredIpAddress == null) {
             logger.debug("{} accessory {} not found via mDNS and no IP address configured", thing.getUID(), uniqueId);
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/error.accessory-not-found");
+            return null;
+        }
+        if (!IPV4_PATTERN.matcher(configuredIpAddress).matches()) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/error.invalid-ip-address");
+            return null;
+        }
+        String configuredHostName = checkedHostName();
+        if (configuredHostName == null) {
             return null;
         }
         return new HomekitEndpoint(configuredIpAddress, configuredHostName);
@@ -788,7 +808,8 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             return ACTION_RESULT_OK_FORMAT.formatted("already paired"); // OK if already paired
         }
 
-        HomekitEndpoint endpoint = checkedEndpoint(uniqueId, false);
+        // look up the accessory even if it is known, as it may have restarted on another port meanwhile
+        HomekitEndpoint endpoint = checkedEndpoint(uniqueId, true);
         if (endpoint == null) {
             return ACTION_RESULT_ERROR_FORMAT.formatted(isConfigured ? "accessory not found" : "config error");
         }
