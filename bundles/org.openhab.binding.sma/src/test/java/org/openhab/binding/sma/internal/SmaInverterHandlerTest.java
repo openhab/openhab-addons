@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -298,8 +299,93 @@ class SmaInverterHandlerTest {
         assertTrue(device.scheduler.polling(), "the poll loop keeps running while the inverter is unreachable");
 
         device.reachable = true;
-        device.tickAll();
+        device.scheduler.runDelayed();
         assertEquals(ThingStatus.ONLINE, s.thing().getStatus(), "back online with the next answer");
+    }
+
+    @Test
+    void connectionLossSendsOneRequestPerAttempt() {
+        FakeDevice device = new FakeDevice(SmaProbeFixtures.STP_SE);
+        Setup s = setup("hybrid-inverter", device);
+        device.scheduler.runDelayed(); // recheck of channels without a definite answer
+        device.tickAll(); // the recheck replaced the read plan
+        assertEquals(0, device.scheduler.delayedJobs());
+        int base = device.blockReads();
+        device.tickAll();
+        int blocks = device.blockReads() - base;
+        assertTrue(blocks > 5, "the test needs several blocks: " + blocks);
+        device.tickAll();
+        assertEquals(base + 2 * blocks, device.blockReads(), "every block once per cycle");
+        base += 2 * blocks;
+
+        device.reachable = false;
+        device.tickAll();
+        assertEquals(base + 1, device.blockReads(), "the first failure ends the cycle");
+        int lost = device.oneTimePolls;
+        device.tickAll();
+        device.tickAll();
+        s.handler().handleCommand(new ChannelUID(s.thing().getUID(), "ac", "active-power"), RefreshType.REFRESH);
+        assertEquals(lost, device.oneTimePolls, "no further requests (nameplate included) before the reconnect job");
+        base += 1;
+
+        List<Long> delays = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            delays.add(device.scheduler.lastDelaySeconds);
+            device.scheduler.runDelayed();
+        }
+        assertEquals(List.of(15L, 30L, 60L, 120L, 240L, 300L), delays, "growing delay, at most 5 min");
+        assertEquals(base + 6, device.blockReads(), "one request per attempt");
+
+        device.reachable = true;
+        device.scheduler.runDelayed();
+        assertEquals(base + 6 + blocks, device.blockReads(), "the first answer reads all blocks");
+        assertEquals(ThingStatus.ONLINE, s.thing().getStatus());
+        assertEquals(0, device.scheduler.delayedJobs());
+
+        device.reachable = false;
+        device.tickAll();
+        assertEquals(15L, device.scheduler.lastDelaySeconds, "the delay starts again after a recovery");
+    }
+
+    @Test
+    void unreachableDeviceIsRetriedWithGrowingDelay() {
+        FakeDevice device = new FakeDevice(SmaProbeFixtures.STP_SE);
+        device.reachable = false;
+        Setup s = setup("hybrid-inverter", device);
+
+        List<Long> delays = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            delays.add(device.scheduler.lastDelaySeconds);
+            device.scheduler.runDelayed();
+        }
+        assertEquals(List.of(60L, 120L, 240L, 300L), delays);
+        assertEquals(5, device.oneTimePolls, "one nameplate request per attempt");
+
+        device.reachable = true;
+        device.scheduler.runDelayed();
+        assertEquals(75, s.thing().getChannels().size());
+        assertTrue(device.scheduler.polling());
+    }
+
+    @Test
+    void requestsAreSentOneAfterTheOther() {
+        FakeDevice device = new FakeDevice(SmaProbeFixtures.STP_SE);
+        Setup s = setup("hybrid-inverter", device);
+        int base = device.blockReads();
+        device.tickAll();
+        int blocks = device.blockReads() - base;
+
+        device.hang = true; // the next request does not answer yet
+        device.tickAll();
+        device.tickAll();
+        assertEquals(base + blocks + 1, device.blockReads(), "no second request while one is in flight");
+
+        device.hang = false;
+        device.release(); // the transport ends the request without calling back
+        int before = device.blockReads();
+        device.tickAll();
+        assertTrue(device.blockReads() - before >= blocks, "a request that ended without an answer does not block");
+        assertEquals(ThingStatus.ONLINE, s.thing().getStatus());
     }
 
     @Test
@@ -424,6 +510,9 @@ class SmaInverterHandlerTest {
         final List<FakePoll> submitted = new ArrayList<>();
         final ManualScheduler scheduler = new ManualScheduler();
         boolean reachable = true;
+        /** Whether requests stay in flight without an answer until {@link #release()}. */
+        boolean hang;
+        private final List<CompletableFuture<Boolean>> hanging = new ArrayList<>();
         int oneTimePolls;
 
         FakeDevice(Map<Integer, ProbeResult> probes) {
@@ -520,8 +609,25 @@ class SmaInverterHandlerTest {
                 ModbusFailureCallback<ModbusReadRequestBlueprint> failureCallback) {
             oneTimePolls++;
             submitted.add(new FakePoll(request, resultCallback, failureCallback, getEndpoint()));
+            if (hang) {
+                CompletableFuture<Boolean> future = new CompletableFuture<>();
+                hanging.add(future);
+                return future;
+            }
             answer(request, resultCallback, failureCallback);
             return CompletableFuture.completedFuture(null);
+        }
+
+        /** Requests other than the nameplate, which the hourly nameplate job reads on its own. */
+        int blockReads() {
+            return (int) submitted.stream()
+                    .filter(p -> p.request().getReference() != SmaBindingConstants.REG_NAMEPLATE_START).count();
+        }
+
+        /** Ends the hanging requests without an answer. */
+        void release() {
+            hanging.forEach(f -> f.complete(true));
+            hanging.clear();
         }
 
         @Override
@@ -579,12 +685,16 @@ class SmaInverterHandlerTest {
         final ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
         private final List<Job> periodic = new ArrayList<>();
         private final List<Job> delayed = new ArrayList<>();
+        /** Delay of the last delayed job, in seconds. */
+        long lastDelaySeconds;
 
         ManualScheduler() {
             doAnswer(inv -> add(periodic, inv.getArgument(0))).when(executor).scheduleWithFixedDelay(any(), anyLong(),
                     anyLong(), any());
-            doAnswer(inv -> add(delayed, inv.getArgument(0))).when(executor).schedule(any(Runnable.class), anyLong(),
-                    any());
+            doAnswer(inv -> {
+                lastDelaySeconds = inv.getArgument(2, TimeUnit.class).toSeconds(inv.getArgument(1, Long.class));
+                return add(delayed, inv.getArgument(0));
+            }).when(executor).schedule(any(Runnable.class), anyLong(), any());
         }
 
         private ScheduledFuture<?> add(List<Job> jobs, Runnable task) {
