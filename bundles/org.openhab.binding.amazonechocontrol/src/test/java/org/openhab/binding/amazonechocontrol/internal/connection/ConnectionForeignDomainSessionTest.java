@@ -31,9 +31,11 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -79,6 +81,7 @@ public class ConnectionForeignDomainSessionTest {
     private final Map<String, Request> requestsByUri = new ConcurrentHashMap<>();
     private final Map<String, List<HttpCookie>> sentCookiesByUri = new ConcurrentHashMap<>();
     private final Map<String, String> requestBodies = new ConcurrentHashMap<>();
+    private final Set<String> failingUris = new HashSet<>();
     private @NonNullByDefault({}) Connection connection;
 
     @BeforeEach
@@ -110,6 +113,28 @@ public class ConnectionForeignDomainSessionTest {
 
         assertThat(requestBodies, hasKey(EXCHANGE_TOKEN_URI));
         assertThat(requestBodies.get(EXCHANGE_TOKEN_URI), containsString("domain=.amazon.com"));
+    }
+
+    @Test
+    public void renewalRefreshesTheRetailCookiesAsWell() throws ConnectionException {
+        connection.getLoginData()
+                .deserialize(storedSession("amazon.de", "https://www.amazon.de", "https://eu-api-alexa.amazon.com"));
+
+        connection.renewTokens();
+
+        assertThat(requestBodies, hasKey(RETAIL_EXCHANGE_TOKEN_URI));
+        assertThat(requestBodies.get(RETAIL_EXCHANGE_TOKEN_URI), containsString("domain=.amazon.de"));
+    }
+
+    @Test
+    public void aFailedRetailExchangeDoesNotEndTheRenewal() throws ConnectionException {
+        failingUris.add(RETAIL_EXCHANGE_TOKEN_URI);
+        connection.getLoginData()
+                .deserialize(storedSession("amazon.de", "https://www.amazon.de", "https://eu-api-alexa.amazon.com"));
+
+        connection.renewTokens();
+
+        assertThat(requestBodies, hasKey(RETAIL_EXCHANGE_TOKEN_URI));
     }
 
     @Test
@@ -166,7 +191,11 @@ public class ConnectionForeignDomainSessionTest {
         return request;
     }
 
-    private static Answer answerFor(URI uri, List<HttpCookie> sentCookies) {
+    private Answer answerFor(URI uri, List<HttpCookie> sentCookies) {
+        if (failingUris.contains(hostAndPath(uri))) {
+            // a throttled request fails fast, a 400 would be retried three times with a two second delay each
+            return new Answer(429, "{\"message\":\"Too Many Requests\"}");
+        }
         if (API_HOST.equals(uri.getHost()) && CUSTOMER_STATUS_PATH.equals(uri.getPath())
                 && sentCookies.stream().noneMatch(cookie -> AT_MAIN.equals(cookie.getName()))) {
             return new Answer(400, "{\"message\":\"Bad Request\"}");
