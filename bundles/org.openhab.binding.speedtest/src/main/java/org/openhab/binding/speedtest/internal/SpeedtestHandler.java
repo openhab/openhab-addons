@@ -69,7 +69,7 @@ public class SpeedtestHandler extends BaseThingHandler {
     private SpeedtestConfiguration config = new SpeedtestConfiguration();
     private Gson gson = new Gson();
     private long pollingInterval = 60;
-    String serverID = "";
+    private String serverID = "";
     private final TimeZoneProvider timeZoneProvider;
 
     private @Nullable ScheduledFuture<?> pollingJob;

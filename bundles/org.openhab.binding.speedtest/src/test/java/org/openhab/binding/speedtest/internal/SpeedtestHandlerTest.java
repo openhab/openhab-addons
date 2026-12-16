@@ -359,17 +359,32 @@ class SpeedtestHandlerTest {
                   "level": "error"
                 }
                 """, ResultContainer.class);
-        BlockingSpeedtestHandler handler = createHandler(unknownServer);
-        handler.executableAvailable = true;
-        handler.serverID = "12345";
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put("execPath", "test-speedtest");
+        configuration.put("serverID", "12345");
+        configuration.put("refreshInterval", 0);
+        when(thing.getConfiguration()).thenReturn(new Configuration(configuration));
+        ConfiguredSpeedtestHandler handler = new ConfiguredSpeedtestHandler(thing, timeZoneProvider, unknownServer);
+        handler.setCallback(callback);
         List<ThingStatusInfo> reportedStatuses = recordStatuses();
-        handler.releaseRequest();
 
-        handler.runSpeedTest();
+        try {
+            handler.initialize();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (reportedStatuses.stream().noneMatch(status -> status.getStatus() == ThingStatus.ONLINE)) {
+                assertTrue(System.nanoTime() - deadline < 0, "Thing did not go ONLINE");
+                Thread.sleep(10);
+            }
 
-        assertEquals(1, reportedStatuses.size());
-        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, reportedStatuses.get(0).getStatusDetail());
-        assertEquals("@text/offline.configuration-error.server", reportedStatuses.get(0).getDescription());
+            handler.runSpeedTest();
+        } finally {
+            handler.dispose();
+        }
+
+        assertTrue(handler.arguments.stream().anyMatch(arguments -> arguments.endsWith(" -s 12345")));
+        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, lastStatus.getStatusDetail());
+        assertEquals("@text/offline.configuration-error.server", lastStatus.getDescription());
     }
 
     @Test
@@ -680,6 +695,40 @@ class SpeedtestHandlerTest {
             ResultsContainerServerList serverList = new ResultsContainerServerList();
             serverList.servers = List.of();
             return type.cast(serverList);
+        }
+    }
+
+    private static class ConfiguredSpeedtestHandler extends SpeedtestHandler {
+        final List<String> arguments = new CopyOnWriteArrayList<>();
+        private final ResultContainer result;
+
+        ConfiguredSpeedtestHandler(Thing thing, TimeZoneProvider timeZoneProvider, ResultContainer result) {
+            super(thing, timeZoneProvider);
+            this.result = result;
+        }
+
+        @Override
+        public boolean checkConfig(String execPath) {
+            return true;
+        }
+
+        @Override
+        public boolean checkFileExists(File file) {
+            return true;
+        }
+
+        @Override
+        public boolean checkFileExecutable(File file) {
+            return true;
+        }
+
+        @Override
+        protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
+            this.arguments.add(arguments);
+            if (type == String.class && arguments.contains("-V")) {
+                return type.cast("Speedtest by Ookla 1.2.0.84 (ea6b6773cf) Linux/x86_64-linux-musl");
+            }
+            return type == ResultContainer.class ? type.cast(result) : null;
         }
     }
 
