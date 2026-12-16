@@ -5,14 +5,16 @@
 	xsi:schemaLocation="https://openhab.org/schemas/config-description/v1.0.0 https://openhab.org/schemas/config-description-1.0.0.xsd">
 
 	<config-description uri="thing-type:homekit:network">
-		<parameter name="ipAddress" type="text" required="true">
-			<context>network-address</context>
-			<label>IP Address</label>
-			<description>IP v4 address (and optional port) of the HomeKit device.</description>
-		</parameter>
 		<parameter name="uniqueId" type="text" required="true">
 			<label>Unique ID</label>
-			<description>Unique accessory identifier.</description>
+			<description>Unique accessory identifier, the 'id' of its mDNS announcement. Used to find the accessory and its
+				current address.</description>
+		</parameter>
+		<parameter name="ipAddress" type="text" required="false">
+			<context>network-address</context>
+			<label>IP Address</label>
+			<description>IP v4 address and port of the HomeKit device. Only used when the device cannot be found via mDNS by its
+				unique ID.</description>
 			<advanced>true</advanced>
 		</parameter>
 		<parameter name="httpHostHeader" type="text" required="false">
