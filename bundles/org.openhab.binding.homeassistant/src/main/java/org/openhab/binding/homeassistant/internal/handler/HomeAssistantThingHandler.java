@@ -24,7 +24,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -38,9 +40,11 @@ import org.openhab.binding.homeassistant.internal.HomeAssistantBindingConstants;
 import org.openhab.binding.homeassistant.internal.HomeAssistantChannelLinkageChecker;
 import org.openhab.binding.homeassistant.internal.HomeAssistantPythonBridge;
 import org.openhab.binding.homeassistant.internal.ImageDownload;
+import org.openhab.binding.homeassistant.internal.actions.HomeAssistantInfraredThingActions;
 import org.openhab.binding.homeassistant.internal.actions.HomeAssistantUpdateThingActions;
 import org.openhab.binding.homeassistant.internal.component.AbstractComponent;
 import org.openhab.binding.homeassistant.internal.component.ComponentFactory;
+import org.openhab.binding.homeassistant.internal.component.Infrared;
 import org.openhab.binding.homeassistant.internal.component.Update;
 import org.openhab.binding.homeassistant.internal.exception.ConfigurationException;
 import org.openhab.binding.mqtt.generic.AbstractMQTTThingHandler;
@@ -89,6 +93,9 @@ import com.google.gson.JsonParser;
  * @author David Graeff - Initial contribution
  * @author Cody Cutrer - Resolve normalized component ID collisions
  * @author Cody Cutrer - Preserve discovery identities across lifecycle changes
+ * @author Cody Cutrer - Route infrared Thing actions to discovered emitters
+ * @author Cody Cutrer - Persist configurations for components without channels
+ * @author Cody Cutrer - Restore cached components safely across broker reconnects
  */
 @NonNullByDefault
 public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
@@ -118,7 +125,13 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
     private final HttpClientFactory httpClientFactory;
     private @Nullable ImageDownload imageDownload;
     public final int attributeReceiveTimeout;
-    protected final DelayedBatchProcessing<Object> delayedProcessing;
+
+    private record DiscoveryBatch(int generation, List<?> actions) {
+    }
+
+    protected final DelayedBatchProcessing<DiscoveryBatch> delayedProcessing;
+    // A canceled task may already have drained its queue and be waiting to reconcile.
+    private final AtomicInteger batchGeneration = new AtomicInteger();
     protected final DiscoverComponents discoverComponents;
 
     private final Gson gson;
@@ -132,6 +145,10 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
     private Set<HaID> discoveryHomeAssistantIDs = new HashSet<>();
 
     private boolean started;
+    private volatile boolean disposed;
+    private boolean restoreOnReconnect;
+    private boolean infraredActionRegistered;
+    private boolean updateActionRegistered;
     private @Nullable Update updateComponent;
 
     /**
@@ -158,14 +175,43 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         this.unitProvider = unitProvider;
         this.httpClientFactory = httpClientFactory;
         this.attributeReceiveTimeout = attributeReceiveTimeout;
-        this.delayedProcessing = new DelayedBatchProcessing<>(attributeReceiveTimeout, this, scheduler);
+        this.delayedProcessing = new DelayedBatchProcessing<>(attributeReceiveTimeout, this::acceptDiscoveryBatches,
+                scheduler);
         this.discoverComponents = new DiscoverComponents(thing.getUID(), scheduler, this, this, this, gson, python,
                 unitProvider);
     }
 
+    private void queueDiscoveryActions(List<?> actions) {
+        int generation = batchGeneration.get();
+        if (!disposed && !actions.isEmpty()) {
+            delayedProcessing.accept(new DiscoveryBatch(generation, actions));
+        }
+    }
+
+    private void acceptDiscoveryBatches(List<DiscoveryBatch> batches) {
+        synchronized (haComponents) {
+            if (!disposed) {
+                int generation = batchGeneration.get();
+                List<Object> actions = new ArrayList<>();
+                for (DiscoveryBatch batch : batches) {
+                    if (batch.generation() == generation) {
+                        actions.addAll(batch.actions());
+                    }
+                }
+                accept(actions);
+            }
+        }
+    }
+
     @Override
     public void initialize() {
+        synchronized (haComponents) {
+            batchGeneration.incrementAndGet();
+            delayedProcessing.join();
+            disposed = false;
+        }
         started = false;
+        restoreOnReconnect = false;
         assignedComponentIds.clear();
         assignedComponentIds.putAll(restoreComponentIds());
 
@@ -189,7 +235,6 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         discoveryHomeAssistantIDs.addAll(HaID.fromConfig(config));
 
         ThingTypeUID typeID = getThing().getThingTypeUID();
-        restorePersistedDeviceConfigFromThingConfig();
 
         for (Channel channel : thing.getChannels()) {
             final String groupID = channel.getUID().getGroupId();
@@ -239,12 +284,19 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
             }
         }
         if (updateThingType(typeID)) {
+            restoreComponentConfigs();
+            restorePersistedDeviceConfigFromThingConfig();
             super.initialize();
         }
     }
 
     @Override
     public void dispose() {
+        synchronized (haComponents) {
+            disposed = true;
+            batchGeneration.incrementAndGet();
+            delayedProcessing.join();
+        }
         discoveryHomeAssistantIDs.clear();
         removeStateDescriptions();
         // super.dispose() calls stop()
@@ -270,8 +322,12 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
 
         // Start all known components and channels within the components and put the Thing offline
         // if any subscribing failed ( == broker connection lost)
+        List<AbstractComponent<?>> components;
+        synchronized (haComponents) {
+            components = List.copyOf(haComponents.values());
+        }
         CompletableFuture<@Nullable Void> future = CompletableFuture.allOf(super.start(connection),
-                haComponents.values().stream().map(e -> e.start(connection, scheduler, attributeReceiveTimeout))
+                components.stream().map(e -> e.start(connection, scheduler, attributeReceiveTimeout))
                         .reduce(CompletableFuture.completedFuture(null), (a, v) -> a.thenCompose(b -> v)) // reduce to
                                                                                                           // one
                         .exceptionally(e -> {
@@ -279,6 +335,10 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
                             return null;
                         }));
 
+        if (restoreOnReconnect) {
+            restoreOnReconnect = false;
+            restoreComponentConfigs();
+        }
         return future
                 .thenCompose(b -> discoverComponents.startDiscovery(connection, 0, discoveryHomeAssistantIDs, this));
     }
@@ -287,20 +347,37 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
     protected void stop() {
         if (started) {
             discoverComponents.stopDiscovery();
-            delayedProcessing.join();
-            // haComponents does not need to be synchronised -> the discovery thread is disabled
-            haComponents.values().stream().map(AbstractComponent::stop) //
+        }
+        List<AbstractComponent<?>> components;
+        boolean stopping;
+        synchronized (haComponents) {
+            stopping = started || disposed;
+            if (stopping) {
+                if (!disposed) {
+                    batchGeneration.incrementAndGet();
+                    delayedProcessing.join();
+                    restoreOnReconnect = true;
+                }
+                components = List.copyOf(haComponents.values());
+            } else {
+                components = List.of();
+            }
+        }
+        if (stopping) {
+            components.stream().map(AbstractComponent::stop) //
                     // we need to join all the stops, otherwise they might not be done when start is called
                     .collect(FutureCollector.allOf()).join();
 
-            haComponents.clear();
-            haComponentsByUniqueId.clear();
-            haComponentsByDiscoveryId.clear();
-            representativesByUniqueId.clear();
-            // Assignments survive broker reconnects; initialize() reloads them for a new configuration.
-            channelStates.clear();
-            updateComponent = null;
-            started = false;
+            synchronized (haComponents) {
+                haComponents.clear();
+                haComponentsByUniqueId.clear();
+                haComponentsByDiscoveryId.clear();
+                representativesByUniqueId.clear();
+                // Assignments survive broker reconnects; initialize() reloads them for a new configuration.
+                channelStates.clear();
+                updateComponent = null;
+                started = false;
+            }
         }
         super.stop();
     }
@@ -317,7 +394,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
      */
     @Override
     public void componentDiscovered(HaID homeAssistantTopicID, AbstractComponent<?> component) {
-        delayedProcessing.accept(component);
+        queueDiscoveryActions(List.of(component));
     }
 
     /**
@@ -338,12 +415,11 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
 
     @Override
     public void componentRemoved(ComponentIdentity identity) {
-        delayedProcessing.accept(identity);
+        queueDiscoveryActions(List.of(identity));
     }
 
     /**
-     * Callback of {@link DelayedBatchProcessing}.
-     * Add all newly discovered and removed components to the Thing and start the components.
+     * Reconcile the latest discovery action for each component in a batch.
      */
     @Override
     public void accept(List<Object> actions) {
@@ -453,14 +529,47 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
                     });
                 }
             }
-            if (!config.topics.equals(updatedTopics)) {
+            Map<String, String> componentConfigs = new TreeMap<>();
+            haComponentsByDiscoveryId.forEach((identity, component) -> {
+                if (identity.source().equals(identity.component()) && component.getChannels().isEmpty()
+                        && updatedTopics.contains(identity.source().getTopic())) {
+                    componentConfigs.put(identity.source().getTopic("config"), component.getChannelConfigurationJson());
+                }
+            });
+            String persistedComponentConfigs = componentConfigs.isEmpty() ? "" : gson.toJson(componentConfigs);
+            if (!config.topics.equals(updatedTopics) || !config.componentConfigs.equals(persistedComponentConfigs)) {
                 config.topics = List.copyOf(updatedTopics);
+                config.componentConfigs = persistedComponentConfigs;
                 Configuration configuration = editConfiguration();
                 configuration.put(HandlerConfiguration.PROPERTY_TOPICS, config.topics);
+                configuration.put(HandlerConfiguration.PROPERTY_COMPONENT_CONFIGS, config.componentConfigs);
                 updateConfiguration(configuration);
             }
             updateThingType(typeID);
         }
+    }
+
+    public void sendInfrared(List<Integer> timings, @Nullable Integer modulation, int repeatCount,
+            @Nullable String id) {
+        List<Infrared> emitters;
+        synchronized (haComponents) {
+            emitters = haComponents.values().stream().filter(Infrared.class::isInstance).map(Infrared.class::cast)
+                    .filter(Infrared::isEmitter).filter(emitter -> id == null || id.equals(emitter.getComponentId()))
+                    .toList();
+        }
+        if (emitters.isEmpty()) {
+            throw new IllegalArgumentException(
+                    id == null ? "The Thing has no infrared emitter" : "No infrared emitter with component ID " + id);
+        }
+        if (emitters.size() > 1) {
+            throw new IllegalArgumentException("Specify an infrared emitter ID: "
+                    + emitters.stream().map(Infrared::getComponentId).sorted().toList());
+        }
+        emitters.getFirst().send(timings, modulation, repeatCount).whenComplete((sent, error) -> {
+            if (error != null || !Boolean.TRUE.equals(sent)) {
+                logger.debug("Could not send infrared command for {}", getThing().getUID(), error);
+            }
+        });
     }
 
     public void doUpdate() {
@@ -617,11 +726,45 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
                     persistedPayload, this, this, this, scheduler, gson, python, unitProvider, imageDownload);
             if (!components.isEmpty()) {
                 discoverComponents.restoreDeviceComponents(components);
-                components.forEach(delayedProcessing::accept);
+                queueDiscoveryActions(components);
             }
         } catch (ConfigurationException e) {
             logger.debug("Ignoring invalid deviceConfig in thing {}: {}", thing.getUID(), e.getMessage());
         }
+    }
+
+    private void restoreComponentConfigs() {
+        if (config.componentConfigs.isBlank()) {
+            return;
+        }
+        JsonElement persisted;
+        try {
+            persisted = JsonParser.parseString(config.componentConfigs);
+        } catch (JsonParseException e) {
+            logger.debug("Ignoring invalid componentConfigs in Thing {}", thing.getUID());
+            return;
+        }
+        if (!persisted.isJsonObject()) {
+            return;
+        }
+
+        List<AbstractComponent<?>> restored = new ArrayList<>();
+        for (HaID haID : HaID.fromConfig(config)) {
+            JsonElement payload = persisted.getAsJsonObject().get(haID.getTopic("config"));
+            if (HomeAssistantBindingConstants.DEVICE_COMPONENT.equals(haID.component) || payload == null
+                    || !payload.isJsonPrimitive() || !payload.getAsJsonPrimitive().isString()) {
+                continue;
+            }
+            try {
+                ComponentFactory
+                        .createComponent(thing.getUID(), haID, payload.getAsString(), this, this, this, scheduler, gson,
+                                python, unitProvider, imageDownload)
+                        .stream().filter(component -> component.getChannels().isEmpty()).forEach(restored::add);
+            } catch (ConfigurationException e) {
+                logger.debug("Cannot restore component {} on Thing {}", haID, thing.getUID());
+            }
+        }
+        queueDiscoveryActions(restored);
     }
 
     @Override
@@ -695,10 +838,15 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         haComponentsByUniqueId.put(component.getUniqueId(), component);
         haComponentsByDiscoveryId.put(component.getDiscoveryIdentity(), component);
 
+        if (!infraredActionRegistered && component instanceof Infrared infrared && infrared.isEmitter()) {
+            infraredActionRegistered = true;
+            thingHandlerFactory.registerService(this, HomeAssistantInfraredThingActions.class);
+        }
         if (component instanceof Update updateComponent) {
             this.updateComponent = updateComponent;
             updateComponent.setReleaseStateUpdateListener(this::releaseStateUpdated);
-            if (updateComponent.isUpdatable()) {
+            if (!updateActionRegistered && updateComponent.isUpdatable()) {
+                updateActionRegistered = true;
                 thingHandlerFactory.registerService(this, HomeAssistantUpdateThingActions.class);
             }
         }
