@@ -272,9 +272,9 @@
 	</channel-type>
 
 	<channel-type id="pin-weekdays">
-		<item-type>Number</item-type>
+		<item-type>String</item-type>
 		<label>PIN Weekdays</label>
-		<description>Weekday bitmask for a new PIN, where Monday is bit 0.</description>
+		<description>Comma-separated day numbers on which a new PIN is valid, from 1 (Monday) to 7 (Sunday), e.g. "1,2,5".</description>
 		<tags>
 			<point>Control</point>
 		</tags>

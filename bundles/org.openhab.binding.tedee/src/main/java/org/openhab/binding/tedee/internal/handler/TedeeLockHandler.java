@@ -15,6 +15,7 @@ package org.openhab.binding.tedee.internal.handler;
 
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -54,6 +55,11 @@ import com.google.gson.JsonParser;
  */
 @NonNullByDefault
 public class TedeeLockHandler extends BaseThingHandler {
+    private static final String PIN_ACTION_FIELD = "action";
+    private static final String PIN_WEEKDAYS_FIELD = "weekDays";
+    private static final Set<String> PIN_REQUEST_FIELDS = Set.of("pin", "alias", "startDate", "endDate", "dayStartTime",
+            "dayEndTime", PIN_WEEKDAYS_FIELD);
+
     private volatile TedeeLockConfiguration cfg = new TedeeLockConfiguration();
     private @Nullable ScheduledFuture<?> job;
     private final Logger logger = LoggerFactory.getLogger(TedeeLockHandler.class);
@@ -170,32 +176,31 @@ public class TedeeLockHandler extends BaseThingHandler {
                     pinDayEndTime = stringCommand.toString();
                     updateState(TedeeBindingConstants.C_PIN_DAY_END_TIME, stringCommand);
                 }
+                case TedeeBindingConstants.C_PIN_WEEKDAYS -> {
+                    pinWeekdays = stringCommand.toString();
+                    updateState(TedeeBindingConstants.C_PIN_WEEKDAYS, stringCommand);
+                }
                 case TedeeBindingConstants.C_PIN_COMMAND ->
                     queuePinCreate(provider, deviceId, stringCommand.toString());
                 default -> {
                 }
             }
-        } else if (TedeeBindingConstants.C_PIN_WEEKDAYS.equals(c.getId()) && x instanceof DecimalType decimal) {
-            pinWeekdays = decimal.toString();
-            updateState(TedeeBindingConstants.C_PIN_WEEKDAYS, decimal);
         }
     }
 
     private void queuePinCreate(TedeeTransportProvider provider, int deviceId, String command) {
         JsonObject request;
         try {
-            request = command.trim().startsWith("{") ? JsonParser.parseString(command).getAsJsonObject()
+            request = command.trim().startsWith("{")
+                    ? allowedPinRequest(JsonParser.parseString(command).getAsJsonObject())
                     : createPinRequest();
-            if (request.has("action")) {
-                if (!"CREATE".equalsIgnoreCase(request.get("action").getAsString())) {
-                    throw new IllegalArgumentException("Only CREATE is supported");
-                }
-                request.remove("action");
-            }
             validatePinRequest(request);
         } catch (RuntimeException e) {
             updateState(TedeeBindingConstants.C_PIN_RESULT, new StringType("ERROR: invalid PIN request"));
             return;
+        } finally {
+            // A PIN input is consumed by one creation attempt so a later CREATE cannot silently reuse it.
+            pin = null;
         }
 
         synchronized (pendingCommands) {
@@ -234,6 +239,16 @@ public class TedeeLockHandler extends BaseThingHandler {
         }
     }
 
+    private void clearPinInputs() {
+        pin = null;
+        pinAlias = null;
+        pinStartDate = null;
+        pinEndDate = null;
+        pinDayStartTime = null;
+        pinDayEndTime = null;
+        pinWeekdays = null;
+    }
+
     private JsonObject createPinRequest() {
         JsonObject request = new JsonObject();
         if (pin != null) {
@@ -244,7 +259,10 @@ public class TedeeLockHandler extends BaseThingHandler {
         addIfPresent(request, "endDate", pinEndDate);
         addIfPresent(request, "dayStartTime", pinDayStartTime);
         addIfPresent(request, "dayEndTime", pinDayEndTime);
-        addIfPresent(request, "weekDays", pinWeekdays);
+        String weekdays = pinWeekdays;
+        if (weekdays != null && !weekdays.isBlank()) {
+            request.addProperty("weekDays", weekdaysMask(weekdays));
+        }
         return request;
     }
 
@@ -256,6 +274,49 @@ public class TedeeLockHandler extends BaseThingHandler {
                 request.addProperty(name, value);
             }
         }
+    }
+
+    private static JsonObject allowedPinRequest(JsonObject source) {
+        JsonObject request = new JsonObject();
+        for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
+            String name = entry.getKey();
+            JsonElement value = entry.getValue();
+            if (PIN_ACTION_FIELD.equals(name)) {
+                if (!value.isJsonPrimitive() || !"CREATE".equalsIgnoreCase(value.getAsString())) {
+                    throw new IllegalArgumentException("Only CREATE is supported");
+                }
+            } else if (PIN_WEEKDAYS_FIELD.equals(name) && !value.isJsonNull()) {
+                if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+                    throw new IllegalArgumentException("Weekdays must be a list of day numbers");
+                }
+                request.addProperty(name, weekdaysMask(value.getAsString()));
+            } else if (PIN_REQUEST_FIELDS.contains(name) && (value.isJsonPrimitive() || value.isJsonNull())) {
+                request.add(name, value);
+            } else {
+                throw new IllegalArgumentException("Unsupported PIN request field");
+            }
+        }
+        return request;
+    }
+
+    /**
+     * Converts a comma-separated list of day numbers such as {@code 1,2,5}, where {@code 1} is Monday and
+     * {@code 7} is Sunday, into the weekday bitmask expected by the Tedee API (Monday is bit 0).
+     *
+     * @param days the comma-separated day numbers
+     * @return the weekday bitmask
+     * @throws IllegalArgumentException if an entry is not a day number from 1 to 7
+     */
+    static int weekdaysMask(String days) {
+        int mask = 0;
+        for (String entry : days.split(",")) {
+            String day = entry.trim();
+            if (!day.matches("[1-7]")) {
+                throw new IllegalArgumentException("Weekdays must be day numbers from 1 to 7");
+            }
+            mask |= 1 << (Integer.parseInt(day) - 1);
+        }
+        return mask;
     }
 
     private static void validatePinRequest(JsonObject request) {
@@ -660,6 +721,7 @@ public class TedeeLockHandler extends BaseThingHandler {
             pendingCommands.clear();
         }
 
+        clearPinInputs();
         super.dispose();
     }
 }

@@ -110,7 +110,7 @@ Bridge API. The `pin-command` channel accepts either `CREATE` (using the
 separate input channels) or a JSON object:
 
 ```json
-{"pin":"827364","alias":"Cleaner","startDate":0,"endDate":0,"dayStartTime":0,"dayEndTime":0,"weekDays":127}
+{"pin":"827364","alias":"Cleaner","startDate":0,"endDate":0,"dayStartTime":0,"dayEndTime":0,"weekDays":"1,2,3,4,5"}
 ```
 
 The separate input channels are `pin`, `pin-alias`, `pin-start-date`,
@@ -121,6 +121,22 @@ Local Bridge API and the Cloud API's date-time representation for the Cloud
 API. `pin-result` reports `CREATED` or a non-secret error description.
 
 PIN values are accepted as commands only and are not published as Item state.
+The value sent to the `pin` channel is used for a single `pin-command` and is
+then discarded, so every `CREATE` requires the PIN to be sent again.
+
+A JSON request may only contain the fields shown above, optionally together
+with `"action":"CREATE"`. Field values must be plain JSON values (strings,
+numbers or `null`); requests with other fields are rejected.
+
+`pin-weekdays` takes the days on which the PIN is valid as a comma-separated
+list of day numbers from `1` (Monday) to `7` (Sunday), for example `1,2,5` for
+Monday, Tuesday and Friday. In a JSON request, `weekDays` takes the same list
+as a string, for example `"weekDays":"1,2,5"`.
+
+openHAB's event log (`events.log`) records every Item command, including the
+PIN values sent to `pin` and `pin-command`. Restrict access to the log files,
+or filter the `openhab.event.ItemCommandEvent` logger for these Items in
+`log4j2.xml`.
 
 The separate input commands do not create a PIN independently.
 They populate transient fields in the Lock handler; all desired fields must be sent before
@@ -131,7 +147,7 @@ For example, the following commands create a PIN and can be used through individ
 ```java
 sendCommand(TedeeFrontDoorPin, "827364")
 sendCommand(TedeeFrontDoorPinAlias, "Cleaner")
-sendCommand(TedeeFrontDoorPinWeekdays, "127")
+sendCommand(TedeeFrontDoorPinWeekdays, "1,2,5")
 sendCommand(TedeeFrontDoorPinCommand, "CREATE")
 ```
 
@@ -139,7 +155,7 @@ Alternatively, send the complete JSON object directly to
 `TedeeFrontDoorPinCommand`:
 
 ```java
-sendCommand(TedeeFrontDoorPinCommand, '{"pin":"827364","alias":"Cleaner","weekDays":127}')
+sendCommand(TedeeFrontDoorPinCommand, '{"pin":"827364","alias":"Cleaner","weekDays":"1,2,5"}')
 ```
 
 ### Lock State
@@ -603,7 +619,7 @@ String TedeeFrontDoorPinStartDate "Front Door PIN Start Date" (gTedee) {channel=
 String TedeeFrontDoorPinEndDate "Front Door PIN End Date" (gTedee) {channel="tedee:lock:home:frontdoor:pin-end-date"}
 String TedeeFrontDoorPinDayStart "Front Door PIN Daily Start" (gTedee) {channel="tedee:lock:home:frontdoor:pin-day-start-time"}
 String TedeeFrontDoorPinDayEnd "Front Door PIN Daily End" (gTedee) {channel="tedee:lock:home:frontdoor:pin-day-end-time"}
-Number TedeeFrontDoorPinWeekdays "Front Door PIN Weekdays" (gTedee) {channel="tedee:lock:home:frontdoor:pin-weekdays"}
+String TedeeFrontDoorPinWeekdays "Front Door PIN Weekdays" (gTedee) {channel="tedee:lock:home:frontdoor:pin-weekdays"}
 String TedeeFrontDoorPinCommand "Front Door PIN Command" (gTedee) {channel="tedee:lock:home:frontdoor:pin-command"}
 String TedeeFrontDoorPinResult "Front Door PIN Result [%s]" (gTedee) {channel="tedee:lock:home:frontdoor:pin-result"}
 Switch TedeeCloudFrontDoorLock "Front Door Lock (Cloud)" {channel="tedee:lock:account:frontdoor-cloud:lock"}
