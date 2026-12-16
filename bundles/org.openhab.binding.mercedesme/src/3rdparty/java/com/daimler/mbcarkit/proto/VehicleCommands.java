@@ -34452,7 +34452,7 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
   /**
    * <pre>
    * Configure which seats take part in preconditioning.
-   * A seat that is not set is left unchanged by the vehicle.
+   * A seat that is not set is left out of the request; what the vehicle does with it depends on the vehicle.
    * </pre>
    *
    * Protobuf type {@code proto.ZEVPreconditioningConfigureSeats}
@@ -34818,7 +34818,7 @@ public final class VehicleCommands extends com.google.protobuf.GeneratedFile {
     /**
      * <pre>
      * Configure which seats take part in preconditioning.
-     * A seat that is not set is left unchanged by the vehicle.
+     * A seat that is not set is left out of the request; what the vehicle does with it depends on the vehicle.
      * </pre>
      *
      * Protobuf type {@code proto.ZEVPreconditioningConfigureSeats}
