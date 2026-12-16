@@ -163,6 +163,25 @@ class HassBridgeDeviceHandlerTest {
 
         verify(fixture.callback, never()).statusUpdated(any(Thing.class),
                 argThat(info -> info.getStatus() == ThingStatus.OFFLINE));
+        verify(fixture.callback).statusUpdated(any(Thing.class),
+                argThat(info -> info.getStatus() == ThingStatus.ONLINE));
+    }
+
+    @Test
+    void goesOfflineWhenLastAvailableEntityIsRemoved() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        String otherEntityId = "sensor.other";
+        fixture.mappings.put(otherEntityId, Set.of(new ChannelUID(fixture.thing.getUID(), "other")));
+        fixture.cache(new EntityState(ENTITY_ID, "unavailable", Map.of()));
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(otherEntityId, "21.5", Map.of())));
+        verify(fixture.callback).statusUpdated(any(Thing.class),
+                argThat(info -> info.getStatus() == ThingStatus.ONLINE));
+
+        when(fixture.bridgeHandler.getCachedEntityState(otherEntityId)).thenReturn(null);
+        fixture.handler.onEntityStatesRemoved();
+
+        verify(fixture.callback).statusUpdated(any(Thing.class), argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                && info.getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR));
     }
 
     @Test

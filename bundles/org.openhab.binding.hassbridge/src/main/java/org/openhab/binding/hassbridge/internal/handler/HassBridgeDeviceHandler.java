@@ -192,6 +192,17 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     }
 
     /**
+     * Called by {@link HassBridgeBridgeHandler} after Home Assistant removed entities of this Thing from its state
+     * machine, so the Thing status no longer counts their last states.
+     */
+    public void onEntityStatesRemoved() {
+        if (disposed || getCallback() == null) {
+            return;
+        }
+        updateAvailabilityStatus();
+    }
+
+    /**
      * Applies a forecast update without modifying the cached entity state or dispatching current conditions.
      */
     public void onWeatherForecast(String entityId, String forecastType, List<Map<String, Object>> forecast) {
