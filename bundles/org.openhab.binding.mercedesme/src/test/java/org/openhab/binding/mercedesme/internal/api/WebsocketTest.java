@@ -18,8 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.time.Instant;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -88,5 +90,16 @@ public class WebsocketTest {
     void isPongOverdueFalseWhenNoPingIsOutstanding() {
         Websocket ws = newConnectedWebsocket();
         assertFalse(ws.isPongOverdue(), "no ping sent yet - nothing can be overdue");
+    }
+
+    @Test
+    void onConnectSetsTheIdleTimeoutOnTheSession() {
+        Session session = mock(Session.class);
+        Websocket ws = new WebsocketMock(new AccountHandlerMock(), mock(HttpClient.class), new AccountConfiguration(),
+                mock(LocaleProvider.class), new VolatileStorageService().getStorage(""));
+
+        ws.onConnect(session);
+
+        verify(session).setIdleTimeout(Duration.ofMillis(Websocket.WS_IDLE_TIMEOUT_MS));
     }
 }
