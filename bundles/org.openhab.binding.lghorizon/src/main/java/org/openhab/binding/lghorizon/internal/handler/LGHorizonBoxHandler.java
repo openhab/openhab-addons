@@ -415,7 +415,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             lastResolvedContentId = null;
             clearTitleMetadata();
             clearChannelSelections();
-            updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+            clearMediaImage();
             return;
         }
 
@@ -446,7 +446,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
                 lastResolvedContentId = null;
                 clearTitleMetadata();
                 clearChannelSelections();
-                updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+                clearMediaImage();
             }
         }
     }
@@ -506,7 +506,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             }
             if (detail == null) {
                 clearTitleMetadata();
-                updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+                clearMediaImage();
                 lastResolvedContentId = null;
                 return;
             }
@@ -541,7 +541,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             }
             if (detail == null) {
                 clearTitleMetadata();
-                updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+                clearMediaImage();
                 lastResolvedContentId = null;
                 return;
             }
@@ -553,7 +553,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             } else {
                 applyTitleMetadata(detail.title, null, null, null);
             }
-            updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+            clearMediaImage();
         });
     }
 
@@ -575,7 +575,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             }
             if (detail == null) {
                 clearTitleMetadata();
-                updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+                clearMediaImage();
                 lastResolvedContentId = null;
                 return;
             }
@@ -636,7 +636,17 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         if (!isStillCurrent(contentId)) {
             return;
         }
-        updateState(CHANNEL_MEDIA_IMAGE, image != null ? image : UnDefType.UNDEF);
+        if (image == null) {
+            clearMediaImage();
+            return;
+        }
+        updateState(CHANNEL_MEDIA_IMAGE, image);
+        updateState(CHANNEL_MEDIA_IMAGE_URL, new StringType(url));
+    }
+
+    private void clearMediaImage() {
+        updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+        updateState(CHANNEL_MEDIA_IMAGE_URL, UnDefType.UNDEF);
     }
 
     private void updateImageFromUrlOrClear(String contentId, @Nullable String url) {
@@ -644,7 +654,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             return;
         }
         if (url == null) {
-            updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+            clearMediaImage();
             return;
         }
         updateImageFromUrl(contentId, url);
@@ -666,7 +676,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         String logoPath = getString(appsState, "logoPath").orElse(null);
         if (logoPath == null) {
             lastResolvedContentId = null;
-            updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+            clearMediaImage();
         } else if (!logoPath.equals(lastResolvedContentId)) {
             lastResolvedContentId = logoPath;
             scheduler.execute(() -> updateImageFromUrl(logoPath, logoPath));
