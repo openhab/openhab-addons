@@ -87,6 +87,7 @@
 			<channel id="season" typeId="season"/>
 			<channel id="episode" typeId="episode"/>
 			<channel id="media-image" typeId="media-image"/>
+			<channel id="media-image-url" typeId="media-image-url"/>
 			<channel id="player" typeId="system.media-control"/>
 			<channel id="stop" typeId="stop"/>
 			<channel id="record" typeId="record"/>
@@ -104,6 +105,10 @@
 			<channel id="escape" typeId="escape"/>
 			<channel id="key-code" typeId="key-code"/>
 		</channels>
+
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 
 		<representation-property>deviceId</representation-property>
 
@@ -202,6 +207,13 @@
 		<item-type>Image</item-type>
 		<label>Media Image</label>
 		<description>Poster/background image for the current channel, program, VOD title, or recording.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="media-image-url" advanced="true">
+		<item-type>String</item-type>
+		<label>Media Image URL</label>
+		<description>URL for the media image.</description>
 		<state readOnly="true"/>
 	</channel-type>
 

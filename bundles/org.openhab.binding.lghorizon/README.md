@@ -89,6 +89,7 @@ This allows supporting a provider that isn't in the providers list yet - a new w
 | season                     | Number | R   | Season number, when known                                                         |
 | episode                    | Number | R   | Episode number, when known                                                        |
 | media-image                | Image  | R   | Poster/background image for the current channel, program, VOD title, or recording |
+| media-image-url            | String | R   | URL `media-image` is downloaded from, for UIs that need a URL (advanced)          |
 | player                     | Player | RW  | PLAY / PAUSE / REWIND / FASTFORWARD                                               |
 | stop                       | Switch | W   | Stop playback and return to live TV                                               |
 | record                     | Switch | W   | Record the current live TV program                                                |
@@ -113,7 +114,7 @@ You need to create a specific profile and set the box `profileId` parameter for 
 
 ### Media content
 
-`program-title`/`series-title`/`episode-title`/`season`/`episode`/`media-image` are resolved per source type.
+`program-title`/`series-title`/`episode-title`/`season`/`episode`/`media-image`/`media-image-url` are resolved per source type.
 `program-title` is always the primary title for whatever's playing; `series-title` (and `episode-title`/`season`/`episode`)
 are only populated when the content is genuinely episodic - a movie or standalone broadcast leaves them undefined, so a
 rule can check whether `series-title` is set as a simple "is this a TV series episode" signal.

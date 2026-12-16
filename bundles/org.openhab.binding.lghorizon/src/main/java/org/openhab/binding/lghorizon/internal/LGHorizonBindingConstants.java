@@ -73,6 +73,7 @@ public class LGHorizonBindingConstants {
     public static final String CHANNEL_SEASON = "season";
     public static final String CHANNEL_EPISODE = "episode";
     public static final String CHANNEL_MEDIA_IMAGE = "media-image";
+    public static final String CHANNEL_MEDIA_IMAGE_URL = "media-image-url";
     public static final String CHANNEL_PLAYER = "player";
     public static final String CHANNEL_STOP = "stop";
     public static final String CHANNEL_RECORD = "record";
