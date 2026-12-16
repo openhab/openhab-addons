@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -3105,17 +3106,33 @@ class VehicleHandlerTest {
                 "vehicle id of the entry is masked");
     }
 
-    @Test
-    void whenStatusHasAttributesAndForeignRequestIdThenNoLogEntryAtTraceContainsThem() {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void whenStatusHasAttributesAndForeignRequestIdThenNoLogEntryAtTraceContainsThem(boolean unknownState) {
         HvacFixture f = createTrackingFixture();
         handlerLogger.setLevel(Level.TRACE);
         sendCommand(f);
         logAppender.list.clear();
         VehicleAPIError withAttributes = VehicleAPIError.newBuilder().setCode("E-1").setMessage("first message")
                 .putAttributes("detail", Value.newBuilder().setStringValue("secret-value").build()).build();
+        AppTwinCommandStatus.Builder status = AppTwinCommandStatus.newBuilder().setRequestId("req-foreign")
+                .setType(CommandType.TEMPERATURECONFIGURE).setTimestampInMs(STATUS_TIME_MS).addErrors(withAttributes);
+        if (unknownState) {
+            // an enum value unknown to the proto makes getState() fail, the status cannot be decoded
+            status.setStateValue(999);
+        } else {
+            status.setState(CommandState.FAILED);
+        }
 
-        deliver(f, OTHER_PROCESS, "req-foreign", CommandState.FAILED, withAttributes);
+        f.handler().distributeCommandStatus(
+                AppTwinCommandStatusUpdatesByPID.newBuilder().putUpdatesByPid(OTHER_PROCESS, status.build()).build());
 
+        if (unknownState) {
+            assertTrue(
+                    logMessages(Level.TRACE).stream()
+                            .anyMatch(message -> message.toLowerCase(Locale.ROOT).contains("cannot decode")),
+                    "the decode failure is logged");
+        }
         for (ILoggingEvent event : logAppender.list) {
             String message = event.getFormattedMessage();
             assertFalse(message.contains("secret-value"), message);

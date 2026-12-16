@@ -807,7 +807,8 @@ public class VehicleHandler extends BaseThingHandler {
                 commandTracker.onStatus(key, value.getRequestId(), commandState,
                         Utils.shorten(errorText, COMMAND_ERROR_MAX_LENGTH));
             } catch (IllegalArgumentException iae) {
-                logger.trace("Cannot decode command {} {}", Utils.maskVinsIn(value.getAllFields().toString()),
+                // the status itself is not logged, it can carry error attributes and request ids of other apps
+                logger.trace("{} cannot decode the command status of process {}: {}", Utils.maskVin(config.vin), key,
                         iae.getMessage());
                 // silent ignore update
             }
