@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -36,7 +37,7 @@ import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserv
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceTransientException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.TooManyRequestsException;
-import org.openhab.core.common.ThreadPoolManager;
+import org.openhab.core.common.NamedThreadFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,10 +57,12 @@ public final class SseConnection {
     private static final TimeUnit CONNECTION_TIMEOUT_UNIT = TimeUnit.SECONDS;
 
     /**
-     * The stream parser blocks its thread for as long as the connection is open, so it must not run on the scheduler
-     * that is shared with other bindings.
+     * The stream parser blocks its thread for as long as the connection is open. It must not run on the scheduler that
+     * is shared with other bindings, and a fixed-size pool would limit the number of bridges that receive events. Each
+     * stream therefore gets its own thread, which ends when the request of that stream completes or is aborted.
      */
-    private static final String STREAM_PARSER_THREAD_POOL_NAME = MieleCloudBindingConstants.BINDING_ID + "-sse";
+    private static final ThreadFactory STREAM_PARSER_THREAD_FACTORY = new NamedThreadFactory(
+            MieleCloudBindingConstants.BINDING_ID + "-sse", true);
 
     private final Logger logger = LoggerFactory.getLogger(SseConnection.class);
 
@@ -96,7 +99,7 @@ public final class SseConnection {
      * @param scheduler Scheduler to run reconnect attempts on.
      */
     public SseConnection(String endpoint, SseRequestFactory requestFactory, ScheduledExecutorService scheduler) {
-        this(endpoint, requestFactory, scheduler, ThreadPoolManager.getPool(STREAM_PARSER_THREAD_POOL_NAME),
+        this(endpoint, requestFactory, scheduler, task -> STREAM_PARSER_THREAD_FACTORY.newThread(task).start(),
                 new ExponentialBackoffWithJitter());
     }
 

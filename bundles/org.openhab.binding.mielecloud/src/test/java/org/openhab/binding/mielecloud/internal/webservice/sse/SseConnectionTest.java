@@ -17,6 +17,11 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.mielecloud.internal.util.ReflectionUtil.*;
 
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
@@ -27,12 +32,14 @@ import java.util.concurrent.TimeoutException;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpResponseException;
+import org.eclipse.jetty.client.InputStreamResponseListener;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.client.Response.CompleteListener;
 import org.eclipse.jetty.client.Response.HeadersListener;
 import org.eclipse.jetty.client.Result;
 import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.io.Content;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -186,6 +193,18 @@ public class SseConnectionTest {
         CompleteListener completeListener = registeredCompleteListener;
         assertNotNull(completeListener);
         return Objects.requireNonNull(completeListener);
+    }
+
+    private InputStreamResponseListener openStream(SseListener listener) {
+        Request request = mockRequest();
+        SseConnection sseConnection = new SseConnection(URL, mockSseRequestFactory(request), mockScheduler());
+        sseConnection.addSseListener(listener);
+        sseConnection.connect();
+
+        ArgumentCaptor<InputStreamResponseListener> stream = ArgumentCaptor.forClass(InputStreamResponseListener.class);
+        verify(request).send(stream.capture());
+        getRegisteredHeadersListener().onHeaders(mockResponse(200));
+        return stream.getValue();
     }
 
     @Test
@@ -744,5 +763,29 @@ public class SseConnectionTest {
 
         // then:
         verify(request, times(1)).abort(any());
+    }
+
+    @Test
+    public void whenFiveEventStreamsAreOpenThenTheEventStreamOfASixthConnectionIsStillParsed() {
+        List<InputStreamResponseListener> streams = new ArrayList<>();
+        try {
+            // given: the parsers of the first five streams block while waiting for data
+            for (int i = 0; i < 5; i++) {
+                streams.add(openStream(mock(SseListener.class)));
+            }
+            SseListener sixthListener = mock(SseListener.class);
+            InputStreamResponseListener sixthStream = openStream(sixthListener);
+            streams.add(sixthStream);
+
+            // when:
+            ByteBuffer content = ByteBuffer.wrap("event: ping\ndata: {}\n".getBytes(StandardCharsets.UTF_8));
+            sixthStream.onContent(mockResponse(200), Content.Chunk.from(content, false), () -> {
+            });
+
+            // then:
+            verify(sixthListener, timeout(10000)).onServerSentEvent(new ServerSentEvent("ping", "{}"));
+        } finally {
+            streams.forEach(stream -> stream.onFailure(mockResponse(200), new IOException("Test finished")));
+        }
     }
 }
