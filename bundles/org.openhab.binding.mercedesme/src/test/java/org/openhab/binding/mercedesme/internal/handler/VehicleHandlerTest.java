@@ -1369,6 +1369,49 @@ class VehicleHandlerTest {
                 OH_CHANNEL_TEMPERATURE_REAR_LEFT, OH_CHANNEL_TEMPERATURE_REAR_RIGHT, OH_CHANNEL_TEMPERATURE_VEHICLE)) {
             assertEquals(UnDefType.UNDEF, f.state(channel), channel);
         }
+        assertFalse(f.handler().setTemperatures(22, 22, null, null), "no zone is known any more");
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE_VEHICLE), QuantityType.valueOf("22.5 °C"));
+        assertTrue(f.sent().isEmpty(), "no request with the old zones");
+    }
+
+    @Test
+    void whenFullUpdateHasAnEmptyTemperaturePointListThenNoZoneIsUsedForCommands() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        VSUMetadata metadata = VSUMetadata.newBuilder().setStatus(AttributeStatus.VALUE_VALID).build();
+        VehicleStatusUpdate vsu = VehicleStatusUpdate.newBuilder().setFinOrVin("UNIT_TEST_VIN").setFullUpdate(true)
+                .setTemperaturePoints(TemperaturePointsArrayAttribute.newBuilder().setMetadata(metadata)).build();
+
+        f.handler().handleUpdate(new VehicleStatusAttributes(true, Mapper.fromVehicleStatusUpdate(vsu)));
+
+        assertEquals(UnDefType.UNDEF, f.state(OH_CHANNEL_TEMPERATURE_FRONT_LEFT));
+        assertFalse(f.handler().setTemperatures(22, 22, null, null), "no zone is known any more");
+        assertTrue(f.sent().isEmpty(), "no request with the old zones");
+    }
+
+    @Test
+    void whenFullUpdateHasFewerZonesThenCommandsExcludeTheDroppedZone() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        f.handler().handleUpdate(buildTemperatureUpdate(true, new ZonePoint(Zone.FRONT_LEFT, 21.0)));
+
+        assertTrue(f.handler().setTemperatures(22, 23, null, null));
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(1, tc.getTemperaturePointsCount(), "Zones in request");
+        assertEquals(1, tc.getTemperaturePoints(0).getZoneValue(), "Front left only");
+    }
+
+    @Test
+    void whenPartialUpdateFollowsAFullUpdateWithFewerZonesThenTheDroppedZoneIsNotShownAgain() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().handleUpdate(buildTemperatureUpdate(true, new ZonePoint(Zone.FRONT_LEFT, 21.0)));
+
+        f.handler().handleUpdate(buildTemperatureUpdate(false, new ZonePoint(Zone.FRONT_LEFT, 24.0)));
+
+        assertEquals("24 °C", f.state(OH_CHANNEL_TEMPERATURE_FRONT_LEFT).toFullString(), "Front left updated");
+        assertEquals(UnDefType.UNDEF, f.state(OH_CHANNEL_TEMPERATURE_FRONT_RIGHT), "Front right stays unknown");
     }
 
     @Test

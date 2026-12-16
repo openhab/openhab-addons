@@ -147,7 +147,8 @@ public class VehicleHandler extends BaseThingHandler {
     private boolean hasChargePrograms = false;
     private int activeTemperaturePoint = -1;
     // read by command threads while websocket updates write it
-    private Map<Integer, QuantityType<Temperature>> temperaturePointsStorage = new ConcurrentHashMap<>();
+    // replaced as a whole by a full update, read by commands on other threads
+    private volatile Map<Integer, QuantityType<Temperature>> temperaturePointsStorage = new ConcurrentHashMap<>();
     private JSONObject chargeGroupValueStorage = new JSONObject();
     private Map<String, State> hvacGroupValueStorage = new HashMap<>();
     private String vehicleType = NOT_SET;
@@ -1018,12 +1019,17 @@ public class VehicleHandler extends BaseThingHandler {
         /**
          * handle temperature point
          */
+        // a full update replaces the known zones, a partial update adds or changes them
+        Map<Integer, QuantityType<Temperature>> zones = fullUpdate ? new ConcurrentHashMap<>()
+                : temperaturePointsStorage;
+        boolean pointsDelivered = false;
         if (atts.containsKey(MB_KEY_TEMPERATURE_POINTS)) {
             VehicleAttributeStatus hvacTemperaturePointAttribute = atts.get(MB_KEY_TEMPERATURE_POINTS);
             if (hvacTemperaturePointAttribute != null) {
                 if (hvacTemperaturePointAttribute.hasTemperaturePointsValue()) {
                     TemperaturePointsValue tpValue = hvacTemperaturePointAttribute.getTemperaturePointsValue();
                     if (tpValue.getTemperaturePointsCount() > 0) {
+                        pointsDelivered = true;
                         List<VehicleEvents.TemperaturePoint> tPointList = tpValue.getTemperaturePointsList();
                         List<CommandOption> commandOptions = new ArrayList<>();
                         List<StateOption> stateOptions = new ArrayList<>();
@@ -1059,7 +1065,7 @@ public class VehicleHandler extends BaseThingHandler {
                                 }
                                 QuantityType<Temperature> temperatureState = QuantityType.valueOf(temperature,
                                         temperatureUnit);
-                                temperaturePointsStorage.put(zoneNumber, temperatureState);
+                                zones.put(zoneNumber, temperatureState);
                                 if (activeTemperaturePoint == zoneNumber) {
                                     ChannelStateMap zoneCSM = new ChannelStateMap(OH_CHANNEL_ZONE, Constants.GROUP_HVAC,
                                             new DecimalType(activeTemperaturePoint));
@@ -1077,32 +1083,33 @@ public class VehicleHandler extends BaseThingHandler {
                         ChannelUID cuid = new ChannelUID(thing.getUID(), GROUP_HVAC, OH_CHANNEL_ZONE);
                         mmcop.setCommandOptions(cuid, commandOptions);
                         mmsop.setStateOptions(cuid, stateOptions);
+                        temperaturePointsStorage = zones;
                         updateZoneTemperatureChannels(hvacTemperaturePointAttribute.hasTemperatureUnit()
                                 ? new UOMObserver(hvacTemperaturePointAttribute.getTemperatureUnit().toString())
                                 : null);
                     } else {
-                        // don't set to undef - maybe partial update
+                        // a partial update keeps the known zones, a full update is handled below
                         logger.trace("No TemperaturePoints found - list empty");
                     }
                 } else {
-                    // don't set to undef - maybe partial update
+                    // a partial update keeps the known zones, a full update is handled below
                     logger.trace("No TemperaturePointsValue found");
                 }
             } else {
-                // don't set to undef - maybe partial update
+                // a partial update keeps the known zones, a full update is handled below
                 logger.trace("No TemperaturePoints found");
             }
-        } else {
-            // full update acknowledged - set to undef
-            if (fullUpdate) {
-                ChannelStateMap zoneMap = new ChannelStateMap(OH_CHANNEL_ZONE, Constants.GROUP_HVAC, UnDefType.UNDEF);
-                updateChannel(zoneMap);
-                QuantityType<Temperature> tempState = QuantityType.valueOf(-1, Mapper.defaultTemperatureUnit);
-                ChannelStateMap tempMap = new ChannelStateMap(OH_CHANNEL_TEMPERATURE, Constants.GROUP_HVAC, tempState);
-                updateChannel(tempMap);
-                ZONE_TEMPERATURE_CHANNELS.values().forEach(this::setZoneTemperatureUndef);
-                setZoneTemperatureUndef(OH_CHANNEL_TEMPERATURE_VEHICLE);
-            }
+        }
+        if (fullUpdate && !pointsDelivered) {
+            // full update without temperature points: no zone is known any more
+            temperaturePointsStorage = zones;
+            ChannelStateMap zoneMap = new ChannelStateMap(OH_CHANNEL_ZONE, Constants.GROUP_HVAC, UnDefType.UNDEF);
+            updateChannel(zoneMap);
+            QuantityType<Temperature> tempState = QuantityType.valueOf(-1, Mapper.defaultTemperatureUnit);
+            ChannelStateMap tempMap = new ChannelStateMap(OH_CHANNEL_TEMPERATURE, Constants.GROUP_HVAC, tempState);
+            updateChannel(tempMap);
+            ZONE_TEMPERATURE_CHANNELS.values().forEach(this::setZoneTemperatureUndef);
+            setZoneTemperatureUndef(OH_CHANNEL_TEMPERATURE_VEHICLE);
         }
 
         /**
