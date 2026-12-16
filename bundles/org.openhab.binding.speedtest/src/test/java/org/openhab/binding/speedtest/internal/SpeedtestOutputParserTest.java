@@ -74,6 +74,18 @@ class SpeedtestOutputParserTest {
     }
 
     @Test
+    void singleJsonErrorLogMessageIsSanitized() {
+        String output = "{\"type\":\"log\",\"message\":\"Error:\\n  <b>failed</b>  " + "x".repeat(400)
+                + "\",\"level\":\"error\"}";
+        ResultContainer container = SpeedtestOutputParser.parse(output, gson);
+        assertNotNull(container);
+        String message = container.getMessage();
+        assertNotNull(message);
+        assertTrue(message.startsWith("Error: failed x"));
+        assertEquals(SpeedtestOutputParser.MAX_MESSAGE_LENGTH + 3, message.length());
+    }
+
+    @Test
     void multipleJsonErrorLogsAreCombined() {
         String output = "{\"type\":\"log\",\"message\":\"Configuration - Couldn't resolve host name\","
                 + "\"level\":\"error\"}" + NL

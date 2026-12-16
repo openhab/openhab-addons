@@ -71,7 +71,12 @@ final class SpeedtestOutputParser {
         if (trimmed.startsWith("{")) {
             ResultContainer container = fromJson(trimmed, gson);
             if (container != null && container.getType() != null) {
-                if (!TYPE_LOG.equals(container.getType()) || LEVEL_ERROR.equalsIgnoreCase(container.getLevel())) {
+                if (!TYPE_LOG.equals(container.getType())) {
+                    return container;
+                }
+                String message = container.getMessage();
+                if (LEVEL_ERROR.equalsIgnoreCase(container.getLevel())) {
+                    container.setMessage(message != null ? sanitize(message) : null);
                     return container;
                 }
                 // A single informational log line is not a result, report it as a failure below
