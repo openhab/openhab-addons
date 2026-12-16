@@ -226,6 +226,12 @@ public class NikoHomeControlAccessHandler extends NikoHomeControlBaseHandler imp
             updateProperty("ipAddress", nhcAccess.getIpAddress());
             updateProperty("mjpegUri", nhcAccess.getMjpegUri());
             updateProperty("tnUri", nhcAccess.getTnUri());
+        } else {
+            updateProperty("username", null);
+            updateProperty("password", null);
+            updateProperty("ipAddress", null);
+            updateProperty("mjpegUri", null);
+            updateProperty("tnUri", null);
         }
     }
 
