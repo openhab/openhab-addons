@@ -16,9 +16,6 @@ import static org.openhab.binding.nikohomecontrol.internal.NikoHomeControlBindin
 import static org.openhab.binding.nikohomecontrol.internal.protocol.NikoHomeControlConstants.*;
 import static org.openhab.core.types.RefreshType.REFRESH;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nikohomecontrol.internal.protocol.NhcAction;
@@ -269,21 +266,17 @@ public class NikoHomeControlActionHandler extends NikoHomeControlBaseHandler imp
     }
 
     private void updateProperties(NhcAction nhcAction) {
-        Map<String, String> properties = new HashMap<>();
-
-        properties.put("type", String.valueOf(nhcAction.getType()));
+        updateProperty("type", String.valueOf(nhcAction.getType()));
         if (getThing().getThingTypeUID() == THING_TYPE_BLIND) {
-            properties.put("timeToOpen", String.valueOf(nhcAction.getOpenTime()));
-            properties.put("timeToClose", String.valueOf(nhcAction.getCloseTime()));
+            updateProperty("timeToOpen", String.valueOf(nhcAction.getOpenTime()));
+            updateProperty("timeToClose", String.valueOf(nhcAction.getCloseTime()));
         }
 
         if (nhcAction instanceof NhcAction2 action) {
-            properties.put(PROPERTY_DEVICE_TYPE, action.getDeviceType());
-            properties.put(PROPERTY_DEVICE_TECHNOLOGY, action.getDeviceTechnology());
-            properties.put(PROPERTY_DEVICE_MODEL, action.getDeviceModel());
+            updateProperty(PROPERTY_DEVICE_TYPE, action.getDeviceType());
+            updateProperty(PROPERTY_DEVICE_TECHNOLOGY, action.getDeviceTechnology());
+            updateProperty(PROPERTY_DEVICE_MODEL, action.getDeviceModel());
         }
-
-        thing.setProperties(properties);
     }
 
     @Override
