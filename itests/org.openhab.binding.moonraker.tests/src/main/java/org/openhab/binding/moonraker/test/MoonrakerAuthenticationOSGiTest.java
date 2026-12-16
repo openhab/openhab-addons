@@ -72,6 +72,7 @@ public class MoonrakerAuthenticationOSGiTest extends MoonrakerOSGiSupport {
         waitForAssert(() -> {
             assertEquals(ThingStatus.OFFLINE, thing().getStatus());
             assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, thing().getStatusInfo().getStatusDetail());
+            assertEquals("@text/offline.authentication", thing().getStatusInfo().getDescription());
         }, 10000, 50);
     }
 }

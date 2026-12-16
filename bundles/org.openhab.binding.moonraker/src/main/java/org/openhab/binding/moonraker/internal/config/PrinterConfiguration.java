@@ -84,11 +84,19 @@ public class PrinterConfiguration {
             SynchronizationConfiguration synchronization) {
     }
 
+    public static final class InvalidConfiguration extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        InvalidConfiguration(String statusMessage) {
+            super(statusMessage);
+        }
+    }
+
     public Groups validate() {
         URI endpoint = parseUrl(url);
         if (timeout <= 0 || refreshInterval <= 0 || reconnectInterval <= 0
                 || reconnectMaxInterval < reconnectInterval) {
-            throw new IllegalArgumentException("Invalid timeout or synchronization intervals");
+            throw new InvalidConfiguration("@text/offline.configuration.intervals");
         }
         return new Groups(new ConnectionConfiguration(endpoint, Duration.ofSeconds(timeout)), authentication(),
                 new SynchronizationConfiguration(Duration.ofSeconds(refreshInterval),
@@ -110,8 +118,7 @@ public class PrinterConfiguration {
                 // URI syntax errors may contain the original input.
             }
         }
-        throw new IllegalArgumentException(
-                "Enter an HTTP or HTTPS Moonraker URL without credentials, query, or fragment");
+        throw new InvalidConfiguration("@text/offline.configuration.url");
     }
 
     private AuthenticationConfiguration authentication() {
@@ -123,7 +130,7 @@ public class PrinterConfiguration {
         int modes = (key == null ? 0 : 1) + (access == null && refresh == null ? 0 : 1)
                 + (user == null && secret == null ? 0 : 1);
         if (modes > 1 || (access == null && refresh != null) || (user == null) != (secret == null)) {
-            throw new IllegalArgumentException("Select one authentication method and complete its required fields");
+            throw new InvalidConfiguration("@text/offline.configuration.authentication");
         }
         if (key != null) {
             return new ApiKeyConfiguration(key);

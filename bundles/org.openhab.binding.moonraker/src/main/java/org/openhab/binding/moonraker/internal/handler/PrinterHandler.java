@@ -51,6 +51,7 @@ import org.openhab.binding.moonraker.internal.channel.DerivedChannelCalculator.P
 import org.openhab.binding.moonraker.internal.channel.PrinterState;
 import org.openhab.binding.moonraker.internal.config.PrinterConfiguration;
 import org.openhab.binding.moonraker.internal.config.PrinterConfiguration.Groups;
+import org.openhab.binding.moonraker.internal.config.PrinterConfiguration.InvalidConfiguration;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -108,6 +109,9 @@ public final class PrinterHandler extends BaseThingHandler {
         Groups configuration;
         try {
             configuration = getConfigAs(PrinterConfiguration.class).validate();
+        } catch (InvalidConfiguration e) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
+            return;
         } catch (IllegalArgumentException e) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.configuration");
             return;
@@ -116,7 +120,7 @@ public final class PrinterHandler extends BaseThingHandler {
         AuthenticationService authentication = new AuthenticationService(rest, configuration.authentication(), clock);
         Connection connection = new Connection(configuration, rest, new MoonrakerApi(rest, authentication));
         active = connection;
-        updateStatus(ThingStatus.UNKNOWN);
+        updateStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, "@text/status.connecting");
         schedulePoll(connection, 0);
     }
 

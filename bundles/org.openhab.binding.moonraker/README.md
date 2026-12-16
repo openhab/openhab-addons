@@ -280,6 +280,8 @@ end
 
 ## Troubleshooting
 
+The Thing shows **UNKNOWN** while the binding connects to Moonraker and waits for the first status update.
+
 | Symptom                    | Check                                                                                                     |
 | -------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Configuration error        | Verify the URL, timeout, reconnection intervals, and authentication fields.                               |

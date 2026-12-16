@@ -24,12 +24,16 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.ThingStatus;
@@ -46,15 +50,26 @@ import org.openhab.core.thing.binding.builder.ThingBuilder;
 class PrinterHandlerTest {
     private static final ThingUID UID = new ThingUID(PRINTER, "unit");
 
-    @Test
-    void rejectsConfigurationBeforeMakingNetworkRequests() {
+    static Stream<Arguments> invalidConfigurations() {
+        return Stream.of(Arguments.of(Map.of("url", "snapmaker.lan:7125"), "@text/offline.configuration.url"),
+                Arguments.of(Map.of("url", "http://moonraker", "username", "printer-user"),
+                        "@text/offline.configuration.authentication"),
+                Arguments.of(Map.of("url", "http://moonraker", "timeout", BigDecimal.ZERO),
+                        "@text/offline.configuration.intervals"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidConfigurations")
+    void explainsInvalidConfigurationBeforeMakingNetworkRequests(Map<String, Object> parameters, String message) {
         var http = mock(HttpClient.class);
         var callback = mock(ThingHandlerCallback.class);
-        var sut = handler(http, callback, Map.of("url", "ftp://invalid"));
+        var sut = handler(http, callback, parameters);
         try {
             sut.initialize();
-            verify(callback).statusUpdated(any(), argThat(info -> info.getStatus() == ThingStatus.OFFLINE
-                    && info.getStatusDetail() == ThingStatusDetail.CONFIGURATION_ERROR));
+            verify(callback).statusUpdated(any(),
+                    argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                            && info.getStatusDetail() == ThingStatusDetail.CONFIGURATION_ERROR
+                            && message.equals(info.getDescription())));
             verifyNoInteractions(http);
         } finally {
             sut.dispose();
@@ -71,7 +86,9 @@ class PrinterHandlerTest {
         AtomicInteger polls = new AtomicInteger();
         doAnswer(call -> {
             ThingStatusInfo info = call.getArgument(1);
-            if (info.getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR) {
+            if (info.getStatus() == ThingStatus.OFFLINE
+                    && info.getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR
+                    && "@text/offline.communication".equals(info.getDescription())) {
                 offline.countDown();
             } else if (info.getStatus() == ThingStatus.ONLINE) {
                 online.countDown();
@@ -100,6 +117,10 @@ class PrinterHandlerTest {
                 "reconnectMaxInterval", BigDecimal.ONE));
         try {
             sut.initialize();
+            verify(callback).statusUpdated(any(),
+                    argThat(info -> info.getStatus() == ThingStatus.UNKNOWN
+                            && info.getStatusDetail() == ThingStatusDetail.NONE
+                            && "@text/status.connecting".equals(info.getDescription())));
             assertTrue(offline.await(5, TimeUnit.SECONDS));
             assertTrue(online.await(8, TimeUnit.SECONDS));
             assertTrue(published.await(5, TimeUnit.SECONDS));
