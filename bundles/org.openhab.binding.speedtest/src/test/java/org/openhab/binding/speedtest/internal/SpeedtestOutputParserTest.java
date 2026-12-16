@@ -154,6 +154,18 @@ class SpeedtestOutputParserTest {
     }
 
     @Test
+    void statusArgumentSurvivesCoreArgumentParsing() {
+        String argument = SpeedtestOutputParser.toStatusArgument("[2026-12-15 11:52:22.827] [error] Limit reached:"
+                + " Too many requests received. You may run the Speedtest CLI on a single computer for personal,"
+                + " non-commercial use only. \"Error\" [1]");
+        assertEquals("Limit reached: Too many requests received. You may run the Speedtest CLI on a single computer"
+                + " for personal; non-commercial use only. 'Error' (1)", argument);
+        assertFalse(argument.matches(".*[\\[\\],\"].*"));
+        assertEquals(SpeedtestOutputParser.MAX_STATUS_ARGUMENT_LENGTH + 3,
+                SpeedtestOutputParser.toStatusArgument("x".repeat(500)).length());
+    }
+
+    @Test
     void longMessagesAreTruncated() {
         String message = SpeedtestOutputParser.sanitize("x".repeat(1000));
         assertEquals(SpeedtestOutputParser.MAX_MESSAGE_LENGTH + 3, message.length());

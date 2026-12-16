@@ -201,7 +201,7 @@ public class SpeedtestHandler extends BaseThingHandler {
                 return;
             }
             if (versionCheck == VersionCheck.NO_OUTPUT) {
-                logger.warn("Speedtest CLI did not return its version");
+                logger.debug("Speedtest CLI did not return its version");
                 scheduleInitializationRetry(currentInitId);
                 return;
             }
@@ -317,7 +317,8 @@ public class SpeedtestHandler extends BaseThingHandler {
             getSpeed(currentInitId);
         } catch (RuntimeException e) {
             logger.warn("An exception occurred while running Speedtest: '{}'", e.getMessage());
-            registerRunFailure(currentInitId, false);
+            registerRunFailure(currentInitId, "@text/offline.communication-error.no-result",
+                    String.valueOf(e.getMessage()));
         }
     };
 
@@ -444,15 +445,16 @@ public class SpeedtestHandler extends BaseThingHandler {
                     : "unexpected output of type '" + output.getType() + "'";
         }
         if (!serverID.isBlank() && SpeedtestOutputParser.isUnknownServer(reason)) {
-            logger.warn("Speedtest server '{}' is not available, check the server ID: {}", serverID, reason);
+            logger.debug("Speedtest server '{}' is not available, check the server ID: {}", serverID, reason);
             updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
                     "@text/offline.configuration-error.server");
             return;
         }
-        boolean rateLimited = SpeedtestOutputParser.isRateLimited(reason);
-        if (registerRunFailure(currentInitId, rateLimited)) {
-            logger.warn("Speedtest did not return a result: {}", reason);
-        }
+        logger.debug("Speedtest did not return a result: {}", reason);
+        registerRunFailure(currentInitId,
+                SpeedtestOutputParser.isRateLimited(reason) ? "@text/offline.communication-error.rate-limit"
+                        : "@text/offline.communication-error.no-result",
+                reason);
     }
 
     /**
@@ -462,18 +464,14 @@ public class SpeedtestHandler extends BaseThingHandler {
      * but on an installation with a 15 minute refresh interval, failed runs alternated with successful ones, which
      * suggests a limit per client of about one test per 30 minutes. A retry a few minutes after a rate limited run
      * would then fail as well and only use up another request.
-     *
-     * @return <code>false</code> if the run is stale
      */
-    private boolean registerRunFailure(int currentInitId, boolean rateLimited) {
+    private void registerRunFailure(int currentInitId, String description, String reason) {
         synchronized (lifecycleLock) {
             if (currentInitId != initId) {
-                return false;
+                return;
             }
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                    rateLimited ? "@text/offline.communication-error.rate-limit"
-                            : "@text/offline.communication-error.no-result");
-            return true;
+                    description + " [\"" + SpeedtestOutputParser.toStatusArgument(reason) + "\"]");
         }
     }
 

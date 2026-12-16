@@ -14,6 +14,7 @@ package org.openhab.binding.speedtest.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -310,7 +311,8 @@ class SpeedtestHandlerTest {
         assertEquals(1, reportedStatuses.size());
         assertEquals(ThingStatus.OFFLINE, reportedStatuses.get(0).getStatus());
         assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
-        assertEquals("@text/offline.communication-error.rate-limit", reportedStatuses.get(0).getDescription());
+        assertEquals("@text/offline.communication-error.rate-limit [\"Limit reached: 429 Too Many Requests\"]",
+                reportedStatuses.get(0).getDescription());
         verify(callback, never()).stateUpdated(any(), any());
     }
 
@@ -325,7 +327,9 @@ class SpeedtestHandlerTest {
 
         assertEquals(1, reportedStatuses.size());
         assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
-        assertEquals("@text/offline.communication-error.no-result", reportedStatuses.get(0).getDescription());
+        String description = reportedStatuses.get(0).getDescription();
+        assertNotNull(description);
+        assertTrue(description.startsWith("@text/offline.communication-error.no-result [\""));
     }
 
     @Test

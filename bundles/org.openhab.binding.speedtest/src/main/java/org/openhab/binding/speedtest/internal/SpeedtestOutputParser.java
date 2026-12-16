@@ -43,10 +43,12 @@ final class SpeedtestOutputParser {
     static final String LEVEL_ERROR = "error";
 
     static final int MAX_MESSAGE_LENGTH = 300;
+    static final int MAX_STATUS_ARGUMENT_LENGTH = 150;
 
     private static final Pattern LINE_SEPARATOR = Pattern.compile("\\R");
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+    private static final Pattern LOG_PREFIX = Pattern.compile("^(\\[[^\\]]*\\]\\s*)+");
 
     private SpeedtestOutputParser() {
         // utility class
@@ -152,6 +154,21 @@ final class SpeedtestOutputParser {
         result = WHITESPACE.matcher(result).replaceAll(" ").strip();
         if (result.length() > MAX_MESSAGE_LENGTH) {
             result = result.substring(0, MAX_MESSAGE_LENGTH) + "...";
+        }
+        return result;
+    }
+
+    /**
+     * Make a sanitized CLI message usable as an argument of a Thing status description
+     * (<code>@text/key ["argument"]</code>). openHAB core removes all <code>[</code>, <code>]</code> and
+     * <code>"</code> from the arguments and splits them on <code>,</code>, so these are replaced. The CLI's
+     * <code>[timestamp] [level]</code> prefix is removed and the length is limited further.
+     */
+    static String toStatusArgument(String message) {
+        String result = LOG_PREFIX.matcher(message.strip()).replaceFirst("");
+        result = result.replace('[', '(').replace(']', ')').replace('"', '\'').replace(',', ';');
+        if (result.length() > MAX_STATUS_ARGUMENT_LENGTH) {
+            result = result.substring(0, MAX_STATUS_ARGUMENT_LENGTH) + "...";
         }
         return result;
     }
