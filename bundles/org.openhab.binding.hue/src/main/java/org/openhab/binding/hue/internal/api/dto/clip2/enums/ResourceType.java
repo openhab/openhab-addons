@@ -99,7 +99,7 @@ public enum ResourceType {
     @Override
     public String toString() {
         String s = this.name().replace("_", " ");
-        s = s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1).toLowerCase(Locale.ROOT);
+        s = Character.toUpperCase(s.charAt(0)) + s.substring(1).toLowerCase(Locale.ROOT);
         return unknownTypeId == null ? s : s + String.format(" (%s)", unknownTypeId);
     }
 }

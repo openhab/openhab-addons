@@ -90,7 +90,7 @@ public enum UpdateStatusV2 {
     @Override
     public String toString() {
         String s = this.name().replace("_", " ");
-        return s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1).toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1).toLowerCase(Locale.ROOT);
     }
 
     /**
