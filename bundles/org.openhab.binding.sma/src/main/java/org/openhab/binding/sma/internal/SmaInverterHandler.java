@@ -22,6 +22,7 @@ import java.util.Deque;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -77,7 +78,12 @@ import org.slf4j.LoggerFactory;
  * their interval. Channels that are only valid while feeding in stay pending when the inverter is not in
  * operation; they are probed again and decided at the first poll in operation.
  * <p>
- * Threading: Modbus callbacks, the poll loop, the retry job and REFRESH commands run on different threads. They change
+ * Connection loss: the blocks of a cycle are read one after the other, so the first failed request ends the cycle.
+ * While the inverter does not answer, only one request is sent per attempt, with a growing delay (up to
+ * {@value #MAX_RETRY_SECONDS} s); the Modbus transport logs several warnings for every failed request. The first
+ * answer reads all blocks again.
+ * <p>
+ * Threading: Modbus callbacks, the poll loop, the retry jobs and REFRESH commands run on different threads. They change
  * the handler state only while holding the handler's monitor and only if the generation they were started with is
  * still current. The generation is incremented by every initialization and {@link #dispose()}, always under the same
  * monitor; answers of polls also carry the number of their read plan. After {@link #dispose()}, no callback that
@@ -98,6 +104,8 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
     /** Lower bound of both poll intervals, as in config.xml. */
     private static final int MIN_REFRESH_SECONDS = 10;
     private static final int MAX_MPP_TRACKERS = 6;
+    /** Upper bound of the delay between two attempts while the inverter does not answer. */
+    private static final long MAX_RETRY_SECONDS = 300;
 
     private final Logger logger = LoggerFactory.getLogger(SmaInverterHandler.class);
 
@@ -108,8 +116,18 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
     private List<Block> blocks = List.of();
     /** Jobs of the poll loop: fast blocks, slow blocks, nameplate. */
     private final List<ScheduledFuture<?>> pollJobs = new ArrayList<>();
-    /** Last request per block, to skip a block whose previous request has not finished yet. */
-    private final Map<Block, Future<?>> requests = new HashMap<>();
+    /** Blocks waiting to be read, in order; one request is in flight at a time. */
+    private final Set<Block> due = new LinkedHashSet<>();
+    /** Id of the request in flight, 0 if none. */
+    private long inFlight;
+    /** Future of the request in flight, to notice a request that ended without calling back. */
+    private @Nullable Future<?> inFlightRequest;
+    private long requestIds;
+    /** Whether the inverter stopped answering; the poll loop then waits for the reconnect job. */
+    private boolean connectionLost;
+    /** Delay of the last reconnect or detection retry in seconds, 0 while communication works. */
+    private long retrySeconds;
+    private @Nullable ScheduledFuture<?> reconnectJob;
     private final Set<Block> failedBlocks = new LinkedHashSet<>();
     /** Time of the last successful read per block, to skip REFRESH commands for current values. */
     private final Map<Block, Long> lastRead = new HashMap<>();
@@ -155,6 +173,7 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
         int gen;
         synchronized (this) {
             gen = ++generation;
+            retrySeconds = 0;
             toRecheck.clear();
             rechecked.clear();
         }
@@ -184,17 +203,19 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
         }
         long now = System.currentTimeMillis();
         synchronized (this) {
-            int gen = generation;
-            int currentPlan = plan;
+            if (connectionLost) {
+                return; // the reconnect job reads all blocks with the first answer
+            }
             // openHAB sends REFRESH for every linked channel at startup: read only blocks older than one interval
             for (Block block : blocks) {
                 long age = now - lastRead.getOrDefault(block, 0L);
                 if (age > TimeUnit.SECONDS.toMillis(config.refresh)
                         && block.entries().stream().anyMatch(e -> channelUid(e.channel()).equals(channelUID))) {
                     lastRead.put(block, now); // also suppresses further REFRESH until the answer arrives
-                    read(gen, currentPlan, block);
+                    due.add(block);
                 }
             }
+            readNext(generation, plan);
         }
     }
 
@@ -468,7 +489,15 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
         }
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, communicationError(reason));
         cancelRetry(); // at most one retry, even if several requests of this generation failed
-        retryJob = executor.schedule(() -> startDetection(gen), config.slowRefresh, TimeUnit.SECONDS);
+        long delay = nextRetrySeconds(config.slowRefresh);
+        logger.debug("{}: detection failed ({}), next try in {} s", thing.getUID(), reason, delay);
+        retryJob = executor.schedule(() -> startDetection(gen), delay, TimeUnit.SECONDS);
+    }
+
+    /** Doubles the retry delay, starting with {@code first}, up to {@link #MAX_RETRY_SECONDS} (or {@code first}). */
+    private long nextRetrySeconds(long first) {
+        retrySeconds = retrySeconds == 0 ? first : Math.min(retrySeconds * 2, Math.max(MAX_RETRY_SECONDS, first));
+        return retrySeconds;
     }
 
     private synchronized void cancelRetry() {
@@ -521,7 +550,8 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
     // Polling
 
     /**
-     * Replaces the read plan; answers of the replaced plan are ignored.
+     * Replaces the read plan; answers of the replaced plan are ignored. The poll jobs only queue their blocks,
+     * {@link #readNext} sends them one after the other.
      * <p>
      * The poll loop runs on the handler's scheduler and submits one-time polls instead of registering regular polls.
      * Unregistering a regular poll cancels it with interruption: a poll that waits for the shared connection of the
@@ -548,41 +578,135 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
     private synchronized void cancelPolling() {
         pollJobs.forEach(job -> job.cancel(false));
         pollJobs.clear();
-        requests.clear();
+        ScheduledFuture<?> job = reconnectJob;
+        if (job != null) {
+            job.cancel(false);
+            reconnectJob = null;
+        }
+        due.clear();
+        inFlight = 0;
+        inFlightRequest = null;
+        connectionLost = false;
+        retrySeconds = 0;
     }
 
+    /** Queues the blocks of the poll class; a block still waiting from the previous cycle is not queued twice. */
     private synchronized void poll(int gen, int readPlan, PollClass pollClass) {
+        if (gen != generation || readPlan != plan || connectionLost) {
+            return;
+        }
         for (Block block : blocks) {
             if (block.pollClass() == pollClass) {
-                read(gen, readPlan, block);
+                due.add(block);
             }
         }
+        readNext(gen, readPlan);
     }
 
-    /** Reads a block unless its previous request is still running, so requests do not pile up on a slow device. */
-    private synchronized void read(int gen, int readPlan, Block block) {
+    /**
+     * Sends the next due block unless a request is in flight. Reading the blocks one after the other costs no time
+     * (the Modbus transport executes the requests of an endpoint one after the other anyway) and lets the first
+     * connection failure end the cycle.
+     */
+    private synchronized void readNext(int gen, int readPlan) {
         if (gen != generation || readPlan != plan) {
             return;
         }
-        Future<?> previous = requests.get(block);
-        if (previous != null && !previous.isDone()) {
-            logger.debug("{}: previous read of {} still running", thing.getUID(), block);
+        if (inFlight != 0) {
+            Future<?> request = inFlightRequest;
+            if (request == null || !request.isDone()) {
+                return;
+            }
+            // the transport calls back within the request: a finished request has ended without an answer
+            logger.debug("{}: a request ended without an answer", thing.getUID());
+        }
+        Iterator<Block> iterator = due.iterator();
+        if (!iterator.hasNext()) {
+            inFlight = 0;
+            inFlightRequest = null;
             return;
         }
+        Block block = iterator.next();
+        iterator.remove();
+        long id = ++requestIds;
+        inFlight = id;
+        inFlightRequest = null;
         try {
             Future<?> request = submitOneTimePoll(request(block.start(), block.length(), block.holding()),
-                    result -> onBlock(gen, readPlan, block, result),
-                    failure -> onBlockError(gen, readPlan, block, failure));
-            if (gen == generation && readPlan == plan) {
-                requests.put(block, request);
+                    result -> onBlock(gen, readPlan, id, block, result),
+                    failure -> onBlockError(gen, readPlan, id, block, failure));
+            if (inFlight == id) {
+                inFlightRequest = request;
             }
         } catch (IllegalStateException e) {
+            // no communication interface, e.g. the bridge is offline: skip the rest of this cycle
             logger.debug("{}: reading {} not possible: {}", thing.getUID(), block, e.getMessage());
+            inFlight = 0;
+            due.clear();
+        }
+    }
+
+    /** Whether the answer belongs to the request in flight; if so, no request is in flight any more. */
+    private boolean finish(long id) {
+        if (inFlight != id) {
+            return false;
+        }
+        inFlight = 0;
+        inFlightRequest = null;
+        return true;
+    }
+
+    /** The inverter answers (with data or a Modbus exception): after a connection loss, read all blocks again. */
+    private void answered(Block block) {
+        if (!connectionLost) {
+            return;
+        }
+        connectionLost = false;
+        retrySeconds = 0;
+        ScheduledFuture<?> job = reconnectJob;
+        if (job != null) {
+            job.cancel(false);
+            reconnectJob = null;
+        }
+        logger.debug("{}: the inverter answers again", thing.getUID());
+        blocks.stream().filter(b -> !b.equals(block)).forEach(due::add);
+    }
+
+    /**
+     * Stops reading after a request failed without an answer of the device and schedules a single request with a
+     * growing delay. Failures of requests sent before the connection was lost do not count as further attempts.
+     */
+    private void connectionFailed(int gen, int readPlan, boolean current, @Nullable String reason) {
+        if (connectionLost && !current) {
+            return;
+        }
+        due.clear();
+        long delay = nextRetrySeconds(config.refresh);
+        if (!connectionLost) {
+            connectionLost = true;
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, communicationError(reason));
+        }
+        logger.debug("{}: no answer ({}), next try with one request in {} s", thing.getUID(), reason, delay);
+        ScheduledFuture<?> job = reconnectJob;
+        if (job != null) {
+            job.cancel(false);
+        }
+        reconnectJob = executor.schedule(() -> reconnect(gen, readPlan), delay, TimeUnit.SECONDS);
+    }
+
+    private synchronized void reconnect(int gen, int readPlan) {
+        if (gen != generation || readPlan != plan || !connectionLost) {
+            return;
+        }
+        reconnectJob = null;
+        if (!blocks.isEmpty()) {
+            due.add(blocks.get(0));
+            readNext(gen, readPlan);
         }
     }
 
     private synchronized void pollNameplate(int gen) {
-        if (gen != generation) {
+        if (gen != generation || connectionLost) {
             return;
         }
         try {
@@ -594,14 +718,22 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
         }
     }
 
-    private synchronized void onBlock(int gen, int readPlan, Block block, AsyncModbusReadResult result) {
+    private synchronized void onBlock(int gen, int readPlan, long id, Block block, AsyncModbusReadResult result) {
         if (gen != generation || readPlan != plan) {
             return;
         }
+        boolean current = finish(id);
         Optional<ModbusRegisterArray> data = result.getRegisters();
-        if (data.isEmpty()) {
-            return;
+        if (data.isPresent()) {
+            answered(block);
+            apply(gen, block, data.get());
         }
+        if (current) {
+            readNext(gen, readPlan);
+        }
+    }
+
+    private void apply(int gen, Block block, ModbusRegisterArray data) {
         lastRead.put(block, System.currentTimeMillis());
         if (failedBlocks.remove(block)) {
             logger.info("{}: reading {} works again", thing.getUID(), block);
@@ -609,7 +741,7 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
         if (thing.getStatus() != ThingStatus.ONLINE) {
             updateStatus(ThingStatus.ONLINE);
         }
-        byte[] bytes = data.get().getBytes();
+        byte[] bytes = data.getBytes();
         List<Optional<BigDecimal>> values = new ArrayList<>(block.entries().size());
         for (Entry entry : block.entries()) {
             Optional<BigDecimal> value = SmaValueDecoder.decode(bytes, block.byteOffset(entry), entry.register());
@@ -640,13 +772,15 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
                 : lastActivePowerValid;
     }
 
-    private synchronized void onBlockError(int gen, int readPlan, Block block,
+    private synchronized void onBlockError(int gen, int readPlan, long id, Block block,
             AsyncModbusFailure<ModbusReadRequestBlueprint> failure) {
         if (gen != generation || readPlan != plan) {
             return;
         }
+        boolean current = finish(id);
         Exception cause = failure.getCause();
         if (cause instanceof ModbusSlaveErrorResponseException) {
+            answered(block);
             // the device rejects the block, e.g. after a firmware update: its channels get UNDEF
             if (failedBlocks.add(block)) {
                 logger.warn("{}: the inverter rejects reading {}: {}. Reinitialize the thing to detect the channels "
@@ -657,9 +791,12 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
                     updateState(channelUid(entry.channel()), UnDefType.UNDEF);
                 }
             }
+            if (current) {
+                readNext(gen, readPlan);
+            }
         } else {
             logger.debug("{}: reading {} failed: {}", thing.getUID(), block, cause.getMessage());
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, communicationError(cause.getMessage()));
+            connectionFailed(gen, readPlan, current, cause.getMessage());
         }
     }
 
