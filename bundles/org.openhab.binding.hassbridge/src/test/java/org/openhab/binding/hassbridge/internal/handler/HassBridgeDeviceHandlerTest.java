@@ -13,6 +13,8 @@
 package org.openhab.binding.hassbridge.internal.handler;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -20,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -27,13 +30,17 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.hassbridge.internal.HassBridgeBindingConstants;
 import org.openhab.binding.hassbridge.internal.HassBridgeDynamicCommandDescriptionProvider;
 import org.openhab.binding.hassbridge.internal.HassBridgeDynamicStateDescriptionProvider;
+import org.openhab.binding.hassbridge.internal.api.dto.CompressedEntityState;
 import org.openhab.binding.hassbridge.internal.api.dto.EntityState;
+import org.openhab.binding.hassbridge.internal.api.dto.EntityStateCompressedEvent;
 import org.openhab.binding.hassbridge.internal.entity.impl.EventEntity;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
@@ -110,6 +117,42 @@ class HassBridgeDeviceHandlerTest {
 
         verify(fixture.callback, never()).stateUpdated(any(ChannelUID.class), any(State.class));
         verify(fixture.callback, never()).channelTriggered(fixture.thing, fixture.channelUID, "button_pressed");
+    }
+
+    @Test
+    void recoversPendingStateAfterBridgeReinitialize() {
+        ThingUID thingUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_DEVICE, "test_device");
+        ThingUID bridgeUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_BRIDGE, "test_server");
+        Configuration thingConfiguration = new Configuration();
+        thingConfiguration.put("entityIds", List.of(ENTITY_ID));
+        Thing thing = ThingBuilder.create(HassBridgeBindingConstants.THING_TYPE_DEVICE, thingUID).withBridge(bridgeUID)
+                .withConfiguration(thingConfiguration).build();
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        Bridge bridge = mock(Bridge.class);
+        HassBridgeBridgeHandler bridgeHandler = new HassBridgeBridgeHandler(bridge, mock(WebSocketFactory.class));
+        when(callback.getBridge(bridgeUID)).thenReturn(bridge);
+        when(bridge.getHandler()).thenReturn(bridgeHandler);
+
+        HassBridgeDeviceHandler handler = new HassBridgeDeviceHandler(thing,
+                mock(HassBridgeDynamicStateDescriptionProvider.class),
+                mock(HassBridgeDynamicCommandDescriptionProvider.class));
+        handler.setCallback(callback);
+
+        handler.initialize();
+        bridgeHandler.dispose();
+        handler.onRegistryUpdated();
+
+        CompressedEntityState compressedState = new CompressedEntityState();
+        compressedState.state = "button_pressed";
+        compressedState.attributes = Map.of("event_type", new JsonPrimitive("button_pressed"));
+        EntityStateCompressedEvent event = new EntityStateCompressedEvent();
+        event.a = Map.of(ENTITY_ID, compressedState);
+        bridgeHandler.onCompressedEvent(event);
+
+        verify(callback, atLeastOnce()).statusUpdated(any(Thing.class),
+                argThat(statusInfo -> statusInfo.getStatus() == ThingStatus.ONLINE));
+        handler.dispose();
     }
 
     private static final class HandlerFixture {

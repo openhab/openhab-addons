@@ -540,10 +540,8 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             if (oldBridgeHandler != null) {
                 oldBridgeHandler.unregisterDeviceHandler(this);
             }
-            bridgeHandler.registerDeviceHandler(this);
-        } else if (entitiesChanged) {
-            bridgeHandler.notifyEntityMappingsChanged();
         }
+        bridgeHandler.registerDeviceHandler(this);
     }
 
     /**
