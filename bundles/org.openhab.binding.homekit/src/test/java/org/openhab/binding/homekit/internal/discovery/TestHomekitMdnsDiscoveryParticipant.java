@@ -269,10 +269,10 @@ class TestHomekitMdnsDiscoveryParticipant {
                 .thenReturn(new ServiceInfo[] { other, wanted });
 
         assertEquals(new HomekitEndpoint("10.0.0.12:3333", "test.local:3333"),
-                participant.lookupEndpoint("C1:4D:5B:11:B0:5A"));
+                participant.lookupEndpoint("C1:4D:5B:11:B0:5A", null));
         assertEquals(new HomekitEndpoint("10.0.0.11:2222", "test.local:2222"),
                 participant.getEndpoint("AA:AA:AA:AA:AA:AA"));
-        assertNull(participant.lookupEndpoint("BB:BB:BB:BB:BB:BB"));
+        assertNull(participant.lookupEndpoint("BB:BB:BB:BB:BB:BB", null));
     }
 
     @Test
@@ -298,5 +298,47 @@ class TestHomekitMdnsDiscoveryParticipant {
         // the address in use is gone, so the endpoint changes
         participant.createResult(mockService("10.0.1.13", 51827, "C1:4D:5B:11:B0:5A", 1));
         assertEquals(new HomekitEndpoint("10.0.1.13:51827", "test.local:51827"), notified.getLast());
+    }
+
+    @Test
+    void testLookupKeepsTheEndpointInUseWhenListedOncePerInterface() {
+        List<HomekitEndpoint> notified = new ArrayList<>();
+        participant.addEndpointListener("C1:4D:5B:11:B0:5A", notified::add);
+        participant.createResult(mockService("10.0.1.14", 51827, "C1:4D:5B:11:B0:5A", 1));
+
+        // the accessory is found on two interfaces, the address in use comes last
+        ServiceInfo onFirstInterface = mockService("10.0.0.14", 51827, "C1:4D:5B:11:B0:5A", 1);
+        ServiceInfo onSecondInterface = mockService("10.0.1.14", 51827, "C1:4D:5B:11:B0:5A", 1);
+        when(mdnsClient.list(eq("_hap._tcp.local."), any(Duration.class)))
+                .thenReturn(new ServiceInfo[] { onFirstInterface, onSecondInterface });
+
+        assertEquals(new HomekitEndpoint("10.0.1.14:51827", "test.local:51827"),
+                participant.lookupEndpoint("C1:4D:5B:11:B0:5A", null));
+        assertEquals(1, notified.size(), "no change, so no reconnect");
+    }
+
+    @Test
+    void testLookupPrefersAnotherAddressThanTheFailedOne() {
+        participant.createResult(mockService("10.0.0.15", 51827, "C1:4D:5B:11:B0:5A", 1));
+        HomekitEndpoint failed = new HomekitEndpoint("10.0.0.15:51827", "test.local:51827");
+        ServiceInfo service = mockService("10.0.0.15", 51827, "C1:4D:5B:11:B0:5A", 1);
+        when(service.getInet4Addresses())
+                .thenReturn(new Inet4Address[] { mockInet4("10.0.0.15"), mockInet4("10.0.1.15") });
+        when(mdnsClient.list(eq("_hap._tcp.local."), any(Duration.class))).thenReturn(new ServiceInfo[] { service });
+
+        assertEquals(new HomekitEndpoint("10.0.1.15:51827", "test.local:51827"),
+                participant.lookupEndpoint("C1:4D:5B:11:B0:5A", failed));
+        // with no other address, the failed one is tried again
+        when(service.getInet4Addresses()).thenReturn(new Inet4Address[] { mockInet4("10.0.0.15") });
+        assertEquals(failed, participant.lookupEndpoint("C1:4D:5B:11:B0:5A", failed));
+    }
+
+    @Test
+    void testLookupForgetsAnAccessoryThatIsNoLongerFound() {
+        participant.createResult(mockService("10.0.0.16", 51827, "C1:4D:5B:11:B0:5A", 1));
+        when(mdnsClient.list(eq("_hap._tcp.local."), any(Duration.class))).thenReturn(new ServiceInfo[0]);
+
+        assertNull(participant.lookupEndpoint("C1:4D:5B:11:B0:5A", null));
+        assertNull(participant.getEndpoint("C1:4D:5B:11:B0:5A"));
     }
 }

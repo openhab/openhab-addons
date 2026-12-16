@@ -236,7 +236,7 @@ class TestAccessoryEndpointSelection {
 
         runScheduled();
 
-        verify(participant).lookupEndpoint(UNIQUE_ID);
+        verify(participant).lookupEndpoint(UNIQUE_ID, null);
         ThingStatusInfo status = lastStatus();
         assertEquals(ThingStatus.OFFLINE, status.getStatus());
         assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, status.getStatusDetail());
@@ -254,7 +254,7 @@ class TestAccessoryEndpointSelection {
         ThingStatusInfo status = lastStatus();
         assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
         assertEquals("@text/error.invalid-ip-address", status.getDescription());
-        assertTrue(scheduled.isEmpty(), "no retry for an invalid configuration");
+        assertEquals(1, scheduled.size(), "retried, as mDNS may find the accessory later");
     }
 
     @Test
@@ -315,7 +315,7 @@ class TestAccessoryEndpointSelection {
         scheduled.clear();
         Consumer<HomekitEndpoint> listener = endpointListener();
         List<Integer> scheduledDuringLookup = new ArrayList<>();
-        when(participant.lookupEndpoint(UNIQUE_ID)).thenAnswer(invocation -> {
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenAnswer(invocation -> {
             doReturn(endpoint).when(participant).getEndpoint(UNIQUE_ID);
             listener.accept(endpoint); // the lookup caches the endpoint, which notifies the listeners
             scheduledDuringLookup.add(scheduled.size());
@@ -334,7 +334,7 @@ class TestAccessoryEndpointSelection {
         handler.initialize();
         Consumer<HomekitEndpoint> listener = endpointListener();
         HomekitEndpoint announced = new HomekitEndpoint("127.0.0.1:2", "fake.local:2");
-        when(participant.lookupEndpoint(UNIQUE_ID)).thenAnswer(invocation -> {
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenAnswer(invocation -> {
             // announced just after the lookup missed the accessory
             doReturn(announced).when(participant).getEndpoint(UNIQUE_ID);
             listener.accept(announced);
@@ -353,7 +353,7 @@ class TestAccessoryEndpointSelection {
     void disposeDuringEndpointLookupStopsTheAttempt() throws Exception {
         TestHandler handler = createHandler(config(null));
         handler.initialize();
-        when(participant.lookupEndpoint(UNIQUE_ID)).thenAnswer(invocation -> {
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenAnswer(invocation -> {
             handler.dispose();
             return new HomekitEndpoint("127.0.0.1:2", "fake.local:2");
         });
@@ -385,24 +385,73 @@ class TestAccessoryEndpointSelection {
         listener.accept(announced);
         assertTrue(scheduled.isEmpty(), "a reconnect would be skipped during the upgrade");
 
-        Method fetch = HomekitBaseAccessoryHandler.class.getDeclaredMethod("fetchAccessoriesAfterUpgrade");
+        Method fetch = HomekitBaseAccessoryHandler.class.getDeclaredMethod("fetchAccessoriesAfterUpgrade", int.class);
         fetch.setAccessible(true);
-        fetch.invoke(handler);
+        fetch.invoke(handler, 0);
 
         assertEquals(List.of(2L), delays, "reconnect once the upgrade has finished");
     }
 
     @Test
-    void invalidConfiguredAddressIsAnErrorEvenIfTheAccessoryIsAnnounced() throws Exception {
-        when(participant.getEndpoint(UNIQUE_ID)).thenReturn(new HomekitEndpoint("127.0.0.1:2", "fake.local:2"));
+    void invalidFallbackAddressIsIgnoredWhenTheAccessoryIsAnnounced() throws Exception {
+        ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        this.server = server;
+        CompletableFuture<Boolean> connected = startFakeAccessory(server);
+        when(participant.getEndpoint(UNIQUE_ID))
+                .thenReturn(new HomekitEndpoint("127.0.0.1:" + server.getLocalPort(), "fake.local"));
         TestHandler handler = createHandler(config("not-an-address"));
         handler.initialize();
 
-        runScheduled();
+        assertTimeoutPreemptively(Duration.ofSeconds(30), this::runScheduled);
 
-        ThingStatusInfo status = lastStatus();
-        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
-        assertEquals("@text/error.invalid-ip-address", status.getDescription());
-        verify(macResolver, never()).resolveMac(any());
+        assertTrue(connected.get(1, TimeUnit.SECONDS), "handler must connect to the announced endpoint");
+        assertNotEquals("@text/error.invalid-ip-address", lastStatus().getDescription());
+    }
+
+    @Test
+    void pairingLooksUpTheAccessoryEvenIfItIsKnown() throws Exception {
+        when(keyStore.getAccessoryKey(UNIQUE_ID)).thenReturn(null);
+        when(participant.getEndpoint(UNIQUE_ID)).thenReturn(new HomekitEndpoint("127.0.0.1:2", "fake.local:2"));
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+
+        handler.pair("123-45-678", false);
+
+        verify(participant).lookupEndpoint(UNIQUE_ID, null);
+    }
+
+    @Test
+    void disposeDuringAFailedLookupReportsNoStatus() throws Exception {
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenAnswer(invocation -> {
+            handler.dispose();
+            return null;
+        });
+        clearInvocations(callback);
+
+        runScheduled();
+        this.handler = null;
+
+        verify(callback, never()).statusUpdated(any(Thing.class), any(ThingStatusInfo.class));
+        assertTrue(scheduled.isEmpty(), "no retry after dispose");
+    }
+
+    @Test
+    void announcementOfANewHostNameTriggersReconnect() throws Exception {
+        ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        this.server = server;
+        startFakeAccessory(server);
+        String address = "127.0.0.1:" + server.getLocalPort();
+        when(participant.getEndpoint(UNIQUE_ID)).thenReturn(new HomekitEndpoint(address, "old.local"));
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        assertTimeoutPreemptively(Duration.ofSeconds(30), this::runScheduled);
+        scheduled.clear();
+        delays.clear();
+
+        endpointListener().accept(new HomekitEndpoint(address, "new.local"));
+
+        assertEquals(List.of(2L), delays, "reconnect to send the new Host header");
     }
 }
