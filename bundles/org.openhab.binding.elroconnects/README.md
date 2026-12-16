@@ -83,6 +83,9 @@ It will not be possible to receive alarms and control them from openHAB in this 
 
 ## Channels
 
+When the `connector` is offline, the channels of all devices connected to it are UNDEF.
+They are updated again from the device status when the `connector` is back online.
+
 ### ELRO Connects account
 
 The `account` bridge thing does not have any channels.

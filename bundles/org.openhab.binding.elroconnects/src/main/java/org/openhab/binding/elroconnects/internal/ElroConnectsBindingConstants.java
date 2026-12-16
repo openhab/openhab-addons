@@ -95,6 +95,9 @@ public class ElroConnectsBindingConstants {
     public static final String ENTRY_ALARM = "entryAlarm";
     public static final String MOTION_ALARM = "motionAlarm";
 
+    // Channels only accepting commands, the binding never updates their state
+    public static final Set<String> COMMAND_ONLY_CHANNELS = Set.of(MUTE_ALARM, TEST_ALARM);
+
     // Config properties
     public static final String CONFIG_USERNAME = "username";
     public static final String CONFIG_PASSWORD = "password";
