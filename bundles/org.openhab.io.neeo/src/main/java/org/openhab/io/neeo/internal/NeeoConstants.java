@@ -94,6 +94,9 @@ public class NeeoConstants {
     public static final String CAPABILITY_PATH_PREFIX = "/device";
     public static final String GETLOG = "/curl";
 
+    /** Prefix of a capability path segment holding a base64url encoded value (see NeeoUtil#encodePathValue) */
+    public static final String PATH_VALUE_PREFIX = "b64-";
+
     public static final int CONNECTION_TIMEOUT = 5000;
     public static final int DEFAULT_OPENHAB_PORT = 8080;
 }
