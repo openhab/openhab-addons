@@ -14,6 +14,7 @@
 package org.openhab.binding.tedee.internal.handler;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -61,6 +62,9 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     private TedeeCloudConfiguration cfg = new TedeeCloudConfiguration();
     private final Map<Integer, TedeeKeypadHandler> registeredKeypads = new ConcurrentHashMap<>();
     private volatile boolean disposed;
+
+    private record KeypadRefreshSession(TedeeCloudApi api, Map<Integer, TedeeKeypadHandler> handlers) {
+    }
 
     /**
      * Creates a handler for the Tedee Cloud bridge.
@@ -306,15 +310,15 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     }
 
     private void refreshKeypads(TedeeCloudApi currentApi, List<TedeeLock> locks) {
-        if (!isCurrentApi(currentApi) || registeredKeypads.isEmpty()) {
+        KeypadRefreshSession session = keypadRefreshSession(currentApi);
+        if (session == null) {
             return;
         }
-        Map<Integer, TedeeKeypadHandler> sessionKeypads = Map.copyOf(registeredKeypads);
 
         try {
-            List<TedeeKeypad> keypads = currentApi.getKeypads();
-            if (isCurrentApi(currentApi)) {
-                updateKeypads(currentApi, keypads, locks, sessionKeypads);
+            List<TedeeKeypad> keypads = session.api().getKeypads();
+            if (isCurrentSession(session)) {
+                publishKeypadStates(session, keypads, locks);
             }
         } catch (TedeeApiException e) {
             logger.debug("Tedee Cloud keypad refresh failed: {}", e.getMessage());
@@ -323,25 +327,35 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         }
     }
 
+    private @Nullable KeypadRefreshSession keypadRefreshSession(TedeeCloudApi currentApi) {
+        if (!isCurrentApi(currentApi) || registeredKeypads.isEmpty()) {
+            return null;
+        }
+        return new KeypadRefreshSession(currentApi, Map.copyOf(registeredKeypads));
+    }
+
     private boolean isCurrentApi(TedeeCloudApi currentApi) {
         return !disposed && api == currentApi;
     }
 
-    private void updateKeypads(TedeeCloudApi currentApi, List<TedeeKeypad> keypads, List<TedeeLock> locks,
-            Map<Integer, TedeeKeypadHandler> sessionKeypads) {
-        if (!isCurrentApi(currentApi)) {
+    private boolean isCurrentSession(KeypadRefreshSession session) {
+        return isCurrentApi(session.api());
+    }
+
+    private void publishKeypadStates(KeypadRefreshSession session, List<TedeeKeypad> keypads, List<TedeeLock> locks) {
+        if (!isCurrentSession(session)) {
             return;
         }
 
-        Map<Integer, String> lockNames = new ConcurrentHashMap<>();
+        Map<Integer, String> lockNames = new HashMap<>();
         for (TedeeLock lock : locks) {
             lockNames.put(lock.id, lock.name);
         }
-        if (!isCurrentApi(currentApi)) {
+        if (!isCurrentSession(session)) {
             return;
         }
         for (TedeeKeypad keypad : keypads) {
-            TedeeKeypadHandler handler = sessionKeypads.get(keypad.id);
+            TedeeKeypadHandler handler = session.handlers().get(keypad.id);
             if (handler != null && !disposed) {
                 Integer lockId = keypad.connectedToLockId;
                 handler.updateKeypadData(keypad, lockId == null ? null : lockNames.get(lockId));
