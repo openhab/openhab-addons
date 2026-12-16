@@ -249,7 +249,6 @@
 		<item-type>String</item-type>
 		<label>PIN Command</label>
 		<description>Send CREATE or a JSON PIN creation request.</description>
-		<autoUpdatePolicy>veto</autoUpdatePolicy>
 		<tags>
 			<point>Control</point>
 		</tags>
@@ -258,6 +257,7 @@
 				<option value="CREATE">Create PIN from the PIN input channels</option>
 			</options>
 		</command>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="pin-input">
