@@ -181,8 +181,7 @@ public class PleosApiClient {
             PleosApiException apiEx = buildExceptionFromErrorResponse(status, body, false);
             String errorCode = apiEx.getErrorCode();
 
-            if (!isRetry && errorCode != null
-                    && (PleosApiException.RETRYABLE_TOKEN_CODES.contains(errorCode) || "403".equals(errorCode))) {
+            if (!isRetry && apiEx.isTokenExpiredOrInvalid()) {
                 logger.debug("Token is invalid/expired according to the API (code {}). Renewing token...", errorCode);
                 authenticate();
                 return sendGetRequestInternal(urlPath, responseType, true);

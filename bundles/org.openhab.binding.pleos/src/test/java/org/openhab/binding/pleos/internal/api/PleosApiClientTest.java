@@ -13,9 +13,18 @@
 package org.openhab.binding.pleos.internal.api;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpMethod;
+import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.pleos.internal.model.Brand;
 
@@ -224,5 +233,86 @@ public class PleosApiClientTest {
         PleosApiException serverErrorEx = client.buildExceptionFromErrorResponse(500, serverErrorJson, false);
         assertFalse(serverErrorEx.isAuthError());
         assertTrue(serverErrorEx.isTemporaryError());
+    }
+
+    @Test
+    public void testPermissionDeniedDoesNotTriggerTokenRenewal() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        AtomicInteger tokenRequests = new AtomicInteger();
+
+        when(httpClient.newRequest(anyString())).thenAnswer(invocation -> {
+            String url = invocation.getArgument(0);
+            Request request = mock(Request.class);
+            when(request.method(any(HttpMethod.class))).thenReturn(request);
+            when(request.timeout(anyLong(), any(TimeUnit.class))).thenReturn(request);
+            when(request.headers(any())).thenReturn(request);
+            when(request.body(any())).thenReturn(request);
+
+            ContentResponse response = mock(ContentResponse.class);
+            if (url.contains("personal-token")) {
+                tokenRequests.incrementAndGet();
+                when(response.getStatus()).thenReturn(HttpStatus.OK_200);
+                when(response.getContentAsString())
+                        .thenReturn("{\"data\":{\"accessToken\":\"initial-tok\",\"expiresIn\":3600}}");
+            } else {
+                when(response.getStatus()).thenReturn(HttpStatus.BAD_REQUEST_400);
+                when(response.getContentAsString())
+                        .thenReturn("{\"error\":{\"code\":\"403\",\"message\":\"Forbidden\"}}");
+            }
+            when(request.send()).thenReturn(response);
+            return request;
+        });
+
+        PleosApiClient testClient = new PleosApiClient(httpClient, "dummyClientId", "dummySecret", Brand.HYUNDAI);
+
+        PleosApiException ex = assertThrows(PleosApiException.class,
+                () -> testClient.sendGetRequest("/v1/vehicles/TESTVIN/freezer", String.class));
+        assertTrue(ex.isPermissionDenied());
+        assertEquals("403", ex.getErrorCode());
+        // Only the initial authentication call should happen; 403 must NOT trigger token renewal
+        assertEquals(1, tokenRequests.get());
+    }
+
+    @Test
+    public void testTokenExpiredTriggersSingleTokenRenewalAndRetry() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        AtomicInteger tokenRequests = new AtomicInteger();
+        AtomicInteger dataRequests = new AtomicInteger();
+
+        when(httpClient.newRequest(anyString())).thenAnswer(invocation -> {
+            String url = invocation.getArgument(0);
+            Request request = mock(Request.class);
+            when(request.method(any(HttpMethod.class))).thenReturn(request);
+            when(request.timeout(anyLong(), any(TimeUnit.class))).thenReturn(request);
+            when(request.headers(any())).thenReturn(request);
+            when(request.body(any())).thenReturn(request);
+
+            ContentResponse response = mock(ContentResponse.class);
+            if (url.contains("personal-token")) {
+                int count = tokenRequests.incrementAndGet();
+                when(response.getStatus()).thenReturn(HttpStatus.OK_200);
+                when(response.getContentAsString())
+                        .thenReturn("{\"data\":{\"accessToken\":\"tok-" + count + "\",\"expiresIn\":3600}}");
+            } else {
+                int attempt = dataRequests.incrementAndGet();
+                if (attempt == 1) {
+                    when(response.getStatus()).thenReturn(HttpStatus.BAD_REQUEST_400);
+                    when(response.getContentAsString())
+                            .thenReturn("{\"error\":{\"code\":\"40003\",\"message\":\"Token expired\"}}");
+                } else {
+                    when(response.getStatus()).thenReturn(HttpStatus.OK_200);
+                    when(response.getContentAsString()).thenReturn("\"ok\"");
+                }
+            }
+            when(request.send()).thenReturn(response);
+            return request;
+        });
+
+        PleosApiClient testClient = new PleosApiClient(httpClient, "dummyClientId", "dummySecret", Brand.HYUNDAI);
+
+        String result = testClient.sendGetRequest("/v1/vehicles/TESTVIN/driving", String.class);
+        assertEquals("ok", result);
+        assertEquals(2, tokenRequests.get());
+        assertEquals(2, dataRequests.get());
     }
 }
