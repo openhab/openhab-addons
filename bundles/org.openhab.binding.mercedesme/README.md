@@ -748,9 +748,6 @@ It is `UNDEF` if there is no text, for example after `ok`, `timeout` and `no-con
 
 The result tells what the Mercedes API reports, not whether the vehicle applied the values.
 `ok` does not prove that the vehicle applied them.
-`failed` does not prove the opposite: a temperature command can end `failed` with the error `6501` for some temperatures.
-The meaning of `6501` is unknown, it comes without a message text.
-In the observed cases the vehicle had reported the new temperature as set.
 `timeout` and `no-connection` do not prove that the vehicle did nothing.
 A command which waited 120 seconds for a connection is dropped and not sent later, also when a newer command replaced it.
 A command which is still waiting when the Thing is disabled or initialized again is dropped as well.
