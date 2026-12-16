@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -387,7 +388,8 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
     public void replayCachedEntityState(String entityId) {
         EntityState cachedState = lastKnownStates.get(entityId);
         if (cachedState != null) {
-            cacheAndDispatchSnapshot(cachedState);
+            // Only dispatch: writing the state back could overwrite a newer one received in the meantime
+            dispatchSnapshot(cachedState);
         }
     }
 
@@ -749,12 +751,15 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
 
         List<String> removedEntities = compressedEvent.r;
         if (removedEntities != null) {
+            Set<HassBridgeDeviceHandler> affectedHandlers = new HashSet<>();
             for (String removedEntityId : removedEntities) {
                 if (!removedEntityId.isBlank()) {
                     lastKnownStates.remove(removedEntityId);
+                    affectedHandlers.addAll(entityHandlers.getOrDefault(removedEntityId, Set.of()));
                 }
             }
             syncWeatherForecastSubscriptions();
+            affectedHandlers.forEach(HassBridgeDeviceHandler::onEntityStatesRemoved);
         }
     }
 
@@ -792,16 +797,6 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
         if (handlers != null) {
             handlers.forEach(handler -> handler.onEntityStateUpdate(state));
         }
-    }
-
-    private void cacheAndDispatchSnapshot(EntityState state) {
-        String entityId = state.entityId();
-        if (!EntityUtils.isValidEntityId(entityId)) {
-            return;
-        }
-        lastKnownStates.put(entityId, state);
-        syncWeatherForecastSubscriptions();
-        dispatchSnapshot(state);
     }
 
     private void dispatchSnapshot(EntityState state) {
