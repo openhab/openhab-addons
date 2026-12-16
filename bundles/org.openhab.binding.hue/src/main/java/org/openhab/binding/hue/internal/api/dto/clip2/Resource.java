@@ -18,6 +18,7 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -1118,7 +1119,7 @@ public class Resource {
     }
 
     public Resource setType(ResourceType resourceType) {
-        this.type = resourceType.name().toLowerCase();
+        this.type = resourceType.name().toLowerCase(Locale.ROOT);
         return this;
     }
 
@@ -1126,7 +1127,7 @@ public class Resource {
     public String toString() {
         String id = this.id;
         return String.format("id:%s, type:%s", Objects.nonNull(id) ? id : "?" + " ".repeat(35),
-                getType().name().toLowerCase());
+                getType().name().toLowerCase(Locale.ROOT));
     }
 
     /**

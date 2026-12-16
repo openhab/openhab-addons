@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.hue.internal.api.dto.clip2.enums;
 
+import java.util.Locale;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -138,7 +139,7 @@ public enum Archetype {
     public static Archetype of(@Nullable String value) {
         if (value != null) {
             try {
-                return valueOf(value.toUpperCase());
+                return valueOf(value.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 // fall through
             }
@@ -149,6 +150,6 @@ public enum Archetype {
     @Override
     public String toString() {
         String s = this.name().replace("_", " ");
-        return s.substring(0, 1).toUpperCase() + s.substring(1).toLowerCase();
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1).toLowerCase(Locale.ROOT);
     }
 }

@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
+import java.util.Locale;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.hue.internal.api.dto.clip2.enums.ButtonEventType;
@@ -42,7 +44,7 @@ public class Button {
         }
 
         try {
-            return ButtonEventType.valueOf(lastEvent.toUpperCase());
+            return ButtonEventType.valueOf(lastEvent.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return null;
         }

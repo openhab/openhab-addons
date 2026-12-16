@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.hue.internal.api.dto.clip2.enums;
 
+import java.util.Locale;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
@@ -48,7 +50,7 @@ public enum SoundValue {
     public static SoundValue of(@Nullable String value) {
         if (value != null) {
             try {
-                return valueOf(value.toUpperCase());
+                return valueOf(value.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 // fall through
             }
