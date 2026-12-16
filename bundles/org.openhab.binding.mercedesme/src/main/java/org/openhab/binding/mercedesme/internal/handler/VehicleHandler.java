@@ -660,11 +660,11 @@ public class VehicleHandler extends BaseThingHandler {
             celsius = converted.doubleValue();
         } else {
             celsius = temperature.doubleValue();
-            // Math.round(NaN) would turn an unknown value into 0.0 °C
-            if (!Double.isFinite(celsius)) {
-                logger.trace("Cannot handle temperature {}", temperature);
-                return null;
-            }
+        }
+        // Math.round(NaN) would turn an unknown value into 0.0 °C
+        if (!Double.isFinite(celsius)) {
+            logger.trace("Cannot handle temperature {}", temperature);
+            return null;
         }
         return Math.round(celsius * 2) / 2.0;
     }

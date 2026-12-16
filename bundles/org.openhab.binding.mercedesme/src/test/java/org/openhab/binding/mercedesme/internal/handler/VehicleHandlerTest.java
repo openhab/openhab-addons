@@ -56,6 +56,7 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -1803,6 +1804,18 @@ class VehicleHandlerTest {
         assertFalse(f.handler().setTemperatures(Float.NaN, null, null, null), "Float NaN");
         assertFalse(f.handler().setTemperatures(new BigDecimal("1e400"), null, null, null),
                 "BigDecimal beyond double range");
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
+    void whenGivenQuantityIsBeyondTheDoubleRangeThenNothingIsSentAndResultIsFalse() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+
+        boolean sent = f.handler().setTemperatures(new QuantityType<>(new BigDecimal("1e309"), SIUnits.CELSIUS), 22,
+                null, null);
+
+        assertFalse(sent);
         assertTrue(f.sent().isEmpty(), "Nothing sent");
     }
 
