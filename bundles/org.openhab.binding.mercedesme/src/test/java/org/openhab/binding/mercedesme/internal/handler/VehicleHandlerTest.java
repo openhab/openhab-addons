@@ -2965,6 +2965,49 @@ class VehicleHandlerTest {
         assertFalse(f.handler().eventStorage.containsKey(CMD_ERROR), "stored state of cmd-error is removed");
     }
 
+    @Test
+    @Timeout(60)
+    void whenARefreshRacesWithTheResultThenTheResultIsNotOverwrittenByPending() throws InterruptedException {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        f.listener().clearUpdates();
+        ChannelUID resultChannel = new ChannelUID(f.thingUid(), GROUP_COMMAND, "cmd-result");
+        Thread refresher;
+        // the test thread holds the handler monitor, so the refresh waits while the result is published
+        synchronized (f.handler()) {
+            refresher = startThread("refresher", () -> f.handler().handleCommand(resultChannel, RefreshType.REFRESH));
+            awaitBlocked(refresher);
+            deliver(f, PROCESS, "", CommandState.FINISHED);
+        }
+        join(refresher);
+
+        List<String> results = f.listener().updates(CMD_RESULT);
+        assertEquals(resultUpdate("ok"), results.get(results.size() - 1), "last published result");
+        assertEquals("ok", commandState(f, CMD_RESULT).toString());
+        ChannelStateMap stored = f.handler().eventStorage.get(CMD_RESULT);
+        assertNotNull(stored);
+        assertEquals("ok", stored.getState().toString(), "stored result");
+    }
+
+    @Test
+    @Timeout(60)
+    void whenARefreshRacesWithDisposeThenNothingIsPublishedOrStoredAfterwards() throws InterruptedException {
+        HvacFixture f = createTrackingFixture();
+        link(f, sendCommand(f));
+        ChannelUID resultChannel = new ChannelUID(f.thingUid(), GROUP_COMMAND, "cmd-result");
+        Thread refresher;
+        synchronized (f.handler()) {
+            refresher = startThread("refresher", () -> f.handler().handleCommand(resultChannel, RefreshType.REFRESH));
+            awaitBlocked(refresher);
+            f.handler().dispose();
+            f.listener().clearUpdates();
+        }
+        join(refresher);
+
+        assertEquals(List.of(), commandUpdates(f), "nothing is published after dispose");
+        assertFalse(f.handler().eventStorage.containsKey(CMD_RESULT), "stored state of cmd-result stays removed");
+    }
+
     // Logging
 
     @Test

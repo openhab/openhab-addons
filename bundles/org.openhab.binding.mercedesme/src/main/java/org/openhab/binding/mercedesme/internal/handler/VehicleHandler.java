@@ -220,6 +220,12 @@ public class VehicleHandler extends BaseThingHandler {
         }
     }
 
+    private static boolean isCommandResultChannel(ChannelUID channelUID) {
+        String channel = channelUID.getIdWithoutGroup();
+        return GROUP_COMMAND.equals(channelUID.getGroupId()) && (OH_CHANNEL_CMD_RESULT.equals(channel)
+                || OH_CHANNEL_CMD_ID.equals(channel) || OH_CHANNEL_CMD_ERROR.equals(channel));
+    }
+
     /** The account a command is sent through, bound to the handler lifecycle in which it was captured. */
     record CommandTarget(AccountHandler account, long lifecycle) {
     }
@@ -269,6 +275,16 @@ public class VehicleHandler extends BaseThingHandler {
         logger.trace("Received command {} {} for {}", command.getClass(), command, channelUID);
 
         if (command instanceof RefreshType) {
+            if (isCommandResultChannel(channelUID)) {
+                // same monitor as the publication and dispose(), and no write back, so a stale value cannot return
+                synchronized (this) {
+                    ChannelStateMap tracked = eventStorage.get(channelUID.getId());
+                    if (tracked != null) {
+                        updateState(channelUID, tracked.getState());
+                    }
+                }
+                return;
+            }
             // deliver from event storage
             ChannelStateMap csm = eventStorage.get(channelUID.getId());
             if (csm != null) {
