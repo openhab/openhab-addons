@@ -280,11 +280,13 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
                 .map(bridgeHandler::getCachedEntityState) //
                 .filter(Objects::nonNull) //
                 .toList();
-        // The bridge may still be dispatching an entity event to this handler while it is disposed, and the framework
-        // keeps the callback until after dispose() returns. Checking under the lock dispose() sets the flag with keeps
-        // such an event from bringing back a status for a Thing that is shutting down.
+        // Entity events can reach this handler while it is shut down: the framework marks the Thing UNINITIALIZED
+        // before calling dispose() and keeps the callback until after it returns. When other device Things are
+        // disposed first, the bridge re-subscribes and Home Assistant answers with a snapshot that lands in exactly
+        // that window. A handler that is still registered only sees UNINITIALIZED then, as the framework sets
+        // INITIALIZING before initialize(), so neither case may bring back a status for a Thing that is shutting down.
         synchronized (this) {
-            if (disposed) {
+            if (disposed || getThing().getStatus() == ThingStatus.UNINITIALIZED) {
                 return;
             }
             if (cachedStates.stream().anyMatch(entityState -> !entityState.isUnavailable())) {

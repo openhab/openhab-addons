@@ -55,8 +55,8 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
-import org.openhab.core.thing.internal.ThingImpl;
 import org.openhab.core.thing.binding.builder.ThingStatusInfoBuilder;
+import org.openhab.core.thing.internal.ThingImpl;
 import org.openhab.core.thing.type.ChannelKind;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
@@ -141,6 +141,8 @@ class HassBridgeDeviceHandlerTest {
         thingConfiguration.put("entityIds", List.of(ENTITY_ID));
         Thing thing = ThingBuilder.create(HassBridgeBindingConstants.THING_TYPE_DEVICE, thingUID).withBridge(bridgeUID)
                 .withConfiguration(thingConfiguration).build();
+        // the framework sets INITIALIZING before it calls initialize()
+        thing.setStatusInfo(ThingStatusInfoBuilder.create(ThingStatus.INITIALIZING).build());
 
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         Bridge bridge = mock(Bridge.class);
@@ -148,6 +150,14 @@ class HassBridgeDeviceHandlerTest {
         when(bridge.getConfiguration()).thenReturn(new Configuration());
         when(callback.getBridge(bridgeUID)).thenReturn(bridge);
         when(bridge.getHandler()).thenReturn(bridgeHandler);
+        // like the thing registry, keep the status when the handler updates its thing
+        AtomicReference<Thing> currentThing = new AtomicReference<>(thing);
+        doAnswer(invocation -> {
+            Thing updatedThing = invocation.getArgument(0);
+            ((ThingImpl) updatedThing).setStatusInfo(currentThing.get().getStatusInfo());
+            currentThing.set(updatedThing);
+            return null;
+        }).when(callback).thingUpdated(any(Thing.class));
 
         bridgeHandler.onDeviceRegistrySnapshot(List.of());
         bridgeHandler.onEntityRegistrySnapshot(List
@@ -417,7 +427,10 @@ class HassBridgeDeviceHandlerTest {
                 JsonParser.parseString("{\"entity_id\":\"event.missing_button\",\"labels\":[],\"disabled_by\":null}")
                         .getAsJsonObject()));
         doAnswer(invocation -> {
-            thingRef.set(invocation.getArgument(0));
+            // like the thing registry, keep the status when the handler updates its thing
+            Thing updatedThing = invocation.getArgument(0);
+            ((ThingImpl) updatedThing).setStatusInfo(thingRef.get().getStatusInfo());
+            thingRef.set(updatedThing);
             return null;
         }).when(callback).thingUpdated(any(Thing.class));
         doAnswer(invocation -> {
@@ -429,6 +442,8 @@ class HassBridgeDeviceHandlerTest {
                 mock(HassBridgeDynamicStateDescriptionProvider.class),
                 mock(HassBridgeDynamicCommandDescriptionProvider.class));
         handler.setCallback(callback);
+        // the framework sets INITIALIZING before it calls initialize()
+        ((ThingImpl) thingRef.get()).setStatusInfo(ThingStatusInfoBuilder.create(ThingStatus.INITIALIZING).build());
         handler.initialize();
 
         CompressedEntityState availableState = new CompressedEntityState();
@@ -536,6 +551,8 @@ class HassBridgeDeviceHandlerTest {
         AtomicReference<Thing> thingRef = new AtomicReference<>(
                 ThingBuilder.create(HassBridgeBindingConstants.THING_TYPE_DEVICE, thingUID).withBridge(bridgeUID)
                         .withConfiguration(thingConfiguration).build());
+        // the framework sets INITIALIZING before it calls initialize()
+        thingRef.get().setStatusInfo(ThingStatusInfoBuilder.create(ThingStatus.INITIALIZING).build());
 
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         Bridge bridge = mock(Bridge.class);
@@ -549,7 +566,10 @@ class HassBridgeDeviceHandlerTest {
                 JsonParser.parseString("{\"entity_id\":\"event.new_button\",\"labels\":[],\"disabled_by\":null}")
                         .getAsJsonObject()));
         doAnswer(invocation -> {
-            thingRef.set(invocation.getArgument(0));
+            // like the thing registry, keep the status when the handler updates its thing
+            Thing updatedThing = invocation.getArgument(0);
+            ((ThingImpl) updatedThing).setStatusInfo(thingRef.get().getStatusInfo());
+            thingRef.set(updatedThing);
             return null;
         }).when(callback).thingUpdated(any(Thing.class));
         doAnswer(invocation -> {
@@ -699,6 +719,16 @@ class HassBridgeDeviceHandlerTest {
     }
 
     @Test
+    void doesNotUpdateStatusWhileFrameworkIsDisposingThing() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        fixture.thing.setStatusInfo(ThingStatusInfoBuilder.create(ThingStatus.UNINITIALIZED).build());
+
+        fixture.handler.onEntityStateSnapshot(fixture.cache(new EntityState(ENTITY_ID, "21.5", Map.of())));
+
+        verify(fixture.callback, never()).statusUpdated(any(Thing.class), any(ThingStatusInfo.class));
+    }
+
+    @Test
     void ignoresEntityStateAfterDispose() throws ReflectiveOperationException {
         HandlerFixture fixture = new HandlerFixture(ChannelKind.TRIGGER);
         fixture.cache(fixture.entityState);
@@ -731,6 +761,7 @@ class HassBridgeDeviceHandlerTest {
                     .withConfiguration(channelConfiguration).build();
             thing = ThingBuilder.create(HassBridgeBindingConstants.THING_TYPE_DEVICE, thingUID).withBridge(bridgeUID)
                     .withChannel(channel).build();
+            thing.setStatusInfo(ThingStatusInfoBuilder.create(ThingStatus.INITIALIZING).build());
 
             Bridge bridge = mock(Bridge.class);
             when(callback.getBridge(bridgeUID)).thenReturn(bridge);
