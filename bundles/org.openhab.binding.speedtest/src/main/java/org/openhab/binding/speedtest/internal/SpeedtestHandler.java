@@ -240,8 +240,15 @@ public class SpeedtestHandler extends BaseThingHandler {
             long delay = backoffMinutes(initFailures, INIT_RETRY_INITIAL_MINUTES, INIT_RETRY_MAX_MINUTES);
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.communication-error.init");
             logger.debug("Retrying Speedtest initialization in {} minutes", delay);
-            initializationJob = scheduler.schedule(() -> initializeAsync(currentInitId), delay, TimeUnit.MINUTES);
+            initializationJob = scheduleInitializationRetryJob(() -> initializeAsync(currentInitId), delay);
         }
+    }
+
+    /**
+     * Schedule a retry of the initialization, can be overridden for tests.
+     */
+    ScheduledFuture<?> scheduleInitializationRetryJob(Runnable initialization, long delayMinutes) {
+        return scheduler.schedule(initialization, delayMinutes, TimeUnit.MINUTES);
     }
 
     /**

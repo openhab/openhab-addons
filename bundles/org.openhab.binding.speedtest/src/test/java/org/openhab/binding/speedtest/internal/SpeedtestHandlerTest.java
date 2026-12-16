@@ -24,7 +24,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,11 +40,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -381,7 +383,7 @@ class SpeedtestHandlerTest {
     }
 
     @Test
-    void failedInitializationIsRetried() throws Exception {
+    void failedInitializationIsRetriedUntilSuccessful() throws Exception {
         Map<String, Object> configuration = new HashMap<>();
         configuration.put("execPath", "test-speedtest");
         configuration.put("refreshInterval", 0);
@@ -392,16 +394,30 @@ class SpeedtestHandlerTest {
 
         try {
             handler.initialize();
-            assertTrue(handler.versionRequested.await(1, TimeUnit.SECONDS));
-            verify(callback, timeout(1000).atLeast(2)).statusUpdated(any(), any());
+            Runnable firstRetry = handler.retries.poll(1, TimeUnit.SECONDS);
+            assertNotNull(firstRetry);
+            assertEquals(1, handler.versionRequests.get());
+            assertEquals(List.of(1L), handler.retryDelays);
+            ThingStatusInfo status = reportedStatuses.get(reportedStatuses.size() - 1);
+            assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, status.getStatusDetail());
+            assertEquals("@text/offline.communication-error.init", status.getDescription());
+
+            // the retry fails again and schedules the next retry with a longer delay
+            firstRetry.run();
+            assertEquals(2, handler.versionRequests.get());
+            assertEquals(List.of(1L, 2L), handler.retryDelays);
+            Runnable secondRetry = handler.retries.poll();
+            assertNotNull(secondRetry);
+
+            // the next retry succeeds
+            handler.version = "Speedtest by Ookla 1.2.0.84 (ea6b6773cf) Linux/x86_64-linux-musl";
+            secondRetry.run();
+            assertEquals(3, handler.versionRequests.get());
+            assertEquals(ThingStatus.ONLINE, reportedStatuses.get(reportedStatuses.size() - 1).getStatus());
+            assertTrue(handler.retries.isEmpty());
         } finally {
             handler.dispose();
         }
-
-        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
-        assertEquals(ThingStatus.OFFLINE, lastStatus.getStatus());
-        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, lastStatus.getStatusDetail());
-        assertEquals("@text/offline.communication-error.init", lastStatus.getDescription());
     }
 
     private List<ThingStatusInfo> recordStatuses() {
@@ -668,7 +684,10 @@ class SpeedtestHandlerTest {
     }
 
     private static class NoVersionHandler extends SpeedtestHandler {
-        private final CountDownLatch versionRequested = new CountDownLatch(1);
+        final AtomicInteger versionRequests = new AtomicInteger();
+        final BlockingQueue<Runnable> retries = new LinkedBlockingQueue<>();
+        final List<Long> retryDelays = new CopyOnWriteArrayList<>();
+        volatile String version = "";
 
         NoVersionHandler(Thing thing, TimeZoneProvider timeZoneProvider) {
             super(thing, timeZoneProvider);
@@ -690,9 +709,19 @@ class SpeedtestHandlerTest {
         }
 
         @Override
+        ScheduledFuture<?> scheduleInitializationRetryJob(Runnable initialization, long delayMinutes) {
+            retryDelays.add(delayMinutes);
+            retries.add(initialization);
+            return mock(ScheduledFuture.class);
+        }
+
+        @Override
         protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
-            versionRequested.countDown();
-            return type == String.class ? type.cast("") : null;
+            if (type == String.class && arguments.contains("-V")) {
+                versionRequests.incrementAndGet();
+                return type.cast(version);
+            }
+            return null;
         }
     }
 
