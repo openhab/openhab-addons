@@ -60,11 +60,11 @@ public final class DerivedChannelCalculator {
         }
 
         Instant now = clock.instant();
-        JsonObject print = state.component("print_stats");
+        JsonObject print = state.componentView("print_stats");
         Double elapsed = nonNegative(number(print, "print_duration"));
         Double total = nonNegative(number(print, "total_duration"));
-        Double progress = number(state.component("virtual_sdcard"), "progress");
-        Double duration = nonNegative(number(state.metadata(), "estimated_time"));
+        Double progress = number(state.componentView("virtual_sdcard"), "progress");
+        Double duration = nonNegative(number(state.metadataView(), "estimated_time"));
         if (elapsed != null && elapsed >= 60 && progress != null && progress >= 0.01 && progress <= 1) {
             duration = elapsed / progress;
         }
@@ -96,7 +96,7 @@ public final class DerivedChannelCalculator {
                 : null;
         Double finishedLayers = currentLayer == null ? null : positive(currentLayer - (complete ? 0 : 1));
         Double average = elapsed != null && finishedLayers != null ? elapsed / finishedLayers : null;
-        Double filamentRemaining = difference(nonNegative(number(state.metadata(), "filament_total")),
+        Double filamentRemaining = difference(nonNegative(number(state.metadataView(), "filament_total")),
                 nonNegative(number(print, "filament_used")));
         return new PrintEstimate(job, status, start, duration, remaining, finish, difference(totalLayer, currentLayer),
                 layerProgress, filamentRemaining, average);
@@ -145,7 +145,7 @@ public final class DerivedChannelCalculator {
     public @Nullable Boolean heatersActive(PrinterState state, Collection<String> heaters) {
         boolean unknown = !state.ready();
         for (String heater : heaters) {
-            Double target = number(state.component(heater), "target");
+            Double target = number(state.componentView(heater), "target");
             if (target != null && target > 0) {
                 return true;
             }

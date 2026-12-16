@@ -67,6 +67,26 @@ class PrinterStateTest {
         assertSame(restarted, restarted.withMetadata(json("{}"), first.job()));
     }
 
+    @Test
+    void authoritativeSnapshotRemovesMissingComponentsAndFields() {
+        var state = new PrinterState().replaceSnapshot(json("""
+                {"extruder":{"temperature":199,"target":200},"fan":{"speed":1}}
+                """), 10, NOW);
+        var changes = json("""
+                {"extruder":{"temperature":null}}
+                """);
+        var delta = state.merge(changes, 11, NOW);
+        assertTrue(delta.component("extruder").get("temperature").isJsonNull());
+        assertTrue(delta.component("extruder").has("target"));
+        assertTrue(delta.component("fan").has("speed"));
+        var snapshot = delta.replaceSnapshot(changes, 12, NOW);
+        assertFalse(snapshot.component("extruder").has("target"));
+        assertFalse(snapshot.component("fan").has("speed"));
+        assertSame(snapshot, snapshot.replaceSnapshot(json("{}"), 11, NOW));
+        changes.getAsJsonObject("extruder").addProperty("temperature", 90);
+        assertTrue(snapshot.component("extruder").get("temperature").isJsonNull());
+    }
+
     static JsonObject json(String value) {
         return JsonParser.parseString(value).getAsJsonObject();
     }

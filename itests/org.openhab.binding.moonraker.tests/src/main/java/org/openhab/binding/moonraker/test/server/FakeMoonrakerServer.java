@@ -35,7 +35,9 @@ import org.eclipse.jetty.server.handler.ContextHandler;
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.websocket.server.WebSocketUpgradeHandler;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
@@ -57,7 +59,7 @@ public final class FakeMoonrakerServer implements AutoCloseable {
             String body, @Nullable String query) {
     }
 
-    public record DelayedQuery(CountDownLatch captured, CountDownLatch release) {
+    public record DelayedQuery(CountDownLatch captured, CountDownLatch release, boolean fail) {
     }
 
     private final FakePrinter printer = new FakePrinter();
@@ -67,6 +69,9 @@ public final class FakeMoonrakerServer implements AutoCloseable {
     private final List<FakeMoonrakerWebSocket> sockets = new CopyOnWriteArrayList<>();
     private final AtomicInteger subscriptions = new AtomicInteger();
     private final AtomicReference<@Nullable DelayedQuery> delay = new AtomicReference<>();
+    private final AtomicReference<@Nullable DelayedQuery> commandDelay = new AtomicReference<>();
+    private final AtomicReference<@Nullable URI> upgradeRedirect = new AtomicReference<>();
+    private final AtomicReference<@Nullable String> notFound = new AtomicReference<>();
     private final AtomicReference<@Nullable String> malformed = new AtomicReference<>();
     private final AtomicReference<@Nullable String> error = new AtomicReference<>();
     private final Authentication authentication;
@@ -86,7 +91,11 @@ public final class FakeMoonrakerServer implements AutoCloseable {
         WebSocketUpgradeHandler upgrade = WebSocketUpgradeHandler.from(jetty, context, container -> {
             container.addMapping("/websocket", (request, response, callback) -> {
                 record(request, "/websocket", "");
-                if (!available || !webSocketsAvailable) {
+                URI redirect = upgradeRedirect.get();
+                if (redirect != null) {
+                    response.setStatus(302);
+                    response.getHeaders().put(HttpHeader.LOCATION, redirect.toString());
+                } else if (!available || !webSocketsAvailable) {
                     response.setStatus(503);
                 } else if (!authorized(request)) {
                     response.setStatus(401);
@@ -164,9 +173,31 @@ public final class FakeMoonrakerServer implements AutoCloseable {
     }
 
     public DelayedQuery delayNextQuery() {
-        DelayedQuery pending = new DelayedQuery(new CountDownLatch(1), new CountDownLatch(1));
+        return delayQuery(false);
+    }
+
+    public DelayedQuery delayNextFailedQuery() {
+        return delayQuery(true);
+    }
+
+    private DelayedQuery delayQuery(boolean fail) {
+        DelayedQuery pending = new DelayedQuery(new CountDownLatch(1), new CountDownLatch(1), fail);
         delay.set(pending);
         return pending;
+    }
+
+    public DelayedQuery delayNextCommand() {
+        DelayedQuery pending = new DelayedQuery(new CountDownLatch(1), new CountDownLatch(1), false);
+        commandDelay.set(pending);
+        return pending;
+    }
+
+    public void redirectUpgrade(URI location) {
+        upgradeRedirect.set(location);
+    }
+
+    public void notFoundNext(String path) {
+        notFound.set(path);
     }
 
     public void malformNext(String path) {
@@ -206,6 +237,10 @@ public final class FakeMoonrakerServer implements AutoCloseable {
             send(response, callback, 503, "{}");
             return true;
         }
+        if (consume(notFound, path)) {
+            send(response, callback, 404, "{}");
+            return true;
+        }
         if (consume(malformed, path)) {
             send(response, callback, 200, "{malformed");
             return true;
@@ -219,11 +254,22 @@ public final class FakeMoonrakerServer implements AutoCloseable {
             return true;
         }
 
+        if ("/printer/objects/query".equals(path)) {
+            DelayedQuery pending = delay.getAndSet(null);
+            JsonObject snapshot = query(request);
+            awaitRelease(pending);
+            if (pending != null && pending.fail()) {
+                send(response, callback, 503, "{}");
+            } else {
+                result(response, callback, snapshot);
+            }
+            return true;
+        }
+
         JsonElement result = switch (path) {
             case "/server/info" -> printer.info();
             case "/printer/info" -> FakePrinter.fixture("printer");
             case "/printer/objects/list" -> printer.names();
-            case "/printer/objects/query" -> query();
             case "/server/files/metadata" -> FakePrinter.fixture("metadata");
             case "/machine/proc_stats" -> FakePrinter.fixture("system");
             case "/server/files/directory" -> FakePrinter.fixture("disk");
@@ -242,6 +288,7 @@ public final class FakeMoonrakerServer implements AutoCloseable {
                 yield new JsonPrimitive("ok");
             }
             case "/printer/gcode/script" -> {
+                awaitRelease(commandDelay.getAndSet(null));
                 gcode(FakePrinter.json(body).get("script").getAsString());
                 yield new JsonPrimitive("ok");
             }
@@ -275,16 +322,30 @@ public final class FakeMoonrakerServer implements AutoCloseable {
         }
     }
 
-    private JsonObject query() throws InterruptedException, IOException {
-        JsonObject snapshot = printer.snapshot();
-        DelayedQuery pending = delay.getAndSet(null);
+    private JsonObject query(Request request) {
+        JsonObject selection = new JsonObject();
+        for (var field : Request.extractQueryParameters(request)) {
+            String attributes = field.getValue();
+            if (attributes == null || attributes.isEmpty()) {
+                selection.add(field.getName(), JsonNull.INSTANCE);
+            } else {
+                JsonArray names = new JsonArray();
+                for (String name : attributes.split(",")) {
+                    names.add(name);
+                }
+                selection.add(field.getName(), names);
+            }
+        }
+        return printer.snapshot(selection);
+    }
+
+    private static void awaitRelease(@Nullable DelayedQuery pending) throws InterruptedException, IOException {
         if (pending != null) {
             pending.captured().countDown();
             if (!pending.release().await(8, TimeUnit.SECONDS)) {
-                throw new IOException("Test did not release its delayed query");
+                throw new IOException("Test did not release its delayed response");
             }
         }
-        return snapshot;
     }
 
     private void authenticate(String path, Response response, Callback callback, String body) {
@@ -341,6 +402,10 @@ public final class FakeMoonrakerServer implements AutoCloseable {
 
     @Override
     public void close() throws Exception {
+        DelayedQuery command = commandDelay.getAndSet(null);
+        if (command != null) {
+            command.release().countDown();
+        }
         DelayedQuery pending = delay.getAndSet(null);
         if (pending != null) {
             pending.release().countDown();

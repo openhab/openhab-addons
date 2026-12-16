@@ -50,9 +50,12 @@ class MoonrakerWebSocketClientTest {
                 """);
         client.subscriptionResult().join();
         assertEquals(3, events.size());
-        assertEquals(10, assertInstanceOf(Status.class, events.get(0)).eventTime());
+        Status snapshot = assertInstanceOf(Status.class, events.get(0));
+        assertEquals(10, snapshot.eventTime());
+        assertTrue(snapshot.snapshot());
         var delta = assertInstanceOf(Status.class, events.get(1));
         assertEquals(11, delta.eventTime());
+        assertFalse(delta.snapshot());
         assertEquals(203, delta.status().getAsJsonObject("extruder").get("temperature").getAsInt());
         assertEquals(Lifecycle.KLIPPY_READY, events.get(2));
         client.close();

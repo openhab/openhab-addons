@@ -15,6 +15,7 @@ package org.openhab.binding.moonraker.test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.openhab.binding.moonraker.test.server.FakePrinter.json;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -74,5 +75,23 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
                 () -> assertEquals(0.0,
                         assertInstanceOf(QuantityType.class, remaining.getState()).toUnit("s").doubleValue(), 0.001),
                 10000, 50);
+    }
+
+    @Test
+    public void simulatorSelectsRequestedObjectsAndAvailableFields() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of());
+        online(fake);
+        var connection = fake.url()
+                .resolve("/proxy/printer/objects/query"
+                        + "?heater_generic%20chamber=target,unavailable&temperature_sensor%20absent=temperature")
+                .toURL().openConnection();
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(5000);
+        try (var body = connection.getInputStream()) {
+            var status = json(new String(body.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject("result")
+                    .getAsJsonObject("status");
+            assertEquals(java.util.Set.of("heater_generic chamber"), status.keySet());
+            assertEquals(java.util.Set.of("target"), status.getAsJsonObject("heater_generic chamber").keySet());
+        }
     }
 }

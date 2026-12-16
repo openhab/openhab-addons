@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -28,8 +29,11 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.moonraker.internal.api.MoonrakerRestClient.Failure;
 import org.openhab.binding.moonraker.internal.config.PrinterConfiguration.ConnectionConfiguration;
+import org.openhab.binding.moonraker.internal.config.PrinterConfiguration.TrustedConfiguration;
 
 import com.google.gson.JsonObject;
 
@@ -42,6 +46,34 @@ class MoonrakerRestClientTest {
     private final ContentResponse response = mock(ContentResponse.class);
     private final MoonrakerRestClient rest = new MoonrakerRestClient(client,
             new ConnectionConfiguration(URI.create("https://printer:8443/moonraker"), Duration.ofSeconds(10)));
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{}", "{\"klippy_connected\":\"true\",\"klippy_state\":\"ready\"}", "{\"objects\":[42]}",
+            "{\"eventtime\":\"2\",\"status\":{}}", "{\"eventtime\":2,\"status\":null}" })
+    void rejectsMalformedMandatoryResponses(String result) throws Exception {
+        var api = apiReturning(result);
+        assertThrows(Failure.class, api::serverInfo);
+        assertThrows(Failure.class, api::objects);
+        assertThrows(Failure.class, () -> api.query(Map.of("toolhead", "position")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "null", "false", "{}", "\"OK\"", "0" })
+    void rejectsInvalidAcknowledgementsWithoutReplaying(String result) throws Exception {
+        var api = apiReturning(result);
+        assertThrows(Failure.class, () -> api.start("cube.gcode"));
+        assertThrows(Failure.class, () -> api.printControl("cancel"));
+        assertThrows(Failure.class, () -> api.gcode("M220 S100"));
+        verify(request, times(3)).send();
+    }
+
+    private MoonrakerApi apiReturning(String result) throws Exception {
+        when(client.newRequest(any(URI.class))).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+        when(response.getContentAsString()).thenReturn("{\"result\":" + result + "}");
+        return new MoonrakerApi(rest, new AuthenticationService(rest, new TrustedConfiguration(), Clock.systemUTC()));
+    }
 
     @Test
     void preservesHttpStatusWhenJettyRejectsAResponseWithoutAnAuthenticationChallenge() throws Exception {

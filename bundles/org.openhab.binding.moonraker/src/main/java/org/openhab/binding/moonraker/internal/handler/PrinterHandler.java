@@ -17,6 +17,7 @@ import static org.openhab.binding.moonraker.internal.api.dto.MoonrakerJson.*;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -24,6 +25,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -52,6 +56,7 @@ import org.openhab.binding.moonraker.internal.channel.PrinterState;
 import org.openhab.binding.moonraker.internal.config.PrinterConfiguration;
 import org.openhab.binding.moonraker.internal.config.PrinterConfiguration.Groups;
 import org.openhab.binding.moonraker.internal.config.PrinterConfiguration.InvalidConfiguration;
+import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -80,6 +85,8 @@ import com.google.gson.JsonObject;
  */
 @NonNullByDefault
 public final class PrinterHandler extends BaseThingHandler {
+    private static final int MAX_PENDING_COMMANDS = 32;
+    private static final ExecutorService COMMAND_EXECUTOR = ThreadPoolManager.getPool("moonrakerCommands");
     private static final Set<String> STATIC_GROUPS = Set.of("print", "file", "toolhead", "printer", "server");
 
     private final Logger logger = LoggerFactory.getLogger(PrinterHandler.class);
@@ -119,6 +126,7 @@ public final class PrinterHandler extends BaseThingHandler {
         MoonrakerRestClient rest = new MoonrakerRestClient(http, configuration.connection());
         AuthenticationService authentication = new AuthenticationService(rest, configuration.authentication(), clock);
         Connection connection = new Connection(configuration, rest, new MoonrakerApi(rest, authentication));
+        connection.channelIds = channelIds(getThing().getChannels());
         active = connection;
         updateStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, "@text/status.connecting");
         schedulePoll(connection, 0);
@@ -129,6 +137,7 @@ public final class PrinterHandler extends BaseThingHandler {
         Connection connection = active;
         active = null;
         if (connection != null) {
+            discardCommands(connection);
             cancel(connection.poll);
             cancel(connection.reconnect);
             cancel(connection.metadata);
@@ -157,6 +166,7 @@ public final class PrinterHandler extends BaseThingHandler {
     private void poll(Connection connection) {
         long epoch;
         Discovery known;
+        PrinterState baseline;
         synchronized (this) {
             if (!connection.equals(active) || connection.polling) {
                 return;
@@ -165,6 +175,7 @@ public final class PrinterHandler extends BaseThingHandler {
             connection.poll = null;
             epoch = connection.klippyEpoch;
             known = connection.discovery;
+            baseline = connection.state;
         }
 
         long next = connection.config.synchronization().refreshInterval().toSeconds();
@@ -177,13 +188,30 @@ public final class PrinterHandler extends BaseThingHandler {
                     : new JsonObject();
             Discovery found = known;
             JsonObject snapshot = new JsonObject();
+            JsonObject settings = connection.settings;
+            boolean rediscovered = false;
+            boolean restarted = false;
             if (ready) {
                 try {
-                    if (connection.rediscover || known.objects().isEmpty()) {
-                        found = discovery.discover(connection.api.objects());
+                    Double previousPid = number(baseline.printer(), "process_id");
+                    Double currentPid = number(printer, "process_id");
+                    restarted = previousPid != null && currentPid != null && !previousPid.equals(currentPid);
+                    if (!connection.rediscover && !restarted) {
+                        snapshot = query(connection, found);
+                        Double timestamp = number(snapshot, "eventtime");
+                        // The query started after the baseline was observed. A lower time here is not an
+                        // older response overtaken by a WebSocket notification while the request was in flight.
+                        restarted = timestamp != null && timestamp < baseline.eventTime();
                     }
-                    if (!found.objects().isEmpty()) {
-                        snapshot = connection.api.query(found.objects());
+                    if (connection.rediscover || restarted) {
+                        Set<String> names = connection.api.objects();
+                        found = discovery.discover(names);
+                        snapshot = query(connection, found);
+                        settings = new JsonObject();
+                        rediscovered = true;
+                    }
+                    if (found.hasSettings() && settings.isEmpty()) {
+                        settings = readSettings(connection, found);
                     }
                 } catch (Failure e) {
                     JsonObject current = connection.api.serverInfo();
@@ -198,9 +226,10 @@ public final class PrinterHandler extends BaseThingHandler {
             }
             JsonObject system = optional(connection.api::processStats);
             JsonObject disk = object(optional(connection.api::directoryInfo).get("disk_usage"));
-            acceptPoll(connection, epoch, ready, server, printer, system, disk, found, snapshot);
+            acceptPoll(connection, epoch, ready, server, printer, system, disk, found, snapshot, settings, rediscovered,
+                    restarted);
         } catch (Failure failure) {
-            next = pollFailed(connection, failure);
+            next = pollFailed(connection, epoch, failure);
         } finally {
             synchronized (this) {
                 if (connection.equals(active)) {
@@ -213,22 +242,64 @@ public final class PrinterHandler extends BaseThingHandler {
         }
     }
 
+    private static JsonObject query(Connection connection, Discovery found) {
+        return found.objects().isEmpty() ? new JsonObject() : connection.api.query(found.objects());
+    }
+
+    private JsonObject readSettings(Connection connection, Discovery found) {
+        JsonObject response = optional(() -> connection.api.query(Map.of("configfile", "settings")));
+        var settings = object(at(response, "status", "configfile", "settings"));
+        JsonObject limits = new JsonObject();
+        if (settings.isEmpty()) {
+            return limits;
+        }
+        JsonObject printer = object(settings.get("printer"));
+        if (settings.has("printer")) {
+            JsonObject motion = new JsonObject();
+            copyNumber(printer, motion, "max_z_velocity");
+            limits.add("printer", motion);
+        }
+        for (Component component : found.components()) {
+            if (component.kind() == Kind.HEATER) {
+                JsonObject heater = object(settings.get(component.object()));
+                JsonObject heaterLimits = new JsonObject();
+                copyNumber(heater, heaterLimits, "min_temp");
+                copyNumber(heater, heaterLimits, "max_temp");
+                limits.add(component.object(), heaterLimits);
+            }
+        }
+        return limits;
+    }
+
+    private static void copyNumber(JsonObject source, JsonObject destination, String key) {
+        Double value = number(source, key);
+        if (value != null) {
+            destination.addProperty(key, value);
+        }
+    }
+
     private synchronized void acceptPoll(Connection connection, long epoch, boolean ready, JsonObject server,
-            JsonObject printer, JsonObject system, JsonObject disk, Discovery found, JsonObject snapshot) {
+            JsonObject printer, JsonObject system, JsonObject disk, Discovery found, JsonObject snapshot,
+            JsonObject settings, boolean rediscovered, boolean restarted) {
         if (!connection.equals(active) || epoch != connection.klippyEpoch) {
             return;
         }
 
         if (ready) {
+            if (restarted) {
+                invalidatePrinter(connection);
+                closeSocket(connection);
+            }
+            connection.settings = settings;
             if (!connection.discovery.equals(found)) {
                 connection.discovery = found;
-                reconcileChannels(found.components());
+                reconcileChannels(connection, found.components());
                 closeSocket(connection);
             }
             connection.rediscover = false;
             Double timestamp = number(snapshot, "eventtime");
             if (timestamp != null && snapshot.get("status") instanceof JsonObject status) {
-                connection.state = connection.state.merge(status, timestamp, clock.instant());
+                connection.state = connection.state.replaceSnapshot(status, timestamp, clock.instant());
             }
         } else if (connection.state.ready()) {
             invalidatePrinter(connection);
@@ -236,7 +307,7 @@ public final class PrinterHandler extends BaseThingHandler {
 
         connection.state = connection.state.withServer(server, printer, system, disk, clock.instant());
         connection.pollDelay = connection.config.synchronization().reconnectInterval().toSeconds();
-        updateProperties(connection);
+        updateProperties(connection, rediscovered && ready);
         updateStatus(ThingStatus.ONLINE);
         publish(connection);
         if (ready) {
@@ -253,12 +324,14 @@ public final class PrinterHandler extends BaseThingHandler {
         }
     }
 
-    private synchronized long pollFailed(Connection connection, Failure failure) {
+    private synchronized long pollFailed(Connection connection, long epoch, Failure failure) {
         long delay = connection.pollDelay;
-        if (connection.equals(active)) {
+        if (connection.equals(active) && epoch == connection.klippyEpoch) {
             connection.pollDelay = backoff(connection, delay);
+            discardCommands(connection);
             closeSocket(connection);
             connection.state = connection.state.clearAll();
+            connection.settings = new JsonObject();
             connection.estimate = null;
             connection.metadataJob = Long.MIN_VALUE;
             connection.rediscover = true;
@@ -270,7 +343,7 @@ public final class PrinterHandler extends BaseThingHandler {
         return delay;
     }
 
-    private void reconcileChannels(List<Component> components) {
+    private void reconcileChannels(Connection connection, List<Component> components) {
         List<Channel> channels = new ArrayList<>();
         Map<String, Channel> existing = new HashMap<>();
         for (Channel channel : getThing().getChannels()) {
@@ -294,24 +367,46 @@ public final class PrinterHandler extends BaseThingHandler {
                 }
             }
         }
+        connection.channelIds = channelIds(channels);
+        connection.published.keySet().retainAll(connection.channelIds);
         if (!channels.equals(getThing().getChannels())) {
             updateThing(editThing().withChannels(channels).build());
         }
     }
 
-    private void updateProperties(Connection connection) {
+    private static Set<String> channelIds(Collection<Channel> channels) {
+        Set<String> ids = new HashSet<>();
+        for (Channel channel : channels) {
+            ids.add(channel.getUID().getId());
+        }
+        return ids;
+    }
+
+    private void updateProperties(Connection connection, boolean rediscovered) {
         Map<String, String> properties = new HashMap<>(getThing().getProperties());
         Map<String, String> updated = new HashMap<>(properties);
         put(updated, "hostname", string(connection.state.printer(), "hostname"));
         put(updated, "klipperVersion", string(connection.state.printer(), "software_version"));
         put(updated, "moonrakerVersion", string(connection.state.server(), "moonraker_version"));
+        if (rediscovered) {
+            Set<String> retained = new HashSet<>();
+            for (String mcu : connection.discovery.microcontrollers()) {
+                String key = mcu.replace(' ', '.');
+                retained.add(key + ".version");
+                retained.add(key + ".build");
+            }
+            updated.keySet()
+                    .removeIf(key -> key.matches("mcu(?:\\..+)?\\.(?:version|build)") && !retained.contains(key));
+        }
         for (String mcu : connection.discovery.microcontrollers()) {
             JsonObject values = connection.state.component(mcu);
             String key = mcu.replace(' ', '.');
             put(updated, key + ".version", string(values, "mcu_version"));
             put(updated, key + ".build", string(values, "mcu_build_versions"));
         }
-        if (!updated.equals(properties)) {
+        if (!updated.keySet().containsAll(properties.keySet())) {
+            updateThing(editThing().withProperties(updated).build());
+        } else if (!updated.equals(properties)) {
             updateProperties(updated);
         }
     }
@@ -375,18 +470,28 @@ public final class PrinterHandler extends BaseThingHandler {
         switch (event) {
             case Status status -> {
                 if (connection.state.ready()) {
-                    connection.state = connection.state.merge(status.status(), status.eventTime(), clock.instant());
-                    publish(connection);
+                    if (status.snapshot()) {
+                        connection.state = connection.state.replaceSnapshot(status.status(), status.eventTime(),
+                                clock.instant());
+                        publish(connection);
+                    } else if (status.eventTime() >= connection.state.eventTime()) {
+                        connection.state = connection.state.merge(status.status(), status.eventTime(), clock.instant());
+                        publish(connection, status.status().keySet());
+                    }
                 }
             }
             case MoonrakerWebSocketClient.Lifecycle lifecycle -> {
                 switch (lifecycle) {
                     case SOCKET_CLOSED -> {
                         connection.socket = null;
+                        boolean wasSubscribed = connection.socketConnected;
                         connection.socketConnected = false;
                         long delay = connection.socketDelay;
                         connection.socketDelay = backoff(connection, delay);
                         scheduleSocket(connection, delay);
+                        if (wasSubscribed) {
+                            refresh();
+                        }
                     }
                     case KLIPPY_READY -> {
                         invalidatePrinter(connection);
@@ -411,7 +516,9 @@ public final class PrinterHandler extends BaseThingHandler {
 
     private void invalidatePrinter(Connection connection) {
         connection.klippyEpoch++;
+        discardCommands(connection);
         connection.state = connection.state.clearPrinter();
+        connection.settings = new JsonObject();
         connection.estimate = null;
         connection.metadataJob = Long.MIN_VALUE;
         connection.rediscover = true;
@@ -434,17 +541,20 @@ public final class PrinterHandler extends BaseThingHandler {
     }
 
     private void publish(Connection connection) {
-        PrintEstimate estimate = calculator.print(connection.state, connection.estimate);
-        connection.estimate = estimate;
-        Map<String, State> values = ChannelStates.values(connection.state, estimate, calculator,
-                connection.discovery.components(), connection.socketConnected);
-        Set<String> channels = new HashSet<>();
-        for (Channel channel : getThing().getChannels()) {
-            channels.add(channel.getUID().getId());
+        publish(connection, null);
+    }
+
+    private void publish(Connection connection, @Nullable Set<String> changedObjects) {
+        PrintEstimate estimate = connection.estimate;
+        if (estimate == null || changedObjects == null || changedObjects.contains("print_stats")
+                || changedObjects.contains("virtual_sdcard")) {
+            estimate = calculator.print(connection.state, estimate);
+            connection.estimate = estimate;
         }
-        connection.published.keySet().retainAll(channels);
+        Map<String, State> values = ChannelStates.values(connection.state, estimate, calculator,
+                connection.discovery.components(), connection.socketConnected, changedObjects);
         values.forEach((id, value) -> {
-            if (channels.contains(id) && !value.equals(connection.published.get(id))) {
+            if (connection.channelIds.contains(id) && !value.equals(connection.published.get(id))) {
                 connection.published.put(id, value);
                 updateState(id, value);
             }
@@ -466,7 +576,6 @@ public final class PrinterHandler extends BaseThingHandler {
             metadata = connection.api.metadata(filename);
             cache = true;
         } catch (Failure failure) {
-            cache = failure.status() == 404;
             logger.debug("Moonraker file metadata unavailable ({})", failure.getMessage());
         }
         synchronized (this) {
@@ -517,20 +626,11 @@ public final class PrinterHandler extends BaseThingHandler {
             }
             return;
         }
-        @Nullable
-        Connection connection;
-        synchronized (this) {
-            connection = active;
-        }
-        if (connection != null) {
-            scheduler.execute(() -> {
-                try {
-                    execute(connection, ready -> channelCommand(ready, uid, command));
-                } catch (IllegalArgumentException | IllegalStateException | Failure e) {
-                    logger.debug("Moonraker command for {} rejected or failed ({})", uid, e.getMessage());
-                }
-            });
-        }
+        submit(connection -> channelCommand(connection, uid, command)).whenComplete((result, error) -> {
+            if (error != null) {
+                logger.debug("Moonraker command for {} rejected or failed ({})", uid, error.getMessage());
+            }
+        });
     }
 
     private void channelCommand(Connection connection, ChannelUID uid, Command command) {
@@ -557,7 +657,7 @@ public final class PrinterHandler extends BaseThingHandler {
                         String id = uid.getIdWithoutGroup();
                         if ("targetTemperature".equals(id) && component.kind() == Kind.HEATER) {
                             connection.commands.setHeater(component.object(), commandNumber(command, "°C"),
-                                    connection.state);
+                                    connection.settings);
                         } else if ("speed".equals(id) && component.kind() == Kind.FAN) {
                             double value = command instanceof OnOffType on ? (on == OnOffType.ON ? 100 : 0)
                                     : commandNumber(command, "%");
@@ -595,7 +695,7 @@ public final class PrinterHandler extends BaseThingHandler {
     }
 
     public void move(String axis, double distance, double speed, boolean relative) {
-        execute(connection -> connection.commands.move(axis, distance, speed, relative));
+        execute(connection -> connection.commands.move(axis, distance, speed, relative, connection.settings));
     }
 
     public void setHeater(String name, double temperature) {
@@ -604,7 +704,7 @@ public final class PrinterHandler extends BaseThingHandler {
                     .noneMatch(c -> c.kind() == Kind.HEATER && name.equals(c.object()))) {
                 throw new IllegalArgumentException("Heater is unavailable");
             }
-            connection.commands.setHeater(name, temperature, connection.state);
+            connection.commands.setHeater(name, temperature, connection.settings);
         });
     }
 
@@ -631,30 +731,65 @@ public final class PrinterHandler extends BaseThingHandler {
     }
 
     private void execute(Consumer<Connection> action) {
-        Connection connection;
-        synchronized (this) {
-            connection = active;
+        try {
+            submit(action).join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof RuntimeException failure) {
+                throw failure;
+            }
+            throw e;
         }
-        if (connection == null) {
-            throw new IllegalStateException("Moonraker printer is unavailable");
-        }
-        execute(connection, action);
     }
 
-    private void execute(Connection connection, Consumer<Connection> action) {
-        synchronized (connection.commands) {
+    private synchronized CompletableFuture<@Nullable Void> submit(Consumer<Connection> action) {
+        Connection connection = active;
+        if (connection == null || !connection.state.ready()) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Moonraker printer is unavailable"));
+        }
+        if (connection.pendingCommands.size() >= MAX_PENDING_COMMANDS) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Moonraker command queue is full"));
+        }
+        CompletableFuture<@Nullable Void> result = new CompletableFuture<>();
+        connection.pendingCommands.addLast(new PendingCommand(action, result));
+        if (!connection.runningCommands) {
+            connection.runningCommands = true;
+            COMMAND_EXECUTOR.execute(() -> drainCommands(connection));
+        }
+        return result;
+    }
+
+    private void drainCommands(Connection connection) {
+        while (true) {
+            PendingCommand pending;
             synchronized (this) {
-                if (!connection.equals(active) || !connection.state.ready()) {
-                    throw new IllegalStateException("Moonraker printer is unavailable");
+                pending = connection.pendingCommands.pollFirst();
+                if (pending == null) {
+                    connection.runningCommands = false;
+                    return;
                 }
             }
-            action.accept(connection);
-        }
-        synchronized (this) {
-            if (connection.equals(active) && !connection.socketConnected) {
-                refresh();
+            try {
+                pending.action().accept(connection);
+                synchronized (this) {
+                    if (connection.equals(active) && !connection.socketConnected) {
+                        refresh();
+                    }
+                }
+                pending.result().complete(null);
+            } catch (RuntimeException e) {
+                pending.result().completeExceptionally(e);
             }
         }
+    }
+
+    private static void discardCommands(Connection connection) {
+        PendingCommand pending;
+        while ((pending = connection.pendingCommands.pollFirst()) != null) {
+            pending.result().completeExceptionally(new IllegalStateException("Moonraker connection changed"));
+        }
+    }
+
+    private record PendingCommand(Consumer<Connection> action, CompletableFuture<@Nullable Void> result) {
     }
 
     private static final class Connection {
@@ -662,9 +797,13 @@ public final class PrinterHandler extends BaseThingHandler {
         final MoonrakerRestClient rest;
         final MoonrakerApi api;
         final PrinterCommands commands;
+        final ArrayDeque<PendingCommand> pendingCommands = new ArrayDeque<>();
+        boolean runningCommands;
+        volatile JsonObject settings = new JsonObject();
         final Map<String, State> published = new HashMap<>();
+        Set<String> channelIds = Set.of();
         volatile PrinterState state = new PrinterState();
-        volatile Discovery discovery = new Discovery(List.of(), Map.of(), Set.of());
+        volatile Discovery discovery = new Discovery(List.of(), Map.of(), Set.of(), false);
         volatile boolean rediscover = true;
         @Nullable
         PrintEstimate estimate;

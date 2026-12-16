@@ -24,9 +24,11 @@ import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
+import org.eclipse.jetty.websocket.client.JettyUpgradeListener;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.moonraker.internal.api.MoonrakerRestClient.Failure;
 
@@ -53,7 +55,7 @@ public final class MoonrakerWebSocketClient implements Session.Listener.AutoDema
     public sealed interface Event permits Status, Lifecycle {
     }
 
-    public record Status(JsonObject status, double eventTime) implements Event {
+    public record Status(JsonObject status, double eventTime, boolean snapshot) implements Event {
     }
 
     public enum Lifecycle implements Event {
@@ -72,7 +74,12 @@ public final class MoonrakerWebSocketClient implements Session.Listener.AutoDema
         ClientUpgradeRequest request = new ClientUpgradeRequest(uri);
         headers.forEach(request::setHeader);
         try {
-            CompletableFuture<Session> pending = client.connect(this, request);
+            CompletableFuture<Session> pending = client.connect(this, request, new JettyUpgradeListener() {
+                @Override
+                public void onHandshakeRequest(@NonNullByDefault({}) Request upgradeRequest) {
+                    upgradeRequest.followRedirects(false);
+                }
+            });
             upgrade = pending;
             if (closed) {
                 pending.cancel(true);
@@ -137,8 +144,8 @@ public final class MoonrakerWebSocketClient implements Session.Listener.AutoDema
                 JsonObject result = object(json.get("result"));
                 var status = result.get("status");
                 Double eventTime = number(result, "eventtime");
-                if (status instanceof JsonObject snapshot && eventTime != null) {
-                    listener.accept(new Status(snapshot, eventTime));
+                if (status instanceof JsonObject snapshot && eventTime != null && eventTime >= 0) {
+                    listener.accept(new Status(snapshot, eventTime, true));
                     subscribed.complete(null);
                 } else {
                     subscribed.completeExceptionally(new Failure(0, "Moonraker subscription failed"));
@@ -155,8 +162,8 @@ public final class MoonrakerWebSocketClient implements Session.Listener.AutoDema
                     JsonArray params = array(json.get("params"));
                     if (params.size() >= 2 && params.get(0) instanceof JsonObject partial) {
                         Double eventTime = number(params.get(1));
-                        if (eventTime != null) {
-                            listener.accept(new Status(partial, eventTime));
+                        if (eventTime != null && eventTime >= 0) {
+                            listener.accept(new Status(partial, eventTime, false));
                         }
                     }
                 }

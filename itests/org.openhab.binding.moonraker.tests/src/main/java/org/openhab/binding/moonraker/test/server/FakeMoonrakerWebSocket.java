@@ -55,8 +55,7 @@ public final class FakeMoonrakerWebSocket implements Session.Listener.AutoDemand
             return;
         }
         subscription = rpc.getAsJsonObject("params").getAsJsonObject("objects");
-        JsonObject snapshot = server.printer().snapshot();
-        snapshot.add("status", filter(snapshot.getAsJsonObject("status")));
+        JsonObject snapshot = server.printer().snapshot(subscription);
         JsonObject reply = new JsonObject();
         reply.addProperty("jsonrpc", "2.0");
         reply.add("id", rpc.get("id"));
@@ -65,35 +64,13 @@ public final class FakeMoonrakerWebSocket implements Session.Listener.AutoDemand
         server.subscribed();
     }
 
-    private JsonObject filter(JsonObject status) {
-        JsonObject selected = new JsonObject();
-        JsonObject subscribedObjects = subscription;
-        status.entrySet().stream().filter(entry -> subscribedObjects.has(entry.getKey())).forEach(entry -> {
-            var fields = subscribedObjects.get(entry.getKey());
-            if (fields.isJsonArray()) {
-                JsonObject values = new JsonObject();
-                JsonObject supplied = entry.getValue().getAsJsonObject();
-                for (var field : fields.getAsJsonArray()) {
-                    String name = field.getAsString();
-                    if (supplied.has(name)) {
-                        values.add(name, supplied.get(name));
-                    }
-                }
-                selected.add(entry.getKey(), values);
-            } else {
-                selected.add(entry.getKey(), entry.getValue());
-            }
-        });
-        return selected;
-    }
-
     void notification(String method, @Nullable JsonArray params) {
         JsonObject message = new JsonObject();
         message.addProperty("jsonrpc", "2.0");
         message.addProperty("method", method);
         if (params != null) {
             JsonArray selected = new JsonArray();
-            selected.add(filter(params.get(0).getAsJsonObject()));
+            selected.add(FakePrinter.select(params.get(0).getAsJsonObject(), subscription));
             selected.add(params.get(1));
             message.add("params", selected);
         }

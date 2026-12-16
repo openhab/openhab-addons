@@ -70,10 +70,18 @@ public class MoonrakerRecoveryOSGiTest extends MoonrakerOSGiSupport {
             assertTrue(delay.captured().await(8, TimeUnit.SECONDS));
             fake.publish(json("{\"display_status\":{\"message\":\"New notification\"}}"));
             state(message, "New notification");
+            var nextPoll = fake.delayNextQuery();
+            actions().refresh();
+            delay.release().countDown();
+            try {
+                assertTrue(nextPoll.captured().await(8, TimeUnit.SECONDS));
+                assertEquals("New notification", message.getState().toString());
+            } finally {
+                nextPoll.release().countDown();
+            }
         } finally {
             delay.release().countDown();
         }
-        waitForAssert(() -> assertEquals("New notification", message.getState().toString()), 10000, 50);
         fake.available(false);
         actions().refresh();
         waitForAssert(() -> assertEquals(ThingStatus.OFFLINE, thing().getStatus()), 10000, 50);
@@ -83,6 +91,77 @@ public class MoonrakerRecoveryOSGiTest extends MoonrakerOSGiSupport {
             assertEquals(ThingStatus.ONLINE, thing().getStatus());
             assertTrue(fake.subscriptionCount() > prior);
         }, 15000, 50);
+    }
+
+    @Test
+    public void ignoresPollFailureFromEarlierPrinterEpoch() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of());
+        online(fake);
+        var ready = link(new SwitchItem("PrinterReadyAfterFailedPoll"), "printer#ready");
+        state(ready, "ON");
+        var oldPoll = fake.delayNextFailedQuery();
+        actions().refresh();
+        try {
+            assertTrue(oldPoll.captured().await(8, TimeUnit.SECONDS));
+            fake.klippy("shutdown");
+            state(ready, "OFF");
+            fake.printer().klippy("ready");
+            var nextPoll = fake.delayNextQuery();
+            oldPoll.release().countDown();
+            try {
+                assertTrue(nextPoll.captured().await(8, TimeUnit.SECONDS));
+                assertEquals(ThingStatus.ONLINE, thing().getStatus());
+            } finally {
+                nextPoll.release().countDown();
+            }
+            state(ready, "ON");
+        } finally {
+            oldPoll.release().countDown();
+        }
+    }
+
+    @Test
+    public void recoversFromSilentHostRebootAndRemovesObsoleteMcuProperties() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of(), simulator -> simulator.updateWithoutNotification(json("""
+                {"mcu expansion":{"mcu_version":"extra","mcu_build_versions":"compiler"}}
+                """)));
+        online(fake);
+        waitForAssert(() -> assertEquals("extra", thing().getProperties().get("mcu.expansion.version")), 10000, 50);
+        var print = link(new StringItem("RebootPrintState"), "print#state");
+        var socket = link(new SwitchItem("RebootWebSocket"), "server#webSocketConnected");
+        fake.publish(fake.printer().job("printing", "old.gcode", 0.4, 90));
+        state(print, "printing");
+        state(socket, "ON");
+
+        fake.printer().reboot();
+        fake.webSocketsAvailable(false);
+        state(socket, "OFF");
+        actions().refresh();
+        state(print, "standby");
+        assertFalse(thing().getProperties().containsKey("mcu.expansion.version"));
+        assertFalse(thing().getProperties().containsKey("mcu.expansion.build"));
+        assertNotNull(thing().getProperties().get("mcu.version"));
+        fake.webSocketsAvailable(true);
+        state(socket, "ON");
+    }
+
+    @Test
+    public void fetchesLargeSettingsOutOfBandAndRetriesMetadataAfterNotFound() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of(),
+                simulator -> simulator.updateWithoutNotification(
+                        json("{\"configfile\":{\"settings\":{\"gcode_macro long\":{\"gcode\":\"" + "x".repeat(75_000)
+                                + "\"},\"printer\":{}}}}")));
+        online(fake);
+        var socket = link(new SwitchItem("LargeSettingsWebSocket"), "server#webSocketConnected");
+        state(socket, "ON");
+        assertTrue(fake.requests().stream()
+                .anyMatch(r -> "/printer/objects/query".equals(r.path()) && "configfile=settings".equals(r.query())));
+
+        var slicer = link(new StringItem("LateSlicerMetadata"), "file#slicer");
+        fake.notFoundNext("/server/files/metadata");
+        fake.publish(fake.printer().job("printing", "late-metadata.gcode", 0.1, 15));
+        state(slicer, "PrusaSlicer");
+        assertEquals(2, fake.requests().stream().filter(r -> "/server/files/metadata".equals(r.path())).count());
     }
 
     @Test

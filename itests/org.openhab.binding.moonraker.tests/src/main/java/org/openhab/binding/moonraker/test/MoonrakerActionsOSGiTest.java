@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -26,10 +28,12 @@ import org.openhab.binding.moonraker.test.server.FakePrinter;
 import org.openhab.core.library.items.DimmerItem;
 import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.ChannelUID;
 
 /**
  * @author Martin Grześlowski - Initial contribution
@@ -89,6 +93,35 @@ public class MoonrakerActionsOSGiTest extends MoonrakerOSGiSupport {
         command(control, new StringType("CANCEL"));
         state(print, "cancelled");
         assertTrue(fake.requests().stream().anyMatch(request -> "/printer/print/cancel".equals(request.path())));
+    }
+
+    @Test
+    public void ordersChannelCommandsAndActionsDuringBlockedRequest() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of());
+        online(fake);
+        var handler = Objects.requireNonNull(thing().getHandler());
+        var speed = new ChannelUID(UID, "toolhead#speedFactor");
+        var blocked = fake.delayNextCommand();
+        handler.handleCommand(speed, new DecimalType(115));
+        try {
+            assertTrue(blocked.captured().await(5, TimeUnit.SECONDS));
+            handler.handleCommand(speed, new DecimalType(105));
+            handler.handleCommand(speed, new DecimalType(100));
+            assertEquals(List.of("M220 S115"), scripts(fake));
+        } finally {
+            blocked.release().countDown();
+        }
+        actions().setSpeedFactor(95);
+        assertEquals(List.of("M220 S115", "M220 S105", "M220 S100", "M220 S95"), scripts(fake));
+    }
+
+    @Test
+    public void publishesTemperatureDifferenceAsFixedDegreesCelsius() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of());
+        online(fake);
+        var difference = link(numberItem("Number", "NozzleTemperatureDifference"), "extruder#temperatureDifference");
+        fake.publish(FakePrinter.json("{\"extruder\":{\"temperature\":199,\"target\":200}}"));
+        waitForAssert(() -> assertEquals(1, assertInstanceOf(DecimalType.class, difference.getState()).intValue()));
     }
 
     private static List<String> scripts(FakeMoonrakerServer fake) {

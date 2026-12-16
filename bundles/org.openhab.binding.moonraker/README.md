@@ -172,9 +172,11 @@ Check a discovered channel's full UID in the Thing before linking it.
 | `temperature`           | `Number:Temperature`   | Read         | Temperature                         |
 | `targetTemperature`     | `Number:Temperature`   | Read / write | Target Temperature                  |
 | `power`                 | `Number:Dimensionless` | Read         | Heater Power                        |
-| `temperatureDifference` | `Number:Temperature`   | Read         | Temperature Difference (calculated) |
+| `temperatureDifference` | `Number`               | Read         | Temperature Difference (calculated) |
 | `heating`               | `Switch`               | Read         | Heating (calculated)                |
 | `atTargetTemperature`   | `Switch`               | Read         | At Target Temperature (calculated)  |
+
+The temperature difference is a fixed degrees Celsius value. Link it to a plain `Number` Item. Multiply by 1.8 to display the difference in degrees Fahrenheit.
 
 ### Temperature Sensors
 

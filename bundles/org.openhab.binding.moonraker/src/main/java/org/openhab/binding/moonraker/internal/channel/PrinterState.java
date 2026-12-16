@@ -15,6 +15,7 @@ package org.openhab.binding.moonraker.internal.channel;
 import static org.openhab.binding.moonraker.internal.api.dto.MoonrakerJson.*;
 
 import java.time.Instant;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -56,12 +57,23 @@ public final class PrinterState {
         this.lastUpdate = lastUpdate;
     }
 
+    public double eventTime() {
+        return eventTime;
+    }
+
     public PrinterState merge(JsonObject update, double timestamp, Instant observedAt) {
+        return accept(update, timestamp, observedAt, false);
+    }
+
+    public PrinterState replaceSnapshot(JsonObject snapshot, double timestamp, Instant observedAt) {
+        return accept(snapshot, timestamp, observedAt, true);
+    }
+
+    private PrinterState accept(JsonObject update, double timestamp, Instant observedAt, boolean snapshot) {
         if (!Double.isFinite(timestamp) || timestamp < eventTime) {
             return this;
         }
-        JsonObject merged = objects.deepCopy();
-        mergeInto(merged, update);
+        JsonObject merged = snapshot ? update.deepCopy() : mergeObjects(objects, update);
         JsonObject oldPrint = object(objects.get("print_stats"));
         JsonObject newPrint = object(merged.get("print_stats"));
         String oldFile = string(oldPrint, "filename");
@@ -70,23 +82,24 @@ public final class PrinterState {
         String currentState = string(newPrint, "state");
         Double previousDuration = number(oldPrint, "total_duration");
         Double currentDuration = number(newPrint, "total_duration");
-        boolean replaced = !java.util.Objects.equals(oldFile, newFile)
-                || (active(currentState) && (!active(previousState) || (previousDuration != null
-                        && currentDuration != null && currentDuration < previousDuration)));
+        boolean replaced = !Objects.equals(oldFile, newFile) || (active(currentState) && (!active(previousState)
+                || (previousDuration != null && currentDuration != null && currentDuration < previousDuration)));
         return new PrinterState(merged, server, printer, system, disk, replaced ? new JsonObject() : metadata,
                 timestamp, replaced ? job + 1 : job, observedAt);
     }
 
-    private static void mergeInto(JsonObject base, JsonObject update) {
+    private static JsonObject mergeObjects(JsonObject base, JsonObject update) {
+        JsonObject merged = new JsonObject();
+        base.entrySet().forEach(entry -> merged.add(entry.getKey(), entry.getValue()));
         update.entrySet().forEach(entry -> {
             String key = entry.getKey();
             var value = entry.getValue();
-            if (value.isJsonObject() && base.get(key) instanceof JsonObject existing) {
-                mergeInto(existing, value.getAsJsonObject());
-            } else {
-                base.add(key, value.deepCopy());
-            }
+            merged.add(key,
+                    value instanceof JsonObject changed && base.get(key) instanceof JsonObject existing
+                            ? mergeObjects(existing, changed)
+                            : value.deepCopy());
         });
+        return merged;
     }
 
     public PrinterState clearAll() {
@@ -112,7 +125,16 @@ public final class PrinterState {
     }
 
     public JsonObject component(String name) {
-        return object(objects.get(name)).deepCopy();
+        return componentView(name).deepCopy();
+    }
+
+    // The channel readers may share these immutable-by-ownership values within this package.
+    JsonObject componentView(String name) {
+        return object(objects.get(name));
+    }
+
+    JsonObject metadataView() {
+        return metadata;
     }
 
     public JsonObject server() {

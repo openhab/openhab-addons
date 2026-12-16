@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -72,8 +73,15 @@ abstract class MoonrakerOSGiSupport extends JavaOSGiTest {
 
     protected FakeMoonrakerServer start(Authentication authentication, Map<String, Object> parameters)
             throws Exception {
+        return start(authentication, parameters, fake -> {
+        });
+    }
+
+    protected FakeMoonrakerServer start(Authentication authentication, Map<String, Object> parameters,
+            Consumer<FakeMoonrakerServer> prepare) throws Exception {
         FakeMoonrakerServer fake = new FakeMoonrakerServer(authentication);
         server = fake;
+        prepare.accept(fake);
         addThing(fake, parameters);
         return fake;
     }

@@ -35,8 +35,8 @@ public final class ChannelDiscovery {
             "filename,total_duration,print_duration,filament_used,state,message,info", "virtual_sdcard", "progress",
             "toolhead", "position,homed_axes,extruder,axis_minimum,axis_maximum,max_velocity", "gcode_move",
             "position,gcode_position,absolute_coordinates,speed,speed_factor,extrude_factor", "motion_report",
-            "live_velocity", "idle_timeout", "state", "display_status", "message,progress", "pause_resume", "is_paused",
-            "configfile", "settings");
+            "live_velocity", "idle_timeout", "state", "display_status", "message,progress", "pause_resume",
+            "is_paused");
 
     public enum Kind {
         HEATER,
@@ -50,7 +50,7 @@ public final class ChannelDiscovery {
     }
 
     public record Discovery(List<Component> components, Map<String, @Nullable String> objects,
-            Set<String> microcontrollers) {
+            Set<String> microcontrollers, boolean hasSettings) {
         public JsonObject subscription() {
             JsonObject subscription = new JsonObject();
             objects.forEach((name, fields) -> {
@@ -88,7 +88,7 @@ public final class ChannelDiscovery {
             }
         });
         return new Discovery(List.copyOf(components), Collections.unmodifiableMap(objects),
-                Set.copyOf(microcontrollers));
+                Set.copyOf(microcontrollers), names.contains("configfile"));
     }
 
     private @Nullable Component component(String name) {

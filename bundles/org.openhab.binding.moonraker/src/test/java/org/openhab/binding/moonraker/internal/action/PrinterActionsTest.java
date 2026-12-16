@@ -16,11 +16,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import java.time.Instant;
-
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.moonraker.internal.api.MoonrakerApi;
-import org.openhab.binding.moonraker.internal.channel.PrinterState;
 import org.openhab.binding.moonraker.internal.handler.PrinterCommands;
 import org.openhab.binding.moonraker.internal.handler.PrinterHandler;
 
@@ -76,14 +75,14 @@ class PrinterActionsTest {
         when(api.query(anyMap())).thenReturn(motion("standby", "xyz", true), motion("standby", "xyz", false),
                 motion("paused", "xyz", true), motion("standby", "xy", true), motion("standby", "xyz", true),
                 motion("standby", "xyz", true));
-        commands.move("x", 5, 10, true);
-        commands.move("Y", 30, 20, false);
+        commands.move("x", 5, 10, true, new JsonObject());
+        commands.move("Y", 30, 20, false, new JsonObject());
         assertThrows(IllegalArgumentException.class, () -> commands.home("x"));
-        assertThrows(IllegalArgumentException.class, () -> commands.move("z", 10, 10, false));
-        assertThrows(IllegalArgumentException.class, () -> commands.move("x", 400, 10, true));
-        assertThrows(IllegalArgumentException.class, () -> commands.move("x", 5, 251, true));
-        assertThrows(IllegalArgumentException.class, () -> commands.move("e", 1, 10, true));
-        assertThrows(IllegalArgumentException.class, () -> commands.move("y", Double.NaN, 10, true));
+        assertThrows(IllegalArgumentException.class, () -> commands.move("z", 10, 10, false, new JsonObject()));
+        assertThrows(IllegalArgumentException.class, () -> commands.move("x", 400, 10, true, new JsonObject()));
+        assertThrows(IllegalArgumentException.class, () -> commands.move("x", 5, 251, true, new JsonObject()));
+        assertThrows(IllegalArgumentException.class, () -> commands.move("e", 1, 10, true, new JsonObject()));
+        assertThrows(IllegalArgumentException.class, () -> commands.move("y", Double.NaN, 10, true, new JsonObject()));
         verify(api).gcode(
                 "SAVE_GCODE_STATE NAME=openhab_moonraker\nG1 X25 F600\nRESTORE_GCODE_STATE NAME=openhab_moonraker");
         verify(api).gcode(
@@ -94,11 +93,9 @@ class PrinterActionsTest {
     @Test
     void validatesLimitsAndMapsAllOtherCommands() {
         when(api.query(anyMap())).thenReturn(motion("standby", "xyz", true));
-        var printer = new PrinterState().merge(
-                json("""
-                        {"configfile":{"settings":{"extruder1":{"min_temp":0,"max_temp":260},"heater_bed":{"min_temp":0,"max_temp":110}}}}
-                        """),
-                1, Instant.EPOCH);
+        var printer = json("""
+                {"extruder1":{"min_temp":0,"max_temp":260},"heater_bed":{"min_temp":0,"max_temp":110}}
+                """);
         commands.home(null);
         commands.home("z");
         commands.startPrint("folder/cube.gcode");
@@ -132,10 +129,26 @@ class PrinterActionsTest {
         verify(api, times(9)).gcode(anyString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"idle_timeout\":{\"state\":\"Ready\"},\"pause_resume\":{\"is_paused\":true}}",
+            "{\"idle_timeout\":{\"state\":\"Printing\"},\"pause_resume\":{\"is_paused\":false}}",
+            "{\"idle_timeout\":{\"state\":\"unrecognized\"},\"pause_resume\":{\"is_paused\":false}}",
+            "{\"idle_timeout\":{\"state\":\"Idle\"},\"pause_resume\":{\"is_paused\":false},\"print_stats\":{\"state\":\"unknown\"}}",
+            "{\"idle_timeout\":{\"state\":\"Ready\"}}", "{}" })
+    void rejectsMotionWhenIdleStateIsNotEstablished(String status) {
+        var query = new JsonObject();
+        query.add("status", json(status));
+        when(api.query(argThat(objects -> objects.containsKey("pause_resume")))).thenReturn(query);
+
+        assertThrows(IllegalArgumentException.class, () -> commands.home(null));
+        assertThrows(IllegalArgumentException.class, () -> commands.move("x", 5, 10, true, new JsonObject()));
+        verify(api, never()).gcode(anyString());
+    }
+
     private static JsonObject motion(String state, String homed, boolean absolute) {
         return json(
                 """
-                        {"status":{"print_stats":{"state":"%s"},"idle_timeout":{"state":"Idle"},
+                        {"status":{"print_stats":{"state":"%s"},"idle_timeout":{"state":"Idle"},"pause_resume":{"is_paused":false},
                         "toolhead":{"homed_axes":"%s","axis_minimum":[0,0,0],"axis_maximum":[200,200,200],"max_velocity":250},
                         "gcode_move":{"position":[20,20,20],"gcode_position":[20,20,20],"absolute_coordinates":%s,"speed_factor":1}}}
                         """

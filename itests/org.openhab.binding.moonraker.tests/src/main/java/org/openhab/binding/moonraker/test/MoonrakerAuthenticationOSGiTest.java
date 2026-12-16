@@ -18,6 +18,7 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.moonraker.test.server.FakeMoonrakerServer;
 import org.openhab.binding.moonraker.test.server.FakeMoonrakerServer.Authentication;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
@@ -32,6 +33,20 @@ public class MoonrakerAuthenticationOSGiTest extends MoonrakerOSGiSupport {
         var fake = start(Authentication.API_KEY, Map.of("apiKey", "printer-key"));
         online(fake);
         assertTrue(fake.requests().stream().allMatch(request -> "printer-key".equals(request.apiKey())));
+    }
+
+    @Test
+    public void doesNotFollowWebSocketUpgradeRedirects() throws Exception {
+        try (var destination = new FakeMoonrakerServer(Authentication.TRUSTED)) {
+            var fake = start(Authentication.API_KEY, Map.of("apiKey", "printer-key"));
+            online(fake);
+            fake.redirectUpgrade(destination.url().resolve("/proxy/websocket"));
+            fake.disconnectWebSockets();
+            waitForAssert(() -> assertTrue(
+                    fake.requests().stream().filter(request -> "/websocket".equals(request.path())).count() >= 3),
+                    15000, 50);
+            assertTrue(destination.requests().isEmpty());
+        }
     }
 
     @Test

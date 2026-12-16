@@ -32,7 +32,7 @@ import com.google.gson.JsonParser;
  */
 @NonNullByDefault
 public final class FakePrinter {
-    private final JsonObject status = fixture("objects");
+    private JsonObject status = fixture("objects");
     private long eventTime = 100;
     private String klippy = "ready";
 
@@ -48,11 +48,39 @@ public final class FakePrinter {
         klippy = state;
     }
 
-    public synchronized JsonObject snapshot() {
+    public synchronized void reboot() {
+        status = fixture("objects");
+        eventTime = 1;
+    }
+
+    public synchronized JsonObject snapshot(JsonObject selection) {
         JsonObject response = new JsonObject();
         response.addProperty("eventtime", eventTime);
-        response.add("status", status.deepCopy());
+        response.add("status", select(status, selection).deepCopy());
         return response;
+    }
+
+    static JsonObject select(JsonObject supplied, JsonObject selection) {
+        JsonObject selected = new JsonObject();
+        selection.entrySet().forEach(entry -> {
+            String name = entry.getKey();
+            if (!(supplied.get(name) instanceof JsonObject values)) {
+                return;
+            }
+            if (entry.getValue().isJsonArray()) {
+                JsonObject attributes = new JsonObject();
+                for (JsonElement field : entry.getValue().getAsJsonArray()) {
+                    String attribute = field.getAsString();
+                    if (values.has(attribute)) {
+                        attributes.add(attribute, values.get(attribute));
+                    }
+                }
+                selected.add(name, attributes);
+            } else {
+                selected.add(name, values);
+            }
+        });
+        return selected;
     }
 
     public synchronized JsonObject names() {

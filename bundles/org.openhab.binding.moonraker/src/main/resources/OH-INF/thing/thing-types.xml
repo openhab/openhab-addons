@@ -579,9 +579,9 @@
 	</channel-type>
 
 	<channel-type id="heater-temperatureDifference">
-		<item-type unitHint="°C">Number:Temperature</item-type>
+		<item-type>Number</item-type>
 		<label>Temperature Difference</label>
-		<state readOnly="true"/>
+		<state readOnly="true" pattern="%.1f °C"/>
 	</channel-type>
 
 	<channel-type id="heater-heating">

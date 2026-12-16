@@ -42,7 +42,12 @@ public final class MoonrakerApi {
     }
 
     public JsonObject serverInfo() {
-        return get("/server/info", Map.of());
+        JsonObject info = get("/server/info", Map.of());
+        String state = string(info, "klippy_state");
+        if (bool(info, "klippy_connected") == null || state == null || state.isBlank()) {
+            throw new Failure(0, "Invalid Moonraker server information");
+        }
+        return info;
     }
 
     public JsonObject printerInfo() {
@@ -67,34 +72,51 @@ public final class MoonrakerApi {
 
     public Set<String> objects() {
         Set<String> result = new TreeSet<>();
-        array(get("/printer/objects/list", Map.of()).get("objects")).forEach(value -> {
-            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-                result.add(value.getAsString());
+        var objects = get("/printer/objects/list", Map.of()).get("objects");
+        if (objects == null || !objects.isJsonArray()) {
+            throw new Failure(0, "Invalid Moonraker printer object list");
+        }
+        for (JsonElement value : objects.getAsJsonArray()) {
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString() || value.getAsString().isBlank()) {
+                throw new Failure(0, "Invalid Moonraker printer object name");
             }
-        });
+            result.add(value.getAsString());
+        }
         return Set.copyOf(result);
     }
 
     public JsonObject query(Map<String, @Nullable String> objects) {
         Map<String, String> fields = new TreeMap<>();
         objects.forEach((name, value) -> fields.put(name, value == null ? "" : value));
-        return get("/printer/objects/query", fields);
+        JsonObject response = get("/printer/objects/query", fields);
+        Double eventTime = number(response, "eventtime");
+        if (eventTime == null || eventTime < 0 || !(response.get("status") instanceof JsonObject)) {
+            throw new Failure(0, "Invalid Moonraker printer snapshot");
+        }
+        return response;
     }
 
     public void start(String filename) {
         JsonObject body = new JsonObject();
         body.addProperty("filename", filename);
-        request("/printer/print/start", Map.of(), body);
+        requireAcknowledgement(request("/printer/print/start", Map.of(), body));
     }
 
     public void printControl(String operation) {
-        request("/printer/print/" + operation, Map.of(), new JsonObject());
+        requireAcknowledgement(request("/printer/print/" + operation, Map.of(), new JsonObject()));
     }
 
     public void gcode(String script) {
         JsonObject body = new JsonObject();
         body.addProperty("script", script);
-        request("/printer/gcode/script", Map.of(), body);
+        requireAcknowledgement(request("/printer/gcode/script", Map.of(), body));
+    }
+
+    private static void requireAcknowledgement(JsonElement response) {
+        if (!response.isJsonPrimitive() || !response.getAsJsonPrimitive().isString()
+                || !"ok".equals(response.getAsString())) {
+            throw new Failure(0, "Invalid Moonraker command acknowledgement");
+        }
     }
 
     private JsonObject get(String path, Map<String, String> query) {

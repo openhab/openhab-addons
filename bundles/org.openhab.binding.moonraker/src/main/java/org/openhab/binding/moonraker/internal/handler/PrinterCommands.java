@@ -17,11 +17,11 @@ import static org.openhab.binding.moonraker.internal.api.dto.MoonrakerJson.*;
 import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.moonraker.internal.api.MoonrakerApi;
-import org.openhab.binding.moonraker.internal.channel.PrinterState;
 
 import com.google.gson.JsonObject;
 
@@ -33,9 +33,10 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public final class PrinterCommands {
     private static final String AXES = "xyz";
+    private static final Set<String> IDLE_PRINT_STATES = Set.of("standby", "complete", "cancelled", "error");
     private static final Map<String, @Nullable String> MOTION = Map.of("print_stats", "state", "idle_timeout", "state",
             "toolhead", "position,homed_axes,axis_minimum,axis_maximum,max_velocity", "gcode_move",
-            "position,gcode_position,absolute_coordinates,speed_factor", "configfile", "settings");
+            "position,gcode_position,absolute_coordinates,speed_factor", "pause_resume", "is_paused");
 
     private final MoonrakerApi api;
 
@@ -72,7 +73,7 @@ public final class PrinterCommands {
         api.gcode("G28" + axis);
     }
 
-    public void move(String requestedAxis, double distance, double speed, boolean relative) {
+    public void move(String requestedAxis, double distance, double speed, boolean relative, JsonObject settings) {
         String axis = axis(requestedAxis);
         int index = AXES.indexOf(axis);
         if (!Double.isFinite(distance) || !Double.isFinite(speed) || speed <= 0) {
@@ -92,7 +93,10 @@ public final class PrinterCommands {
         double upper = require(coordinate(toolhead, "axis_maximum", index), "axis maximum");
         double limit = require(number(toolhead, "max_velocity"), "max velocity");
         if (index == 2) {
-            Double zLimit = number(status, "configfile", "settings", "printer", "max_z_velocity");
+            if (!(settings.get("printer") instanceof JsonObject)) {
+                throw new IllegalArgumentException("Printer Z-axis limits are unavailable");
+            }
+            Double zLimit = number(settings, "printer", "max_z_velocity");
             if (zLimit != null) {
                 limit = Math.min(limit, zLimit);
             }
@@ -112,17 +116,16 @@ public final class PrinterCommands {
                 + " F" + decimal(speed * 60 / factor) + "\nRESTORE_GCODE_STATE NAME=openhab_moonraker");
     }
 
-    public void setHeater(String objectName, double celsius, PrinterState state) {
+    public void setHeater(String objectName, double celsius, JsonObject settings) {
         if (!Double.isFinite(celsius) || celsius < 0) {
             throw new IllegalArgumentException("Invalid target temperature");
         }
-        JsonObject config = state.component("configfile");
         String heaterName = objectName.startsWith("heater_generic ") ? objectName.substring("heater_generic ".length())
                 : objectName;
         requireIdentifier(heaterName);
         if (celsius > 0) {
-            double maximum = require(number(config, "settings", objectName, "max_temp"), "heater maximum temperature");
-            double minimum = require(number(config, "settings", objectName, "min_temp"), "heater minimum temperature");
+            double maximum = require(number(settings, objectName, "max_temp"), "heater maximum temperature");
+            double minimum = require(number(settings, objectName, "min_temp"), "heater minimum temperature");
             if (celsius > maximum || celsius < minimum) {
                 throw new IllegalArgumentException("Target temperature exceeds configured heater limits");
             }
@@ -161,7 +164,9 @@ public final class PrinterCommands {
         JsonObject status = object(api.query(MOTION).get("status"));
         String print = string(status, "print_stats", "state");
         String idle = string(status, "idle_timeout", "state");
-        if (PrinterState.active(print) || "Printing".equalsIgnoreCase(idle) || (print == null && idle == null)) {
+        if (!Boolean.FALSE.equals(bool(status, "pause_resume", "is_paused"))
+                || !("Idle".equals(idle) || "Ready".equals(idle))
+                || (status.has("print_stats") && (print == null || !IDLE_PRINT_STATES.contains(print)))) {
             throw new IllegalArgumentException("Manual motion requires an idle printer");
         }
         return status;

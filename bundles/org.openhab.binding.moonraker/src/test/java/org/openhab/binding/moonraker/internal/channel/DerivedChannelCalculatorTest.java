@@ -23,6 +23,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 
 /**
@@ -133,9 +134,13 @@ class DerivedChannelCalculatorTest {
 
         var components = new ChannelDiscovery().discover(Set.of("extruder", "fan")).components();
         var values = ChannelStates.values(state, calculator.print(state, null), calculator, components, true);
-        QuantityType<?> temperatureDifference = assertInstanceOf(QuantityType.class,
-                values.get("extruder#temperatureDifference"));
-        assertEquals(1.8, temperatureDifference.toUnitRelative("°F").doubleValue(), 0.0001);
+        assertEquals(new DecimalType(1), values.get("extruder#temperatureDifference"));
+        var delta = ChannelStates.values(state, calculator.print(state, null), calculator, components, true,
+                Set.of("extruder"));
+        assertEquals(new DecimalType(1), delta.get("extruder#temperatureDifference"));
+        assertFalse(delta.containsKey("print#progress"));
+        assertFalse(delta.containsKey("fan#rpm"));
+        assertFalse(delta.containsKey("server#diskUsage"));
         assertEquals("ON", values.get("server#webSocketConnected").toString());
         assertEquals(25, assertInstanceOf(QuantityType.class, values.get("print#progress")).doubleValue());
     }
