@@ -179,6 +179,7 @@ public class VehicleHandler extends BaseThingHandler {
             if (handler instanceof AccountHandler accountHandler) {
                 setCommandStateOptions();
                 this.accountHandler = accountHandler;
+                commandTracker.open();
                 accountHandler.registerVin(config.vin, this);
             } else {
                 throw new IllegalStateException("BridgeHandler is null");
@@ -219,9 +220,28 @@ public class VehicleHandler extends BaseThingHandler {
         }
     }
 
-    private void submitCommand(AccountHandler localAccountHandler, CommandRequest cr) {
-        CommandWriteListener listener = commandTracker.record(cr.getRequestId(), cr.getCommandCase().name());
-        localAccountHandler.sendCommand(createCM(cr), listener);
+    /** The account a command is sent through, bound to the handler lifecycle in which it was captured. */
+    record CommandTarget(AccountHandler account, long lifecycle) {
+    }
+
+    /** @return the current account and lifecycle, or null without an account */
+    @Nullable
+    CommandTarget commandTarget() {
+        // lifecycle first: an account read afterwards belongs to this lifecycle or to a later one, which voids it
+        long lifecycle = commandTracker.lifecycle();
+        AccountHandler localAccountHandler = accountHandler;
+        return localAccountHandler != null ? new CommandTarget(localAccountHandler, lifecycle) : null;
+    }
+
+    /** @return false if the lifecycle of the target is over, then nothing is sent */
+    boolean submitCommand(CommandTarget target, CommandRequest cr) {
+        CommandWriteListener listener = commandTracker.record(target.lifecycle(), cr.getRequestId(),
+                cr.getCommandCase().name());
+        if (listener == null) {
+            return false;
+        }
+        target.account().sendCommand(createCM(cr), listener);
+        return true;
     }
 
     @Override
@@ -259,15 +279,15 @@ public class VehicleHandler extends BaseThingHandler {
             return;
         }
 
-        AccountHandler localAccountHandler = accountHandler;
-        if (localAccountHandler == null) {
+        CommandTarget target = commandTarget();
+        if (target == null) {
             logger.warn("Sending command not possible without active account");
             return;
         }
         var crBuilder = CommandRequest.newBuilder().setVin(config.vin).setRequestId(UUID.randomUUID().toString());
         String group = channelUID.getGroupId();
         String channel = channelUID.getIdWithoutGroup();
-        String pin = localAccountHandler.config.pin;
+        String pin = target.account().config.pin;
         if (group == null) {
             logger.trace("No command {} found for {}", command, channel);
             return;
@@ -288,11 +308,11 @@ public class VehicleHandler extends BaseThingHandler {
                             }
                             EngineStart eStart = EngineStart.newBuilder().setPin(pin).build();
                             CommandRequest cr = crBuilder.setEngineStart(eStart).build();
-                            submitCommand(localAccountHandler, cr);
+                            submitCommand(target, cr);
                         } else if (commandValue == 0) {
                             EngineStop eStop = EngineStop.newBuilder().build();
                             CommandRequest cr = crBuilder.setEngineStop(eStop).build();
-                            submitCommand(localAccountHandler, cr);
+                            submitCommand(target, cr);
                         }
                         break;
                     case OH_CHANNEL_WINDOWS:
@@ -309,12 +329,12 @@ public class VehicleHandler extends BaseThingHandler {
                                 }
                                 WindowsVentilate wv = WindowsVentilate.newBuilder().setPin(pin).build();
                                 cr = crBuilder.setWindowsVentilate(wv).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             case 1:
                                 WindowsClose wc = WindowsClose.newBuilder().build();
                                 cr = crBuilder.setWindowsClose(wc).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             case 2:
                                 if (Constants.NOT_SET.equals(pin)) {
@@ -323,7 +343,7 @@ public class VehicleHandler extends BaseThingHandler {
                                 }
                                 WindowsOpen wo = WindowsOpen.newBuilder().setPin(pin).build();
                                 cr = crBuilder.setWindowsOpen(wo).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             default:
                                 logger.trace("No Windows movement known for {}", command);
@@ -339,7 +359,7 @@ public class VehicleHandler extends BaseThingHandler {
                             case 2:
                                 DoorsLock dl = DoorsLock.newBuilder().build();
                                 cr = crBuilder.setDoorsLock(dl).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             case 0:
                                 if (Constants.NOT_SET.equals(pin)) {
@@ -348,7 +368,7 @@ public class VehicleHandler extends BaseThingHandler {
                                 }
                                 DoorsUnlock du = DoorsUnlock.newBuilder().setPin(pin).build();
                                 cr = crBuilder.setDoorsUnlock(du).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             default:
                                 logger.trace("No lock command mapped to {}", command);
@@ -375,7 +395,7 @@ public class VehicleHandler extends BaseThingHandler {
                                                     .setTemperatureInCelsius(targetCelsius).build())
                                     .build();
                             CommandRequest cr = crBuilder.setTemperatureConfigure(tc).build();
-                            submitCommand(localAccountHandler, cr);
+                            submitCommand(target, cr);
                         }
                         break;
                     case OH_CHANNEL_TEMPERATURE_VEHICLE:
@@ -391,7 +411,7 @@ public class VehicleHandler extends BaseThingHandler {
                                     celsiusByZone.put(zoneNumber, vehicleCelsius);
                                 }
                             }
-                            if (!sendTemperatures(localAccountHandler, celsiusByZone)) {
+                            if (!sendTemperatures(target, celsiusByZone)) {
                                 logger.trace("No Temperature Zone known for {}", command);
                                 return;
                             }
@@ -406,12 +426,12 @@ public class VehicleHandler extends BaseThingHandler {
                             ZEVPreconditioningStart precondStart = ZEVPreconditioningStart.newBuilder()
                                     .setType(ZEVPreconditioningType.NOW).build();
                             CommandRequest cr = crBuilder.setZevPreconditioningStart(precondStart).build();
-                            submitCommand(localAccountHandler, cr);
+                            submitCommand(target, cr);
                         } else {
                             ZEVPreconditioningStop precondStop = ZEVPreconditioningStop.newBuilder()
                                     .setType(ZEVPreconditioningType.NOW).build();
                             CommandRequest cr = crBuilder.setZevPreconditioningStop(precondStop).build();
-                            submitCommand(localAccountHandler, cr);
+                            submitCommand(target, cr);
                         }
                         break;
                     case OH_CHANNEL_AUX_HEAT:
@@ -422,11 +442,11 @@ public class VehicleHandler extends BaseThingHandler {
                         if (OnOffType.ON.equals(command)) {
                             AuxheatStart auxHeatStart = AuxheatStart.newBuilder().build();
                             CommandRequest cr = crBuilder.setAuxheatStart(auxHeatStart).build();
-                            submitCommand(localAccountHandler, cr);
+                            submitCommand(target, cr);
                         } else {
                             AuxheatStop auxHeatStop = AuxheatStop.newBuilder().build();
                             CommandRequest cr = crBuilder.setAuxheatStop(auxHeatStop).build();
-                            submitCommand(localAccountHandler, cr);
+                            submitCommand(target, cr);
                         }
                         break;
                     case OH_CHANNEL_ZONE:
@@ -464,13 +484,13 @@ public class VehicleHandler extends BaseThingHandler {
                                 sps = SigPosStart.newBuilder().setSigposType(SigposType.LIGHT_ONLY)
                                         .setLightType(LightType.DIPPED_HEAD_LIGHT).setSigposDuration(10).build();
                                 cr = crBuilder.setSigposStart(sps).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             case 1: // horn
                                 sps = SigPosStart.newBuilder().setSigposType(SigposType.HORN_ONLY).setHornRepeat(3)
                                         .setHornType(HornType.HORN_LOW_VOLUME).build();
                                 cr = crBuilder.setSigposStart(sps).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             default:
                                 logger.trace("No Positioning known for {}", command);
@@ -500,7 +520,7 @@ public class VehicleHandler extends BaseThingHandler {
                     Int32Value maxSocValue = Int32Value.newBuilder().setValue(flatMaxSocToSelect).build();
                     ChargingConfigure cc = ChargingConfigure.newBuilder().setMaxSoc(maxSocValue).build();
                     CommandRequest cr = crBuilder.setChargingConfigure(cc).build();
-                    submitCommand(localAccountHandler, cr);
+                    submitCommand(target, cr);
                     break;
                 }
                 if (!supports(MB_KEY_COMMAND_CHARGE_PROGRAM_CONFIGURE)) {
@@ -550,7 +570,7 @@ public class VehicleHandler extends BaseThingHandler {
                                 .setChargeProgramValue(selectedChargeProgram).setMaxSoc(maxSocValue)
                                 .setAutoUnlock(autoUnlockValue).build();
                         CommandRequest cr = crBuilder.setChargeProgramConfigure(cpc).build();
-                        submitCommand(localAccountHandler, cr);
+                        submitCommand(target, cr);
                     }
                 }
                 break; // charge group
@@ -566,7 +586,7 @@ public class VehicleHandler extends BaseThingHandler {
                             case 0:
                                 SunroofClose sc = SunroofClose.newBuilder().build();
                                 cr = crBuilder.setSunroofClose(sc).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             case 1:
                                 if (Constants.NOT_SET.equals(pin)) {
@@ -575,7 +595,7 @@ public class VehicleHandler extends BaseThingHandler {
                                 }
                                 SunroofOpen so = SunroofOpen.newBuilder().setPin(pin).build();
                                 cr = crBuilder.setSunroofOpen(so).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             case 2:
                                 if (Constants.NOT_SET.equals(pin)) {
@@ -583,7 +603,7 @@ public class VehicleHandler extends BaseThingHandler {
                                 }
                                 SunroofLift sl = SunroofLift.newBuilder().setPin(pin).build();
                                 cr = crBuilder.setSunroofLift(sl).build();
-                                submitCommand(localAccountHandler, cr);
+                                submitCommand(target, cr);
                                 break;
                             default:
                                 logger.trace("No Sunroof movement known for {}", command);
@@ -634,7 +654,7 @@ public class VehicleHandler extends BaseThingHandler {
     }
 
     /** Sends one request with a point per map entry, in the iteration order of the map. */
-    private boolean sendTemperatures(AccountHandler localAccountHandler, SortedMap<Integer, Double> celsiusByZone) {
+    private boolean sendTemperatures(CommandTarget target, SortedMap<Integer, Double> celsiusByZone) {
         if (celsiusByZone.isEmpty()) {
             return false;
         }
@@ -644,8 +664,7 @@ public class VehicleHandler extends BaseThingHandler {
                 TemperaturePoint.newBuilder().setZoneValue(zoneNumber).setTemperatureInCelsius(celsius).build()));
         CommandRequest cr = CommandRequest.newBuilder().setVin(config.vin).setRequestId(UUID.randomUUID().toString())
                 .setTemperatureConfigure(tcBuilder.build()).build();
-        submitCommand(localAccountHandler, cr);
-        return true;
+        return submitCommand(target, cr);
     }
 
     /**
@@ -664,8 +683,8 @@ public class VehicleHandler extends BaseThingHandler {
             logger.trace("Air Conditioning Temperature Setting not supported");
             return false;
         }
-        AccountHandler localAccountHandler = accountHandler;
-        if (localAccountHandler == null) {
+        CommandTarget target = commandTarget();
+        if (target == null) {
             logger.trace("Setting temperatures not possible without active account");
             return false;
         }
@@ -695,7 +714,7 @@ public class VehicleHandler extends BaseThingHandler {
                 logger.debug("Temperature zone {} not reported by the vehicle, skipped", entry.getKey());
             }
         }
-        return sendTemperatures(localAccountHandler, celsiusByZone);
+        return sendTemperatures(target, celsiusByZone);
     }
 
     /**
@@ -714,8 +733,8 @@ public class VehicleHandler extends BaseThingHandler {
             logger.trace("Seat Conditioning not supported");
             return false;
         }
-        AccountHandler localAccountHandler = accountHandler;
-        if (localAccountHandler == null) {
+        CommandTarget target = commandTarget();
+        if (target == null) {
             logger.trace("Setting seats not possible without active account");
             return false;
         }
@@ -734,8 +753,7 @@ public class VehicleHandler extends BaseThingHandler {
         }
         CommandRequest cr = CommandRequest.newBuilder().setVin(config.vin).setRequestId(UUID.randomUUID().toString())
                 .setZevPreconditionConfigureSeats(seats.build()).build();
-        submitCommand(localAccountHandler, cr);
-        return true;
+        return submitCommand(target, cr);
     }
 
     public void distributeCommandStatus(AppTwinCommandStatusUpdatesByPID cmdUpdates) {

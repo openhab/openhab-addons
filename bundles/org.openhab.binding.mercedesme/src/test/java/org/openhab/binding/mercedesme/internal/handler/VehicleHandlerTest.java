@@ -49,12 +49,14 @@ import org.openhab.binding.mercedesme.internal.config.VehicleConfiguration;
 import org.openhab.binding.mercedesme.internal.utils.ChannelStateMap;
 import org.openhab.binding.mercedesme.internal.utils.Mapper;
 import org.openhab.binding.mercedesme.internal.utils.Utils;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.events.EventPublisher;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
@@ -2176,6 +2178,22 @@ class VehicleHandlerTest {
                 "true", MB_KEY_COMMAND_TEMPERATURE_CONFIGURE, "true"));
     }
 
+    /** Runs {@code initialize()} with the account mock as bridge handler, as the framework does after a dispose. */
+    private static void initialize(HvacFixture f) {
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(f.account());
+        Thing thing = f.handler().getThing();
+        when(thing.getBridgeUID()).thenReturn(new ThingUID("test", "account", "bridge"));
+        when(thing.getConfiguration()).thenReturn(new Configuration());
+        f.listener().setBridge(bridge);
+        f.handler().initialize();
+    }
+
+    private static CommandRequest seatRequest() {
+        return CommandRequest.newBuilder().setVin(NOT_SET).setRequestId("req-captured")
+                .setZevPreconditionConfigureSeats(ZEVPreconditioningConfigureSeats.getDefaultInstance()).build();
+    }
+
     /** Sends one command through a writable channel and returns the request id of the sent message. */
     private static String sendCommand(HvacFixture f) {
         int before = f.sent().size();
@@ -2708,6 +2726,7 @@ class VehicleHandlerTest {
         HvacFixture f = createTrackingFixture();
         sendCommand(f);
         f.handler().dispose();
+        initialize(f);
         f.listener().clearUpdates();
 
         String requestId = sendCommand(f);
@@ -2715,6 +2734,77 @@ class VehicleHandlerTest {
 
         assertEquals(List.of(EXPECTED_ERROR, resultUpdate("pending"), CMD_ID + "=" + requestId, EXPECTED_ERROR,
                 resultUpdate("no-connection")), commandUpdates(f));
+    }
+
+    @Test
+    void whenActionIsCalledAfterDisposeThenNothingIsSentOrPublished() {
+        HvacFixture f = createTrackingFixture();
+        f.handler().dispose();
+        f.listener().clearUpdates();
+
+        boolean sent = f.handler().setSeats(true, null, null, null);
+
+        assertFalse(sent);
+        assertEquals(List.of(), f.sent());
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals(0, f.scheduler().pendingTasks());
+    }
+
+    @Test
+    void whenChannelCommandArrivesAfterDisposeThenNothingIsSent() {
+        HvacFixture f = createTrackingFixture();
+        f.handler().dispose();
+
+        f.handler().handleCommand(f.channel("active"), OnOffType.ON);
+
+        assertEquals(List.of(), f.sent());
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    @Test
+    void whenAccountWasCapturedBeforeDisposeThenTheSubmissionSendsNothing() {
+        HvacFixture f = createTrackingFixture();
+        VehicleHandler.CommandTarget target = f.handler().commandTarget();
+        assertNotNull(target);
+        f.handler().dispose();
+        f.listener().clearUpdates();
+
+        boolean sent = f.handler().submitCommand(target, seatRequest());
+
+        assertFalse(sent);
+        assertEquals(List.of(), f.sent());
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals(0, f.scheduler().pendingTasks());
+    }
+
+    @Test
+    void whenAccountWasCapturedBeforeDisposeAndInitializeThenTheSubmissionSendsNothing() {
+        HvacFixture f = createTrackingFixture();
+        VehicleHandler.CommandTarget target = f.handler().commandTarget();
+        assertNotNull(target);
+        f.handler().dispose();
+        initialize(f);
+        f.listener().clearUpdates();
+
+        boolean sent = f.handler().submitCommand(target, seatRequest());
+
+        assertFalse(sent);
+        assertEquals(List.of(), f.sent());
+        assertEquals(List.of(), commandUpdates(f));
+        assertEquals(0, f.scheduler().pendingTasks());
+    }
+
+    @Test
+    void whenHandlerIsInitializedAgainAfterDisposeThenAnActionSendsAgain() {
+        HvacFixture f = createTrackingFixture();
+        f.handler().dispose();
+        initialize(f);
+
+        boolean sent = f.handler().setSeats(true, null, null, null);
+
+        assertTrue(sent);
+        assertEquals(1, f.sent().size());
+        assertTrue(f.account().getWriteListeners().get(0).beforeWrite());
     }
 
     @Test

@@ -18,12 +18,15 @@ import java.util.function.BiConsumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.ThingUID;
 import org.openhab.core.types.State;
 
 /**
  * {@link OrderedCallbackListener} records every state update in order and can run a hook inside the update, for
- * example to block a delivery or to send the next command from it.
+ * example to block a delivery or to send the next command from it. It can also hand out a bridge for
+ * {@code initialize()}.
  *
  * @author Simon Spielmann - Initial contribution
  */
@@ -39,6 +42,7 @@ class OrderedCallbackListener extends ThingCallbackListener {
 
     private final List<Update> updates = new ArrayList<>();
     private volatile @Nullable BiConsumer<String, State> hook;
+    private volatile @Nullable Bridge bridge;
 
     @Override
     public void stateUpdated(ChannelUID channelUID, State state) {
@@ -54,6 +58,15 @@ class OrderedCallbackListener extends ThingCallbackListener {
 
     void setHook(@Nullable BiConsumer<String, State> hook) {
         this.hook = hook;
+    }
+
+    @Override
+    public @Nullable Bridge getBridge(ThingUID bridgeUID) {
+        return bridge;
+    }
+
+    void setBridge(Bridge bridge) {
+        this.bridge = bridge;
     }
 
     /** Snapshot of all updates in the order they were received. */

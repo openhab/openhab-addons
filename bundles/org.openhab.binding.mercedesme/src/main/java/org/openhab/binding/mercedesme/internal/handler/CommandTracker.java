@@ -131,6 +131,7 @@ final class CommandTracker {
     private final Object lock = new Object();
     private @Nullable Entry current;
     private long epoch;
+    private boolean closed;
     private final Queue<Outcome> outbox = new ArrayDeque<>();
     // guarded by deliveryMonitor
     private boolean delivering;
@@ -144,29 +145,57 @@ final class CommandTracker {
         this.publisher = publisher;
     }
 
+    /** @return the current lifecycle, to be captured before the account a command is sent through */
+    long lifecycle() {
+        synchronized (lock) {
+            return epoch;
+        }
+    }
+
+    /** Starts a new lifecycle after {@link #close()}; does nothing while the tracker is open. */
+    void open() {
+        synchronized (lock) {
+            if (closed) {
+                closed = false;
+                epoch++;
+            }
+        }
+    }
+
     /**
      * Records a command that is about to be sent, replaces the last command and publishes {@code pending} and the
      * request id before it returns (unless called from a delivery on this thread).
      *
-     * @return listener to hand to the connection together with the message
+     * @param lifecycle value of {@link #lifecycle()} captured together with the account
+     * @return listener to hand to the connection together with the message, or null if the tracker is closed or the
+     *         lifecycle is over; then nothing is recorded
      */
-    CommandWriteListener record(String requestId, String commandType) {
+    @Nullable
+    CommandWriteListener record(long lifecycle, String requestId, String commandType) {
         Instant recordedAt = clock.instant();
-        Entry entry;
+        @Nullable
+        Entry entry = null;
         List<ScheduledFuture<?>> toCancel = new ArrayList<>();
         @Nullable
         String replacedId = null;
         synchronized (lock) {
-            entry = new Entry(requestId, commandType, recordedAt, epoch);
-            Entry replaced = current;
-            if (replaced != null) {
-                if (replaced.result == null) {
-                    replacedId = replaced.requestId;
+            if (!closed && lifecycle == epoch) {
+                entry = new Entry(requestId, commandType, recordedAt, epoch);
+                Entry replaced = current;
+                if (replaced != null) {
+                    if (replaced.result == null) {
+                        replacedId = replaced.requestId;
+                    }
+                    takeFutures(replaced, toCancel);
                 }
-                takeFutures(replaced, toCancel);
+                current = entry;
+                outbox.add(new Outcome(epoch, requestId, Result.PENDING, null));
             }
-            current = entry;
-            outbox.add(new Outcome(epoch, requestId, Result.PENDING, null));
+        }
+        if (entry == null) {
+            logger.debug("{} command {} type {} not recorded, the handler was disposed", vehicleLabel.get(), requestId,
+                    commandType);
+            return null;
         }
         cancel(toCancel);
         logger.debug("{} command {} type {} recorded", vehicleLabel.get(), requestId, commandType);
@@ -252,14 +281,15 @@ final class CommandTracker {
 
     /**
      * Forgets the last command and drops everything that is not yet delivered. Call it while holding the delivery
-     * monitor, so that no outcome of the old epoch is published after it returns. Idempotent, the tracker stays
-     * usable.
+     * monitor, so that no outcome of the old epoch is published after it returns. Idempotent; the tracker records
+     * nothing until {@link #open()}.
      */
     void close() {
         List<ScheduledFuture<?>> toCancel = new ArrayList<>();
         synchronized (lock) {
             Entry entry = current;
             current = null;
+            closed = true;
             epoch++;
             outbox.clear();
             if (entry != null) {

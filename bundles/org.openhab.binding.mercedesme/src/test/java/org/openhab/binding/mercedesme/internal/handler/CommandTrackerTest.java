@@ -71,8 +71,16 @@ class CommandTrackerTest {
         return result;
     }
 
+    private CommandWriteListener record(String requestId) {
+        CommandWriteListener listener = tracker.record(tracker.lifecycle(), requestId, TYPE);
+        if (listener == null) {
+            throw new AssertionError("record refused for " + requestId);
+        }
+        return listener;
+    }
+
     private CommandWriteListener recordWritten(String requestId) {
-        CommandWriteListener listener = tracker.record(requestId, TYPE);
+        CommandWriteListener listener = record(requestId);
         listener.onWritten();
         return listener;
     }
@@ -85,22 +93,22 @@ class CommandTrackerTest {
 
     @Test
     void whenCommandIsRecordedThenPendingAndIdArePublishedInOneBatch() {
-        tracker.record(REQ_A, TYPE);
+        record(REQ_A);
 
         assertEquals(List.of("req-A:pending:-"), outcomes());
     }
 
     @Test
     void whenCommandIsRecordedThenLimitsForNoWriteAndOverallAreArmed() {
-        tracker.record(REQ_A, TYPE);
+        record(REQ_A);
 
         assertEquals(2, scheduler.pendingTasks());
     }
 
     @Test
     void whenTwoCommandsAreRecordedThenEachPublishesItsOwnId() {
-        tracker.record(REQ_A, TYPE);
-        tracker.record(REQ_B, TYPE);
+        record(REQ_A);
+        record(REQ_B);
 
         assertEquals(List.of("req-A:pending:-", "req-B:pending:-"), outcomes());
     }
@@ -205,7 +213,7 @@ class CommandTrackerTest {
     @Test
     void whenStatusCarriesRequestIdOfReplacedCommandThenItIsIgnored() {
         recordWritten(REQ_A);
-        tracker.record(REQ_B, TYPE);
+        record(REQ_B);
 
         tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, NO_TEXT);
 
@@ -310,9 +318,9 @@ class CommandTrackerTest {
 
     @Test
     void whenCommandIsWrittenLateThenAcknowledgementLimitCountsFromTheWrite() {
-        tracker.record(REQ_A, TYPE).onWritten();
+        record(REQ_A).onWritten();
         // second command: written 25 seconds after recording
-        CommandWriteListener listener = tracker.record(REQ_B, TYPE);
+        CommandWriteListener listener = record(REQ_B);
         advance(25);
         listener.onWritten();
 
@@ -326,7 +334,7 @@ class CommandTrackerTest {
 
     @Test
     void whenStatusArrivesBeforeTheWriteIsReportedThenTheWriteArmsNoAcknowledgementLimit() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
 
         listener.onWritten();
@@ -338,7 +346,7 @@ class CommandTrackerTest {
 
     @Test
     void whenWriteIsReportedTwiceThenAcknowledgementLimitIsArmedOnce() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
 
         listener.onWritten();
         listener.onWritten();
@@ -420,7 +428,7 @@ class CommandTrackerTest {
 
     @Test
     void whenMessageCannotBeWrittenThenNoConnectionAndNoLimitRuns() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
 
         listener.onNotWritten();
 
@@ -432,7 +440,7 @@ class CommandTrackerTest {
 
     @Test
     void whenConnectionOpensLateThenCommandIsNeverNoConnection() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         advance(5);
         listener.onWritten();
 
@@ -447,7 +455,7 @@ class CommandTrackerTest {
 
     @Test
     void whenMessageIsNeverWrittenThenNoConnectionAfter120Seconds() {
-        tracker.record(REQ_A, TYPE);
+        record(REQ_A);
 
         advance(119);
         assertEquals(List.of("req-A:pending:-"), outcomes());
@@ -479,7 +487,7 @@ class CommandTrackerTest {
 
     @Test
     void whenWriteErrorArrivesAfterAStatusThenItIsIgnored() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
 
         listener.onNotWritten();
@@ -489,7 +497,7 @@ class CommandTrackerTest {
 
     @Test
     void whenConnectionOpensAfterTheNoConnectionResultThenTheMessageIsNotWritten() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         advance(120);
 
         boolean mayWrite = listener.beforeWrite();
@@ -500,7 +508,7 @@ class CommandTrackerTest {
 
     @Test
     void whenConnectionOpensWithin120SecondsThenTheMessageMayBeWritten() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         advance(119);
 
         assertTrue(listener.beforeWrite());
@@ -508,7 +516,7 @@ class CommandTrackerTest {
 
     @Test
     void whenWriteIsClaimedBeforeTheLimitThenTheLimitDoesNotEndTheCommand() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         advance(119);
         listener.beforeWrite();
 
@@ -521,7 +529,7 @@ class CommandTrackerTest {
 
     @Test
     void whenClaimedWriteFailsThenNoConnection() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         listener.beforeWrite();
 
         listener.onNotWritten();
@@ -532,7 +540,7 @@ class CommandTrackerTest {
 
     @Test
     void whenClaimedWriteGetsNoCallbackThenTheOverallLimitEndsTheCommand() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         listener.beforeWrite();
 
         advance(600);
@@ -542,7 +550,7 @@ class CommandTrackerTest {
 
     @Test
     void whenStatusArrivesBeforeTheWriteThenNoConnectionLimitIsCancelled() {
-        tracker.record(REQ_A, TYPE);
+        record(REQ_A);
         tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
 
         advance(120);
@@ -557,7 +565,7 @@ class CommandTrackerTest {
         recordWritten(REQ_A);
         tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
         advance(10);
-        CommandWriteListener listener = tracker.record(REQ_B, TYPE);
+        CommandWriteListener listener = record(REQ_B);
         listener.onWritten();
         tracker.onStatus(PROCESS_OTHER, REQ_B, STATE_ACKED, NO_TEXT);
 
@@ -585,15 +593,15 @@ class CommandTrackerTest {
         recordWritten(REQ_A);
         tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, NO_TEXT);
 
-        tracker.record(REQ_B, TYPE);
+        record(REQ_B);
 
         assertEquals(List.of("req-A:pending:-", "-:ok:-", "req-B:pending:-"), outcomes());
     }
 
     @Test
     void whenOlderMessageIsWrittenAfterReplacementThenNoLimitIsArmedForIt() {
-        CommandWriteListener older = tracker.record(REQ_A, TYPE);
-        tracker.record(REQ_B, TYPE);
+        CommandWriteListener older = record(REQ_A);
+        record(REQ_B);
 
         older.onWritten();
         older.onNotWritten();
@@ -604,8 +612,8 @@ class CommandTrackerTest {
 
     @Test
     void whenReplacedCommandIsStillQueuedWithin120SecondsThenItMayBeWritten() {
-        CommandWriteListener older = tracker.record(REQ_A, TYPE);
-        tracker.record(REQ_B, TYPE);
+        CommandWriteListener older = record(REQ_A);
+        record(REQ_B);
         advance(119);
 
         assertTrue(older.beforeWrite());
@@ -613,9 +621,9 @@ class CommandTrackerTest {
 
     @Test
     void whenReplacedCommandIsStillQueuedAfter120SecondsThenItIsNotWritten() {
-        CommandWriteListener older = tracker.record(REQ_A, TYPE);
+        CommandWriteListener older = record(REQ_A);
         advance(10);
-        tracker.record(REQ_B, TYPE);
+        record(REQ_B);
         advance(110);
 
         boolean mayWrite = older.beforeWrite();
@@ -639,7 +647,7 @@ class CommandTrackerTest {
 
     @Test
     void whenTrackerIsClosedThenStatusAndWriteResultAreIgnored() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         tracker.close();
 
         tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, NO_TEXT);
@@ -652,7 +660,7 @@ class CommandTrackerTest {
 
     @Test
     void whenTrackerIsClosedThenAQueuedMessageIsNotWritten() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
 
         tracker.close();
 
@@ -661,9 +669,10 @@ class CommandTrackerTest {
 
     @Test
     void whenTrackerIsUsedAgainAfterCloseThenAMessageOfTheOldEpochIsNotWritten() {
-        CommandWriteListener older = tracker.record(REQ_A, TYPE);
+        CommandWriteListener older = record(REQ_A);
         tracker.close();
-        CommandWriteListener newer = tracker.record(REQ_B, TYPE);
+        tracker.open();
+        CommandWriteListener newer = record(REQ_B);
 
         assertFalse(older.beforeWrite(), "old epoch");
         assertTrue(newer.beforeWrite(), "current epoch");
@@ -671,7 +680,7 @@ class CommandTrackerTest {
 
     @Test
     void whenTrackerIsClosedTwiceThenNothingBreaks() {
-        tracker.record(REQ_A, TYPE);
+        record(REQ_A);
 
         tracker.close();
         tracker.close();
@@ -683,11 +692,55 @@ class CommandTrackerTest {
     void whenTrackerIsUsedAfterCloseThenOnlyTheNewCommandRuns() {
         recordWritten(REQ_A);
         tracker.close();
+        tracker.open();
 
-        tracker.record(REQ_B, TYPE);
+        record(REQ_B);
         advance(120);
 
         assertEquals(List.of("req-A:pending:-", "req-B:pending:-", "-:no-connection:-"), outcomes());
+    }
+
+    @Test
+    void whenTrackerIsClosedThenACommandIsNotRecorded() {
+        tracker.close();
+
+        CommandWriteListener listener = tracker.record(tracker.lifecycle(), REQ_A, TYPE);
+
+        assertNull(listener);
+        assertEquals(List.of(), outcomes());
+        assertEquals(0, scheduler.pendingTasks());
+    }
+
+    @Test
+    void whenLifecycleWasCapturedBeforeCloseThenTheCommandIsNotRecordedAfterOpen() {
+        long captured = tracker.lifecycle();
+        tracker.close();
+        tracker.open();
+
+        CommandWriteListener listener = tracker.record(captured, REQ_A, TYPE);
+
+        assertNull(listener);
+        assertEquals(List.of(), outcomes());
+        assertEquals(0, scheduler.pendingTasks());
+    }
+
+    @Test
+    void whenLifecycleWasCapturedWhileClosedThenTheCommandIsNotRecordedAfterOpen() {
+        tracker.close();
+        long captured = tracker.lifecycle();
+        tracker.open();
+
+        assertNull(tracker.record(captured, REQ_A, TYPE));
+    }
+
+    @Test
+    void whenOpenIsCalledOnAnOpenTrackerThenTheCurrentCommandStaysValid() {
+        CommandWriteListener listener = record(REQ_A);
+
+        tracker.open();
+
+        assertTrue(listener.beforeWrite());
+        assertNotNull(tracker.record(tracker.lifecycle(), REQ_B, TYPE));
     }
 
     @Test
@@ -697,12 +750,12 @@ class CommandTrackerTest {
             seen.add(outcome);
             if (seen.size() == 1) {
                 // queued behind the batch in progress, then dropped by the close
-                tracker.record(REQ_B, TYPE);
+                record(REQ_B);
                 tracker.close();
             }
         });
 
-        tracker.record(REQ_A, TYPE);
+        record(REQ_A);
 
         assertEquals(1, seen.size());
         assertEquals(0, scheduler.pendingTasks());
@@ -769,7 +822,7 @@ class CommandTrackerTest {
 
     @Test
     void whenWriteLimitTaskIsAlreadyRunningWhenTheWriteIsClaimedThenTheCommandDoesNotEnd() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         listener.beforeWrite();
 
         runScheduled(0);
@@ -779,7 +832,7 @@ class CommandTrackerTest {
 
     @Test
     void whenWriteLimitTaskRunsEarlyThenTheMessageIsNotWritten() {
-        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        CommandWriteListener listener = record(REQ_A);
         runScheduled(0);
 
         boolean mayWrite = listener.beforeWrite();
@@ -790,7 +843,7 @@ class CommandTrackerTest {
 
     @Test
     void whenWriteLimitTaskIsAlreadyRunningWhenAStatusAcknowledgesThenTheCommandDoesNotEnd() {
-        tracker.record(REQ_A, TYPE);
+        record(REQ_A);
         tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
 
         runScheduled(0);
@@ -824,7 +877,7 @@ class CommandTrackerTest {
     @Test
     void whenLimitTasksOfAReplacedCommandAreAlreadyRunningThenTheyChangeNothing() {
         recordWritten(REQ_A);
-        tracker.record(REQ_B, TYPE);
+        record(REQ_B);
 
         for (int i = 0; i < 3; i++) {
             runScheduled(i);
@@ -850,7 +903,7 @@ class CommandTrackerTest {
         tracker = newTracker(outcome -> {
             published.add(outcome);
             if (outcome.result() == Result.OK) {
-                tracker.record(REQ_B, TYPE);
+                record(REQ_B);
             }
         });
         recordWritten(REQ_A);
