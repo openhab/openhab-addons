@@ -488,9 +488,20 @@ public class Connection {
             this.accessTokenRenewalTime = renewalTime(System.currentTimeMillis(), tokenResponse.expiresIn);
 
             if (System.currentTimeMillis() > this.connectionRenewalTime) {
-                exchangeToken(cookieDomainOf(getAlexaServer()));
+                String retailDomain = loginData.getRetailDomain();
+                String apiCookieDomain = cookieDomainOf(getAlexaServer());
+                exchangeToken(apiCookieDomain);
                 if (!verifyLogin()) {
                     throw new ConnectionException("Verify login failed after token exchange");
+                }
+                // Keep the retail cookies used by the activity and messaging channels alive as well. The session
+                // is already renewed, so a failure here must not take the account offline.
+                if (!apiCookieDomain.equals(retailDomain)) {
+                    try {
+                        exchangeToken(retailDomain);
+                    } catch (ConnectionException e) {
+                        logger.debug("Refreshing the cookies of '{}' failed: {}", retailDomain, e.getMessage());
+                    }
                 }
             }
         }
