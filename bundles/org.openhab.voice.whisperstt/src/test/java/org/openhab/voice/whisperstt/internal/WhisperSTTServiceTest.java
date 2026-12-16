@@ -65,12 +65,18 @@ public class WhisperSTTServiceTest {
     }
 
     @Test
+    @SuppressWarnings("PMD.SetDefaultLocale") // The regression only shows under a default locale with non-ASCII digits
     public void sampleFileNameIsAsciiOnly() {
-        String name = WhisperSTTService.sampleFileName(new Date(0), "Wann wird das nächste Mal der Müll abgeholt?");
-
-        assertTrue(name.matches(
-                "\\d{4}-\\d{2}-\\d{2}\\.\\d{2}\\.\\d{2}\\.\\d{2}\\.\\d+\\(Wann_wird_das_nachste_Mal_der_Mull_abgeholt_\\)"),
-                name);
+        Locale previous = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG"));
+            String name = WhisperSTTService.sampleFileName(new Date(0), "Wann wird das nächste Mal der Müll abgeholt?");
+            assertTrue(name.matches(
+                    "\\d{4}-\\d{2}-\\d{2}\\.\\d{2}\\.\\d{2}\\.\\d{2}\\.\\d+\\(Wann_wird_das_nachste_Mal_der_Mull_abgeholt_\\)"),
+                    name);
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, previous);
+        }
     }
 
     @Test
