@@ -100,6 +100,10 @@ public class WhisperSTTService implements STTService {
     protected static final Path WHISPER_FOLDER = Path.of(OpenHAB.getUserDataFolder(), "whisper");
     private static final Path SAMPLES_FOLDER = Path.of(WHISPER_FOLDER.toString(), "samples");
     private static final int WHISPER_SAMPLE_RATE = 16000;
+    // Audio kept ahead of the first voice step. The VAD often flags speech late or misses the first word.
+    private static final int PRE_ROLL_SAMPLES = WHISPER_SAMPLE_RATE;
+    // Shortest wait past the initial silence deadline. Silero needs about 100 ms to flag the start of speech.
+    private static final int ONSET_GRACE_SAMPLES = WHISPER_SAMPLE_RATE / 5;
     private final Logger logger = LoggerFactory.getLogger(WhisperSTTService.class);
     private final ScheduledExecutorService executor = ThreadPoolManager.getScheduledPool("OH-voice-whisperstt");
     private final LocaleService localeService;
@@ -454,7 +458,9 @@ public class WhisperSTTService implements STTService {
                                         firstConsecutiveSilenceVADResult = lastVADResult;
                                     }
                                     silenceSamplesCounter += nSamplesStep;
-                                    int maxSilenceSamples = voiceDetected ? nMaxSilenceSamples : nInitSilenceSamples;
+                                    // Wait past the deadline so the VAD can confirm speech that starts right before it.
+                                    int maxSilenceSamples = voiceDetected ? nMaxSilenceSamples
+                                            : nInitSilenceSamples + Math.max(nSamplesStep, ONSET_GRACE_SAMPLES);
                                     if (silenceSamplesCounter < maxSilenceSamples) {
                                         if (logger.isDebugEnabled()) {
                                             int totalSteps = maxSilenceSamples / nSamplesStep;
@@ -464,21 +470,19 @@ public class WhisperSTTService implements STTService {
                                         }
                                         if (!voiceDetected && config.removeSilence) {
                                             logger.debug("removing start silence");
-                                            int samplesToKeep = lastVADResult.voiceSamplesInTail();
-                                            if (samplesToKeep > 0) {
-                                                for (int i = 0; i < samplesToKeep; i++) {
-                                                    audioSamples[i] = audioSamples[audioSamplesOffset
-                                                            - (samplesToKeep - i)];
-                                                }
-                                                audioSamplesOffset = samplesToKeep;
-                                                logger.debug("some audio was kept");
-                                            } else {
-                                                audioSamplesOffset = 0;
-                                            }
+                                            int samplesToKeep = Math.min(audioSamplesOffset,
+                                                    Math.max(PRE_ROLL_SAMPLES, lastVADResult.voiceSamplesInTail()));
+                                            System.arraycopy(audioSamples, audioSamplesOffset - samplesToKeep,
+                                                    audioSamples, 0, samplesToKeep);
+                                            audioSamplesOffset = samplesToKeep;
                                         }
                                         continue;
                                     } else {
                                         logger.debug("VAD: silence detected");
+                                        if (!voiceDetected && lastVADResult.voiceSamplesInTail() > 0) {
+                                            logger.debug("Voice starting at the end of the step, continue");
+                                            continue;
+                                        }
                                         if (audioSamplesOffset < nSamplesMin) {
                                             logger.debug("Not enough samples, continue");
                                             continue;
@@ -777,7 +781,7 @@ public class WhisperSTTService implements STTService {
             }
         }
         AudioInputStream audioInputStreamTemp = new AudioInputStream(new ByteArrayInputStream(byteBuffer.array()),
-                jAudioFormat, samples.length);
+                jAudioFormat, size);
         try {
             var scapedTranscription = transcription.replaceAll("[^a-zA-ZÀ-ú0-9.-]", "_");
             if (scapedTranscription.length() > 60) {
