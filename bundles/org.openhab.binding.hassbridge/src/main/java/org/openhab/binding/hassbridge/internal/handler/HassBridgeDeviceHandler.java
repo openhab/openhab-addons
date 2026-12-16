@@ -119,7 +119,9 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
 
     @Override
     public void dispose() {
-        this.disposed = true;
+        synchronized (this) {
+            this.disposed = true;
+        }
 
         HassBridgeBridgeHandler handlerToUnregister = null;
         try {
@@ -216,7 +218,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     }
 
     private void applyEntityState(EntityState entityState, BiConsumer<Channel, ParsedData> channelDataDispatcher) {
-        if (getCallback() == null) {
+        if (disposed || getCallback() == null) {
             return;
         }
         // Fallback: If init was deferred due to missing initial state, attempt build once
@@ -248,14 +250,22 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
                 .map(bridgeHandler::getCachedEntityState) //
                 .filter(Objects::nonNull) //
                 .toList();
-        if (cachedStates.stream().anyMatch(entityState -> !entityState.isUnavailable())) {
-            updateStatus(ThingStatus.ONLINE);
-        } else if (cachedStates.isEmpty()) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_PENDING,
-                    "Waiting for Home Assistant entity states");
-        } else {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
-                    "All Home Assistant entities are unavailable");
+        // The bridge may still be dispatching an entity event to this handler while it is disposed, and the framework
+        // keeps the callback until after dispose() returns. Checking under the lock dispose() sets the flag with keeps
+        // such an event from bringing back a status for a Thing that is shutting down.
+        synchronized (this) {
+            if (disposed) {
+                return;
+            }
+            if (cachedStates.stream().anyMatch(entityState -> !entityState.isUnavailable())) {
+                updateStatus(ThingStatus.ONLINE);
+            } else if (cachedStates.isEmpty()) {
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_PENDING,
+                        "Waiting for Home Assistant entity states");
+            } else {
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                        "All Home Assistant entities are unavailable");
+            }
         }
     }
 
