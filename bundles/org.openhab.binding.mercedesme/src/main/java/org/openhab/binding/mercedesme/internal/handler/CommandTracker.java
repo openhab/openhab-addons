@@ -12,9 +12,7 @@
  */
 package org.openhab.binding.mercedesme.internal.handler;
 
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -25,6 +23,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -44,8 +43,8 @@ import com.daimler.mbcarkit.proto.Acp.VehicleAPI.CommandState;
  * {@code deliveryMonitor} (the handler monitor, which the framework holds anyway while it takes a state update). A
  * command is identified by its {@link Entry} object, so a late event of a replaced or closed command finds that
  * its entry is no longer current and does nothing. Time limits never read the clock, so an early or late timer cannot
- * decide a result. Only the check before a write compares the age of a command with the unwritten limit, because a
- * replaced command has no timer any more; that check drops a message but never decides a result.
+ * decide a result. Only the check before a write compares the monotonic age of a command with the unwritten limit,
+ * because a replaced command has no timer any more; that check drops a message but never decides a result.
  *
  * @author Simon Spielmann - Initial contribution
  */
@@ -96,7 +95,7 @@ final class CommandTracker {
     private static final class Entry {
         final String requestId;
         final String commandType;
-        final Instant recordedAt;
+        final long recordedNanos;
         final long epoch;
         boolean linked;
         long processId;
@@ -108,10 +107,10 @@ final class CommandTracker {
         Result result;
         final Map<Limit, ScheduledFuture<?>> futures = new EnumMap<>(Limit.class);
 
-        Entry(String requestId, String commandType, Instant recordedAt, long epoch) {
+        Entry(String requestId, String commandType, long recordedNanos, long epoch) {
             this.requestId = requestId;
             this.commandType = commandType;
-            this.recordedAt = recordedAt;
+            this.recordedNanos = recordedNanos;
             this.epoch = epoch;
         }
     }
@@ -123,7 +122,8 @@ final class CommandTracker {
 
     private final Logger logger = LoggerFactory.getLogger(CommandTracker.class);
     private final ScheduledExecutorService timers;
-    private final Clock clock;
+    // monotonic, so a change of the system time cannot shorten or extend a limit
+    private final LongSupplier nanoTime;
     private final Supplier<String> vehicleLabel;
     private final Object deliveryMonitor;
     private final Consumer<Outcome> publisher;
@@ -136,10 +136,10 @@ final class CommandTracker {
     // guarded by deliveryMonitor
     private boolean delivering;
 
-    CommandTracker(ScheduledExecutorService timers, Clock clock, Supplier<String> vehicleLabel, Object deliveryMonitor,
-            Consumer<Outcome> publisher) {
+    CommandTracker(ScheduledExecutorService timers, LongSupplier nanoTime, Supplier<String> vehicleLabel,
+            Object deliveryMonitor, Consumer<Outcome> publisher) {
         this.timers = timers;
-        this.clock = clock;
+        this.nanoTime = nanoTime;
         this.vehicleLabel = vehicleLabel;
         this.deliveryMonitor = deliveryMonitor;
         this.publisher = publisher;
@@ -172,7 +172,7 @@ final class CommandTracker {
      */
     @Nullable
     CommandWriteListener record(long lifecycle, String requestId, String commandType) {
-        Instant recordedAt = clock.instant();
+        long recordedNanos = nanoTime.getAsLong();
         @Nullable
         Entry entry = null;
         List<ScheduledFuture<?>> toCancel = new ArrayList<>();
@@ -180,7 +180,7 @@ final class CommandTracker {
         String replacedId = null;
         synchronized (lock) {
             if (!closed && lifecycle == epoch) {
-                entry = new Entry(requestId, commandType, recordedAt, epoch);
+                entry = new Entry(requestId, commandType, recordedNanos, epoch);
                 Entry replaced = current;
                 if (replaced != null) {
                     if (replaced.result == null) {
@@ -310,7 +310,7 @@ final class CommandTracker {
                 refusal = "tracker closed";
             } else if (result != null) {
                 refusal = "already ended " + result.value();
-            } else if (Duration.between(entry.recordedAt, clock.instant()).compareTo(UNWRITTEN_LIMIT) >= 0) {
+            } else if (nanoTime.getAsLong() - entry.recordedNanos >= UNWRITTEN_LIMIT.toNanos()) {
                 refusal = "not written within " + UNWRITTEN_LIMIT.toSeconds() + " s";
             } else {
                 entry.claimed = true;
@@ -400,7 +400,7 @@ final class CommandTracker {
         outbox.add(new Outcome(epoch, null, result, errorText));
         takeFutures(entry, toCancel);
         return new Ended(entry.requestId, entry.commandType, result,
-                Duration.between(entry.recordedAt, clock.instant()).toMillis(), entry.written,
+                TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - entry.recordedNanos), entry.written,
                 entry.linked ? Long.valueOf(entry.processId) : null);
     }
 

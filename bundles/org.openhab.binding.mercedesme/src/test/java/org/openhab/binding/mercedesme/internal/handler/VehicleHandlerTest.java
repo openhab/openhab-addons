@@ -191,7 +191,7 @@ class VehicleHandlerTest {
     /** Keeps the 120 s and 600 s limits of recorded commands off the shared thread pool. */
     private static void useManualTimers(VehicleHandler handler) {
         ManualClock clock = new ManualClock(Instant.parse("2026-01-01T00:00:00Z"));
-        handler.setCommandTimers(new ManualScheduler(clock), clock);
+        handler.setCommandTimers(new ManualScheduler(clock), clock::nanoTime);
     }
 
     private static String loadRaw(String filename) {
@@ -281,7 +281,7 @@ class VehicleHandlerTest {
         vh.setCallback(updateListener);
         ManualClock clock = new ManualClock(Instant.parse("2026-01-01T00:00:00Z"));
         ManualScheduler scheduler = new ManualScheduler(clock);
-        vh.setCommandTimers(scheduler, clock);
+        vh.setCommandTimers(scheduler, clock::nanoTime);
         return new HvacFixture(vh, ahm, updateListener, thingMock.getUID(), scheduler, clock);
     }
 

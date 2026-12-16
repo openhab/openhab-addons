@@ -14,7 +14,6 @@ package org.openhab.binding.mercedesme.internal.handler;
 
 import static org.openhab.binding.mercedesme.internal.Constants.*;
 
-import java.time.Clock;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -30,6 +29,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 
 import javax.measure.Unit;
 import javax.measure.quantity.Length;
@@ -158,7 +158,7 @@ public class VehicleHandler extends BaseThingHandler {
     VehicleConfiguration config = new VehicleConfiguration();
     @Nullable
     AccountHandler accountHandler;
-    CommandTracker commandTracker = newCommandTracker(scheduler, Clock.systemUTC());
+    CommandTracker commandTracker = newCommandTracker(scheduler, System::nanoTime);
 
     public VehicleHandler(Thing thing, LocationProvider lp, MercedesMeCommandOptionProvider cop,
             MercedesMeStateOptionProvider sop) {
@@ -198,13 +198,13 @@ public class VehicleHandler extends BaseThingHandler {
         return ClientMessage.newBuilder().setCommandRequest(cr).build();
     }
 
-    private CommandTracker newCommandTracker(ScheduledExecutorService timers, Clock clock) {
-        return new CommandTracker(timers, clock, () -> Utils.maskVin(config.vin), this, this::publishCommandOutcome);
+    private CommandTracker newCommandTracker(ScheduledExecutorService timers, LongSupplier nanoTime) {
+        return new CommandTracker(timers, nanoTime, () -> Utils.maskVin(config.vin), this, this::publishCommandOutcome);
     }
 
     /** Replaces the tracker's timers and clock, for VehicleHandlerTest. */
-    void setCommandTimers(ScheduledExecutorService timers, Clock clock) {
-        commandTracker = newCommandTracker(timers, clock);
+    void setCommandTimers(ScheduledExecutorService timers, LongSupplier nanoTime) {
+        commandTracker = newCommandTracker(timers, nanoTime);
     }
 
     /** Called with the handler monitor held, see {@link CommandTracker}. */

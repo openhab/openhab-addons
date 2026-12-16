@@ -57,7 +57,7 @@ class CommandTrackerTest {
     private CommandTracker tracker = newTracker(published::add);
 
     private CommandTracker newTracker(Consumer<Outcome> publisher) {
-        return new CommandTracker(scheduler, clock, () -> "VIN", monitor, publisher);
+        return new CommandTracker(scheduler, clock::nanoTime, () -> "VIN", monitor, publisher);
     }
 
     /** Outcomes as {@code id:result:error} with {@code -} for a missing id or error. */
@@ -656,6 +656,26 @@ class CommandTrackerTest {
 
         assertEquals(List.of("req-A:pending:-"), outcomes());
         assertEquals(0, scheduler.pendingTasks(), "no limit started");
+    }
+
+    @Test
+    void whenTheWallClockMovesBackThenAReplacedCommandIsStillNotWrittenAfter120Seconds() {
+        CommandWriteListener older = record(REQ_A);
+        record(REQ_B);
+        advance(120);
+
+        clock.adjustWallClock(Duration.ofHours(-1));
+
+        assertFalse(older.beforeWrite());
+    }
+
+    @Test
+    void whenTheWallClockMovesForwardThenAFreshCommandMayStillBeWritten() {
+        CommandWriteListener listener = record(REQ_A);
+
+        clock.adjustWallClock(Duration.ofHours(1));
+
+        assertTrue(listener.beforeWrite());
     }
 
     @Test

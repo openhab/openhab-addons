@@ -19,7 +19,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 /**
- * {@link ManualClock} is a clock that only moves when a test advances it.
+ * {@link ManualClock} is a clock that only moves when a test advances it. Its monotonic time ({@link #nanoTime()})
+ * follows {@link #advance(Duration)} only, its wall time can also be adjusted on its own.
  *
  * <p>
  * Not annotated with {@code @NonNullByDefault}: the JDK types it implements carry no null annotations.
@@ -27,19 +28,30 @@ import java.time.ZoneOffset;
  * @author Simon Spielmann - Initial contribution
  */
 class ManualClock extends Clock {
-    private Instant now;
+    private final Instant start;
+    private long nanos;
+    private Duration wallAdjustment = Duration.ZERO;
 
     ManualClock(Instant start) {
-        this.now = start;
+        this.start = start;
     }
 
     @Override
     public synchronized Instant instant() {
-        return now;
+        return start.plusNanos(nanos).plus(wallAdjustment);
+    }
+
+    synchronized long nanoTime() {
+        return nanos;
     }
 
     synchronized void advance(Duration duration) {
-        now = now.plus(duration);
+        nanos += duration.toNanos();
+    }
+
+    /** Moves only the wall time, like a change of the system time. */
+    synchronized void adjustWallClock(Duration adjustment) {
+        wallAdjustment = wallAdjustment.plus(adjustment);
     }
 
     @Override

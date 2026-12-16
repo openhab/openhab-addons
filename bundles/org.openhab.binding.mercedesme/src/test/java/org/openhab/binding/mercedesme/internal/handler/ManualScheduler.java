@@ -13,7 +13,6 @@
 package org.openhab.binding.mercedesme.internal.handler;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -37,18 +36,18 @@ class ManualScheduler extends AbstractExecutorService implements ScheduledExecut
 
     private final class Task implements ScheduledFuture<Object> {
         private final Runnable runnable;
-        private final Instant due;
+        private final long due;
         boolean cancelled;
         boolean done;
 
-        Task(Runnable runnable, Instant due) {
+        Task(Runnable runnable, long due) {
             this.runnable = runnable;
             this.due = due;
         }
 
         @Override
         public long getDelay(TimeUnit unit) {
-            return unit.convert(Duration.between(clock.instant(), due));
+            return unit.convert(due - clock.nanoTime(), TimeUnit.NANOSECONDS);
         }
 
         @Override
@@ -101,30 +100,30 @@ class ManualScheduler extends AbstractExecutorService implements ScheduledExecut
 
     @Override
     public synchronized ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
-        Task task = new Task(command, clock.instant().plus(Duration.of(delay, unit.toChronoUnit())));
+        Task task = new Task(command, clock.nanoTime() + unit.toNanos(delay));
         tasks.add(task);
         return task;
     }
 
     /** Moves the clock in steps from due time to due time and runs every task that becomes due, in order. */
     void advance(Duration duration) {
-        Instant target = clock.instant().plus(duration);
+        long target = clock.nanoTime() + duration.toNanos();
         while (true) {
             Task next;
             synchronized (this) {
-                next = tasks.stream().filter(t -> !t.cancelled && !t.done && !t.due.isAfter(target))
-                        .min(Comparator.comparing((Task t) -> t.due)).orElse(null);
+                next = tasks.stream().filter(t -> !t.cancelled && !t.done && t.due <= target)
+                        .min(Comparator.comparingLong((Task t) -> t.due)).orElse(null);
                 if (next == null) {
                     break;
                 }
                 next.done = true;
             }
-            if (next.due.isAfter(clock.instant())) {
-                clock.advance(Duration.between(clock.instant(), next.due));
+            if (next.due > clock.nanoTime()) {
+                clock.advance(Duration.ofNanos(next.due - clock.nanoTime()));
             }
             next.runnable.run();
         }
-        clock.advance(Duration.between(clock.instant(), target));
+        clock.advance(Duration.ofNanos(target - clock.nanoTime()));
     }
 
     /**
