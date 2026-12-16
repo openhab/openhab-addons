@@ -124,7 +124,7 @@ public class HueBridgeUPNPDiscoveryParticipant implements UpnpDiscoveryParticipa
                         PORT, baseUrl.getPort(), //
                         PROTOCOL, baseUrl.getProtocol(), //
                         Thing.PROPERTY_MODEL_ID, modelName, //
-                        Thing.PROPERTY_SERIAL_NUMBER, serialNumber.toLowerCase(Locale.ROOT))) //
+                        Thing.PROPERTY_SERIAL_NUMBER, serialNumber.toLowerCase())) //
                 .withLabel(label) //
                 .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER) //
                 .build();
