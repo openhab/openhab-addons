@@ -217,6 +217,16 @@ class HassBridgeDeviceHandlerTest {
     }
 
     @Test
+    void doesNotUpdateStatusWhileFrameworkIsDisposingThing() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        fixture.thing.setStatusInfo(ThingStatusInfoBuilder.create(ThingStatus.UNINITIALIZED).build());
+
+        fixture.handler.onEntityStateSnapshot(fixture.cache(new EntityState(ENTITY_ID, "21.5", Map.of())));
+
+        verify(fixture.callback, never()).statusUpdated(any(Thing.class), any(ThingStatusInfo.class));
+    }
+
+    @Test
     void ignoresEntityStateAfterDispose() throws ReflectiveOperationException {
         HandlerFixture fixture = new HandlerFixture(ChannelKind.TRIGGER);
         fixture.cache(fixture.entityState);
@@ -249,6 +259,7 @@ class HassBridgeDeviceHandlerTest {
                     .withConfiguration(channelConfiguration).build();
             thing = ThingBuilder.create(HassBridgeBindingConstants.THING_TYPE_DEVICE, thingUID).withBridge(bridgeUID)
                     .withChannel(channel).build();
+            thing.setStatusInfo(ThingStatusInfoBuilder.create(ThingStatus.INITIALIZING).build());
 
             Bridge bridge = mock(Bridge.class);
             when(callback.getBridge(bridgeUID)).thenReturn(bridge);
