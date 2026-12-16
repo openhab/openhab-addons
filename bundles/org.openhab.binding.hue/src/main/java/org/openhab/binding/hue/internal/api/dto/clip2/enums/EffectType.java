@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.hue.internal.api.dto.clip2.enums;
 
+import java.util.Locale;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -42,7 +43,7 @@ public enum EffectType {
     public static EffectType of(@Nullable String value) {
         if (value != null) {
             try {
-                return valueOf(value.toUpperCase());
+                return valueOf(value.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 // fall through
             }

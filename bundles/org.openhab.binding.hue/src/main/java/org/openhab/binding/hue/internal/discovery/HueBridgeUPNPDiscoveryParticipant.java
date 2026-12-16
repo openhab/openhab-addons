@@ -16,6 +16,7 @@ import static org.openhab.binding.hue.internal.HueBindingConstants.*;
 
 import java.net.URL;
 import java.util.Dictionary;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -123,7 +124,7 @@ public class HueBridgeUPNPDiscoveryParticipant implements UpnpDiscoveryParticipa
                         PORT, baseUrl.getPort(), //
                         PROTOCOL, baseUrl.getProtocol(), //
                         Thing.PROPERTY_MODEL_ID, modelName, //
-                        Thing.PROPERTY_SERIAL_NUMBER, serialNumber.toLowerCase())) //
+                        Thing.PROPERTY_SERIAL_NUMBER, serialNumber.toLowerCase(Locale.ROOT))) //
                 .withLabel(label) //
                 .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER) //
                 .build();
@@ -158,7 +159,7 @@ public class HueBridgeUPNPDiscoveryParticipant implements UpnpDiscoveryParticipa
             // No int value found, this bridge is ignored
             return null;
         }
-        return new ThingUID(THING_TYPE_BRIDGE, serialNumber.toLowerCase());
+        return new ThingUID(THING_TYPE_BRIDGE, serialNumber.toLowerCase(Locale.ROOT));
     }
 
     @Override
