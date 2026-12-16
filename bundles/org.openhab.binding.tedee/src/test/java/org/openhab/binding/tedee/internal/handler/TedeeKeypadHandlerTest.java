@@ -32,7 +32,7 @@ import org.openhab.core.types.UnDefType;
 /**
  * Tests state updates performed by the Tedee keypad handler.
  *
- * @author Alexander Goll - Linked-lock state coverage
+ * @author Alexander Goll - Initial contribution
  */
 @NonNullByDefault
 class TedeeKeypadHandlerTest {

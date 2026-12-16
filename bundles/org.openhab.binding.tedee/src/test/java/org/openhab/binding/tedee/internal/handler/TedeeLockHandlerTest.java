@@ -16,6 +16,8 @@ package org.openhab.binding.tedee.internal.handler;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyInt;
 import static org.mockito.Mockito.doAnswer;
@@ -60,7 +62,7 @@ import com.google.gson.JsonObject;
 /**
  * Tests the action dispatching performed by {@link TedeeLockHandler}.
  *
- * @author Alex Goll - Added lifecycle and queue race coverage
+ * @author Alexander Goll - Initial contribution
  */
 @NonNullByDefault
 @ExtendWith(MockitoExtension.class)
@@ -218,14 +220,20 @@ class TedeeLockHandlerTest {
         CountDownLatch readinessStarted = new CountDownLatch(1);
         CountDownLatch releaseReadiness = new CountDownLatch(1);
         CountDownLatch readinessReturned = new CountDownLatch(1);
+        CountDownLatch initialPollFinished = new CountDownLatch(1);
 
         when(thing.getBridgeUID()).thenReturn(bridgeUid);
         when(callback.getBridge(bridgeUid)).thenReturn(bridge);
         when(bridge.getHandler()).thenReturn(commandProvider);
         when(channel.getId()).thenReturn(TedeeBindingConstants.C_PIN_COMMAND);
         testHandler.setCallback(callback);
-        when(commandProvider.ready()).thenReturn(false);
+        when(commandProvider.ready()).thenAnswer(invocation -> {
+            initialPollFinished.countDown();
+            return false;
+        });
         testHandler.initialize();
+        // The first poll runs asynchronously; it must not see the readiness answer configured below.
+        assertTrue(initialPollFinished.await(5, TimeUnit.SECONDS));
 
         reset(commandProvider);
         when(commandProvider.ready()).thenAnswer(invocation -> {

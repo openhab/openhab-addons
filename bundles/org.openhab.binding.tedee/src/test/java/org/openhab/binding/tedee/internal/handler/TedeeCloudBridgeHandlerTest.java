@@ -14,6 +14,8 @@
 package org.openhab.binding.tedee.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
@@ -41,7 +43,7 @@ import org.openhab.core.thing.ThingStatus;
 /**
  * Tests the connectivity separation between Tedee Cloud locks and keypads.
  *
- * @author Alexander Goll - Keypad isolation coverage
+ * @author Alexander Goll - Initial contribution
  */
 @NonNullByDefault
 class TedeeCloudBridgeHandlerTest {
