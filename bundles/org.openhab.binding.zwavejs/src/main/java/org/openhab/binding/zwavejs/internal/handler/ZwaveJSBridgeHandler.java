@@ -88,6 +88,10 @@ public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEven
     private final WebSocketClient wsClient;
     private final Object clientLock = new Object();
     private volatile ZWaveJSClient client;
+    // the client of the current initialization, null once disposed; guarded by statusLock, which dispose() takes
+    // before waiting for a startup in progress, so that the startup cannot publish a status after that
+    private final Object statusLock = new Object();
+    private @Nullable ZWaveJSClient activeClient;
 
     public ZwaveJSBridgeHandler(Bridge bridge, WebSocketFactory wsFactory) {
         super(bridge);
@@ -104,7 +108,12 @@ public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEven
     public void initialize() {
         // a stopped client cannot be started again, and callbacks of its closing connection must stay ignored
         ZWaveJSClient client = new ZWaveJSClient(wsClient);
-        this.client = client;
+        synchronized (clientLock) {
+            this.client = client;
+        }
+        synchronized (statusLock) {
+            activeClient = client;
+        }
         ZwaveJSBridgeConfiguration config = getConfigAs(ZwaveJSBridgeConfiguration.class);
 
         if (!config.isValid()) {
@@ -125,10 +134,8 @@ public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEven
      * handler is disposed and initialized again, so it must neither start nor cancel anything of the current one.
      */
     protected void startClient(ZWaveJSClient client, ZwaveJSBridgeConfiguration config) {
-        @Nullable
-        String error = null;
         synchronized (clientLock) {
-            if (!client.equals(this.client)) {
+            if (!isActive(client)) {
                 return;
             }
             try {
@@ -139,11 +146,18 @@ public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEven
                 // the thing is set to online when the response/events are received
                 stopInitialConnectionJob();
             } catch (CommunicationException e) {
-                error = e.getMessage();
+                synchronized (statusLock) {
+                    if (client.equals(activeClient)) {
+                        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                    }
+                }
             }
         }
-        if (error != null && client.equals(this.client)) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, error);
+    }
+
+    private boolean isActive(ZWaveJSClient client) {
+        synchronized (statusLock) {
+            return client.equals(activeClient);
         }
     }
 
@@ -665,6 +679,9 @@ public class ZwaveJSBridgeHandler extends BaseBridgeHandler implements ZwaveEven
 
     @Override
     public void dispose() {
+        synchronized (statusLock) {
+            activeClient = null;
+        }
         synchronized (clientLock) {
             stopInitialConnectionJob();
             client.stop();

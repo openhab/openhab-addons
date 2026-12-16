@@ -12,11 +12,20 @@
  */
 package org.openhab.binding.zwavejs.internal.api;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.websocket.api.StatusCode;
@@ -68,6 +77,44 @@ public class ZWaveJSClientTest {
         client.onWebSocketText(RESULT_MESSAGE);
 
         verifyNoInteractions(listener);
+    }
+
+    @Test
+    public void stopWaitsForADeliveryInProgress() throws InterruptedException {
+        CountDownLatch delivering = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        List<String> order = new CopyOnWriteArrayList<>();
+        doAnswer(invocation -> {
+            delivering.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            order.add("delivered");
+            return null;
+        }).when(listener).onEvent(any());
+        client.addEventListener(listener);
+
+        Thread delivery = new Thread(() -> client.onWebSocketText(RESULT_MESSAGE));
+        delivery.setDaemon(true);
+        delivery.start();
+        assertTrue(delivering.await(10, TimeUnit.SECONDS));
+
+        Thread stopper = new Thread(() -> {
+            client.stop();
+            order.add("stopped");
+        });
+        stopper.setDaemon(true);
+        stopper.start();
+        // stop() either waits for the delivery, or has already returned
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (stopper.isAlive() && stopper.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        release.countDown();
+        delivery.join(10000);
+        stopper.join(10000);
+
+        assertEquals(List.of("delivered", "stopped"), order);
+        client.onWebSocketText(RESULT_MESSAGE);
+        verify(listener, times(1)).onEvent(any());
     }
 
     @Test

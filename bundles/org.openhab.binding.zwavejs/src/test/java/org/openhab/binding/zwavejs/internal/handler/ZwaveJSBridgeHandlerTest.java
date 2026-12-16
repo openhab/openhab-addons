@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -33,6 +34,9 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -62,6 +66,7 @@ import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 
 /**
@@ -90,6 +95,50 @@ public class ZwaveJSBridgeHandlerTest {
         } finally {
             handler.dispose();
         }
+    }
+
+    @Test
+    public void startupErrorIsNotPublishedOnceDisposeStarted() throws IOException, InterruptedException {
+        final CountDownLatch connecting = new CountDownLatch(1);
+        final CountDownLatch fail = new CountDownLatch(1);
+        final WebSocketClient wsClient = mock(WebSocketClient.class);
+        final WebSocketFactory wsFactory = mock(WebSocketFactory.class);
+        when(wsFactory.getCommonWebSocketClient()).thenReturn(wsClient);
+        when(wsClient.connect(any(), any(URI.class))).thenAnswer(invocation -> {
+            connecting.countDown();
+            fail.await(10, TimeUnit.SECONDS);
+            throw new IOException("Connection refused");
+        });
+        final List<String> order = new CopyOnWriteArrayList<>();
+        final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        doAnswer(invocation -> {
+            if (((ThingStatusInfo) invocation.getArgument(1))
+                    .getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR) {
+                order.add("error");
+            }
+            return null;
+        }).when(callback).statusUpdated(any(), any());
+        final ZwaveJSBridgeHandler handler = new ZwaveJSBridgeHandler(ZwaveJSBridgeHandlerMock.mockBridge("localhost"),
+                wsFactory);
+        handler.setCallback(callback);
+
+        handler.initialize();
+        assertTrue(connecting.await(10, TimeUnit.SECONDS));
+        Thread disposer = new Thread(() -> {
+            handler.dispose();
+            order.add("disposed");
+        });
+        disposer.setDaemon(true);
+        disposer.start();
+        // dispose() waits for the startup in progress
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (disposer.isAlive() && disposer.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        fail.countDown();
+        disposer.join(10000);
+
+        assertEquals(List.of("disposed"), order);
     }
 
     @Test
