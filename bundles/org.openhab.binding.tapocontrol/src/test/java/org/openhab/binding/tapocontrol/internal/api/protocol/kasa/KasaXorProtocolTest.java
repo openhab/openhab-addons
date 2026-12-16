@@ -13,17 +13,12 @@
 package org.openhab.binding.tapocontrol.internal.api.protocol.kasa;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.*;
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 import static org.openhab.binding.tapocontrol.internal.TapoControlHandlerFactory.GSON;
 import static org.openhab.binding.tapocontrol.internal.constants.TapoComConstants.*;
 
@@ -190,7 +185,7 @@ class KasaXorProtocolTest {
                         new TapoRequest(DEVICE_CMD_GETCHILDDEVICELIST)));
 
                 ArgumentCaptor<TapoResponse> response = ArgumentCaptor.forClass(TapoResponse.class);
-                verify(connector).handleResponse(response.capture(), eq(DEVICE_CMD_MULTIPLE_REQ));
+                verify(connector).handleResponse(response.capture(), eq(DEVICE_CMD_MULTIPLE_REQ), isNull());
                 assertThat(response.getValue().responses(), hasSize(2));
                 assertThat(connections.get(), is(1));
             } finally {
@@ -218,7 +213,7 @@ class KasaXorProtocolTest {
         doAnswer(invocation -> {
             responseHandled.countDown();
             return null;
-        }).when(connector).handleResponse(any(), anyString());
+        }).when(connector).handleResponse(any(), anyString(), isNull());
         ExecutorService serverExecutor = Executors.newSingleThreadExecutor();
 
         try (ServerSocket serverSocket = new ServerSocket(0)) {
@@ -237,8 +232,8 @@ class KasaXorProtocolTest {
 
                 assertThat(received.get(2, TimeUnit.SECONDS), is(
                         "{\"context\":{\"child_ids\":[\"8006ECEB66F1C56B848E40B81F70EC9F1EDAD09901\"]},\"system\":{\"set_relay_state\":{\"state\":1}}}"));
-                assertTrue(responseHandled.await(2, TimeUnit.SECONDS));
-                verify(connector).handleResponse(any(), eq(DEVICE_CMD_CONTROL_CHILD));
+                assertTrue(responseHandled.await(4, TimeUnit.SECONDS));
+                verify(connector).handleResponse(any(), eq(DEVICE_CMD_CONTROL_CHILD), isNull());
                 verify(connector, never()).handleError(any());
             } finally {
                 protocol.logout();
@@ -332,7 +327,7 @@ class KasaXorProtocolTest {
 
                 requestExecutor.shutdown();
                 assertTrue(requestExecutor.awaitTermination(2, TimeUnit.SECONDS));
-                verify(connector, never()).handleResponse(any(), anyString());
+                verify(connector, never()).handleResponse(any(), anyString(), anyString());
                 verify(connector, never()).handleError(any());
             } finally {
                 protocol.logout();

@@ -79,6 +79,19 @@
 		<state readOnly="false"/>
 	</channel-type>
 
+	<!-- Rollershutter Type -->
+	<channel-type id="rollershutterChannel">
+		<item-type>Rollershutter</item-type>
+		<label>Rollershutter</label>
+		<description>Rollershutter</description>
+		<category>Rollershutter</category>
+		<tags>
+			<tag>Control</tag>
+		</tags>
+		<state readOnly="false"/>
+	</channel-type>
+
+
 	<!-- SENSOR CHANNEL TYPES -->
 	<!-- SmartContact "isOpen" Channel Type -->
 	<channel-type id="isOpenChannel">
@@ -144,7 +157,7 @@
 		<item-type>Switch</item-type>
 		<label>Is Online</label>
 		<description>Device is Online</description>
-		<state readOnly="true"></state>
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- battery Level -->
@@ -157,7 +170,7 @@
 			<point>Status</point>
 			<property>LowBattery</property>
 		</tags>
-		<state readOnly="true"></state>
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- ENERGY USAGE CHANNEL TYPES -->
@@ -171,7 +184,7 @@
 			<point>Measurement</point>
 			<property>Power</property>
 		</tags>
-		<state readOnly="true" pattern="%.1f %unit%"></state>
+		<state readOnly="true" pattern="%.1f %unit%"/>
 	</channel-type>
 
 	<!-- today energy usage -->
@@ -184,7 +197,7 @@
 			<point>Measurement</point>
 			<property>Energy</property>
 		</tags>
-		<state readOnly="true" pattern="%.2f %unit%"></state>
+		<state readOnly="true" pattern="%.2f %unit%"/>
 	</channel-type>
 
 	<!-- today runtime -->
@@ -193,7 +206,7 @@
 		<label>Today Runtime</label>
 		<description>Today runtime (On-Time)</description>
 		<category>Time</category>
-		<state readOnly="true" pattern="%.0f %unit%"></state>
+		<state readOnly="true" pattern="%.0f %unit%"/>
 	</channel-type>
 
 	<!-- month energy usage -->
@@ -206,7 +219,7 @@
 			<point>Measurement</point>
 			<property>Energy</property>
 		</tags>
-		<state readOnly="true" pattern="%.2f %unit%"></state>
+		<state readOnly="true" pattern="%.2f %unit%"/>
 	</channel-type>
 
 	<!-- month runtime -->
@@ -215,7 +228,7 @@
 		<label>Month Runtime</label>
 		<description>Runtime last month (On-Time)</description>
 		<category>Time</category>
-		<state readOnly="true" pattern="%.0f %unit%"></state>
+		<state readOnly="true" pattern="%.0f %unit%"/>
 	</channel-type>
 
 	<!-- ADVANCED SETTING CHANNELS -->
@@ -279,6 +292,28 @@
 		<kind>Trigger</kind>
 		<label>Contact Closed</label>
 		<description>Event is fired if contact changes from open to closed</description>
+	</channel-type>
+
+	<!-- Child Log TYPES -->
+	<channel-type id="buttonClicked">
+		<kind>Trigger</kind>
+		<label>Button Clicked</label>
+		<description>Event is fired when button is single clicked</description>
+	</channel-type>
+	<channel-type id="buttonDoubleClicked">
+		<kind>Trigger</kind>
+		<label>Button Double Clicked</label>
+		<description>Event is fired when button is double clicked</description>
+	</channel-type>
+	<channel-type id="buttonRotadedRight">
+		<kind>Trigger</kind>
+		<label>Button Rotated Right</label>
+		<description>Event is fired when button is rotated right</description>
+	</channel-type>
+	<channel-type id="buttonRotadedLeft">
+		<kind>Trigger</kind>
+		<label>Button Rotated Left</label>
+		<description>Event is fired when button is rotated left</description>
 	</channel-type>
 
 	<!-- CAMERA CHANNEL TYPES -->

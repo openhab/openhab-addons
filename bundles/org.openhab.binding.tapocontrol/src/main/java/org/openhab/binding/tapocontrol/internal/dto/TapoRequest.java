@@ -24,21 +24,35 @@ import com.google.gson.annotations.Expose;
  * @author Christian Wild - Initial contribution
  */
 @NonNullByDefault
-public record TapoRequest(@Expose String method, @Expose @Nullable Object params,
+public record TapoRequest(@Expose String method, @Expose @Nullable String childId, @Expose @Nullable Object params,
         @Expose long requestTimeMils) implements TapoBaseRequestInterface {
 
     /**
      * Create request with command (method) and data (params) sent to device
      */
+    public TapoRequest(String method, @Nullable String childId, @Nullable Object params) {
+        this(method, childId, params, System.currentTimeMillis());
+    }
+
+    /**
+     * Create request with command (method) and data (params) sent to device
+     */
     public TapoRequest(String method, @Nullable Object params) {
-        this(method, params, System.currentTimeMillis());
+        this(method, null, params, System.currentTimeMillis());
+    }
+
+    /**
+     * Create request with command (method) sent to device
+     */
+    public TapoRequest(String method, @Nullable String childId) {
+        this(method, childId, System.currentTimeMillis());
     }
 
     /**
      * Create request with command (method) sent to device
      */
     public TapoRequest(String method) {
-        this(method, null, System.currentTimeMillis());
+        this(method, null, null, System.currentTimeMillis());
     }
 
     /***********************************************

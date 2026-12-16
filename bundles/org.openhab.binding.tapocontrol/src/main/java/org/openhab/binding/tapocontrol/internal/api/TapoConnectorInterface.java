@@ -13,6 +13,7 @@
 package org.openhab.binding.tapocontrol.internal.api;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.tapocontrol.internal.devices.bridge.TapoBridgeHandler;
 import org.openhab.binding.tapocontrol.internal.dto.TapoResponse;
@@ -22,6 +23,7 @@ import org.openhab.binding.tapocontrol.internal.helpers.TapoErrorHandler;
  * Interface for TAPO-Protocol
  *
  * @author Christian Wild - Initial contribution
+ * @author Manfred Krämer - add child reference for logs of child devices
  */
 @NonNullByDefault
 public interface TapoConnectorInterface {
@@ -30,7 +32,8 @@ public interface TapoConnectorInterface {
     HttpClient getHttpClient();
 
     /* handle received taporesponse */
-    public void handleResponse(TapoResponse tapoResponse, String command) throws TapoErrorHandler;
+    public void handleResponse(TapoResponse tapoResponse, String command, @Nullable String childId)
+            throws TapoErrorHandler;
 
     /* handle error */
     public void handleError(TapoErrorHandler e);

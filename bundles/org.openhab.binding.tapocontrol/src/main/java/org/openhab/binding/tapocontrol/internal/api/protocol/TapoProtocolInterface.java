@@ -13,6 +13,7 @@
 package org.openhab.binding.tapocontrol.internal.api.protocol;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.openhab.binding.tapocontrol.internal.dto.TapoBaseRequestInterface;
 import org.openhab.binding.tapocontrol.internal.dto.TapoRequest;
@@ -50,10 +51,11 @@ public interface TapoProtocolInterface {
      ************************/
 
     /* handle synchron request-response - pushes TapoResponse to [httpDelegator.handleResponse()]-function */
-    public void responseReceived(ContentResponse response, String command) throws TapoErrorHandler;
+    public void responseReceived(ContentResponse response, String command, @Nullable String childId)
+            throws TapoErrorHandler;
 
     /* handle asynchron request-response - pushes TapoResponse to [httpDelegator.handleResponse()]-function */
-    public void asyncResponseReceived(String content, String command) throws TapoErrorHandler;
+    public void asyncResponseReceived(String content, String command, @Nullable String childId) throws TapoErrorHandler;
 
     /************************
      * PRIVATE HELPERS

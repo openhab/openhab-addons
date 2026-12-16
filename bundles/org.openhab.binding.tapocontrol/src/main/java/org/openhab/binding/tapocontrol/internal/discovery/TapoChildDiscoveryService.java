@@ -197,6 +197,8 @@ public class TapoChildDiscoveryService extends AbstractDiscoveryService implemen
                 deviceLabel = DEVICE_DESCRIPTION_MOTION_SENSOR;
             } else if (SUPPORTED_SMART_SWITCHES.contains(deviceUID)) {
                 deviceLabel = DEVICE_DESCRIPTION_SMART_SWITCH;
+            } else if (SUPPORTED_SMART_BUTTONS.contains(deviceUID)) {
+                deviceLabel = DEVICE_DESCRIPTION_SMART_BUTTON;
             }
             return DEVICE_VENDOR + " " + deviceModel + " " + deviceLabel;
         } catch (Exception e) {
