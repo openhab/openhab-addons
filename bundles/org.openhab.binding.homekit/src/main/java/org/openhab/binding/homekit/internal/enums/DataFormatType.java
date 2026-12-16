@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.homekit.internal.enums;
 
+import java.util.Locale;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
@@ -33,6 +35,6 @@ public enum DataFormatType {
     DATA;
 
     public static DataFormatType from(String dataFormat) throws IllegalArgumentException {
-        return valueOf(dataFormat.toUpperCase());
+        return valueOf(dataFormat.toUpperCase(Locale.ROOT));
     }
 }
