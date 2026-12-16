@@ -92,8 +92,7 @@ public class LocationHandler extends BaseThingHandler implements HandlerUtils {
                         updateState(new ChannelUID(groupUID, CHANNEL_ALERT), new DecimalType(maxAlert));
                     } else {
                         updateState(new ChannelUID(groupUID, CHANNEL_VALUE), concentration.getQuantity());
-                        updateState(new ChannelUID(groupUID, CHANNEL_ALERT),
-                                new DecimalType(concentration.getAlertLevel()));
+                        updateState(new ChannelUID(groupUID, CHANNEL_ALERT), concentration.getAlertState());
                     }
                 });
                 updateStatus(ThingStatus.ONLINE);

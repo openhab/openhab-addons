@@ -23,8 +23,10 @@ import javax.measure.Unit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.airparif.internal.api.AirParifApi.Appreciation;
 import org.openhab.binding.airparif.internal.api.AirParifApi.Scope;
 import org.openhab.core.library.types.DateTimeType;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.types.State;
@@ -127,7 +129,7 @@ public class AirParifDto {
     public record Concentration(//
             @SerializedName("polluant") Pollutant pollutant, //
             @Nullable Instant date, //
-            @SerializedName("valeurs") @Nullable Double[] values, //
+            @SerializedName("valeurs") @Nullable Double @Nullable [] values, //
             @Nullable String message) {
 
         public State getMessage() {
@@ -141,23 +143,30 @@ public class AirParifDto {
         }
 
         public State getDate() {
-            return date != null ? new DateTimeType(date) : UnDefType.NULL;
+            @Nullable
+            Instant localDate = date;
+            return localDate != null ? new DateTimeType(localDate) : UnDefType.NULL;
         }
 
         public @Nullable Double getValue() {
-            return values != null && values.length > 0 ? values[0] : null;
+            Double[] localValues = values;
+            return localValues != null && localValues.length > 0 ? localValues[0] : null;
         }
 
         public int getAlertLevel() {
             return pollutant.getAppreciation(getValue()).ordinal();
+        }
+
+        public State getAlertState() {
+            Appreciation appreciation = pollutant.getAppreciation(getValue());
+            return Appreciation.UNKNOWN.equals(appreciation) ? UnDefType.NULL : new DecimalType(appreciation.ordinal());
         }
     }
 
     public record Route(//
             @SerializedName("dateRequise") Instant requestedDate, //
             double[][] longlats, //
-            @SerializedName("resultats") List<Concentration> concentrations, //
-            @Nullable Message[] messages) {
+            @SerializedName("resultats") List<Concentration> concentrations) {
 
     }
 
