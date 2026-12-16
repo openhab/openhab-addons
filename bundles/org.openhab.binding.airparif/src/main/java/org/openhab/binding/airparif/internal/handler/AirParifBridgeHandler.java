@@ -131,7 +131,7 @@ public class AirParifBridgeHandler extends BaseBridgeHandler implements HandlerU
 
         if (payload != null && HttpMethod.POST.equals(method)) {
             InputStream stream = new ByteArrayInputStream(payload.getBytes(DEFAULT_CHARSET));
-            request.body(new InputStreamRequestContent(MediaType.APPLICATION_JSON, stream));
+            request.body(new InputStreamRequestContent(MediaType.APPLICATION_JSON, stream, null));
             logger.trace(" -with payload : {} ", payload);
         }
 

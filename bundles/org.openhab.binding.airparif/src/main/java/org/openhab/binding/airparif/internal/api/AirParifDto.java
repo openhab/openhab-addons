@@ -126,25 +126,26 @@ public class AirParifDto {
 
     public record Concentration(//
             @SerializedName("polluant") Pollutant pollutant, //
-            Instant date, //
-            @SerializedName("valeurs") double[] values, //
-            @Nullable Message message) {
+            @Nullable Instant date, //
+            @SerializedName("valeurs") @Nullable Double[] values, //
+            @Nullable String message) {
 
         public State getMessage() {
-            return message != null ? new StringType(message.fr()) : UnDefType.NULL;
+            return message != null ? new StringType(message) : UnDefType.NULL;
         }
 
         public State getQuantity() {
             Unit<?> unit = pollutant.unit;
-            return unit != null ? new QuantityType<>(getValue(), unit) : UnDefType.NULL;
+            Double value = getValue();
+            return unit != null && value != null ? new QuantityType<>(value, unit) : UnDefType.NULL;
         }
 
         public State getDate() {
-            return new DateTimeType(date);
+            return date != null ? new DateTimeType(date) : UnDefType.NULL;
         }
 
-        public double getValue() {
-            return values[0];
+        public @Nullable Double getValue() {
+            return values != null && values.length > 0 ? values[0] : null;
         }
 
         public int getAlertLevel() {
