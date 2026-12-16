@@ -30,6 +30,7 @@ import org.openhab.binding.hassbridge.internal.HassBridgeDynamicCommandDescripti
 import org.openhab.binding.hassbridge.internal.HassBridgeDynamicStateDescriptionProvider;
 import org.openhab.binding.hassbridge.internal.api.dto.EntityState;
 import org.openhab.binding.hassbridge.internal.entity.impl.EventEntity;
+import org.openhab.binding.hassbridge.internal.registry.HomeAssistantRegistry;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
@@ -41,6 +42,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.thing.binding.builder.ThingStatusInfoBuilder;
 import org.openhab.core.thing.type.ChannelKind;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
@@ -160,6 +162,24 @@ class HassBridgeDeviceHandlerTest {
 
         verify(fixture.callback, never()).statusUpdated(any(Thing.class),
                 argThat(info -> info.getStatus() == ThingStatus.OFFLINE));
+    }
+
+    @Test
+    void waitsForSnapshotAfterReconnectWithManualChannel() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        when(fixture.bridgeHandler.getRegistry()).thenReturn(mock(HomeAssistantRegistry.class));
+
+        fixture.handler.bridgeStatusChanged(ThingStatusInfoBuilder.create(ThingStatus.ONLINE).build());
+
+        verify(fixture.callback).statusUpdated(any(Thing.class), argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                && info.getStatusDetail() == ThingStatusDetail.CONFIGURATION_PENDING));
+
+        fixture.handler.onEntityStateSnapshot(fixture.cache(new EntityState(ENTITY_ID, "unavailable", Map.of())));
+
+        verify(fixture.callback).statusUpdated(any(Thing.class), argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                && info.getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR));
+        verify(fixture.callback, never()).statusUpdated(any(Thing.class),
+                argThat(info -> info.getStatus() == ThingStatus.ONLINE));
     }
 
     private static final class HandlerFixture {

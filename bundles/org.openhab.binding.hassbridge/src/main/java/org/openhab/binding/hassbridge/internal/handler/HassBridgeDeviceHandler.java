@@ -233,23 +233,29 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     }
 
     /**
-     * Sets the Thing OFFLINE when Home Assistant reports every mapped entity as {@code unavailable}, which happens when
-     * the integration or device providing them is down. {@code unknown} means the entity is available but has no value
-     * yet, so it does not count.
+     * Derives the Thing status from the cached states of the mapped entities. The Thing is ONLINE once any of them has
+     * a state other than {@code unavailable}, and OFFLINE when Home Assistant reports all known ones as
+     * {@code unavailable}, which happens when the integration or device providing them is down. {@code unknown} means
+     * the entity is available but has no value yet, so it counts as available. While no state is cached, for example
+     * after a reconnect before the initial snapshot has arrived, the Thing keeps waiting for entity states.
      */
     private void updateAvailabilityStatus() {
         HassBridgeBridgeHandler bridgeHandler = getBridgeHandler();
         if (bridgeHandler == null) {
             return;
         }
-        boolean allUnavailable = !entityToChannelsMap.isEmpty()
-                && entityToChannelsMap.keySet().stream().map(bridgeHandler::getCachedEntityState)
-                        .allMatch(entityState -> entityState != null && entityState.isUnavailable());
-        if (allUnavailable) {
+        List<EntityState> cachedStates = entityToChannelsMap.keySet().stream() //
+                .map(bridgeHandler::getCachedEntityState) //
+                .filter(Objects::nonNull) //
+                .toList();
+        if (cachedStates.stream().anyMatch(entityState -> !entityState.isUnavailable())) {
+            updateStatus(ThingStatus.ONLINE);
+        } else if (cachedStates.isEmpty()) {
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_PENDING,
+                    "Waiting for Home Assistant entity states");
+        } else {
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
                     "All Home Assistant entities are unavailable");
-        } else {
-            updateStatus(ThingStatus.ONLINE);
         }
     }
 
