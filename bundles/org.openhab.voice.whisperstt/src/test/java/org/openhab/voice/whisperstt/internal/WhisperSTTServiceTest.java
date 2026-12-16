@@ -82,10 +82,13 @@ public class WhisperSTTServiceTest {
     @Test
     public void keepsSpeechStartingAtEndOfInitialSilence() throws Exception {
         short[] speech = VADTest.speechSamples();
-        // speech starts in the last step of the default 3 second initial silence, up to its final frame
-        for (int lead : new int[] { 44000, 46000, 47700, 47999 }) {
-            int start = firstWordsStart(speech, transcribedAudio(withLeadingSilence(speech, lead), Map.of()));
-            assertNotEquals(-1, start, "speech at sample " + lead);
+        // speech starts shortly before the 3 second initial silence ends, up to its final frame
+        for (Map<String, Object> config : List.<Map<String, Object>> of(Map.of(),
+                Map.of("stepSeconds", 0.1f, "minSeconds", 1f))) {
+            for (int lead : new int[] { 44000, 46000, 47700, 47999 }) {
+                int start = firstWordsStart(speech, transcribedAudio(withLeadingSilence(speech, lead), config));
+                assertNotEquals(-1, start, config + ", speech at sample " + lead);
+            }
         }
     }
 

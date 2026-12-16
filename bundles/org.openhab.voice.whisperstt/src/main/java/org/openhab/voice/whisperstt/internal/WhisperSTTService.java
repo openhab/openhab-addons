@@ -102,6 +102,8 @@ public class WhisperSTTService implements STTService {
     private static final int WHISPER_SAMPLE_RATE = 16000;
     // Audio kept ahead of the first voice step. The VAD often flags speech late or misses the first word.
     private static final int PRE_ROLL_SAMPLES = WHISPER_SAMPLE_RATE;
+    // Shortest wait past the initial silence deadline. Silero needs about 100 ms to flag the start of speech.
+    private static final int ONSET_GRACE_SAMPLES = WHISPER_SAMPLE_RATE / 5;
     private final Logger logger = LoggerFactory.getLogger(WhisperSTTService.class);
     private final ScheduledExecutorService executor = ThreadPoolManager.getScheduledPool("OH-voice-whisperstt");
     private final LocaleService localeService;
@@ -456,9 +458,9 @@ public class WhisperSTTService implements STTService {
                                         firstConsecutiveSilenceVADResult = lastVADResult;
                                     }
                                     silenceSamplesCounter += nSamplesStep;
-                                    // One extra step lets the VAD confirm speech that starts right before the deadline.
+                                    // Wait past the deadline so the VAD can confirm speech that starts right before it.
                                     int maxSilenceSamples = voiceDetected ? nMaxSilenceSamples
-                                            : nInitSilenceSamples + nSamplesStep;
+                                            : nInitSilenceSamples + Math.max(nSamplesStep, ONSET_GRACE_SAMPLES);
                                     if (silenceSamplesCounter < maxSilenceSamples) {
                                         if (logger.isDebugEnabled()) {
                                             int totalSteps = maxSilenceSamples / nSamplesStep;
