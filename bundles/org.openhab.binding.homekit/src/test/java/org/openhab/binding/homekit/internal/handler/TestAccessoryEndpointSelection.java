@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -453,5 +454,36 @@ class TestAccessoryEndpointSelection {
         endpointListener().accept(new HomekitEndpoint(address, "new.local"));
 
         assertEquals(List.of(2L), delays, "reconnect to send the new Host header");
+    }
+
+    @Test
+    void connectionAttemptDoesNotHoldTheHandlerMonitorDuringTheLookup() throws Exception {
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        CountDownLatch inLookup = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenAnswer(invocation -> {
+            inLookup.countDown();
+            release.await(30, TimeUnit.SECONDS);
+            return null;
+        });
+        List<Runnable> tasks = new ArrayList<>(scheduled);
+        scheduled.clear();
+        Thread attempt = new Thread(() -> tasks.forEach(Runnable::run));
+        attempt.setDaemon(true);
+        attempt.start();
+        try {
+            assertTrue(inLookup.await(30, TimeUnit.SECONDS));
+            // dispose() of a subclass may synchronize on the handler; it must not wait for the network
+            CompletableFuture<Boolean> monitorFree = CompletableFuture.supplyAsync(() -> {
+                synchronized (handler) {
+                    return true;
+                }
+            });
+            assertTrue(monitorFree.get(10, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+            attempt.join(30_000);
+        }
     }
 }

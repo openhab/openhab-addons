@@ -154,8 +154,15 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
     private volatile boolean endpointChangeDeferred;
     private volatile boolean active;
     private volatile int lifecycle; // incremented by dispose(), so that work started before can tell it is stale
-    private int attemptLifecycle; // the lifecycle of the running connection attempt or pairing; guarded by 'this'
-    private @Nullable HomekitEndpoint failedEndpoint; // the endpoint of the last failed attempt; guarded by 'this'
+    /*
+     * Serializes connection attempts and pairing. It is a dedicated lock rather than the handler's monitor, because
+     * both do blocking network I/O, which must not hold up dispose() or other users of the handler's monitor.
+     */
+    private final Object connectionWorkLock = new Object();
+    private int attemptLifecycle; // the lifecycle of the running connection attempt or pairing; guarded by
+                                  // connectionWorkLock
+    private @Nullable HomekitEndpoint failedEndpoint; // the endpoint of the last failed attempt; guarded by
+                                                      // connectionWorkLock
     private @Nullable ScheduledFuture<?> fetchAfterUpgradeTask;
 
     /**
@@ -449,7 +456,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
      * Restores an existing pairing.
      * Updates the thing status accordingly.
      */
-    private synchronized boolean verifyPairing() {
+    private boolean verifyPairing() {
         isConfigured = false;
         Long accessoryId = checkedAccessoryId();
         String uniqueId = checkedUniqueId();
@@ -574,7 +581,13 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
      * The (re) connection task. Cleans up any prior transport, then attempts to initialize pairing.
      * If successful, resets the retry delay. If not, reschedules itself with an exponentially increased delay.
      */
-    private synchronized void attemptConnect() {
+    private void attemptConnect() {
+        synchronized (connectionWorkLock) {
+            attemptConnectExclusively();
+        }
+    }
+
+    private void attemptConnectExclusively() {
         synchronized (connectionLock) {
             if (!active) {
                 return;
@@ -769,18 +782,20 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
      *
      * @return OK or ERROR with reason
      */
-    public synchronized String pair(String code, boolean withExternalAuthentication) {
-        synchronized (connectionLock) {
-            pairingInProgress = true;
-            attemptLifecycle = lifecycle;
-        }
-        try {
-            return pairInner(code, withExternalAuthentication);
-        } finally {
+    public String pair(String code, boolean withExternalAuthentication) {
+        synchronized (connectionWorkLock) {
             synchronized (connectionLock) {
-                pairingInProgress = false;
+                pairingInProgress = true;
+                attemptLifecycle = lifecycle;
             }
-            reconnectIfEndpointChangeDeferred();
+            try {
+                return pairInner(code, withExternalAuthentication);
+            } finally {
+                synchronized (connectionLock) {
+                    pairingInProgress = false;
+                }
+                reconnectIfEndpointChangeDeferred();
+            }
         }
     }
 
