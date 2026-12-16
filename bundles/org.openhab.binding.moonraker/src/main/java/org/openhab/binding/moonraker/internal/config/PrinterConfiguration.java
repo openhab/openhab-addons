@@ -1,0 +1,140 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.moonraker.internal.config;
+
+import java.net.URI;
+import java.time.Duration;
+import java.util.Locale;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+
+/**
+ * Maps openHAB's flat Thing configuration into validated configuration groups.
+ *
+ * @author Martin Grześlowski - Initial contribution
+ */
+@NonNullByDefault
+public class PrinterConfiguration {
+    public @Nullable String url;
+    public int timeout = 10;
+    public @Nullable String apiKey;
+    public @Nullable String jwt;
+    public @Nullable String refreshToken;
+    public @Nullable String username;
+    public @Nullable String password;
+    public int refreshInterval = 60;
+    public int reconnectInterval = 10;
+    public int reconnectMaxInterval = 300;
+
+    public record ConnectionConfiguration(URI url, Duration timeout) {
+        public URI endpoint(String path) {
+            return URI.create(url.toASCIIString() + path);
+        }
+
+        public URI webSocketUrl() {
+            String http = endpoint("/websocket").toASCIIString();
+            return URI.create((url.getScheme().equals("https") ? "wss" : "ws") + http.substring(http.indexOf(':')));
+        }
+    }
+
+    public sealed interface AuthenticationConfiguration
+            permits TrustedConfiguration, ApiKeyConfiguration, JwtConfiguration, CredentialsConfiguration {
+    }
+
+    public record TrustedConfiguration() implements AuthenticationConfiguration {
+    }
+
+    public record ApiKeyConfiguration(String apiKey) implements AuthenticationConfiguration {
+        @Override
+        public String toString() {
+            return "ApiKeyConfiguration";
+        }
+    }
+
+    public record JwtConfiguration(String jwt, @Nullable String refreshToken) implements AuthenticationConfiguration {
+        @Override
+        public String toString() {
+            return "JwtConfiguration";
+        }
+    }
+
+    public record CredentialsConfiguration(String username, String password) implements AuthenticationConfiguration {
+        @Override
+        public String toString() {
+            return "CredentialsConfiguration";
+        }
+    }
+
+    public record SynchronizationConfiguration(Duration refreshInterval, Duration reconnectInterval,
+            Duration reconnectMaxInterval) {
+    }
+
+    public record Groups(ConnectionConfiguration connection, AuthenticationConfiguration authentication,
+            SynchronizationConfiguration synchronization) {
+    }
+
+    public Groups validate() {
+        URI endpoint = parseUrl(url);
+        if (timeout <= 0 || refreshInterval <= 0 || reconnectInterval <= 0
+                || reconnectMaxInterval < reconnectInterval) {
+            throw new IllegalArgumentException("Invalid timeout or synchronization intervals");
+        }
+        return new Groups(new ConnectionConfiguration(endpoint, Duration.ofSeconds(timeout)), authentication(),
+                new SynchronizationConfiguration(Duration.ofSeconds(refreshInterval),
+                        Duration.ofSeconds(reconnectInterval), Duration.ofSeconds(reconnectMaxInterval)));
+    }
+
+    private static URI parseUrl(@Nullable String url) {
+        if (url != null) {
+            try {
+                URI parsed = URI.create(url.strip());
+                String scheme = parsed.getScheme();
+                if (scheme != null && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                        && parsed.getHost() != null && parsed.getRawUserInfo() == null && parsed.getRawQuery() == null
+                        && parsed.getRawFragment() == null && parsed.getPort() != 0 && parsed.getPort() <= 65535) {
+                    return URI.create(scheme.toLowerCase(Locale.ROOT) + ":"
+                            + parsed.getRawSchemeSpecificPart().replaceAll("/+$", ""));
+                }
+            } catch (IllegalArgumentException ignored) {
+                // URI syntax errors may contain the original input.
+            }
+        }
+        throw new IllegalArgumentException(
+                "Enter an HTTP or HTTPS Moonraker URL without credentials, query, or fragment");
+    }
+
+    private AuthenticationConfiguration authentication() {
+        String key = nonBlank(apiKey);
+        String access = nonBlank(jwt);
+        String refresh = nonBlank(refreshToken);
+        String user = nonBlank(username);
+        String secret = nonBlank(password);
+        int modes = (key == null ? 0 : 1) + (access == null && refresh == null ? 0 : 1)
+                + (user == null && secret == null ? 0 : 1);
+        if (modes > 1 || (access == null && refresh != null) || (user == null) != (secret == null)) {
+            throw new IllegalArgumentException("Select one authentication method and complete its required fields");
+        }
+        if (key != null) {
+            return new ApiKeyConfiguration(key);
+        }
+        if (access != null) {
+            return new JwtConfiguration(access, refresh);
+        }
+        return user != null && secret != null ? new CredentialsConfiguration(user, secret) : new TrustedConfiguration();
+    }
+
+    private static @Nullable String nonBlank(@Nullable String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+}

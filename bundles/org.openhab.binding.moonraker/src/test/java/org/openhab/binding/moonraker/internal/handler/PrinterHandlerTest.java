@@ -1,0 +1,121 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.moonraker.internal.handler;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.openhab.binding.moonraker.internal.MoonrakerBindingConstants.PRINTER;
+
+import java.math.BigDecimal;
+import java.net.URI;
+import java.time.Clock;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.eclipse.jetty.client.ContentResponse;
+import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
+import org.junit.jupiter.api.Test;
+import org.openhab.core.config.core.Configuration;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
+
+/**
+ * @author Martin Grześlowski - Initial contribution
+ */
+class PrinterHandlerTest {
+    private static final ThingUID UID = new ThingUID(PRINTER, "unit");
+
+    @Test
+    void rejectsConfigurationBeforeMakingNetworkRequests() {
+        var http = mock(HttpClient.class);
+        var callback = mock(ThingHandlerCallback.class);
+        var sut = handler(http, callback, Map.of("url", "ftp://invalid"));
+        try {
+            sut.initialize();
+            verify(callback).statusUpdated(any(), argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                    && info.getStatusDetail() == ThingStatusDetail.CONFIGURATION_ERROR));
+            verifyNoInteractions(http);
+        } finally {
+            sut.dispose();
+        }
+    }
+
+    @Test
+    void recoversFromUnavailableServerEvenWhenKlipperIsDisconnected() throws Exception {
+        var http = mock(HttpClient.class);
+        var callback = mock(ThingHandlerCallback.class);
+        CountDownLatch offline = new CountDownLatch(1);
+        CountDownLatch online = new CountDownLatch(1);
+        CountDownLatch published = new CountDownLatch(1);
+        AtomicInteger polls = new AtomicInteger();
+        doAnswer(call -> {
+            ThingStatusInfo info = call.getArgument(1);
+            if (info.getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR) {
+                offline.countDown();
+            } else if (info.getStatus() == ThingStatus.ONLINE) {
+                online.countDown();
+            }
+            return null;
+        }).when(callback).statusUpdated(any(), any());
+        doAnswer(call -> {
+            if ("OFF".equals(call.getArgument(1).toString())) {
+                published.countDown();
+            }
+            return null;
+        }).when(callback).stateUpdated(eq(new ChannelUID(UID, "server#klippyConnected")), any());
+        when(http.newRequest(any(URI.class))).thenAnswer(call -> {
+            URI uri = call.getArgument(0);
+            var request = mock(Request.class, RETURNS_SELF);
+            var response = mock(ContentResponse.class);
+            boolean unavailable = uri.getPath().equals("/server/info") && polls.getAndIncrement() == 0;
+            when(response.getStatus()).thenReturn(unavailable ? 503 : 200);
+            when(response.getContentAsString()).thenReturn("""
+                    {"result":{"klippy_connected":false,"klippy_state":"disconnected"}}
+                    """);
+            when(request.send()).thenReturn(response);
+            return request;
+        });
+        var sut = handler(http, callback, Map.of("url", "http://moonraker", "reconnectInterval", BigDecimal.ONE,
+                "reconnectMaxInterval", BigDecimal.ONE));
+        try {
+            sut.initialize();
+            assertTrue(offline.await(5, TimeUnit.SECONDS));
+            assertTrue(online.await(8, TimeUnit.SECONDS));
+            assertTrue(published.await(5, TimeUnit.SECONDS));
+        } finally {
+            sut.dispose();
+        }
+        assertThrows(IllegalStateException.class, () -> sut.startPrint("test.gcode"));
+    }
+
+    private static PrinterHandler handler(HttpClient http, ThingHandlerCallback callback,
+            Map<String, Object> parameters) {
+        var channel = ChannelBuilder.create(new ChannelUID(UID, "server#klippyConnected"), "Switch").build();
+        var thing = ThingBuilder.create(PRINTER, UID).withConfiguration(new Configuration(parameters))
+                .withChannel(channel).build();
+        var handler = new PrinterHandler(thing, http, mock(WebSocketClient.class), Clock.systemUTC());
+        handler.setCallback(callback);
+        return handler;
+    }
+}

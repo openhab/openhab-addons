@@ -1,0 +1,98 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.moonraker.test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Map;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.junit.jupiter.api.Test;
+import org.openhab.binding.moonraker.internal.action.PrinterActions;
+import org.openhab.binding.moonraker.test.server.FakeMoonrakerServer;
+import org.openhab.binding.moonraker.test.server.FakeMoonrakerServer.Authentication;
+import org.openhab.binding.moonraker.test.server.FakePrinter;
+import org.openhab.core.library.items.DimmerItem;
+import org.openhab.core.library.items.StringItem;
+import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
+
+/**
+ * @author Martin Grześlowski - Initial contribution
+ */
+@NonNullByDefault
+public class MoonrakerActionsOSGiTest extends MoonrakerOSGiSupport {
+    @Test
+    public void sendsActionAndItemCommandsThroughMoonraker() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of());
+        online(fake);
+        var actions = actions();
+        var heater = link(numberItem("Number:Temperature", "NozzleTarget"), "extruder1#targetTemperature");
+        var fan = link(new DimmerItem("PartFan"), "fan#speed");
+        var speed = link(numberItem("Number:Dimensionless", "ToolSpeedFactor"), "toolhead#speedFactor");
+        var extrusion = link(numberItem("Number:Dimensionless", "ToolExtrusionFactor"), "toolhead#extrusionFactor");
+        var paused = link(new SwitchItem("PrintPaused"), "print#paused");
+        var control = link(new StringItem("PrintControl"), "print#control");
+        var print = link(new StringItem("PrintState"), "print#state");
+
+        actions.homeAll();
+        actions.homeAxis("z");
+        actions.moveAxis("x", 5, 10);
+        actions.moveAxisTo("y", 40, 10);
+        actions.setExtruderTemperature(0, 195);
+        actions.setBedTemperature(55);
+        actions.turnOffHeaters();
+        actions.setFanSpeed(30);
+        actions.setSpeedFactor(110);
+        actions.setExtrusionFactor(95);
+        command(heater, new QuantityType<>("392 °F"));
+        command(fan, new PercentType(50));
+        command(speed, new QuantityType<>("120 %"));
+        command(extrusion, new QuantityType<>("90 %"));
+        waitForAssert(() -> {
+            List<String> scripts = scripts(fake);
+            for (String expected : List.of("G28", "G28 Z", "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=195",
+                    "SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=55", "TURN_OFF_HEATERS", "M220 S110", "M221 S95",
+                    "M106 S77", "M106 S128", "M220 S120", "M221 S90")) {
+                assertTrue(scripts.contains(expected), () -> "Missing command " + expected);
+            }
+            assertTrue(scripts.stream().anyMatch(script -> script.contains("G1 X30 F600")));
+            assertTrue(scripts.stream().anyMatch(script -> script.contains("G1 Y40 F600")));
+            assertTrue(
+                    scripts.stream().anyMatch(script -> script.startsWith("SET_HEATER_TEMPERATURE HEATER=extruder1")));
+            assertEquals(200.0, assertInstanceOf(QuantityType.class, heater.getState()).toUnit("°C").doubleValue(),
+                    0.001);
+        }, 15000, 50);
+
+        PrinterActions.startPrint(actions, "models/test cube.gcode");
+        state(print, "printing");
+        assertThrows(IllegalArgumentException.class, () -> actions.homeAll());
+        command(paused, OnOffType.ON);
+        state(print, "paused");
+        assertThrows(IllegalArgumentException.class, () -> actions.moveAxis("x", 5, 10));
+        command(paused, OnOffType.OFF);
+        state(print, "printing");
+        command(control, new StringType("CANCEL"));
+        state(print, "cancelled");
+        assertTrue(fake.requests().stream().anyMatch(request -> "/printer/print/cancel".equals(request.path())));
+    }
+
+    private static List<String> scripts(FakeMoonrakerServer fake) {
+        return fake.requests().stream().filter(request -> "/printer/gcode/script".equals(request.path()))
+                .map(request -> FakePrinter.json(request.body()).get("script").getAsString()).toList();
+    }
+}

@@ -1,0 +1,695 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.moonraker.internal.handler;
+
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.openhab.binding.moonraker.internal.api.dto.MoonrakerJson.*;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ScheduledFuture;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
+import org.openhab.binding.moonraker.internal.MoonrakerBindingConstants;
+import org.openhab.binding.moonraker.internal.action.PrinterActions;
+import org.openhab.binding.moonraker.internal.api.AuthenticationService;
+import org.openhab.binding.moonraker.internal.api.MoonrakerApi;
+import org.openhab.binding.moonraker.internal.api.MoonrakerRestClient;
+import org.openhab.binding.moonraker.internal.api.MoonrakerRestClient.Failure;
+import org.openhab.binding.moonraker.internal.api.MoonrakerWebSocketClient;
+import org.openhab.binding.moonraker.internal.api.MoonrakerWebSocketClient.Event;
+import org.openhab.binding.moonraker.internal.api.MoonrakerWebSocketClient.Status;
+import org.openhab.binding.moonraker.internal.channel.ChannelDiscovery;
+import org.openhab.binding.moonraker.internal.channel.ChannelDiscovery.Component;
+import org.openhab.binding.moonraker.internal.channel.ChannelDiscovery.Discovery;
+import org.openhab.binding.moonraker.internal.channel.ChannelDiscovery.Kind;
+import org.openhab.binding.moonraker.internal.channel.ChannelStates;
+import org.openhab.binding.moonraker.internal.channel.DerivedChannelCalculator;
+import org.openhab.binding.moonraker.internal.channel.DerivedChannelCalculator.PrintEstimate;
+import org.openhab.binding.moonraker.internal.channel.PrinterState;
+import org.openhab.binding.moonraker.internal.config.PrinterConfiguration;
+import org.openhab.binding.moonraker.internal.config.PrinterConfiguration.Groups;
+import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.Channel;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.thing.binding.ThingHandlerService;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
+import org.openhab.core.thing.type.ChannelTypeUID;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.google.gson.JsonObject;
+
+/**
+ * Coordinates one Moonraker Thing, its REST polling, subscription and command lifecycle.
+ *
+ * @author Martin Grześlowski - Initial contribution
+ */
+@NonNullByDefault
+public final class PrinterHandler extends BaseThingHandler {
+    private static final Set<String> STATIC_GROUPS = Set.of("print", "file", "toolhead", "printer", "server");
+
+    private final Logger logger = LoggerFactory.getLogger(PrinterHandler.class);
+    private final HttpClient http;
+    private final WebSocketClient webSockets;
+    private final Clock clock;
+    private final DerivedChannelCalculator calculator;
+    private final ChannelDiscovery discovery = new ChannelDiscovery();
+    private @Nullable Connection active;
+
+    public PrinterHandler(Thing thing, HttpClient http, WebSocketClient webSockets, Clock clock) {
+        super(thing);
+        this.http = http;
+        this.webSockets = webSockets;
+        this.clock = clock;
+        calculator = new DerivedChannelCalculator(clock);
+    }
+
+    @Override
+    public Collection<Class<? extends ThingHandlerService>> getServices() {
+        return List.of(PrinterActions.class);
+    }
+
+    @Override
+    public synchronized void initialize() {
+        dispose();
+        Groups configuration;
+        try {
+            configuration = getConfigAs(PrinterConfiguration.class).validate();
+        } catch (IllegalArgumentException e) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.configuration");
+            return;
+        }
+        MoonrakerRestClient rest = new MoonrakerRestClient(http, configuration.connection());
+        AuthenticationService authentication = new AuthenticationService(rest, configuration.authentication(), clock);
+        Connection connection = new Connection(configuration, rest, new MoonrakerApi(rest, authentication));
+        active = connection;
+        updateStatus(ThingStatus.UNKNOWN);
+        schedulePoll(connection, 0);
+    }
+
+    @Override
+    public synchronized void dispose() {
+        Connection connection = active;
+        active = null;
+        if (connection != null) {
+            cancel(connection.poll);
+            cancel(connection.reconnect);
+            cancel(connection.metadata);
+            closeSocket(connection);
+            connection.rest.close();
+        }
+    }
+
+    public synchronized void refresh() {
+        Connection connection = active;
+        if (connection == null) {
+            return;
+        }
+        if (connection.polling) {
+            connection.refreshRequested = true;
+        } else {
+            schedulePoll(connection, 0);
+        }
+    }
+
+    private void schedulePoll(Connection connection, long seconds) {
+        cancel(connection.poll);
+        connection.poll = scheduler.schedule(() -> poll(connection), seconds, SECONDS);
+    }
+
+    private void poll(Connection connection) {
+        long epoch;
+        Discovery known;
+        synchronized (this) {
+            if (!connection.equals(active) || connection.polling) {
+                return;
+            }
+            connection.polling = true;
+            connection.poll = null;
+            epoch = connection.klippyEpoch;
+            known = connection.discovery;
+        }
+
+        long next = connection.config.synchronization().refreshInterval().toSeconds();
+        try {
+            JsonObject server = connection.api.serverInfo();
+            boolean ready = Boolean.TRUE.equals(bool(server, "klippy_connected"))
+                    && "ready".equals(string(server, "klippy_state"));
+            JsonObject printer = Boolean.TRUE.equals(bool(server, "klippy_connected"))
+                    ? optional(connection.api::printerInfo)
+                    : new JsonObject();
+            Discovery found = known;
+            JsonObject snapshot = new JsonObject();
+            if (ready) {
+                try {
+                    if (connection.rediscover || known.objects().isEmpty()) {
+                        found = discovery.discover(connection.api.objects());
+                    }
+                    if (!found.objects().isEmpty()) {
+                        snapshot = connection.api.query(found.objects());
+                    }
+                } catch (Failure e) {
+                    JsonObject current = connection.api.serverInfo();
+                    if (Boolean.TRUE.equals(bool(current, "klippy_connected"))
+                            && "ready".equals(string(current, "klippy_state"))) {
+                        throw e;
+                    }
+                    server = current;
+                    printer = new JsonObject();
+                    ready = false;
+                }
+            }
+            JsonObject system = optional(connection.api::processStats);
+            JsonObject disk = object(optional(connection.api::directoryInfo).get("disk_usage"));
+            acceptPoll(connection, epoch, ready, server, printer, system, disk, found, snapshot);
+        } catch (Failure failure) {
+            next = pollFailed(connection, failure);
+        } finally {
+            synchronized (this) {
+                if (connection.equals(active)) {
+                    connection.polling = false;
+                    boolean immediate = connection.refreshRequested;
+                    connection.refreshRequested = false;
+                    schedulePoll(connection, immediate ? 0 : next);
+                }
+            }
+        }
+    }
+
+    private synchronized void acceptPoll(Connection connection, long epoch, boolean ready, JsonObject server,
+            JsonObject printer, JsonObject system, JsonObject disk, Discovery found, JsonObject snapshot) {
+        if (!connection.equals(active) || epoch != connection.klippyEpoch) {
+            return;
+        }
+
+        if (ready) {
+            if (!connection.discovery.equals(found)) {
+                connection.discovery = found;
+                reconcileChannels(found.components());
+                closeSocket(connection);
+            }
+            connection.rediscover = false;
+            Double timestamp = number(snapshot, "eventtime");
+            if (timestamp != null && snapshot.get("status") instanceof JsonObject status) {
+                connection.state = connection.state.merge(status, timestamp, clock.instant());
+            }
+        } else if (connection.state.ready()) {
+            invalidatePrinter(connection);
+        }
+
+        connection.state = connection.state.withServer(server, printer, system, disk, clock.instant());
+        connection.pollDelay = connection.config.synchronization().reconnectInterval().toSeconds();
+        updateProperties(connection);
+        updateStatus(ThingStatus.ONLINE);
+        publish(connection);
+        if (ready) {
+            scheduleSocket(connection, 0);
+        }
+    }
+
+    private JsonObject optional(Supplier<JsonObject> request) {
+        try {
+            return request.get();
+        } catch (Failure e) {
+            logger.debug("Optional Moonraker data unavailable ({})", e.getMessage());
+            return new JsonObject();
+        }
+    }
+
+    private synchronized long pollFailed(Connection connection, Failure failure) {
+        long delay = connection.pollDelay;
+        if (connection.equals(active)) {
+            connection.pollDelay = backoff(connection, delay);
+            closeSocket(connection);
+            connection.state = connection.state.clearAll();
+            connection.estimate = null;
+            connection.metadataJob = Long.MIN_VALUE;
+            connection.rediscover = true;
+            boolean authentication = failure.status() == 401 || failure.status() == 403;
+            updateStatus(authentication ? ThingStatusDetail.CONFIGURATION_ERROR : ThingStatusDetail.COMMUNICATION_ERROR,
+                    authentication ? "@text/offline.authentication" : "@text/offline.communication");
+            publish(connection);
+        }
+        return delay;
+    }
+
+    private void reconcileChannels(List<Component> components) {
+        List<Channel> channels = new ArrayList<>();
+        Map<String, Channel> existing = new HashMap<>();
+        for (Channel channel : getThing().getChannels()) {
+            ChannelUID uid = channel.getUID();
+            String group = uid.getGroupId();
+            if (group != null && STATIC_GROUPS.contains(group)) {
+                channels.add(channel);
+            } else {
+                existing.put(uid.getId(), channel);
+            }
+        }
+        for (Component component : components) {
+            for (var definition : ChannelStates.dynamicChannels(component)) {
+                Channel previous = existing.get(definition.id());
+                ChannelTypeUID type = new ChannelTypeUID(MoonrakerBindingConstants.BINDING_ID, definition.type());
+                if (previous != null && type.equals(previous.getChannelTypeUID())) {
+                    channels.add(previous);
+                } else {
+                    ChannelUID uid = new ChannelUID(getThing().getUID(), definition.id());
+                    channels.add(ChannelBuilder.create(uid, definition.itemType()).withType(type).build());
+                }
+            }
+        }
+        if (!channels.equals(getThing().getChannels())) {
+            updateThing(editThing().withChannels(channels).build());
+        }
+    }
+
+    private void updateProperties(Connection connection) {
+        Map<String, String> properties = new HashMap<>(getThing().getProperties());
+        Map<String, String> updated = new HashMap<>(properties);
+        put(updated, "hostname", string(connection.state.printer(), "hostname"));
+        put(updated, "klipperVersion", string(connection.state.printer(), "software_version"));
+        put(updated, "moonrakerVersion", string(connection.state.server(), "moonraker_version"));
+        for (String mcu : connection.discovery.microcontrollers()) {
+            JsonObject values = connection.state.component(mcu);
+            String key = mcu.replace(' ', '.');
+            put(updated, key + ".version", string(values, "mcu_version"));
+            put(updated, key + ".build", string(values, "mcu_build_versions"));
+        }
+        if (!updated.equals(properties)) {
+            updateProperties(updated);
+        }
+    }
+
+    private static void put(Map<String, String> properties, String key, @Nullable String value) {
+        if (value != null && !value.isBlank()) {
+            properties.put(key, value);
+        }
+    }
+
+    private void scheduleSocket(Connection connection, long delay) {
+        if (connection.socket == null && connection.reconnect == null && connection.state.ready()) {
+            connection.reconnect = scheduler.schedule(() -> connectSocket(connection), delay, SECONDS);
+        }
+    }
+
+    private void connectSocket(Connection connection) {
+        MoonrakerWebSocketClient socket;
+        JsonObject objects;
+        long generation;
+        synchronized (this) {
+            if (!connection.equals(active) || !connection.state.ready() || connection.socket != null) {
+                connection.reconnect = null;
+                return;
+            }
+            connection.reconnect = null;
+            generation = ++connection.socketGeneration;
+            socket = new MoonrakerWebSocketClient(event -> socketEvent(connection, generation, event));
+            connection.socket = socket;
+            objects = connection.discovery.subscription();
+        }
+        socket.subscriptionResult().thenRun(() -> socketSubscribed(connection, generation));
+        try {
+            var headers = connection.api.webSocketHeaders();
+            synchronized (this) {
+                if (!connection.equals(active) || connection.socketGeneration != generation) {
+                    socket.close();
+                    return;
+                }
+            }
+            socket.connect(webSockets, connection.config.connection().webSocketUrl(), headers,
+                    connection.config.connection().timeout(), objects);
+        } catch (Failure e) {
+            logger.debug("Moonraker WebSocket unavailable ({})", e.getMessage());
+            socket.close();
+        }
+    }
+
+    private synchronized void socketSubscribed(Connection connection, long generation) {
+        if (connection.equals(active) && generation == connection.socketGeneration) {
+            connection.socketConnected = true;
+            connection.socketDelay = connection.config.synchronization().reconnectInterval().toSeconds();
+            publish(connection);
+        }
+    }
+
+    private synchronized void socketEvent(Connection connection, long generation, Event event) {
+        if (!connection.equals(active) || generation != connection.socketGeneration) {
+            return;
+        }
+        switch (event) {
+            case Status status -> {
+                if (connection.state.ready()) {
+                    connection.state = connection.state.merge(status.status(), status.eventTime(), clock.instant());
+                    publish(connection);
+                }
+            }
+            case MoonrakerWebSocketClient.Lifecycle lifecycle -> {
+                switch (lifecycle) {
+                    case SOCKET_CLOSED -> {
+                        connection.socket = null;
+                        connection.socketConnected = false;
+                        long delay = connection.socketDelay;
+                        connection.socketDelay = backoff(connection, delay);
+                        scheduleSocket(connection, delay);
+                    }
+                    case KLIPPY_READY -> {
+                        invalidatePrinter(connection);
+                        closeSocket(connection);
+                        refresh();
+                    }
+                    case KLIPPY_DISCONNECTED, KLIPPY_SHUTDOWN -> {
+                        invalidatePrinter(connection);
+                        JsonObject server = connection.state.server();
+                        boolean shutdown = lifecycle == MoonrakerWebSocketClient.Lifecycle.KLIPPY_SHUTDOWN;
+                        server.addProperty("klippy_connected", shutdown);
+                        server.addProperty("klippy_state", shutdown ? "shutdown" : "disconnected");
+                        connection.state = connection.state.withServer(server, new JsonObject(),
+                                connection.state.system(), connection.state.disk(), clock.instant());
+                        refresh();
+                    }
+                }
+                publish(connection);
+            }
+        }
+    }
+
+    private void invalidatePrinter(Connection connection) {
+        connection.klippyEpoch++;
+        connection.state = connection.state.clearPrinter();
+        connection.estimate = null;
+        connection.metadataJob = Long.MIN_VALUE;
+        connection.rediscover = true;
+    }
+
+    private static long backoff(Connection connection, long delay) {
+        return Math.min(delay * 2, connection.config.synchronization().reconnectMaxInterval().toSeconds());
+    }
+
+    private static void closeSocket(Connection connection) {
+        cancel(connection.reconnect);
+        connection.reconnect = null;
+        connection.socketGeneration++;
+        MoonrakerWebSocketClient socket = connection.socket;
+        connection.socket = null;
+        connection.socketConnected = false;
+        if (socket != null) {
+            socket.close();
+        }
+    }
+
+    private void publish(Connection connection) {
+        PrintEstimate estimate = calculator.print(connection.state, connection.estimate);
+        connection.estimate = estimate;
+        Map<String, State> values = ChannelStates.values(connection.state, estimate, calculator,
+                connection.discovery.components(), connection.socketConnected);
+        Set<String> channels = new HashSet<>();
+        for (Channel channel : getThing().getChannels()) {
+            channels.add(channel.getUID().getId());
+        }
+        connection.published.keySet().retainAll(channels);
+        values.forEach((id, value) -> {
+            if (channels.contains(id) && !value.equals(connection.published.get(id))) {
+                connection.published.put(id, value);
+                updateState(id, value);
+            }
+        });
+
+        String filename = connection.state.filename();
+        long job = connection.state.job();
+        if (filename != null && !filename.isBlank() && connection.metadata == null && connection.metadataJob != job
+                && (connection.metadataAttemptJob != job
+                        || !clock.instant().isBefore(connection.nextMetadataAttempt))) {
+            connection.metadata = scheduler.schedule(() -> fetchMetadata(connection, job, filename), 0, SECONDS);
+        }
+    }
+
+    private void fetchMetadata(Connection connection, long job, String filename) {
+        JsonObject metadata = new JsonObject();
+        boolean cache = false;
+        try {
+            metadata = connection.api.metadata(filename);
+            cache = true;
+        } catch (Failure failure) {
+            cache = failure.status() == 404;
+            logger.debug("Moonraker file metadata unavailable ({})", failure.getMessage());
+        }
+        synchronized (this) {
+            if (!connection.equals(active)) {
+                return;
+            }
+            connection.metadata = null;
+            connection.metadataAttemptJob = job;
+            connection.nextMetadataAttempt = clock.instant()
+                    .plus(connection.config.synchronization().refreshInterval());
+            if (cache && job == connection.state.job() && filename.equals(connection.state.filename())) {
+                connection.metadataJob = job;
+                connection.state = connection.state.withMetadata(metadata, job);
+                publish(connection);
+            }
+        }
+    }
+
+    private static void cancel(@Nullable ScheduledFuture<?> future) {
+        if (future != null) {
+            future.cancel(false);
+        }
+    }
+
+    @Override
+    public synchronized void channelLinked(ChannelUID uid) {
+        Connection connection = active;
+        if (connection != null) {
+            State state = connection.published.get(uid.getId());
+            if (state != null) {
+                updateState(uid, state);
+            }
+        }
+    }
+
+    @Override
+    public void handleCommand(ChannelUID uid, Command command) {
+        if (command == RefreshType.REFRESH) {
+            synchronized (this) {
+                Connection connection = active;
+                if (connection != null) {
+                    State current = connection.published.get(uid.getId());
+                    if (current != null) {
+                        updateState(uid, current);
+                    }
+                    refresh();
+                }
+            }
+            return;
+        }
+        @Nullable
+        Connection connection;
+        synchronized (this) {
+            connection = active;
+        }
+        if (connection != null) {
+            scheduler.execute(() -> {
+                try {
+                    execute(connection, ready -> channelCommand(ready, uid, command));
+                } catch (IllegalArgumentException | IllegalStateException | Failure e) {
+                    logger.debug("Moonraker command for {} rejected or failed ({})", uid, e.getMessage());
+                }
+            });
+        }
+    }
+
+    private void channelCommand(Connection connection, ChannelUID uid, Command command) {
+        switch (uid.getId()) {
+            case "print#control" -> {
+                if (command instanceof StringType value) {
+                    connection.commands.printControl(value.toString());
+                }
+            }
+            case "print#paused" -> {
+                if (command instanceof OnOffType pause) {
+                    connection.commands.printControl(pause == OnOffType.ON ? "PAUSE" : "RESUME");
+                }
+            }
+            case "toolhead#speedFactor" -> connection.commands.setSpeedFactor(commandNumber(command, "%"));
+            case "toolhead#extrusionFactor" -> connection.commands.setExtrusionFactor(commandNumber(command, "%"));
+            default -> {
+                String group = uid.getGroupId();
+                if (group == null) {
+                    return;
+                }
+                for (Component component : connection.discovery.components()) {
+                    if (group.equals(component.group()) && component.controllable()) {
+                        String id = uid.getIdWithoutGroup();
+                        if ("targetTemperature".equals(id) && component.kind() == Kind.HEATER) {
+                            connection.commands.setHeater(component.object(), commandNumber(command, "°C"),
+                                    connection.state);
+                        } else if ("speed".equals(id) && component.kind() == Kind.FAN) {
+                            double value = command instanceof OnOffType on ? (on == OnOffType.ON ? 100 : 0)
+                                    : commandNumber(command, "%");
+                            connection.commands.setFan(component.object(), value);
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    private static double commandNumber(Command command, String unit) {
+        if (command instanceof QuantityType<?> quantity) {
+            QuantityType<?> converted = quantity.toUnit(unit);
+            if (converted != null) {
+                return converted.doubleValue();
+            }
+        } else if (command instanceof DecimalType number) {
+            return number.doubleValue();
+        }
+        throw new IllegalArgumentException("Invalid numerical channel command");
+    }
+
+    public void startPrint(String filename) {
+        execute(connection -> connection.commands.startPrint(filename));
+    }
+
+    public void printControl(String command) {
+        execute(connection -> connection.commands.printControl(command));
+    }
+
+    public void home(@Nullable String axis) {
+        execute(connection -> connection.commands.home(axis));
+    }
+
+    public void move(String axis, double distance, double speed, boolean relative) {
+        execute(connection -> connection.commands.move(axis, distance, speed, relative));
+    }
+
+    public void setHeater(String name, double temperature) {
+        execute(connection -> {
+            if (connection.discovery.components().stream()
+                    .noneMatch(c -> c.kind() == Kind.HEATER && name.equals(c.object()))) {
+                throw new IllegalArgumentException("Heater is unavailable");
+            }
+            connection.commands.setHeater(name, temperature, connection.state);
+        });
+    }
+
+    public void turnOffHeaters() {
+        execute(connection -> connection.commands.turnOffHeaters());
+    }
+
+    public void setFan(String name, double percentage) {
+        execute(connection -> {
+            if (connection.discovery.components().stream()
+                    .noneMatch(c -> c.kind() == Kind.FAN && c.controllable() && name.equals(c.object()))) {
+                throw new IllegalArgumentException("Fan is unavailable");
+            }
+            connection.commands.setFan(name, percentage);
+        });
+    }
+
+    public void setSpeedFactor(double percentage) {
+        execute(connection -> connection.commands.setSpeedFactor(percentage));
+    }
+
+    public void setExtrusionFactor(double percentage) {
+        execute(connection -> connection.commands.setExtrusionFactor(percentage));
+    }
+
+    private void execute(Consumer<Connection> action) {
+        Connection connection;
+        synchronized (this) {
+            connection = active;
+        }
+        if (connection == null) {
+            throw new IllegalStateException("Moonraker printer is unavailable");
+        }
+        execute(connection, action);
+    }
+
+    private void execute(Connection connection, Consumer<Connection> action) {
+        synchronized (connection.commands) {
+            synchronized (this) {
+                if (!connection.equals(active) || !connection.state.ready()) {
+                    throw new IllegalStateException("Moonraker printer is unavailable");
+                }
+            }
+            action.accept(connection);
+        }
+        synchronized (this) {
+            if (connection.equals(active) && !connection.socketConnected) {
+                refresh();
+            }
+        }
+    }
+
+    private static final class Connection {
+        final Groups config;
+        final MoonrakerRestClient rest;
+        final MoonrakerApi api;
+        final PrinterCommands commands;
+        final Map<String, State> published = new HashMap<>();
+        volatile PrinterState state = new PrinterState();
+        volatile Discovery discovery = new Discovery(List.of(), Map.of(), Set.of());
+        volatile boolean rediscover = true;
+        @Nullable
+        PrintEstimate estimate;
+        @Nullable
+        MoonrakerWebSocketClient socket;
+        @Nullable
+        ScheduledFuture<?> poll;
+        @Nullable
+        ScheduledFuture<?> reconnect;
+        @Nullable
+        ScheduledFuture<?> metadata;
+        long metadataJob = Long.MIN_VALUE;
+        long metadataAttemptJob = Long.MIN_VALUE;
+        Instant nextMetadataAttempt = Instant.MIN;
+        long klippyEpoch;
+        long socketGeneration;
+        long pollDelay;
+        long socketDelay;
+        boolean polling;
+        boolean refreshRequested;
+        boolean socketConnected;
+
+        Connection(Groups config, MoonrakerRestClient rest, MoonrakerApi api) {
+            this.config = config;
+            this.rest = rest;
+            this.api = api;
+            commands = new PrinterCommands(api);
+            pollDelay = config.synchronization().reconnectInterval().toSeconds();
+            socketDelay = pollDelay;
+        }
+    }
+}
