@@ -33,8 +33,7 @@ from jinja2 import pass_context, pass_environment
 from jinja2.runtime import AsyncLoopContext, LoopContext
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 from jinja2.utils import Namespace
-
-import voluptuous as vol
+import probatio
 
 from homeassistant.exceptions import TemplateError
 from homeassistant.util import (
@@ -334,7 +333,7 @@ def forgiving_boolean[_T](
         from homeassistant.helpers import config_validation as cv  # noqa: PLC0415
 
         return cv.boolean(value)
-    except vol.Invalid:
+    except probatio.Invalid:
         if default is _SENTINEL:
             raise_no_default("bool", value)
         return default

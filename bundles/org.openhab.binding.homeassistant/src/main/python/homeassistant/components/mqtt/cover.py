@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.components.cover import (
     DEVICE_CLASSES_SCHEMA,
@@ -111,7 +111,7 @@ def validate_options(config: ConfigType) -> ConfigType:
     If set position topic is set then get position topic is set as well.
     """
     if CONF_SET_POSITION_TOPIC in config and CONF_GET_POSITION_TOPIC not in config:
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"'{CONF_SET_POSITION_TOPIC}' must be set together with"
             f" '{CONF_GET_POSITION_TOPIC}'."
         )
@@ -119,36 +119,36 @@ def validate_options(config: ConfigType) -> ConfigType:
     # if templates are set make sure the topic for the template is also set
 
     if CONF_VALUE_TEMPLATE in config and CONF_STATE_TOPIC not in config:
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"'{CONF_VALUE_TEMPLATE}' must be set together with '{CONF_STATE_TOPIC}'."
         )
 
     if CONF_GET_POSITION_TEMPLATE in config and CONF_GET_POSITION_TOPIC not in config:
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"'{CONF_GET_POSITION_TEMPLATE}' must be set together with"
             f" '{CONF_GET_POSITION_TOPIC}'."
         )
 
     if CONF_SET_POSITION_TEMPLATE in config and CONF_SET_POSITION_TOPIC not in config:
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"'{CONF_SET_POSITION_TEMPLATE}' must be set together with"
             f" '{CONF_SET_POSITION_TOPIC}'."
         )
 
     if CONF_TILT_COMMAND_TEMPLATE in config and CONF_TILT_COMMAND_TOPIC not in config:
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"'{CONF_TILT_COMMAND_TEMPLATE}' must be set together with"
             f" '{CONF_TILT_COMMAND_TOPIC}'."
         )
 
     if CONF_TILT_STATUS_TEMPLATE in config and CONF_TILT_STATUS_TOPIC not in config:
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"'{CONF_TILT_STATUS_TEMPLATE}' must be set together with"
             f" '{CONF_TILT_STATUS_TOPIC}'."
         )
 
     if (CONF_TILT_START_ANGLE in config) != (CONF_TILT_END_ANGLE in config):
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"'{CONF_TILT_START_ANGLE}' must be set together with"
             f" '{CONF_TILT_END_ANGLE}'."
         )
@@ -157,14 +157,14 @@ def validate_options(config: ConfigType) -> ConfigType:
         CONF_TILT_START_ANGLE in config
         and config[CONF_TILT_START_ANGLE] == config[CONF_TILT_END_ANGLE]
     ):
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"'{CONF_TILT_START_ANGLE}' and '{CONF_TILT_END_ANGLE}' must differ."
         )
 
     if any(option in config for option in LEGACY_TILT_OPTIONS) and any(
         option in config for option in TILT_POSITION_OPTIONS
     ):
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"'{CONF_TILT_OPEN_POSITION}' and '{CONF_TILT_CLOSED_POSITION}' cannot"
             f" be used together with '{CONF_TILT_START_ANGLE}',"
             f" '{CONF_TILT_END_ANGLE}', '{CONF_OPEN_TILT_POSITION}' or"
@@ -173,7 +173,7 @@ def validate_options(config: ConfigType) -> ConfigType:
 
     open_position, closed_positions = resolve_tilt_positions(config)
     if open_position in closed_positions:
-        raise vol.Invalid(
+        raise probatio.Invalid(
             f"The open tilt position {open_position} must not be one of the closed"
             f" tilt positions {closed_positions}."
         )
@@ -183,63 +183,63 @@ def validate_options(config: ConfigType) -> ConfigType:
 
 _PLATFORM_SCHEMA_BASE = MQTT_BASE_SCHEMA.extend(
     {
-        vol.Optional(CONF_COMMAND_TOPIC): valid_publish_topic,
-        vol.Optional(CONF_DEVICE_CLASS): vol.Any(DEVICE_CLASSES_SCHEMA, None),
-        vol.Optional(CONF_GET_POSITION_TOPIC): valid_subscribe_topic,
-        vol.Optional(CONF_NAME): vol.Any(cv.string, None),
-        vol.Optional(CONF_OPTIMISTIC, default=DEFAULT_OPTIMISTIC): cv.boolean,
-        vol.Optional(CONF_PAYLOAD_CLOSE, default=DEFAULT_PAYLOAD_CLOSE): vol.Any(
+        probatio.Optional(CONF_COMMAND_TOPIC): valid_publish_topic,
+        probatio.Optional(CONF_DEVICE_CLASS): probatio.Any(DEVICE_CLASSES_SCHEMA, None),
+        probatio.Optional(CONF_GET_POSITION_TOPIC): valid_subscribe_topic,
+        probatio.Optional(CONF_NAME): probatio.Any(cv.string, None),
+        probatio.Optional(CONF_OPTIMISTIC, default=DEFAULT_OPTIMISTIC): cv.boolean,
+        probatio.Optional(CONF_PAYLOAD_CLOSE, default=DEFAULT_PAYLOAD_CLOSE): probatio.Any(
             cv.string, None
         ),
-        vol.Optional(CONF_PAYLOAD_OPEN, default=DEFAULT_PAYLOAD_OPEN): vol.Any(
+        probatio.Optional(CONF_PAYLOAD_OPEN, default=DEFAULT_PAYLOAD_OPEN): probatio.Any(
             cv.string, None
         ),
-        vol.Optional(CONF_PAYLOAD_STOP, default=DEFAULT_PAYLOAD_STOP): vol.Any(
+        probatio.Optional(CONF_PAYLOAD_STOP, default=DEFAULT_PAYLOAD_STOP): probatio.Any(
             cv.string, None
         ),
-        vol.Optional(CONF_POSITION_CLOSED, default=DEFAULT_POSITION_CLOSED): int,
-        vol.Optional(CONF_POSITION_OPEN, default=DEFAULT_POSITION_OPEN): int,
-        vol.Optional(CONF_RETAIN, default=DEFAULT_RETAIN): cv.boolean,
-        vol.Optional(CONF_SET_POSITION_TEMPLATE): cv.template,
-        vol.Optional(CONF_SET_POSITION_TOPIC): valid_publish_topic,
-        vol.Optional(CONF_STATE_CLOSED, default=STATE_CLOSED): cv.string,
-        vol.Optional(CONF_STATE_CLOSING, default=STATE_CLOSING): cv.string,
-        vol.Optional(CONF_STATE_OPEN, default=STATE_OPEN): cv.string,
-        vol.Optional(CONF_STATE_OPENING, default=STATE_OPENING): cv.string,
-        vol.Optional(CONF_STATE_STOPPED, default=DEFAULT_STATE_STOPPED): cv.string,
-        vol.Optional(CONF_STATE_TOPIC): valid_subscribe_topic,
-        vol.Optional(CONF_TILT_CLOSED_POSITION): int,
-        vol.Optional(CONF_TILT_COMMAND_TOPIC): valid_publish_topic,
-        vol.Optional(CONF_TILT_MAX, default=DEFAULT_TILT_MAX): int,
-        vol.Optional(CONF_TILT_MIN, default=DEFAULT_TILT_MIN): int,
-        vol.Optional(CONF_TILT_OPEN_POSITION): int,
-        vol.Optional(CONF_TILT_START_ANGLE): vol.All(int, vol.Range(min=-90, max=90)),
-        vol.Optional(CONF_TILT_END_ANGLE): vol.All(int, vol.Range(min=-90, max=90)),
-        vol.Optional(CONF_OPEN_TILT_POSITION): vol.All(
-            int, vol.Range(min=0, max=100)
+        probatio.Optional(CONF_POSITION_CLOSED, default=DEFAULT_POSITION_CLOSED): int,
+        probatio.Optional(CONF_POSITION_OPEN, default=DEFAULT_POSITION_OPEN): int,
+        probatio.Optional(CONF_RETAIN, default=DEFAULT_RETAIN): cv.boolean,
+        probatio.Optional(CONF_SET_POSITION_TEMPLATE): cv.template,
+        probatio.Optional(CONF_SET_POSITION_TOPIC): valid_publish_topic,
+        probatio.Optional(CONF_STATE_CLOSED, default=STATE_CLOSED): cv.string,
+        probatio.Optional(CONF_STATE_CLOSING, default=STATE_CLOSING): cv.string,
+        probatio.Optional(CONF_STATE_OPEN, default=STATE_OPEN): cv.string,
+        probatio.Optional(CONF_STATE_OPENING, default=STATE_OPENING): cv.string,
+        probatio.Optional(CONF_STATE_STOPPED, default=DEFAULT_STATE_STOPPED): cv.string,
+        probatio.Optional(CONF_STATE_TOPIC): valid_subscribe_topic,
+        probatio.Optional(CONF_TILT_CLOSED_POSITION): int,
+        probatio.Optional(CONF_TILT_COMMAND_TOPIC): valid_publish_topic,
+        probatio.Optional(CONF_TILT_MAX, default=DEFAULT_TILT_MAX): int,
+        probatio.Optional(CONF_TILT_MIN, default=DEFAULT_TILT_MIN): int,
+        probatio.Optional(CONF_TILT_OPEN_POSITION): int,
+        probatio.Optional(CONF_TILT_START_ANGLE): probatio.All(int, probatio.Range(min=-90, max=90)),
+        probatio.Optional(CONF_TILT_END_ANGLE): probatio.All(int, probatio.Range(min=-90, max=90)),
+        probatio.Optional(CONF_OPEN_TILT_POSITION): probatio.All(
+            int, probatio.Range(min=0, max=100)
         ),
-        vol.Optional(CONF_CLOSED_TILT_POSITIONS): vol.All(
+        probatio.Optional(CONF_CLOSED_TILT_POSITIONS): probatio.All(
             cv.ensure_list,
-            [vol.In([0, 100])],
-            vol.Length(min=1),
-            vol.Unique(),
+            [probatio.In([0, 100])],
+            probatio.Length(min=1),
+            probatio.Unique(),
             sorted,
         ),
-        vol.Optional(
+        probatio.Optional(
             CONF_TILT_STATE_OPTIMISTIC, default=DEFAULT_TILT_OPTIMISTIC
         ): cv.boolean,
-        vol.Optional(CONF_TILT_STATUS_TOPIC): valid_subscribe_topic,
-        vol.Optional(CONF_TILT_STATUS_TEMPLATE): cv.template,
-        vol.Optional(CONF_VALUE_TEMPLATE): cv.template,
-        vol.Optional(CONF_GET_POSITION_TEMPLATE): cv.template,
-        vol.Optional(CONF_TILT_COMMAND_TEMPLATE): cv.template,
-        vol.Optional(CONF_PAYLOAD_STOP_TILT, default=DEFAULT_PAYLOAD_STOP): vol.Any(
+        probatio.Optional(CONF_TILT_STATUS_TOPIC): valid_subscribe_topic,
+        probatio.Optional(CONF_TILT_STATUS_TEMPLATE): cv.template,
+        probatio.Optional(CONF_VALUE_TEMPLATE): cv.template,
+        probatio.Optional(CONF_GET_POSITION_TEMPLATE): cv.template,
+        probatio.Optional(CONF_TILT_COMMAND_TEMPLATE): cv.template,
+        probatio.Optional(CONF_PAYLOAD_STOP_TILT, default=DEFAULT_PAYLOAD_STOP): probatio.Any(
             cv.string, None
         ),
     }
 ).extend(MQTT_ENTITY_COMMON_SCHEMA.schema)
 
-DISCOVERY_SCHEMA = vol.All(
-    _PLATFORM_SCHEMA_BASE.extend({}, extra=vol.REMOVE_EXTRA),
+DISCOVERY_SCHEMA = probatio.All(
+    _PLATFORM_SCHEMA_BASE.extend({}, extra=probatio.REMOVE_EXTRA),
     validate_options,
 )

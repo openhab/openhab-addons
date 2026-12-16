@@ -7,10 +7,11 @@
 # This file contains a list of all required Python packages with their specific versions,
 # based on the packages defined in the plugin configuration and their dependencies.
 # graalpy-version: 25.0.3
-# input-packages: awesomeversion==25.8.0,Jinja2==3.1.6,python-dateutil~=2.1,python-slugify==8.0.4
+# input-packages: awesomeversion==25.8.0,Jinja2==3.1.6,probatio==0.13.0,python-dateutil~=2.1,python-slugify==8.0.4
 awesomeversion==25.8.0
 Jinja2==3.1.6
 MarkupSafe==3.0.3
+probatio==0.13.0
 python-dateutil==2.9.0.post0
 python-slugify==8.0.4
 six==1.17.0

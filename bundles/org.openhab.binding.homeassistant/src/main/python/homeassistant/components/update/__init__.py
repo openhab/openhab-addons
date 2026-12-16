@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-import voluptuous as vol
+import probatio
 
 
 class UpdateDeviceClass(StrEnum):
@@ -13,4 +13,4 @@ class UpdateDeviceClass(StrEnum):
     FIRMWARE = "firmware"
 
 
-DEVICE_CLASSES_SCHEMA = vol.All(vol.Lower, vol.Coerce(UpdateDeviceClass))
+DEVICE_CLASSES_SCHEMA = probatio.All(probatio.Lower, probatio.Coerce(UpdateDeviceClass))

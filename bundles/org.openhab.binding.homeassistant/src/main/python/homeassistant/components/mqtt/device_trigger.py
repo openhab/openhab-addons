@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.const import (
     CONF_DEVICE,
@@ -23,13 +23,13 @@ CONF_SUBTYPE = "subtype"
 
 TRIGGER_DISCOVERY_SCHEMA = MQTT_BASE_SCHEMA.extend(
     {
-        vol.Required(CONF_AUTOMATION_TYPE): str,
-        vol.Required(CONF_DEVICE): MQTT_ENTITY_DEVICE_INFO_SCHEMA,
-        vol.Optional(CONF_PAYLOAD, default=None): vol.Any(None, cv.string),
-        vol.Required(CONF_SUBTYPE): cv.string,
-        vol.Required(CONF_TOPIC): cv.string,
-        vol.Required(CONF_TYPE): cv.string,
-        vol.Optional(CONF_VALUE_TEMPLATE, default=None): vol.Any(None, cv.string),
+        probatio.Required(CONF_AUTOMATION_TYPE): str,
+        probatio.Required(CONF_DEVICE): MQTT_ENTITY_DEVICE_INFO_SCHEMA,
+        probatio.Optional(CONF_PAYLOAD, default=None): probatio.Any(None, cv.string),
+        probatio.Required(CONF_SUBTYPE): cv.string,
+        probatio.Required(CONF_TOPIC): cv.string,
+        probatio.Required(CONF_TYPE): cv.string,
+        probatio.Optional(CONF_VALUE_TEMPLATE, default=None): probatio.Any(None, cv.string),
     },
-    extra=vol.REMOVE_EXTRA,
+    extra=probatio.REMOVE_EXTRA,
 )
