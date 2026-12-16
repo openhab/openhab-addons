@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -105,18 +106,31 @@ class TedeeApiTest {
     }
 
     @Test
-    void createPinUsesLocalPinEndpoint()
-            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
+    @SuppressWarnings("null")
+    void createPinUsesLocalPinEndpointAndFormat()
+            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException, IOException {
         when(client.newRequest(anyString())).thenReturn(request);
         when(request.send()).thenReturn(response);
         when(response.getStatus()).thenReturn(200);
 
         JsonObject pin = new JsonObject();
         pin.addProperty("pin", "827364");
+        pin.addProperty("alias", "");
+        pin.add("startDate", JsonNull.INSTANCE);
         pin.addProperty("weekDays", 127);
         api.createPin(DEVICE_ID, pin);
 
         verify(client).newRequest("http://192.0.2.10:80/v1.0/lock/12345/pin");
+        ArgumentCaptor<Request.Content> contentCaptor = ArgumentCaptor.forClass(Request.Content.class);
+        verify(request).body(contentCaptor.capture());
+        JsonObject body = JsonParser
+                .parseString(Content.Source.asString(contentCaptor.getValue(), StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        JsonObject expected = new JsonObject();
+        expected.addProperty("pin", "827364");
+        expected.addProperty("alias", "");
+        expected.addProperty("weekdays", 127);
+        assertEquals(expected, body);
     }
 
     @Test

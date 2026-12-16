@@ -17,9 +17,11 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -54,6 +56,8 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeTransportProvider {
 
+    private static final long DEVICE_REFRESH_DELAY_MILLIS = 500;
+
     private final HttpClient client;
     private final Logger logger = LoggerFactory.getLogger(TedeeCloudBridgeHandler.class);
 
@@ -62,6 +66,8 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     private TedeeCloudConfiguration cfg = new TedeeCloudConfiguration();
     private final Map<Integer, TedeeKeypadHandler> registeredKeypads = new ConcurrentHashMap<>();
     private volatile boolean disposed;
+    private final AtomicBoolean deviceRefreshQueued = new AtomicBoolean();
+    private volatile @Nullable ScheduledFuture<?> deviceRefreshJob;
 
     private record KeypadRefreshSession(TedeeCloudApi api, Map<Integer, TedeeKeypadHandler> handlers) {
     }
@@ -94,6 +100,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     @Override
     public void initialize() {
         disposed = false;
+        deviceRefreshQueued.set(false);
         cfg = getConfigAs(TedeeCloudConfiguration.class);
 
         if (cfg.personalAccessKey.isBlank()) {
@@ -278,6 +285,12 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         if (currentJob != null) {
             currentJob.cancel(true);
         }
+        ScheduledFuture<?> currentRefreshJob = deviceRefreshJob;
+        if (currentRefreshJob != null) {
+            currentRefreshJob.cancel(false);
+            deviceRefreshJob = null;
+        }
+        deviceRefreshQueued.set(false);
 
         api = null;
         registeredKeypads.clear();
@@ -294,19 +307,35 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         registeredKeypads.remove(keypadId, handler);
     }
 
+    /**
+     * Requests a refresh of the registered keypads.
+     *
+     * <p>
+     * Every keypad initialization and every channel REFRESH command calls this method, so at startup it is called
+     * many times in quick succession. Requests that arrive while a refresh is still queued are merged into that
+     * refresh, so each burst causes a single set of cloud requests.
+     */
     void refreshDevices() {
-        scheduler.execute(() -> {
-            try {
-                if (!disposed && !registeredKeypads.isEmpty()) {
-                    TedeeCloudApi currentApi = apiOrThrow();
-                    refreshKeypads(currentApi, currentApi.getLocks());
-                }
-            } catch (TedeeApiException e) {
-                logger.debug("Tedee Cloud lock refresh failed: {}", e.getMessage());
-            } catch (RuntimeException e) {
-                logger.error("Unexpected error during Tedee Cloud lock refresh", e);
+        if (disposed || !deviceRefreshQueued.compareAndSet(false, true)) {
+            return;
+        }
+        deviceRefreshJob = scheduler.schedule(this::runDeviceRefresh, DEVICE_REFRESH_DELAY_MILLIS,
+                TimeUnit.MILLISECONDS);
+    }
+
+    private void runDeviceRefresh() {
+        // Cleared before the requests so that a request arriving during this refresh queues another one.
+        deviceRefreshQueued.set(false);
+        try {
+            TedeeCloudApi currentApi = api;
+            if (currentApi != null && !disposed && !registeredKeypads.isEmpty()) {
+                refreshKeypads(currentApi, currentApi.getLocks());
             }
-        });
+        } catch (TedeeApiException e) {
+            logger.debug("Tedee Cloud lock refresh failed: {}", e.getMessage());
+        } catch (RuntimeException e) {
+            logger.error("Unexpected error during Tedee Cloud lock refresh", e);
+        }
     }
 
     private void refreshKeypads(TedeeCloudApi currentApi, List<TedeeLock> locks) {
@@ -335,7 +364,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     }
 
     private boolean isCurrentApi(TedeeCloudApi currentApi) {
-        return !disposed && api == currentApi;
+        return !disposed && Objects.equals(api, currentApi);
     }
 
     private boolean isCurrentSession(KeypadRefreshSession session) {
@@ -343,22 +372,27 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     }
 
     private void publishKeypadStates(KeypadRefreshSession session, List<TedeeKeypad> keypads, List<TedeeLock> locks) {
-        if (!isCurrentSession(session)) {
-            return;
-        }
-
         Map<Integer, String> lockNames = new HashMap<>();
         for (TedeeLock lock : locks) {
             lockNames.put(lock.id, lock.name);
         }
-        if (!isCurrentSession(session)) {
-            return;
-        }
+        Map<Integer, TedeeKeypad> keypadsById = new HashMap<>();
         for (TedeeKeypad keypad : keypads) {
-            TedeeKeypadHandler handler = session.handlers().get(keypad.id);
-            if (handler != null && !disposed) {
+            keypadsById.put(keypad.id, keypad);
+        }
+
+        // The keypad endpoint is not paged, so a keypad missing from a successful response is no longer assigned
+        // to the account.
+        for (Map.Entry<Integer, TedeeKeypadHandler> entry : session.handlers().entrySet()) {
+            if (!isCurrentSession(session)) {
+                return;
+            }
+            TedeeKeypad keypad = keypadsById.get(entry.getKey());
+            if (keypad == null) {
+                entry.getValue().updateKeypadMissing();
+            } else {
                 Integer lockId = keypad.connectedToLockId;
-                handler.updateKeypadData(keypad, lockId == null ? null : lockNames.get(lockId));
+                entry.getValue().updateKeypadData(keypad, lockId == null ? null : lockNames.get(lockId));
             }
         }
     }

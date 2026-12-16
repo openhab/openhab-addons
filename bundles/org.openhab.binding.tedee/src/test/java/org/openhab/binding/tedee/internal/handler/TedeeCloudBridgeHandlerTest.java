@@ -15,10 +15,12 @@ package org.openhab.binding.tedee.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -86,7 +88,8 @@ class TedeeCloudBridgeHandlerTest {
 
             assertTrue(handler.online.await(5, TimeUnit.SECONDS));
             verify(client).newRequest(LOCKS_URL);
-            verify(client).newRequest(KEYPADS_URL);
+            // The keypad request is only sent after the bridge has gone online.
+            verify(client, timeout(5000)).newRequest(KEYPADS_URL);
             assertTrue(handler.lastStatus == ThingStatus.ONLINE);
         } finally {
             handler.dispose();
@@ -154,6 +157,64 @@ class TedeeCloudBridgeHandlerTest {
             releaseNewLockRequest.countDown();
             handler.dispose();
         }
+    }
+
+    @Test
+    void shouldMarkRegisteredKeypadMissingFromResponseAsGone() throws Exception {
+        HttpClient client = clientReturning("{\"result\":[{\"id\":456,\"isConnected\":true}]}");
+        TedeeKeypadHandler presentKeypad = mock(TedeeKeypadHandler.class);
+        TedeeKeypadHandler missingKeypad = mock(TedeeKeypadHandler.class);
+
+        TestableTedeeCloudBridgeHandler handler = handler(client);
+        handler.registerKeypadHandler(456, presentKeypad);
+        handler.registerKeypadHandler(789, missingKeypad);
+        try {
+            handler.initialize();
+
+            verify(presentKeypad, timeout(5000)).updateKeypadData(any(), any());
+            verify(missingKeypad, timeout(5000)).updateKeypadMissing();
+            verify(presentKeypad, never()).updateKeypadMissing();
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void shouldMergeRefreshRequestsArrivingInQuickSuccession() throws Exception {
+        HttpClient client = clientReturning("{\"result\":[{\"id\":456,\"isConnected\":true}]}");
+        TedeeKeypadHandler keypad = mock(TedeeKeypadHandler.class);
+
+        TestableTedeeCloudBridgeHandler handler = handler(client);
+        handler.registerKeypadHandler(456, keypad);
+        try {
+            handler.initialize();
+            verify(keypad, timeout(5000)).updateKeypadData(any(), any());
+
+            handler.refreshDevices();
+            handler.refreshDevices();
+            handler.refreshDevices();
+
+            // One update from the initial check and one from the merged refresh; the bounded wait lets any
+            // additional refresh run so that it would be counted.
+            verify(keypad, timeout(5000).times(2)).updateKeypadData(any(), any());
+            verify(keypad, after(2000).times(2)).updateKeypadData(any(), any());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    private static HttpClient clientReturning(String keypadsContent) throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        Request locksRequest = mock(Request.class, RETURNS_SELF);
+        Request keypadsRequest = mock(Request.class, RETURNS_SELF);
+        ContentResponse locksResponse = response(HttpStatus.OK_200,
+                "{\"result\":[{\"id\":123,\"name\":\"Front door\"}]}");
+        ContentResponse keypadsResponse = response(HttpStatus.OK_200, keypadsContent);
+        when(client.newRequest(LOCKS_URL)).thenReturn(locksRequest);
+        when(client.newRequest(KEYPADS_URL)).thenReturn(keypadsRequest);
+        when(locksRequest.send()).thenReturn(locksResponse);
+        when(keypadsRequest.send()).thenReturn(keypadsResponse);
+        return client;
     }
 
     private static ContentResponse response(int status, String content) {

@@ -86,18 +86,32 @@ public class TedeeKeypadHandler extends BaseThingHandler {
         if (disposed) {
             return;
         }
-        updateState(TedeeBindingConstants.C_KEYPAD_CONNECTED, OnOffType.from(keypad.isConnected));
+        Boolean connected = keypad.isConnected;
+        updateState(TedeeBindingConstants.C_KEYPAD_CONNECTED,
+                connected == null ? UnDefType.UNDEF : OnOffType.from(connected.booleanValue()));
+        // The cloud reports no battery level once the last reading is older than 30 days.
         Integer batteryLevel = keypad.batteryLevel;
-        if (batteryLevel != null) {
-            updateState(TedeeBindingConstants.C_KEYPAD_BATTERY, new DecimalType(batteryLevel.intValue()));
-        }
+        updateState(TedeeBindingConstants.C_KEYPAD_BATTERY,
+                batteryLevel == null ? UnDefType.UNDEF : new DecimalType(batteryLevel.intValue()));
         updateState(TedeeBindingConstants.C_KEYPAD_CONNECTED_LOCK,
                 connectedLockName == null ? UnDefType.UNDEF : new StringType(connectedLockName));
-        if (keypad.isConnected) {
+        if (connected == null) {
+            updateStatus(ThingStatus.UNKNOWN);
+        } else if (connected) {
             updateStatus(ThingStatus.ONLINE);
         } else {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/status.keypad.disconnected");
         }
+    }
+
+    /**
+     * Marks the keypad as gone after a complete keypad list from the cloud did not contain it.
+     */
+    void updateKeypadMissing() {
+        if (disposed) {
+            return;
+        }
+        updateStatus(ThingStatusDetail.GONE, "@text/status.keypad.not-found");
     }
 
     int getKeypadId() {

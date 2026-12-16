@@ -264,11 +264,11 @@
 		<item-type>String</item-type>
 		<label>PIN Input</label>
 		<description>Transient input used by the PIN command.</description>
-		<autoUpdatePolicy>veto</autoUpdatePolicy>
 		<tags>
 			<point>Control</point>
 		</tags>
 		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="pin-weekdays">

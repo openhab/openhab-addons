@@ -107,18 +107,36 @@ The keypad is paired with a lock in Tedee app or webportal; it can not be config
 
 PINs can be created on a Lock Thing through either the Cloud API or the Local
 Bridge API. The `pin-command` channel accepts either `CREATE` (using the
-separate input channels) or a JSON object:
+separate input channels) or a JSON object. For a Lock using the Local Bridge API:
 
 ```json
-{"pin":"827364","alias":"Cleaner","startDate":0,"endDate":0,"dayStartTime":0,"dayEndTime":0,"weekDays":"1,2,3,4,5"}
+{"pin":"827364","alias":"Cleaner","startDate":0,"endDate":0,"dayStartTime":28800,"dayEndTime":64800,"weekDays":"1,2,3,4,5"}
+```
+
+For a Lock using the Cloud API:
+
+```json
+{"pin":"827364","alias":"Cleaner","startDate":"2026-01-01T00:00:00Z","dayStartTime":"2026-01-01T08:00:00Z","dayEndTime":"2026-01-01T18:00:00Z","weekDays":"1,2,3,4,5"}
 ```
 
 The separate input channels are `pin`, `pin-alias`, `pin-start-date`,
 `pin-end-date`, `pin-day-start-time`, `pin-day-end-time`, and `pin-weekdays`.
-Send `CREATE` to `pin-command` after setting those fields. Date and time
-values must use the format required by the selected API: Unix values for the
-Local Bridge API and the Cloud API's date-time representation for the Cloud
-API. `pin-result` reports `CREATED` or a non-secret error description.
+Send `CREATE` to `pin-command` after setting those fields. `pin-result`
+reports `CREATED`, or an error with the reason, for example
+`ERROR: invalid PIN request: an alias is required by the Tedee Cloud API`.
+
+The request is checked against the rules of the API used by the Lock's bridge
+before it is sent:
+
+| Field                          | Local Bridge API                                          | Cloud API                                                                   |
+|--------------------------------|-----------------------------------------------------------|-----------------------------------------------------------------------------|
+| `pin`                          | 5 to 8 digits                                             | 5 to 8 digits, at least 3 different digits, no ascending or descending run  |
+| `alias`                        | optional, at most 32 bytes                                | required                                                                    |
+| `startDate`, `endDate`         | Unix timestamp in seconds, `0` for unbounded              | ISO-8601 date-time, for example `2026-01-01T00:00:00Z`                      |
+| `dayStartTime`, `dayEndTime`   | seconds from midnight, `0` to `86399`, `0` for unbounded  | ISO-8601 date-time; only the time of day is used                            |
+
+For the Local Bridge API, `endDate` must be after `startDate` and
+`dayEndTime` must not be before `dayStartTime` when both are set.
 
 PIN values are accepted as commands only and are not published as Item state.
 The value sent to the `pin` channel is used for a single `pin-command` and is

@@ -147,6 +147,8 @@ public class TedeeApi implements TedeeClient {
     @Override
     public void createPin(int id, JsonObject pin) throws TedeeApiException {
         JsonObject localPin = pin.deepCopy();
+        // The bridge treats an omitted field as unbounded but its schema does not allow null values.
+        localPin.entrySet().removeIf(entry -> entry.getValue().isJsonNull());
         if (localPin.has("weekDays") && !localPin.has("weekdays")) {
             localPin.add("weekdays", localPin.remove("weekDays"));
         }

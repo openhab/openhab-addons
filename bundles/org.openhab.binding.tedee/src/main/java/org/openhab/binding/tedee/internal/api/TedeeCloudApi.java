@@ -143,10 +143,14 @@ public class TedeeCloudApi implements TedeeClient {
         }
 
         List<TedeeKeypad> keypads = new ArrayList<>();
-        for (JsonElement element : result.getAsJsonArray()) {
-            if (element.isJsonObject()) {
-                keypads.add(toTedeeKeypad(element.getAsJsonObject()));
+        try {
+            for (JsonElement element : result.getAsJsonArray()) {
+                if (element.isJsonObject()) {
+                    keypads.add(toTedeeKeypad(element.getAsJsonObject()));
+                }
             }
+        } catch (RuntimeException e) {
+            throw new TedeeApiException("Invalid Tedee Cloud keypad data", HttpStatus.INTERNAL_SERVER_ERROR_500, e);
         }
         return keypads;
     }
@@ -270,7 +274,7 @@ public class TedeeCloudApi implements TedeeClient {
         keypad.id = intValue(source, "id", 0);
         keypad.name = stringValue(source, "name", "");
         keypad.serialNumber = stringValue(source, "serialNumber", "");
-        keypad.isConnected = Boolean.TRUE.equals(booleanValue(source, "isConnected"));
+        keypad.isConnected = booleanValue(source, "isConnected");
         keypad.connectedToLockId = nullableIntValue(source, "connectedToLockId");
         if (keypad.connectedToLockId == null) {
             keypad.connectedToLockId = nullableIntValue(source, "connectedToId");

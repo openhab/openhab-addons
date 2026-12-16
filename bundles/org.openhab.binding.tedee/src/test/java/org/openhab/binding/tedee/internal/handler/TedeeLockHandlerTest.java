@@ -50,6 +50,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.BridgeHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.State;
 
@@ -288,6 +289,10 @@ class TedeeLockHandlerTest {
             actionExecuted.countDown();
             return null;
         }).when(commandProvider).unlock(123);
+        // The action schedules follow-up refreshes; a real transport returns the lock or throws, never null.
+        TedeeLock refreshedLock = new TedeeLock();
+        refreshedLock.id = 123;
+        lenient().when(commandProvider.getLock(123)).thenReturn(refreshedLock);
 
         testHandler.handleCommand(channel, new StringType("UNLOCK"));
 
@@ -386,7 +391,7 @@ class TedeeLockHandlerTest {
         testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
                 new StringType("{\"pin\":\"12345\",\"accessLevel\":2}"));
 
-        assertEquals(new StringType("ERROR: invalid PIN request"),
+        assertEquals(new StringType("ERROR: invalid PIN request: unsupported field accessLevel"),
                 testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
         verify(pinProvider, never()).createPin(anyInt(), any());
         testHandler.dispose();
@@ -400,7 +405,7 @@ class TedeeLockHandlerTest {
         testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
                 new StringType("{\"pin\":\"12345\",\"weekDays\":127}"));
 
-        assertEquals(new StringType("ERROR: invalid PIN request"),
+        assertEquals(new StringType("ERROR: invalid PIN request: weekDays must be a list of day numbers from 1 to 7"),
                 testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
         verify(pinProvider, never()).createPin(anyInt(), any());
         testHandler.dispose();
@@ -437,7 +442,7 @@ class TedeeLockHandlerTest {
 
         testHandler.handleCommand(pinCommand, new StringType("CREATE"));
 
-        assertEquals(new StringType("ERROR: invalid PIN request"),
+        assertEquals(new StringType("ERROR: invalid PIN request: the PIN must contain 5 to 8 digits"),
                 testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
         verify(pinProvider).createPin(anyInt(), any());
         testHandler.dispose();
@@ -484,7 +489,36 @@ class TedeeLockHandlerTest {
         testHandler.dispose();
     }
 
-    private TestableTedeeLockHandler pinTestHandler(TedeeBridgeHandler pinProvider) {
+    @Test
+    void shouldApplyCloudRulesWhenLockUsesCloudBridge() throws Exception {
+        TedeeCloudBridgeHandler pinProvider = mock(TedeeCloudBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+
+        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
+                new StringType("{\"pin\":\"918273\",\"startDate\":1748390400}"));
+
+        assertEquals(new StringType("ERROR: invalid PIN request: an alias is required by the Tedee Cloud API"),
+                testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
+        verify(pinProvider, never()).createPin(anyInt(), any());
+        testHandler.dispose();
+    }
+
+    @Test
+    void shouldApplyLocalRulesWhenLockUsesLocalBridge() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+
+        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
+                new StringType("{\"pin\":\"918273\",\"startDate\":\"2021-10-01T00:00:00Z\"}"));
+
+        assertEquals(new StringType(
+                "ERROR: invalid PIN request: startDate must be a whole number from 0 to 2147483647 for the Tedee Bridge API"),
+                testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
+        verify(pinProvider, never()).createPin(anyInt(), any());
+        testHandler.dispose();
+    }
+
+    private <P extends BridgeHandler & TedeeTransportProvider> TestableTedeeLockHandler pinTestHandler(P pinProvider) {
         Bridge bridge = mock(Bridge.class);
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         ThingUID bridgeUid = new ThingUID(TedeeBindingConstants.BRIDGE, "bridge");

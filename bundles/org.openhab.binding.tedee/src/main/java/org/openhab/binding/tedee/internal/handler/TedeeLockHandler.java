@@ -27,6 +27,7 @@ import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
 import org.openhab.binding.tedee.internal.configuration.TedeeLockConfiguration;
+import org.openhab.binding.tedee.internal.handler.TedeePinRequestValidator.InvalidPinRequestException;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
@@ -194,8 +195,17 @@ public class TedeeLockHandler extends BaseThingHandler {
             request = command.trim().startsWith("{")
                     ? allowedPinRequest(JsonParser.parseString(command).getAsJsonObject())
                     : createPinRequest();
-            validatePinRequest(request);
+            if (provider instanceof TedeeCloudBridgeHandler) {
+                TedeePinRequestValidator.checkCloudRequest(request);
+            } else {
+                TedeePinRequestValidator.checkLocalRequest(request);
+            }
+        } catch (InvalidPinRequestException e) {
+            updateState(TedeeBindingConstants.C_PIN_RESULT,
+                    new StringType("ERROR: invalid PIN request: " + e.getMessage()));
+            return;
         } catch (RuntimeException e) {
+            // Other parser messages may quote the command, which contains the PIN.
             updateState(TedeeBindingConstants.C_PIN_RESULT, new StringType("ERROR: invalid PIN request"));
             return;
         } finally {
@@ -283,18 +293,21 @@ public class TedeeLockHandler extends BaseThingHandler {
             JsonElement value = entry.getValue();
             if (PIN_ACTION_FIELD.equals(name)) {
                 if (!value.isJsonPrimitive() || !"CREATE".equalsIgnoreCase(value.getAsString())) {
-                    throw new IllegalArgumentException("Only CREATE is supported");
+                    throw new InvalidPinRequestException("only the CREATE action is supported");
                 }
             } else if (PIN_WEEKDAYS_FIELD.equals(name) && !value.isJsonNull()) {
                 if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-                    throw new IllegalArgumentException("Weekdays must be a list of day numbers");
+                    throw new InvalidPinRequestException("weekDays must be a list of day numbers from 1 to 7");
                 }
                 request.addProperty(name, weekdaysMask(value.getAsString()));
             } else if (PIN_REQUEST_FIELDS.contains(name) && (value.isJsonPrimitive() || value.isJsonNull())) {
                 request.add(name, value);
             } else {
-                throw new IllegalArgumentException("Unsupported PIN request field");
+                throw new InvalidPinRequestException("unsupported field " + name);
             }
+        }
+        if (!request.has("alias")) {
+            request.addProperty("alias", "");
         }
         return request;
     }
@@ -305,25 +318,18 @@ public class TedeeLockHandler extends BaseThingHandler {
      *
      * @param days the comma-separated day numbers
      * @return the weekday bitmask
-     * @throws IllegalArgumentException if an entry is not a day number from 1 to 7
+     * @throws InvalidPinRequestException if an entry is not a day number from 1 to 7
      */
     static int weekdaysMask(String days) {
         int mask = 0;
         for (String entry : days.split(",")) {
             String day = entry.trim();
             if (!day.matches("[1-7]")) {
-                throw new IllegalArgumentException("Weekdays must be day numbers from 1 to 7");
+                throw new InvalidPinRequestException("weekdays must be day numbers from 1 to 7");
             }
             mask |= 1 << (Integer.parseInt(day) - 1);
         }
         return mask;
-    }
-
-    private static void validatePinRequest(JsonObject request) {
-        JsonElement value = request.get("pin");
-        if (value == null || !value.isJsonPrimitive() || !value.getAsString().matches("[0-9]{5,8}")) {
-            throw new IllegalArgumentException("PIN must contain 5 to 8 digits");
-        }
     }
 
     /**
