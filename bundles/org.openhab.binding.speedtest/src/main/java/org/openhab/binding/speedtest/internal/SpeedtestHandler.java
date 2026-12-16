@@ -348,7 +348,7 @@ public class SpeedtestHandler extends BaseThingHandler {
     private boolean getServerList(int currentInitId) {
         ResultsContainerServerList tmpCont = doExecuteRequest(" -f json -L --accept-license --accept-gdpr",
                 ResultsContainerServerList.class);
-        if (tmpCont != null) {
+        if (tmpCont != null && tmpCont.servers != null) {
             int id = 1;
             Map<String, String> properties = editProperties();
             for (ResultsContainerServerList.Server server : tmpCont.servers) {
