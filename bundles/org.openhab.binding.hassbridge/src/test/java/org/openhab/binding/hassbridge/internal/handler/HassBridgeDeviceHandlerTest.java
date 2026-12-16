@@ -665,6 +665,33 @@ class HassBridgeDeviceHandlerTest {
                 argThat(info -> info.getStatus() == ThingStatus.ONLINE));
     }
 
+    @Test
+    void doesNotUpdateStatusWhenDisposedWhileApplyingEntityState() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        // Dispose the handler after the event has passed the entity mapping check, as a concurrent dispose would
+        when(fixture.bridgeHandler.getCachedEntityState(ENTITY_ID)).thenAnswer(invocation -> {
+            fixture.handler.dispose();
+            return fixture.entityState;
+        });
+
+        fixture.handler.onEntityStateUpdate(fixture.entityState);
+
+        verify(fixture.callback, never()).statusUpdated(any(Thing.class), any(ThingStatusInfo.class));
+    }
+
+    @Test
+    void ignoresEntityStateAfterDispose() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.TRIGGER);
+        fixture.cache(fixture.entityState);
+        fixture.handler.dispose();
+        fixture.mappings.put(ENTITY_ID, Set.of(fixture.channelUID));
+
+        fixture.handler.onEntityStateUpdate(fixture.entityState);
+
+        verify(fixture.callback, never()).statusUpdated(any(Thing.class), any(ThingStatusInfo.class));
+        verify(fixture.callback, never()).channelTriggered(any(Thing.class), any(ChannelUID.class), any(String.class));
+    }
+
     private static final class HandlerFixture {
         private final Thing thing;
         private final ChannelUID channelUID;
