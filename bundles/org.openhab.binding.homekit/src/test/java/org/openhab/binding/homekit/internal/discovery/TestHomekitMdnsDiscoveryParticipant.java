@@ -19,8 +19,12 @@ import static org.mockito.Mockito.*;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 import javax.jmdns.ServiceInfo;
 
@@ -30,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.io.net.mac.MacResolver;
+import org.openhab.core.io.transport.mdns.MDNSClient;
 import org.openhab.core.storage.Storage;
 import org.openhab.core.storage.StorageService;
 
@@ -37,11 +42,13 @@ import org.openhab.core.storage.StorageService;
  * Unit tests for {@link HomekitMdnsDiscoveryParticipant}.
  * 
  * @author Andrew Fiddian-Green - Initial contribution
+ * @author Arne Seime - Endpoint tracking tests
  */
 @NonNullByDefault
 class TestHomekitMdnsDiscoveryParticipant {
 
     private @NonNullByDefault({}) MacResolver macResolver;
+    private @NonNullByDefault({}) MDNSClient mdnsClient;
     private @NonNullByDefault({}) StorageService storageService;
     private @NonNullByDefault({}) Storage<String> storage;
     private @NonNullByDefault({}) TestableHomekitParticipant participant;
@@ -54,8 +61,8 @@ class TestHomekitMdnsDiscoveryParticipant {
         @Nullable
         DiscoveryResult lastDiscovered;
 
-        TestableHomekitParticipant(StorageService storageService, MacResolver resolver) {
-            super(storageService, resolver);
+        TestableHomekitParticipant(StorageService storageService, MacResolver resolver, MDNSClient mdnsClient) {
+            super(storageService, resolver, mdnsClient);
         }
 
         @Override
@@ -73,7 +80,9 @@ class TestHomekitMdnsDiscoveryParticipant {
         storageService = mock(StorageService.class);
         storage = mock(Storage.class);
         when(storageService.<String> getStorage(any(), any())).thenReturn(storage);
-        participant = new TestableHomekitParticipant(storageService, macResolver);
+        mdnsClient = mock(MDNSClient.class);
+        when(mdnsClient.list(any(), any(Duration.class))).thenReturn(new ServiceInfo[0]);
+        participant = new TestableHomekitParticipant(storageService, macResolver, mdnsClient);
     }
 
     // ------------------------------------------------------------
@@ -81,12 +90,16 @@ class TestHomekitMdnsDiscoveryParticipant {
     // ------------------------------------------------------------
 
     private ServiceInfo mockService(String ip, String uniqueId, int category) {
+        return mockService(ip, 1234, uniqueId, category);
+    }
+
+    private ServiceInfo mockService(String ip, int port, String uniqueId, int category) {
         ServiceInfo svc = mock(ServiceInfo.class);
 
         Inet4Address addr = mockInet4(ip);
         when(svc.getInet4Addresses()).thenReturn(new Inet4Address[] { addr });
 
-        when(svc.getPort()).thenReturn(1234);
+        when(svc.getPort()).thenReturn(port);
         when(svc.getName()).thenReturn("TestDevice");
         when(svc.getServer()).thenReturn("test.local.");
 
@@ -204,5 +217,86 @@ class TestHomekitMdnsDiscoveryParticipant {
 
         assertNotNull(uid);
         assertEquals("445566778899", uid.getId());
+    }
+
+    @Test
+    void testEndpointKnownBeforeMacIsResolved() {
+        // the MAC resolver never completes; the endpoint must still be known
+        when(macResolver.resolveMac("10.0.0.7")).thenReturn(new CompletableFuture<>());
+
+        participant.createResult(mockService("10.0.0.7", 51827, "C1:4D:5B:11:B0:5A", 1));
+
+        assertEquals(new HomekitEndpoint("10.0.0.7:51827", "test.local:51827"),
+                participant.getEndpoint("C1:4D:5B:11:B0:5A"));
+        assertEquals(new HomekitEndpoint("10.0.0.7:51827", "test.local:51827"),
+                participant.getEndpoint("c1:4d:5b:11:b0:5a"), "unique id lookup ignores case");
+        assertNull(participant.getEndpoint("AA:AA:AA:AA:AA:AA"));
+    }
+
+    @Test
+    void testListenerNotifiedOnlyWhenEndpointChanges() {
+        List<HomekitEndpoint> notified = new ArrayList<>();
+        Consumer<HomekitEndpoint> listener = notified::add;
+        participant.addEndpointListener("C1:4D:5B:11:B0:5A", listener);
+
+        participant.createResult(mockService("10.0.0.8", 51827, "C1:4D:5B:11:B0:5A", 1));
+        participant.createResult(mockService("10.0.0.8", 51827, "C1:4D:5B:11:B0:5A", 1));
+        // accessory restarted and now listens on another port
+        participant.createResult(mockService("10.0.0.8", 64227, "C1:4D:5B:11:B0:5A", 1));
+        // another accessory
+        participant.createResult(mockService("10.0.0.9", 1111, "AA:AA:AA:AA:AA:AA", 1));
+
+        assertEquals(List.of(new HomekitEndpoint("10.0.0.8:51827", "test.local:51827"),
+                new HomekitEndpoint("10.0.0.8:64227", "test.local:64227")), notified);
+
+        participant.removeEndpointListener("C1:4D:5B:11:B0:5A", listener);
+        participant.createResult(mockService("10.0.0.8", 40000, "C1:4D:5B:11:B0:5A", 1));
+        assertEquals(2, notified.size());
+    }
+
+    @Test
+    void testIncompleteAnnouncementIgnored() {
+        participant.createResult(mockService("10.0.0.10", 0, "C1:4D:5B:11:B0:5A", 1));
+
+        assertNull(participant.getEndpoint("C1:4D:5B:11:B0:5A"));
+    }
+
+    @Test
+    void testLookupEndpointQueriesMdns() {
+        ServiceInfo other = mockService("10.0.0.11", 2222, "AA:AA:AA:AA:AA:AA", 1);
+        ServiceInfo wanted = mockService("10.0.0.12", 3333, "C1:4D:5B:11:B0:5A", 1);
+        when(mdnsClient.list(eq("_hap._tcp.local."), any(Duration.class)))
+                .thenReturn(new ServiceInfo[] { other, wanted });
+
+        assertEquals(new HomekitEndpoint("10.0.0.12:3333", "test.local:3333"),
+                participant.lookupEndpoint("C1:4D:5B:11:B0:5A"));
+        assertEquals(new HomekitEndpoint("10.0.0.11:2222", "test.local:2222"),
+                participant.getEndpoint("AA:AA:AA:AA:AA:AA"));
+        assertNull(participant.lookupEndpoint("BB:BB:BB:BB:BB:BB"));
+    }
+
+    @Test
+    void testAccessoryWithSeveralAddressesKeepsTheOneInUse() {
+        List<HomekitEndpoint> notified = new ArrayList<>();
+        participant.addEndpointListener("C1:4D:5B:11:B0:5A", notified::add);
+
+        ServiceInfo first = mockService("10.0.0.13", 51827, "C1:4D:5B:11:B0:5A", 1);
+        when(first.getInet4Addresses())
+                .thenReturn(new Inet4Address[] { mockInet4("10.0.0.13"), mockInet4("10.0.1.13") });
+        ServiceInfo reordered = mockService("10.0.1.13", 51827, "C1:4D:5B:11:B0:5A", 1);
+        when(reordered.getInet4Addresses())
+                .thenReturn(new Inet4Address[] { mockInet4("10.0.1.13"), mockInet4("10.0.0.13") });
+
+        participant.createResult(first);
+        participant.createResult(reordered);
+        participant.createResult(first);
+
+        assertEquals(List.of(new HomekitEndpoint("10.0.0.13:51827", "test.local:51827")), notified);
+        assertEquals(new HomekitEndpoint("10.0.0.13:51827", "test.local:51827"),
+                participant.getEndpoint("C1:4D:5B:11:B0:5A"));
+
+        // the address in use is gone, so the endpoint changes
+        participant.createResult(mockService("10.0.1.13", 51827, "C1:4D:5B:11:B0:5A", 1));
+        assertEquals(new HomekitEndpoint("10.0.1.13:51827", "test.local:51827"), notified.getLast());
     }
 }
