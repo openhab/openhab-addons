@@ -488,6 +488,59 @@ class CommandTrackerTest {
     }
 
     @Test
+    void whenConnectionOpensAfterTheNoConnectionResultThenTheMessageIsNotWritten() {
+        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        advance(120);
+
+        boolean mayWrite = listener.beforeWrite();
+
+        assertFalse(mayWrite);
+        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
+    }
+
+    @Test
+    void whenConnectionOpensWithin120SecondsThenTheMessageMayBeWritten() {
+        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        advance(119);
+
+        assertTrue(listener.beforeWrite());
+    }
+
+    @Test
+    void whenWriteIsClaimedBeforeTheLimitThenTheLimitDoesNotEndTheCommand() {
+        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        advance(119);
+        listener.beforeWrite();
+
+        advance(1);
+        listener.onWritten();
+
+        assertEquals(List.of("req-A:pending:-"), outcomes());
+        assertEquals(2, scheduler.pendingTasks(), "acknowledgement and overall limit");
+    }
+
+    @Test
+    void whenClaimedWriteFailsThenNoConnection() {
+        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        listener.beforeWrite();
+
+        listener.onNotWritten();
+
+        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
+        assertEquals(0, scheduler.pendingTasks());
+    }
+
+    @Test
+    void whenClaimedWriteGetsNoCallbackThenTheOverallLimitEndsTheCommand() {
+        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        listener.beforeWrite();
+
+        advance(600);
+
+        assertEquals(List.of("req-A:pending:-", "-:timeout:-"), outcomes());
+    }
+
+    @Test
     void whenStatusArrivesBeforeTheWriteThenNoConnectionLimitIsCancelled() {
         tracker.record(REQ_A, TYPE);
         tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
@@ -549,6 +602,28 @@ class CommandTrackerTest {
         assertEquals(2, scheduler.pendingTasks(), "no write limit and overall limit of req-B");
     }
 
+    @Test
+    void whenReplacedCommandIsStillQueuedWithin120SecondsThenItMayBeWritten() {
+        CommandWriteListener older = tracker.record(REQ_A, TYPE);
+        tracker.record(REQ_B, TYPE);
+        advance(119);
+
+        assertTrue(older.beforeWrite());
+    }
+
+    @Test
+    void whenReplacedCommandIsStillQueuedAfter120SecondsThenItIsNotWritten() {
+        CommandWriteListener older = tracker.record(REQ_A, TYPE);
+        advance(10);
+        tracker.record(REQ_B, TYPE);
+        advance(110);
+
+        boolean mayWrite = older.beforeWrite();
+
+        assertFalse(mayWrite, "the replaced command has no limit of its own");
+        assertEquals(List.of("req-A:pending:-", "req-B:pending:-"), outcomes());
+    }
+
     // ---- Lifecycle
 
     @Test
@@ -573,6 +648,25 @@ class CommandTrackerTest {
 
         assertEquals(List.of("req-A:pending:-"), outcomes());
         assertEquals(0, scheduler.pendingTasks(), "no limit started");
+    }
+
+    @Test
+    void whenTrackerIsClosedThenAQueuedMessageIsNotWritten() {
+        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+
+        tracker.close();
+
+        assertFalse(listener.beforeWrite());
+    }
+
+    @Test
+    void whenTrackerIsUsedAgainAfterCloseThenAMessageOfTheOldEpochIsNotWritten() {
+        CommandWriteListener older = tracker.record(REQ_A, TYPE);
+        tracker.close();
+        CommandWriteListener newer = tracker.record(REQ_B, TYPE);
+
+        assertFalse(older.beforeWrite(), "old epoch");
+        assertTrue(newer.beforeWrite(), "current epoch");
     }
 
     @Test
@@ -671,6 +765,27 @@ class CommandTrackerTest {
         runScheduled(0);
 
         assertEquals(List.of("req-A:pending:-"), outcomes());
+    }
+
+    @Test
+    void whenWriteLimitTaskIsAlreadyRunningWhenTheWriteIsClaimedThenTheCommandDoesNotEnd() {
+        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        listener.beforeWrite();
+
+        runScheduled(0);
+
+        assertEquals(List.of("req-A:pending:-"), outcomes());
+    }
+
+    @Test
+    void whenWriteLimitTaskRunsEarlyThenTheMessageIsNotWritten() {
+        CommandWriteListener listener = tracker.record(REQ_A, TYPE);
+        runScheduled(0);
+
+        boolean mayWrite = listener.beforeWrite();
+
+        assertFalse(mayWrite, "the command already ended no-connection");
+        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
     }
 
     @Test

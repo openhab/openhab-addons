@@ -44,7 +44,8 @@ import com.daimler.mbcarkit.proto.Acp.VehicleAPI.CommandState;
  * {@code deliveryMonitor} (the handler monitor, which the framework holds anyway while it takes a state update). A
  * command is identified by its {@link Entry} object, so a late event of a replaced or closed command finds that
  * its entry is no longer current and does nothing. Time limits never read the clock, so an early or late timer cannot
- * decide a result.
+ * decide a result. Only the check before a write compares the age of a command with the unwritten limit, because a
+ * replaced command has no timer any more; that check drops a message but never decides a result.
  *
  * @author Simon Spielmann - Initial contribution
  */
@@ -96,18 +97,22 @@ final class CommandTracker {
         final String requestId;
         final String commandType;
         final Instant recordedAt;
+        final long epoch;
         boolean linked;
         long processId;
+        // handed to the connection, so the unwritten limit no longer applies
+        boolean claimed;
         boolean written;
         boolean acknowledged;
         @Nullable
         Result result;
         final Map<Limit, ScheduledFuture<?>> futures = new EnumMap<>(Limit.class);
 
-        Entry(String requestId, String commandType, Instant recordedAt) {
+        Entry(String requestId, String commandType, Instant recordedAt, long epoch) {
             this.requestId = requestId;
             this.commandType = commandType;
             this.recordedAt = recordedAt;
+            this.epoch = epoch;
         }
     }
 
@@ -146,11 +151,13 @@ final class CommandTracker {
      * @return listener to hand to the connection together with the message
      */
     CommandWriteListener record(String requestId, String commandType) {
-        Entry entry = new Entry(requestId, commandType, clock.instant());
+        Instant recordedAt = clock.instant();
+        Entry entry;
         List<ScheduledFuture<?>> toCancel = new ArrayList<>();
         @Nullable
         String replacedId = null;
         synchronized (lock) {
+            entry = new Entry(requestId, commandType, recordedAt, epoch);
             Entry replaced = current;
             if (replaced != null) {
                 if (replaced.result == null) {
@@ -262,6 +269,33 @@ final class CommandTracker {
         cancel(toCancel);
     }
 
+    /** Decides whether a queued message may still be written; an accepted write stops the unwritten limit. */
+    private boolean claimWrite(Entry entry) {
+        List<ScheduledFuture<?>> toCancel = new ArrayList<>();
+        @Nullable
+        String refusal = null;
+        synchronized (lock) {
+            Result result = entry.result;
+            if (entry.epoch != epoch) {
+                refusal = "tracker closed";
+            } else if (result != null) {
+                refusal = "already ended " + result.value();
+            } else if (Duration.between(entry.recordedAt, clock.instant()).compareTo(UNWRITTEN_LIMIT) >= 0) {
+                refusal = "not written within " + UNWRITTEN_LIMIT.toSeconds() + " s";
+            } else {
+                entry.claimed = true;
+                takeFuture(entry, Limit.UNWRITTEN, toCancel);
+            }
+        }
+        cancel(toCancel);
+        if (refusal != null) {
+            logger.debug("{} command {} type {} dropped from the queue: {}", vehicleLabel.get(), entry.requestId,
+                    entry.commandType, refusal);
+            return false;
+        }
+        return true;
+    }
+
     private void written(Entry entry) {
         List<ScheduledFuture<?>> toCancel = new ArrayList<>();
         boolean armAcknowledgement;
@@ -304,7 +338,7 @@ final class CommandTracker {
             }
             switch (limit) {
                 case UNWRITTEN:
-                    if (!entry.written && !entry.acknowledged) {
+                    if (!entry.claimed && !entry.written && !entry.acknowledged) {
                         ended = endLocked(entry, Result.NO_CONNECTION, null, toCancel);
                     }
                     break;
@@ -347,7 +381,7 @@ final class CommandTracker {
         boolean keep;
         synchronized (lock) {
             keep = isCurrent(entry) && entry.result == null && !entry.futures.containsKey(limit) && switch (limit) {
-                case UNWRITTEN -> !entry.written && !entry.acknowledged;
+                case UNWRITTEN -> !entry.claimed && !entry.written && !entry.acknowledged;
                 case ACKNOWLEDGEMENT -> entry.written && !entry.acknowledged;
                 case OVERALL -> true;
             };
@@ -418,6 +452,11 @@ final class CommandTracker {
 
         WriteListener(Entry entry) {
             this.entry = entry;
+        }
+
+        @Override
+        public boolean beforeWrite() {
+            return claimWrite(entry);
         }
 
         @Override

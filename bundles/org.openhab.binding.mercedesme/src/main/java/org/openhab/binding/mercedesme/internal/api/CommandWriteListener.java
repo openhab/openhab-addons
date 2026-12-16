@@ -15,14 +15,17 @@ package org.openhab.binding.mercedesme.internal.api;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * {@link CommandWriteListener} reports what became of one queued command message: written to the connection or
- * dropped. The callbacks can arrive on any thread and must return quickly. At most one of them is called per message,
- * none while the message stays in the queue.
+ * {@link CommandWriteListener} decides whether one queued command message may still be written and learns what became
+ * of it. The callbacks can arrive on any thread and must return quickly. {@link #beforeWrite()} is called once, right
+ * before the write; after {@code true} at most one of the other callbacks follows, after {@code false} none.
  *
  * @author Simon Spielmann - Initial contribution
  */
 @NonNullByDefault
 public interface CommandWriteListener {
+
+    /** @return false if the message must be dropped without being written */
+    boolean beforeWrite();
 
     /** The message was written to the open connection without an error. */
     void onWritten();

@@ -751,7 +751,9 @@ The result tells what the Mercedes API reports, not whether the vehicle applied 
 `failed` does not prove the opposite: a temperature command can end `failed` with the error `6501` for some temperatures.
 The meaning of `6501` is unknown, it comes without a message text.
 In the observed cases the vehicle had reported the new temperature as set.
-`timeout` and `no-connection` do not prove that the vehicle did nothing, a command which is still waiting for a connection can be sent later.
+`timeout` and `no-connection` do not prove that the vehicle did nothing.
+A command which waited 120 seconds for a connection is dropped and not sent later, also when a newer command replaced it.
+A command which is still waiting when the Thing is disabled or initialized again is dropped as well.
 A restart of the binding or a new initialization of the Thing loses a pending result, an item with persistence can keep an outdated `pending`.
 
 #### Command Name Mapping

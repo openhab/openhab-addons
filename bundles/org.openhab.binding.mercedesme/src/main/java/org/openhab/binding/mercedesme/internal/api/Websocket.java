@@ -219,13 +219,13 @@ public class Websocket extends RestApi {
     }
 
     /**
-     * Send message to the server if there is a command available in the command queue. Package-private for
-     * WebsocketTest.
+     * Send message to the server if there is a command available in the command queue. Messages that their listener
+     * refuses are dropped. Package-private for WebsocketTest.
      *
      * @return true if command is successfully submitted, false otherwise
      */
     boolean sendMessage() {
-        QueuedCommand queued = commandQueue.poll();
+        QueuedCommand queued = pollWritable();
         if (queued != null) {
             ClientMessage message = queued.message();
             CommandWriteListener listener = queued.listener();
@@ -258,6 +258,16 @@ public class Websocket extends RestApi {
             }
         }
         return false;
+    }
+
+    private @Nullable QueuedCommand pollWritable() {
+        QueuedCommand queued;
+        while ((queued = commandQueue.poll()) != null) {
+            if (queued.listener().beforeWrite()) {
+                return queued;
+            }
+        }
+        return null;
     }
 
     /**

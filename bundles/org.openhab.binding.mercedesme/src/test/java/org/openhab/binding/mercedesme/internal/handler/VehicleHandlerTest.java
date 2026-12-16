@@ -2637,6 +2637,19 @@ class VehicleHandlerTest {
     }
 
     @Test
+    void whenConnectionOpensAfterTheNoConnectionResultThenTheCommandIsNotWritten() {
+        HvacFixture f = createTrackingFixture();
+        sendCommand(f);
+        f.scheduler().advance(Duration.ofSeconds(120));
+        f.listener().clearUpdates();
+
+        boolean mayWrite = f.account().getWriteListeners().get(0).beforeWrite();
+
+        assertFalse(mayWrite);
+        assertEquals(List.of(), commandUpdates(f));
+    }
+
+    @Test
     void whenWriteErrorArrivesAfterTheEndThenResultStays() {
         HvacFixture f = createTrackingFixture();
         link(f, sendCommand(f));
@@ -2678,6 +2691,16 @@ class VehicleHandlerTest {
 
         assertEquals(List.of(), commandUpdates(f));
         assertEquals(0, f.scheduler().pendingTasks());
+    }
+
+    @Test
+    void whenHandlerIsDisposedThenAQueuedCommandIsNotWrittenLater() {
+        HvacFixture f = createTrackingFixture();
+        sendCommand(f);
+
+        f.handler().dispose();
+
+        assertFalse(f.account().getWriteListeners().get(0).beforeWrite());
     }
 
     @Test
