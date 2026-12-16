@@ -152,12 +152,10 @@ public class Websocket extends RestApi {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 message.writeTo(baos);
                 localSession.sendBinary(ByteBuffer.wrap(baos.toByteArray()), Callback.from(() -> {
-                }, e -> logger.warn("Error sending acknowledge {} : {}",
-                        Utils.maskVinsIn(message.getAllFields().toString()), e.getMessage())));
+                }, e -> logger.warn("Error sending acknowledge {} : {}", Utils.loggableText(message), e.getMessage())));
                 logger.trace("Sent acknowledge {}", message.getMsgCase());
             } catch (IOException e) {
-                logger.warn("Error sending acknowledge {} : {}", Utils.maskVinsIn(message.getAllFields().toString()),
-                        e.getMessage());
+                logger.warn("Error sending acknowledge {} : {}", Utils.loggableText(message), e.getMessage());
             }
         } else {
             // a dropped ack is otherwise indistinguishable from the server never receiving it
@@ -225,7 +223,7 @@ public class Websocket extends RestApi {
         ClientMessage message = commandQueue.poll();
         if (message != null) {
             if (logger.isTraceEnabled()) {
-                logger.trace("Send Message {}", Utils.maskVinsIn(message.getAllFields().toString()));
+                logger.trace("Send Message {}", Utils.loggableText(message));
             }
             try {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -233,18 +231,17 @@ public class Websocket extends RestApi {
                 Session localSession = session;
                 if (localSession != null) {
                     localSession.sendBinary(ByteBuffer.wrap(baos.toByteArray()), Callback.from(() -> {
-                    }, e -> logger.warn("Error sending message {} : {}",
-                            Utils.maskVinsIn(message.getAllFields().toString()), e.getMessage())));
-                    logger.trace("Send Message {} done", Utils.maskVinsIn(message.getAllFields().toString()));
+                    }, e -> logger.warn("Error sending message {} : {}", Utils.loggableText(message), e.getMessage())));
+                    if (logger.isTraceEnabled()) {
+                        logger.trace("Send Message {} done", Utils.loggableText(message));
+                    }
                     return true;
                 } else {
-                    logger.warn("Cannot send message {} - no session available",
-                            Utils.maskVinsIn(message.getAllFields().toString()));
+                    logger.warn("Cannot send message {} - no session available", Utils.loggableText(message));
                     return false;
                 }
             } catch (IOException e) {
-                logger.warn("Error sending message {} : {}", Utils.maskVinsIn(message.getAllFields().toString()),
-                        e.getMessage());
+                logger.warn("Error sending message {} : {}", Utils.loggableText(message), e.getMessage());
             }
         }
         return false;
