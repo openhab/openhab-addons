@@ -20,6 +20,22 @@ Use the authentication method configured on your Moonraker server.
 Use one authentication method per Thing. Use HTTPS for credentials or tokens sent across an untrusted network.
 The connection uses openHAB's default TLS certificate validation.
 
+## Inbox discovery
+
+Enable [Zeroconf](https://moonraker.readthedocs.io/en/stable/configuration/#zeroconf) in your printer's Moonraker configuration.
+
+```ini
+[zeroconf]
+```
+
+Restart Moonraker and check the openHAB Inbox, or scan for Moonraker Things from **Settings → Things → Add Thing**.
+Accept the discovered **Moonraker Printer** Thing and enter credentials if required.
+The Inbox prefills the advertised URL, including any Moonraker route prefix.
+After accepting a Thing, edit its URL in openHAB if the printer address changes or you use a reverse proxy.
+
+mDNS discovery requires multicast connectivity between openHAB and the printer.
+If your Docker network or VLAN does not carry mDNS, add a Thing manually with the Moonraker URL.
+
 ## Thing configuration
 
 | Group                                | Parameter                         | Default  |

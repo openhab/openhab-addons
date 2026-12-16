@@ -25,6 +25,9 @@ public final class MoonrakerBindingConstants {
     public static final String BINDING_ID = "moonraker";
     public static final ThingTypeUID PRINTER = new ThingTypeUID(BINDING_ID, "printer");
 
+    public static final String CONFIG_URL = "url";
+    public static final String PROPERTY_INSTANCE_ID = "moonrakerId";
+
     private MoonrakerBindingConstants() {
     }
 }
