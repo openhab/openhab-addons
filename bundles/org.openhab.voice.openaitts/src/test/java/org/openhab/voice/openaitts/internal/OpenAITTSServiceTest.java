@@ -228,7 +228,9 @@ public class OpenAITTSServiceTest {
         AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3);
 
         assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
-        assertEquals("gpt-audio-1.5", JsonParser.parseString(requestBody).getAsJsonObject().get("model").getAsString());
+        JsonObject request = JsonParser.parseString(requestBody).getAsJsonObject();
+        assertEquals("gpt-audio-1.5", request.get("model").getAsString());
+        assertFalse(request.get("store").getAsBoolean());
     }
 
     private static Stream<Map<String, Object>> savedOpenAIConfigurations() {
@@ -282,8 +284,45 @@ public class OpenAITTSServiceTest {
         assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
     }
 
+    @Test
+    public void chatResponseWithRefusalFails() throws Exception {
+        responseBody = """
+                {"choices": [{"finish_reason": "stop", "message": {"refusal": "I can't help with that.",
+                "audio": {"data": "AQID", "transcript": "I can't help with that."}}}]}
+                """.getBytes(StandardCharsets.UTF_8);
+        service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
+
+        assertThrows(TTSException.class, () -> service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3));
+    }
+
+    @Test
+    public void chatResponseThatAnswersTheTextFails() throws Exception {
+        responseBody = chatResponse(new byte[] { 1, 2, 3 }, "It is half past eight.");
+        service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
+
+        assertThrows(TTSException.class,
+                () -> service.synthesizeForCache("What time is it?", new OpenAITTSVoice("nova"), MP3));
+    }
+
+    @Test
+    public void chatResponseThatReadsTheTextIsReturned() throws Exception {
+        responseBody = chatResponse(new byte[] { 1, 2, 3 }, "what time is it");
+        service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
+
+        AudioStream stream = service.synthesizeForCache("What time is it?", new OpenAITTSVoice("nova"), MP3);
+
+        assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
+    }
+
     private String serverUrl(String path) {
         return "http://127.0.0.1:" + server.getAddress().getPort() + path;
+    }
+
+    private static byte[] chatResponse(byte[] audio, String transcript) {
+        return """
+                {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": null,
+                "audio": {"id": "audio_1", "data": "%s", "transcript": "%s"}}}]}
+                """.formatted(Base64.getEncoder().encodeToString(audio), transcript).getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] chatResponse(byte[] audio) {

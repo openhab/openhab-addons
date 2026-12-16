@@ -18,6 +18,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -182,7 +183,7 @@ public class OpenAITTSService extends AbstractCachedTTSService {
                     TimeUnit.MILLISECONDS);
 
             if (response.getStatus() == HttpStatus.OK_200) {
-                byte[] audio = chat ? getChatAudio(response.getContentAsString()) : response.getContent();
+                byte[] audio = chat ? getChatAudio(response.getContentAsString(), text) : response.getContent();
                 return new ByteArrayAudioStream(audio, wav ? getWavResponseFormat(audio) : MP3_FORMAT);
             } else {
                 logger.error("Request failed with status {}: {}", response.getStatus(), response.getContentAsString());
@@ -227,6 +228,10 @@ public class OpenAITTSService extends AbstractCachedTTSService {
         content.add("modalities", modalities);
         content.add("audio", audio);
         content.add("messages", messages);
+        if (config.usesOpenAI()) {
+            // keeps OpenAI from saving the completion, which holds the announcement, for later retrieval
+            content.addProperty("store", false);
+        }
         return content;
     }
 
@@ -237,7 +242,7 @@ public class OpenAITTSService extends AbstractCachedTTSService {
         return message;
     }
 
-    private byte[] getChatAudio(String response) throws TTSException {
+    private byte[] getChatAudio(String response, String text) throws TTSException {
         try {
             ChatCompletion completion = gson.fromJson(response, ChatCompletion.class);
             ChatCompletion.Choice choice = completion == null ? null : completion.firstChoice();
@@ -246,16 +251,33 @@ public class OpenAITTSService extends AbstractCachedTTSService {
             if ("length".equals(finishReason) || "content_filter".equals(finishReason)) {
                 throw new TTSException("The response ended early (" + finishReason + "), so its audio is incomplete");
             }
+            String refusal = choice == null ? null : choice.getRefusal();
+            if (refusal != null && !refusal.isBlank()) {
+                throw new TTSException("The model refused to read the text");
+            }
             ChatCompletion.Audio audio = choice == null ? null : choice.getAudio();
             String data = audio == null ? null : audio.data();
             if (audio == null || data == null || data.isEmpty()) {
                 throw new TTSException("The response contains no audio");
             }
-            logger.debug("Spoken text: {}", audio.transcript());
+            // a completed turn can still hold an answer instead of the text, which would be cached under the text
+            String transcript = audio.transcript();
+            if (transcript != null && !spokenWords(transcript).equals(spokenWords(text))) {
+                throw new TTSException("The audio does not read the requested text");
+            }
             return Base64.getDecoder().decode(data);
         } catch (JsonParseException | IllegalArgumentException e) {
             throw new TTSException("Cannot read the audio in the response", e);
         }
+    }
+
+    /**
+     * Reduces a text to its letters and digits, so the transcript of the audio can be compared with the requested text
+     * regardless of case, punctuation, spacing and Unicode form.
+     */
+    private static String spokenWords(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+",
+                "");
     }
 
     private AudioFormat getWavResponseFormat(byte[] audio) throws TTSException {
@@ -282,9 +304,15 @@ public class OpenAITTSService extends AbstractCachedTTSService {
                 Message message = this.message;
                 return message == null ? null : message.audio();
             }
+
+            @Nullable
+            String getRefusal() {
+                Message message = this.message;
+                return message == null ? null : message.refusal();
+            }
         }
 
-        private record Message(@Nullable Audio audio) {
+        private record Message(@Nullable Audio audio, @Nullable String refusal) {
         }
 
         private record Audio(@Nullable String data, @Nullable String transcript) {

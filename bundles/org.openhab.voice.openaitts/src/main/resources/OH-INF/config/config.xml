@@ -24,14 +24,15 @@
 				server.</description>
 			<default>https://api.openai.com/v1/chat/completions</default>
 		</parameter>
-		<parameter name="model" type="text" required="true" groupName="tts">
+		<parameter name="model" type="text" groupName="tts">
 			<label>Model</label>
-			<description>ID of the model to use.</description>
+			<description>ID of the model to use. If empty, gpt-audio-1.5 is used with a chat completions endpoint and tts-1
+				with a
+				speech endpoint.</description>
 			<options>
 				<option value="gpt-audio-1.5">GPT Audio 1.5</option>
 			</options>
 			<limitToOptions>false</limitToOptions>
-			<default>gpt-audio-1.5</default>
 		</parameter>
 		<parameter name="instructions" type="text" groupName="tts">
 			<label>Instructions</label>

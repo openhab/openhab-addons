@@ -79,6 +79,14 @@ public class OpenAITTSConfiguration {
     }
 
     /**
+     * Tells whether the API URL is OpenAI's own API.
+     */
+    boolean usesOpenAI() {
+        URI uri = parseApiUrl();
+        return uri != null && isOpenAI(uri);
+    }
+
+    /**
      * Picks the request format from the path of the API URL, so a query string does not change it.
      */
     boolean usesChatCompletions() {

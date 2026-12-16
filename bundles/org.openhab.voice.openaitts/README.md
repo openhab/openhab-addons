@@ -30,6 +30,9 @@ Your saved settings are not changed, so update **apiUrl** and **model** to remov
 - `gpt-audio-1.5` costs more: OpenAI lists $64 per million audio output tokens, compared with $12 for `gpt-4o-mini-tts`.
 - **speed** no longer has an effect with OpenAI.
 - With a regional OpenAI URL, such as `https://eu.api.openai.com`, the settings are not replaced and you have to change them yourself.
+- Announcements are now sent as chat completions. The add-on sets `store: false`, so OpenAI does not save the completion for later retrieval, but OpenAI keeps the generated audio for up to 24 hours.
+  See [OpenAI's data controls](https://developers.openai.com/api/docs/guides/your-data#chat-completions).
+- If the returned audio is a refusal or does not read the requested text, the announcement fails and nothing is cached.
 
 ### Default Text-to-Speech and Voice Configuration
 
