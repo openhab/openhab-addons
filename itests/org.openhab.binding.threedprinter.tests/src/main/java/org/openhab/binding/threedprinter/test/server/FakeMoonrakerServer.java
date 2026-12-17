@@ -74,6 +74,9 @@ public final class FakeMoonrakerServer implements AutoCloseable {
     private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<FakeMoonrakerWebSocket> sockets = new CopyOnWriteArrayList<>();
     private final AtomicInteger subscriptions = new AtomicInteger();
+    private final AtomicInteger cameraWakes = new AtomicInteger();
+    private volatile boolean snapmakerCamera;
+    private volatile boolean cameraFrameFresh;
     private final AtomicReference<@Nullable DelayedQuery> delay = new AtomicReference<>();
     private final AtomicReference<@Nullable DelayedQuery> commandDelay = new AtomicReference<>();
     private final AtomicReference<@Nullable DelayedQuery> cameraDelay = new AtomicReference<>();
@@ -147,6 +150,22 @@ public final class FakeMoonrakerServer implements AutoCloseable {
 
     void subscribed() {
         subscriptions.incrementAndGet();
+    }
+
+    public void advertiseSnapmakerCamera() {
+        snapmakerCamera = true;
+    }
+
+    public void cameraFrameFresh(boolean fresh) {
+        cameraFrameFresh = fresh;
+    }
+
+    public int cameraWakeCount() {
+        return cameraWakes.get();
+    }
+
+    void wakeCamera() {
+        cameraWakes.incrementAndGet();
     }
 
     public void available(boolean online) {
@@ -263,6 +282,13 @@ public final class FakeMoonrakerServer implements AutoCloseable {
                 image(response, callback);
                 return true;
             }
+            if ("/server/files/camera/monitor.jpg".equals(path)) {
+                long now = System.currentTimeMillis();
+                response.getHeaders().putDate(HttpHeader.DATE, now);
+                response.getHeaders().putDate(HttpHeader.LAST_MODIFIED, cameraFrameFresh ? now : now - 60_000);
+                image(response, callback);
+                return true;
+            }
             if ("/camera/page".equals(path)) {
                 send(response, callback, 200, "{}");
                 return true;
@@ -294,7 +320,9 @@ public final class FakeMoonrakerServer implements AutoCloseable {
                 case "/printer/info" -> FakePrinter.fixture("printer");
                 case "/printer/objects/list" -> printer.names();
                 case "/server/files/metadata" -> FakePrinter.fixture("metadata");
-                case "/server/webcams/list" -> FakePrinter.json("""
+                case "/server/webcams/list" -> snapmakerCamera ? FakePrinter.json("""
+                        {"webcams":[{"enabled":true,"snapshot_url":"/proxy/server/files/camera/monitor.jpg"}]}
+                        """) : FakePrinter.json("""
                         {"webcams":[
                           {"enabled":false,"snapshot_url":"/proxy/camera/disabled.png"},
                           {"enabled":true,"snapshot_url":"","stream_url":"/proxy/camera/stream"},

@@ -202,6 +202,36 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
     }
 
     @Test
+    public void wakesSnapmakerCameraOnEnableAndWaitsForFreshFrame() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of(), FakeMoonrakerServer::advertiseSnapmakerCamera);
+        online(fake);
+        var enabled = link(new SwitchItem("SnapmakerCameraEnabled"), "camera-enabled");
+        command(enabled, OnOffType.OFF);
+        state(enabled, "OFF");
+        var image = link(new ImageItem("SnapmakerCameraImage"), "camera-snapshot");
+        command(image, RefreshType.REFRESH);
+        assertEquals(0, fake.cameraWakeCount());
+
+        command(enabled, OnOffType.ON);
+        waitForAssert(() -> assertEquals(1, fake.cameraWakeCount()));
+        waitForAssert(() -> assertTrue(fake.requests().stream() //
+                .filter(request -> "/server/files/camera/monitor.jpg".equals(request.path())) //
+                .count() >= 2));
+        state(image, UnDefType.UNDEF.toString());
+        assertEquals(1, fake.cameraWakeCount());
+        fake.cameraFrameFresh(true);
+        waitForAssert(() -> assertInstanceOf(RawType.class, image.getState()));
+
+        command(enabled, OnOffType.OFF);
+        state(image, UnDefType.UNDEF.toString());
+        fake.cameraFrameFresh(false);
+        command(enabled, OnOffType.ON);
+        waitForAssert(() -> assertEquals(2, fake.cameraWakeCount()));
+        fake.cameraFrameFresh(true);
+        waitForAssert(() -> assertInstanceOf(RawType.class, image.getState()));
+    }
+
+    @Test
     public void usesTheManualSnapshotUrlWithoutQueryingMoonrakerWebcams() throws Exception {
         try (var camera = new FakeMoonrakerServer(Authentication.TRUSTED)) {
             var fake = start(Authentication.API_KEY,
@@ -212,6 +242,7 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
                     assertInstanceOf(RawType.class, snapshot.getState()).getMimeType()));
 
             assertTrue(fake.requests().stream().noneMatch(r -> "/server/webcams/list".equals(r.path())));
+            assertEquals(0, fake.cameraWakeCount());
             assertTrue(camera.requests().stream()
                     .anyMatch(r -> "/camera/manual.png".equals(r.path()) && r.apiKey() == null && r.bearer() == null));
         }

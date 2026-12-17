@@ -81,6 +81,10 @@ public final class MoonrakerRestClient implements AutoCloseable {
         return connection.cameraUrl(snapshotUrl);
     }
 
+    boolean isSnapmakerSnapshot(URI url) {
+        return connection.endpoint("/server/files/camera/monitor.jpg").equals(url);
+    }
+
     ContentResponse snapshot(URI url) {
         return exchange(url, null, Map.of());
     }

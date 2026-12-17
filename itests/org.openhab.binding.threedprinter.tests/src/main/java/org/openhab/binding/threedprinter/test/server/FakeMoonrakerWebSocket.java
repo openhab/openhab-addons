@@ -58,17 +58,26 @@ public final class FakeMoonrakerWebSocket implements Session.Listener.AutoDemand
     @Override
     public void onWebSocketText(@NonNullByDefault({}) String text) {
         JsonObject rpc = FakePrinter.json(text);
-        if (!"printer.objects.subscribe".equals(rpc.get("method").getAsString())) {
-            return;
-        }
-        subscription = rpc.getAsJsonObject("params").getAsJsonObject("objects");
-        JsonObject snapshot = server.printer().snapshot(subscription);
+        String method = rpc.get("method").getAsString();
+        JsonObject params = rpc.getAsJsonObject("params");
         JsonObject reply = new JsonObject();
         reply.addProperty("jsonrpc", "2.0");
         reply.add("id", rpc.get("id"));
-        reply.add("result", snapshot);
-        send(reply);
-        server.subscribed();
+        switch (method) {
+            case "printer.objects.subscribe" -> {
+                subscription = params.getAsJsonObject("objects");
+                reply.add("result", server.printer().snapshot(subscription));
+                send(reply);
+                server.subscribed();
+            }
+            case "camera.start_monitor" -> {
+                if ("lan".equals(params.get("domain").getAsString()) && params.get("interval").getAsInt() == 0) {
+                    server.wakeCamera();
+                    reply.add("result", new JsonObject());
+                    send(reply);
+                }
+            }
+        }
     }
 
     void notification(String method, @Nullable JsonArray params) {

@@ -102,6 +102,7 @@ public final class KlipperHandler extends BaseThingHandler {
     private static final ExecutorService COMMAND_EXECUTOR = ThreadPoolManager.getPool("threedprinterKlipperCommands");
     private static final List<String> STATIC_GROUPS = List.of("print", "file", "toolhead", "printer", "server");
     private static final String PROPERTY_CAMERA_ENABLED = "cameraEnabled";
+    private static final long SNAPMAKER_CAMERA_WAKE_INTERVAL_SECONDS = 30;
 
     private final Object communicationLock = new Object();
     private final Logger logger = LoggerFactory.getLogger(KlipperHandler.class);
@@ -596,6 +597,7 @@ public final class KlipperHandler extends BaseThingHandler {
         synchronized (communicationLock) {
             if (connection.equals(active) && generation == connection.socketGeneration) {
                 connection.socketConnected = true;
+                connection.nextCameraWake = Instant.MIN;
                 connection.socketDelay = connection.config.synchronization().reconnectInterval().toSeconds();
                 publish(connection);
             }
@@ -782,6 +784,7 @@ public final class KlipperHandler extends BaseThingHandler {
     private void setCameraEnabled(Connection connection, boolean enabled) {
         if (connection.cameraEnabled != enabled) {
             connection.cameraEnabled = enabled;
+            connection.nextCameraWake = Instant.MIN;
             if (!enabled) {
                 cancelCameraSnapshot(connection);
             }
@@ -803,7 +806,8 @@ public final class KlipperHandler extends BaseThingHandler {
         }
         State state = UnDefType.UNDEF;
         try {
-            var snapshot = connection.api.cameraSnapshot(connection.config.camera().snapshotUrl());
+            var snapshot = connection.api.cameraSnapshot(connection.config.camera().snapshotUrl(),
+                    () -> wakeSnapmakerCamera(connection, generation));
             if (snapshot != null) {
                 state = new RawType(snapshot.data(), snapshot.mediaType());
             }
@@ -816,6 +820,17 @@ public final class KlipperHandler extends BaseThingHandler {
                     publishState(connection, CHANNEL_CAMERA_SNAPSHOT, state);
                     scheduleCameraSnapshot(connection, connection.config.camera().refreshInterval().toMillis());
                 }
+            }
+        }
+    }
+
+    private void wakeSnapmakerCamera(Connection connection, long generation) {
+        synchronized (communicationLock) {
+            MoonrakerWebSocketClient socket = connection.socket;
+            Instant now = clock.instant();
+            if (connection.equals(active) && generation == connection.cameraGeneration && connection.socketConnected
+                    && socket != null && !now.isBefore(connection.nextCameraWake) && socket.wakeSnapmakerCamera()) {
+                connection.nextCameraWake = now.plusSeconds(SNAPMAKER_CAMERA_WAKE_INTERVAL_SECONDS);
             }
         }
     }
@@ -1106,6 +1121,7 @@ public final class KlipperHandler extends BaseThingHandler {
         @Nullable
         ScheduledFuture<?> cameraSnapshot;
         long cameraGeneration;
+        Instant nextCameraWake = Instant.MIN;
         boolean cameraEnabled;
         long metadataAttemptJob = Long.MIN_VALUE;
         Instant nextMetadataAttempt = Instant.MIN;

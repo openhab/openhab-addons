@@ -31,6 +31,8 @@ import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
 import org.eclipse.jetty.websocket.client.JettyUpgradeListener;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.threedprinter.internal.api.MoonrakerRestClient.Failure;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -45,6 +47,9 @@ import com.google.gson.JsonParser;
 @NonNullByDefault
 public final class MoonrakerWebSocketClient implements Session.Listener.AutoDemanding, AutoCloseable {
     private static final int SUBSCRIPTION_ID = 1;
+    private static final int SNAPMAKER_CAMERA_ID = 2;
+
+    private final Logger logger = LoggerFactory.getLogger(MoonrakerWebSocketClient.class);
 
     private final Object communicationLock = new Object();
     private final Consumer<Event> listener;
@@ -110,10 +115,28 @@ public final class MoonrakerWebSocketClient implements Session.Listener.AutoDema
     static JsonObject subscription(JsonObject objects) {
         JsonObject params = new JsonObject();
         params.add("objects", objects);
+        return request(SUBSCRIPTION_ID, "printer.objects.subscribe", params);
+    }
+
+    public boolean wakeSnapmakerCamera() {
+        Session connection = session;
+        if (closed || connection == null || !connection.isOpen()) {
+            return false;
+        }
+        JsonObject params = new JsonObject();
+        params.addProperty("domain", "lan");
+        params.addProperty("interval", 0);
+        connection.sendText(request(SNAPMAKER_CAMERA_ID, "camera.start_monitor", params).toString(),
+                Callback.from(() -> {
+                }, error -> logger.debug("Snapmaker camera wake request could not be sent", error)));
+        return true;
+    }
+
+    private static JsonObject request(int id, String method, JsonObject params) {
         JsonObject message = new JsonObject();
         message.addProperty("jsonrpc", "2.0");
-        message.addProperty("id", SUBSCRIPTION_ID);
-        message.addProperty("method", "printer.objects.subscribe");
+        message.addProperty("id", id);
+        message.addProperty("method", method);
         message.add("params", params);
         return message;
     }

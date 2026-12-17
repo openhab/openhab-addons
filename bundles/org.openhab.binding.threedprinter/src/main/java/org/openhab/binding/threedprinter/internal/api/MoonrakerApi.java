@@ -25,7 +25,11 @@ import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
+import org.eclipse.jetty.http.HttpHeader;
 import org.openhab.binding.threedprinter.internal.api.MoonrakerRestClient.Failure;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -45,6 +49,9 @@ public final class MoonrakerApi {
     public record CameraSnapshot(byte[] data, String mediaType) {
     }
 
+    private static final long MAX_SNAPMAKER_FRAME_AGE_MILLIS = 5000;
+
+    private final Logger logger = LoggerFactory.getLogger(MoonrakerApi.class);
     private final MoonrakerRestClient rest;
     private final AuthenticationService authentication;
 
@@ -108,18 +115,38 @@ public final class MoonrakerApi {
         return authenticated(headers -> rest.bytes(path, headers), true);
     }
 
-    public @Nullable CameraSnapshot cameraSnapshot(@Nullable URI override) {
+    public @Nullable CameraSnapshot cameraSnapshot(@Nullable URI override, Runnable wakeSnapmakerCamera) {
         URI url = override != null ? override : discoverCamera();
         if (url == null) {
             return null;
         }
+        boolean snapmaker = rest.isSnapmakerSnapshot(url);
+        if (snapmaker) {
+            wakeSnapmakerCamera.run();
+        }
         var response = rest.snapshot(url);
+        if (snapmaker && isStaleSnapmakerFrame(response)) {
+            return null;
+        }
         String mediaType = response.getMediaType();
         if (mediaType == null || !SNAPSHOT_MEDIA_TYPES.contains(mediaType.toLowerCase(Locale.ROOT))
                 || response.getContent().length == 0) {
             throw new Failure(0, "Camera snapshot response did not contain a supported image");
         }
         return new CameraSnapshot(response.getContent(), mediaType.toLowerCase(Locale.ROOT));
+    }
+
+    private boolean isStaleSnapmakerFrame(ContentResponse response) {
+        // The U1 can keep serving its last JPEG after its camera monitor goes idle.
+        var headers = response.getHeaders();
+        try {
+            long date = headers.getDateField(HttpHeader.DATE);
+            long modified = headers.getDateField(HttpHeader.LAST_MODIFIED);
+            return date >= 0 && modified >= 0 && date - modified > MAX_SNAPMAKER_FRAME_AGE_MILLIS;
+        } catch (IllegalArgumentException e) {
+            logger.debug("Invalid Snapmaker camera snapshot timestamp", e);
+            return false;
+        }
     }
 
     private @Nullable URI discoverCamera() {

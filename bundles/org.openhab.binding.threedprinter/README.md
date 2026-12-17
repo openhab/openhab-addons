@@ -95,7 +95,9 @@ A linked snapshot Item accepts `REFRESH` for an immediate fetch while camera pol
 By default it uses the first enabled Moonraker webcam with a usable snapshot URL on the printer host.
 Relative webcam URLs on a direct HTTP Moonraker connection at port 7125 resolve against the printer's HTTP frontend.
 Set **Camera → Camera Snapshot URL** (`cameraSnapshotUrl`) to override discovery, including for a camera on a different host.
-For example, a Snapmaker U1 that exposes a JPEG through Moonraker may use `http://printer:7125/server/files/camera/monitor.jpg`.
+For a Snapmaker U1 that exposes a JPEG through Moonraker, use `http://printer:7125/server/files/camera/monitor.jpg`.
+The binding wakes the U1 camera over the Moonraker WebSocket while snapshots are enabled and a linked Item needs them.
+After the camera has idled, the Image Item stays undefined until the printer serves a fresh frame.
 Snapshot requests use HTTP or HTTPS and carry no Moonraker credentials.
 The channel publishes `UNDEF` when an image is unavailable.
 
