@@ -542,7 +542,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
                 oldBridgeHandler.unregisterDeviceHandler(this);
             }
         }
-        bridgeHandler.registerDeviceHandler(this);
+        bridgeHandler.registerDeviceHandler(this, entitiesChanged);
     }
 
     /**

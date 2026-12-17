@@ -148,6 +148,9 @@ class HassBridgeDeviceHandlerTest {
 
         handler.initialize();
         bridgeHandler.dispose();
+        HassBridgeBridgeHandler reinitializedBridgeHandler = new HassBridgeBridgeHandler(bridge,
+                mock(WebSocketFactory.class));
+        when(bridge.getHandler()).thenReturn(reinitializedBridgeHandler);
         handler.onRegistryUpdated();
 
         CompressedEntityState compressedState = new CompressedEntityState();
@@ -155,7 +158,7 @@ class HassBridgeDeviceHandlerTest {
         compressedState.attributes = Map.of("event_type", new JsonPrimitive("button_pressed"));
         EntityStateCompressedEvent event = new EntityStateCompressedEvent();
         event.a = Map.of(ENTITY_ID, compressedState);
-        bridgeHandler.onCompressedEvent(event);
+        reinitializedBridgeHandler.onCompressedEvent(event);
 
         verify(callback, atLeastOnce()).statusUpdated(any(Thing.class),
                 argThat(statusInfo -> statusInfo.getStatus() == ThingStatus.ONLINE));
