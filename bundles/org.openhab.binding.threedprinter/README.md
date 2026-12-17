@@ -29,8 +29,10 @@ The `octoprint` thing type has not been tested against a live OctoPrint server; 
 
 ## Discovery
 
-Klipper printers advertising the Moonraker mDNS service appear in the Inbox. Enable [Moonraker Zeroconf](https://moonraker.readthedocs.io/en/stable/configuration/#zeroconf), then scan for Klipper printers in the 3D Printer binding.
-The Inbox prefills the advertised URL. Enter any authentication details after accepting the Thing.
+Scan for Klipper printers in the 3D Printer binding to discover devices in the Inbox.
+Standard Moonraker installations use the [Moonraker Zeroconf](https://moonraker.readthedocs.io/en/stable/configuration/#zeroconf) service (`_moonraker._tcp.local.`).
+The Snapmaker U1 can also be discovered through the stock firmware's `_snapmaker._tcp.local.` service, which openHAB uses to find Moonraker on HTTP port 7125.
+The Inbox prefills the Moonraker URL. Enter any authentication details after accepting the Thing.
 If multicast cannot reach openHAB, add a Klipper Thing manually.
 PrusaLink and OctoPrint Things are added manually.
 

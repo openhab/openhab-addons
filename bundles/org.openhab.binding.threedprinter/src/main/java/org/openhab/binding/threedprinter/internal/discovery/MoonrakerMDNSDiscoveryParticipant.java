@@ -111,10 +111,7 @@ public class MoonrakerMDNSDiscoveryParticipant implements MDNSDiscoveryParticipa
                 return null;
             }
             if (host == null || host.isBlank()) {
-                host = address(service.getInet4Addresses());
-                if (host == null) {
-                    host = address(service.getInet6Addresses());
-                }
+                host = getAddress(service);
             } else if (host.endsWith(".")) {
                 host = host.substring(0, host.length() - 1);
             }
@@ -129,10 +126,15 @@ public class MoonrakerMDNSDiscoveryParticipant implements MDNSDiscoveryParticipa
         }
     }
 
-    private static @Nullable String txtValue(ServiceInfo service, String key) {
+    static @Nullable String txtValue(ServiceInfo service, String key) {
         // JmDNS returns "true" from getPropertyString for a TXT entry without a value.
         byte[] value = service.getPropertyBytes(key);
         return value == null ? null : new String(value, StandardCharsets.UTF_8);
+    }
+
+    static @Nullable String getAddress(ServiceInfo service) {
+        String host = address(service.getInet4Addresses());
+        return host == null ? address(service.getInet6Addresses()) : host;
     }
 
     private static @Nullable String address(InetAddress[] addresses) {
