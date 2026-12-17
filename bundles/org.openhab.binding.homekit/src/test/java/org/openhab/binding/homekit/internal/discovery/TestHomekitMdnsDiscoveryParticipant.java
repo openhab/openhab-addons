@@ -15,6 +15,7 @@ package org.openhab.binding.homekit.internal.discovery;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.openhab.binding.homekit.internal.HomekitBindingConstants.THING_TYPE_BRIDGE;
 
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -231,6 +232,23 @@ class TestHomekitMdnsDiscoveryParticipant {
         assertEquals(new HomekitEndpoint("10.0.0.7:51827", "test.local:51827"),
                 participant.getEndpoint("c1:4d:5b:11:b0:5a"), "unique id lookup ignores case");
         assertNull(participant.getEndpoint("AA:AA:AA:AA:AA:AA"));
+    }
+
+    @Test
+    void testMigratedAccessoryIsRediscoveredAsBridgeAndKeepsItsEndpoint() {
+        // an accessory that was auto-migrated to a bridge keeps announcing itself as a plain accessory (category 5)
+        when(macResolver.resolveMac("10.0.0.20")).thenReturn(CompletableFuture.completedFuture("AA:BB:CC:00:00:20"));
+        participant.setTypeMapping(true, "C1:4D:5B:11:B0:20", "AA:BB:CC:00:00:20");
+        List<HomekitEndpoint> notified = new ArrayList<>();
+        participant.addEndpointListener("C1:4D:5B:11:B0:20", notified::add);
+
+        DiscoveryResult result = participant.createResult(mockService("10.0.0.20", 51827, "C1:4D:5B:11:B0:20", 5));
+
+        assertNotNull(result);
+        assertEquals(THING_TYPE_BRIDGE, result.getThingTypeUID(), "rediscovered as the bridge, not as a new accessory");
+        HomekitEndpoint endpoint = new HomekitEndpoint("10.0.0.20:51827", "test.local:51827");
+        assertEquals(endpoint, participant.getEndpoint("C1:4D:5B:11:B0:20"));
+        assertEquals(List.of(endpoint), notified, "the bridge, which has the same unique id, is notified");
     }
 
     @Test

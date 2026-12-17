@@ -13,8 +13,8 @@
 		<parameter name="ipAddress" type="text" required="false">
 			<context>network-address</context>
 			<label>IP Address</label>
-			<description>IP v4 address and port of the HomeKit device. Only used when the device cannot be found via mDNS by its
-				unique ID.</description>
+			<description>IP v4 address and port of the HomeKit device. Used first if set; if it is not set, or connecting to it
+				fails, the device is found via mDNS by its unique ID.</description>
 			<advanced>true</advanced>
 		</parameter>
 		<parameter name="httpHostHeader" type="text" required="false">

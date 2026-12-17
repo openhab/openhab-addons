@@ -37,14 +37,16 @@ The following table shows the Thing configuration parameters for `bridge` and `a
 
 NOTE: as a general rule, if you create the Things via the Inbox from the mDNS discovery result, then all of the above configuration parameters will have their proper values already preset.
 
-The binding finds the accessory by its `uniqueId` among the accessories that announce themselves via mDNS, and it connects to the address and port announced there.
-It also notices when the accessory announces a new address or port, which many accessories do when they restart, and reconnects.
+If `ipAddress` is configured, the binding connects to that address first.
+If no `ipAddress` is configured, or if connecting to it fails, the binding finds the accessory by its `uniqueId` among the accessories that announce themselves via mDNS, and it connects to the address and port announced there.
+While it uses an announced address, it also notices when the accessory announces a new address or port, which many accessories do when they restart, and reconnects.
 So normally only `uniqueId` is required.
 
-`ipAddress` is only used when the accessory cannot be found via mDNS, for example when it is on another subnet.
-It must match the format `123.123.123.123:4567` representing its IP v4 address and port.
+`ipAddress` must match the format `123.123.123.123:4567` representing its IP v4 address and port.
+Things created from the Inbox have it preset, and the Inbox keeps it up to date when the accessory announces a new address.
+In a `.things` file it is best left out, unless the accessory cannot be found via mDNS (for example when it is on another subnet), because many accessories change their port when they restart.
 
-Like `ipAddress`, `httpHostHeader` is only used when the accessory cannot be found via mDNS; otherwise the announced server name is used.
+`httpHostHeader` belongs to the configured `ipAddress`; when an announced address is used, the announced server name is used instead.
 Some `accessory` or `bridge` devices specifically require a `httpHostHeader` for the 'Host:' header in HTTP requests.
 If you have a device that fails to work due to a missing or wrong 'Host:' header then you may need to enter or edit this manually.
 In general it must be a server name (e.g. `foobar.local` or, if the port is not 0 or 80, `foobar.local:1234`) as found manually via (say) an mDNS discovery app.
@@ -147,6 +149,10 @@ As a general rule openHAB has one Channel for each HomeKit characteristic.
 Some HomeKit accessories have separate characteristics for 'target' and 'current' states.
 The two characteristics may have different values (e.g. for a thermostat).
 In all such cases the Thing has a Channel for each characteristic so that both values can be accessed.
+
+If an accessory has several services of the same type, for example a presence sensor with several detection zones, the labels of their Channels start with the name of the service, for example `Presence Sensor 2 Occupancy Detected`.
+Channels of services whose type occurs only once keep their plain label.
+Existing Things pick up these labels automatically; the Channel IDs and the Item links are unchanged.
 
 Some HomeKit characteristics represent fixed information e.g. model number, firmware version, etc.
 Such values appear in openHAB as properties of the respective Thing.

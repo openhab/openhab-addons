@@ -161,8 +161,8 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
     private final Object connectionWorkLock = new Object();
     private int attemptLifecycle; // the lifecycle of the running connection attempt or pairing; guarded by
                                   // connectionWorkLock
-    private @Nullable HomekitEndpoint failedEndpoint; // the endpoint of the last failed attempt; guarded by
-                                                      // connectionWorkLock
+    // the endpoint of the last failed attempt; only written with connectionWorkLock held
+    private volatile @Nullable HomekitEndpoint failedEndpoint;
     private @Nullable ScheduledFuture<?> fetchAfterUpgradeTask;
 
     /**
@@ -395,8 +395,12 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
                 endpointChangeDeferred = true;
                 return;
             }
-            if (announced.equals(transportEndpoint)) {
+            HomekitEndpoint current = transportEndpoint;
+            if (announced.equals(current)) {
                 return;
+            }
+            if (current != null && current.equals(configuredEndpoint()) && !current.equals(failedEndpoint)) {
+                return; // the configured address is in use and has not failed; it takes precedence
             }
             logger.debug("{} accessory announced at {}; reconnecting", thing.getUID(), announced.ipAddress());
             rescheduleConnectionAttempt();
@@ -668,19 +672,38 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
     }
 
     /**
-     * Returns the endpoint to connect to. The address announced via mDNS for the accessory's unique id takes
-     * precedence, because accessories may change their address and port when they restart. The configured address
-     * and HTTP host header (which contains the port) are only a fallback for accessories that cannot be found via
-     * mDNS, and are only validated when they are needed. Sets {@link #isConfigured} to true, so that an accessory that
-     * is not found, or a fallback that is invalid, is retried: mDNS may find the accessory later.
+     * Returns the endpoint to connect to. A configured IP address takes precedence, so that the user can pin the
+     * accessory to a fixed address. The address announced via mDNS for the accessory's unique id is used if no IP
+     * address is configured, or if the last attempt with the configured address failed, because accessories may
+     * change their address and port when they restart. If mDNS does not find the accessory either, the configured
+     * address is tried again.
+     * <p>
+     * An invalid configured address or host header is a configuration error. Otherwise sets {@link #isConfigured} to
+     * true, so that an accessory that is not found is retried: mDNS may find it later.
      *
      * @param uniqueId the accessory's unique id
      * @param lookup true to actively query mDNS even if an endpoint is already known
-     * @return the endpoint, or null if the accessory has not been found and there is no valid fallback, or if the
-     *         handler was disposed meanwhile
+     * @return the endpoint, or null if there is a configuration error, if the accessory has not been found and no
+     *         address is configured, or if the handler was disposed meanwhile
      */
     private @Nullable HomekitEndpoint checkedEndpoint(String uniqueId, boolean lookup) {
+        isConfigured = false;
+        HomekitEndpoint configured = null;
+        if (getConfig().get(CONFIG_IP_ADDRESS) instanceof String ip && !ip.isBlank()) {
+            if (!IPV4_PATTERN.matcher(ip).matches()) {
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/error.invalid-ip-address");
+                return null;
+            }
+            String hostName = checkedHostName();
+            if (hostName == null) {
+                return null;
+            }
+            configured = new HomekitEndpoint(ip, hostName);
+        }
         isConfigured = true;
+        if (configured != null && !configured.equals(failedEndpoint)) {
+            return configured;
+        }
         HomekitEndpoint announced = lookup ? null : discoveryParticipant.getEndpoint(uniqueId);
         if (announced == null) {
             announced = discoveryParticipant.lookupEndpoint(uniqueId, failedEndpoint);
@@ -689,24 +712,30 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             }
         }
         if (announced != null) {
+            if (configured != null) {
+                logger.debug("{} configured address {} failed; trying {} announced via mDNS", thing.getUID(),
+                        configured.ipAddress(), announced.ipAddress());
+            }
             return announced;
         }
-        String configuredIpAddress = getConfig().get(CONFIG_IP_ADDRESS) instanceof String ip && !ip.isBlank() ? ip
-                : null;
-        if (configuredIpAddress == null) {
-            logger.debug("{} accessory {} not found via mDNS and no IP address configured", thing.getUID(), uniqueId);
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/error.accessory-not-found");
-            return null;
+        if (configured != null) {
+            return configured; // not found via mDNS; retry the configured address
         }
-        if (!IPV4_PATTERN.matcher(configuredIpAddress).matches()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/error.invalid-ip-address");
-            return null;
+        logger.debug("{} accessory {} not found via mDNS and no IP address configured", thing.getUID(), uniqueId);
+        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/error.accessory-not-found");
+        return null;
+    }
+
+    /**
+     * Returns the configured endpoint, or null if no valid IP address is configured. Does not report a status.
+     */
+    private @Nullable HomekitEndpoint configuredEndpoint() {
+        Object hostName = getConfig().get(CONFIG_HTTP_HOST_HEADER);
+        if (getConfig().get(CONFIG_IP_ADDRESS) instanceof String ip && IPV4_PATTERN.matcher(ip).matches()
+                && (hostName == null || hostName instanceof String)) {
+            return new HomekitEndpoint(ip, hostName instanceof String name ? name.replace(" ", "\\032") : "");
         }
-        String configuredHostName = checkedHostName();
-        if (configuredHostName == null) {
-            return null;
-        }
-        return new HomekitEndpoint(configuredIpAddress, configuredHostName);
+        return null;
     }
 
     private @Nullable String checkedUniqueId() {
