@@ -63,6 +63,7 @@ public class Constants {
     public static final String MB_KEY_CHARGE_STATUS = "chargingstatus";
     public static final String MB_KEY_CHARGE_ERROR = "chargingErrorDetails";
     public static final String MB_KEY_SERVICEINTERVALDAYS = "serviceintervaldays";
+    public static final String MB_KEY_SERVICEINTERVALDISTANCE = "serviceintervaldistance";
     public static final String MB_KEY_TIREWARNINGSRDK = "tirewarningsrdk";
     public static final String MB_KEY_STARTER_BATTERY_STATE = "starterBatteryState";
     public static final String MB_KEY_FLIP_WINDOW_STATUS = "flipWindowStatus";
@@ -120,6 +121,7 @@ public class Constants {
     public static final String MB_KEY_TIRE_PRESS_MEAS_TIMESTAMP = "tirePressMeasTimestamp";
     public static final String MB_KEY_ENDOFCHARGETIME = "endofchargetime";
     public static final String MB_KEY_ENDOFCHARGEDAY = "endofChargeTimeWeekday";
+    public static final String MB_KEY_CHARGING_PREDICTION_MAX_SOC = "chargingPredictionMaxSoc";
     public static final String MB_KEY_LIQUIDCONSUMPTIONRESET = "liquidconsumptionreset";
     public static final String MB_KEY_LIQUIDCONSUMPTIONSTART = "liquidconsumptionstart";
     public static final String MB_KEY_ELECTRICCONSUMPTIONRESET = "electricconsumptionreset";
@@ -153,6 +155,7 @@ public class Constants {
     public static final String MB_KEY_FEATURE_AUX_HEAT = "featureAuxHeat";
     public static final String MB_KEY_COMMAND_ZEV_PRECONDITIONING_START = "commandZevPreconditioningStart";
     public static final String MB_KEY_COMMAND_ZEV_PRECONDITION_CONFIGURE = "commandZevPreconditionConfigure";
+    public static final String MB_KEY_COMMAND_TEMPERATURE_CONFIGURE = "commandTemperatureConfigure";
     public static final String MB_KEY_COMMAND_DOORS_LOCK = "commandDoorsLock";
     public static final String MB_KEY_COMMAND_WINDOWS_OPEN = "commandWindowsOpen";
     public static final String MB_KEY_COMMAND_ENGINE_START = "commandEngineStart";
@@ -214,6 +217,7 @@ public class Constants {
     public static final String OH_CHANNEL_RADIUS_FUEL = "radius-fuel";
     public static final String OH_CHANNEL_RADIUS_ELECTRIC = "radius-electric";
     public static final String OH_CHANNEL_SERVICE_DAYS = "service-days";
+    public static final String OH_CHANNEL_SERVICE_DISTANCE = "service-distance";
     public static final String OH_CHANNEL_TIRES_RDK = "tires-rdk";
     public static final String OH_CHANNEL_ENGINE = "engine";
     public static final String OH_CHANNEL_COOLANT_FLUID = "coolant-fluid";

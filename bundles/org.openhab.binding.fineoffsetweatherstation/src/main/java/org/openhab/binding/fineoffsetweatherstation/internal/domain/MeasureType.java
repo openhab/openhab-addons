@@ -12,25 +12,32 @@
  */
 package org.openhab.binding.fineoffsetweatherstation.internal.domain;
 
+import static javax.measure.MetricPrefix.CENTI;
 import static javax.measure.MetricPrefix.HECTO;
 import static javax.measure.MetricPrefix.KILO;
+import static javax.measure.MetricPrefix.MICRO;
 import static javax.measure.MetricPrefix.MILLI;
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_AIR_QUALITY_INDEX;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_CO2;
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_ELECTRIC_CONDUCTIVITY;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_HUMIDITY;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_ILLUMINATION;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_LIGHTNING_COUNTER;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_LIGHTNING_DISTANCE;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_LIGHTNING_TIME;
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_LIQUID_DEPTH;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_PM1;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_PM10;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_PM25;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_PM4;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_PRESSURE;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_RAIN;
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_RAIN_GAIN;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_RAIN_RATE;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_RAIN_STATE;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_SOLAR_RADIATION;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_TEMPERATURE;
+import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_UPTIME;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_UV_RADIATION;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_VAPOR_PRESSURE_DEFICIT;
 import static org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetWeatherStationBindingConstants.CHANNEL_TYPE_WATER_LEAK_DETECTION;
@@ -55,16 +62,20 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Locale;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.measure.Unit;
+import javax.measure.quantity.Illuminance;
+import javax.measure.quantity.Speed;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.fineoffsetweatherstation.internal.Utils;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.BatteryStatus;
+import org.openhab.core.library.dimension.ElectricConductivity;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -87,6 +98,7 @@ import org.slf4j.LoggerFactory;
  * identical regardless of transport or the gateway's display settings.
  *
  * @author Andreas Berger - Initial contribution
+ * @author Christopher Smith - Follow the published HTTP units and battery levels
  */
 @NonNullByDefault
 public enum MeasureType {
@@ -104,6 +116,25 @@ public enum MeasureType {
     HEIGHT(MILLI(METRE), 2, CHANNEL_TYPE_RAIN, (data, offset) -> toUInt16(data, offset) / 10.),
 
     HEIGHT_BIG(MILLI(METRE), 4, CHANNEL_TYPE_RAIN, (data, offset) -> toUInt32(data, offset) / 10.),
+
+    // rain gain calibration factor, transmitted multiplied by 100 (e.g. 100 = 1.00)
+    RAIN_GAIN(2, CHANNEL_TYPE_RAIN_GAIN,
+            (data, offset) -> new DecimalType(BigDecimal.valueOf(toUInt16(data, offset), 2)),
+            (val, unit) -> parseDecimal(val)),
+
+    // an air quality index (AQI) value (HTTP only)
+    AIR_QUALITY_INDEX(2, CHANNEL_TYPE_AIR_QUALITY_INDEX, (data, offset) -> new DecimalType(toUInt16(data, offset)),
+            (val, unit) -> parseDecimal(val)),
+
+    // the gateway's uptime in seconds (HTTP only)
+    UPTIME(Units.SECOND, 4, CHANNEL_TYPE_UPTIME, Utils::toUInt32),
+
+    // a liquid level or distance in mm (HTTP only, WH54)
+    LIQUID_DEPTH(MILLI(METRE), 2, CHANNEL_TYPE_LIQUID_DEPTH, Utils::toUInt16),
+
+    // the electrical conductivity of the soil in µS/cm (HTTP only, WH52)
+    ELECTRIC_CONDUCTIVITY(ConductivityUnits.MICROSIEMENS_PER_CENTIMETRE, 2, CHANNEL_TYPE_ELECTRIC_CONDUCTIVITY,
+            Utils::toUInt16),
 
     HEIGHT_PER_HOUR(MILLIMETRE_PER_HOUR, 2, CHANNEL_TYPE_RAIN_RATE, (data, offset) -> toUInt16(data, offset) / 10.),
 
@@ -170,15 +201,28 @@ public enum MeasureType {
 
     BATTERY_LEVEL(1, SYSTEM_CHANNEL_TYPE_UID_BATTERY_LEVEL, (data, offset) -> {
         @Nullable
-        Integer level = new BatteryStatus(BatteryStatus.Type.LEVEL, data[offset]).getPercentage();
-        return level == null ? null : new QuantityType<>(level, PERCENT);
+        Integer level = new BatteryStatus(BatteryStatus.Type.LEVEL_OR_DC, data[offset]).getPercentage();
+        // system.battery-level is a plain Number channel
+        return level == null ? null : new DecimalType(level);
     }, (val, unit) -> {
         @Nullable
-        Integer level = new BatteryStatus(BatteryStatus.Type.LEVEL, (byte) parseInt(val)).getPercentage();
-        return level == null ? null : new QuantityType<>(level, PERCENT);
+        Integer level = new BatteryStatus(BatteryStatus.Type.LEVEL_OR_DC, (byte) parseInt(val)).getPercentage();
+        return level == null ? null : new DecimalType(level);
     });
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MeasureType.class);
+
+    /** Held apart from the enum, since its constants cannot refer to the enum's own static fields. */
+    private static final class ConductivityUnits {
+        static final Unit<ElectricConductivity> MICROSIEMENS_PER_CENTIMETRE = MICRO(Units.SIEMENS)
+                .divide(CENTI(SIUnits.METRE)).asType(ElectricConductivity.class);
+        static final Unit<ElectricConductivity> MILLISIEMENS_PER_CENTIMETRE = MILLI(Units.SIEMENS)
+                .divide(CENTI(SIUnits.METRE)).asType(ElectricConductivity.class);
+    }
+
+    /** one foot-candle is one lumen per square foot */
+    private static final Unit<Illuminance> FOOT_CANDLE = Units.LUX.multiply(10.763910416709722);
+    private static final Unit<Speed> FOOT_PER_SECOND = ImperialUnits.FOOT.divide(Units.SECOND).asType(Speed.class);
 
     /**
      * splits a value like {@code "20.2"}, {@code "0.0 m/s"}, {@code "461.08 W/m2"} or {@code "51%"} into the
@@ -263,10 +307,18 @@ public enum MeasureType {
         } catch (NumberFormatException e) {
             return null;
         }
-        // an inline unit (e.g. "1003.8 hPa") wins over a separate "unit" field, which in grouped
-        // entries (wh25, ch_aisle, …) only applies to the temperature value
+        // An inline unit (e.g. "1003.8 hPa") wins over a separate "unit" field. In grouped entries (wh25, co2,
+        // ch_aisle, ch_lds, …) that field describes only some of the values (e.g. "temp"), so it is ignored for values
+        // of another dimension (e.g. "PM25": "13.0" next to "unit": "C"), which are then in the canonical unit.
         String inline = matcher.group(2).trim();
-        String token = !inline.isEmpty() ? inline : (unitField != null && !unitField.isBlank() ? unitField.trim() : "");
+        String token = inline;
+        if (token.isEmpty() && unitField != null && !unitField.isBlank()) {
+            token = unitField.trim();
+            Unit<?> fieldUnit = resolveUnit(token);
+            if (fieldUnit != null && !fieldUnit.isCompatible(canonical)) {
+                token = "";
+            }
+        }
         if ("BFT".equalsIgnoreCase(token)) {
             int force = (int) Math.round(number);
             if (force < 0 || force >= BEAUFORT_TO_MPS.length) {
@@ -294,28 +346,34 @@ public enum MeasureType {
     }
 
     private static @Nullable Unit<?> resolveUnit(String token) {
-        return switch (token) {
-            case "C" -> CELSIUS;
-            case "F" -> ImperialUnits.FAHRENHEIT;
-            case "hPa" -> HECTO(PASCAL);
-            case "kPa" -> KILO(PASCAL);
-            case "inHg" -> ImperialUnits.INCH_OF_MERCURY;
-            case "mmHg" -> Units.MILLIMETRE_OF_MERCURY;
+        // the gateways are not consistent in casing (e.g. "W/m2" vs. "w/m2", "mm/Hr" vs. "mm/hr")
+        return switch (token.toLowerCase(Locale.ROOT)) {
+            case "c" -> CELSIUS;
+            case "f" -> ImperialUnits.FAHRENHEIT;
+            case "hpa" -> HECTO(PASCAL);
+            case "kpa" -> KILO(PASCAL);
+            case "inhg" -> ImperialUnits.INCH_OF_MERCURY;
+            case "mmhg" -> Units.MILLIMETRE_OF_MERCURY;
             case "m/s" -> METRE_PER_SECOND;
             case "km/h" -> SIUnits.KILOMETRE_PER_HOUR;
             case "mph" -> ImperialUnits.MILES_PER_HOUR;
-            case "knots" -> Units.KNOT;
+            case "knots", "knot", "kn" -> Units.KNOT;
+            case "ft/s" -> FOOT_PER_SECOND;
             case "mm" -> MILLI(METRE);
             case "in" -> ImperialUnits.INCH;
             case "km" -> KILO(METRE);
             case "mi" -> ImperialUnits.MILE;
-            case "mm/Hr" -> MILLIMETRE_PER_HOUR;
-            case "in/Hr" -> Units.INCHES_PER_HOUR;
-            case "W/m2" -> Units.IRRADIANCE;
+            case "mm/hr" -> MILLIMETRE_PER_HOUR;
+            case "in/hr" -> Units.INCHES_PER_HOUR;
+            case "w/m2", "w/m²" -> Units.IRRADIANCE;
             case "lux" -> Units.LUX;
-            case "Klux", "klux" -> KILO(Units.LUX);
-            case "V" -> Units.VOLT;
-            case "L" -> Units.LITRE;
+            case "klux" -> KILO(Units.LUX);
+            case "fc" -> FOOT_CANDLE;
+            case "kfc" -> KILO(FOOT_CANDLE);
+            case "us/cm", "µs/cm" -> ConductivityUnits.MICROSIEMENS_PER_CENTIMETRE;
+            case "ms/cm" -> ConductivityUnits.MILLISIEMENS_PER_CENTIMETRE;
+            case "v" -> Units.VOLT;
+            case "l" -> Units.LITRE;
             case "m3", "m³" -> SIUnits.CUBIC_METRE;
             case "gal" -> ImperialUnits.GALLON_LIQUID_US;
             case "%" -> PERCENT;

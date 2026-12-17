@@ -17,8 +17,6 @@ import static org.eclipse.jetty.http.HttpMethod.*;
 import static org.eclipse.jetty.http.HttpStatus.*;
 import static org.eclipse.jetty.http.MimeTypes.Type.APPLICATION_JSON_UTF_8;
 import static org.eclipse.jetty.http.MimeTypes.Type.FORM_ENCODED;
-import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBindingConstants.API_VERSION;
-import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBindingConstants.DI_OS_VERSION;
 import static org.openhab.binding.amazonechocontrol.internal.util.HttpRequestBuilder.FailMode.*;
 
 import java.net.CookieManager;
@@ -32,19 +30,18 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
-import javax.ws.rs.core.MediaType;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.BufferingResponseListener;
+import org.eclipse.jetty.client.BytesRequestContent;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.api.Response;
-import org.eclipse.jetty.client.api.Result;
-import org.eclipse.jetty.client.util.BufferingResponseListener;
-import org.eclipse.jetty.client.util.BytesContentProvider;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.Response;
+import org.eclipse.jetty.client.Result;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
@@ -58,19 +55,24 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
 
+import jakarta.ws.rs.core.MediaType;
+
 /**
  * The {@link HttpRequestBuilder} creates customized requests for Alexa API requests
  *
  * @author Jan N. Klug - Initial contribution
  * @author Martin Littkovsky - Fail fast on throttled requests
+ * @author Jens Erat - Response body in failure messages
  */
 @NonNullByDefault
 public class HttpRequestBuilder {
-    private static final String DEFAULT_USER_AGENT = "AmazonWebView/Amazon Alexa/" + API_VERSION + "/iOS/"
-            + DI_OS_VERSION + "/iPhone";
+    private static final String DEFAULT_USER_AGENT = "AppleWebKit PitanguiBridge/2.2.595606.0"
+            + "-[HARDWARE=iPhone14_7][SOFTWARE=17.4.1][DEVICE=iPhone]";
     private static final String AMZN_ERROR_TYPE_HEADER = "x-amzn-ErrorType";
     private static final String THROTTLING_EXCEPTION = "ThrottlingException";
     private static final String NO_REASON_GIVEN = "no reason given";
+    private static final int MAX_ERROR_BODY_LENGTH = 1000;
+    private static final long REQUEST_TIMEOUT_SECONDS = 10;
 
     private final Logger logger = LoggerFactory.getLogger(HttpRequestBuilder.class);
 
@@ -79,11 +81,16 @@ public class HttpRequestBuilder {
     private final Gson gson;
     private final Lock lock = new ReentrantLock();
     private final Semaphore semaphore = new Semaphore(2, true);
+    private volatile String userAgent = DEFAULT_USER_AGENT;
 
     public HttpRequestBuilder(HttpClient httpClient, CookieManager cookieManager, Gson gson) {
         this.httpClient = httpClient;
         this.cookieManager = cookieManager;
         this.gson = gson;
+    }
+
+    public void setUserAgent(String userAgent) {
+        this.userAgent = userAgent.isBlank() ? DEFAULT_USER_AGENT : userAgent.strip();
     }
 
     public Builder get(String uriString) {
@@ -113,14 +120,16 @@ public class HttpRequestBuilder {
 
     private void createRequest(URI uri, RequestParams params, HttpResponseListener responseListener) {
         Request request = httpClient.newRequest(uri).method(params.method());
-        request.header(ACCEPT_LANGUAGE, customHeader(params, ACCEPT_LANGUAGE).orElse("en-US"));
-        request.header("DNT", "1");
-        request.header("Upgrade-Insecure-Requests", "1");
-        request.agent(customHeader(params, USER_AGENT).orElse(DEFAULT_USER_AGENT));
+        request.timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        request.headers(headers -> {
+            headers.put(ACCEPT_LANGUAGE, customHeader(params, ACCEPT_LANGUAGE).orElse("en-US"));
+            headers.put("Upgrade-Insecure-Requests", "1");
+        });
+        request.agent(customHeader(params, USER_AGENT).orElse(userAgent));
         params.customHeaders().entrySet().stream()
                 .filter(header -> !header.getValue().isBlank() && !USER_AGENT.is(header.getKey())
                         && !ACCEPT_LANGUAGE.is(header.getKey()))
-                .forEach(header -> request.header(header.getKey(), header.getValue()));
+                .forEach(header -> request.headers(headers -> headers.put(header.getKey(), header.getValue())));
 
         // handle re-directs in response listener manually
         request.followRedirects(false);
@@ -129,26 +138,30 @@ public class HttpRequestBuilder {
 
         if (!params.customHeaders().containsKey(COOKIE.toString())) {
             for (HttpCookie cookie : cookieManager.getCookieStore().get(uri)) {
-                request.cookie(cookie);
+                request.cookie(org.eclipse.jetty.http.HttpCookie.from(cookie));
                 if (cookie.getName().equals("csrf")) {
-                    request.header("csrf", cookie.getValue());
+                    request.headers(headers -> headers.put("csrf", cookie.getValue()));
                 }
             }
         }
 
         if (params.requestContent() != null) {
             byte[] contentBytes = params.requestContent().getBytes(StandardCharsets.UTF_8);
-            request.header(CONTENT_TYPE, params.json() ? APPLICATION_JSON_UTF_8.asString() : FORM_ENCODED.asString());
-            request.header(CONTENT_LENGTH, Integer.toString(contentBytes.length));
+            request.headers(headers -> {
+                headers.put(CONTENT_TYPE, params.json() ? APPLICATION_JSON_UTF_8.asString() : FORM_ENCODED.asString());
+                headers.put(CONTENT_LENGTH, Integer.toString(contentBytes.length));
+            });
             if (POST.equals(params.method())) {
-                request.header(EXPECT, "100-continue");
+                request.headers(headers -> headers.put(EXPECT, "100-continue"));
             }
-            request.content(new BytesContentProvider(contentBytes));
+            request.body(new BytesRequestContent(contentBytes));
         }
 
         if (logger.isTraceEnabled()) {
             logger.trace("> {} to {}, headers = {}, cookies = {}, content = {}", params.method(), uri,
-                    HttpUtil.logToString(request.getHeaders()), request.getCookies(), params.requestContent());
+                    HttpUtil.logToString(request.getHeaders()),
+                    request.getCookies().stream().map(cookie -> cookie.getName()).toList(),
+                    HttpUtil.redact(params.requestContent()));
         }
 
         request.send(responseListener);
@@ -162,6 +175,7 @@ public class HttpRequestBuilder {
         private final URI uri;
         private final Map<String, String> headers = new HashMap<>();
         private boolean retry = true;
+        private boolean retryClientErrors = true;
         private boolean redirect = true;
         private boolean isJson = false;
         private @Nullable String body;
@@ -202,6 +216,11 @@ public class HttpRequestBuilder {
          */
         public Builder retry(boolean retry) {
             this.retry = retry;
+            return this;
+        }
+
+        public Builder retryClientErrors(boolean retryClientErrors) {
+            this.retryClientErrors = retryClientErrors;
             return this;
         }
 
@@ -248,7 +267,7 @@ public class HttpRequestBuilder {
             RequestParams params = new RequestParams(httpMethod, body, isJson, headers);
             CompletableFuture<HttpResponse> httpResponse = new CompletableFuture<>();
             HttpResponseListener responseListener = new HttpResponseListener(httpResponse, params, redirect,
-                    retry ? RETRY : EXCEPTION);
+                    !retry ? EXCEPTION : retryClientErrors ? RETRY : RETRY_EXCEPT_CLIENT_ERRORS);
             createRequest(uri, params, responseListener);
             return httpResponse;
         }
@@ -315,7 +334,7 @@ public class HttpRequestBuilder {
         }
     }
 
-    static boolean isThrottled(int responseStatus, @Nullable String amznErrorType) {
+    public static boolean isThrottled(int responseStatus, @Nullable String amznErrorType) {
         return responseStatus == TOO_MANY_REQUESTS_429
                 || (amznErrorType != null && amznErrorType.startsWith(THROTTLING_EXCEPTION));
     }
@@ -329,6 +348,18 @@ public class HttpRequestBuilder {
         String statusReason = reason == null || reason.isBlank() ? NO_REASON_GIVEN : reason;
         return amznErrorType == null || amznErrorType.isBlank() ? statusReason
                 : statusReason + " (" + AMZN_ERROR_TYPE_HEADER + ": " + amznErrorType + ")";
+    }
+
+    /** Appends a truncated copy of the response body to a failure message so callers can see the server's error. */
+    static String responseBodySuffix(String content) {
+        if (content.isBlank()) {
+            return "";
+        }
+        String body = content.trim();
+        if (body.length() > MAX_ERROR_BODY_LENGTH) {
+            body = body.substring(0, MAX_ERROR_BODY_LENGTH) + "...";
+        }
+        return " body: " + body;
     }
 
     /** Package-private so that HttpRequestBuilderTest can drive onComplete() directly. */
@@ -361,7 +392,7 @@ public class HttpRequestBuilder {
         }
 
         @Override
-        public void onComplete(Result result) {
+        public void onComplete(@NonNullByDefault({}) Result result) {
             Response response = result.getResponse();
             URI requestUri = response.getRequest().getURI();
             int responseStatus = response.getStatus();
@@ -370,7 +401,7 @@ public class HttpRequestBuilder {
 
             if (logger.isTraceEnabled()) {
                 logger.trace("< {} to {}: {}, headers = {}, content = {}", params.method(), requestUri, responseStatus,
-                        HttpUtil.logToString(response.getHeaders()), content);
+                        HttpUtil.logToString(response.getHeaders()), HttpUtil.redact(content));
             } else {
                 logger.debug("< {} to {}: {}", params.method, requestUri, responseStatus);
             }
@@ -384,14 +415,14 @@ public class HttpRequestBuilder {
                 if (location.toLowerCase().startsWith("http://")) {
                     // always use https
                     location = "https://" + location.substring(7);
-                    logger.debug("Redirect corrected to {}", location);
+                    logger.debug("Redirect corrected to {}", HttpUtil.redact(location));
                 }
             }
 
             if (HttpStatus.isSuccess(responseStatus)) {
                 httpResponse.complete(new HttpResponse(responseStatus, headers, content));
             } else if (isRedirection(responseStatus) && location != null) {
-                logger.debug("Redirected to {}", location);
+                logger.debug("Redirected to {}", HttpUtil.redact(location));
                 if (!autoRedirect) {
                     httpResponse.complete(new HttpResponse(responseStatus, headers, content));
                     return;
@@ -414,19 +445,23 @@ public class HttpRequestBuilder {
                     logger.debug("< {} to {} failed: {}, x-amzn-ErrorType = {}", params.method(), requestUri,
                             responseStatus, amznErrorType);
                 }
+                boolean clientErrorFailsFast = failMode == RETRY_EXCEPT_CLIENT_ERRORS
+                        && HttpStatus.isClientError(responseStatus);
                 boolean throttled = isThrottled(responseStatus, amznErrorType);
                 // a throttled request is not retried: every retry is itself a counted request
-                if (failMode == EXCEPTION || retryCounter == 0 || (throttled && failMode != NORMAL)) {
+                if (failMode == EXCEPTION || retryCounter == 0 || (throttled && failMode != NORMAL)
+                        || clientErrorFailsFast) {
                     if (responseStatus == 0) {
                         Throwable failure = result.getFailure();
                         httpResponse.completeExceptionally(
                                 new ConnectionException(abortedMessage(requestUri, failure), failure));
                         return;
                     }
-                    httpResponse.completeExceptionally(new ConnectionException(
-                            requestUri + " failed with code " + responseStatus + ": "
-                                    + buildFailureReason(response.getReason(), amznErrorType),
-                            responseStatus, amznErrorType));
+                    // Include the truncated response body: it is the server's error payload (not our request),
+                    // so it is safe to log and helps diagnose rejected requests. Applies to every non-2xx response.
+                    httpResponse.completeExceptionally(new ConnectionException(requestUri + " failed with code "
+                            + responseStatus + ": " + buildFailureReason(response.getReason(), amznErrorType)
+                            + responseBodySuffix(content), responseStatus, amznErrorType));
                 } else if (failMode == NORMAL) {
                     httpResponse.complete(new HttpResponse(responseStatus, headers, content));
                 } else {
@@ -484,6 +519,7 @@ public class HttpRequestBuilder {
     public enum FailMode {
         NORMAL,
         EXCEPTION,
-        RETRY
+        RETRY,
+        RETRY_EXCEPT_CLIENT_ERRORS
     }
 }

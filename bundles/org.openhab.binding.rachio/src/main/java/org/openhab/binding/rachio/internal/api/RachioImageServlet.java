@@ -22,20 +22,21 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.api.Response;
-import org.eclipse.jetty.client.util.InputStreamResponseListener;
+import org.eclipse.jetty.client.InputStreamResponseListener;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpStatus;
+import org.openhab.core.auth.AuthenticationException;
+import org.openhab.core.auth.Role;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.io.rest.auth.AnonymousUserSecurityContext;
+import org.openhab.core.io.rest.auth.AuthFilter;
+import org.ops4j.pax.web.service.http.HttpService;
+import org.ops4j.pax.web.service.http.NamespaceException;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.ConfigurationPolicy;
@@ -43,10 +44,14 @@ import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferencePolicy;
 import org.osgi.service.component.annotations.ReferencePolicyOption;
-import org.osgi.service.http.HttpService;
-import org.osgi.service.http.NamespaceException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.SecurityContext;
 
 /**
  * {@link RachioImageServlet} Rachio sometimes returns an incorrect media type for images. This servlet is a work around
@@ -54,6 +59,7 @@ import org.slf4j.LoggerFactory;
  * to the channel/item.
  *
  * @author Markus Michels - Initial contribution
+ * @author Leo Siepel - Protect access to zone images
  */
 @NonNullByDefault
 @Component(service = {}, configurationPolicy = ConfigurationPolicy.OPTIONAL, immediate = true)
@@ -64,16 +70,18 @@ public class RachioImageServlet extends HttpServlet {
 
     private final Object registrationLock = new Object();
     private final HttpClient httpClient;
+    private final AuthFilter authFilter;
     private @Nullable HttpService httpService;
     private boolean servletRegistered;
 
     @Activate
-    public RachioImageServlet(@Reference HttpClientFactory httpClientFactory) {
-        this(httpClientFactory.getCommonHttpClient());
+    public RachioImageServlet(@Reference HttpClientFactory httpClientFactory, @Reference AuthFilter authFilter) {
+        this(httpClientFactory.getCommonHttpClient(), authFilter);
     }
 
-    RachioImageServlet(HttpClient httpClient) {
+    RachioImageServlet(HttpClient httpClient, AuthFilter authFilter) {
         this.httpClient = httpClient;
+        this.authFilter = authFilter;
     }
 
     /**
@@ -190,11 +198,15 @@ public class RachioImageServlet extends HttpServlet {
             return;
         }
 
+        if (!authorize(authFilter, request, resp)) {
+            return;
+        }
+
         String imageUrl = SERVLET_IMAGE_URL_BASE + uri;
         logger.debug("RachioImage: {} image '{}'", request.getMethod(), uri);
         Request imageRequest = httpClient.newRequest(imageUrl).method(HTTP_METHOD_GET)
                 .timeout(HTTP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                .header(HttpHeader.USER_AGENT, SERVLET_WEBHOOK_USER_AGENT);
+                .headers(h -> h.put(HttpHeader.USER_AGENT, SERVLET_WEBHOOK_USER_AGENT));
         InputStreamResponseListener listener = new InputStreamResponseListener();
         try {
             imageRequest.send(listener);
@@ -230,5 +242,44 @@ public class RachioImageServlet extends HttpServlet {
     private void setHeaders(HttpServletResponse response) {
         response.setContentType(SERVLET_IMAGE_MIME_TYPE);
         response.setHeader("Access-Control-Allow-Origin", "*");
+    }
+
+    private static boolean authorize(AuthFilter authFilter, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        boolean secure = request.isSecure();
+        boolean credentialsPresented = request.getHeader("Authorization") != null
+                || request.getHeader("X-OPENHAB-TOKEN") != null;
+        if (!secure && credentialsPresented) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
+        }
+
+        SecurityContext context;
+        try {
+            context = authFilter.getSecurityContext(request, false);
+        } catch (AuthenticationException | IllegalArgumentException e) {
+            context = null;
+        }
+        boolean anonymous = context instanceof AnonymousUserSecurityContext;
+        if (anonymous && !credentialsPresented) {
+            return true;
+        }
+        if (context != null && !anonymous) {
+            if (secure && (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN))) {
+                return true;
+            }
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
+        }
+
+        // Challenge over HTTPS when there is no usable authentication and anonymous access did not apply.
+        if (secure) {
+            response.setHeader("WWW-Authenticate", "Basic realm=\"openHAB\", charset=\"UTF-8\"");
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        } else {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        }
+        return false;
     }
 }

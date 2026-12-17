@@ -16,6 +16,7 @@ import static org.openhab.binding.hue.internal.HueBindingConstants.*;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -189,14 +190,14 @@ public class HueCommandExtension extends AbstractConsoleCommandExtension impleme
                                         String idv1 = resource.getIdV1();
                                         String thingLabel = resource.getName();
                                         String comment = resource.getProductName();
-                                        String thingType = resourceType.name().toLowerCase();
+                                        String thingType = resourceType.name().toLowerCase(Locale.ROOT);
                                         String thingId = resourceId;
 
                                         // special zone 'all lights'
                                         if (resource.getType() == ResourceType.BRIDGE_HOME) {
                                             thingLabel = clip2BridgeHandler.getLocalizedText(ALL_LIGHTS_KEY);
                                             comment = "Zone";
-                                            thingType = comment.toLowerCase();
+                                            thingType = comment.toLowerCase(Locale.ROOT);
                                         }
 
                                         Optional<Thing> legacyThingOptional = clip2BridgeHandler.getLegacyThing(idv1);

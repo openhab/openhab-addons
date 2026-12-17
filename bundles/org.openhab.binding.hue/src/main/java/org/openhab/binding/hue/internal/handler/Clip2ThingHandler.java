@@ -1621,6 +1621,10 @@ public class Clip2ThingHandler extends BaseThingHandler {
                 updateChannelList();
                 updateChannelItemLinksFromLegacy();
                 updateEquipmentTag();
+                serviceContributorsCache.values().stream()
+                        .filter(r -> r.getType() == ResourceType.ZIGBEE_CONNECTIVITY
+                                || r.getType() == ResourceType.ZGP_CONNECTIVITY)
+                        .findFirst().ifPresent(this::updateConnectivityState);
                 if (!hasConnectivityIssue) {
                     updateStatus(ThingStatus.ONLINE);
                 }
@@ -1674,10 +1678,11 @@ public class Clip2ThingHandler extends BaseThingHandler {
         ColorTemperature colorTemperature = resource.getColorTemperature();
         if (colorTemperature != null) {
             MirekSchema mirekSchema = colorTemperature.getMirekSchema();
-            if (mirekSchema != null) {
-                stateDescriptionProvider.setMinMaxKelvin(channelUID, 1000000 / mirekSchema.getMirekMaximum(),
-                        1000000 / mirekSchema.getMirekMinimum());
+            if (mirekSchema == null || mirekSchema.invalid()) {
+                mirekSchema = MirekSchema.DEFAULT_SCHEMA;
             }
+            stateDescriptionProvider.setMinMaxKelvin(channelUID, 1000000 / mirekSchema.getMirekMaximum(),
+                    1000000 / mirekSchema.getMirekMinimum());
         }
     }
 
@@ -2137,12 +2142,14 @@ public class Clip2ThingHandler extends BaseThingHandler {
 
     /**
      * Read the update status of the thing from the given resource and update its property and status accordingly.
+     * The status is only updated once the dependencies are loaded: before that the Zigbee connectivity state may not
+     * be known yet, and updateDependencies() sets the status (including the firmware state) when it is done.
      */
-    private void refreshSoftwareStatusUI(Resource resource) {
+    void refreshSoftwareStatusUI(Resource resource) {
         UpdateStatusV2 status = resource.getUpdateStatus();
         if (status != null) {
             thing.setProperty(PROPERTY_FIRMWARE_UPDATE_STATE, status.toString());
-            if (hasConnectivityIssue) {
+            if (hasConnectivityIssue || !updateDependenciesDone) {
                 return;
             }
             if (status == UpdateStatusV2.INSTALLING) {

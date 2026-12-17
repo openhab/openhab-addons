@@ -23,7 +23,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -40,43 +39,35 @@ public class SseStreamParserTest {
     @NonNullByDefault({})
     private Consumer<ServerSentEvent> serverSentEventCallback;
 
-    @Mock
-    @NonNullByDefault({})
-    private Consumer<@Nullable Throwable> streamClosedCallback;
-
     private InputStream getInputStreamReadingUtf8Data(String data) {
         return new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8));
     }
 
     @Test
-    public void whenNoEventIsProvidedThenTheStreamClosedCallbackIsInvoked() {
+    public void whenNoEventIsProvidedThenNoEventIsDispatched() {
         // given:
         InputStream inputStream = getInputStreamReadingUtf8Data("");
 
-        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback, streamClosedCallback);
+        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback);
 
         // when:
         parser.parseAndDispatchEvents();
 
         // then:
-        verify(streamClosedCallback).accept(null);
-        verifyNoMoreInteractions(streamClosedCallback);
         verifyNoInteractions(serverSentEventCallback);
     }
 
     @Test
-    public void whenNoEventAndOnlyWhitespaceIsProvidedThenTheStreamClosedCallbackIsInvoked() {
+    public void whenNoEventAndOnlyWhitespaceIsProvidedThenNoEventIsDispatched() {
         // given:
         InputStream inputStream = getInputStreamReadingUtf8Data("\r\n");
 
-        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback, streamClosedCallback);
+        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback);
 
         // when:
         parser.parseAndDispatchEvents();
 
         // then:
-        verify(streamClosedCallback).accept(null);
-        verifyNoMoreInteractions(streamClosedCallback);
         verifyNoInteractions(serverSentEventCallback);
     }
 
@@ -85,15 +76,14 @@ public class SseStreamParserTest {
         // given:
         InputStream inputStream = getInputStreamReadingUtf8Data("event: ping\r\ndata: pong\r\n");
 
-        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback, streamClosedCallback);
+        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback);
 
         // when:
         parser.parseAndDispatchEvents();
 
         // then:
-        verify(streamClosedCallback).accept(null);
         verify(serverSentEventCallback).accept(new ServerSentEvent("ping", "pong"));
-        verifyNoMoreInteractions(streamClosedCallback, serverSentEventCallback);
+        verifyNoMoreInteractions(serverSentEventCallback);
     }
 
     @Test
@@ -101,14 +91,12 @@ public class SseStreamParserTest {
         // given:
         InputStream inputStream = getInputStreamReadingUtf8Data("name: ping\r\n");
 
-        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback, streamClosedCallback);
+        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback);
 
         // when:
         parser.parseAndDispatchEvents();
 
         // then:
-        verify(streamClosedCallback).accept(null);
-        verifyNoMoreInteractions(streamClosedCallback);
         verifyNoInteractions(serverSentEventCallback);
     }
 
@@ -117,50 +105,62 @@ public class SseStreamParserTest {
         // given:
         InputStream inputStream = getInputStreamReadingUtf8Data("data: ping\r\n");
 
-        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback, streamClosedCallback);
+        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback);
 
         // when:
         parser.parseAndDispatchEvents();
 
         // then:
-        verify(streamClosedCallback).accept(null);
-        verifyNoMoreInteractions(streamClosedCallback);
         verifyNoInteractions(serverSentEventCallback);
     }
 
     @Test
-    public void whenTheEventStreamBreaksThenTheStreamClosedCallbackIsNotifiedWithTheCause() throws IOException {
+    public void whenTheEventStreamEndsThenTheStreamIsClosed() throws IOException {
         // given:
         InputStream inputStream = mock(InputStream.class);
-        TimeoutException timeoutException = new TimeoutException();
-        when(inputStream.read(any(), anyInt(), anyInt())).thenThrow(new IOException(timeoutException));
+        when(inputStream.read(any(), anyInt(), anyInt())).thenReturn(-1);
 
-        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback, streamClosedCallback);
+        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback);
 
         // when:
         parser.parseAndDispatchEvents();
 
         // then:
-        verify(streamClosedCallback).accept(timeoutException);
-        verifyNoMoreInteractions(streamClosedCallback);
+        verify(inputStream).close();
         verifyNoInteractions(serverSentEventCallback);
     }
 
     @Test
-    public void whenTheEventStreamBreaksBecauseOfAnSseDisconnectThenTheStreamCloseCallbackIsNotNotifiedToPreventSseReconnect()
-            throws IOException {
+    public void whenTheEventStreamBreaksThenTheStreamIsClosed() throws IOException {
+        // given:
+        InputStream inputStream = mock(InputStream.class);
+        when(inputStream.read(any(), anyInt(), anyInt())).thenThrow(new IOException(new TimeoutException()));
+
+        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback);
+
+        // when:
+        parser.parseAndDispatchEvents();
+
+        // then:
+        verify(inputStream).close();
+        verifyNoInteractions(serverSentEventCallback);
+    }
+
+    @Test
+    public void whenTheEventStreamBreaksBecauseOfAnSseDisconnectThenTheStreamIsClosed() throws IOException {
         // given:
         InputStream inputStream = mock(InputStream.class);
         when(inputStream.read(any(), anyInt(), anyInt()))
                 .thenThrow(new IOException(new MieleWebserviceDisconnectSseException()));
 
-        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback, streamClosedCallback);
+        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback);
 
         // when:
         parser.parseAndDispatchEvents();
 
         // then:
-        verifyNoInteractions(streamClosedCallback, serverSentEventCallback);
+        verify(inputStream).close();
+        verifyNoInteractions(serverSentEventCallback);
     }
 
     @Test
@@ -171,12 +171,12 @@ public class SseStreamParserTest {
                 .thenThrow(new IOException(new MieleWebserviceDisconnectSseException()));
         doThrow(new IOException()).when(inputStream).close();
 
-        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback, streamClosedCallback);
+        SseStreamParser parser = new SseStreamParser(inputStream, serverSentEventCallback);
 
         // when:
         parser.parseAndDispatchEvents();
 
         // then:
-        verifyNoInteractions(streamClosedCallback, serverSentEventCallback);
+        verifyNoInteractions(serverSentEventCallback);
     }
 }

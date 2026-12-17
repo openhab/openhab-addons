@@ -18,6 +18,21 @@ import { ControllerNode } from "../ControllerNode";
 const logger = Logger.get("matter");
 
 /**
+ * Certificate check failures that mark a development or uncertified device. Such a device may pair, with the given
+ * warning. Any other failure stops pairing.
+ */
+const uncertifiedWarnings = new Map<DeviceAttestationCheck, string>([
+    [
+        DeviceAttestationCheck.TrustedAsTestCertificate,
+        "The device uses a test certificate, so it is a development or uncertified device",
+    ],
+    [
+        DeviceAttestationCheck.CertificationDeclarationUnparseable,
+        "The device returned an invalid Certification Declaration, so it is not certified",
+    ],
+]);
+
+/**
  * This class is used for exposing Matter nodes. This includes node lifecycle functions, node fabrics, node data, and other node related methods to websocket clients.
  * Methods not marked as private are intended to be exposed to websocket clients
  */
@@ -137,17 +152,15 @@ export class Nodes {
         const warnings = new Set<string>();
         let rejection: string | undefined;
         const checkAttestation = (findings: AttestationFinding[]) => {
-            // A device with a test certificate is a development or uncertified device. It may pair, with a warning.
-            const errors = findings.filter(
-                ({ level, type }) => level === "error" && type !== DeviceAttestationCheck.TrustedAsTestCertificate,
-            );
+            const errors = findings.filter(({ level, type }) => level === "error" && !uncertifiedWarnings.has(type));
             if (errors.length > 0) {
                 rejection = `Device certificate check failed: ${errors.map(({ message }) => message).join(", ")}`;
                 return false;
             }
             for (const { level, type, message } of findings) {
-                if (type === DeviceAttestationCheck.TrustedAsTestCertificate) {
-                    warnings.add("The device uses a test certificate, so it is a development or uncertified device");
+                const uncertifiedWarning = uncertifiedWarnings.get(type);
+                if (uncertifiedWarning !== undefined) {
+                    warnings.add(uncertifiedWarning);
                 } else if (level !== "info") {
                     warnings.add(message);
                 }

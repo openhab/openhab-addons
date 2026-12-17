@@ -33,7 +33,35 @@
 				"actions": [
 					{
 						"command": "set_properties",
-						"parameterType": "NUMBER"
+						"parameterType": "ONOFFBOOL",
+						"parameters": [
+							{
+								"did": "on",
+								"siid": 2,
+								"piid": 1,
+								"value": "$value$"
+							}
+						],
+						"condition": {
+							"name": "matchValue",
+							"parameters": [
+								{
+									"matchValue": "OFF|(.*,)?0(\\.0*)?",
+									"returnValue": false
+								},
+								{
+									"matchValue": "ON|[0-9.,]+",
+									"returnValue": true
+								}
+							]
+						}
+					},
+					{
+						"command": "set_properties",
+						"parameterType": "NUMBER",
+						"condition": {
+							"name": "BrightnessExisting"
+						}
 					}
 				],
 				"category": "light",
@@ -73,12 +101,58 @@
 				"channel": "color",
 				"type": "Color",
 				"refresh": true,
+				"transformation": "addBrightToHSVPower-brightness,on",
 				"actions": [
+					{
+						"command": "set_properties",
+						"parameterType": "ONOFFBOOL",
+						"parameters": [
+							{
+								"did": "on",
+								"siid": 2,
+								"piid": 1,
+								"value": "$value$"
+							}
+						],
+						"condition": {
+							"name": "matchValue",
+							"parameters": [
+								{
+									"matchValue": "OFF|(.*,)?0(\\.0*)?",
+									"returnValue": false
+								},
+								{
+									"matchValue": "ON|[0-9.,]+",
+									"returnValue": true
+								}
+							]
+						}
+					},
 					{
 						"command": "set_properties",
 						"parameterType": "COLOR",
 						"condition": {
-							"name": "HSBOnly"
+							"name": "matchValue",
+							"parameters": [
+								{
+									"matchValue": "[^,]+,[^,]+,[1-9][^,]*"
+								}
+							]
+						}
+					},
+					{
+						"command": "set_properties",
+						"parameterType": "NUMBER",
+						"parameters": [
+							{
+								"did": "brightness",
+								"siid": 2,
+								"piid": 2,
+								"value": "$value$"
+							}
+						],
+						"condition": {
+							"name": "BrightnessExisting"
 						}
 					}
 				],

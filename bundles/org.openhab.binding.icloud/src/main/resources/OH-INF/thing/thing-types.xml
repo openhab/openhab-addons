@@ -22,6 +22,16 @@
 				<label>@text/icloud.account-thing.parameter.code.label</label>
 				<description>@text/icloud.account-thing.parameter.code.description</description>
 			</parameter>
+			<parameter name="twoFactorMethod" type="text">
+				<label>2-FA Method</label>
+				<description>How the 2-FA code is requested.</description>
+				<options>
+					<option value="auto">Automatic</option>
+					<option value="sms">SMS</option>
+				</options>
+				<default>auto</default>
+				<advanced>true</advanced>
+			</parameter>
 			<parameter name="refreshTimeInMinutes" type="integer" min="5" max="65535" unit="min">
 				<label>@text/icloud.account-thing.parameter.refresh.label</label>
 				<description>@text/icloud.account-thing.parameter.refresh.description</description>
@@ -62,8 +72,8 @@
 		<item-type>String</item-type>
 		<label>@text/icloud.device-thing.channel.battery-status.label</label>
 		<tags>
-			<tag>Status</tag>
-			<tag>Mode</tag>
+			<point>Status</point>
+			<property>Mode</property>
 		</tags>
 		<state readOnly="true">
 			<options>
@@ -82,8 +92,8 @@
 		<item-type>Location</item-type>
 		<label>@text/icloud.device-thing.channel.location.label</label>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>GeoLocation</tag>
+			<point>Measurement</point>
+			<property>GeoLocation</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>

@@ -225,6 +225,12 @@ public class BaseHomeConnectDirectHandler extends BaseThingHandler implements We
             initializeAllStates();
             initializeStarted();
 
+            var previousWebSocketClientService = this.webSocketClientService;
+            if (previousWebSocketClientService != null) {
+                this.webSocketClientService = null;
+                previousWebSocketClientService.dispose();
+            }
+
             try {
                 if (profile.credentials() instanceof AesCredentials(String key, String iv)) {
                     URI uri = URI.create(WS_AES_URI_TEMPLATE.formatted(configuration.address));
@@ -259,7 +265,6 @@ public class BaseHomeConnectDirectHandler extends BaseThingHandler implements We
             }
             initializeFinished();
         });
-
     }
 
     protected void initializeStarted() {
@@ -328,8 +333,7 @@ public class BaseHomeConnectDirectHandler extends BaseThingHandler implements We
                 sendBooleanCommandIfAllowed(PAUSE_PROGRAM_KEY);
             } else if (COMMAND_RESUME.equalsIgnoreCase(command.toFullString())) {
                 sendBooleanCommandIfAllowed(RESUME_PROGRAM_KEY);
-            } else if (COMMAND_STOP.equalsIgnoreCase(command.toFullString())
-                    && isStopProgramCommandSupported()) {
+            } else if (COMMAND_STOP.equalsIgnoreCase(command.toFullString()) && isStopProgramCommandSupported()) {
                 sendBooleanCommandIfAllowed(ABORT_PROGRAM_KEY);
             }
         } else if (CHANNEL_SELECTED_PROGRAM.equals(channelUID.getId()) && command instanceof StringType) {

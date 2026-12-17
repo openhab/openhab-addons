@@ -22,8 +22,8 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
+import org.eclipse.jetty.client.ContentResponse;
+import org.eclipse.jetty.client.Request;
 import org.openhab.binding.mielecloud.internal.webservice.api.json.Actions;
 import org.openhab.binding.mielecloud.internal.webservice.api.json.ActionsCollection;
 import org.openhab.binding.mielecloud.internal.webservice.api.json.DeviceCollection;
@@ -156,7 +156,8 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
                         try {
                             fetchActions(deviceIdentifier);
                         } catch (MieleWebserviceException e) {
-                            logger.warn("Failed to fetch action state for device {}: {} - {}", deviceIdentifier,
+                            // Not critical: the next actions event triggers another fetch.
+                            logger.debug("Failed to fetch action state for device {}: {} - {}", deviceIdentifier,
                                     e.getConnectionError(), e.getMessage());
                         } catch (AuthorizationFailedException e) {
                             logger.warn("Failed to fetch action state for device {}: {}", deviceIdentifier,
@@ -192,7 +193,7 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
     @Override
     public void fetchActions(String deviceId) {
         Actions actions = retryStrategy.performRetryableOperation(() -> getActions(deviceId),
-                e -> logger.warn("Cannot poll action state: {}. Retrying...", e.getMessage()));
+                e -> logger.debug("Cannot poll action state, retrying: {}", e.getMessage()));
         if (actions != null) {
             deviceStateDispatcher.dispatchActionStateUpdates(deviceId, actions);
         } else {

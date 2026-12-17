@@ -15,9 +15,9 @@ package org.openhab.binding.matter.internal;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -34,7 +34,8 @@ import org.osgi.service.component.annotations.Component;
 @NonNullByDefault
 public class MatterConfigDescriptionProvider implements ConfigDescriptionProvider {
 
-    private Map<URI, ConfigDescription> configDescriptionsByURI = new HashMap<>();
+    // Shared by all Matter handlers and read by REST threads
+    private final Map<URI, ConfigDescription> configDescriptionsByURI = new ConcurrentHashMap<>();
 
     @Override
     public Collection<ConfigDescription> getConfigDescriptions(@Nullable Locale locale) {
@@ -49,5 +50,9 @@ public class MatterConfigDescriptionProvider implements ConfigDescriptionProvide
 
     public void addConfigDescription(ConfigDescription configDescription) {
         configDescriptionsByURI.put(configDescription.getUID(), configDescription);
+    }
+
+    public void removeConfigDescription(URI uri) {
+        configDescriptionsByURI.remove(uri);
     }
 }

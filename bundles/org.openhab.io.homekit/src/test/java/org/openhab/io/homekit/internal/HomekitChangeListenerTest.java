@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
@@ -128,7 +129,7 @@ class HomekitChangeListenerTest {
         AbstractHomekitAccessoryImpl before = accessory(root);
         int revision = listener.getConfigurationRevision();
 
-        valve.removeMember(duration);
+        removeFromGroup(valve, duration);
         items.remove(duration.getName());
         listener.removed(duration);
         flush();
@@ -170,7 +171,7 @@ class HomekitChangeListenerTest {
         AbstractHomekitAccessoryImpl secondBefore = accessory(secondRoot);
         int revision = listener.getConfigurationRevision();
 
-        firstValve.removeMember(oldDuration);
+        removeFromGroup(firstValve, oldDuration);
         NumberItem newDuration = add(new NumberItem("duration"), secondValve, "Valve.Duration");
         listener.updated(oldDuration, newDuration);
         flush();
@@ -255,6 +256,16 @@ class HomekitChangeListenerTest {
         metadata.put(key, new Metadata(key, "Valve", Map.of("ServiceIndex", BigDecimal.ONE)));
         add(new SwitchItem(name + "_active"), valve, "Valve.ActiveStatus,Valve.InUseStatus");
         return valve;
+    }
+
+    /**
+     * Removes the item from the group like the item registry does before notifying its listeners: the item keeps its
+     * group names, so listeners can still resolve the groups it was removed from.
+     */
+    private void removeFromGroup(GroupItem group, GenericItem item) {
+        List<String> groupNames = item.getGroupNames();
+        group.removeMember(item);
+        item.addGroupNames(groupNames);
     }
 
     private <T extends GenericItem> T add(T item, @Nullable GroupItem parent, String tag) {

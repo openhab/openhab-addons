@@ -30,4 +30,5 @@ public class NukiBridgeConfiguration {
     public String apiToken;
     public boolean manageCallbacks = true;
     public boolean secureToken = true;
+    public int timeout = 30;
 }

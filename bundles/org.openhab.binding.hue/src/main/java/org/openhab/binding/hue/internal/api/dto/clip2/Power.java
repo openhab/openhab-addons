@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
+import java.util.Locale;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.hue.internal.api.dto.clip2.enums.BatteryStateType;
@@ -35,7 +37,7 @@ public class Power {
         String batteryState = this.batteryState;
         if (batteryState != null) {
             try {
-                return BatteryStateType.valueOf(batteryState.toUpperCase());
+                return BatteryStateType.valueOf(batteryState.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
             }
         }

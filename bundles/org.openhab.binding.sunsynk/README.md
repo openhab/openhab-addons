@@ -239,4 +239,4 @@ This is in contrast to other solar/energy APIs that use Zulu (GMT) time.
 
 ## Debugging
 
-After installation, to gain further information on any issues you encounter you can turn on Debug [Logging](https://www.openhab.org/docs/administration/logging.html) either through the [karaf console](https://www.openhab.org/docs/administration/console.html) or through the openHAB UI.
+After installation, to gain further information on any issues you encounter you can turn on Debug [Logging](/docs/administration/logging.html) either through the [karaf console](/docs/administration/console.html) or through the openHAB UI.

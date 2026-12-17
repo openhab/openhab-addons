@@ -33,31 +33,38 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
-import javax.servlet.ServletOutputStream;
-import javax.servlet.WriteListener;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.api.Response;
-import org.eclipse.jetty.client.util.InputStreamResponseListener;
-import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.client.InputStreamResponseListener;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.Mockito;
 import org.openhab.binding.rachio.internal.RachioHandlerFactory;
+import org.openhab.core.auth.Role;
 import org.openhab.core.io.net.http.HttpClientFactory;
-import org.osgi.service.http.HttpContext;
-import org.osgi.service.http.HttpService;
+import org.openhab.core.io.rest.auth.AnonymousUserSecurityContext;
+import org.openhab.core.io.rest.auth.AuthFilter;
+import org.ops4j.pax.web.service.http.HttpContext;
+import org.ops4j.pax.web.service.http.HttpService;
+
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.SecurityContext;
 
 /**
- * Tests idempotent manual servlet registration.
+ * Tests servlet registration and image proxy behavior.
  *
  * @author Kovacs Istvan - Initial contribution
+ * @author Leo Siepel - Zone image authorization tests
  */
 @NonNullByDefault
 @SuppressWarnings({ "null" })
@@ -68,7 +75,7 @@ class RachioServletLifecycleTest {
         HttpClientFactory httpClientFactory = mock(HttpClientFactory.class);
         when(httpClientFactory.getCommonHttpClient()).thenReturn(httpClient);
 
-        RachioImageServlet servlet = new RachioImageServlet(httpClientFactory);
+        RachioImageServlet servlet = new RachioImageServlet(httpClientFactory, mock(AuthFilter.class));
 
         verify(httpClientFactory).getCommonHttpClient();
         Field field = RachioImageServlet.class.getDeclaredField("httpClient");
@@ -77,7 +84,42 @@ class RachioServletLifecycleTest {
     }
 
     @Test
-    void imageServletStreamsSuccessfulUpstreamResponse() throws Exception {
+    void imageServletDeniesAnonymousRequestsWhenApiSecurityRequiresLogin() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        AuthFilter authFilter = mock(AuthFilter.class);
+        RachioImageServlet servlet = new RachioImageServlet(httpClient, authFilter);
+        HttpServletRequest request = imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(request.isSecure()).thenReturn(true);
+
+        servlet.service(request, response);
+
+        verify(authFilter).getSecurityContext(request, false);
+        verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        Mockito.verifyNoInteractions(httpClient);
+    }
+
+    @Test
+    void imageServletDeniesAuthenticatedRequestsWithoutAnImageRole() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        AuthFilter authFilter = mock(AuthFilter.class);
+        RachioImageServlet servlet = new RachioImageServlet(httpClient, authFilter);
+        HttpServletRequest request = imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(request.isSecure()).thenReturn(true);
+        when(request.getHeader("Authorization")).thenReturn("Bearer test-token");
+        when(authFilter.getSecurityContext(request, false)).thenReturn(mock(SecurityContext.class));
+
+        servlet.service(request, response);
+
+        verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+        Mockito.verifyNoInteractions(httpClient);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = { Role.USER, Role.ADMIN })
+    void imageServletStreamsSuccessfulUpstreamResponse(@Nullable String role) throws Exception {
         byte[] image = "image-data".getBytes(StandardCharsets.UTF_8);
         HttpClient httpClient = mock(HttpClient.class);
         Request upstreamRequest = upstreamRequest(httpClient, "front-yard.png");
@@ -93,9 +135,20 @@ class RachioServletLifecycleTest {
                             .thenReturn(upstreamResponse);
                     when(listener.getInputStream()).thenReturn(new ByteArrayInputStream(image));
                 })) {
-            RachioImageServlet servlet = new RachioImageServlet(httpClient);
+            HttpServletRequest request = imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET");
+            AuthFilter authFilter = mock(AuthFilter.class);
+            if (role == null) {
+                when(authFilter.getSecurityContext(request, false)).thenReturn(new AnonymousUserSecurityContext());
+            } else {
+                SecurityContext context = mock(SecurityContext.class);
+                when(context.isUserInRole(role)).thenReturn(true);
+                when(request.isSecure()).thenReturn(true);
+                when(request.getHeader("Authorization")).thenReturn("Bearer test-token");
+                when(authFilter.getSecurityContext(request, false)).thenReturn(context);
+            }
+            RachioImageServlet servlet = new RachioImageServlet(httpClient, authFilter);
 
-            servlet.service(imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET"), response);
+            servlet.service(request, response);
 
             InputStreamResponseListener listener = listenerConstruction.constructed().getFirst();
             verify(upstreamRequest).send(listener);
@@ -116,9 +169,12 @@ class RachioServletLifecycleTest {
                 InputStreamResponseListener.class,
                 (listener, context) -> when(listener.get(Mockito.anyLong(), Mockito.eq(TimeUnit.MILLISECONDS)))
                         .thenReturn(upstreamResponse))) {
-            RachioImageServlet servlet = new RachioImageServlet(httpClient);
+            HttpServletRequest request = imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET");
+            AuthFilter authFilter = mock(AuthFilter.class);
+            when(authFilter.getSecurityContext(request, false)).thenReturn(new AnonymousUserSecurityContext());
+            RachioImageServlet servlet = new RachioImageServlet(httpClient, authFilter);
 
-            servlet.service(imageRequest(SERVLET_IMAGE_PATH + "/front-yard.png", "GET"), response);
+            servlet.service(request, response);
         }
 
         verify(upstreamRequest).abort(any(IOException.class));
@@ -305,7 +361,7 @@ class RachioServletLifecycleTest {
         when(httpClient.newRequest(SERVLET_IMAGE_URL_BASE + imageId)).thenReturn(request);
         when(request.method("GET")).thenReturn(request);
         when(request.timeout(Mockito.anyLong(), Mockito.eq(TimeUnit.MILLISECONDS))).thenReturn(request);
-        when(request.header(Mockito.any(HttpHeader.class), Mockito.anyString())).thenReturn(request);
+        when(request.headers(Mockito.any())).thenReturn(request);
         return request;
     }
 
@@ -328,7 +384,7 @@ class RachioServletLifecycleTest {
     }
 
     private RachioImageServlet imageServlet() {
-        return new RachioImageServlet(mock(HttpClient.class));
+        return new RachioImageServlet(mock(HttpClient.class), mock(AuthFilter.class));
     }
 
     private HttpServletRequest imageRequest(String requestUri, String method) {

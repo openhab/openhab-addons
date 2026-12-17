@@ -13,6 +13,7 @@
 package org.openhab.binding.mielecloud.internal.auth;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -102,15 +103,24 @@ public final class OpenHabOAuthTokenRefresher implements OAuthTokenRefresher {
 
     private void refreshAccessToken(OAuthClientService clientService) {
         try {
-            final AccessTokenResponse accessTokenResponse = clientService.refreshToken();
+            final Instant lookupStart = Instant.now();
+            AccessTokenResponse accessTokenResponse = clientService.getAccessTokenResponse();
+            if (accessTokenResponse == null || accessTokenResponse.getRefreshToken() == null) {
+                throw new OAuthException("No refresh token is available. Please authorize the account again.");
+            }
+            // getAccessTokenResponse() renews an expired access token by itself; do not request a second one then.
+            final Instant createdOn = accessTokenResponse.getCreatedOn();
+            if (createdOn == null || createdOn.isBefore(lookupStart)) {
+                accessTokenResponse = clientService.refreshToken();
+            }
             final String accessToken = accessTokenResponse.getAccessToken();
             if (accessToken == null) {
-                throw new OAuthException("Access token is not available.");
+                throw new TransientOAuthException("Access token is not available.");
             }
         } catch (org.openhab.core.auth.client.oauth2.OAuthException e) {
-            throw new OAuthException("An error occurred during token refresh: " + e.getMessage(), e);
+            throw new TransientOAuthException("An error occurred during token refresh: " + e.getMessage(), e);
         } catch (IOException e) {
-            throw new OAuthException("A network error occurred during token refresh: " + e.getMessage(), e);
+            throw new TransientOAuthException("A network error occurred during token refresh: " + e.getMessage(), e);
         } catch (OAuthResponseException e) {
             throw new OAuthException("Miele cloud service returned an illegal response: " + e.getMessage(), e);
         }

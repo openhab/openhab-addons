@@ -330,7 +330,7 @@ public class JdbcConfiguration {
                         warn += "\tHSQLDB:    version >= 2.7.4 from              https://mvnrepository.com/artifact/org.hsqldb/hsqldb\n";
                         break;
                     case "mariadb":
-                        warn += "\tMariaDB:   version >= 3.5.9 from              https://mvnrepository.com/artifact/org.mariadb.jdbc/mariadb-java-client\n";
+                        warn += "\tMariaDB:   version >= 3.5.11 from             https://mvnrepository.com/artifact/org.mariadb.jdbc/mariadb-java-client\n";
                         break;
                     case "mysql":
                         warn += "\tMySQL:     version >= 9.7.0 from              https://mvnrepository.com/artifact/com.mysql/mysql-connector-j\n";
@@ -422,11 +422,14 @@ public class JdbcConfiguration {
 
     public void setDbConnected(boolean dbConnected) {
         logger.debug("JDBC::setDbConnected {}", dbConnected);
-        // Initializing step, after db is connected.
-        // Initialize sqlTypes, depending on DB version for example
-        dBDAO.initAfterFirstDbConnection();
-        // Running once again to prior external configured SqlTypes!
-        setSqlTypes();
+        if (dbConnected) {
+            // Initializing step, after db is connected. It reads the database metadata, so it must not run after the
+            // connection pool was released.
+            // Initialize sqlTypes, depending on DB version for example
+            dBDAO.initAfterFirstDbConnection();
+            // Running once again to prior external configured SqlTypes!
+            setSqlTypes();
+        }
         this.dbConnected = dbConnected;
     }
 

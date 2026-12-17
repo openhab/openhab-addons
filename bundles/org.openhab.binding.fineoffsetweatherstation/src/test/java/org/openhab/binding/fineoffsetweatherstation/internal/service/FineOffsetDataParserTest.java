@@ -13,6 +13,8 @@
 package org.openhab.binding.fineoffsetweatherstation.internal.service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import org.assertj.core.api.Assertions;
 import org.assertj.core.groups.Tuple;
@@ -22,12 +24,16 @@ import org.openhab.binding.fineoffsetweatherstation.internal.domain.Command;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.DebugDetails;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.Protocol;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.Sensor;
+import org.openhab.binding.fineoffsetweatherstation.internal.domain.SensorGatewayBinding;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.MeasuredValue;
+import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.SensorDevice;
+import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.SystemInfo;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.util.HexUtils;
 
 /**
  * @author Andreas Berger - Initial contribution
+ * @author Christopher Smith - Tests for spec compliance
  */
 @NonNullByDefault
 class FineOffsetDataParserTest {
@@ -172,7 +178,7 @@ class FineOffsetDataParserTest {
                 .containsExactly(new Tuple("rain-rate", "0 mm/h"), new Tuple("rain-day", "0 mm"),
                         new Tuple("rain-week", "3.6 mm"), new Tuple("rain-month", "4.9 mm"),
                         new Tuple("rain-year", "128.3 mm"), new Tuple("rain-event", "0 mm"),
-                        new Tuple("rain-hour", "10 mm"));
+                        new Tuple("rain-gain", "1.00"));
     }
 
     @Test
@@ -213,7 +219,7 @@ class FineOffsetDataParserTest {
                         new Tuple("sensor-co2-pm25", "1.9 µg/m³"),
                         new Tuple("sensor-co2-pm25-24-hour-average", "1.6 µg/m³"),
                         new Tuple("sensor-co2-co2", "723 ppm"), new Tuple("sensor-co2-co2-24-hour-average", "734 ppm"),
-                        new Tuple("sensor-co2-wh46-battery-level", "20 %"), new Tuple("sensor-co2-pm1", "460.8 µg/m³"),
+                        new Tuple("sensor-co2-wh46-battery-level", "20"), new Tuple("sensor-co2-pm1", "460.8 µg/m³"),
                         new Tuple("sensor-co2-pm1-24-hour-average", "358.4 µg/m³"),
                         new Tuple("sensor-co2-pm4", "486.4 µg/m³"),
                         new Tuple("sensor-co2-pm4-24-hour-average", "410.1 µg/m³"),
@@ -245,5 +251,116 @@ class FineOffsetDataParserTest {
         Assertions.assertThat(data).extracting(MeasuredValue::getChannelId, MeasuredValue::getSensor).containsExactly( //
                 Assertions.tuple("moisture-soil-channel-1", Sensor.WH51), //
                 Assertions.tuple("temperature-outdoor", null));
+    }
+
+    /** Wraps live data items into a CMD_GW1000_LIVEDATA response; the parser does not check the checksum. */
+    private static byte[] liveData(String items) {
+        byte[] payload = HexUtils.hexToBytes(items);
+        byte[] data = new byte[payload.length + 6];
+        data[0] = (byte) 0xff;
+        data[1] = (byte) 0xff;
+        data[2] = 0x27;
+        int size = data.length - 2;
+        data[3] = (byte) (size >> 8);
+        data[4] = (byte) size;
+        System.arraycopy(payload, 0, data, 5, payload.length);
+        return data;
+    }
+
+    private static List<MeasuredValue> parseLiveData(byte[] data) {
+        return new FineOffsetDataParser(Protocol.DEFAULT).getMeasuredValues(data,
+                new DebugDetails(data, Command.CMD_GW1000_LIVEDATA, Protocol.DEFAULT));
+    }
+
+    @Test
+    void lowBatteryBlockIsSkippedCompletely() {
+        // ITEM_LOWBATT carries 16 bytes; the outdoor temperature after it must still be parsed
+        byte[] data = liveData("4C" + "00".repeat(16) + "0200D2");
+        Assertions.assertThat(parseLiveData(data)).extracting(MeasuredValue::getChannelId)
+                .containsExactly("temperature-outdoor");
+    }
+
+    @Test
+    void lengthPrefixedAqiBlockIsSkipped() {
+        byte[] data = liveData("7104000A000B" + "0200D2");
+        Assertions.assertThat(parseLiveData(data)).extracting(MeasuredValue::getChannelId)
+                .containsExactly("temperature-outdoor");
+    }
+
+    @Test
+    void unknownItemKeepsTheValuesBeforeIt() {
+        byte[] data = liveData("0200D2" + "FE0102" + "0700");
+        Assertions.assertThat(parseLiveData(data)).extracting(MeasuredValue::getChannelId)
+                .containsExactly("temperature-outdoor");
+    }
+
+    @Test
+    void rainGainIsNotReportedAsRainfall() {
+        byte[] data = liveData("0F0064");
+        Assertions.assertThat(parseLiveData(data))
+                .extracting(MeasuredValue::getChannelId, measuredValue -> measuredValue.getState().toString())
+                .containsExactly(new Tuple("rain-gain", "1.00"));
+    }
+
+    @Test
+    void truncatedLengthPrefixedItemKeepsEarlierValues() {
+        // ITEM_PM25_AQI announces 16 bytes, but the reply ends after two
+        byte[] data = liveData("0200D2" + "7110000A");
+        Assertions.assertThat(parseLiveData(data)).extracting(MeasuredValue::getChannelId)
+                .containsExactly("temperature-outdoor");
+    }
+
+    @Test
+    void reservedPiezoHourlyRainIsSkipped() {
+        byte[] data = liveData("820010" + "0200D2");
+        Assertions.assertThat(parseLiveData(data)).extracting(MeasuredValue::getChannelId)
+                .containsExactly("temperature-outdoor");
+    }
+
+    @Test
+    void elvStillReportsHourlyRain() {
+        byte[] data = HexUtils.hexToBytes("FFFF0B000A040F0000006400");
+        List<MeasuredValue> values = new FineOffsetDataParser(Protocol.ELV).getMeasuredValues(data,
+                new DebugDetails(data, Command.CMD_WS980_LIVEDATA, Protocol.ELV));
+        Assertions.assertThat(values)
+                .extracting(MeasuredValue::getChannelId, measuredValue -> measuredValue.getState().toString())
+                .containsExactly(new Tuple("rain-hour", "10 mm"));
+    }
+
+    @Test
+    void dstIsReadFromBitZeroOnly() {
+        // frequency 915 MHz, WH65, time 0, time zone index 5, flags: manual time zone (bit 1), DST off (bit 0)
+        byte[] manualTimeZone = HexUtils.hexToBytes("FFFF300B0200000000000502" + "00");
+        SystemInfo info = new FineOffsetDataParser(Protocol.DEFAULT).fetchSystemInfo(manualTimeZone);
+        Assertions.assertThat(info).isNotNull();
+        Assertions.assertThat(Objects.requireNonNull(info).isDst()).isFalse();
+
+        byte[] dst = HexUtils.hexToBytes("FFFF300B0200000000000503" + "00");
+        Assertions
+                .assertThat(
+                        Objects.requireNonNull(new FineOffsetDataParser(Protocol.DEFAULT).fetchSystemInfo(dst)).isDst())
+                .isTrue();
+    }
+
+    @Test
+    void outdoorUnitIsNotGuessedWithoutSystemInfo() {
+        // one sensor at index 0 (WH24 or WH65): index, id, battery, signal
+        byte[] data = HexUtils.hexToBytes("FFFF3C000B" + "00" + "000000C2" + "00" + "04" + "00");
+        FineOffsetDataParser parser = new FineOffsetDataParser(Protocol.DEFAULT);
+        Assertions.assertThat(parser.getRegisteredSensors(data, () -> null)).isNull();
+        Assertions.assertThat(parser.getRegisteredSensors(data, () -> true))
+                .containsOnlyKeys(SensorGatewayBinding.WH24);
+    }
+
+    @Test
+    void disabledOutdoorSlotNeedsNoSystemInfo() {
+        // the gateways list the slot at index 0 even without an outdoor unit: disabled (FFFFFFFE), next to a WH51
+        byte[] data = HexUtils
+                .hexToBytes("FFFF3C0012" + "00" + "FFFFFFFE" + "00" + "00" + "0E" + "000D5159" + "0E" + "04" + "00");
+        Map<SensorGatewayBinding, SensorDevice> sensors = new FineOffsetDataParser(Protocol.DEFAULT)
+                .getRegisteredSensors(data, () -> {
+                    throw new AssertionError("the system information must not be needed");
+                });
+        Assertions.assertThat(sensors).containsOnlyKeys(SensorGatewayBinding.WH51_CH1);
     }
 }

@@ -171,9 +171,10 @@ public class BambuLabBindingConstants {
         }
 
         public static Optional<AmsChannel> findAmsChannel(ChannelUID channel) {
+            // the enum's "group" is the channel's id within its tray group (ams-tray-N#ams-tray-type)
             return Optional.of(channel)//
-                    .map(ChannelUID::getGroupId)//
-                    .flatMap(group -> stream(values()).filter(c -> c.group.equals(group)).findAny());
+                    .map(ChannelUID::getIdWithoutGroup)//
+                    .flatMap(id -> stream(values()).filter(c -> c.group.equals(id)).findAny());
         }
 
         public static enum TrayId {

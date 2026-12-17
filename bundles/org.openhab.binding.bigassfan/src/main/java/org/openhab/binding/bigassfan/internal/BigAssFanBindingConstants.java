@@ -35,8 +35,13 @@ public class BigAssFanBindingConstants {
     public static final ThingTypeUID THING_TYPE_FAN = new ThingTypeUID(BINDING_ID, "fan");
     public static final ThingTypeUID THING_TYPE_LIGHT = new ThingTypeUID(BINDING_ID, "light");
     public static final ThingTypeUID THING_TYPE_CONTROLLER = new ThingTypeUID(BINDING_ID, "controller");
-    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_FAN, THING_TYPE_LIGHT,
+    // Fans running firmware 3.x, which use a different protocol
+    public static final ThingTypeUID THING_TYPE_FAN_V3 = new ThingTypeUID(BINDING_ID, "fan-v3");
+    // Thing types using the legacy (firmware 2.x) protocol and UDP discovery
+    public static final Set<ThingTypeUID> LEGACY_THING_TYPES_UIDS = Set.of(THING_TYPE_FAN, THING_TYPE_LIGHT,
             THING_TYPE_CONTROLLER);
+    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Set.of(THING_TYPE_FAN, THING_TYPE_LIGHT,
+            THING_TYPE_CONTROLLER, THING_TYPE_FAN_V3);
 
     /*
      * List of Channel Ids

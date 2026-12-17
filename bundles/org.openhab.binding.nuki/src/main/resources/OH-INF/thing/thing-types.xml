@@ -58,6 +58,15 @@
 				</description>
 				<default>true</default>
 			</parameter>
+			<parameter name="timeout" type="integer" min="1" unit="s" required="false">
+				<label>Request Timeout</label>
+				<description>
+					Maximum time in seconds to wait for a response to a single request to the Nuki Bridge. Lock actions are
+					answered by the bridge only after the lock has finished moving, so do not set this too low.
+				</description>
+				<default>30</default>
+				<advanced>true</advanced>
+			</parameter>
 		</config-description>
 	</bridge-type>
 
@@ -150,8 +159,8 @@
 			Smart Lock is mounted on a door lock with a knob on the outside.</description>
 		<category>Door</category>
 		<tags>
-			<tag>Switch</tag>
-			<tag>LockState</tag>
+			<point>Switch</point>
+			<property>LockState</property>
 		</tags>
 		<state>
 			<options>
@@ -168,8 +177,8 @@
 			state.</description>
 		<category>Door</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>LockState</tag>
+			<point>Control</point>
+			<property>LockState</property>
 		</tags>
 		<state>
 			<options>
@@ -205,8 +214,8 @@
 		<description>Use this channel to display the current state of charging</description>
 		<category>Energy</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Mode</tag>
+			<point>Status</point>
+			<property>Mode</property>
 		</tags>
 		<state readOnly="true">
 			<options>
@@ -222,8 +231,8 @@
 		<description>Use this channel to display the current state of the door sensor</description>
 		<category>Door</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>OpenState</tag>
+			<point>Status</point>
+			<property>OpenState</property>
 		</tags>
 		<state readOnly="true">
 			<options>

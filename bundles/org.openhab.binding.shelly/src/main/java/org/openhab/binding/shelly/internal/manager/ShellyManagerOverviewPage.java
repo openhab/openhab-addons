@@ -48,6 +48,7 @@ import org.slf4j.LoggerFactory;
  * {@link ShellyManagerOtaPage} implements the Shelly Manager's device overview page
  *
  * @author Markus Michels - Initial contribution
+ * @author Leo Siepel - Escape device and firmware details in the overview
  */
 @NonNullByDefault
 public class ShellyManagerOverviewPage extends ShellyManagerPage {
@@ -69,19 +70,16 @@ public class ShellyManagerOverviewPage extends ShellyManagerPage {
 
         logger.debug("Generating overview for {} devices", getThingHandlers().size());
 
-        String html = "";
         Map<String, String> properties = new HashMap<>();
-        properties.put(ATTRIBUTE_METATAG, "<meta http-equiv=\"refresh\" content=\"60\" />");
-        properties.put(ATTRIBUTE_CSS_HEADER, loadHTML(OVERVIEW_HEADER, properties));
-
-        String deviceHtml = "";
         TreeMap<String, ShellyManagerInterface> sortedMap = new TreeMap<>();
         for (Map.Entry<String, ShellyManagerInterface> th : getThingHandlers().entrySet()) { // sort by Device Name
             ShellyManagerInterface handler = th.getValue();
             sortedMap.put(getDisplayName(handler.getThing().getProperties(), handler.getThing()), handler);
         }
 
-        html = loadHTML(HEADER_HTML, properties);
+        String html = loadHTML(HEADER_HTML, properties,
+                Map.of(ATTRIBUTE_METATAG, "<meta http-equiv=\"refresh\" content=\"60\" />", ATTRIBUTE_CSS_HEADER,
+                        loadHTML(OVERVIEW_HEADER, properties)));
         html += loadHTML(OVERVIEW_HTML, properties);
 
         int filteredDevices = 0;
@@ -109,23 +107,23 @@ public class ShellyManagerOverviewPage extends ShellyManagerPage {
                     String deviceType = getDeviceType(properties);
 
                     properties.put(ATTRIBUTE_DISPLAY_NAME, getDisplayName(properties, handler.getValue().getThing()));
-                    properties.put(ATTRIBUTE_DEV_STATUS, fillDeviceStatus(warnings));
                     if (!warnings.isEmpty() && (status != ThingStatus.UNKNOWN)) {
                         properties.put(ATTRIBUTE_STATUS_ICON, ICON_ATTENTION);
                     }
+                    String firmwareSelection = "";
+                    String actionList = "";
                     if (!"unknown".equalsIgnoreCase(deviceType) && (status == ThingStatus.ONLINE)) {
-                        properties.put(ATTRIBUTE_FIRMWARE_SEL, fillFirmwareHtml(profile, uid, deviceType));
-                        properties.put(ATTRIBUTE_ACTION_LIST, fillActionHtml(th, uid));
-                    } else {
-                        properties.put(ATTRIBUTE_FIRMWARE_SEL, "");
-                        properties.put(ATTRIBUTE_ACTION_LIST, "");
+                        firmwareSelection = fillFirmwareHtml(profile, uid, deviceType);
+                        actionList = fillActionHtml(th, uid);
                     }
                     if (profile.isBlu) {
                         properties.put(ATTRIBUTE_DISPLAY_NAME, profile.thingName);
                         properties.put(ATTRIBUTE_DEVICEIP, "n/a");
                         properties.put(PROPERTY_WIFI_NETW, "Bluetooth");
                     }
-                    html += loadHTML(OVERVIEW_DEVICE, properties);
+                    html += loadHTML(OVERVIEW_DEVICE, properties,
+                            Map.of(ATTRIBUTE_DEV_STATUS, fillDeviceStatus(warnings), ATTRIBUTE_FIRMWARE_SEL,
+                                    firmwareSelection, ATTRIBUTE_ACTION_LIST, actionList));
                 }
             } catch (ShellyApiException e) {
                 logger.debug("{}: Exception", LOG_PREFIX, e);
@@ -133,11 +131,11 @@ public class ShellyManagerOverviewPage extends ShellyManagerPage {
         }
 
         properties.clear();
-        properties.put("numberDevices", "<span class=\"footerDevices\">" + "Number of devices: " + filteredDevices
-                + " of " + getThingHandlers().size() + "&nbsp;</span>");
-        properties.put(ATTRIBUTE_CSS_FOOTER, loadHTML(OVERVIEW_FOOTER, properties));
-        html += deviceHtml + loadHTML(FOOTER_HTML, properties);
-        return new ShellyMgrResponse(fillAttributes(html, properties), HttpStatus.OK_200);
+        String numberDevices = "<span class=\"footerDevices\">Number of devices: " + filteredDevices + " of "
+                + getThingHandlers().size() + "&nbsp;</span>";
+        html += loadHTML(FOOTER_HTML, properties,
+                Map.of("numberDevices", numberDevices, ATTRIBUTE_CSS_FOOTER, loadHTML(OVERVIEW_FOOTER, properties)));
+        return new ShellyMgrResponse(html, HttpStatus.OK_200);
     }
 
     private String fillFirmwareHtml(ShellyDeviceProfile profile, String uid, String deviceType)
@@ -161,36 +159,25 @@ public class ShellyManagerOverviewPage extends ShellyManagerPage {
             }
             if (!pVersion.isEmpty()) {
                 html += "\t\t\t\t\t<option value=\"" + updateUrl + "&" + URLPARM_VERSION + "=" + FWPROD + "\">Release "
-                        + pVersion + "</option>\n";
+                        + escapeHtml(pVersion) + "</option>\n";
             }
             if (!bVersion.isEmpty()) {
                 html += "\t\t\t\t\t<option value=\"" + updateUrl + "&" + URLPARM_VERSION + "=" + FWBETA + "\">Beta "
-                        + bVersion + "</option>\n";
+                        + escapeHtml(bVersion) + "</option>\n";
             }
 
             if (!profile.isGen2) { // currently no online repo for Gen2
-                // Add those from Shelly Firmware Archive
-                String json = httpGet(FWREPO_ARCH_URL + "?" + URLPARM_TYPE + "=" + deviceType);
-                if (json.startsWith("[]")) {
-                    // no files available for this device type
-                    logger.debug("{}: No firmware files found for device type {}", LOG_PREFIX, deviceType);
-                } else {
-                    // Create selection list
-                    json = "{" + json.replace("[{", "\"versions\":[{") + "}"; // make it a named array
-                    FwArchList list = getFirmwareArchiveList(deviceType);
-                    ArrayList<FwArchEntry> versions = list.versions;
-                    if (versions != null) {
-                        html += "\t\t\t\t\t<option value=\"\" disabled>-- Archive:</option>\n";
-                        for (int i = versions.size() - 1; i >= 0; i--) {
-                            FwArchEntry e = versions.get(i);
-                            String version = getString(e.version);
-                            ShellyVersionComparator v = new ShellyVersionComparator();
-                            if (!version.equalsIgnoreCase(pVersion) && !version.equalsIgnoreCase(bVersion)
-                                    && (v.compare(version, SHELLY_API_MIN_FWCOIOT) >= 0)
-                                    || version.contains("master")) {
-                                html += "\t\t\t\t\t<option value=\"" + updateUrl + "&" + URLPARM_VERSION + "=" + version
-                                        + "\">" + version + "</option>\n";
-                            }
+                ArrayList<FwArchEntry> versions = getFirmwareArchiveList(deviceType).versions;
+                if (versions != null && !versions.isEmpty()) {
+                    html += "\t\t\t\t\t<option value=\"\" disabled>-- Archive:</option>\n";
+                    for (int i = versions.size() - 1; i >= 0; i--) {
+                        String version = getString(versions.get(i).version);
+                        ShellyVersionComparator comparator = new ShellyVersionComparator();
+                        if (!version.equalsIgnoreCase(pVersion) && !version.equalsIgnoreCase(bVersion)
+                                && comparator.compare(version, SHELLY_API_MIN_FWCOIOT) >= 0
+                                || version.contains("master")) {
+                            html += "\t\t\t\t\t<option value=\"" + updateUrl + "&amp;" + URLPARM_VERSION + "="
+                                    + urlEncode(version) + "\">" + escapeHtml(version) + "</option>\n";
                         }
                     }
                 }
@@ -201,7 +188,7 @@ public class ShellyManagerOverviewPage extends ShellyManagerPage {
             logger.debug("{}: Unable to retrieve firmware list: {}", LOG_PREFIX, e.toString());
         }
 
-        html += "\t\t\t\t\t<option class=\"select-hr\" value=\"" + SHELLY_MGR_FWUPDATE_URI + "?uid=" + uid;
+        html += "\t\t\t\t\t<option class=\"select-hr\" value=\"" + SHELLY_MGR_FWUPDATE_URI + "?uid=" + urlEncode(uid);
         if (!profile.isBlu) {
             html += "&connection=custom\">Custom URL";
         } else {
@@ -213,9 +200,9 @@ public class ShellyManagerOverviewPage extends ShellyManagerPage {
     }
 
     private String fillActionHtml(ShellyManagerInterface handler, String uid) {
-        String html = "\n\t\t\t\t<select name=\"actionList\" id=\"actionList\" onchange=\"location = '"
+        String html = "\n\t\t\t\t<select name=\"actionList\" id=\"actionList\" onchange=\"shellyManagerNavigate('"
                 + SHELLY_MGR_ACTION_URI + "?uid=" + urlEncode(uid) + "&" + URLPARM_ACTION
-                + "='+this.options[this.selectedIndex].value;\">\n";
+                + "='+this.options[this.selectedIndex].value);\">\n";
         html += "\t\t\t\t\t<option value=\"\" selected disabled>select</option>\n";
 
         Map<String, String> actionList = ShellyManagerActionPage.getActions(handler.getProfile());
@@ -270,7 +257,7 @@ public class ShellyManagerOverviewPage extends ShellyManagerPage {
         }
         State wifiSignal = handler.getChannelValue(CHANNEL_GROUP_DEV_STATUS, CHANNEL_DEVST_RSSI);
         if ((profile.alwaysOn || (profile.hasBattery && (status == ThingStatus.ONLINE)))
-                && ((wifiSignal != UnDefType.NULL) && (((DecimalType) wifiSignal).intValue() < 2))) {
+                && wifiSignal instanceof DecimalType signal && signal.intValue() < 2) {
             result.put("Weak WiFi Signal", wifiSignal.toString());
         }
         if (profile.hasBattery) {
@@ -328,7 +315,8 @@ public class ShellyManagerOverviewPage extends ShellyManagerPage {
 
         String result = "\t\t\t\t<tr><td colspan = \"2\">Notifications:</td></tr>";
         for (Map.Entry<String, String> ds : devStatus.entrySet()) {
-            result += "\t\t\t\t<tr><td>" + ds.getKey() + "</td><td>" + ds.getValue() + "</td></tr>\n";
+            result += "\t\t\t\t<tr><td>" + escapeHtml(ds.getKey()) + "</td><td>" + escapeHtml(ds.getValue())
+                    + "</td></tr>\n";
         }
         return result;
     }

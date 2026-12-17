@@ -17,6 +17,7 @@ import static org.openhab.binding.hue.internal.HueBindingConstants.*;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -92,7 +93,7 @@ public class HueBridgeNupnpDiscovery extends AbstractDiscoveryService {
             if (id == null) {
                 continue;
             }
-            String serialNumber = id.toLowerCase();
+            String serialNumber = id.toLowerCase(Locale.ROOT);
             ThingUID uid = new ThingUID(THING_TYPE_BRIDGE, serialNumber);
             ThingUID legacyUID = null;
             String label = String.format(DISCOVERY_LABEL_PATTERN, host);
@@ -154,14 +155,14 @@ public class HueBridgeNupnpDiscovery extends AbstractDiscoveryService {
         try {
             description = doGetRequest(String.format(CONFIG_URL_PATTERN, host));
         } catch (IOException e) {
-            logger.debug("Bridge not discovered: Failure accessing description file for ip: {}", host);
-            return false;
+            logger.debug("Failure accessing description file for ip: {}", host);
+            description = null;
         }
-        if (description == null || !Arrays.stream(MODEL_NAME_PHILIPS_HUE).anyMatch(description::contains)) {
-            logger.debug("Bridge not discovered: Description does not contain the model name: {}", description);
-            return false;
+        if (description != null && Arrays.stream(MODEL_NAME_PHILIPS_HUE).anyMatch(description::contains)) {
+            return true;
         }
-        return true;
+        logger.debug("Bridge description does not contain the model name, checking CLIP 2 via HTTPS: {}", description);
+        return isClip2Supported(host);
     }
 
     /**

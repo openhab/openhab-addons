@@ -13,6 +13,9 @@
 package org.openhab.binding.lgthinq.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.openhab.binding.lgthinq.internal.LGThinQBindingConstants.*;
+import static org.openhab.binding.lgthinq.lgservices.LGServicesConstants.LG_API_PLATFORM_TYPE_V2;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -22,37 +25,54 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.lgthinq.handler.JsonUtils;
+import org.openhab.binding.lgthinq.internal.LGThinQStateDescriptionProvider;
+import org.openhab.binding.lgthinq.lgservices.errors.LGThinqApiException;
 import org.openhab.binding.lgthinq.lgservices.errors.LGThinqException;
 import org.openhab.binding.lgthinq.lgservices.model.CapabilityFactory;
 import org.openhab.binding.lgthinq.lgservices.model.CommandDefinition;
 import org.openhab.binding.lgthinq.lgservices.model.devices.washerdryer.WasherDryerCapability;
 import org.openhab.binding.lgthinq.lgservices.model.devices.washerdryer.WasherDryerSnapshot;
+import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.thing.link.ItemChannelLinkRegistry;
+import org.openhab.core.types.UnDefType;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Tests for the remote start payload of the {@link LGThinQWasherDryerHandler}.
+ * Tests for the remote start payload and the state publication of the {@link LGThinQWasherDryerHandler}.
  *
  * @author Carlo Dischler - Initial contribution
+ * @author Nemer Daud - Add state publication tests
  */
 @NonNullByDefault
 class LGThinQWasherDryerHandlerTest {
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonMapper.builder().configureForJackson2().build();
     private @NonNullByDefault({}) WasherDryerCapability cap;
     private @NonNullByDefault({}) Map<String, Object> cmdTemplate;
+    private final ThingUID thingUID = new ThingUID(THING_TYPE_WASHING_MACHINE, "test");
+    private ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+    private LGThinQWasherDryerHandler handler = createHandler();
 
     @BeforeEach
-    void setUp() throws JsonProcessingException, LGThinqException {
+    void setUp() throws JacksonException, LGThinqException {
         cap = CapabilityFactory.getInstance().create(mapper.readTree(JsonUtils.loadJson("thinq-washer-v2-cap.json")),
                 WasherDryerCapability.class);
         CommandDefinition cmd = Objects.requireNonNull(cap.getCommandsDefinition().get(cap.getCommandRemoteStart()));
         cmdTemplate = cmd.getData();
     }
 
-    private WasherDryerSnapshot snapshot(String course) throws JsonProcessingException {
+    private WasherDryerSnapshot snapshot(String course) throws JacksonException {
         Map<String, Object> raw = mapper.readValue("""
                 {"courseFL24inchBaseTitan": "%s", "smartCourseFL24inchBaseTitan": "NOT_SELECTED",
                  "temp": "TEMP_60", "spin": "SPIN_1400", "rinse": "RINSE_NORMAL", "steam": "STEAM_ON",
@@ -67,7 +87,7 @@ class LGThinQWasherDryerHandlerTest {
     }
 
     @Test
-    void unknownSmartCourseUsesTypeOfSelectedCourse() throws JsonProcessingException {
+    void unknownSmartCourseUsesTypeOfSelectedCourse() throws JacksonException {
         WasherDryerSnapshot shot = snapshot("COTTON");
         shot.setSmartCourse("");
 
@@ -79,7 +99,16 @@ class LGThinQWasherDryerHandlerTest {
     }
 
     @Test
-    void keepsMachineSettingsForCurrentCourse() throws JsonProcessingException {
+    void selectedOptionsOverrideSnapshot() throws JacksonException {
+        Map<String, Object> data = LGThinQWasherDryerHandler.buildRemoteStartData(cap, cmdTemplate, snapshot("COTTON"),
+                "COTTON", Map.of("steam", "STEAM_OFF", "preWash", "PREWASH_ON"), false);
+
+        assertEquals("STEAM_OFF", data.get("steam"));
+        assertEquals("PREWASH_ON", data.get("preWash"));
+    }
+
+    @Test
+    void keepsMachineSettingsForCurrentCourse() throws JacksonException {
         Map<String, Object> data = LGThinQWasherDryerHandler.buildRemoteStartData(cap, cmdTemplate, snapshot("COTTON"),
                 "COTTON", Map.of(), false);
 
@@ -93,7 +122,7 @@ class LGThinQWasherDryerHandlerTest {
     }
 
     @Test
-    void usesCourseDefaultsForOtherCourse() throws JsonProcessingException {
+    void usesCourseDefaultsForOtherCourse() throws JacksonException {
         Map<String, Object> data = LGThinQWasherDryerHandler.buildRemoteStartData(cap, cmdTemplate, snapshot("COTTON"),
                 "EASYCARE", Map.of(), false);
 
@@ -106,7 +135,7 @@ class LGThinQWasherDryerHandlerTest {
     }
 
     @Test
-    void selectedFeaturesOverrideSnapshot() throws JsonProcessingException {
+    void selectedFeaturesOverrideSnapshot() throws JacksonException {
         Map<String, Object> data = LGThinQWasherDryerHandler.buildRemoteStartData(cap, cmdTemplate, snapshot("COTTON"),
                 "COTTON", Map.of("temp", "TEMP_30", "spin", "SPIN_800"), false);
 
@@ -116,7 +145,7 @@ class LGThinQWasherDryerHandlerTest {
     }
 
     @Test
-    void standbyUsesSettingsRememberedBeforeStandby() throws JsonProcessingException {
+    void standbyUsesSettingsRememberedBeforeStandby() throws JacksonException {
         WasherDryerSnapshot remembered = snapshot("COTTON");
         WasherDryerSnapshot rsShot = LGThinQWasherDryerHandler.selectRemoteStartShot(cap, snapshot("NOT_SELECTED"),
                 remembered);
@@ -129,7 +158,7 @@ class LGThinQWasherDryerHandlerTest {
     }
 
     @Test
-    void currentSnapshotPreferredWhenCourseSelected() throws JsonProcessingException {
+    void currentSnapshotPreferredWhenCourseSelected() throws JacksonException {
         WasherDryerSnapshot current = snapshot("EASYCARE");
 
         assertSame(current, LGThinQWasherDryerHandler.selectRemoteStartShot(cap, current, snapshot("COTTON")));
@@ -137,7 +166,7 @@ class LGThinQWasherDryerHandlerTest {
     }
 
     @Test
-    void initialStateRequestsCourseFromCommand() throws JsonProcessingException {
+    void initialStateRequestsCourseFromCommand() throws JacksonException {
         Map<String, Object> waiting = LGThinQWasherDryerHandler.buildRemoteStartData(cap, cmdTemplate,
                 snapshot("COTTON"), "COTTON", Map.of(), true);
         WasherDryerSnapshot pausedShot = snapshot("COTTON");
@@ -150,12 +179,84 @@ class LGThinQWasherDryerHandlerTest {
     }
 
     @Test
-    void missingSnapshotValuesUseCourseDefaultsThenTemplate() throws JsonProcessingException {
+    void optionChannelsMapToFeatures() {
+        assertEquals("steam", LGThinQWasherDryerHandler.getOptionFeature("rs-steam"));
+        assertEquals("dryLevel", LGThinQWasherDryerHandler.getOptionFeature("rs-dry-level"));
+        assertEquals("steamSoftener", LGThinQWasherDryerHandler.getOptionFeature("rs-steam-softener"));
+        assertNull(LGThinQWasherDryerHandler.getOptionFeature("rs-spin"));
+        assertNull(LGThinQWasherDryerHandler.getOptionFeature("steam"));
+    }
+
+    @Test
+    void missingSnapshotValuesUseCourseDefaultsThenTemplate() throws JacksonException {
         Map<String, Object> data = LGThinQWasherDryerHandler.buildRemoteStartData(cap, cmdTemplate, snapshot("COTTON"),
                 "COTTON", Map.of(), false);
 
         assertEquals("SOILWASH_NORMAL", data.get("soilWash"));
         assertEquals("TURBOWASH_OFF", data.get("turboWash"));
         assertEquals("CREASECARE_OFF", data.get("creaseCare"));
+    }
+
+    @BeforeEach
+    void setUpHandler() {
+        callback = mock(ThingHandlerCallback.class);
+        handler = createHandler();
+        handler.setCallback(callback);
+    }
+
+    @Test
+    void publishesCurrentPreviousAndProcessStatesIndependently() throws LGThinqApiException {
+        WasherDryerSnapshot snapshot = new WasherDryerSnapshot();
+        snapshot.setState("RUNNING");
+        snapshot.setPreviousState("DETECTING");
+        snapshot.setProcessState("WASHING");
+
+        // the remote start handling of updateDeviceChannels reads the capability
+        handler.thinQCapability = cap;
+        handler.updateDeviceChannels(snapshot);
+
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_STATE_ID), new StringType("RUNNING"));
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_PREVIOUS_STATE_ID), new StringType("DETECTING"));
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_PROCESS_STATE_ID), new StringType("WASHING"));
+    }
+
+    @Test
+    void publishesUndefWhenProcessStateIsUnavailable() throws LGThinqApiException {
+        WasherDryerSnapshot snapshot = new WasherDryerSnapshot();
+        snapshot.setState("RUNNING");
+        snapshot.setPreviousState("DETECTING");
+
+        // the remote start handling of updateDeviceChannels reads the capability
+        handler.thinQCapability = cap;
+        handler.updateDeviceChannels(snapshot);
+
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_STATE_ID), new StringType("RUNNING"));
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_PREVIOUS_STATE_ID), new StringType("DETECTING"));
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_PROCESS_STATE_ID), UnDefType.UNDEF);
+    }
+
+    @Test
+    void clearsDashboardChannelsWhenDeviceDisconnects() {
+        handler.onDeviceDisconnected();
+
+        verify(callback).stateUpdated(channel(CHANNEL_AC_POWER_ID), OnOffType.OFF);
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_STATE_ID), UnDefType.UNDEF);
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_PREVIOUS_STATE_ID), UnDefType.UNDEF);
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_PROCESS_STATE_ID), UnDefType.UNDEF);
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_COURSE_ID), UnDefType.UNDEF);
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_TEMP_LEVEL_ID), UnDefType.UNDEF);
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_DOOR_LOCK_ID), UnDefType.UNDEF);
+        verify(callback).stateUpdated(channel(CHANNEL_WMD_REMAIN_TIME_ID), UnDefType.UNDEF);
+    }
+
+    private LGThinQWasherDryerHandler createHandler() {
+        Thing thing = ThingBuilder.create(THING_TYPE_WASHING_MACHINE, thingUID)
+                .withProperties(Map.of(PROP_INFO_PLATFORM_TYPE, LG_API_PLATFORM_TYPE_V2)).build();
+        return new LGThinQWasherDryerHandler(thing, mock(LGThinQStateDescriptionProvider.class),
+                mock(ItemChannelLinkRegistry.class), mock(HttpClientFactory.class));
+    }
+
+    private ChannelUID channel(String channelId) {
+        return new ChannelUID(thingUID, CHANNEL_DASHBOARD_GRP_ID + "#" + channelId);
     }
 }

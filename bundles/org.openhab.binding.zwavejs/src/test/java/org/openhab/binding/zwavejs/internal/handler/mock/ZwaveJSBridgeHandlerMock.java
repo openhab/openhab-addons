@@ -23,6 +23,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.openhab.binding.zwavejs.internal.BindingConstants;
+import org.openhab.binding.zwavejs.internal.api.ZWaveJSClient;
 import org.openhab.binding.zwavejs.internal.config.ZwaveJSBridgeConfiguration;
 import org.openhab.binding.zwavejs.internal.handler.ZwaveJSBridgeHandler;
 import org.openhab.core.config.core.Configuration;
@@ -81,7 +82,7 @@ public class ZwaveJSBridgeHandlerMock extends ZwaveJSBridgeHandler {
     }
 
     @Override
-    protected void startClient(ZwaveJSBridgeConfiguration config) {
+    protected void startClient(ZWaveJSClient client, ZwaveJSBridgeConfiguration config) {
         // dont connect in unit test mode
     }
 }

@@ -24,10 +24,10 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.util.StringContentProvider;
-import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.client.HttpResponseException;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.tesla.internal.protocol.dto.sso.RefreshTokenRequest;
@@ -69,15 +69,23 @@ public class TeslaSSOHandler {
         RefreshTokenRequest refreshRequest = new RefreshTokenRequest(refreshToken);
         String refreshTokenPayload = gson.toJson(refreshRequest);
 
-        final org.eclipse.jetty.client.api.Request request = httpClient.newRequest(URI_SSO + "/" + PATH_TOKEN);
-        request.content(new StringContentProvider(refreshTokenPayload));
-        request.header(HttpHeader.CONTENT_TYPE, "application/json");
+        final org.eclipse.jetty.client.Request request = httpClient.newRequest(URI_SSO + "/" + PATH_TOKEN);
+        request.body(new StringRequestContent("application/json", refreshTokenPayload));
         request.method(HttpMethod.POST);
 
-        ContentResponse refreshResponse = executeHttpRequest(request);
-        int status = refreshResponse.getStatus();
+        @Nullable
+        ContentResponse refreshResponse;
+        int status;
+        try {
+            refreshResponse = executeHttpRequest(request);
+            status = refreshResponse.getStatus();
+        } catch (HttpResponseException e) {
+            // Jetty fails a 401 without a WWW-Authenticate header, which is how the SSO service rejects a refresh token
+            refreshResponse = null;
+            status = e.getResponse().getStatus();
+        }
 
-        if (status == HttpStatus.OK_200) {
+        if (status == HttpStatus.OK_200 && refreshResponse != null) {
             String refreshTokenResponse = refreshResponse.getContentAsString();
             TokenResponse tokenResponse = gson.fromJson(refreshTokenResponse.trim(), TokenResponse.class);
 
@@ -97,7 +105,10 @@ public class TeslaSSOHandler {
         throw new IOException("Unexpected response from the SSO service: " + status);
     }
 
-    private ContentResponse executeHttpRequest(org.eclipse.jetty.client.api.Request request) throws IOException {
+    /**
+     * @throws HttpResponseException if Jetty failed the request because of the response, which carries the status
+     */
+    private ContentResponse executeHttpRequest(org.eclipse.jetty.client.Request request) throws IOException {
         request.timeout(10, TimeUnit.SECONDS);
 
         try {
@@ -105,7 +116,12 @@ public class TeslaSSOHandler {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while requesting an access token", e);
-        } catch (TimeoutException | ExecutionException e) {
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof HttpResponseException responseException) {
+                throw responseException;
+            }
+            throw new IOException(e.getMessage(), e);
+        } catch (TimeoutException e) {
             throw new IOException(e.getMessage(), e);
         }
     }

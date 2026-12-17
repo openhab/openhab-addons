@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.freedesktop.dbus.exceptions.DBusException;
+import org.freedesktop.dbus.exceptions.DBusExecutionException;
 import org.openhab.binding.bluetooth.util.RetryException;
 import org.openhab.binding.bluetooth.util.RetryFuture;
 import org.openhab.core.common.ThreadPoolManager;
@@ -80,8 +81,9 @@ public class DeviceManagerFactory {
             try {
                 // either the first call to the library, or the previous instance was disconnected on dispose
                 return DeviceManager.createInstance(false);
-            } catch (DBusException | UnsatisfiedLinkError ex) {
-                // we might be on a system without DBus, such as macOS or Windows
+            } catch (DBusException | DBusExecutionException | UnsatisfiedLinkError ex) {
+                // we might be on a system without DBus, such as macOS or Windows, or in a container without a
+                // machine-id file, for which dbus-java throws an unchecked AddressResolvingException
                 logger.debug("Failed to initialize DeviceManager: {}", ex.getMessage());
                 return null;
             }

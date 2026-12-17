@@ -24,6 +24,7 @@ import org.openhab.core.storage.StorageService;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.binding.AbstractStorageBasedTypeProvider;
 import org.openhab.core.thing.binding.ThingTypeProvider;
+import org.openhab.core.thing.type.ChannelGroupDefinition;
 import org.openhab.core.thing.type.ChannelGroupType;
 import org.openhab.core.thing.type.ChannelGroupTypeProvider;
 import org.openhab.core.thing.type.ChannelGroupTypeUID;
@@ -51,6 +52,20 @@ public class MatterChannelTypeProvider extends AbstractStorageBasedTypeProvider 
             @Reference StorageService storageService) {
         super(storageService);
         this.thingTypeRegistry = thingTypeRegistry;
+        removeUnusedLegacyChannelGroupTypes();
+    }
+
+    /**
+     * Older versions named group types "nodeId-endpoint" and never removed them.
+     * Stored Thing types keep using them until their Thing is rebuilt.
+     */
+    private void removeUnusedLegacyChannelGroupTypes() {
+        Set<ChannelGroupTypeUID> used = getThingTypes(null).stream()
+                .flatMap(type -> type.getChannelGroupDefinitions().stream()).map(ChannelGroupDefinition::getTypeUID)
+                .collect(Collectors.toSet());
+        getChannelGroupTypes(null).stream().map(ChannelGroupType::getUID)
+                .filter(uid -> Character.isDigit(uid.getId().charAt(0)) && !used.contains(uid))
+                .forEach(this::removeChannelGroupType);
     }
 
     /**
@@ -104,6 +119,7 @@ public class MatterChannelTypeProvider extends AbstractStorageBasedTypeProvider 
         // oldUids now contains only UIDs that no longer exist. so remove them
         oldUids.forEach(this::removeChannelGroupType);
         types.forEach(this::putChannelGroupType);
+        removeUnusedLegacyChannelGroupTypes();
     }
 
     public void removeChannelGroupTypesForPrefix(String prefix) {

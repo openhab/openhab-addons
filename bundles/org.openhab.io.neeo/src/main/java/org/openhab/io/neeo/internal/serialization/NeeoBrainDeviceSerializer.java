@@ -107,8 +107,11 @@ public class NeeoBrainDeviceSerializer implements JsonSerializer<NeeoDevice> {
         for (NeeoDeviceChannel channel : device.getExposedChannels()) {
             final NeeoCapabilityType capabilityType = channel.getType();
 
-            final String compPath = NeeoConstants.CAPABILITY_PATH_PREFIX + "/" + adapterName + "/"
-                    + channel.getItemName() + "/" + channel.getSubType() + "/" + channel.getChannelNbr();
+            // encode per segment: the brain calls the path verbatim, an encoded '/' (%2F) would be rejected by Jetty
+            final String compPath = NeeoConstants.CAPABILITY_PATH_PREFIX + "/"
+                    + NeeoUtil.encodeURIComponent(adapterName) + "/"
+                    + NeeoUtil.encodeURIComponent(channel.getItemName()) + "/" + channel.getSubType() + "/"
+                    + channel.getChannelNbr();
 
             final String uniqueItemName = channel.getUniqueItemName();
             final String sensorItemName = uniqueItemName
@@ -124,7 +127,7 @@ public class NeeoBrainDeviceSerializer implements JsonSerializer<NeeoDevice> {
                 } else {
                     final String value = channel.getValue();
                     final String path = compPath + "/button/"
-                            + (value == null || value.isEmpty() ? "on" : NeeoUtil.encodeURIComponent(value.trim()));
+                            + (value == null || value.trim().isEmpty() ? "on" : NeeoUtil.encodePathValue(value.trim()));
                     capabilities.add(createBase(name, channel.getLabel(), capabilityType.toString(), path));
                 }
             } else if (capabilityType == NeeoCapabilityType.SENSOR_POWER) {
@@ -273,7 +276,8 @@ public class NeeoBrainDeviceSerializer implements JsonSerializer<NeeoDevice> {
         compObj.addProperty("label", label);
         compObj.addProperty("type", type);
 
-        compObj.addProperty("path", NeeoUtil.encodeURIComponent(path));
+        // path segments are already encoded, encoding the full path would turn '/' into %2F
+        compObj.addProperty("path", path);
         if (sensor != null && sensorName != null && !sensorName.isEmpty()) {
             if (sensor instanceof JsonPrimitive) {
                 compObj.addProperty(sensorName, sensor.getAsString());

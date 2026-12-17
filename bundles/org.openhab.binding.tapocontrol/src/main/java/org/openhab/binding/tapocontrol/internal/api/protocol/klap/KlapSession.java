@@ -27,9 +27,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.util.BytesContentProvider;
+import org.eclipse.jetty.client.BytesRequestContent;
+import org.eclipse.jetty.client.ContentResponse;
+import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.binding.tapocontrol.internal.discovery.TapoUdpDiscovery;
 import org.openhab.binding.tapocontrol.internal.helpers.TapoCredentials;
@@ -109,7 +109,8 @@ public class KlapSession {
             String cookie = header.split(";")[0].replace(TP_SESSION_COOKIE_NAME + "=", "");
             int timeout = Integer.parseInt(header.split(";")[1].replace(TP_SESSION_COOKIE_TIMEOUT + "=", ""));
             sessionId = cookie;
-            expireAt = System.currentTimeMillis() * timeout;
+            // the cookie TIMEOUT is the session lifetime in seconds
+            expireAt = System.currentTimeMillis() + timeout * 1000L;
             /* get seeds */
             byte[] responseContent = response.getContent();
             byte[] bRemoteSeed = truncateByteArray(responseContent, 0, 16); // get first 16 bytes
@@ -170,7 +171,7 @@ public class KlapSession {
         httpRequest.timeout(TAPO_HTTP_TIMEOUT_MS, TimeUnit.MILLISECONDS);
 
         /* add request body */
-        httpRequest.content(new BytesContentProvider(payloadBytes));
+        httpRequest.body(new BytesRequestContent(payloadBytes));
 
         return httpRequest.send();
     }

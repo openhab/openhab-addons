@@ -19,8 +19,10 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledExecutorService;
@@ -74,6 +76,8 @@ public class ForecastSolarBridgeHandler extends BaseBridgeHandler implements Sol
     private Instant calmDownEnd = Instant.MIN;
     private @Nullable ScheduledFuture<?> refreshJob;
     private @Nullable PointType homeLocation;
+    // site configuration the plane forecasts were fetched with, only accessed in initialize()
+    private @Nullable Map<String, Object> appliedConfiguration;
 
     protected CopyOnWriteArrayList<ForecastSolarPlaneHandler> planes = new CopyOnWriteArrayList<>();
 
@@ -114,6 +118,23 @@ public class ForecastSolarBridgeHandler extends BaseBridgeHandler implements Sol
         updateConfiguration(editConfig);
         configuration = getConfigAs(ForecastSolarBridgeConfiguration.class);
 
+        // Planes stay attached while the site is reinitialized. Discard their forecasts only if the site
+        // configuration changed, queued before the refresh job so its first run fetches new forecasts.
+        Map<String, Object> current = new HashMap<>(getConfig().getProperties());
+        Map<String, Object> previous = appliedConfiguration;
+        appliedConfiguration = current;
+        if (previous != null && !previous.equals(current)) {
+            // A new API key has its own quota, so the 429 cooldown of the previous key no longer applies.
+            // Other edits keep the cooldown. Cleared in the same task, as calmDownEnd is used on this scheduler.
+            boolean apiKeyChanged = !Objects.toString(previous.get("apiKey"), EMPTY)
+                    .equals(Objects.toString(current.get("apiKey"), EMPTY));
+            sequentialScheduler.execute(() -> {
+                if (apiKeyChanged) {
+                    calmDownEnd = Instant.MIN;
+                }
+                planes.forEach(ForecastSolarPlaneHandler::resetForecast);
+            });
+        }
         updateStatus(ThingStatus.UNKNOWN);
         refreshJob = sequentialScheduler.scheduleWithFixedDelay(this::updateData, 0, REFRESH_ACTUAL_INTERVAL,
                 TimeUnit.MINUTES);

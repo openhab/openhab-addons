@@ -13,6 +13,7 @@
 package org.openhab.binding.homekit.internal.enums;
 
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -110,8 +111,9 @@ public enum ServiceType {
      */
     @Override
     public String toString() {
-        return Arrays.stream(name().split("_")).map(
-                word -> word.isEmpty() ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1).toLowerCase())
+        return Arrays.stream(name().split("_"))
+                .map(word -> word.isEmpty() ? word
+                        : Character.toUpperCase(word.charAt(0)) + word.substring(1).toLowerCase(Locale.ROOT))
                 .collect(Collectors.joining(" "));
     }
 }

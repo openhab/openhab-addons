@@ -78,12 +78,15 @@ public class ViessmannAccountHandler extends BaseBridgeHandler implements ApiInt
 
     private final Storage<String> stateStorage;
 
+    private static final long INITIAL_LOGIN_RETRY_SECONDS = 15;
+    private static final long MAX_LOGIN_RETRY_SECONDS = 300;
+
     private static final String STORED_API_CALLS = "apiCalls";
 
     private final HttpClient httpClient;
     private final @Nullable String callbackUrl;
 
-    private @NonNullByDefault({}) ViessmannApi api;
+    private volatile @NonNullByDefault({}) ViessmannApi api;
 
     protected @Nullable ViessmannAccountDiscoveryService discoveryService;
 
@@ -169,7 +172,7 @@ public class ViessmannAccountHandler extends BaseBridgeHandler implements ApiInt
     }
 
     @Override
-    public void dispose() {
+    public synchronized void dispose() {
         disposed = true;
 
         ScheduledFuture<?> currentInitJob = initJob;
@@ -191,7 +194,7 @@ public class ViessmannAccountHandler extends BaseBridgeHandler implements ApiInt
     }
 
     @Override
-    public void initialize() {
+    public synchronized void initialize() {
         logger.debug("Initialize Viessmann Account service");
 
         this.config = getConfigAs(AccountConfiguration.class);
@@ -204,29 +207,79 @@ public class ViessmannAccountHandler extends BaseBridgeHandler implements ApiInt
         disposed = false;
         migrateChannelIds();
 
-        api = new ViessmannApi(this.config.apiKey, httpClient, this.config.user, this.config.password,
-                this.config.installationId, this.config.gatewaySerial, callbackUrl);
-        api.createOAuthClientService(this);
+        ViessmannApi currentApi = createApi();
+        api = currentApi;
+        initJob = scheduleInitialization(() -> initializeAccount(currentApi, INITIAL_LOGIN_RETRY_SECONDS), 0);
+    }
 
-        initJob = scheduler.schedule(() -> {
-            if (disposed) {
+    ViessmannApi createApi() {
+        ViessmannApi currentApi = new ViessmannApi(config.apiKey, httpClient, config.user, config.password,
+                config.installationId, config.gatewaySerial, callbackUrl);
+        currentApi.createOAuthClientService(this);
+        return currentApi;
+    }
+
+    ScheduledFuture<?> scheduleInitialization(Runnable task, long delaySeconds) {
+        return scheduler.schedule(task, delaySeconds, TimeUnit.SECONDS);
+    }
+
+    private void initializeAccount(ViessmannApi currentApi, long retryDelaySeconds) {
+        if (disposed || !currentApi.equals(api)) {
+            return;
+        }
+        try {
+            if (!currentApi.doAuthorize()) {
+                retryAccountInitialization(currentApi, retryDelaySeconds);
                 return;
             }
-            try {
-                if (api.doAuthorize()) {
-                    getAllGateways();
-                    if (!gatewaysList.isEmpty() && !disposed) {
-                        updateProperty("pollingInterval [s]", String.valueOf(pollingInterval));
-                        startViessmannBridgePolling(pollingInterval, 1);
-                        updateBridgeStatus(ThingStatus.ONLINE);
-                    }
+        } catch (RuntimeException e) {
+            logger.debug("Viessmann account initialization failed ({})", e.getClass().getSimpleName());
+            retryAccountInitialization(currentApi, retryDelaySeconds);
+            return;
+        }
+
+        try {
+            if (disposed || !currentApi.equals(api)) {
+                return;
+            }
+            InstallationDTO installations = currentApi.getInstallationsAndGateways(this);
+            synchronized (this) {
+                if (disposed || !currentApi.equals(api)) {
+                    return;
                 }
-            } catch (Exception e) {
-                if (!disposed) {
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                initJob = null;
+                countApiCalls();
+                updateGateways(installations);
+                if (!gatewaysList.isEmpty()) {
+                    updateProperty("pollingInterval [s]", String.valueOf(pollingInterval));
+                    startViessmannBridgePolling(pollingInterval, 1);
+                    updateBridgeStatus(ThingStatus.ONLINE);
                 }
             }
-        }, 0, TimeUnit.SECONDS);
+        } catch (RuntimeException e) {
+            synchronized (this) {
+                if (!disposed && currentApi.equals(api)) {
+                    initJob = null;
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Unable to initialize Viessmann gateways");
+                }
+            }
+        }
+    }
+
+    private synchronized void retryAccountInitialization(ViessmannApi currentApi, long delaySeconds) {
+        if (disposed || !currentApi.equals(api)) {
+            return;
+        }
+        if (thing.getStatusInfo().getStatusDetail() != ThingStatusDetail.CONFIGURATION_ERROR) {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Unable to authorize the Viessmann account");
+        }
+        if (callbackUrl == null) {
+            initJob = null;
+            return;
+        }
+        long nextDelay = Math.min(delaySeconds * 2, MAX_LOGIN_RETRY_SECONDS);
+        logger.debug("Retrying Viessmann account login in {} seconds", delaySeconds);
+        initJob = scheduleInitialization(() -> initializeAccount(currentApi, nextDelay), delaySeconds);
     }
 
     private void migrateChannelIds() {
@@ -293,29 +346,19 @@ public class ViessmannAccountHandler extends BaseBridgeHandler implements ApiInt
         }
     }
 
-    private void getAllGateways() {
-        logger.trace("Loading Gateway List from Viessmann Account");
-        try {
-            InstallationDTO installations = api.getInstallationsAndGateways(this);
-            countApiCalls();
-            if (installations != null) {
-                List<Data> installationsData = installations.data;
-                for (Data installation : installationsData) {
-                    Integer installationId = installation.id;
-                    List<Gateway> gateways = installation.gateways;
-                    for (Gateway gateway : gateways) {
-                        String gatewayType = gateway.gatewayType;
-                        String serial = gateway.serial;
-                        if (!gatewaysList.contains(serial)) {
-                            gatewaysList.add(serial);
-                            serialToInstallationId.put(serial, installationId);
-                            serialToGatewayType.put(serial, gatewayType);
-                        }
-                    }
+    private void updateGateways(@Nullable InstallationDTO installations) {
+        if (installations == null) {
+            return;
+        }
+        for (Data installation : installations.data) {
+            for (Gateway gateway : installation.gateways) {
+                String serial = gateway.serial;
+                if (!gatewaysList.contains(serial)) {
+                    gatewaysList.add(serial);
+                    serialToInstallationId.put(serial, installation.id);
+                    serialToGatewayType.put(serial, gateway.gatewayType);
                 }
             }
-        } catch (JsonSyntaxException | IllegalStateException e) {
-            logger.warn("[getAllGateways] Parsing Viessmann response fails: {}", e.getMessage());
         }
     }
 
@@ -583,8 +626,16 @@ public class ViessmannAccountHandler extends BaseBridgeHandler implements ApiInt
     }
 
     @Override
+    public synchronized void updateAuthStatus(ViessmannApi source, ThingStatus status,
+            @Nullable ThingStatusDetail detail, @Nullable String message) {
+        if (!disposed && source.equals(api)) {
+            ApiInterface.super.updateAuthStatus(source, status, detail, message);
+        }
+    }
+
+    @Override
     public void updateBridgeStatus(@Nullable ThingStatus status) {
-        if (status != null) {
+        if (!disposed && status != null) {
             updateStatus(status);
         }
     }
@@ -592,7 +643,7 @@ public class ViessmannAccountHandler extends BaseBridgeHandler implements ApiInt
     @Override
     public void updateBridgeStatusExtended(@Nullable ThingStatus status, @Nullable ThingStatusDetail statusDetail,
             @Nullable String statusMessage) {
-        if (status != null && statusDetail != null && statusMessage != null) {
+        if (!disposed && status != null && statusDetail != null && statusMessage != null) {
             if (statusDetail == ThingStatusDetail.NONE) {
                 updateStatus(status, statusMessage);
             } else {

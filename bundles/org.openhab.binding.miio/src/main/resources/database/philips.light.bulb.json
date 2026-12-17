@@ -51,22 +51,32 @@
 			},
 			{
 				"property": "cct",
-				"friendlyName": "Correlated Color Temperature",
-				"channel": "cct",
+				"friendlyName": "Color Temperature",
+				"channel": "color_temperature",
+				"channelType": "system:color-temperature",
 				"type": "Dimmer",
 				"refresh": true,
+				"transformation": "reversePercent-1,100",
 				"ChannelGroup": "actions",
 				"actions": [
 					{
 						"command": "set_cct",
-						"parameterType": "NUMBER"
+						"parameterType": "NUMBER",
+						"condition": {
+							"name": "ReversePercent",
+							"parameters": [
+								1,
+								100
+							]
+						}
 					}
 				],
 				"category": "colorlight",
 				"tags": [
 					"Control",
 					"ColorTemperature"
-				]
+				],
+				"readmeComment": "0 is cold, 100 is warm (the Mi Home app shows 1 as warm and 100 as cold)."
 			},
 			{
 				"property": "snm",

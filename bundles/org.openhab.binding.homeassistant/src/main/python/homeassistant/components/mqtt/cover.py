@@ -59,14 +59,50 @@ from .const import (
     DEFAULT_POSITION_OPEN,
     DEFAULT_RETAIN,
     DEFAULT_STATE_STOPPED,
-    DEFAULT_TILT_CLOSED_POSITION,
     DEFAULT_TILT_MAX,
     DEFAULT_TILT_MIN,
-    DEFAULT_TILT_OPEN_POSITION,
     DEFAULT_TILT_OPTIMISTIC,
 )
 from .schemas import MQTT_ENTITY_COMMON_SCHEMA
 from .util import valid_publish_topic, valid_subscribe_topic
+
+
+CONF_CLOSED_TILT_POSITIONS = "closed_tilt_positions"
+CONF_OPEN_TILT_POSITION = "open_tilt_position"
+CONF_TILT_END_ANGLE = "tilt_end_angle"
+CONF_TILT_START_ANGLE = "tilt_start_angle"
+
+LEGACY_TILT_OPTIONS = (CONF_TILT_OPEN_POSITION, CONF_TILT_CLOSED_POSITION)
+
+TILT_POSITION_OPTIONS = (
+    CONF_TILT_START_ANGLE,
+    CONF_TILT_END_ANGLE,
+    CONF_OPEN_TILT_POSITION,
+    CONF_CLOSED_TILT_POSITIONS,
+)
+
+
+def resolve_tilt_positions(config: ConfigType) -> tuple[int, list[int]]:
+    """Return the open and closed tilt positions, as the cover entity derives them."""
+    start: int | None = config.get(CONF_TILT_START_ANGLE)
+    end: int | None = config.get(CONF_TILT_END_ANGLE)
+    if (open_position := config.get(CONF_OPEN_TILT_POSITION)) is None:
+        if start is None or end is None:
+            open_position = 100
+        else:
+            open_position = min(max(round(-start * 100 / (end - start)), 0), 100)
+    closed_positions: list[int] | None
+    if (closed_positions := config.get(CONF_CLOSED_TILT_POSITIONS)) is None:
+        if start is None or end is None:
+            closed_positions = [100 if open_position == 0 else 0]
+        else:
+            flattest = max(abs(start), abs(end))
+            closed_positions = [
+                position
+                for position, angle in ((0, start), (100, end))
+                if abs(angle) == flattest
+            ]
+    return open_position, closed_positions
 
 
 def validate_options(config: ConfigType) -> ConfigType:
@@ -111,6 +147,37 @@ def validate_options(config: ConfigType) -> ConfigType:
             f" '{CONF_TILT_STATUS_TOPIC}'."
         )
 
+    if (CONF_TILT_START_ANGLE in config) != (CONF_TILT_END_ANGLE in config):
+        raise vol.Invalid(
+            f"'{CONF_TILT_START_ANGLE}' must be set together with"
+            f" '{CONF_TILT_END_ANGLE}'."
+        )
+
+    if (
+        CONF_TILT_START_ANGLE in config
+        and config[CONF_TILT_START_ANGLE] == config[CONF_TILT_END_ANGLE]
+    ):
+        raise vol.Invalid(
+            f"'{CONF_TILT_START_ANGLE}' and '{CONF_TILT_END_ANGLE}' must differ."
+        )
+
+    if any(option in config for option in LEGACY_TILT_OPTIONS) and any(
+        option in config for option in TILT_POSITION_OPTIONS
+    ):
+        raise vol.Invalid(
+            f"'{CONF_TILT_OPEN_POSITION}' and '{CONF_TILT_CLOSED_POSITION}' cannot"
+            f" be used together with '{CONF_TILT_START_ANGLE}',"
+            f" '{CONF_TILT_END_ANGLE}', '{CONF_OPEN_TILT_POSITION}' or"
+            f" '{CONF_CLOSED_TILT_POSITIONS}'."
+        )
+
+    open_position, closed_positions = resolve_tilt_positions(config)
+    if open_position in closed_positions:
+        raise vol.Invalid(
+            f"The open tilt position {open_position} must not be one of the closed"
+            f" tilt positions {closed_positions}."
+        )
+
     return config
 
 
@@ -141,13 +208,23 @@ _PLATFORM_SCHEMA_BASE = MQTT_BASE_SCHEMA.extend(
         vol.Optional(CONF_STATE_OPENING, default=STATE_OPENING): cv.string,
         vol.Optional(CONF_STATE_STOPPED, default=DEFAULT_STATE_STOPPED): cv.string,
         vol.Optional(CONF_STATE_TOPIC): valid_subscribe_topic,
-        vol.Optional(
-            CONF_TILT_CLOSED_POSITION, default=DEFAULT_TILT_CLOSED_POSITION
-        ): int,
+        vol.Optional(CONF_TILT_CLOSED_POSITION): int,
         vol.Optional(CONF_TILT_COMMAND_TOPIC): valid_publish_topic,
         vol.Optional(CONF_TILT_MAX, default=DEFAULT_TILT_MAX): int,
         vol.Optional(CONF_TILT_MIN, default=DEFAULT_TILT_MIN): int,
-        vol.Optional(CONF_TILT_OPEN_POSITION, default=DEFAULT_TILT_OPEN_POSITION): int,
+        vol.Optional(CONF_TILT_OPEN_POSITION): int,
+        vol.Optional(CONF_TILT_START_ANGLE): vol.All(int, vol.Range(min=-90, max=90)),
+        vol.Optional(CONF_TILT_END_ANGLE): vol.All(int, vol.Range(min=-90, max=90)),
+        vol.Optional(CONF_OPEN_TILT_POSITION): vol.All(
+            int, vol.Range(min=0, max=100)
+        ),
+        vol.Optional(CONF_CLOSED_TILT_POSITIONS): vol.All(
+            cv.ensure_list,
+            [vol.In([0, 100])],
+            vol.Length(min=1),
+            vol.Unique(),
+            sorted,
+        ),
         vol.Optional(
             CONF_TILT_STATE_OPTIMISTIC, default=DEFAULT_TILT_OPTIMISTIC
         ): cv.boolean,

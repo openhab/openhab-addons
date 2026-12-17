@@ -106,8 +106,11 @@ public class PlugwiseHAController {
      * 
      * @throws PlugwiseHAException
      */
-    public void refresh() throws PlugwiseHAException {
-        domainObjects = this.getUpdatedDomainObjects();
+    public synchronized void refresh() throws PlugwiseHAException {
+        DomainObjects updatedDomainObjects = getUpdatedDomainObjects();
+        if (updatedDomainObjects != null) {
+            domainObjects = updatedDomainObjects;
+        }
     }
 
     // Public API methods
@@ -135,7 +138,7 @@ public class PlugwiseHAController {
             request.addPathParameter("class", "Gateway");
 
             DomainObjects domainObjects = executeRequest(request);
-            this.gatewayUpdateDateTime = ZonedDateTime.parse(request.getServerDateTime(), PlugwiseHAController.FORMAT);
+            // Preserve the delta cursor to include appliance and location changes in the next poll.
             domainObjects = mergeDomainObjects(domainObjects);
             return domainObjects.getGatewayInfo();
         }
@@ -268,11 +271,11 @@ public class PlugwiseHAController {
 
         if (localGatewayUpdateDateTime == null || localGatewayFullUpdateDateTime == null) {
             return getAndMergeDomainObjects();
-        } else if (localGatewayUpdateDateTime.isBefore(ZonedDateTime.now().minusSeconds(maxAgeSecondsRefresh))) {
-            return getUpdatedAndMergeDomainObjects(localGatewayUpdateDateTime.toEpochSecond());
         } else if (localGatewayFullUpdateDateTime
                 .isBefore(ZonedDateTime.now().minusMinutes(MAX_AGE_MINUTES_FULL_REFRESH))) {
             return getAndMergeDomainObjects();
+        } else if (localGatewayUpdateDateTime.isBefore(ZonedDateTime.now().minusSeconds(maxAgeSecondsRefresh))) {
+            return getUpdatedAndMergeDomainObjects(localGatewayUpdateDateTime.toEpochSecond());
         } else {
             return null;
         }
@@ -461,6 +464,7 @@ public class PlugwiseHAController {
         } else if (localDomainObjects != null && updatedDomainObjects == null) {
             return localDomainObjects;
         } else if (localDomainObjects != null && updatedDomainObjects != null) {
+            localDomainObjects.mergeGatewayInfo(updatedDomainObjects.getGatewayInfo());
             Appliances appliances = updatedDomainObjects.getAppliances();
             Locations locations = updatedDomainObjects.getLocations();
 

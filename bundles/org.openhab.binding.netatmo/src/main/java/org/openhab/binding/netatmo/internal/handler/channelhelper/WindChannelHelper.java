@@ -38,20 +38,14 @@ public class WindChannelHelper extends ChannelHelper {
 
     @Override
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
-        switch (channelId) {
-            case CHANNEL_WIND_ANGLE:
-                return toQuantityType(dashboard.getWindAngle(), MeasureClass.WIND_ANGLE);
-            case CHANNEL_WIND_STRENGTH:
-                return toQuantityType(dashboard.getWindStrength(), MeasureClass.WIND_SPEED);
-            case CHANNEL_GUST_ANGLE:
-                return toQuantityType(dashboard.getGustAngle(), MeasureClass.WIND_ANGLE);
-            case CHANNEL_GUST_STRENGTH:
-                return toQuantityType(dashboard.getGustStrength(), MeasureClass.WIND_SPEED);
-            case CHANNEL_MAX_WIND_STRENGTH:
-                return toQuantityType(dashboard.getMaxWindStr(), MeasureClass.WIND_SPEED);
-            case CHANNEL_DATE_MAX_WIND_STRENGTH:
-                return toDateTimeType(dashboard.getDateMaxWindStr());
-        }
-        return null;
+        return switch (channelId) {
+            case CHANNEL_WIND_ANGLE -> toQuantityType(dashboard.getWindAngle(), MeasureClass.WIND_ANGLE);
+            case CHANNEL_WIND_STRENGTH -> toQuantityType(dashboard.getWindStrength(), MeasureClass.WIND_SPEED);
+            case CHANNEL_GUST_ANGLE -> toQuantityType(dashboard.getGustAngle(), MeasureClass.WIND_ANGLE);
+            case CHANNEL_GUST_STRENGTH -> toQuantityType(dashboard.getGustStrength(), MeasureClass.WIND_SPEED);
+            case CHANNEL_MAX_WIND_STRENGTH -> toQuantityType(dashboard.getMaxWindStr(), MeasureClass.WIND_SPEED);
+            case CHANNEL_DATE_MAX_WIND_STRENGTH -> toDateTimeType(dashboard.getDateMaxWindStr());
+            default -> super.internalGetDashboard(channelId, dashboard);
+        };
     }
 }

@@ -179,7 +179,7 @@ public class LutronMdnsBridgeDiscoveryService implements MDNSDiscoveryParticipan
         if (serial == null) {
             return null;
         } else {
-            if (DEVCLASS_CASETA_SB.equals(devclass)) {
+            if (DEVCLASS_CASETA_SB.equals(devclass) || DEVCLASS_RA3.equals(devclass)) {
                 return new ThingUID(THING_TYPE_LEAPBRIDGE, serial);
             } else {
                 return new ThingUID(THING_TYPE_IPBRIDGE, serial);

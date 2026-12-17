@@ -42,6 +42,7 @@ from .const import (
     CONF_JSON_ATTRS_TEMPLATE,
     CONF_JSON_ATTRS_TOPIC,
     CONF_MANUFACTURER,
+    CONF_MESSAGE_EXPIRY_INTERVAL,
     CONF_OBJECT_ID,
     CONF_ORIGIN,
     CONF_PAYLOAD_AVAILABLE,
@@ -54,12 +55,17 @@ from .const import (
     CONF_SW_VERSION,
     CONF_TOPIC,
     CONF_VIA_DEVICE,
+    CONF_VISIBLE_BY_DEFAULT,
     DEFAULT_PAYLOAD_AVAILABLE,
     DEFAULT_PAYLOAD_NOT_AVAILABLE,
     ENTITY_PLATFORMS,
-    SUPPORTED_COMPONENTS,
 )
-from .util import valid_publish_topic, valid_qos_schema, valid_subscribe_topic
+from .util import (
+    valid_encoding,
+    valid_publish_topic,
+    valid_qos_schema,
+    valid_subscribe_topic,
+)
 
 # Device discovery options that are also available at entity component level
 SHARED_OPTIONS = [
@@ -68,8 +74,11 @@ SHARED_OPTIONS = [
     CONF_AVAILABILITY_TEMPLATE,
     CONF_AVAILABILITY_TOPIC,
     CONF_COMMAND_TOPIC,
+    CONF_ENCODING,
+    CONF_MESSAGE_EXPIRY_INTERVAL,
     CONF_PAYLOAD_AVAILABLE,
     CONF_PAYLOAD_NOT_AVAILABLE,
+    CONF_QOS,
     CONF_STATE_TOPIC,
 ]
 
@@ -125,6 +134,13 @@ def validate_device_has_at_least_one_identifier(value: ConfigType) -> ConfigType
     )
 
 
+def remove_self_referencing_via_device(value: ConfigType) -> ConfigType:
+    """Remove a via_device that references one of the device's own identifiers."""
+    if value.get(CONF_VIA_DEVICE) in value[CONF_IDENTIFIERS]:
+        return {key: item for key, item in value.items() if key != CONF_VIA_DEVICE}
+    return value
+
+
 MQTT_ENTITY_DEVICE_INFO_SCHEMA = vol.All(
     cv.deprecated(CONF_DEPRECATED_VIA_HUB, CONF_VIA_DEVICE),
     vol.Schema(
@@ -148,6 +164,7 @@ MQTT_ENTITY_DEVICE_INFO_SCHEMA = vol.All(
         }
     ),
     validate_device_has_at_least_one_identifier,
+    remove_self_referencing_via_device,
 )
 
 
@@ -161,6 +178,14 @@ MQTT_ORIGIN_INFO_SCHEMA = vol.All(
     ),
 )
 
+
+def valid_message_expiry_interval(value: Any) -> int:
+    """Return Message Expiry Interval in seconds."""
+    if isinstance(value, int):
+        return cv.positive_int(value)
+    return int(cv.positive_time_period_dict(value).total_seconds())
+
+
 MQTT_ENTITY_COMMON_SCHEMA = _MQTT_AVAILABILITY_SCHEMA.extend(
     {
         vol.Optional(CONF_DEVICE): MQTT_ENTITY_DEVICE_INFO_SCHEMA,
@@ -173,7 +198,9 @@ MQTT_ENTITY_COMMON_SCHEMA = _MQTT_AVAILABILITY_SCHEMA.extend(
         vol.Optional(CONF_JSON_ATTRS_TEMPLATE): cv.template,
         vol.Optional(CONF_DEFAULT_ENTITY_ID): cv.string,
         vol.Optional(CONF_OBJECT_ID): cv.string,
+        vol.Optional(CONF_MESSAGE_EXPIRY_INTERVAL): valid_message_expiry_interval,
         vol.Optional(CONF_UNIQUE_ID): cv.string,
+        vol.Optional(CONF_VISIBLE_BY_DEFAULT, default=True): cv.boolean,
     }
 )
 
@@ -192,7 +219,8 @@ def check_unique_id(config: dict[str, Any]) -> dict[str, Any]:
 
 _COMPONENT_CONFIG_SCHEMA = vol.All(
     vol.Schema(
-        {vol.Required(CONF_PLATFORM): vol.In(SUPPORTED_COMPONENTS)},
+        # Discovery skips unknown platforms individually after validating the device payload.
+        {vol.Required(CONF_PLATFORM): str},
     ).extend({}, extra=True),
     check_unique_id,
 )
@@ -205,6 +233,7 @@ DEVICE_DISCOVERY_SCHEMA = _MQTT_AVAILABILITY_SCHEMA.extend(
         vol.Optional(CONF_STATE_TOPIC): valid_subscribe_topic,
         vol.Optional(CONF_COMMAND_TOPIC): valid_publish_topic,
         vol.Optional(CONF_QOS): valid_qos_schema,
-        vol.Optional(CONF_ENCODING): cv.string,
+        vol.Optional(CONF_ENCODING): valid_encoding,
+        vol.Optional(CONF_MESSAGE_EXPIRY_INTERVAL): valid_message_expiry_interval,
     }
 )

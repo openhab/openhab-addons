@@ -51,6 +51,7 @@ import org.openhab.binding.unifi.internal.protect.api.pub.dto.events.RingEvent;
 import org.openhab.binding.unifi.internal.protect.config.UnifiProtectCameraConfiguration;
 import org.openhab.binding.unifi.internal.protect.config.UnifiProtectSnapshotConfig;
 import org.openhab.binding.unifi.internal.protect.config.UnifiProtectSnapshotConfig.Sequence;
+import org.openhab.binding.unifi.internal.protect.media.TalkbackRelay;
 import org.openhab.binding.unifi.internal.protect.media.UnifiMediaService;
 import org.openhab.binding.unifi.internal.protect.util.PrivacyZoneHelper;
 import org.openhab.binding.unifi.internal.protect.util.TranslationService;
@@ -77,6 +78,7 @@ import com.google.gson.JsonNull;
  * Child handler for a UniFi Protect Camera.
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Mathias Schindler - Create talkback sessions on demand
  * @author Joseph Matz - Ordered privacy commands and state publication
  */
 @NonNullByDefault
@@ -86,6 +88,9 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
 
     private final UnifiMediaService media;
     private boolean enableWebRTC = true;
+    private @Nullable TalkbackRelay talkbackRelay;
+    // Ignore late privacy callbacks and prevent a refresh from reopening the talkback relay after disposal.
+    private volatile boolean disposed;
     private final String baseSourceId;
     private final TranslationService translationService;
     // Channel types must be resolved in the thing's own namespace: a legacy unifiprotect:* thing needs
@@ -94,7 +99,6 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
     private final String channelTypeNamespace;
     private final Object privacyCommandLock = new Object();
     private CompletableFuture<Void> privacyCommand = CompletableFuture.completedFuture(null);
-    private volatile boolean privacyDisposed;
     private volatile long privacyGeneration;
 
     public UnifiProtectCameraHandler(Thing thing, UnifiMediaService media, TranslationService translationService,
@@ -109,7 +113,7 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
     @Override
     public void initialize() {
         synchronized (privacyCommandLock) {
-            privacyDisposed = false;
+            disposed = false;
             privacyGeneration++;
         }
         enableWebRTC = getConfigAs(UnifiProtectCameraConfiguration.class).enableWebRTC;
@@ -120,7 +124,7 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
     public void dispose() {
         CompletableFuture<Void> pendingPrivacyCommand;
         synchronized (privacyCommandLock) {
-            privacyDisposed = true;
+            disposed = true;
             privacyGeneration++;
             pendingPrivacyCommand = privacyCommand;
             privacyCommand = CompletableFuture.completedFuture(null);
@@ -128,6 +132,44 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
         pendingPrivacyCommand.cancel(false);
         super.dispose();
         media.unregisterHandler(this);
+        closeTalkbackRelay();
+    }
+
+    private synchronized @Nullable URI getTalkbackBackchannel(Camera privCamera) {
+        if (disposed) {
+            return null;
+        }
+        if (privCamera.featureFlags == null || !Boolean.TRUE.equals(privCamera.featureFlags.hasSpeaker)) {
+            closeTalkbackRelay();
+            return null;
+        }
+        TalkbackRelay relay = talkbackRelay;
+        if (relay == null) {
+            try {
+                // The talkback session is created by the relay when audio arrives, not here: an active session
+                // blocks talkback from the UniFi Protect apps until the camera expires it (about 40 minutes).
+                relay = new TalkbackRelay(getThing().getUID().getId(), () -> {
+                    String url = startTalkback().url;
+                    if (url == null) {
+                        throw new IOException("Talkback session without URL");
+                    }
+                    return url;
+                });
+                talkbackRelay = relay;
+            } catch (IOException e) {
+                logger.debug("Could not open talkback relay: {}", e.getMessage());
+                return null;
+            }
+        }
+        return relay.getLocalUri();
+    }
+
+    private synchronized void closeTalkbackRelay() {
+        TalkbackRelay relay = talkbackRelay;
+        talkbackRelay = null;
+        if (relay != null) {
+            relay.close();
+        }
     }
 
     private String privacyZoneOwner() {
@@ -143,7 +185,7 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
         CompletableFuture<Boolean> start = new CompletableFuture<>();
         CompletableFuture<Void> update;
         synchronized (privacyCommandLock) {
-            if (privacyDisposed) {
+            if (disposed) {
                 return;
             }
             long generation = privacyGeneration;
@@ -151,14 +193,13 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
             // Include state publication in the queue, not just the API request.
             update = privacyCommand.handle((ignored, failure) -> Boolean.TRUE).thenCompose(ignored -> start)
                     .thenCompose(ignored -> {
-                        if (privacyDisposed || generation != privacyGeneration || !api.equals(getApiClient())) {
+                        if (disposed || generation != privacyGeneration || !api.equals(getApiClient())) {
                             return CompletableFuture.completedFuture(null);
                         }
                         String owner = privacyZoneOwner();
                         return api.getPrivateClient().setCameraPrivacyMode(cameraId, enabled, owner)
                                 .thenAccept(camera -> {
-                                    if (!privacyDisposed && generation == privacyGeneration
-                                            && api.equals(getApiClient())) {
+                                    if (!disposed && generation == privacyGeneration && api.equals(getApiClient())) {
                                         updateState(CHANNEL_PRIVACY_MODE, OnOffType.from(
                                                 PrivacyZoneHelper.isPrivacyModeEnabled(camera.privacyZones, owner)));
                                     }
@@ -865,14 +906,7 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
 
         // Register new streams if available
         if (enableWebRTC && rtsps != null) {
-            URI bc = null;
-            try {
-                TalkbackSession talkback = startTalkback();
-                bc = URI.create(talkback.url);
-            } catch (IOException e) {
-                logger.debug("Talkback not supported: {}", e.getMessage());
-            }
-            final URI backChannel = bc;
+            final URI backChannel = getTalkbackBackchannel(privCamera);
             // streamId -> sources (backchannel + main stream)
             Map<String, List<URI>> streams = new LinkedHashMap<>();
             BiConsumer<String, @Nullable String> add = (type, url) -> {

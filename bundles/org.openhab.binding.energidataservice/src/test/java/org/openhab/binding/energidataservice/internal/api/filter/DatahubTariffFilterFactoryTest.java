@@ -105,7 +105,7 @@ public class DatahubTariffFilterFactoryTest {
         return Stream.of( //
                 Arguments.of("5790001095451", DateQueryParameter.of(DateQueryParameterType.START_OF_DAY),
                         List.of("AAL-NT-05", "AAL-NTR05"), List.of("Nettarif C time")), //
-                Arguments.of("5790000705184", DateQueryParameter.EMPTY, List.of("30TR_C_ET"),
+                Arguments.of("5790000705184", DateQueryParameter.EMPTY, List.of("30TR_C_ET", "30RE_C_ET"),
                         List.of("Nettarif C", "Nettarif C time")), //
                 Arguments.of("5790000682102", DateQueryParameter.of(LocalDate.of(2022, 10, 1)), List.of("IEV-NT-01"),
                         List.of("Nettarif C time")), //

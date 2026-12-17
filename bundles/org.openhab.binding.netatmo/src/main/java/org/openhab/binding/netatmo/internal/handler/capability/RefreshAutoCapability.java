@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.netatmo.internal.handler.capability;
 
+import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.PROPERTY_PROBING;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
@@ -19,7 +21,6 @@ import java.time.ZonedDateTime;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.netatmo.internal.api.NetatmoException;
-import org.openhab.binding.netatmo.internal.api.dto.NAObject;
 import org.openhab.binding.netatmo.internal.api.dto.NAThing;
 import org.openhab.binding.netatmo.internal.handler.CommonInterface;
 import org.openhab.core.thing.ThingStatus;
@@ -151,18 +152,20 @@ public class RefreshAutoCapability extends RefreshCapability {
     }
 
     @Override
-    protected void updateNAThing(NAThing newData) {
-        super.updateNAThing(newData);
-        if (consecutiveFailures > 0) {
-            logger.debug("{} recovered after {} failed polls", thingUID, consecutiveFailures);
-            consecutiveFailures = 0;
+    protected void internalSetNewData(Object newData) {
+        super.internalSetNewData(newData);
+        if (newData instanceof NAThing naThing) {
+            if (consecutiveFailures > 0) {
+                logger.debug("{} recovered after {} failed polls", thingUID, consecutiveFailures);
+                consecutiveFailures = 0;
+            }
+            dataTimestamp = naThing.getLastSeen() instanceof ZonedDateTime ls ? ls.toInstant() : null;
         }
-        dataTimestamp = newData.getLastSeen() instanceof ZonedDateTime ls ? ls.toInstant() : null;
     }
 
     @Override
-    protected void afterNewData(@Nullable NAObject newData) {
-        properties.put("probing", Boolean.valueOf(dataTimestamp == null).toString());
+    protected void afterNewData(Object newData) {
+        setProperty(PROPERTY_PROBING, Boolean.valueOf(dataTimestamp == null));
         super.afterNewData(newData);
     }
 }

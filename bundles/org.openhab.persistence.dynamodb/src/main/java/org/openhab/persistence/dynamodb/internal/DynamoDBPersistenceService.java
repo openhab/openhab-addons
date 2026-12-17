@@ -429,19 +429,19 @@ public class DynamoDBPersistenceService implements QueryablePersistenceService {
             final Item localItem = item;
             final Unit<?> itemUnit = localItem instanceof NumberItem ni ? ni.getUnit() : null;
             try {
-                @SuppressWarnings("null")
-                List<HistoricItem> results = itemsFuture.get().stream().map(dynamoItem -> {
-                    HistoricItem historicItem = dynamoItem.asHistoricItem(localItem, itemUnit);
-                    if (historicItem == null) {
-                        logger.warn(
-                                "Dynamo item {} serialized state '{}' cannot be converted to item {} {}. Item type changed since persistence. Ignoring",
-                                dynamoItem.getClass().getSimpleName(), dynamoItem.getState(),
-                                localItem.getClass().getSimpleName(), localItem.getName());
-                        return null;
-                    }
-                    logger.trace("Dynamo item {} converted to historic item: {}", localItem, historicItem);
-                    return historicItem;
-                }).filter(value -> value != null).collect(Collectors.toList());
+                List<HistoricItem> results = itemsFuture.get().stream()
+                        .<HistoricItem> mapMulti((dynamoItem, consumer) -> {
+                            HistoricItem historicItem = dynamoItem.asHistoricItem(localItem, itemUnit);
+                            if (historicItem == null) {
+                                logger.warn(
+                                        "Dynamo item {} serialized state '{}' cannot be converted to item {} {}. Item type changed since persistence. Ignoring",
+                                        dynamoItem.getClass().getSimpleName(), dynamoItem.getState(),
+                                        localItem.getClass().getSimpleName(), localItem.getName());
+                                return;
+                            }
+                            logger.trace("Dynamo item {} converted to historic item: {}", localItem, historicItem);
+                            consumer.accept(historicItem);
+                        }).collect(Collectors.toList());
                 logger.debug("Query completed in {} ms. Filter was {}",
                         Duration.between(start, Instant.now()).toMillis(), filterDescription);
                 return results;

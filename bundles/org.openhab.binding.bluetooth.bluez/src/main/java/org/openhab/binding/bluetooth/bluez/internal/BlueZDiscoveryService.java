@@ -87,6 +87,11 @@ public class BlueZDiscoveryService extends AbstractDiscoveryService {
             logger.warn("The DeviceManager is not available");
             return;
         }
+        if (!deviceManager.isBluezAvailable()) {
+            // bluetoothd is not running, e.g. no Bluetooth adapter; background discovery checks again later
+            logger.trace("org.bluez has no owner on the system bus, skipping the adapter scan");
+            return;
+        }
         // the first time the device manager is not null we can cancel background discovery
         stopBackgroundDiscovery();
         deviceManager.scanForBluetoothAdapters().stream()//

@@ -14,6 +14,7 @@ package org.openhab.binding.ecovacs.internal.handler;
 
 import static org.openhab.binding.ecovacs.internal.EcovacsBindingConstants.*;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -73,6 +74,8 @@ import org.openhab.binding.ecovacs.internal.api.model.CleanLogRecord;
 import org.openhab.binding.ecovacs.internal.api.model.CleanMode;
 import org.openhab.binding.ecovacs.internal.api.model.Component;
 import org.openhab.binding.ecovacs.internal.api.model.DeviceCapability;
+import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
+import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
 import org.openhab.binding.ecovacs.internal.api.model.MoppingWaterAmount;
 import org.openhab.binding.ecovacs.internal.api.model.NetworkInfo;
 import org.openhab.binding.ecovacs.internal.api.model.SuctionPower;
@@ -135,6 +138,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     private @Nullable CleanMode lastCleanMode;
     private @Nullable CleanMode lastActiveCleanMode;
     private Optional<String> lastDownloadedCleanMapUrl = Optional.empty();
+    private final CurrentMap currentMap = new CurrentMap();
     private long lastSuccessfulPollTimestamp;
     private int lastDefaultCleaningPasses = 1;
     private String serialNumber = "<unset>";
@@ -369,6 +373,18 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     }
 
     @Override
+    public void onMapPositionsUpdated(EcovacsDevice device, MapPositions positions) {
+        currentMap.setPositions(positions);
+        updateCurrentMapChannel();
+    }
+
+    @Override
+    public void onMapTraceUpdated(EcovacsDevice device, MapTrace trace) {
+        // the device reports its position as often as the trace, so the image is only updated with the position
+        currentMap.addTrace(trace);
+    }
+
+    @Override
     public void onEventStreamFailure(final EcovacsDevice device, Throwable error) {
         logger.debug("{}: Device connection failed, reconnecting", serialNumber, error);
         teardownAndScheduleReconnection();
@@ -397,7 +413,8 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     private void fetchInitialStateAndCommandValues(EcovacsDevice device)
             throws EcovacsApiException, InterruptedException {
         lastWasCharging = device.sendCommand(new GetChargeStateCommand()) == ChargeMode.CHARGING;
-        CleanMode mode = device.sendCommand(new GetCleanStateCommand());
+        CleanMode mode = device
+                .sendCommand(new GetCleanStateCommand(device.hasCapability(DeviceCapability.USES_WORK_STATE_QUERY)));
         if (mode.isActive()) {
             lastActiveCleanMode = mode;
         }
@@ -449,6 +466,10 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         if (!device.hasCapability(DeviceCapability.MAPPING)
                 || !device.hasCapability(DeviceCapability.EXTENDED_CLEAN_LOG_RECORD)) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_LAST_CLEAN_MAP);
+        }
+        if (!device.hasCapability(DeviceCapability.MAP_OUTLINES)) {
+            hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP);
+            hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP_ROOMS);
         }
         if (!device.hasCapability(DeviceCapability.READ_NETWORK_INFO)) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_WIFI_RSSI);
@@ -642,6 +663,28 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 }
             }
 
+            boolean mapLinked = isLinked(CHANNEL_ID_CURRENT_MAP);
+            if (device.hasCapability(DeviceCapability.MAP_OUTLINES)
+                    && (mapLinked || isLinked(CHANNEL_ID_CURRENT_MAP_ROOMS))) {
+                try {
+                    currentMap.refreshLayout(device);
+                    String rooms = currentMap.describeRooms();
+                    if (rooms != null) {
+                        updateState(CHANNEL_ID_CURRENT_MAP_ROOMS, new StringType(rooms));
+                    }
+                    // the rooms don't depend on the positions and the trace, which are only needed for the image
+                    if (mapLinked) {
+                        currentMap.refreshPositions(device);
+                        updateCurrentMapChannel();
+                    }
+                } catch (EcovacsApiException e) {
+                    if (e.isAuthFailure) {
+                        throw e;
+                    }
+                    logger.debug("{}: Fetching the map failed", serialNumber, e);
+                }
+            }
+
             if (device.hasCapability(DeviceCapability.CLEAN_SPEED_CONTROL)) {
                 SuctionPower power = device.sendCommand(new GetSuctionPowerCommand());
                 updateState(CHANNEL_ID_SUCTION_POWER, new StringType(SUCTION_POWER_MAPPING.getMappedValue(power)));
@@ -704,6 +747,20 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             scheduleNextPoll(-1);
         });
         logger.debug("{}: Data polling completed", serialNumber);
+    }
+
+    private void updateCurrentMapChannel() {
+        if (!isLinked(CHANNEL_ID_CURRENT_MAP)) {
+            return;
+        }
+        try {
+            byte[] image = currentMap.render();
+            if (image != null) {
+                updateState(CHANNEL_ID_CURRENT_MAP, new RawType(image, "image/png"));
+            }
+        } catch (IOException e) {
+            logger.debug("{}: Rendering the map failed", serialNumber, e);
+        }
     }
 
     private void updateStateAndCommandChannels() {

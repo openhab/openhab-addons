@@ -14,6 +14,7 @@ package org.openhab.binding.speedtest.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -39,10 +40,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -82,6 +87,16 @@ class SpeedtestHandlerTest {
               "result": { "persisted": false }
             }
             """, ResultContainer.class);
+    private static final SpeedtestHandler.CommandResult VERSION = new SpeedtestHandler.CommandResult(
+            "Speedtest by Ookla 1.2.0.84 (ea6b6773cf) Linux/x86_64-linux-musl" + System.lineSeparator(), 0);
+    private static final ResultContainer RATE_LIMITED = new Gson().fromJson("""
+            {
+              "type": "log",
+              "timestamp": "2026-10-02T10:00:00Z",
+              "message": "Limit reached: 429 Too Many Requests",
+              "level": "error"
+            }
+            """, ResultContainer.class);
 
     private Thing thing;
     private ThingHandlerCallback callback;
@@ -111,6 +126,51 @@ class SpeedtestHandlerTest {
 
         verify(callback, never()).stateUpdated(any(), any());
         verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    @Test
+    void manualRunWithPartialResultSetsStatusAndResetsTrigger() throws Exception {
+        ResultContainer partialResult = new Gson().fromJson("""
+                {
+                  "type": "result",
+                  "timestamp": "2026-10-02T10:00:00Z",
+                  "ping": { "jitter": "1.0", "latency": "10.0" },
+                  "isp": "Example ISP",
+                  "interface": { "internalIp": "192.0.2.1", "externalIp": "198.51.100.1" },
+                  "server": { "id": 1, "name": "Example", "location": "Test City" },
+                  "result": { "persisted": false }
+                }
+                """, ResultContainer.class);
+        BlockingSpeedtestHandler handler = createHandler(partialResult);
+        handler.executableAvailable = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        ChannelUID triggerChannel = new ChannelUID(thing.getUID(), SpeedtestBindingConstants.TRIGGER_TEST);
+        handler.releaseRequest();
+
+        handler.handleCommand(triggerChannel, OnOffType.ON);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+        assertEquals("@text/offline.communication-error.no-result [\"incomplete result: missing download upload\"]",
+                reportedStatuses.get(0).getDescription());
+        verify(callback).stateUpdated(triggerChannel, OnOffType.OFF);
+    }
+
+    @Test
+    void manualRunWithExceptionSetsStatusAndResetsTrigger() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(RESULT);
+        handler.throwAfterRelease = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        ChannelUID triggerChannel = new ChannelUID(thing.getUID(), SpeedtestBindingConstants.TRIGGER_TEST);
+        handler.releaseRequest();
+
+        handler.handleCommand(triggerChannel, OnOffType.ON);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+        assertEquals("@text/offline.communication-error.no-result [\"test failure\"]",
+                reportedStatuses.get(0).getDescription());
+        verify(callback).stateUpdated(triggerChannel, OnOffType.OFF);
     }
 
     @Test
@@ -289,6 +349,250 @@ class SpeedtestHandlerTest {
     }
 
     @Test
+    void transientCliFailureSetsCommunicationErrorAndKeepsChannels() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(RATE_LIMITED);
+        handler.executableAvailable = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+
+        handler.releaseRequest();
+        handler.getSpeed(0);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatus.OFFLINE, reportedStatuses.get(0).getStatus());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+        assertEquals("@text/offline.communication-error.rate-limit [\"Limit reached: 429 Too Many Requests\"]",
+                reportedStatuses.get(0).getDescription());
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void runWithoutOutputSetsCommunicationError() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(null);
+        handler.executableAvailable = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+
+        handler.releaseRequest();
+        handler.getSpeed(0);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+        String description = reportedStatuses.get(0).getDescription();
+        assertNotNull(description);
+        assertTrue(description.startsWith("@text/offline.communication-error.no-result [\""));
+    }
+
+    @Test
+    void successfulRunAfterFailureSetsThingOnline() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(RATE_LIMITED);
+        handler.executableAvailable = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        handler.releaseRequest();
+
+        handler.runSpeedTest();
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+
+        handler.result = RESULT;
+        handler.runSpeedTest();
+        assertEquals(ThingStatus.ONLINE, reportedStatuses.get(reportedStatuses.size() - 1).getStatus());
+    }
+
+    @Test
+    void unknownServerIsConfigurationError() throws Exception {
+        ResultContainer unknownServer = new Gson().fromJson("""
+                {
+                  "type": "log",
+                  "timestamp": "2026-10-02T10:00:00Z",
+                  "message": "Configuration - No servers defined (NoServersException)",
+                  "level": "error"
+                }
+                """, ResultContainer.class);
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put("execPath", "test-speedtest");
+        configuration.put("serverID", "12345");
+        configuration.put("refreshInterval", 0);
+        when(thing.getConfiguration()).thenReturn(new Configuration(configuration));
+        ConfiguredSpeedtestHandler handler = new ConfiguredSpeedtestHandler(thing, timeZoneProvider, unknownServer);
+        handler.setCallback(callback);
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+
+        try {
+            handler.initialize();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (reportedStatuses.stream().noneMatch(status -> status.getStatus() == ThingStatus.ONLINE)) {
+                assertTrue(System.nanoTime() - deadline < 0, "Thing did not go ONLINE");
+                Thread.sleep(10);
+            }
+
+            handler.runSpeedTest();
+        } finally {
+            handler.dispose();
+        }
+
+        assertTrue(handler.arguments.stream().anyMatch(arguments -> arguments.endsWith(" -s 12345")));
+        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, lastStatus.getStatusDetail());
+        assertEquals("@text/offline.configuration-error.server", lastStatus.getDescription());
+    }
+
+    @Test
+    void versionProbeThatCouldNotRunIsRetried() throws Exception {
+        NoVersionHandler handler = createNoVersionHandler("sh: 1: /usr/bin/speedtest: Text file busy", 126);
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        try {
+            handler.initialize();
+            assertNotNull(handler.retries.poll(1, TimeUnit.SECONDS));
+        } finally {
+            handler.dispose();
+        }
+        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, lastStatus.getStatusDetail());
+        assertEquals("@text/offline.communication-error.init", lastStatus.getDescription());
+    }
+
+    @Test
+    void versionProbeThatWasNotFoundIsConfigurationError() throws Exception {
+        NoVersionHandler handler = createNoVersionHandler("sh: 1: /usr/bin/speedtest: not found", 127);
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        try {
+            handler.initialize();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (reportedStatuses.size() < 2) {
+                assertTrue(System.nanoTime() - deadline < 0, "Status not updated");
+                Thread.sleep(10);
+            }
+        } finally {
+            handler.dispose();
+        }
+        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, lastStatus.getStatusDetail());
+        assertEquals("@text/offline.configuration-error.exec", lastStatus.getDescription());
+        assertTrue(handler.retries.isEmpty());
+    }
+
+    @Test
+    void versionProbeOfOtherToolIsConfigurationError() throws Exception {
+        NoVersionHandler handler = createNoVersionHandler("speedtest: error: unrecognized arguments: -V", 2);
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        try {
+            handler.initialize();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (reportedStatuses.size() < 2) {
+                assertTrue(System.nanoTime() - deadline < 0, "Status not updated");
+                Thread.sleep(10);
+            }
+        } finally {
+            handler.dispose();
+        }
+        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, lastStatus.getStatusDetail());
+        assertEquals("@text/offline.configuration-error.type", lastStatus.getDescription());
+        assertTrue(handler.retries.isEmpty());
+    }
+
+    private NoVersionHandler createNoVersionHandler(String version, int exitStatus) {
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put("execPath", "test-speedtest");
+        configuration.put("refreshInterval", 0);
+        when(thing.getConfiguration()).thenReturn(new Configuration(configuration));
+        NoVersionHandler handler = new NoVersionHandler(thing, timeZoneProvider);
+        handler.version = version;
+        handler.exitStatus = exitStatus;
+        handler.setCallback(callback);
+        return handler;
+    }
+
+    @Test
+    void initializationRetryAfterDisposeDoesNotRunCli() throws Exception {
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put("execPath", "test-speedtest");
+        configuration.put("refreshInterval", 0);
+        when(thing.getConfiguration()).thenReturn(new Configuration(configuration));
+        NoVersionHandler handler = new NoVersionHandler(thing, timeZoneProvider);
+        handler.setCallback(callback);
+
+        handler.initialize();
+        Runnable retry = handler.retries.poll(1, TimeUnit.SECONDS);
+        assertNotNull(retry);
+        handler.dispose();
+
+        // a retry job that was already started when dispose() cancelled it
+        retry.run();
+        assertEquals(1, handler.versionRequests.get());
+        assertTrue(handler.retries.isEmpty());
+    }
+
+    @Test
+    void initializationRetryDelayDoublesUpToMaximum() {
+        assertEquals(0, SpeedtestHandler.backoffMinutes(0, 1, 60));
+        assertEquals(1, SpeedtestHandler.backoffMinutes(1, 1, 60));
+        assertEquals(2, SpeedtestHandler.backoffMinutes(2, 1, 60));
+        assertEquals(32, SpeedtestHandler.backoffMinutes(6, 1, 60));
+        assertEquals(60, SpeedtestHandler.backoffMinutes(7, 1, 60));
+        assertEquals(60, SpeedtestHandler.backoffMinutes(100, 1, 60));
+    }
+
+    @Test
+    void failedInitializationIsRetriedUntilSuccessful() throws Exception {
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put("execPath", "test-speedtest");
+        configuration.put("refreshInterval", 0);
+        when(thing.getConfiguration()).thenReturn(new Configuration(configuration));
+        NoVersionHandler handler = new NoVersionHandler(thing, timeZoneProvider);
+        handler.setCallback(callback);
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+
+        try {
+            handler.initialize();
+            Runnable firstRetry = handler.retries.poll(1, TimeUnit.SECONDS);
+            assertNotNull(firstRetry);
+            assertEquals(1, handler.versionRequests.get());
+            assertEquals(List.of(1L), handler.retryDelays);
+            ThingStatusInfo status = reportedStatuses.get(reportedStatuses.size() - 1);
+            assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, status.getStatusDetail());
+            assertEquals("@text/offline.communication-error.init", status.getDescription());
+
+            // the retry fails again and schedules the next retry with a longer delay
+            firstRetry.run();
+            assertEquals(2, handler.versionRequests.get());
+            assertEquals(List.of(1L, 2L), handler.retryDelays);
+            Runnable secondRetry = handler.retries.poll();
+            assertNotNull(secondRetry);
+
+            // the next retry succeeds
+            handler.version = "Speedtest by Ookla 1.2.0.84 (ea6b6773cf) Linux/x86_64-linux-musl";
+            secondRetry.run();
+            assertEquals(3, handler.versionRequests.get());
+            assertEquals(ThingStatus.ONLINE, reportedStatuses.get(reportedStatuses.size() - 1).getStatus());
+            assertTrue(handler.retries.isEmpty());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    private List<ThingStatusInfo> recordStatuses() {
+        List<ThingStatusInfo> reportedStatuses = new CopyOnWriteArrayList<>();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            reportedStatuses.add(invocation.getArgument(1));
+            return null;
+        }).when(callback).statusUpdated(any(), any());
+        return reportedStatuses;
+    }
+
+    @Test
+    void failedRunWithMissingExecutableIsConfigurationError() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(RATE_LIMITED);
+        handler.executableAvailable = false;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+
+        handler.releaseRequest();
+        handler.getSpeed(0);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatus.OFFLINE, reportedStatuses.get(0).getStatus());
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+    }
+
+    @Test
     void stalePollingExceptionDoesNotSetThingOffline() throws Exception {
         BlockingSpeedtestHandler handler = createHandler(RESULT);
         handler.throwAfterRelease = true;
@@ -312,6 +616,17 @@ class SpeedtestHandlerTest {
                 : "sleep 5";
 
         assertTimeoutPreemptively(Duration.ofSeconds(3), () -> handler.executeCmd(command, 100));
+    }
+
+    @Test
+    void commandWaitingForInputDoesNotBlockUntilTimeout() {
+        BlockingSpeedtestHandler handler = createHandler(null);
+        String command = SpeedtestHandler.getOperatingSystemType() == SpeedtestHandler.OS.WINDOWS
+                ? "set /p answer= & echo done"
+                : "read answer; echo done";
+
+        String output = assertTimeoutPreemptively(Duration.ofSeconds(3), () -> handler.executeCmd(command, 10000));
+        assertTrue(output.contains("done"));
     }
 
     @Test
@@ -492,7 +807,7 @@ class SpeedtestHandlerTest {
 
         @Override
         protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
-            if (type == String.class) {
+            if (type == SpeedtestHandler.CommandResult.class) {
                 versionRequestThread.set(Thread.currentThread());
                 versionRequestStarted.countDown();
                 boolean interrupted = false;
@@ -508,12 +823,89 @@ class SpeedtestHandlerTest {
                     Thread.currentThread().interrupt();
                 }
                 versionRequestFinished.countDown();
-                return type.cast("Speedtest by Ookla 1.0" + System.lineSeparator());
+                return type.cast(VERSION);
             }
 
             ResultsContainerServerList serverList = new ResultsContainerServerList();
             serverList.servers = List.of();
             return type.cast(serverList);
+        }
+    }
+
+    private static class ConfiguredSpeedtestHandler extends SpeedtestHandler {
+        final List<String> arguments = new CopyOnWriteArrayList<>();
+        private final ResultContainer result;
+
+        ConfiguredSpeedtestHandler(Thing thing, TimeZoneProvider timeZoneProvider, ResultContainer result) {
+            super(thing, timeZoneProvider);
+            this.result = result;
+        }
+
+        @Override
+        public boolean checkConfig(String execPath) {
+            return true;
+        }
+
+        @Override
+        public boolean checkFileExists(File file) {
+            return true;
+        }
+
+        @Override
+        public boolean checkFileExecutable(File file) {
+            return true;
+        }
+
+        @Override
+        protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
+            this.arguments.add(arguments);
+            if (type == SpeedtestHandler.CommandResult.class) {
+                return type.cast(VERSION);
+            }
+            return type == ResultContainer.class ? type.cast(result) : null;
+        }
+    }
+
+    private static class NoVersionHandler extends SpeedtestHandler {
+        final AtomicInteger versionRequests = new AtomicInteger();
+        final BlockingQueue<Runnable> retries = new LinkedBlockingQueue<>();
+        final List<Long> retryDelays = new CopyOnWriteArrayList<>();
+        volatile String version = "";
+        volatile int exitStatus = 0;
+
+        NoVersionHandler(Thing thing, TimeZoneProvider timeZoneProvider) {
+            super(thing, timeZoneProvider);
+        }
+
+        @Override
+        public boolean checkConfig(String execPath) {
+            return true;
+        }
+
+        @Override
+        public boolean checkFileExists(File file) {
+            return true;
+        }
+
+        @Override
+        public boolean checkFileExecutable(File file) {
+            return true;
+        }
+
+        @Override
+        ScheduledFuture<?> scheduleInitializationRetryJob(Runnable initialization, long delayMinutes) {
+            retryDelays.add(delayMinutes);
+            retries.add(initialization);
+            return mock(ScheduledFuture.class);
+        }
+
+        @Override
+        protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
+            if (type == SpeedtestHandler.CommandResult.class) {
+                versionRequests.incrementAndGet();
+                return type.cast(new SpeedtestHandler.CommandResult(version, exitStatus));
+            }
+            return null;
         }
     }
 
@@ -533,8 +925,8 @@ class SpeedtestHandlerTest {
 
         @Override
         protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
-            if (type == String.class) {
-                return type.cast("Speedtest by Ookla 1.0" + System.lineSeparator());
+            if (type == SpeedtestHandler.CommandResult.class) {
+                return type.cast(VERSION);
             }
             if (type == ResultsContainerServerList.class) {
                 ResultsContainerServerList serverList = new ResultsContainerServerList();
@@ -558,9 +950,10 @@ class SpeedtestHandlerTest {
     private static class BlockingSpeedtestHandler extends SpeedtestHandler {
         private final CountDownLatch requestStarted = new CountDownLatch(1);
         private final CountDownLatch requestRelease = new CountDownLatch(1);
-        private final @Nullable ResultContainer result;
+        volatile @Nullable ResultContainer result;
         final AtomicInteger requestCount = new AtomicInteger();
         volatile boolean throwAfterRelease;
+        volatile @Nullable Boolean executableAvailable;
 
         BlockingSpeedtestHandler(Thing thing, TimeZoneProvider timeZoneProvider, @Nullable ResultContainer result) {
             super(thing, timeZoneProvider);
@@ -587,6 +980,18 @@ class SpeedtestHandlerTest {
                 throw new IllegalStateException("test failure");
             }
             return result == null ? null : type.cast(result);
+        }
+
+        @Override
+        public boolean checkFileExists(File file) {
+            Boolean available = executableAvailable;
+            return available != null ? available : super.checkFileExists(file);
+        }
+
+        @Override
+        public boolean checkFileExecutable(File file) {
+            Boolean available = executableAvailable;
+            return available != null ? available : super.checkFileExecutable(file);
         }
 
         void awaitRequest() throws InterruptedException {

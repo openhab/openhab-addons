@@ -32,15 +32,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import javax.jmdns.JmDNS;
-import javax.ws.rs.core.MediaType;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.client.WWWAuthenticationProtocolHandler;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.util.StringContentProvider;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
@@ -83,17 +82,22 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonSyntaxException;
 
+import jakarta.ws.rs.core.MediaType;
+
 /**
  * The {@link SomfyTahomaBridgeHandler} is responsible for handling commands, which are
  * sent to one of the channels.
  *
  * @author Ondrej Pecta - Initial contribution
  * @author Laurent Garnier - Other portals integration
+ * @author Arne Seime - Keep the local token when refreshing the cloud access token
  */
 @NonNullByDefault
 public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(SomfyTahomaBridgeHandler.class);
+
+    private static final int TOKEN_REFRESH_RETRY_SECONDS = 60;
 
     /**
      * The shared HttpClient
@@ -124,6 +128,14 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
      * Future for token refresh
      */
     private @Nullable ScheduledFuture<?> tokenRefreshFuture;
+
+    // Guards tokenRefreshFuture and tokenLifecycle. Unlike the handler monitor, it is not held during requests, so
+    // cleanup() does not wait for a running login.
+    private final Object tokenRefreshLock = new Object();
+
+    // Incremented by cleanup(). A login or token refresh that was started before only publishes its access token
+    // and schedules a refresh if no cleanup happened since.
+    private int tokenLifecycle;
 
     // List of futures used for command retries
     private Collection<ScheduledFuture<?>> retryFutures = new ConcurrentLinkedQueue<>();
@@ -322,7 +334,7 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
         logger.debug("CozyTouch Oauth2 authentication flow");
         String urlParameters = "jwt=" + getCozytouchJWT();
         ContentResponse response = sendRequestBuilder("login", HttpMethod.POST)
-                .content(new StringContentProvider(urlParameters), "application/x-www-form-urlencoded; charset=UTF-8")
+                .body(new StringRequestContent("application/x-www-form-urlencoded; charset=UTF-8", urlParameters))
                 .send();
 
         if (logger.isTraceEnabled()) {
@@ -500,7 +512,11 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
             loginFuture = null;
         }
 
-        cancelTokenRefresh();
+        synchronized (tokenRefreshLock) {
+            // a login or token refresh that is still running must not publish a token or schedule a refresh
+            tokenLifecycle++;
+            cancelTokenRefresh();
+        }
 
         HttpClient localHttpClient = httpClient;
         if (localHttpClient != null) {
@@ -605,7 +621,25 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    private void refreshToken() {
+    private synchronized void refreshToken(int lifecycle) {
+        if (!isCurrentTokenLifecycle(lifecycle)) {
+            return;
+        }
+        if (isDevModeReady()) {
+            // The local token and the events registration do not depend on the cloud access token, so they are kept.
+            // A full login would clear the local token, and a poll in the meantime would then send the local events
+            // id to the cloud and put the bridge offline.
+            logger.debug("The access token expires soon, refreshing the cloud access token for LAN mode");
+            try {
+                loginTahoma();
+            } catch (ExecutionException | TimeoutException | JsonSyntaxException e) {
+                logger.debug("Cannot refresh the cloud access token, retrying in {} s", TOKEN_REFRESH_RETRY_SECONDS, e);
+                scheduleTokenRefresh(lifecycle, TOKEN_REFRESH_RETRY_SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return;
+        }
         logger.debug("The access token expires soon, refreshing the cloud access token");
         reLogin();
     }
@@ -826,7 +860,7 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
         logger.debug("Sending {} to url: {} with data: {}", method.asString(), getApiFullUrl(url), urlParameters);
         Request request = sendRequestBuilder(url, method);
         if (!urlParameters.isEmpty()) {
-            request = request.content(new StringContentProvider(urlParameters), "application/json");
+            request = request.body(new StringRequestContent("application/json", urlParameters));
         }
 
         ContentResponse response = request.send();
@@ -864,21 +898,24 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
     }
 
     private Request sendRequestBuilderCloud(String subUrl, HttpMethod method) {
-        Request request = httpClient.newRequest(getApiFullUrl(subUrl)).method(method)
-                .header(HttpHeader.ACCEPT_LANGUAGE, "en-US,en").header(HttpHeader.ACCEPT_ENCODING, "gzip, deflate")
-                .header("X-Requested-With", "XMLHttpRequest").timeout(TAHOMA_TIMEOUT, TimeUnit.SECONDS)
-                .agent(TAHOMA_AGENT);
+        Request request = httpClient.newRequest(getApiFullUrl(subUrl)).method(method).headers(h -> {
+            h.add(HttpHeader.ACCEPT_LANGUAGE, "en-US,en");
+            h.add(HttpHeader.ACCEPT_ENCODING, "gzip, deflate");
+            h.add("X-Requested-With", "XMLHttpRequest");
+        }).timeout(TAHOMA_TIMEOUT, TimeUnit.SECONDS).agent(TAHOMA_AGENT);
 
         if (!thingConfig.getCloudPortal().equalsIgnoreCase(COZYTOUCH_PORTAL)) {
-            // user OAuth token if not cozytouch
-            request = request.header(HttpHeader.AUTHORIZATION, "Bearer " + accessToken);
+            final String authHeader = "Bearer " + accessToken;
+            request = request.headers(h -> h.add(HttpHeader.AUTHORIZATION, authHeader));
         }
         return request;
     }
 
     private Request sendRequestBuilderLocal(String subUrl, HttpMethod method) {
+        final String localAuthHeader = "Bearer " + localToken;
         return httpClient.newRequest(getApiFullUrl(subUrl)).method(method).accept("application/json")
-                .timeout(TAHOMA_TIMEOUT, TimeUnit.SECONDS).header(HttpHeader.AUTHORIZATION, "Bearer " + localToken);
+                .timeout(TAHOMA_TIMEOUT, TimeUnit.SECONDS)
+                .headers(h -> h.add(HttpHeader.AUTHORIZATION, localAuthHeader));
     }
 
     /**
@@ -898,11 +935,13 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
                 + urlEncode(thingConfig.getPassword());
 
         ContentResponse response = httpClient.newRequest(authBaseUrl + COZYTOUCH_OAUTH2_TOKEN_URL)
-                .method(HttpMethod.POST).header(HttpHeader.ACCEPT_LANGUAGE, "en-US,en")
-                .header(HttpHeader.ACCEPT_ENCODING, "gzip, deflate").header("X-Requested-With", "XMLHttpRequest")
-                .header(HttpHeader.AUTHORIZATION, "Basic " + COZYTOUCH_OAUTH2_BASICAUTH)
-                .timeout(TAHOMA_TIMEOUT, TimeUnit.SECONDS).agent(TAHOMA_AGENT)
-                .content(new StringContentProvider(urlParameters), "application/x-www-form-urlencoded; charset=UTF-8")
+                .method(HttpMethod.POST).headers(h -> {
+                    h.add(HttpHeader.ACCEPT_LANGUAGE, "en-US,en");
+                    h.add(HttpHeader.ACCEPT_ENCODING, "gzip, deflate");
+                    h.add("X-Requested-With", "XMLHttpRequest");
+                    h.add(HttpHeader.AUTHORIZATION, "Basic " + COZYTOUCH_OAUTH2_BASICAUTH);
+                }).timeout(TAHOMA_TIMEOUT, TimeUnit.SECONDS).agent(TAHOMA_AGENT)
+                .body(new StringRequestContent("application/x-www-form-urlencoded; charset=UTF-8", urlParameters))
                 .send();
 
         if (response.getStatus() != 200) {
@@ -925,8 +964,9 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
 
         logger.debug("OAuth2 Access Token: {}", oauth2response.getAccessToken());
 
+        final String oauth2AuthHeader = "Bearer " + oauth2response.getAccessToken();
         response = httpClient.newRequest(authBaseUrl + COZYTOUCH_OAUTH2_JWT_URL).method(HttpMethod.GET)
-                .header(HttpHeader.AUTHORIZATION, "Bearer " + oauth2response.getAccessToken())
+                .headers(h -> h.add(HttpHeader.AUTHORIZATION, oauth2AuthHeader))
                 .timeout(TAHOMA_TIMEOUT, TimeUnit.SECONDS).send();
 
         if (response.getStatus() == 200) {
@@ -939,17 +979,19 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
     }
 
     private void loginTahoma() throws InterruptedException, TimeoutException, ExecutionException, JsonSyntaxException {
+        int lifecycle = currentTokenLifecycle();
         String authBaseUrl = "https://" + SOMFY_OAUTH2_URL;
 
         String urlParameters = "client_id=" + SOMFY_OAUTH2_CLIENT_ID + "&client_secret=" + SOMFY_OAUTH2_CLIENT_SECRET
                 + "&grant_type=password&username=" + urlEncode(thingConfig.getEmail()) + "&password="
                 + urlEncode(thingConfig.getPassword());
 
-        ContentResponse response = httpClient.newRequest(authBaseUrl).method(HttpMethod.POST)
-                .header(HttpHeader.ACCEPT_LANGUAGE, "en-US,en").header(HttpHeader.ACCEPT_ENCODING, "gzip, deflate")
-                .header("X-Requested-With", "XMLHttpRequest").timeout(TAHOMA_TIMEOUT, TimeUnit.SECONDS)
-                .agent(TAHOMA_AGENT)
-                .content(new StringContentProvider(urlParameters), "application/x-www-form-urlencoded; charset=UTF-8")
+        ContentResponse response = httpClient.newRequest(authBaseUrl).method(HttpMethod.POST).headers(h -> {
+            h.add(HttpHeader.ACCEPT_LANGUAGE, "en-US,en");
+            h.add(HttpHeader.ACCEPT_ENCODING, "gzip, deflate");
+            h.add("X-Requested-With", "XMLHttpRequest");
+        }).timeout(TAHOMA_TIMEOUT, TimeUnit.SECONDS).agent(TAHOMA_AGENT)
+                .body(new StringRequestContent("application/x-www-form-urlencoded; charset=UTF-8", urlParameters))
                 .send();
 
         if (response.getStatus() != 200) {
@@ -972,22 +1014,49 @@ public class SomfyTahomaBridgeHandler extends BaseBridgeHandler {
         Instant tokenExpirationTime = Instant.now().plusSeconds(oauth2response.getExpiresIn());
         logger.debug("OAuth2 Access Token: {}, expires: {}", oauth2response.getAccessToken(), tokenExpirationTime);
 
-        planTokenRefresh(oauth2response.getExpiresIn());
-
-        accessToken = oauth2response.getAccessToken();
+        synchronized (tokenRefreshLock) {
+            if (lifecycle != tokenLifecycle) {
+                logger.debug("Discarding the access token of a login that was started before the cleanup");
+                return;
+            }
+            accessToken = oauth2response.getAccessToken();
+            scheduleTokenRefresh(lifecycle, oauth2response.getExpiresIn() - SECONDS_BEFORE_EXPIRATION);
+        }
     }
 
-    private void planTokenRefresh(int expiresIn) {
-        int refreshIn = expiresIn - SECONDS_BEFORE_EXPIRATION;
-        logger.debug("Scheduling token refresh at: {}", Instant.now().plusSeconds(refreshIn));
-        tokenRefreshFuture = scheduler.schedule(this::refreshToken, refreshIn, TimeUnit.SECONDS);
+    private int currentTokenLifecycle() {
+        synchronized (tokenRefreshLock) {
+            return tokenLifecycle;
+        }
+    }
+
+    private boolean isCurrentTokenLifecycle(int lifecycle) {
+        return lifecycle == currentTokenLifecycle();
+    }
+
+    /**
+     * Schedules the token refresh, unless a cleanup happened since the given lifecycle started.
+     */
+    private void scheduleTokenRefresh(int lifecycle, int refreshIn) {
+        synchronized (tokenRefreshLock) {
+            if (lifecycle != tokenLifecycle) {
+                logger.debug("Not scheduling a token refresh after the cleanup");
+                return;
+            }
+            cancelTokenRefresh();
+            logger.debug("Scheduling token refresh at: {}", Instant.now().plusSeconds(refreshIn));
+            tokenRefreshFuture = scheduler.schedule(() -> refreshToken(lifecycle), refreshIn, TimeUnit.SECONDS);
+        }
     }
 
     private void cancelTokenRefresh() {
-        ScheduledFuture<?> localTokenRefreshFuture = tokenRefreshFuture;
-        if (localTokenRefreshFuture != null) {
-            localTokenRefreshFuture.cancel(true);
-            tokenRefreshFuture = null;
+        synchronized (tokenRefreshLock) {
+            ScheduledFuture<?> localTokenRefreshFuture = tokenRefreshFuture;
+            if (localTokenRefreshFuture != null) {
+                // do not interrupt: the token refresh itself logs in again, and would interrupt its own requests
+                localTokenRefreshFuture.cancel(false);
+                tokenRefreshFuture = null;
+            }
         }
     }
 

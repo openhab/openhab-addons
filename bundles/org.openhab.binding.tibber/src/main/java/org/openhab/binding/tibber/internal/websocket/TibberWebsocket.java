@@ -16,31 +16,26 @@ import static org.openhab.binding.tibber.internal.TibberBindingConstants.*;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
-import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.util.StringContentProvider;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpStatus;
+import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketClose;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketConnect;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketError;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketFrame;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketMessage;
-import org.eclipse.jetty.websocket.api.annotations.WebSocket;
-import org.eclipse.jetty.websocket.api.extensions.Frame;
 import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.tibber.internal.Utils;
@@ -49,197 +44,349 @@ import org.openhab.binding.tibber.internal.handler.TibberHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 /**
- * The {@link TibberWebsocket} connects to Tibber and retreives live data for Tibber Pulse.
+ * Connects to Tibber and receives live data for Tibber Pulse.
  *
  * @author Bernd Weymann - Initial contribution
+ * @author Leo Siepel - Report live connection failures and recovery
  */
 @NonNullByDefault
-@WebSocket
-public class TibberWebsocket {
+public class TibberWebsocket implements AutoCloseable {
+    // The handler sends a ping every minute. Allow time for scheduling delays between pings.
+    private static final Duration IDLE_TIMEOUT = Duration.ofMinutes(2);
+
     private final Logger logger = LoggerFactory.getLogger(TibberWebsocket.class);
-    private final Map<String, Instant> pingPongMap = new HashMap<>();
     private final TibberConfiguration config;
-    private final HttpClient httpClient;
     private final TibberHandler handler;
+    private final Supplier<WebSocketClient> clientFactory;
+
     private @Nullable WebSocketClient wsClient;
-    private @Nullable Session session;
-    private @Nullable URI wsUrl;
+    private @Nullable Attempt activeAttempt;
+    private boolean closed;
+    private volatile @Nullable URI wsUrl;
+    private volatile boolean connectionLost;
 
     public TibberWebsocket(TibberHandler handler, TibberConfiguration config, HttpClient httpClient) {
+        this(handler, config, () -> new WebSocketClient(httpClient));
+    }
+
+    TibberWebsocket(TibberHandler handler, TibberConfiguration config, Supplier<WebSocketClient> clientFactory) {
         this.handler = handler;
         this.config = config;
-        this.httpClient = httpClient;
+        this.clientFactory = clientFactory;
     }
 
     public void start() {
-        if (isConnected()) {
-            logger.trace("Tibber Websocket already running");
-            return;
+        Attempt attempt;
+        synchronized (this) {
+            if (closed || activeAttempt != null) {
+                return;
+            }
+            attempt = new Attempt();
+            activeAttempt = attempt;
         }
-        pingPongMap.clear();
-        WebSocketClient client = new WebSocketClient(httpClient);
-        client.setMaxIdleTimeout(30 * 1000);
 
-        ClientUpgradeRequest newRequest = new ClientUpgradeRequest();
-        newRequest.setHeader(HttpHeader.USER_AGENT.asString(), Utils.getUserAgent(this));
-        newRequest.setHeader(HttpHeader.AUTHORIZATION.asString(), "Bearer " + config.token);
-        newRequest.setSubProtocols("graphql-transport-ws");
-
-        logger.debug("Starting Websocket connection");
         try {
-            client.start();
-            client.connect(this, getSubscriptionUrl(), newRequest);
-            wsClient = client;
+            URI subscriptionUrl = getSubscriptionUrl();
+            WebSocketClient client = getClient(attempt);
+            if (client == null) {
+                return;
+            }
+
+            ClientUpgradeRequest request = new ClientUpgradeRequest(subscriptionUrl);
+            request.setHeader(HttpHeader.USER_AGENT.asString(), Utils.getUserAgent(this));
+            request.setHeader(HttpHeader.AUTHORIZATION.asString(), "Bearer " + config.token);
+            request.setSubProtocols("graphql-transport-ws");
+            CompletableFuture<Session> upgrade = client.connect(attempt, request);
+            boolean accepted;
+            synchronized (this) {
+                accepted = isActive(attempt);
+                if (accepted) {
+                    attempt.upgrade = upgrade;
+                }
+            }
+            if (!accepted) {
+                upgrade.cancel(true);
+            }
+            upgrade.whenComplete((session, error) -> {
+                if (error != null) {
+                    attempt.fail(error);
+                }
+            });
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            attempt.fail(e);
         } catch (Exception e) {
-            logger.warn("Exception ws connection {}", e.getMessage());
+            attempt.fail(e);
         }
     }
 
-    private @Nullable URI getSubscriptionUrl() throws IOException {
-        if (wsUrl != null) {
-            return wsUrl;
-        } else {
-            Request websocketUrlRequest = handler.getRequest();
-            websocketUrlRequest.content(new StringContentProvider(WEBSOCKET_URL_QUERY, "utf-8"));
-            try {
-                ContentResponse response = websocketUrlRequest.send();
-                int responseStatus = response.getStatus();
-                String jsonResponse = response.getContentAsString();
-                logger.trace("getSubscriptionUrl response {} - {}", responseStatus, jsonResponse);
-                if (response.getStatus() == HttpStatus.OK_200) {
-                    JsonObject wsobject = (JsonObject) JsonParser.parseString(jsonResponse);
-                    JsonObject dataObject = wsobject.getAsJsonObject("data");
-                    if (dataObject != null) {
-                        JsonObject viewerObject = dataObject.getAsJsonObject("viewer");
-                        if (viewerObject != null) {
-                            JsonElement subscriptionElement = viewerObject.get("websocketSubscriptionUrl");
-                            if (subscriptionElement != null) {
-                                URI wsURI = new URI(subscriptionElement.toString().replaceAll("^\"|\"$", ""));
-                                wsUrl = wsURI;
-                                return wsURI;
-                            }
-                        }
-                    }
-                }
-            } catch (InterruptedException | TimeoutException | ExecutionException | URISyntaxException e) {
-                logger.warn("Exception getting ws url {}", e.getMessage());
+    private @Nullable WebSocketClient getClient(Attempt attempt) throws Exception {
+        synchronized (this) {
+            if (!isActive(attempt)) {
+                return null;
+            }
+            WebSocketClient client = wsClient;
+            if (client != null) {
+                return client;
             }
         }
+
+        WebSocketClient client = Objects.requireNonNull(clientFactory.get());
+        client.setIdleTimeout(IDLE_TIMEOUT);
+        try {
+            client.start();
+        } catch (Exception e) {
+            stopClient(client);
+            throw e;
+        }
+
+        synchronized (this) {
+            if (isActive(attempt)) {
+                wsClient = client;
+                return client;
+            }
+        }
+        stopClient(client);
         return null;
     }
 
+    private URI getSubscriptionUrl() throws IOException, InterruptedException, ExecutionException, TimeoutException {
+        URI cachedUrl = wsUrl;
+        if (cachedUrl != null) {
+            return cachedUrl;
+        }
+
+        Request request = handler.getRequest();
+        request.body(new StringRequestContent(WEBSOCKET_URL_QUERY));
+        ContentResponse response = request.send();
+        logger.trace("Tibber WebSocket URL request returned HTTP {}", response.getStatus());
+        if (response.getStatus() == HttpStatus.OK_200) {
+            JsonObject root = JsonParser.parseString(response.getContentAsString()).getAsJsonObject();
+            if (root.get("data") instanceof JsonObject data && data.get("viewer") instanceof JsonObject viewer
+                    && viewer.get("websocketSubscriptionUrl") instanceof JsonPrimitive url && url.isString()) {
+                URI subscriptionUrl = URI.create(url.getAsString());
+                wsUrl = subscriptionUrl;
+                return subscriptionUrl;
+            }
+        }
+        throw new IOException("Missing Tibber WebSocket subscription URL");
+    }
+
     public void stop() {
-        WebSocketClient wsClient = this.wsClient;
-        if (wsClient != null) {
-            try {
-                Session session = this.session;
-                if (session != null) {
-                    sendMessage(DISCONNECT_MESSAGE);
-                    session.close();
-                }
-                wsClient.stop();
-                wsClient.destroy();
-            } catch (Exception e) {
-                logger.warn("Exception stopping ws url {}", e.getMessage());
-            } finally {
-                this.wsClient = null;
-            }
+        stop(false);
+    }
+
+    @Override
+    public void close() {
+        stop(true);
+    }
+
+    private void stop(boolean terminal) {
+        CompletableFuture<Session> upgrade;
+        Session session;
+        WebSocketClient client;
+        boolean statusChanged;
+        synchronized (this) {
+            closed |= terminal;
+            Attempt attempt = activeAttempt;
+            activeAttempt = null;
+            upgrade = attempt == null ? null : attempt.upgrade;
+            session = attempt == null ? null : attempt.session;
+            client = wsClient;
+            wsClient = null;
+            statusChanged = connectionLost;
+            connectionLost = false;
         }
-        this.session = null;
-    }
-
-    @OnWebSocketConnect
-    public void onConnect(Session wssession) {
-        session = wssession;
-        String connection = String.format(CONNECT_MESSAGE, config.token);
-        sendMessage(connection);
-    }
-
-    @OnWebSocketClose
-    public void onClose(int statusCode, String reason) {
-        session = null;
-        logger.debug("WebSocket closed - Status {} Reason {}", statusCode, reason);
-    }
-
-    @OnWebSocketError
-    public void onWebSocketError(Throwable e) {
-        session = null;
-        logger.warn("Websocket error {}", e.getMessage());
-    }
-
-    @OnWebSocketMessage
-    public void onMessage(String message) {
-        if (message.contains("connection_ack")) {
-            logger.debug("WebSocket connected to Server");
-            String subScriptionMessage = String.format(SUBSCRIPTION_MESSAGE, config.homeid);
-            sendMessage(subScriptionMessage);
-        } else {
-            handler.newMessage(message);
+        if (statusChanged) {
+            handler.liveConnectionStatusChanged(this);
         }
-    }
-
-    @OnWebSocketFrame
-    public void onFrame(Frame frame) {
-        if (Frame.Type.PONG.equals(frame.getType())) {
-            ByteBuffer buffer = frame.getPayload();
-            byte[] bytes = new byte[frame.getPayloadLength()];
-            for (int i = 0; i < frame.getPayloadLength(); i++) {
-                bytes[i] = buffer.get(i);
-            }
-            String payloadString = new String(bytes);
-            Instant sent = pingPongMap.remove(payloadString);
-            if (sent == null) {
-                logger.debug("Websocket receiced pong without ping {}", payloadString);
-            }
-        } else if (Frame.Type.PING.equals(frame.getType())) {
-            Session session = this.session;
+        if (upgrade != null) {
+            upgrade.cancel(true);
+        }
+        try {
             if (session != null) {
-                ByteBuffer buffer = frame.getPayload();
-                try {
-                    session.getRemote().sendPong(buffer);
-                } catch (IOException e) {
-                    logger.debug("Websocket onPing answer exception {}", e.getMessage());
-                }
-            } else {
-                logger.debug("Websocket onPing answer cannot be initiated");
+                session.sendText(DISCONNECT_MESSAGE, Callback.NOOP);
+                session.close();
+            }
+        } catch (RuntimeException e) {
+            logger.debug("Could not close Tibber WebSocket session ({})", e.getClass().getSimpleName());
+        } finally {
+            if (client != null) {
+                stopClient(client);
             }
         }
     }
 
-    public boolean isConnected() {
-        Session session = this.session;
+    private void stopClient(WebSocketClient client) {
+        try {
+            client.stop();
+        } catch (Exception e) {
+            logger.debug("Could not stop Tibber WebSocket ({})", e.getClass().getSimpleName());
+        } finally {
+            client.destroy();
+        }
+    }
+
+    public boolean hasConnectionLoss() {
+        return connectionLost;
+    }
+
+    public synchronized boolean isConnected() {
+        Attempt attempt = activeAttempt;
+        Session session = attempt == null ? null : attempt.session;
         return session != null && session.isOpen();
     }
 
     public void ping() {
-        Session session = this.session;
-        if (session != null) {
-            try {
-                String pingId = UUID.randomUUID().toString();
-                pingPongMap.put(pingId, Instant.now());
-                session.getRemote().sendPing(ByteBuffer.wrap(pingId.getBytes()));
-            } catch (IOException e) {
-                logger.debug("Websocket ping failed {}", e.getMessage());
+        Session session;
+        String pingId = UUID.randomUUID().toString();
+        synchronized (this) {
+            Attempt attempt = activeAttempt;
+            Session connected = attempt == null ? null : attempt.session;
+            if (attempt == null || connected == null) {
+                return;
             }
+            session = connected;
+            attempt.pendingPing = pingId;
+        }
+        session.sendPing(ByteBuffer.wrap(pingId.getBytes(StandardCharsets.UTF_8)), Callback.NOOP);
+    }
+
+    private synchronized boolean isActive(Attempt attempt) {
+        return attempt.equals(activeAttempt);
+    }
+
+    private void connectionFailed(Attempt attempt, String detail, boolean closeSession) {
+        boolean statusChanged;
+        Session session;
+        synchronized (this) {
+            if (!isActive(attempt)) {
+                return;
+            }
+            activeAttempt = null;
+            statusChanged = !connectionLost;
+            connectionLost = true;
+            session = attempt.session;
+        }
+        logger.info("Tibber live WebSocket {}", detail);
+        if (statusChanged) {
+            handler.liveConnectionStatusChanged(this);
+        }
+        if (closeSession && session != null) {
+            session.close();
         }
     }
 
-    private void sendMessage(String message) {
-        Session session = this.session;
-        if (session != null) {
-            logger.trace("Websocket send message {}", message);
-            try {
-                session.getRemote().sendString(message);
-            } catch (IOException e) {
-                logger.warn("Websocket send message {} failed - reason {}", message, e.getMessage());
+    private void subscriptionSent(Attempt attempt) {
+        synchronized (this) {
+            if (!isActive(attempt) || !connectionLost) {
+                return;
             }
-        } else {
-            logger.debug("Websocket send message {} rejected - websocket offline", message);
+            connectionLost = false;
+        }
+        handler.liveConnectionStatusChanged(this);
+    }
+
+    private static boolean isConnectionAcknowledgement(String message) {
+        try {
+            return JsonParser.parseString(message) instanceof JsonObject frame
+                    && frame.get("type") instanceof JsonPrimitive type && "connection_ack".equals(type.getAsString());
+        } catch (JsonParseException e) {
+            return false;
+        }
+    }
+
+    private final class Attempt implements Session.Listener.AutoDemanding {
+        private @Nullable CompletableFuture<Session> upgrade;
+        private @Nullable Session session;
+        private @Nullable String pendingPing;
+
+        @Override
+        public void onWebSocketOpen(@Nullable Session opened) {
+            if (opened == null) {
+                fail(null);
+                return;
+            }
+            boolean accepted;
+            synchronized (TibberWebsocket.this) {
+                accepted = isActive(this);
+                if (accepted) {
+                    session = opened;
+                }
+            }
+            if (accepted) {
+                opened.sendText(String.format(CONNECT_MESSAGE, config.token), Callback.from(() -> {
+                }, this::fail));
+            } else {
+                opened.close();
+            }
+        }
+
+        @Override
+        public void onWebSocketClose(int statusCode, @Nullable String reason, @Nullable Callback callback) {
+            try {
+                connectionFailed(this, "closed (status " + statusCode + ")", false);
+            } finally {
+                if (callback != null) {
+                    callback.succeed();
+                }
+            }
+        }
+
+        @Override
+        public void onWebSocketError(@Nullable Throwable error) {
+            fail(error);
+        }
+
+        void fail(@Nullable Throwable error) {
+            connectionFailed(this, error == null ? "failed" : "failed (" + error.getClass().getSimpleName() + ")",
+                    true);
+        }
+
+        @Override
+        public void onWebSocketText(@Nullable String message) {
+            if (message == null) {
+                return;
+            }
+            Session connected;
+            synchronized (TibberWebsocket.this) {
+                if (!isActive(this)) {
+                    return;
+                }
+                connected = session;
+            }
+            if (isConnectionAcknowledgement(message)) {
+                if (connected != null) {
+                    connected.sendText(String.format(SUBSCRIPTION_MESSAGE, config.homeid),
+                            Callback.from(() -> subscriptionSent(this), this::fail));
+                }
+            } else {
+                handler.newMessage(message);
+            }
+        }
+
+        @Override
+        public void onWebSocketPong(@Nullable ByteBuffer payload) {
+            if (payload == null) {
+                return;
+            }
+            String id = StandardCharsets.UTF_8.decode(payload).toString();
+            synchronized (TibberWebsocket.this) {
+                if (!isActive(this)) {
+                    return;
+                }
+                if (id.equals(pendingPing)) {
+                    pendingPing = null;
+                } else {
+                    logger.debug("Received a Tibber WebSocket pong with no matching ping");
+                }
+            }
         }
     }
 }

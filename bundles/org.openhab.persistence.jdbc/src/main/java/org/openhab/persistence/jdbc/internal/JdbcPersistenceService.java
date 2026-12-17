@@ -22,7 +22,9 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -62,6 +64,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Helmut Lehmeyer - Initial contribution
  * @author Kai Kreuzer - Migration to 3.x
+ * @author Arne Seime - Release the connection pool and executor on deactivation
  */
 @NonNullByDefault
 @Component(service = { PersistenceService.class,
@@ -71,6 +74,8 @@ import org.slf4j.LoggerFactory;
 public class JdbcPersistenceService extends JdbcMapper implements ModifiablePersistenceService {
 
     private final Logger logger = LoggerFactory.getLogger(JdbcPersistenceService.class);
+
+    private static final int STORE_TERMINATION_TIMEOUT_SECONDS = 5;
 
     private final ItemRegistry itemRegistry;
 
@@ -120,7 +125,18 @@ public class JdbcPersistenceService extends JdbcMapper implements ModifiablePers
     @Deactivate
     public void deactivate(final int reason) {
         logger.debug("JDBC::deactivate:  persistence bundle stopping. Disconnecting from database. reason={}", reason);
-        // closeConnection();
+        // let queued store operations finish with the open pool, within a bounded time
+        scheduler.shutdown();
+        try {
+            if (!scheduler.awaitTermination(STORE_TERMINATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                logger.debug("JDBC::deactivate: discarding pending store operations");
+                scheduler.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            scheduler.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+        closeConnection();
         initialized = false;
     }
 
@@ -137,22 +153,30 @@ public class JdbcPersistenceService extends JdbcMapper implements ModifiablePers
 
     @Override
     public void store(Item item) {
-        scheduler.execute(() -> internalStore(item, null, item.getState(), null));
+        storeAsync(() -> internalStore(item, null, item.getState(), null));
     }
 
     @Override
     public void store(Item item, @Nullable String alias) {
-        scheduler.execute(() -> internalStore(item, null, item.getState(), alias));
+        storeAsync(() -> internalStore(item, null, item.getState(), alias));
     }
 
     @Override
     public void store(Item item, ZonedDateTime date, State state) {
-        scheduler.execute(() -> internalStore(item, date, state, null));
+        storeAsync(() -> internalStore(item, date, state, null));
     }
 
     @Override
     public void store(Item item, ZonedDateTime date, State state, @Nullable String alias) {
-        scheduler.execute(() -> internalStore(item, date, state, alias));
+        storeAsync(() -> internalStore(item, date, state, alias));
+    }
+
+    private void storeAsync(Runnable store) {
+        try {
+            scheduler.execute(store);
+        } catch (RejectedExecutionException e) {
+            logger.debug("JDBC::store: service is deactivated, not storing");
+        }
     }
 
     private synchronized void internalStore(Item item, @Nullable ZonedDateTime date, State state,

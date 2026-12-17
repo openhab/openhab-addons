@@ -46,24 +46,43 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
     private final boolean command;
     private final String defaultValue;
     private final boolean parseValueAsInteger;
+    private final @Nullable String temporalValueType;
+    private final Map<String, @Nullable Object> variables;
 
     public HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, boolean command) {
-        this(python, component, template, command, PAYLOAD_SENTINEL_NONE, false);
+        this(python, component, template, command, PAYLOAD_SENTINEL_NONE, false, null);
     }
 
     public HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, boolean command, boolean parseValueAsInteger) {
-        this(python, component, template, command, PAYLOAD_SENTINEL_NONE, parseValueAsInteger);
+        this(python, component, template, command, PAYLOAD_SENTINEL_NONE, parseValueAsInteger, null);
+    }
+
+    HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component, Value template,
+            boolean parseValueAsInteger, @Nullable String temporalValueType) {
+        this(python, component, template, true, PAYLOAD_SENTINEL_NONE, parseValueAsInteger, temporalValueType);
     }
 
     public HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, String defaultValue) {
-        this(python, component, template, false, defaultValue, false);
+        this(python, component, template, false, defaultValue, false, null);
+    }
+
+    HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component, Value template,
+            String defaultValue, Map<String, @Nullable Object> variables) {
+        this(python, component, template, false, defaultValue, false, null, variables);
     }
 
     private HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
-            Value template, boolean command, String defaultValue, boolean parseValueAsInteger) {
+            Value template, boolean command, String defaultValue, boolean parseValueAsInteger,
+            @Nullable String temporalValueType) {
+        this(python, component, template, command, defaultValue, parseValueAsInteger, temporalValueType, Map.of());
+    }
+
+    private HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
+            Value template, boolean command, String defaultValue, boolean parseValueAsInteger,
+            @Nullable String temporalValueType, Map<String, @Nullable Object> variables) {
         super((String) null);
         this.python = python;
         this.component = component;
@@ -71,6 +90,8 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
         this.template = command ? python.newCommandTemplate(template) : python.newValueTemplate(template);
         this.defaultValue = defaultValue;
         this.parseValueAsInteger = parseValueAsInteger;
+        this.temporalValueType = temporalValueType;
+        this.variables = variables;
     }
 
     @Override
@@ -89,7 +110,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
                 return Optional.empty();
             }
         }
-        Object result = transform(objValue);
+        Object result = variables.isEmpty() ? transform(objValue) : transform(objValue, variables);
         if (result == null) {
             return Optional.empty();
         }
@@ -98,6 +119,10 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
 
     public @Nullable String transform(Object value) {
         try {
+            String temporalType = temporalValueType;
+            if (temporalType != null) {
+                return python.renderTemporalCommandTemplate(template, value, temporalType);
+            }
             return command ? python.renderCommandTemplate(template, value)
                     : python.renderValueTemplate(template, value, defaultValue);
         } catch (PolyglotException e) {

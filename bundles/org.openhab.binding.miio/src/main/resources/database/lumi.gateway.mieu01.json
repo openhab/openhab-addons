@@ -26,7 +26,7 @@
 			},
 			{
 				"property": "corridor_light",
-				"friendlyName": "Automatic Night Light",
+				"friendlyName": "Induction Night Light",
 				"channel": "corridor",
 				"type": "Switch",
 				"refresh": true,
@@ -101,7 +101,13 @@
 				"tags": [
 					"Setpoint",
 					"SoundVolume"
-				]
+				],
+				"stateDescription": {
+					"minimum": 0,
+					"maximum": 100,
+					"step": 1,
+					"pattern": "%.0f"
+				}
 			},
 			{
 				"property": "alarming_volume",
@@ -119,7 +125,13 @@
 				"tags": [
 					"Setpoint",
 					"SoundVolume"
-				]
+				],
+				"stateDescription": {
+					"minimum": 0,
+					"maximum": 100,
+					"step": 1,
+					"pattern": "%.0f"
+				}
 			},
 			{
 				"property": "gateway_volume",
@@ -137,19 +149,24 @@
 				"tags": [
 					"Setpoint",
 					"SoundVolume"
-				]
+				],
+				"stateDescription": {
+					"minimum": 0,
+					"maximum": 100,
+					"step": 1,
+					"pattern": "%.0f"
+				}
 			},
 			{
-				"property": "get_arming_time",
-				"friendlyName": "Arming Time",
-				"channel": "arming_time",
+				"property": "arm_wait_time",
+				"friendlyName": "Guard Activation Countdown",
+				"channel": "arm_wait_time",
 				"type": "Number:Time",
 				"unit": "seconds",
 				"refresh": true,
-				"customRefreshCommand": "get_arming_time",
 				"actions": [
 					{
-						"command": "set_alarming_time",
+						"command": "set_arm_wait_time",
 						"parameterType": "NUMBER"
 					}
 				],
@@ -161,7 +178,7 @@
 			},
 			{
 				"property": "corridor_on_time",
-				"friendlyName": "Corridor on time",
+				"friendlyName": "Corridor On Time",
 				"channel": "corridor_on_time",
 				"type": "Number:Time",
 				"unit": "seconds",
@@ -180,13 +197,16 @@
 			},
 			{
 				"property": "language",
-				"friendlyName": "Voice prompt Language",
+				"friendlyName": "Voice Prompt Language",
 				"channel": "language",
 				"type": "String",
 				"refresh": true,
 				"customRefreshCommand": "get_device_prop[\"lumi.0\",\"gateway_lang\"]",
 				"actions": [],
-				"category": "settings"
+				"category": "settings",
+				"tags": [
+					"Status"
+				]
 			},
 			{
 				"property": "get_zigbee_channel",
@@ -196,17 +216,23 @@
 				"refresh": true,
 				"customRefreshCommand": "get_zigbee_channel",
 				"actions": [],
-				"category": "settings"
+				"category": "settings",
+				"tags": [
+					"Status"
+				]
 			},
 			{
 				"property": "lumi_bind",
-				"friendlyName": "Lumi_bind info",
+				"friendlyName": "Lumi Bind Info",
 				"channel": "lumi_bind",
 				"type": "String",
 				"refresh": true,
 				"customRefreshCommand": "get_lumi_bind",
 				"actions": [],
-				"category": "settings"
+				"category": "settings",
+				"tags": [
+					"Status"
+				]
 			},
 			{
 				"property": "doorbell_push",
@@ -223,7 +249,10 @@
 						}
 					}
 				],
-				"category": "settings"
+				"category": "settings",
+				"tags": [
+					"Control"
+				]
 			},
 			{
 				"property": "",
@@ -311,7 +340,8 @@
 					"Status",
 					"Channel"
 				],
-				"readmeComment": "Id of the current radio program. Experimental, please provide feedback on the community forum."
+				"readmeComment": "Id of the current radio program. Experimental, please provide feedback on the community forum.",
+				"category": "player"
 			}
 		],
 		"readmeComment": "Used to control the gateway itself. Experimental support for controlling lumi subdevices",

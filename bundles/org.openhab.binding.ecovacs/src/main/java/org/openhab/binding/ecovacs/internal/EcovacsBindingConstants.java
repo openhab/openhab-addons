@@ -51,6 +51,8 @@ public class EcovacsBindingConstants {
     public static final String CHANNEL_ID_CLEANED_AREA = "status#current-cleaned-area";
     public static final String CHANNEL_ID_CLEANING_PASSES = "settings#cleaning-passes";
     public static final String CHANNEL_ID_CLEANING_SPOT_DEFINITION = "status#current-cleaning-spot-definition";
+    public static final String CHANNEL_ID_CURRENT_MAP = "status#current-map";
+    public static final String CHANNEL_ID_CURRENT_MAP_ROOMS = "status#current-map-rooms";
     public static final String CHANNEL_ID_CONTINUOUS_CLEANING = "settings#continuous-cleaning";
     public static final String CHANNEL_ID_COMMAND = "actions#command";
     public static final String CHANNEL_ID_DUST_FILTER_LIFETIME = "consumables#dust-filter-lifetime";

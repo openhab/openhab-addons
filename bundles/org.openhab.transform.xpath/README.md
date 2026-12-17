@@ -93,7 +93,7 @@ then
 end
 ```
 
-Now the resulting Number can also be used in the label to [change the color](https://www.openhab.org/docs/ui/sitemaps.html#label-value-and-icon-colors) or in a rule as a value for comparison.
+Now the resulting Number can also be used in the label to [change the color](/docs/ui/sitemaps.html#label-value-and-icon-colors) or in a rule as a value for comparison.
 
 ## Usage as a Profile
 

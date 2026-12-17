@@ -25,15 +25,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
+import org.eclipse.jetty.client.FormRequestContent;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.util.FormContentProvider;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
@@ -70,6 +71,8 @@ public class VolvoCarsOAuthClient {
     private static final String CLIENT_ID = "clientId";
     private static final Duration PENDING_AUTHORIZATION_VALIDITY = Duration.ofMinutes(15);
     private static final int REQUEST_TIMEOUT_SECONDS = 30;
+    private static final Set<String> TOKEN_ERROR_CODES = Set.of("invalid_request", "invalid_client", "invalid_grant",
+            "unauthorized_client", "unsupported_grant_type", "invalid_scope");
 
     private final Logger logger = LoggerFactory.getLogger(VolvoCarsOAuthClient.class);
     private final SecureRandom random = new SecureRandom();
@@ -173,7 +176,7 @@ public class VolvoCarsOAuthClient {
             oAuthService.importAccessTokenResponse(response);
         } catch (OAuthException e) {
             // the service has been closed, the handler is being disposed
-            throw new VolvoCarsException("Could not store the tokens: " + e.getMessage(), e);
+            throw new VolvoCarsException("Could not store the Volvo ID tokens", e);
         }
         refreshRequired = false;
         storage.put(storagePrefix + CLIENT_ID, config.clientId);
@@ -247,14 +250,14 @@ public class VolvoCarsOAuthClient {
                 .encodeToString((config.clientId + ":" + config.clientSecret).getBytes(StandardCharsets.UTF_8));
         try {
             ContentResponse response = httpClient.newRequest(config.tokenUrl()).method(HttpMethod.POST)
-                    .header(HttpHeader.AUTHORIZATION, "Basic " + credentials)
-                    .header(HttpHeader.ACCEPT, "application/json").content(new FormContentProvider(fields))
-                    .timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS).send();
+                    .headers(headers -> {
+                        headers.put(HttpHeader.AUTHORIZATION, "Basic " + credentials);
+                        headers.put(HttpHeader.ACCEPT, "application/json");
+                    }).body(new FormRequestContent(fields)).timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS).send();
             int status = response.getStatus();
             if (status != HttpStatus.OK_200) {
-                throw new VolvoCarsException(
-                        "Volvo ID token endpoint returned HTTP " + status + errorDetails(response.getContentAsString()),
-                        status, false);
+                throw new VolvoCarsException("Volvo ID token endpoint returned HTTP " + status
+                        + tokenErrorDetail(response.getContentAsString()), status, false);
             }
             TokenResponse token = gson.fromJson(response.getContentAsString(), TokenResponse.class);
             String accessToken = token != null ? token.accessToken : null;
@@ -265,23 +268,23 @@ public class VolvoCarsOAuthClient {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new VolvoCarsException("Token request was interrupted", e);
-        } catch (ExecutionException | TimeoutException | JsonSyntaxException e) {
-            throw new VolvoCarsException("Token request failed: " + e.getMessage(), e);
+        } catch (TimeoutException e) {
+            throw new VolvoCarsException("Volvo ID token request timed out", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            throw new VolvoCarsException("Volvo ID token request failed", cause != null ? cause : e);
+        } catch (JsonSyntaxException e) {
+            // A parser exception can contain part of the token response.
+            throw new VolvoCarsException("Volvo ID returned an invalid token response");
         }
     }
 
-    /**
-     * @return the OAuth error of a failed token request, e.g. ": invalid_grant (Authorization code is invalid)", or
-     *         an empty string if the response does not contain one
-     */
-    private static String errorDetails(String content) {
+    private static String tokenErrorDetail(String content) {
         try {
             if (JsonParser.parseString(content) instanceof JsonObject response
-                    && response.get("error") instanceof JsonPrimitive error) {
-                return ": " + error.getAsString()
-                        + (response.get("error_description") instanceof JsonPrimitive description
-                                ? " (" + description.getAsString() + ")"
-                                : "");
+                    && response.get("error") instanceof JsonPrimitive error && error.isString()) {
+                String code = error.getAsString();
+                return TOKEN_ERROR_CODES.contains(code) ? ": " + code : " (unrecognized OAuth error code)";
             }
         } catch (JsonParseException e) {
             // no OAuth error response

@@ -24,12 +24,12 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.BufferingResponseListener;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.api.Result;
-import org.eclipse.jetty.client.util.BufferingResponseListener;
-import org.eclipse.jetty.client.util.StringContentProvider;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.Result;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpHeader;
 import org.openhab.binding.radiothermostat.internal.RadioThermostatHttpException;
 import org.slf4j.Logger;
@@ -85,14 +85,16 @@ public class RadioThermostatConnector {
      * @param resource the url of the json resource on the thermostat
      */
     public void getAsyncThermostatData(String resource) {
+        final long startTime = System.currentTimeMillis();
+
         httpClient.newRequest(buildRequestURL(resource)).method(GET).timeout(30, TimeUnit.SECONDS)
                 .send(new BufferingResponseListener() {
                     @Override
                     public void onComplete(@Nullable Result result) {
                         if (result != null && !result.isFailed()) {
-                            dispatchKeyValue(resource, getContentAsString());
+                            dispatchKeyValue(resource, getContentAsString(), startTime);
                         } else {
-                            dispatchKeyValue(KEY_ERROR, BLANK);
+                            dispatchKeyValue(KEY_ERROR, BLANK, startTime);
                         }
                     }
                 });
@@ -127,9 +129,11 @@ public class RadioThermostatConnector {
         try {
             Request request = httpClient.POST(buildRequestURL(resource)).timeout(REQUEST_TIMEOUT_MS,
                     TimeUnit.MILLISECONDS);
-            request.header(HttpHeader.ACCEPT, "text/plain");
-            request.header(HttpHeader.CONTENT_TYPE, "text/plain");
-            request.content(new StringContentProvider(postJson), "application/json");
+            request.headers(h -> {
+                h.add(HttpHeader.ACCEPT, "text/plain");
+                h.add(HttpHeader.CONTENT_TYPE, "text/plain");
+            });
+            request.body(new StringRequestContent("application/json", postJson));
             logger.trace("Sending POST request to '{}', data: {}", resource, postJson);
 
             ContentResponse contentResponse = request.send();
@@ -157,17 +161,18 @@ public class RadioThermostatConnector {
     }
 
     /**
-     * Dispatch an event (key, value) to the event listeners
+     * Dispatch an event (key, value, startTime) to the event listeners
      * Events with a null value are discarded
      *
      * @param key the key
      * @param value the value
+     * @param startTime the system time in millis when the request that resulted in this event was initiated
      */
-    private void dispatchKeyValue(String key, @Nullable String value) {
+    private void dispatchKeyValue(String key, @Nullable String value, long startTime) {
         if (value == null) {
             return;
         }
-        RadioThermostatEvent event = new RadioThermostatEvent(this, key, value);
+        RadioThermostatEvent event = new RadioThermostatEvent(this, key, value, startTime);
         for (RadioThermostatEventListener listener : listeners) {
             listener.onNewMessageEvent(event);
         }

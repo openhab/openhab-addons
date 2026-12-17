@@ -23,8 +23,10 @@ import javax.measure.Unit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.airparif.internal.api.AirParifApi.Appreciation;
 import org.openhab.binding.airparif.internal.api.AirParifApi.Scope;
 import org.openhab.core.library.types.DateTimeType;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.types.State;
@@ -34,6 +36,7 @@ import com.google.gson.annotations.SerializedName;
 
 /**
  * {@link AirParifDto} class defines DTO used to interact with server api
+ * Response schema : https://api.airparif.fr/openapi.json
  *
  * @author Gaël L'hopital - Initial contribution
  *
@@ -126,40 +129,49 @@ public class AirParifDto {
 
     public record Concentration(//
             @SerializedName("polluant") Pollutant pollutant, //
-            Instant date, //
-            @SerializedName("valeurs") double[] values, //
-            @Nullable Message message) {
+            @Nullable Instant date, //
+            @SerializedName("valeurs") @Nullable Double @Nullable [] values, //
+            @Nullable String message) {
 
         public State getMessage() {
-            return message != null ? new StringType(message.fr()) : UnDefType.NULL;
+            return message != null ? new StringType(message) : UnDefType.NULL;
         }
 
         public State getQuantity() {
             Unit<?> unit = pollutant.unit;
-            return unit != null ? new QuantityType<>(getValue(), unit) : UnDefType.NULL;
+            Double value = getValue();
+            return unit != null && value != null ? new QuantityType<>(value, unit) : UnDefType.NULL;
         }
 
         public State getDate() {
-            return new DateTimeType(date);
+            @Nullable
+            Instant localDate = date;
+            return localDate != null ? new DateTimeType(localDate) : UnDefType.NULL;
         }
 
-        public double getValue() {
-            return values[0];
+        public @Nullable Double getValue() {
+            Double[] localValues = values;
+            return localValues != null && localValues.length > 0 ? localValues[0] : null;
         }
 
-        public int getAlertLevel() {
-            return pollutant.getAppreciation(getValue()).ordinal();
+        public @Nullable Integer getAlertLevel() {
+            Appreciation appreciation = pollutant.getAppreciation(getValue());
+            return Appreciation.UNKNOWN.equals(appreciation) ? null : appreciation.ordinal();
+        }
+
+        public State getAlertState() {
+            Appreciation appreciation = pollutant.getAppreciation(getValue());
+            return Appreciation.UNKNOWN.equals(appreciation) ? UnDefType.NULL : new DecimalType(appreciation.ordinal());
         }
     }
 
     public record Route(//
             @SerializedName("dateRequise") Instant requestedDate, //
             double[][] longlats, //
-            @SerializedName("resultats") List<Concentration> concentrations, //
-            @Nullable Message[] messages) {
+            @SerializedName("resultats") List<Concentration> concentrations) {
 
     }
 
-    public record ItineraireResponse(@SerializedName("itineraires") Route[] routes) {
+    public record ItineraireResponse(@SerializedName("itineraires") @Nullable Route @Nullable [] routes) {
     }
 }

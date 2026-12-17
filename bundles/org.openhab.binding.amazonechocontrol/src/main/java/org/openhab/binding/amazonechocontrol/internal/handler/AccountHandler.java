@@ -177,6 +177,7 @@ public class AccountHandler extends BaseBridgeHandler implements PushConnection.
         }
         activityLifecycle.incrementAndGet();
         handlerConfig = getConfig().as(AccountHandlerConfig.class);
+        connection.setUserAgent(handlerConfig.userAgent);
 
         updateStatus(ThingStatus.UNKNOWN);
         updateState(CHANNEL_REFRESH_ACTIVITY, OnOffType.OFF);
@@ -980,6 +981,7 @@ public class AccountHandler extends BaseBridgeHandler implements PushConnection.
                 List<JsonSmartHomeDevice> smartHomeDevices = (networkDetails != null)
                         ? networkDetails.getLegacySmartHomeDevices()
                         : List.of();
+                connection.setSmartHomeEndpointIds(networkDetails.getEndpointIdsByEntityId());
                 Map<String, SmartHomeBaseDevice> newJsonIdSmartHomeDeviceMapping = new HashMap<>();
                 for (JsonSmartHomeDevice smartHomeDevice : smartHomeDevices) {
                     String id = smartHomeDevice.findId();

@@ -113,15 +113,33 @@
 			},
 			{
 				"property": "cid",
-				"friendlyName": "Hue",
-				"channel": "cid",
-				"type": "Number",
+				"friendlyName": "Color",
+				"channel": "color",
+				"type": "Color",
 				"refresh": true,
+				"transformation": "hueToHSB",
 				"ChannelGroup": "actions",
 				"actions": [
 					{
 						"command": "set_cid",
-						"parameterType": "NUMBER"
+						"parameterType": "NUMBER",
+						"condition": {
+							"name": "HSBToHue"
+						}
+					},
+					{
+						"command": "set_bright",
+						"parameterType": "NUMBER",
+						"condition": {
+							"name": "BrightnessExisting"
+						}
+					},
+					{
+						"command": "set_power",
+						"parameterType": "ONOFF",
+						"condition": {
+							"name": "BrightnessOnOff"
+						}
 					}
 				],
 				"category": "colorlight",
@@ -129,12 +147,7 @@
 					"Control",
 					"Color"
 				],
-				"stateDescription": {
-					"minimum": 0,
-					"maximum": 359,
-					"step": 1,
-					"pattern": "%.0f"
-				}
+				"readmeComment": "Only the hue can be set, use cct for white. The hue is also shown while the light is white"
 			},
 			{
 				"property": "",

@@ -327,6 +327,7 @@
 				"channel": "color",
 				"type": "Color",
 				"refresh": true,
+				"transformation": "addBrightToHSVPower-brightness1,on1",
 				"actions": [
 					{
 						"command": "set_properties",

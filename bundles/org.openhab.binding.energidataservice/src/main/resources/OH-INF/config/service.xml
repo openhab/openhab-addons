@@ -42,6 +42,7 @@
 				<option value="5790001100520">Elnet Midt</option>
 				<option value="5790000392551">FLOW Elnet</option>
 				<option value="5790001088309">Forsyning Elnet</option>
+				<option value="5790000681105">Grindsted Elnet</option>
 				<option value="5790001090166">Hammel Elforsyning Net</option>
 				<option value="5790000610839">Hurup Elværk Net</option>
 				<option value="5790000682102">Ikast El Net</option>
@@ -50,7 +51,6 @@
 				<option value="5790001089023">Midtfyns Elforsyning</option>
 				<option value="5790001089030">N1</option>
 				<option value="5790000681358">Netselskabet Elværk</option>
-				<option value="5790001088231">NKE-Elnet</option>
 				<option value="5790000610877">Nord Energi Net</option>
 				<option value="5790000395620">Nordvestjysk Elforsyning (NOE Net)</option>
 				<option value="5790000705689">Radius</option>

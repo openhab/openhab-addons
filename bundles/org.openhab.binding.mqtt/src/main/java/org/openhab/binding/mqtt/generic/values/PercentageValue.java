@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.List;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.CoreItemFactory;
@@ -74,7 +75,7 @@ public class PercentageValue extends Value {
     }
 
     @Override
-    public Command parseCommand(Command command) throws IllegalArgumentException {
+    public @NonNull Command parseCommand(Command command) throws IllegalArgumentException {
         PercentType oldvalue = (state instanceof UnDefType) ? new PercentType() : state.as(PercentType.class);
         // Nothing do to -> We have received a percentage
         if (command instanceof PercentType percent) {

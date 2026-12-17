@@ -20,7 +20,9 @@ import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -78,6 +80,41 @@ public class SpeedtestHandler extends BaseThingHandler {
     private volatile int initId = 0;
     private @Nullable Integer speedTestRunningInitId;
     private final Object lifecycleLock = new Object();
+    private static final long COMMAND_TIMEOUT_MILLIS = 60000;
+
+    // Retry of a failed initialization, guarded by lifecycleLock
+    static final long INIT_RETRY_INITIAL_MINUTES = 1;
+    static final long INIT_RETRY_MAX_MINUTES = 60;
+    private int initFailures = 0;
+
+    private enum VersionCheck {
+        OK,
+        CONFIGURATION_ERROR,
+        FAILED
+    }
+
+    /**
+     * Output and exit status of a command. The exit status is {@link #NOT_COMPLETED} if the command could not be
+     * started, timed out or was interrupted.
+     */
+    record CommandResult(String output, int exitStatus) {
+        static final int NOT_COMPLETED = -1;
+        // POSIX shell exit statuses for a command that was found but could not be executed, or was not found
+        static final int CANNOT_EXECUTE = 126;
+        static final int NOT_FOUND = 127;
+
+        static CommandResult notCompleted() {
+            return new CommandResult("", NOT_COMPLETED);
+        }
+
+        /**
+         * @return <code>true</code> if the command did not complete, or could temporarily not be executed, e.g.
+         *         "Text file busy" while the executable is being replaced
+         */
+        boolean failedToRun() {
+            return exitStatus == NOT_COMPLETED || exitStatus == CANNOT_EXECUTE;
+        }
+    }
 
     public static final String[] SHELL_WINDOWS = new String[] { "cmd" };
     public static final String[] SHELL_NIX = new String[] { "sh", "bash", "zsh", "csh" };
@@ -110,6 +147,7 @@ public class SpeedtestHandler extends BaseThingHandler {
         LINUX,
         MAC,
         SOLARIS,
+        BSD,
         UNKNOWN,
         NOT_SET
     }
@@ -140,7 +178,7 @@ public class SpeedtestHandler extends BaseThingHandler {
             if (command instanceof OnOffType) {
                 if (command == OnOffType.ON) {
                     int currentInitId = initId;
-                    getSpeed(currentInitId);
+                    runSpeedTest(currentInitId);
                     synchronized (lifecycleLock) {
                         if (currentInitId == initId) {
                             updateState(channelUID, OnOffType.OFF);
@@ -162,6 +200,7 @@ public class SpeedtestHandler extends BaseThingHandler {
         } else {
             switch (getOperatingSystemType()) {
                 case WINDOWS:
+                case BSD:
                     speedTestCommand = "";
                     break;
                 case LINUX:
@@ -179,12 +218,27 @@ public class SpeedtestHandler extends BaseThingHandler {
         if (!checkConfig(speedTestCommand)) { // check the config
             return;
         }
-        initializationJob = scheduler.schedule(() -> initializeAsync(currentInitId), 0, TimeUnit.MILLISECONDS);
+        // Hold the lock while scheduling: the task can start before schedule() returns, and a retry it schedules
+        // must not be overwritten by the initial job
+        synchronized (lifecycleLock) {
+            if (currentInitId == initId) {
+                initializationJob = scheduler.schedule(() -> initializeAsync(currentInitId), 0, TimeUnit.MILLISECONDS);
+            }
+        }
     }
 
     private void initializeAsync(int currentInitId) {
+        if (!isCurrentInitId(currentInitId)) {
+            return; // disposed or reconfigured before this (retry) job started
+        }
         try {
-            if (!getSpeedTestVersion(currentInitId) || !isCurrentInitId(currentInitId)) {
+            VersionCheck versionCheck = getSpeedTestVersion(currentInitId);
+            if (versionCheck == VersionCheck.CONFIGURATION_ERROR || !isCurrentInitId(currentInitId)) {
+                return;
+            }
+            if (versionCheck == VersionCheck.FAILED) {
+                logger.debug("Speedtest CLI did not return its version");
+                scheduleInitializationRetry(currentInitId);
                 return;
             }
             getServerList(currentInitId);
@@ -192,6 +246,7 @@ public class SpeedtestHandler extends BaseThingHandler {
                 if (currentInitId != initId) {
                     return;
                 }
+                initFailures = 0;
                 updateStatus(ThingStatus.ONLINE);
                 if (currentInitId != initId) {
                     return;
@@ -201,8 +256,47 @@ public class SpeedtestHandler extends BaseThingHandler {
             }
         } catch (RuntimeException e) {
             logger.warn("An exception occurred while initializing Speedtest: '{}'", e.getMessage());
-            updateStatusIfCurrent(currentInitId, ThingStatus.OFFLINE);
+            scheduleInitializationRetry(currentInitId);
         }
+    }
+
+    /**
+     * Initialization failed for a reason that may go away by itself: set the Thing OFFLINE and try again later,
+     * with an increasing delay, so the Thing recovers without being disabled and enabled again.
+     */
+    private void scheduleInitializationRetry(int currentInitId) {
+        if (!checkExecutableIfCurrent(currentInitId)) {
+            return;
+        }
+        synchronized (lifecycleLock) {
+            if (currentInitId != initId) {
+                return;
+            }
+            initFailures++;
+            long delay = backoffMinutes(initFailures, INIT_RETRY_INITIAL_MINUTES, INIT_RETRY_MAX_MINUTES);
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.communication-error.init");
+            logger.debug("Retrying Speedtest initialization in {} minutes", delay);
+            initializationJob = scheduleInitializationRetryJob(() -> initializeAsync(currentInitId), delay);
+        }
+    }
+
+    /**
+     * Schedule a retry of the initialization, can be overridden for tests.
+     */
+    ScheduledFuture<?> scheduleInitializationRetryJob(Runnable initialization, long delayMinutes) {
+        return scheduler.schedule(initialization, delayMinutes, TimeUnit.MINUTES);
+    }
+
+    /**
+     * Calculate an exponential back-off delay: <code>initial</code> after the first failure, doubling with each
+     * further failure, limited to <code>max</code>.
+     */
+    static long backoffMinutes(int failures, long initial, long max) {
+        if (failures <= 0) {
+            return 0;
+        }
+        int doublings = Math.min(failures - 1, 30);
+        return Math.min(initial << doublings, max);
     }
 
     /**
@@ -229,6 +323,7 @@ public class SpeedtestHandler extends BaseThingHandler {
         synchronized (lifecycleLock) {
             ++initId;
             isRunning = false;
+            initFailures = 0;
             initializationJob = this.initializationJob;
             this.initializationJob = null;
             pollingJob = this.pollingJob;
@@ -260,33 +355,52 @@ public class SpeedtestHandler extends BaseThingHandler {
     };
 
     void runSpeedTest() {
-        int currentInitId = initId;
+        runSpeedTest(initId);
+    }
+
+    /**
+     * Run a test, scheduled or triggered manually, and handle unexpected exceptions as a failed run.
+     */
+    private void runSpeedTest(int currentInitId) {
         try {
             getSpeed(currentInitId);
         } catch (RuntimeException e) {
             logger.warn("An exception occurred while running Speedtest: '{}'", e.getMessage());
-            updateStatusIfCurrent(currentInitId, ThingStatus.OFFLINE);
+            registerRunFailure(currentInitId, "@text/offline.communication-error.no-result",
+                    String.valueOf(e.getMessage()));
         }
-    };
+    }
 
     /**
      * Gets the version information from speedtest, this is really for debug in the event they change things
      */
-    private boolean getSpeedTestVersion(int currentInitId) {
-        String versionString = doExecuteRequest(" -V", String.class);
-        if ((versionString != null) && !versionString.isEmpty()) {
-            int newLI = versionString.indexOf(System.lineSeparator());
-            String versionLine = versionString.substring(0, newLI);
-            if (versionString.contains("Speedtest by Ookla")) {
-                logger.debug("Speedtest Version: {}", versionLine);
-                return true;
-            } else {
-                updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
-                        "@text/offline.configuration-error.type");
-                return false;
-            }
+    private VersionCheck getSpeedTestVersion(int currentInitId) {
+        CommandResult result = doExecuteRequest(" -V", CommandResult.class);
+        String versionString = result != null ? result.output() : "";
+        int newLI = versionString.indexOf(System.lineSeparator());
+        String versionLine = newLI >= 0 ? versionString.substring(0, newLI) : versionString.strip();
+        if (versionString.contains("Speedtest by Ookla")) {
+            logger.debug("Speedtest Version: {}", versionLine);
+            return VersionCheck.OK;
         }
-        return false;
+        if (result != null && result.exitStatus() == CommandResult.NOT_FOUND) {
+            // The executable or what it needs to start (e.g. its dynamic loader or interpreter) is missing: the
+            // installation has to be fixed, retrying does not help
+            logger.debug("Speedtest CLI could not be found: {}", versionLine);
+            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                    checkFileExists(new File(speedTestCommand)) ? "@text/offline.configuration-error.exec"
+                            : "@text/offline.configuration-error.file");
+            return VersionCheck.CONFIGURATION_ERROR;
+        }
+        if (result == null || versionString.isBlank() || result.failedToRun()) {
+            // e.g. "Text file busy" while the executable is being replaced: retry
+            logger.debug("Speedtest CLI could not be run (exit status {}): {}",
+                    result != null ? result.exitStatus() : "-", versionLine);
+            return VersionCheck.FAILED;
+        }
+        updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                "@text/offline.configuration-error.type");
+        return VersionCheck.CONFIGURATION_ERROR;
     }
 
     /**
@@ -294,8 +408,9 @@ public class SpeedtestHandler extends BaseThingHandler {
      * can see the list of servers closest to them.
      */
     private boolean getServerList(int currentInitId) {
-        ResultsContainerServerList tmpCont = doExecuteRequest(" -f json -L", ResultsContainerServerList.class);
-        if (tmpCont != null) {
+        ResultsContainerServerList tmpCont = doExecuteRequest(" -f json -L --accept-license --accept-gdpr",
+                ResultsContainerServerList.class);
+        if (tmpCont != null && tmpCont.servers != null) {
             int id = 1;
             Map<String, String> properties = editProperties();
             for (ResultsContainerServerList.Server server : tmpCont.servers) {
@@ -351,25 +466,106 @@ public class SpeedtestHandler extends BaseThingHandler {
         }
         ResultContainer tmpCont = doExecuteRequest(" -f json --accept-license --accept-gdpr" + postCommand,
                 ResultContainer.class);
-        if (tmpCont == null) {
-            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
-                    "@text/offline.configuration-error.results");
+        if (tmpCont == null || !SpeedtestOutputParser.TYPE_RESULT.equals(tmpCont.getType())) {
+            handleFailedRun(currentInitId, tmpCont);
+            return;
+        }
+        String missing = missingResultParts(tmpCont);
+        if (!missing.isEmpty()) {
+            handleFailedRun(currentInitId, "incomplete result: missing " + missing);
             return;
         }
 
-        if ("result".equals(tmpCont.getType())) {
-            ResultSnapshot snapshot = parseResult(tmpCont);
-            synchronized (lifecycleLock) {
-                if (currentInitId != initId) {
-                    return;
-                }
-                applyResult(snapshot);
-                updateChannels(snapshotCurrentResult());
+        ResultSnapshot snapshot = parseResult(tmpCont);
+        synchronized (lifecycleLock) {
+            if (currentInitId != initId) {
+                return;
             }
-            if (!ThingStatus.ONLINE.equals(getThing().getStatus())) {
-                updateStatusIfCurrent(currentInitId, ThingStatus.ONLINE);
-            }
+            applyResult(snapshot);
+            updateChannels(snapshotCurrentResult());
         }
+        if (!ThingStatus.ONLINE.equals(getThing().getStatus())) {
+            updateStatusIfCurrent(currentInitId, ThingStatus.ONLINE);
+        }
+    }
+
+    /**
+     * Handle a Speedtest run that did not return a result.
+     * <p>
+     * A missing or non-executable CLI, or a configured server that Ookla does not know (any more), is a configuration
+     * problem. Anything else (Ookla's rate limit, no reachable test server, network problems, a timeout, ...) is a
+     * communication problem: the Thing goes OFFLINE and the channels keep the last results. The first successful run
+     * sets the Thing ONLINE again.
+     */
+    private void handleFailedRun(int currentInitId, @Nullable ResultContainer output) {
+        String reason;
+        if (output == null) {
+            reason = "no output, the Speedtest CLI timed out or could not be started";
+        } else {
+            String message = output.getMessage();
+            reason = (message != null && !message.isBlank()) ? message
+                    : "unexpected output of type '" + output.getType() + "'";
+        }
+        handleFailedRun(currentInitId, reason);
+    }
+
+    private void handleFailedRun(int currentInitId, String reason) {
+        if (!checkExecutableIfCurrent(currentInitId)) {
+            return;
+        }
+        if (!serverID.isBlank() && SpeedtestOutputParser.isUnknownServer(reason)) {
+            logger.debug("Speedtest server '{}' is not available, check the server ID: {}", serverID, reason);
+            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "@text/offline.configuration-error.server");
+            return;
+        }
+        logger.debug("Speedtest did not return a result: {}", reason);
+        registerRunFailure(currentInitId,
+                SpeedtestOutputParser.isRateLimited(reason) ? "@text/offline.communication-error.rate-limit"
+                        : "@text/offline.communication-error.no-result",
+                reason);
+    }
+
+    /**
+     * Set the Thing OFFLINE after a failed run.
+     * <p>
+     * A failed run is deliberately not retried before the next scheduled run. Ookla does not document its rate limit,
+     * but on an installation with a 15 minute refresh interval, failed runs alternated with successful ones, which
+     * suggests a limit per client of about one test per 30 minutes. A retry a few minutes after a rate limited run
+     * would then fail as well and only use up another request.
+     */
+    private void registerRunFailure(int currentInitId, String description, String reason) {
+        synchronized (lifecycleLock) {
+            if (currentInitId != initId) {
+                return;
+            }
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                    description + " [\"" + SpeedtestOutputParser.toStatusArgument(reason) + "\"]");
+        }
+    }
+
+    /**
+     * Check that the configured executable still exists and is executable.
+     *
+     * @return <code>false</code> if the check failed (the Thing is then OFFLINE with a configuration error) or the
+     *         init id is stale
+     */
+    private boolean checkExecutableIfCurrent(int currentInitId) {
+        if (!isCurrentInitId(currentInitId)) {
+            return false;
+        }
+        File file = new File(speedTestCommand);
+        if (!checkFileExists(file)) {
+            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "@text/offline.configuration-error.file");
+            return false;
+        }
+        if (!checkFileExecutable(file)) {
+            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "@text/offline.configuration-error.exec");
+            return false;
+        }
+        return true;
     }
 
     private void updateStatusIfCurrent(int currentInitId, ThingStatus status) {
@@ -392,6 +588,36 @@ public class SpeedtestHandler extends BaseThingHandler {
         synchronized (lifecycleLock) {
             return currentInitId == initId;
         }
+    }
+
+    /**
+     * @return the parts of a result that {@link #parseResult(ResultContainer)} needs and that are missing, separated
+     *         by spaces, or an empty string if the result is complete
+     */
+    static String missingResultParts(ResultContainer result) {
+        List<String> missing = new ArrayList<>();
+        if (result.getTimestamp() == null) {
+            missing.add("timestamp");
+        }
+        if (result.getPing() == null) {
+            missing.add("ping");
+        }
+        if (result.getDownload() == null) {
+            missing.add("download");
+        }
+        if (result.getUpload() == null) {
+            missing.add("upload");
+        }
+        if (result.getInterface() == null) {
+            missing.add("interface");
+        }
+        if (result.getServer() == null) {
+            missing.add("server");
+        }
+        if (result.getResult() == null) {
+            missing.add("result");
+        }
+        return String.join(" ", missing);
     }
 
     private ResultSnapshot parseResult(ResultContainer tmpCont) {
@@ -519,11 +745,19 @@ public class SpeedtestHandler extends BaseThingHandler {
     }
 
     protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
-        String dataOut = executeCmd(speedTestCommand + arguments);
+        CommandResult result = runCommand(speedTestCommand + arguments, COMMAND_TIMEOUT_MILLIS);
+        if (type == CommandResult.class) {
+            return type.cast(result);
+        }
+        String dataOut = result.output();
         if (type == String.class) {
             @SuppressWarnings("unchecked")
             T obj = (T) dataOut;
             return obj;
+        }
+        if (type == ResultContainer.class) {
+            // stdout and stderr are merged, so log lines and plain text errors can surround or replace the result
+            return type.cast(SpeedtestOutputParser.parse(dataOut, gson));
         }
 
         try {
@@ -623,11 +857,11 @@ public class SpeedtestHandler extends BaseThingHandler {
     /**
      * Executes a given command and returns back the String data of stdout.
      */
-    private String executeCmd(String commandLine) {
-        return executeCmd(commandLine, 60000);
+    String executeCmd(String commandLine, long timeoutMillis) {
+        return runCommand(commandLine, timeoutMillis).output();
     }
 
-    String executeCmd(String commandLine, long timeoutMillis) {
+    CommandResult runCommand(String commandLine, long timeoutMillis) {
         String[] cmdArray;
         String[] shell;
         logger.debug("Passing to shell for parsing command.");
@@ -640,6 +874,7 @@ public class SpeedtestHandler extends BaseThingHandler {
             case LINUX:
             case MAC:
             case SOLARIS:
+            case BSD:
                 // assume sh is present, should all be POSIX-compliant
                 shell = SHELL_NIX;
                 logger.debug("OS: *NIX ({})", getOperatingSystemName());
@@ -650,12 +885,12 @@ public class SpeedtestHandler extends BaseThingHandler {
                 break;
             default:
                 logger.debug("OS: Unknown ({})", getOperatingSystemName());
-                return "";
+                return CommandResult.notCompleted();
         }
 
         if (cmdArray.length == 0) {
             logger.debug("Empty command received, not executing");
-            return "";
+            return CommandResult.notCompleted();
         }
 
         logger.debug("The command to be executed will be '{}'", Arrays.asList(cmdArray));
@@ -665,7 +900,13 @@ public class SpeedtestHandler extends BaseThingHandler {
             process = new ProcessBuilder(cmdArray).redirectErrorStream(true).start();
         } catch (IOException | SecurityException e) {
             logger.debug("An exception occurred while executing '{}': '{}'", Arrays.asList(cmdArray), e.getMessage());
-            return "";
+            return CommandResult.notCompleted();
+        }
+        try {
+            // The CLI must never wait for input, e.g. for an interactive license prompt
+            process.getOutputStream().close();
+        } catch (IOException e) {
+            logger.debug("Exception while closing process input stream: {}", e.getMessage());
         }
 
         CompletableFuture<String> output = CompletableFuture.supplyAsync(() -> readOutput(process, commandLine));
@@ -676,31 +917,33 @@ public class SpeedtestHandler extends BaseThingHandler {
                         timeoutMillis);
                 terminateProcess(process);
                 output.cancel(true);
-                return "";
+                return CommandResult.notCompleted();
             }
             long remainingNanos = deadline - System.nanoTime();
             if (remainingNanos <= 0) {
                 terminateProcess(process);
                 output.cancel(true);
-                return "";
+                return CommandResult.notCompleted();
             }
-            return output.get(remainingNanos, TimeUnit.NANOSECONDS);
+            String out = output.get(remainingNanos, TimeUnit.NANOSECONDS);
+            return new CommandResult(out, process.exitValue());
         } catch (InterruptedException e) {
             terminateProcess(process);
             output.cancel(true);
             Thread.currentThread().interrupt();
             logger.debug("Interrupted while waiting for the process ('{}') to finish", commandLine);
-            return "";
+            return CommandResult.notCompleted();
         } catch (TimeoutException e) {
             logger.debug("Timed out while collecting process output for '{}'", commandLine);
             terminateProcess(process);
             output.cancel(true);
-            return "";
+            return CommandResult.notCompleted();
         } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
             logger.debug("Exception while collecting process output for '{}': {}", commandLine,
-                    e.getCause() == null ? e.getMessage() : e.getCause().getMessage());
+                    cause == null ? e.getMessage() : cause.getMessage());
             terminateProcess(process);
-            return "";
+            return CommandResult.notCompleted();
         }
     }
 
@@ -796,6 +1039,8 @@ public class SpeedtestHandler extends BaseThingHandler {
                         os = OS.MAC;
                     } else if (operSys.contains("sunos")) {
                         os = OS.SOLARIS;
+                    } else if (operSys.contains("bsd")) {
+                        os = OS.BSD;
                     } else {
                         os = OS.UNKNOWN;
                     }

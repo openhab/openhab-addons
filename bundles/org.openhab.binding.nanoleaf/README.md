@@ -82,7 +82,7 @@ If your canvas has elements we don't know how to draw a layout for yet, please r
 
 ![Image](doc/Layout.png)
 
-There is an alternative method for canvases that use square panels: you can request the layout through a [console command](https://www.openhab.org/docs/administration/console.html). Issue the following command:
+There is an alternative method for canvases that use square panels: you can request the layout through a [console command](/docs/administration/console.html). Issue the following command:
 
 ```shell
 openhab:nanoleaf layout [<thingUID>]

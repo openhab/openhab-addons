@@ -54,7 +54,7 @@ import org.openhab.core.types.UnDefType;
  */
 @NonNullByDefault
 public abstract class Value {
-    protected State state = UnDefType.UNDEF;
+    protected State state = UnDefType.NULL;
     protected final List<Class<? extends Command>> commandTypes;
     private final String itemType;
 
@@ -124,11 +124,11 @@ public abstract class Value {
 
     /**
      * If the MQTT connection is not yet initialised or no values have
-     * been received yet, the default value is {@link UnDefType#UNDEF}. To restore to the
+     * been received yet, the default value is {@link UnDefType#NULL}. To restore to the
      * default value after a connection got lost etc, this method will be called.
      */
     public final void resetState() {
-        state = UnDefType.UNDEF;
+        state = UnDefType.NULL;
     }
 
     /**
@@ -146,9 +146,10 @@ public abstract class Value {
      * but can be a Command.
      *
      * @param command The command to parse.
+     * @return the parsed command, or null to ignore it
      * @exception IllegalArgumentException Thrown if for example a text is assigned to a number type.
      */
-    public abstract Command parseCommand(Command command) throws IllegalArgumentException;
+    public abstract @Nullable Command parseCommand(Command command) throws IllegalArgumentException;
 
     /**
      * Parses a given command from MQTT into the proper type for this Value type. This will usually
@@ -167,7 +168,8 @@ public abstract class Value {
                 return UnDefType.NULL;
             }
         }
-        return parseCommand(command);
+        Command parsed = parseCommand(command);
+        return parsed == null ? IgnoreType.SENTINEL : parsed;
     }
 
     /**

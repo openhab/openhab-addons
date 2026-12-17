@@ -42,6 +42,8 @@ import org.openhab.binding.netatmo.internal.providers.NetatmoThingTypeProvider;
 @NonNullByDefault
 public class ChannelGroup {
     public static final ChannelGroup SIGNAL = new ChannelGroup(SignalChannelHelper.class, GROUP_SIGNAL);
+    public static final ChannelGroup SIGNAL_EXT = new ChannelGroup(SignalChannelHelper.class,
+            GROUP_TYPE_SIGNAL_EXTENDED);
     public static final ChannelGroup EVENT = new ChannelGroup(EventChannelHelper.class, GROUP_LAST_EVENT);
     public static final ChannelGroup MEASURE = new ChannelGroup(MeasuresChannelHelper.class);
     public static final ChannelGroup BATTERY = new ChannelGroup(BatteryChannelHelper.class, GROUP_BATTERY);

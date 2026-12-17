@@ -30,15 +30,16 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
-import org.eclipse.jetty.websocket.api.UpgradeException;
+import org.eclipse.jetty.websocket.api.StatusCode;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketClose;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketConnect;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketError;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketFrame;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketMessage;
+import org.eclipse.jetty.websocket.api.annotations.OnWebSocketOpen;
+import org.eclipse.jetty.websocket.api.annotations.OnWebSocketPong;
 import org.eclipse.jetty.websocket.api.annotations.WebSocket;
-import org.eclipse.jetty.websocket.api.extensions.Frame;
+import org.eclipse.jetty.websocket.api.exceptions.UpgradeException;
 import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.mercedesme.internal.Constants;
@@ -66,7 +67,12 @@ import com.daimler.mbcarkit.proto.VehicleEvents.PushMessage;
 public class Websocket extends RestApi {
     // Jetty's idle timeout is bidirectional, so our own outgoing pings keep resetting it - it only acts as a
     // coarse backstop. Dead connections are detected by the missed-pong watchdog (isPongOverdue()) instead.
-    private static final int WS_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+    // set on the session in onConnect(): WebSocketClient.setIdleTimeout() would also set it on the shared HttpClient
+    // passed in, i.e. for every binding that uses it. Package-private for WebsocketTest.
+    static final int WS_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+    // Jetty's handshake timeout is off by default; without it a handshake that never gets an answer never ends.
+    // Its failure is reported through the future of connect(), see onConnectFailed()
+    private static final long WS_HANDSHAKE_TIMEOUT_MS = 30 * 1000L;
     // randomized 1-3 minutes per connect - anti-bot pattern, same idea as AccountHandler.nextRefreshSeconds()
     private static final long WS_RUNTIME_MIN_MS = 60 * 1000L;
     private static final long WS_RUNTIME_MAX_MS = 3 * 60 * 1000L;
@@ -95,7 +101,8 @@ public class Websocket extends RestApi {
             .getPoolBasedSequentialScheduledExecutorService("mercedesme-websocket", null);
 
     private @Nullable ScheduledFuture<?> refresher;
-    private @Nullable WebSocketClient webSocketClient;
+    // package-private for WebsocketTest, which seeds the connection attempt state directly
+    volatile @Nullable WebSocketClient webSocketClient;
     // written by Jetty's session/frame callbacks, read by the scheduler thread
     private volatile @Nullable Session session;
     // package-private for WebsocketTest, which reads/seeds the watchdog state directly. Atomic because the
@@ -103,7 +110,7 @@ public class Websocket extends RestApi {
     final AtomicReference<@Nullable Instant> pingSentAt = new AtomicReference<>();
     private final Queue<ClientMessage> commandQueue = new ConcurrentLinkedQueue<>();
     private volatile Instant runTill = Instant.now();
-    private volatile WebsocketState state = WebsocketState.STOPPED;
+    volatile WebsocketState state = WebsocketState.STOPPED;
     private volatile boolean keepAlive = false;
     private volatile boolean disposed = true;
     // set right before a deliberate (idle-timeout) close so onClosedSession doesn't try to reconnect
@@ -144,7 +151,9 @@ public class Websocket extends RestApi {
             try {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 message.writeTo(baos);
-                localSession.getRemote().sendBytes(ByteBuffer.wrap(baos.toByteArray()));
+                localSession.sendBinary(ByteBuffer.wrap(baos.toByteArray()), Callback.from(() -> {
+                }, e -> logger.warn("Error sending acknowledge {} : {}",
+                        Utils.maskVinsIn(message.getAllFields().toString()), e.getMessage())));
                 logger.trace("Sent acknowledge {}", message.getMsgCase());
             } catch (IOException e) {
                 logger.warn("Error sending acknowledge {} : {}", Utils.maskVinsIn(message.getAllFields().toString()),
@@ -223,7 +232,9 @@ public class Websocket extends RestApi {
                 message.writeTo(baos);
                 Session localSession = session;
                 if (localSession != null) {
-                    localSession.getRemote().sendBytes(ByteBuffer.wrap(baos.toByteArray()));
+                    localSession.sendBinary(ByteBuffer.wrap(baos.toByteArray()), Callback.from(() -> {
+                    }, e -> logger.warn("Error sending message {} : {}",
+                            Utils.maskVinsIn(message.getAllFields().toString()), e.getMessage())));
                     logger.trace("Send Message {} done", Utils.maskVinsIn(message.getAllFields().toString()));
                     return true;
                 } else {
@@ -246,14 +257,20 @@ public class Websocket extends RestApi {
         if (!disposed && webSocketClient == null) {
             WebSocketClient localWebSocketClient = new WebSocketClient(httpClient);
             try {
-                localWebSocketClient.setMaxIdleTimeout(WS_IDLE_TIMEOUT_MS);
                 ClientUpgradeRequest request = getClientUpgradeRequest();
                 String websocketURL = Utils.getWebsocketServer(config.region);
                 logger.trace("Websocket start {} max message size {}", websocketURL,
                         localWebSocketClient.getMaxBinaryMessageSize());
                 runTill = Instant.now().plusMillis(nextRuntimeMillis());
                 localWebSocketClient.start();
-                localWebSocketClient.connect(this, new URI(websocketURL), request);
+                localWebSocketClient.connect(this, new URI(websocketURL), request)
+                        .whenComplete((connectedSession, error) -> {
+                            if (error != null) {
+                                // can complete on this thread before the fields below are set - the sequential
+                                // scheduler runs the check after start() has finished
+                                scheduler.execute(() -> onConnectFailed(localWebSocketClient, error));
+                            }
+                        });
                 webSocketClient = localWebSocketClient;
                 state = WebsocketState.STARTED;
             } catch (Exception e) {
@@ -283,6 +300,24 @@ public class Websocket extends RestApi {
         rateLimitRetryCounter++;
         long seconds = (long) RATE_LIMIT_BACKOFF_BASE_SECONDS * rateLimitRetryCounter * rateLimitRetryCounter;
         return seconds * 1000L;
+    }
+
+    /**
+     * Handles a failed connection attempt. Jetty reports a failure before the session is open (handshake timeout,
+     * HTTP error such as 429, connect or TLS error) only through the future returned by connect(); the annotated
+     * {@code @OnWebSocketError} method is not called. Without this handler the state stays STARTED and start() never
+     * connects again. Package-private for WebsocketTest.
+     *
+     * @param attempt client of the failed connection attempt
+     * @param error failure of the connection attempt
+     */
+    void onConnectFailed(WebSocketClient attempt, Throwable error) {
+        if (!attempt.equals(webSocketClient) || state != WebsocketState.STARTED) {
+            logger.trace("Websocket connect failure of a previous attempt ignored: {}", error.getMessage());
+            return;
+        }
+        logger.debug("Websocket connect failed: {}", error.getMessage());
+        onClosedSession(error);
     }
 
     /**
@@ -350,7 +385,7 @@ public class Websocket extends RestApi {
         Session localSession = session;
         if (localSession != null) {
             // close session normally
-            localSession.close(1000, "Client shutdown");
+            localSession.close(StatusCode.NORMAL, "Client shutdown", Callback.NOOP);
         }
     }
 
@@ -385,17 +420,13 @@ public class Websocket extends RestApi {
     void sendPing() {
         Session localSession = session;
         if (localSession != null) {
-            try {
-                // keep the timestamp of a still-outstanding ping - handlePong() clears it once answered
-                pingSentAt.compareAndSet(null, Instant.now());
-                localSession.getRemote().sendPing(ByteBuffer.allocate(0));
-            } catch (IOException e) {
-                logger.warn("Websocket ping failed {}", e.getMessage());
-            }
+            // keep the timestamp of a still-outstanding ping - handlePong() clears it once answered
+            pingSentAt.compareAndSet(null, Instant.now());
+            localSession.sendPing(ByteBuffer.allocate(0), Callback.NOOP);
         }
     }
 
-    private void handlePong(Frame frame) {
+    private void handlePong() {
         if (pingSentAt.getAndSet(null) == null) {
             logger.trace("Websocket received pong without matching ping");
         }
@@ -413,22 +444,9 @@ public class Websocket extends RestApi {
         return sent != null && Duration.between(sent, Instant.now()).toMillis() >= PONG_TIMEOUT_MS;
     }
 
-    private void handlePing(Frame frame) {
-        Session localSession = session;
-        if (localSession != null) {
-            ByteBuffer buffer = frame.getPayload();
-            try {
-                localSession.getRemote().sendPong(buffer);
-            } catch (IOException e) {
-                logger.warn("Websocket onPing answer exception {}", e.getMessage());
-            }
-        } else {
-            logger.debug("Websocket onPing answer cannot be initiated");
-        }
-    }
-
     private ClientUpgradeRequest getClientUpgradeRequest() {
         ClientUpgradeRequest request = new ClientUpgradeRequest();
+        request.setTimeout(WS_HANDSHAKE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
         request.setHeader("Authorization", getToken());
         request.setHeader("X-SessionId", UUID.randomUUID().toString());
         request.setHeader("X-TrackingId", UUID.randomUUID().toString());
@@ -449,7 +467,14 @@ public class Websocket extends RestApi {
      */
 
     @OnWebSocketMessage
-    public void onByteArray(byte[] blob, int offset, int length) {
+    public void onBinaryMessage(ByteBuffer payload, Callback callback) {
+        byte[] message = new byte[payload.remaining()];
+        payload.get(message);
+        callback.succeed();
+        onByteArray(message, 0, message.length);
+    }
+
+    void onByteArray(byte[] blob, int offset, int length) {
         try {
             byte[] message = blob;
             if (offset != 0) {
@@ -482,17 +507,14 @@ public class Websocket extends RestApi {
         }
     }
 
-    @OnWebSocketFrame
-    public void onFrame(Frame frame) {
-        if (Frame.Type.PONG.equals(frame.getType())) {
-            handlePong(frame);
-        } else if (Frame.Type.PING.equals(frame.getType())) {
-            handlePing(frame);
-        }
+    @OnWebSocketPong
+    public void onPong(ByteBuffer payload) {
+        handlePong();
     }
 
-    @OnWebSocketConnect
+    @OnWebSocketOpen
     public void onConnect(Session session) {
+        session.setIdleTimeout(Duration.ofMillis(WS_IDLE_TIMEOUT_MS));
         this.session = session;
         state = WebsocketState.CONNECTED;
         pingSentAt.set(null);

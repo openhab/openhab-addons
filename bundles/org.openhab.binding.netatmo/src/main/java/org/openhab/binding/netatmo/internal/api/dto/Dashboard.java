@@ -13,6 +13,7 @@
 package org.openhab.binding.netatmo.internal.api.dto;
 
 import java.time.ZonedDateTime;
+import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -28,6 +29,7 @@ import com.google.gson.annotations.SerializedName;
  */
 @NonNullByDefault
 public class Dashboard {
+    @SerializedName(value = "time_utc", alternate = { "timestamp" })
     private @Nullable ZonedDateTime timeUtc;
 
     @SerializedName("BoilerOn")
@@ -36,50 +38,71 @@ public class Dashboard {
     @SerializedName("BoilerOff")
     private int boilerOff;
 
-    @SerializedName("Temperature")
+    @SerializedName(value = "Temperature", alternate = { "temperature" })
     private double temperature;
 
+    @SerializedName(value = "pressure_trend", alternate = { "trend_pressure" })
     private TrendDescription pressureTrend = TrendDescription.UNKNOWN;
+    @SerializedName(value = "temp_trend", alternate = { "trend_temperature" })
     private TrendDescription tempTrend = TrendDescription.UNKNOWN;
     private @Nullable ZonedDateTime dateMaxTemp;
     private @Nullable ZonedDateTime dateMinTemp;
     private double minTemp;
     private double maxTemp;
-    @SerializedName("AbsolutePressure")
+    @SerializedName(value = "AbsolutePressure", alternate = { "pressure_abs" })
     private double absolutePressure;
 
-    @SerializedName("CO2")
+    @SerializedName(value = "CO2", alternate = { "co2" })
     private double co2;
 
-    @SerializedName("Humidity")
+    @SerializedName(value = "Humidity", alternate = { "humidity" })
     private double humidity;
 
-    @SerializedName("Noise")
+    @SerializedName(value = "Noise", alternate = { "noise_current" })
     private double noise;
 
-    @SerializedName("Pressure")
+    @SerializedName("noise_avg")
+    private @Nullable Double noiseAvg;
+
+    @SerializedName("co2_calibrating")
+    private @Nullable Boolean co2Calibrating;
+    @SerializedName("homekit_migrated")
+    private @Nullable Boolean homekitMigrated;
+    @SerializedName("homekit_paired")
+    private @Nullable Boolean homekitPaired;
+    @SerializedName("hw_version")
+    private @Nullable Integer hardwareVersion;
+    @SerializedName("rf_amb_status")
+    private @Nullable Integer rfAmbientStatus;
+    @SerializedName("usb_status")
+    private @Nullable Boolean usbStatus;
+    @SerializedName("wind_gauge_factory_calibrated")
+    private @Nullable Boolean windGaugeFactoryCalibrated;
+    private @NonNullByDefault({}) String id;
+
+    @SerializedName(value = "Pressure", alternate = { "pressure", "pressure_sea" })
     private double pressure;
 
-    @SerializedName("Rain")
+    @SerializedName(value = "Rain", alternate = { "rain" })
     private double rain;
     @SerializedName("sum_rain_1")
     private double sumRain1;
     @SerializedName("sum_rain_24")
     private double sumRain24;
 
-    @SerializedName("WindAngle")
+    @SerializedName(value = "WindAngle", alternate = { "windangle" })
     private int windAngle;
 
-    @SerializedName("GustAngle")
+    @SerializedName(value = "GustAngle", alternate = { "gustangle" })
     private int gustAngle;
 
-    @SerializedName("WindStrength")
+    @SerializedName(value = "WindStrength", alternate = { "windspeed" })
     private int windStrength;
 
     private int maxWindStr;
     private @Nullable ZonedDateTime dateMaxWindStr;
 
-    @SerializedName("GustStrength")
+    @SerializedName(value = "GustStrength", alternate = { "gustspeed" })
     private int gustStrength;
 
     private int healthIdx;
@@ -134,6 +157,42 @@ public class Dashboard {
 
     public double getNoise() {
         return noise;
+    }
+
+    public @Nullable Double getNoiseAvg() {
+        return noiseAvg;
+    }
+
+    public @Nullable Boolean getCo2Calibrating() {
+        return co2Calibrating;
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public Optional<Boolean> getHomekitMigrated() {
+        return Optional.ofNullable(homekitMigrated);
+    }
+
+    public Optional<Boolean> getHomekitPaired() {
+        return Optional.ofNullable(homekitPaired);
+    }
+
+    public Optional<Integer> getHardwareVersion() {
+        return Optional.ofNullable(hardwareVersion);
+    }
+
+    public Optional<Integer> getRfAmbientStatus() {
+        return Optional.ofNullable(rfAmbientStatus);
+    }
+
+    public @Nullable Boolean getUsbStatus() {
+        return usbStatus;
+    }
+
+    public Optional<Boolean> getWindGaugeFactoryCalibrated() {
+        return Optional.ofNullable(windGaugeFactoryCalibrated);
     }
 
     public double getPressure() {

@@ -62,10 +62,13 @@ import biweekly.util.com.google.ical.compat.javautil.DateIterator;
  * @author Michael Wodniok - Extended logic for defined behavior with parallel current events
  *         (issue 10808)
  * @author Christian Heinemann - Extension for the time-based filtering strategy
+ * @author Michael Weger - Serialized queries, as biweekly's ICalTimeZone is not thread safe (issue 22598)
  */
 @NonNullByDefault
 class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
     private static final Duration ONE_DAY = Duration.ofDays(1).minusNanos(1);
+    // The bridge and its EventFilter things query one instance from different threads. All queries are synchronized,
+    // because evaluating recurrences uses biweekly's ICalTimeZone, which is not thread safe.
     private final ICalendar usedCalendar;
 
     BiweeklyPresentableCalendar(InputStream streamed) throws IOException, CalendarException {
@@ -79,7 +82,7 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
     }
 
     @Override
-    public @Nullable Event getCurrentEvent(Instant instant) {
+    public synchronized @Nullable Event getCurrentEvent(Instant instant) {
         final VEventWPeriod currentComponentWPeriod = this.getCurrentComponentWPeriod(instant);
         if (currentComponentWPeriod == null) {
             return null;
@@ -89,19 +92,19 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
     }
 
     @Override
-    public List<Event> getJustBegunEvents(Instant frameBegin, Instant frameEnd) {
+    public synchronized List<Event> getJustBegunEvents(Instant frameBegin, Instant frameEnd) {
         return this.getVEventWPeriodsBetween(frameBegin, frameEnd, 0, EventTimeFilter.searchByStart()).stream()
                 .map(VEventWPeriod::toEvent).collect(Collectors.toList());
     }
 
     @Override
-    public List<Event> getJustEndedEvents(Instant frameBegin, Instant frameEnd) {
+    public synchronized List<Event> getJustEndedEvents(Instant frameBegin, Instant frameEnd) {
         return this.getVEventWPeriodsBetween(frameBegin, frameEnd, 0, EventTimeFilter.searchByJustEnded()).stream()
                 .map(VEventWPeriod::toEvent).collect(Collectors.toList());
     }
 
     @Override
-    public @Nullable Event getNextEvent(Instant instant) {
+    public synchronized @Nullable Event getNextEvent(Instant instant) {
         final Collection<VEventWPeriod> candidates = new ArrayList<>();
         final Collection<VEvent> negativeEvents = new ArrayList<>();
         final Collection<VEvent> positiveEvents = new ArrayList<>();
@@ -117,7 +120,8 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
                 final Instant startInstant = startDates.next().toInstant();
                 if (startInstant.isAfter(instant)) {
                     final Uid currentEventUid = currentEvent.getUid();
-                    if (currentEventUid == null || !isCounteredBy(startInstant, currentEventUid, negativeEvents)) {
+                    if (currentEventUid == null
+                            || !isCounteredBy(startInstant, currentEvent, currentEventUid, negativeEvents)) {
                         candidates.add(new VEventWPeriod(currentEvent, startInstant, startInstant.plus(duration)));
                         break;
                     }
@@ -138,13 +142,13 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
     }
 
     @Override
-    public boolean isEventPresent(Instant instant) {
+    public synchronized boolean isEventPresent(Instant instant) {
         return (this.getCurrentComponentWPeriod(instant) != null);
     }
 
     @Override
-    public List<Event> getFilteredEventsBetween(Instant begin, Instant end, EventTimeFilter eventTimeFilter,
-            @Nullable EventTextFilter eventTextFilter, int maximumCount) {
+    public synchronized List<Event> getFilteredEventsBetween(Instant begin, Instant end,
+            EventTimeFilter eventTimeFilter, @Nullable EventTextFilter eventTextFilter, int maximumCount) {
         List<VEventWPeriod> candidates = this.getVEventWPeriodsBetween(begin, end, maximumCount, eventTimeFilter);
         final List<Event> results = new ArrayList<>(candidates.size());
 
@@ -236,7 +240,7 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
                 final VEventWPeriod resultingVEWP = new VEventWPeriod(positiveEvent, begInst, begInst.plus(duration));
                 final Uid eventUid = positiveEvent.getUid();
                 if (eventUid != null) {
-                    if (!isCounteredBy(begInst, eventUid, negativeEvents)) {
+                    if (!isCounteredBy(begInst, positiveEvent, eventUid, negativeEvents)) {
                         eventList.add(resultingVEWP);
                         foundInSeries++;
                         if (maximumPerSeries != 0 && foundInSeries >= maximumPerSeries) {
@@ -303,7 +307,7 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
                 final Instant endInstant = startInstant.plus(duration);
                 if (startInstant.isBefore(instant) && endInstant.isAfter(instant)) {
                     final Uid eventUid = currentEvent.getUid();
-                    if (eventUid == null || !isCounteredBy(startInstant, eventUid, negativeEvents)) {
+                    if (eventUid == null || !isCounteredBy(startInstant, currentEvent, eventUid, negativeEvents)) {
                         if (earliestEndingEvent == null || endInstant.isBefore(earliestEndingEvent.end)) {
                             earliestEndingEvent = new VEventWPeriod(currentEvent, startInstant, endInstant);
                         }
@@ -365,12 +369,18 @@ class BiweeklyPresentableCalendar extends AbstractPresentableCalendar {
      * Checks whether a counter event blocks an event with given uid and start.
      *
      * @param startInstant The start of the event.
+     * @param event The occurrence being checked.
      * @param eventUid The uid of the event.
      * @param counterEvents Events that may counter.
      * @return True if a counter event exists that matches uid and start, else false.
      */
-    private boolean isCounteredBy(Instant startInstant, Uid eventUid, Collection<VEvent> counterEvents) {
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    private boolean isCounteredBy(Instant startInstant, VEvent event, Uid eventUid, Collection<VEvent> counterEvents) {
         for (final VEvent counterEvent : counterEvents) {
+            if (counterEvent == event) {
+                // A recurrence override counters the original occurrence, not itself.
+                continue;
+            }
             final Uid counterEventUid = counterEvent.getUid();
             if (counterEventUid != null && eventUid.getValue().contentEquals(counterEventUid.getValue())) {
                 final RecurrenceId counterRecurrenceId = counterEvent.getRecurrenceId();

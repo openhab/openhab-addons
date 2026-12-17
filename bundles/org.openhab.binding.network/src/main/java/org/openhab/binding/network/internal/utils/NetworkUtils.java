@@ -47,8 +47,8 @@ import java.util.stream.Collectors;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.Response;
-import org.eclipse.jetty.client.util.InputStreamResponseListener;
+import org.eclipse.jetty.client.InputStreamResponseListener;
+import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.core.io.net.exec.ExecUtil;
 import org.openhab.core.net.CidrAddress;
@@ -153,8 +153,8 @@ public class NetworkUtils {
             for (int i = 1; i <= addressCount; i++) {
                 int octet = i & ~ipMask;
                 byte[] segments = baseIp.getAddress().getAddress();
-                segments[2] += (octet >> 8);
-                segments[3] += octet;
+                segments[2] = (byte) (segments[2] + (octet >> 8));
+                segments[3] = (byte) (segments[3] + octet);
                 result.add(InetAddress.getByAddress(segments).getHostAddress());
             }
         } catch (UnknownHostException e) {
@@ -416,8 +416,10 @@ public class NetworkUtils {
         // Yes, all supported operating systems have their own ping utility with a different command line
         switch (method) {
             case IPUTILS_LINUX_PING:
-                proc = new ProcessBuilder("ping", "-w", String.valueOf(timeout.toSeconds()), "-c", "1", hostname)
-                        .redirectErrorStream(true).start();
+                ProcessBuilder linuxPing = new ProcessBuilder("ping", "-w", String.valueOf(timeout.toSeconds()), "-c",
+                        "1", hostname).redirectErrorStream(true);
+                linuxPing.environment().put("LC_ALL", "C");
+                proc = linuxPing.start();
                 break;
             case MAC_OS_PING:
                 proc = new ProcessBuilder("ping", "-t", String.valueOf(timeout.toSeconds()), "-c", "1", hostname)
@@ -481,15 +483,23 @@ public class NetworkUtils {
         }
 
         for (String line : output) {
-            // Because of the Windows issue, we need to check this. We assume that the ping was successful whenever
-            // this specific string is contained in the output
-            if (line.contains("TTL=") || line.contains("ttl=")) {
+            if (isReplyFromTarget(line)) {
                 PingResult pingResult = new PingResult(true, Duration.between(execStartTime, execStopTime));
                 pingResult.setResponseTime(latencyParser.parseLatency(line, null));
                 return pingResult;
             }
         }
         return new PingResult(false, Duration.between(execStartTime, execStopTime));
+    }
+
+    /**
+     * Returns <code>true</code> if the line of ping output describes a reply from the pinged host.
+     */
+    static boolean isReplyFromTarget(String line) {
+        // Because of the Windows issue, we need to check this. We assume that the ping was successful whenever
+        // this specific string is contained in the output.
+        // iputils ping also accepts a reply meant for another ping process using the same identifier, and only flags it
+        return (line.contains("TTL=") || line.contains("ttl=")) && !line.contains("(DIFFERENT ADDRESS!)");
     }
 
     public enum ArpPingUtilEnum {

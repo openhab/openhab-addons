@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -138,7 +139,7 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
                 isBridge = isTypeMapped(mac); // not yet checked if MAC not yet resolved
             }
             ThingTypeUID typeUID = isBridge ? THING_TYPE_BRIDGE : THING_TYPE_ACCESSORY;
-            return new ThingUID(typeUID, uniqueId.replace(":", "").toLowerCase()); // e.g. "a1b2c3d4e5f6"
+            return new ThingUID(typeUID, uniqueId.replace(":", "").toLowerCase(Locale.ROOT)); // e.g. "a1b2c3d4e5f6"
         }
 
         DiscoveryInfo withMac(String newMac) {

@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
+import java.util.Locale;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.hue.internal.api.dto.clip2.enums.ActionDeltaType;
@@ -38,7 +40,7 @@ public class DimmingDelta {
     }
 
     public DimmingDelta setAction(IncreaseDecreaseType action) {
-        this.action = ActionDeltaType.of(action).name().toLowerCase();
+        this.action = ActionDeltaType.of(action).name().toLowerCase(Locale.ROOT);
         return this;
     }
 

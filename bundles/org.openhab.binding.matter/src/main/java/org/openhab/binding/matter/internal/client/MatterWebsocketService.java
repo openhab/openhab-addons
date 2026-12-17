@@ -81,6 +81,8 @@ public class MatterWebsocketService {
     // the port the node process is listening on
     private volatile int port;
     private AtomicBoolean restarting = new AtomicBoolean(false);
+    // Changes on every stop. A start that sees a different value than when it was scheduled has been cancelled.
+    private long generation;
 
     @Activate
     public MatterWebsocketService(final @Reference HttpClientFactory httpClientFactory) throws IOException {
@@ -112,10 +114,14 @@ public class MatterWebsocketService {
 
     public void stopNode() {
         logger.debug("stopNode");
-        state = ServiceState.SHUTTING_DOWN;
-        cancelFutures();
-        Process nodeProcess = this.nodeProcess;
-        this.nodeProcess = null;
+        Process nodeProcess;
+        synchronized (this) {
+            state = ServiceState.SHUTTING_DOWN;
+            generation++;
+            cancelFutures();
+            nodeProcess = this.nodeProcess;
+            this.nodeProcess = null;
+        }
         if (nodeProcess != null && nodeProcess.isAlive()) {
             nodeProcess.destroy();
             try {
@@ -161,47 +167,40 @@ public class MatterWebsocketService {
             return;
         }
         logger.debug("Scheduling restart in {} seconds", delay);
+        long startGeneration = generation;
         restartFuture = scheduler.schedule(() -> {
             try {
-                port = runNodeWithResource(MATTER_JS_PATH);
-                restarting.set(false);
+                runNodeWithResource(startGeneration, MATTER_JS_PATH);
             } catch (IOException e) {
-                restarting.set(false);
-                if (state != ServiceState.SHUTTING_DOWN) {
-                    logger.warn("Failed to start the Matter Node process, retrying in {} seconds",
-                            STARTUP_RETRY_DELAY_SECONDS);
-                    scheduledStart(STARTUP_RETRY_DELAY_SECONDS);
+                synchronized (this) {
+                    if (startGeneration == generation) {
+                        restarting.set(false);
+                        logger.warn("Failed to start the Matter Node process: {}, retrying in {} seconds",
+                                e.getMessage(), STARTUP_RETRY_DELAY_SECONDS);
+                        logger.debug("Matter Node process start failure", e);
+                        scheduledStart(STARTUP_RETRY_DELAY_SECONDS);
+                    }
                 }
             }
         }, delay, TimeUnit.SECONDS);
     }
 
-    private int runNodeWithResource(String resourcePath, String... additionalArgs) throws IOException {
+    private void runNodeWithResource(long startGeneration, String resourcePath, String... additionalArgs)
+            throws IOException {
         state = ServiceState.STARTING;
+        // This can take a while to download Node.js and does not stop when the start is cancelled
         String nodePath = nodeManager.getNodePath();
         Path scriptPath = extractResourceToTempFile(resourcePath);
-
-        // matter.js 0.17 locks each storage directory with a "matter.lock"/"matter.pid" pair. The node process
-        // normally releases these on shutdown, but if it was killed abruptly (e.g. SIGKILL) they are left behind.
-        // matter.js then refuses to start if the recorded pid still appears alive, and because the check is a bare
-        // kill(pid, 0) it can match an unrelated process or even one of the openHAB JVM's own thread ids (TIDs share
-        // the pid number space on Linux), permanently blocking startup. We own a single node process whose previous
-        // instance is always stopped before we get here, so clear any leftover lock files before (re)spawning.
-        clearStaleStorageLocks();
-
-        port = findAvailablePort();
-        List<String> command = new ArrayList<>();
-        command.add(nodePath);
-        command.add(scriptPath.toString());
-        command.add("--host");
-        command.add("localhost");
-        command.add("--port");
-        command.add(String.valueOf(port));
-        command.addAll(List.of(additionalArgs));
-
-        ProcessBuilder pb = new ProcessBuilder(command);
-        Process process = pb.start();
-        nodeProcess = process;
+        Process process;
+        synchronized (this) {
+            if (startGeneration != generation) {
+                logger.debug("Node process start was cancelled");
+                Files.deleteIfExists(scriptPath);
+                return;
+            }
+            process = startNodeProcess(nodePath, scriptPath, additionalArgs);
+            restarting.set(false);
+        }
 
         // Start output and error stream readers, bound to this specific process so a stale reader
         // cannot drive the READY transition for a newer process
@@ -222,21 +221,52 @@ public class MatterWebsocketService {
             } finally {
                 try {
                     Files.deleteIfExists(scriptPath);
-                    notifyExitListeners(exitCode);
                 } catch (IOException e) {
                     logger.debug("Failed to delete temporary script file", e);
                 }
 
-                if (state != ServiceState.SHUTTING_DOWN) {
-                    // the process died unexpectedly; drop a pending READY transition so it cannot flip a
-                    // dead process to READY, then schedule the restart
-                    cancelNotifyFuture();
-                    logger.debug("trying to restart, state: {}", state);
-                    scheduledStart(STARTUP_DELAY_SECONDS);
+                boolean current;
+                synchronized (this) {
+                    // Not current after stopNode() or once a newer process has replaced it
+                    current = process.equals(nodeProcess);
+                    if (current) {
+                        // the process died unexpectedly; drop a pending READY transition so it cannot flip a
+                        // dead process to READY, then schedule the restart
+                        cancelNotifyFuture();
+                        logger.debug("trying to restart, state: {}", state);
+                        scheduledStart(STARTUP_DELAY_SECONDS);
+                    }
+                }
+                if (current) {
+                    notifyExitListeners(exitCode);
                 }
             }
         });
-        return port;
+    }
+
+    private Process startNodeProcess(String nodePath, Path scriptPath, String... additionalArgs) throws IOException {
+        // matter.js 0.17 locks each storage directory with a "matter.lock"/"matter.pid" pair. The node process
+        // normally releases these on shutdown, but if it was killed abruptly (e.g. SIGKILL) they are left behind.
+        // matter.js then refuses to start if the recorded pid still appears alive, and because the check is a bare
+        // kill(pid, 0) it can match an unrelated process or even one of the openHAB JVM's own thread ids (TIDs share
+        // the pid number space on Linux), permanently blocking startup. We own a single node process whose previous
+        // instance is always stopped before we get here, so clear any leftover lock files before (re)spawning.
+        clearStaleStorageLocks();
+
+        int port = findAvailablePort();
+        List<String> command = new ArrayList<>();
+        command.add(nodePath);
+        command.add(scriptPath.toString());
+        command.add("--host");
+        command.add("localhost");
+        command.add("--port");
+        command.add(String.valueOf(port));
+        command.addAll(List.of(additionalArgs));
+
+        Process process = new ProcessBuilder(command).start();
+        this.port = port;
+        nodeProcess = process;
+        return process;
     }
 
     private void processStream(Process process, InputStream inputStream, String errorMessage, boolean triggerNotify) {

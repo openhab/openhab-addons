@@ -15,6 +15,7 @@
 			<!-- each AMS contains exactly 4 trays -->
 			<!-- not all of them might be used at the same time -->
 			<!-- but still channels should exist for them -->
+			<channel-group id="ams-unit" typeId="ams-unit"/>
 			<channel-group id="ams-tray-1" typeId="ams-tray">
 				<label>AMS Tray #1</label>
 			</channel-group>
@@ -28,6 +29,10 @@
 				<label>AMS Tray #4</label>
 			</channel-group>
 		</channel-groups>
+
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 
 		<representation-property>number</representation-property>
 		<config-description>

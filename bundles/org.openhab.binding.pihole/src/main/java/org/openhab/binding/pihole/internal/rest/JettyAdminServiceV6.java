@@ -19,15 +19,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
-
-import javax.ws.rs.core.UriBuilder;
+import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.util.StringContentProvider;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
+import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.pihole.internal.PiHoleException;
 import org.openhab.binding.pihole.internal.rest.model.DnsStatistics;
 import org.openhab.binding.pihole.internal.rest.model.GravityLastUpdated;
@@ -49,6 +51,8 @@ import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
 
+import jakarta.ws.rs.core.UriBuilder;
+
 /**
  * @author Gaël L'hopital - Initial contribution
  */
@@ -62,12 +66,14 @@ public class JettyAdminServiceV6 extends AdminService {
     private final URI historyClientsURI;
     private final URI configURI;
     private final String tokenJson;
+    private final Duration noSessionRecheck;
 
     private @Nullable String sid;
     private @Nullable Instant sessionValidity;
 
-    public JettyAdminServiceV6(String token, URI baseUrl, HttpClient client, Gson gson) {
+    public JettyAdminServiceV6(String token, URI baseUrl, HttpClient client, Gson gson, Duration noSessionRecheck) {
         super(client, gson);
+        this.noSessionRecheck = noSessionRecheck;
         tokenJson = gson.toJson(new Password(token));
 
         UriBuilder apiUriBuilder = UriBuilder.fromUri(baseUrl).path("api");
@@ -81,32 +87,64 @@ public class JettyAdminServiceV6 extends AdminService {
         databaseSummaryURI = statsUriBuilder.clone().path("database").path("summary").build();
     }
 
-    private String updateSid() throws PiHoleException {
+    private @Nullable String updateSid() throws PiHoleException {
         logger.debug("Get or update session ID");
         var request = client.newRequest(authURI).timeout(TIMEOUT_SECONDS, SECONDS).method(HttpMethod.POST)
-                .header(HttpHeader.ACCEPT, "application/json").content(new StringContentProvider(tokenJson));
-        var content = send(request).getContentAsString();
-        logger.debug("Session update request answer: {}", content);
+                .headers(h -> h.add(HttpHeader.ACCEPT, "application/json")).body(new StringRequestContent(tokenJson));
+        var response = send(request);
+        logger.debug("Session update request answer: {}", response.getContentAsString());
 
-        if (gson.fromJson(content, SessionAnswer.class) instanceof SessionAnswer answer) {
+        if (parse(response, SessionAnswer.class) instanceof SessionAnswer answer) {
             Session session = answer.session();
             if (session == null) {
                 throw new PiHoleException("Received an empty session");
             }
-            sid = session.sid();
-            sessionValidity = Instant.now().plusSeconds(session.cautiousValidity());
-            return session.sid();
+            if (!session.valid()) {
+                throw new PiHoleException(null, response.getStatus(), "handler.comm.unauthorized", server(authURI),
+                        String.valueOf(session.message()));
+            }
+            String newSid = session.sid();
+            sid = newSid;
+            sessionValidity = Instant.now()
+                    .plus(newSid == null ? noSessionRecheck : Duration.ofSeconds(session.cautiousValidity()));
+            return newSid;
         }
 
-        throw new PiHoleException("Error deserializing '%s'".formatted(content));
+        throw new PiHoleException("Error deserializing '%s'".formatted(response.getContentAsString()));
     }
 
-    private String getSid() throws PiHoleException {
-        if (sid instanceof String localSid && sessionValidity instanceof Instant validUntil
-                && Instant.now().isBefore(validUntil)) {
-            return localSid;
+    private boolean hasSession() {
+        return sessionValidity instanceof Instant validUntil && Instant.now().isBefore(validUntil);
+    }
+
+    private @Nullable String getSid() throws PiHoleException {
+        return hasSession() ? sid : updateSid();
+    }
+
+    /**
+     * Sends with the current session; when Pi-hole no longer accepts a remembered session, logs in again once.
+     */
+    private ContentResponse sendWithSession(Function<@Nullable String, Request> requestForSid) throws PiHoleException {
+        boolean rememberedSession = hasSession();
+        try {
+            return send(requestForSid.apply(getSid()));
+        } catch (PiHoleException e) {
+            if (!rememberedSession || e.httpStatus() != HttpStatus.UNAUTHORIZED_401) {
+                throw e;
+            }
+            logger.debug("Pi-hole no longer accepts the session, logging in again");
+            sessionValidity = null;
+            return send(requestForSid.apply(updateSid()));
         }
-        return updateSid();
+    }
+
+    private static Request withSid(Request request, @Nullable String sid) {
+        return request.headers(h -> {
+            h.add(HttpHeader.ACCEPT, "application/json");
+            if (sid != null) {
+                h.add("sid", sid);
+            }
+        });
     }
 
     @Override
@@ -157,19 +195,13 @@ public class JettyAdminServiceV6 extends AdminService {
     }
 
     private void post(URI targetURI, Object object) throws PiHoleException {
-        var request = client.newRequest(targetURI).timeout(TIMEOUT_SECONDS, SECONDS).method(HttpMethod.POST)
-                .header(HttpHeader.ACCEPT, "application/json").header("sid", getSid())
-                .content(new StringContentProvider(gson.toJson(object)));
-        send(request);
+        sendWithSession(
+                sid -> withSid(client.newRequest(targetURI).timeout(TIMEOUT_SECONDS, SECONDS).method(HttpMethod.POST),
+                        sid).body(new StringRequestContent(gson.toJson(object))));
     }
 
-    private <T> T get(URI targetURI, Class<T> clazz, @Nullable Object... params) throws PiHoleException {
-        var request = client.newRequest(targetURI).timeout(TIMEOUT_SECONDS, SECONDS)
-                .header(HttpHeader.ACCEPT, "application/json").header("sid", getSid());
-
-        if (params.length % 2 != 0) {
-            throw new IllegalArgumentException("params count must be even");
-        }
+    private Request getRequest(URI targetURI, @Nullable String sid, @Nullable Object... params) {
+        var request = withSid(client.newRequest(targetURI).timeout(TIMEOUT_SECONDS, SECONDS), sid);
         for (int i = 0; i < params.length; i += 2) {
             if (params[i] instanceof String name && params[i + 1] instanceof String param) {
                 request = request.param(name, param);
@@ -177,12 +209,20 @@ public class JettyAdminServiceV6 extends AdminService {
                 throw new IllegalArgumentException("parameters must be String");
             }
         }
+        return request;
+    }
 
-        var content = send(request).getContentAsString();
-        T answer = gson.fromJson(content, clazz);
+    private <T> T get(URI targetURI, Class<T> clazz, @Nullable Object... params) throws PiHoleException {
+        if (params.length % 2 != 0) {
+            throw new IllegalArgumentException("params count must be even");
+        }
+        var response = sendWithSession(sid -> getRequest(targetURI, sid, params));
+
+        @Nullable
+        T answer = parse(response, clazz);
         if (answer != null) {
             return answer;
         }
-        throw new PiHoleException("Error deserializing %s".formatted(content));
+        throw new PiHoleException("Error deserializing %s".formatted(response.getContentAsString()));
     }
 }

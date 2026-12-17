@@ -1,0 +1,54 @@
+[
+  {
+    "id": "grid_power",
+    "name": "Grid Power",
+    "kind": "Sensor",
+    "registers": [169],
+    "unit": "W",
+    "factor": -10
+  },
+  {
+    "id": "grid_ct_power",
+    "name": "Grid CT Power",
+    "kind": "Sensor",
+    "registers": [172],
+    "unit": "W",
+    "factor": -10
+  },
+  {
+    "id": "grid_charge_battery_current",
+    "name": "Grid Charge Current",
+    "kind": "NumberRWSensor",
+    "registers": [230],
+    "unit": "A",
+    "factor": 1,
+    "writable": true,
+    "description": "Grid charge battery current.",
+    "min": 0,
+    "max": 140
+  },
+  {
+    "id": "battery_max_charge_current",
+    "name": "Max. Charge Current",
+    "kind": "NumberRWSensor",
+    "registers": [210],
+    "unit": "A",
+    "factor": 1,
+    "writable": true,
+    "description": "Battery maximum charge current.",
+    "min": 0,
+    "max": 290
+  },
+  {
+    "id": "battery_max_discharge_current",
+    "name": "Max. Discharge Current",
+    "kind": "NumberRWSensor",
+    "registers": [211],
+    "unit": "A",
+    "factor": 1,
+    "writable": true,
+    "description": "Battery maximum discharge current.",
+    "min": 0,
+    "max": 290
+  }
+]

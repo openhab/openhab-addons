@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
+import java.util.Locale;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.hue.internal.api.dto.clip2.enums.MuteType;
@@ -30,7 +32,7 @@ public class Mute {
     }
 
     public Mute setMuteType(MuteType muteType) {
-        mute = muteType.name().toLowerCase();
+        mute = muteType.name().toLowerCase(Locale.ROOT);
         return this;
     }
 }

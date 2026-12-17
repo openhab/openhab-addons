@@ -45,8 +45,18 @@ import org.slf4j.LoggerFactory;
 import com.daimler.mbcarkit.proto.VehicleEvents.Auxheatwarning;
 import com.daimler.mbcarkit.proto.VehicleEvents.AuxheatwarningsArrayAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.BoolAttribute;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargeCouplerLockStatus;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargeCouplerStatus;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargeFlapStatus;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargeFlapsArrayAttribute;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargeFlapsPositionState;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargeInletsArrayAttribute;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargeInletsEntry;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargeInletsEntry.ChargeInletsCouplerState;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargeInletsEntry.ChargeInletsLockState;
 import com.daimler.mbcarkit.proto.VehicleEvents.ChargeProgramsArrayAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.ChargeProgramsValue;
+import com.daimler.mbcarkit.proto.VehicleEvents.ChargingPredictionSocObjectAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.DoubleAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.DoubleCombustionConsumptionAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.DoubleDistanceAttribute;
@@ -101,12 +111,42 @@ public class Mapper {
         defaultTemperatureUnit = temperatureUnit;
     }
 
+    private static boolean isServiceInterval(String key) {
+        return MB_KEY_SERVICEINTERVALDAYS.equals(key) || MB_KEY_SERVICEINTERVALDISTANCE.equals(key);
+    }
+
+    /**
+     * Converts an attribute of a partial update to a channel state.
+     *
+     * @param key - MB_KEY_* attribute key
+     * @param value - attribute value
+     * @return channel state map, {@link #INVALID_MAP} if the channel shall not be updated
+     */
     public static ChannelStateMap getChannelStateMap(String key, VehicleAttributeStatus value) {
+        return getChannelStateMap(key, value, false);
+    }
+
+    /**
+     * Converts an attribute to a channel state.
+     *
+     * @param key - MB_KEY_* attribute key
+     * @param value - attribute value
+     * @param fullUpdate - true if the attribute belongs to a full update snapshot, false for partial updates
+     * @return channel state map, {@link #INVALID_MAP} if the channel shall not be updated
+     */
+    public static ChannelStateMap getChannelStateMap(String key, VehicleAttributeStatus value, boolean fullUpdate) {
         if (CHANNELS.isEmpty()) {
             init();
         }
         String[] ch = CHANNELS.get(key);
         if (ch != null) {
+            // The service interval is reported either in days or in kilometres, depending on the vehicle; the
+            // attribute the car does not use is flagged VALUE_INVALID / nil. A full update is the authoritative
+            // snapshot and clears the channel, while a partial update only announces changes - an invalid value
+            // there is no proof that the last known value is gone, so keep it.
+            if (isServiceInterval(key) && Utils.isNil(value)) {
+                return fullUpdate ? new ChannelStateMap(ch[0], ch[1], UnDefType.UNDEF) : INVALID_MAP;
+            }
             State state;
             UOMObserver observer = null;
             // in scope for the Average-speed case below, which reuses it
@@ -120,6 +160,7 @@ public class Mapper {
                 case MB_KEY_DISTANCE_START:
                 case MB_KEY_DISTANCE_RESET:
                 case MB_KEY_ECOSCORE_BONUS:
+                case MB_KEY_SERVICEINTERVALDISTANCE:
                     // unit lookup runs unconditionally - a unit may be present while the value is nil
                     lengthUnit = defaultLengthUnit;
                     if (value.hasDistanceUnit()) {
@@ -135,6 +176,12 @@ public class Mapper {
                         state = UnDefType.UNDEF;
                     } else {
                         state = QuantityType.valueOf(Utils.getDouble(value), lengthUnit);
+                    }
+                    if (MB_KEY_SERVICEINTERVALDISTANCE.equals(key)) {
+                        // no unit observer: its pattern contains the literal unit reported by the vehicle and would
+                        // override the %unit% pattern of the channel type, breaking items using another unit
+                        INSTANCE.logger.trace("Service interval distance {} -> {}", ch[0], state);
+                        return new ChannelStateMap(ch[0], ch[1], state);
                     }
                     return new ChannelStateMap(ch[0], ch[1], state, observer);
 
@@ -228,6 +275,22 @@ public class Mapper {
                         } else {
                             observer = new UOMObserver(UOMObserver.TIME_ROW);
                         }
+                    }
+                    return new ChannelStateMap(ch[0], ch[1], state, observer);
+
+                // Time - end of charging reported by MB.OS vehicles as an absolute timestamp
+                case MB_KEY_CHARGING_PREDICTION_MAX_SOC:
+                    // an attribute without a prediction is stored with timestamp 0, see
+                    // putChargingPredictionSoc
+                    if (Utils.isNil(value) || value.getIntValue() <= 0) {
+                        state = UnDefType.UNDEF;
+                    } else {
+                        state = Utils.getDateTimeType(value.getIntValue());
+                    }
+                    if (Locale.US.getCountry().equals(Utils.getCountry())) {
+                        observer = new UOMObserver(UOMObserver.TIME_US);
+                    } else {
+                        observer = new UOMObserver(UOMObserver.TIME_ROW);
                     }
                     return new ChannelStateMap(ch[0], ch[1], state, observer);
 
@@ -489,6 +552,15 @@ public class Mapper {
             putEnum(attributes, MB_KEY_CHARGE_FLAP_DC_STATUS, vsu.getChargeFlapDCStatus().getValueValue(),
                     vsu.getChargeFlapDCStatus().getMetadata());
         }
+        // Newer vehicles report flap and inlet as lists. They are translated into the values of the attributes above
+        // so the channels stay the same for all vehicles. The attributes above win if both are present.
+        if (vsu.hasChargeFlaps() && !vsu.hasChargeFlapDCStatus()) {
+            putChargeFlap(attributes, vsu.getChargeFlaps());
+        }
+        if (vsu.hasChargeInlets()) {
+            putChargeInlet(attributes, vsu.getChargeInlets(), !vsu.hasChargeCouplerACStatus(),
+                    !vsu.hasChargeCouplerDCLockStatus());
+        }
         if (vsu.hasChargingstatus()) {
             putEnum(attributes, MB_KEY_CHARGE_STATUS, vsu.getChargingstatus().getValueValue(),
                     vsu.getChargingstatus().getMetadata());
@@ -690,6 +762,9 @@ public class Mapper {
         if (vsu.hasOdo()) {
             putInt64Distance(attributes, MB_KEY_ODO, vsu.getOdo());
         }
+        if (vsu.hasServiceintervaldistance()) {
+            putInt64Distance(attributes, MB_KEY_SERVICEINTERVALDISTANCE, vsu.getServiceintervaldistance());
+        }
         if (vsu.hasDistanceReset()) {
             putDoubleDistance(attributes, MB_KEY_DISTANCE_RESET, vsu.getDistanceReset());
         }
@@ -757,6 +832,8 @@ public class Mapper {
         // clock hour
         if (vsu.hasEndofchargetime()) {
             putClockHour(attributes, MB_KEY_ENDOFCHARGETIME, vsu.getEndofchargetime());
+        } else if (vsu.hasChargingPredictionMaxSoc()) {
+            putChargingPredictionSoc(attributes, MB_KEY_CHARGING_PREDICTION_MAX_SOC, vsu.getChargingPredictionMaxSoc());
         }
 
         // consumption
@@ -791,7 +868,10 @@ public class Mapper {
         if (!metadata.hasTimestamp()) {
             return 0;
         }
-        Timestamp ts = metadata.getTimestamp();
+        return toMillis(metadata.getTimestamp());
+    }
+
+    private static long toMillis(Timestamp ts) {
         return ts.getSeconds() * 1000 + ts.getNanos() / 1_000_000;
     }
 
@@ -810,6 +890,91 @@ public class Mapper {
 
     private static void putDouble(Map<String, VehicleAttributeStatus> map, String key, DoubleAttribute a) {
         map.put(key, baseBuilder(a.getMetadata()).setDoubleValue(a.getValue()).build());
+    }
+
+    /**
+     * Stores the first charge flap of the list with the value of the legacy charge flap status.
+     * <p>
+     * The numbers of {@link ChargeFlapsPositionState} differ from {@link ChargeFlapStatus}, which the channel is
+     * based on, so the value must be translated.
+     */
+    private static void putChargeFlap(Map<String, VehicleAttributeStatus> map, ChargeFlapsArrayAttribute a) {
+        if (a.getValueCount() > 0) {
+            putEnum(map, MB_KEY_CHARGE_FLAP_DC_STATUS, toLegacyFlapStatus(a.getValue(0).getPositionState()),
+                    a.getMetadata());
+        }
+    }
+
+    /**
+     * Stores the first charge inlet of the list with the values of the legacy coupler and lock status.
+     * <p>
+     * The inlet doesn't tell whether it is used for AC or DC charging, so only the AC coupler is filled.
+     */
+    private static void putChargeInlet(Map<String, VehicleAttributeStatus> map, ChargeInletsArrayAttribute a,
+            boolean coupler, boolean lock) {
+        if (a.getValueCount() > 0) {
+            ChargeInletsEntry inlet = a.getValue(0);
+            if (coupler) {
+                putEnum(map, MB_KEY_CHARGE_COUPLER_AC_STATUS, toLegacyCouplerStatus(inlet.getCouplerState()),
+                        a.getMetadata());
+            }
+            if (lock) {
+                putEnum(map, MB_KEY_CHARGE_COUPLER_DC_LOCK_STATUS, toLegacyLockStatus(inlet.getLockState()),
+                        a.getMetadata());
+            }
+        }
+    }
+
+    /**
+     * @return number of {@link ChargeFlapStatus} or -1 if the state is unknown
+     */
+    private static int toLegacyFlapStatus(ChargeFlapsPositionState state) {
+        switch (state) {
+            case CHARGE_FLAPS_POSITION_STATE_OPEN:
+                return ChargeFlapStatus.CHARGE_FLAP_STATUS_OPEN_VALUE;
+            case CHARGE_FLAPS_POSITION_STATE_CLOSED:
+                return ChargeFlapStatus.CHARGE_FLAP_STATUS_CLOSED_VALUE;
+            case CHARGE_FLAPS_POSITION_STATE_FLAP_PRESSED:
+                return ChargeFlapStatus.CHARGE_FLAP_STATUS_FLAP_PRESSED_VALUE;
+            default:
+                return -1;
+        }
+    }
+
+    /**
+     * @return number of {@link ChargeCouplerStatus} or -1 if the state has no legacy counterpart
+     */
+    private static int toLegacyCouplerStatus(ChargeInletsCouplerState state) {
+        switch (state) {
+            case CHARGE_INLETS_COUPLER_STATE_UNKNOWN:
+                return ChargeCouplerStatus.CHARGE_COUPLER_STATUS_UNKNOWN_VALUE;
+            case CHARGE_INLETS_COUPLER_STATE_PLUGGED:
+                return ChargeCouplerStatus.CHARGE_COUPLER_STATUS_PLUGGED_BOTH_SIDES_VALUE;
+            case CHARGE_INLETS_COUPLER_STATE_VEHICLE_PLUGGED:
+                return ChargeCouplerStatus.CHARGE_COUPLER_STATUS_PLUGGED_VEHICLE_SIDE_VALUE;
+            case CHARGE_INLETS_COUPLER_STATE_VEHICLE_NOT_PLUGGED:
+                return ChargeCouplerStatus.CHARGE_COUPLER_STATUS_NOT_PLUGGED_VEHICLE_SIDE_VALUE;
+            case CHARGE_INLETS_COUPLER_STATE_DEFECT:
+                return ChargeCouplerStatus.CHARGE_COUPLER_STATUS_UNKNOWN_DUE_DEFECT_VALUE;
+            default:
+                return -1;
+        }
+    }
+
+    /**
+     * @return number of {@link ChargeCouplerLockStatus} or -1 if the state is unknown
+     */
+    private static int toLegacyLockStatus(ChargeInletsLockState state) {
+        switch (state) {
+            case CHARGE_INLETS_LOCK_STATE_LOCKED:
+                return ChargeCouplerLockStatus.CHARGE_COUPLER_LOCK_STATUS_LOCKED_VALUE;
+            case CHARGE_INLETS_LOCK_STATE_UNLOCKED:
+                return ChargeCouplerLockStatus.CHARGE_COUPLER_LOCK_STATUS_UNLOCKED_VALUE;
+            case CHARGE_INLETS_LOCK_STATE_LOCK_STATE_NOT_CLEAR:
+                return ChargeCouplerLockStatus.CHARGE_COUPLER_LOCK_STATUS_NOT_CLEAR_VALUE;
+            default:
+                return -1;
+        }
     }
 
     private static void putEnum(Map<String, VehicleAttributeStatus> map, String key, int enumValue,
@@ -847,6 +1012,23 @@ public class Mapper {
     private static void putClockHour(Map<String, VehicleAttributeStatus> map, String key, Int64ClockHourAttribute a) {
         map.put(key, baseBuilder(a.getMetadata()).setIntValue(a.getValue()).setClockHourUnit(a.getUnit())
                 .setDisplayValue(a.getDisplayValue()).build());
+    }
+
+    /**
+     * Stores the predicted end of charging as epoch milliseconds in the int value.
+     * <p>
+     * {@code predicted_end_time} is a message field with explicit presence, so its absence is the vehicle stating
+     * that it currently has no prediction - and not an elided proto3 default. Such an attribute is stored with
+     * timestamp 0 to reset the channel, which is required because MB.OS vehicles drop the prediction in a partial
+     * update as soon as charging ends while full updates can be minutes apart.
+     */
+    private static void putChargingPredictionSoc(Map<String, VehicleAttributeStatus> map, String key,
+            ChargingPredictionSocObjectAttribute a) {
+        map.put(key,
+                baseBuilder(a.getMetadata())
+                        .setIntValue(
+                                a.getValue().hasPredictedEndTime() ? toMillis(a.getValue().getPredictedEndTime()) : 0)
+                        .build());
     }
 
     private static void putCombustionConsumption(Map<String, VehicleAttributeStatus> map, String key,
@@ -995,6 +1177,7 @@ public class Mapper {
         CHANNELS.put(MB_KEY_WARNINGENGINELIGHT, new String[] { OH_CHANNEL_ENGINE, GROUP_SERVICE });
         CHANNELS.put(MB_KEY_TIREWARNINGSRDK, new String[] { OH_CHANNEL_TIRES_RDK, GROUP_SERVICE });
         CHANNELS.put(MB_KEY_SERVICEINTERVALDAYS, new String[] { OH_CHANNEL_SERVICE_DAYS, GROUP_SERVICE });
+        CHANNELS.put(MB_KEY_SERVICEINTERVALDISTANCE, new String[] { OH_CHANNEL_SERVICE_DISTANCE, GROUP_SERVICE });
 
         CHANNELS.put(MB_KEY_ODO, new String[] { OH_CHANNEL_MILEAGE, GROUP_RANGE });
         CHANNELS.put(MB_KEY_RANGEELECTRIC, new String[] { OH_CHANNEL_RANGE_ELECTRIC, GROUP_RANGE });
@@ -1013,6 +1196,7 @@ public class Mapper {
         CHANNELS.put(MB_KEY_CHARGE_ERROR, new String[] { OH_CHANNEL_ERROR, GROUP_CHARGE });
         CHANNELS.put(MB_KEY_CHARGING_POWER, new String[] { OH_CHANNEL_POWER, GROUP_CHARGE });
         CHANNELS.put(MB_KEY_ENDOFCHARGETIME, new String[] { OH_CHANNEL_END_TIME, GROUP_CHARGE });
+        CHANNELS.put(MB_KEY_CHARGING_PREDICTION_MAX_SOC, new String[] { OH_CHANNEL_END_TIME, GROUP_CHARGE });
 
         CHANNELS.put(MB_KEY_POSITION_HEADING, new String[] { OH_CHANNEL_HEADING, GROUP_POSITION });
         CHANNELS.put(MB_KEY_POSITION_ERROR, new String[] { OH_CHANNEL_STATUS, GROUP_POSITION });

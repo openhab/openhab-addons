@@ -22,10 +22,13 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.Normalizer;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Map;
@@ -41,13 +44,15 @@ import javax.sound.sampled.AudioSystem;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.util.InputStreamContentProvider;
-import org.eclipse.jetty.client.util.MultiPartContentProvider;
-import org.eclipse.jetty.client.util.StringContentProvider;
+import org.eclipse.jetty.client.MultiPartRequestContent;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.StringRequestContent;
+import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpMethod;
+import org.eclipse.jetty.http.MultiPart;
+import org.eclipse.jetty.io.content.InputStreamContentSource;
 import org.openhab.core.OpenHAB;
 import org.openhab.core.audio.AudioFormat;
 import org.openhab.core.audio.AudioStream;
@@ -83,7 +88,6 @@ import io.github.givimad.whisperjni.WhisperGrammar;
 import io.github.givimad.whisperjni.WhisperJNI;
 import io.github.givimad.whisperjni.WhisperSamplingStrategy;
 import io.github.givimad.whisperjni.WhisperState;
-import io.github.jvoiceproject.libfvadjni.VoiceActivityDetector;
 
 /**
  * The {@link WhisperSTTService} class is a service implementation to use whisper.cpp for Speech-to-Text.
@@ -98,6 +102,10 @@ public class WhisperSTTService implements STTService {
     protected static final Path WHISPER_FOLDER = Path.of(OpenHAB.getUserDataFolder(), "whisper");
     private static final Path SAMPLES_FOLDER = Path.of(WHISPER_FOLDER.toString(), "samples");
     private static final int WHISPER_SAMPLE_RATE = 16000;
+    // Audio kept ahead of the first voice step. The VAD often flags speech late or misses the first word.
+    private static final int PRE_ROLL_SAMPLES = WHISPER_SAMPLE_RATE;
+    // Shortest wait past the initial silence deadline. Silero needs about 100 ms to flag the start of speech.
+    private static final int ONSET_GRACE_SAMPLES = WHISPER_SAMPLE_RATE / 5;
     private final Logger logger = LoggerFactory.getLogger(WhisperSTTService.class);
     private final ScheduledExecutorService executor = ThreadPoolManager.getScheduledPool("OH-voice-whisperstt");
     private final LocaleService localeService;
@@ -122,7 +130,6 @@ public class WhisperSTTService implements STTService {
             }
             this.config = new Configuration(config).as(WhisperSTTConfiguration.class);
             loadWhisperLibraryIfNeeded();
-            VoiceActivityDetector.loadLibrary();
             whisper = new WhisperJNI();
         } catch (IOException | RuntimeException e) {
             logger.warn("Unable to register native library: {}", e.getMessage());
@@ -290,8 +297,7 @@ public class WhisperSTTService implements STTService {
         try {
             logger.debug("Creating VAD instance...");
             final int nSamplesStep = (int) (config.stepSeconds * WHISPER_SAMPLE_RATE);
-            VAD vad = new VAD(VoiceActivityDetector.Mode.valueOf(config.vadMode), WHISPER_SAMPLE_RATE, nSamplesStep,
-                    config.vadStep, config.vadSensitivity);
+            VAD vad = new VAD(config.vadSensitivity, config.vadThreshold);
             logger.debug("VAD instance created");
             sttListener.sttEventReceived(new RecognitionStartEvent());
             backgroundRecognize(nSamplesStep, locale, sttListener, audioStream, vad, aborted);
@@ -376,7 +382,7 @@ public class WhisperSTTService implements STTService {
         logger.debug("Max transcription samples {}", nSamplesMax);
         logger.debug("Max init silence samples {}", nInitSilenceSamples);
         logger.debug("Max silence samples {}", nMaxSilenceSamples);
-        // used to store the step samples in libfvad wanted format 16-bit int
+        // used to store the step samples as 16-bit int
         final short[] stepAudioSamples = new short[nSamplesStep];
         // used to store the full retained samples for whisper
         final short[] audioSamples = new short[nSamplesMax];
@@ -385,11 +391,11 @@ public class WhisperSTTService implements STTService {
             int silenceSamplesCounter = 0;
             int nProcessedSamples = 0;
             boolean voiceDetected = false;
+            boolean endOfAudio = false;
             String transcription = "";
             VAD.@Nullable VADResult firstConsecutiveSilenceVADResult = null;
             try {
-                try (audioStream; //
-                        vad) {
+                try (audioStream) {
                     if (AudioFormat.CONTAINER_WAVE.equals(audioStream.getFormat().getContainer())) {
                         AudioWaveUtils.removeFMT(audioStream);
                     }
@@ -401,113 +407,134 @@ public class WhisperSTTService implements STTService {
                         // read until no remaining so we get the complete step samples
                         int numBytesRead = audioStream.read(captureBuffer.array(), captureBuffer.capacity() - remaining,
                                 remaining);
-                        if (aborted.get() || numBytesRead == -1) {
+                        if (aborted.get()) {
                             break;
                         }
-                        if (numBytesRead != remaining) {
-                            remaining = remaining - numBytesRead;
-                            continue;
+                        if (numBytesRead == -1) {
+                            if (!voiceDetected || audioSamplesOffset == 0) {
+                                break;
+                            }
+                            logger.debug("End of audio, transcribing what was captured");
+                            // keep the samples of the incomplete step
+                            int partialSamples = Math.min((captureBuffer.capacity() - remaining) / 2,
+                                    audioSamples.length - audioSamplesOffset);
+                            for (int i = 0; i < partialSamples; i++) {
+                                audioSamples[audioSamplesOffset++] = captureBuffer.getShort(i * 2);
+                            }
+                            endOfAudio = true;
                         }
-                        // reset remaining to full capacity
-                        remaining = captureBuffer.capacity();
-                        // encode step samples and copy them to the audio buffers
-                        var shortBuffer = captureBuffer.asShortBuffer();
-                        while (shortBuffer.hasRemaining()) {
-                            var position = shortBuffer.position();
-                            short i16BitSample = shortBuffer.get();
-                            stepAudioSamples[position] = i16BitSample;
-                            audioSamples[audioSamplesOffset++] = i16BitSample;
-                            nProcessedSamples++;
-                        }
-                        // run vad
-                        if (nProcessedSamples + nSamplesStep > nSamplesMax - nSamplesStep) {
-                            logger.debug("VAD: Skipping, max length reached");
-                            break;
-                        } else {
-                            VAD.@Nullable VADResult lastVADResult = vad.analyze(stepAudioSamples);
-                            if (lastVADResult.isVoice()) {
-                                voiceDetected = true;
-                                logger.debug("VAD: voice detected");
-                                silenceSamplesCounter = 0;
-                                firstConsecutiveSilenceVADResult = null;
+                        if (!endOfAudio) {
+                            if (numBytesRead != remaining) {
+                                remaining = remaining - numBytesRead;
                                 continue;
-                            } else {
-                                if (firstConsecutiveSilenceVADResult == null) {
-                                    firstConsecutiveSilenceVADResult = lastVADResult;
+                            }
+                            // reset remaining to full capacity
+                            remaining = captureBuffer.capacity();
+                            // encode step samples and copy them to the audio buffers
+                            var shortBuffer = captureBuffer.asShortBuffer();
+                            while (shortBuffer.hasRemaining()) {
+                                var position = shortBuffer.position();
+                                short i16BitSample = shortBuffer.get();
+                                stepAudioSamples[position] = i16BitSample;
+                                audioSamples[audioSamplesOffset++] = i16BitSample;
+                                nProcessedSamples++;
+                            }
+                            // run vad
+                            if (nProcessedSamples + nSamplesStep > nSamplesMax - nSamplesStep) {
+                                if (!voiceDetected) {
+                                    logger.debug("VAD: max length reached without voice");
+                                    break;
                                 }
-                                silenceSamplesCounter += nSamplesStep;
-                                int maxSilenceSamples = voiceDetected ? nMaxSilenceSamples : nInitSilenceSamples;
-                                if (silenceSamplesCounter < maxSilenceSamples) {
-                                    if (logger.isDebugEnabled()) {
-                                        int totalSteps = maxSilenceSamples / nSamplesStep;
-                                        int currentSteps = totalSteps
-                                                - ((maxSilenceSamples - silenceSamplesCounter) / nSamplesStep);
-                                        logger.debug("VAD: silence detected {}/{}", currentSteps, totalSteps);
-                                    }
-                                    if (!voiceDetected && config.removeSilence) {
-                                        logger.debug("removing start silence");
-                                        int samplesToKeep = lastVADResult.voiceSamplesInTail();
-                                        if (samplesToKeep > 0) {
-                                            for (int i = 0; i < samplesToKeep; i++) {
-                                                audioSamples[i] = audioSamples[audioSamplesOffset
-                                                        - (samplesToKeep - i)];
-                                            }
-                                            audioSamplesOffset = samplesToKeep;
-                                            logger.debug("some audio was kept");
-                                        } else {
-                                            audioSamplesOffset = 0;
-                                        }
-                                    }
+                                logger.debug("VAD: max length reached, transcribing what was captured");
+                                endOfAudio = true;
+                            } else {
+                                VAD.@Nullable VADResult lastVADResult = vad.analyze(stepAudioSamples);
+                                if (lastVADResult.isVoice()) {
+                                    voiceDetected = true;
+                                    logger.debug("VAD: voice detected");
+                                    silenceSamplesCounter = 0;
+                                    firstConsecutiveSilenceVADResult = null;
                                     continue;
                                 } else {
-                                    logger.debug("VAD: silence detected");
-                                    if (audioSamplesOffset < nSamplesMin) {
-                                        logger.debug("Not enough samples, continue");
+                                    if (firstConsecutiveSilenceVADResult == null) {
+                                        firstConsecutiveSilenceVADResult = lastVADResult;
+                                    }
+                                    silenceSamplesCounter += nSamplesStep;
+                                    // Wait past the deadline so the VAD can confirm speech that starts right before it.
+                                    int maxSilenceSamples = voiceDetected ? nMaxSilenceSamples
+                                            : nInitSilenceSamples + Math.max(nSamplesStep, ONSET_GRACE_SAMPLES);
+                                    if (silenceSamplesCounter < maxSilenceSamples) {
+                                        if (logger.isDebugEnabled()) {
+                                            int totalSteps = maxSilenceSamples / nSamplesStep;
+                                            int currentSteps = totalSteps
+                                                    - ((maxSilenceSamples - silenceSamplesCounter) / nSamplesStep);
+                                            logger.debug("VAD: silence detected {}/{}", currentSteps, totalSteps);
+                                        }
+                                        if (!voiceDetected && config.removeSilence) {
+                                            logger.debug("removing start silence");
+                                            int samplesToKeep = Math.min(audioSamplesOffset,
+                                                    Math.max(PRE_ROLL_SAMPLES, lastVADResult.voiceSamplesInTail()));
+                                            System.arraycopy(audioSamples, audioSamplesOffset - samplesToKeep,
+                                                    audioSamples, 0, samplesToKeep);
+                                            audioSamplesOffset = samplesToKeep;
+                                        }
+                                        continue;
+                                    } else {
+                                        logger.debug("VAD: silence detected");
+                                        if (!voiceDetected && lastVADResult.voiceSamplesInTail() > 0) {
+                                            logger.debug("Voice starting at the end of the step, continue");
+                                            continue;
+                                        }
+                                        if (audioSamplesOffset < nSamplesMin) {
+                                            logger.debug("Not enough samples, continue");
+                                            continue;
+                                        }
+                                        if (config.singleUtteranceMode) {
+                                            // close the audio stream to avoid keep getting audio we don't need
+                                            try {
+                                                audioStream.close();
+                                            } catch (IOException ignored) {
+                                            }
+                                        }
+                                    }
+                                }
+                                if (config.removeSilence) {
+                                    if (voiceDetected) {
+                                        logger.debug("removing end silence");
+                                        int samplesToKeep = firstConsecutiveSilenceVADResult.voiceSamplesInHead();
+                                        if (samplesToKeep > 0) {
+                                            logger.debug("some audio was kept");
+                                        }
+                                        var samplesToRemove = silenceSamplesCounter - samplesToKeep;
+                                        if (audioSamplesOffset - samplesToRemove < nSamplesMin) {
+                                            logger.debug("avoid removing under min audio seconds");
+                                            samplesToRemove = audioSamplesOffset - nSamplesMin;
+                                        }
+                                        if (samplesToRemove > 0) {
+                                            audioSamplesOffset -= samplesToRemove;
+                                        }
+                                    } else {
+                                        audioSamplesOffset = 0;
+                                    }
+                                }
+                                if (audioSamplesOffset == 0) {
+                                    if (config.singleUtteranceMode) {
+                                        logger.debug("no audio to transcribe, ending");
+                                        break;
+                                    } else {
+                                        logger.debug("no audio to transcribe, continue listening");
                                         continue;
                                     }
-                                    if (config.singleUtteranceMode) {
-                                        // close the audio stream to avoid keep getting audio we don't need
-                                        try {
-                                            audioStream.close();
-                                        } catch (IOException ignored) {
-                                        }
-                                    }
-                                }
-                            }
-                            if (config.removeSilence) {
-                                if (voiceDetected) {
-                                    logger.debug("removing end silence");
-                                    int samplesToKeep = firstConsecutiveSilenceVADResult.voiceSamplesInHead();
-                                    if (samplesToKeep > 0) {
-                                        logger.debug("some audio was kept");
-                                    }
-                                    var samplesToRemove = silenceSamplesCounter - samplesToKeep;
-                                    if (audioSamplesOffset - samplesToRemove < nSamplesMin) {
-                                        logger.debug("avoid removing under min audio seconds");
-                                        samplesToRemove = audioSamplesOffset - nSamplesMin;
-                                    }
-                                    if (samplesToRemove > 0) {
-                                        audioSamplesOffset -= samplesToRemove;
-                                    }
-                                } else {
-                                    audioSamplesOffset = 0;
-                                }
-                            }
-                            if (audioSamplesOffset == 0) {
-                                if (config.singleUtteranceMode) {
-                                    logger.debug("no audio to transcribe, ending");
-                                    break;
-                                } else {
-                                    logger.debug("no audio to transcribe, continue listening");
-                                    continue;
                                 }
                             }
                         }
-                        // run whisper, either locally or by remote API
-                        String tempTranscription = (switch (config.mode) {
-                            case LOCAL -> recognizeLocal(audioSamplesOffset, audioSamples, locale.getLanguage());
-                            case API -> recognizeAPI(audioSamplesOffset, audioSamples, locale.getLanguage());
-                        });
+                        int minSamples = Math.min(nSamplesMin, audioSamples.length);
+                        if (audioSamplesOffset < minSamples) {
+                            logger.debug("padding audio with silence up to min audio seconds");
+                            Arrays.fill(audioSamples, audioSamplesOffset, minSamples, (short) 0);
+                            audioSamplesOffset = minSamples;
+                        }
+                        String tempTranscription = transcribe(audioSamplesOffset, audioSamples, locale.getLanguage());
 
                         if (tempTranscription != null && !tempTranscription.isBlank()) {
                             if (config.createWAVRecord) {
@@ -523,6 +550,9 @@ public class WhisperSTTService implements STTService {
                             break;
                         }
 
+                        if (endOfAudio) {
+                            break;
+                        }
                         // reset state to start with next segment
                         voiceDetected = false;
                         silenceSamplesCounter = 0;
@@ -549,6 +579,17 @@ public class WhisperSTTService implements STTService {
                 emitSpeechRecognitionError(sttListener);
             }
         });
+    }
+
+    /**
+     * Runs whisper, either locally or by remote API.
+     */
+    @Nullable
+    String transcribe(int audioSamplesOffset, short[] audioSamples, String language) throws STTException {
+        return switch (config.mode) {
+            case LOCAL -> recognizeLocal(audioSamplesOffset, audioSamples, language);
+            case API -> recognizeAPI(audioSamplesOffset, audioSamples, language);
+        };
     }
 
     @Nullable
@@ -595,11 +636,13 @@ public class WhisperSTTService implements STTService {
                 return null;
             }
         } catch (IOException e) {
+            throw new STTException("Cannot use whisper locally", e);
+        } finally {
+            // the state holds native buffers (KV caches, compute buffers) that are not
+            // released by closing the context, so it must be freed after every run
             if (state != null) {
                 state.close();
             }
-            throw new STTException("Cannot use whisper locally", e);
-        } finally {
             if (releaseContext && ctx != null) {
                 ctx.close();
             }
@@ -631,20 +674,24 @@ public class WhisperSTTService implements STTService {
 
             // prepare HTTP request
             HttpClient commonHttpClient = httpClientFactory.getCommonHttpClient();
-            MultiPartContentProvider multiPartContentProvider = new MultiPartContentProvider();
-            multiPartContentProvider.addFilePart("file", "audio.wav",
-                    new InputStreamContentProvider(byteArrayInputStream), null);
-            multiPartContentProvider.addFieldPart("model", new StringContentProvider(this.config.apiModelName), null);
-            multiPartContentProvider.addFieldPart("response_format", new StringContentProvider("text"), null);
-            multiPartContentProvider.addFieldPart("temperature",
-                    new StringContentProvider(Float.toString(this.config.temperature)), null);
+            MultiPartRequestContent multiPartContentProvider = new MultiPartRequestContent();
+            multiPartContentProvider.addPart(new MultiPart.ContentSourcePart("file", "audio.wav", HttpFields.EMPTY,
+                    new InputStreamContentSource(byteArrayInputStream)));
+            multiPartContentProvider.addPart(new MultiPart.ContentSourcePart("model", null, HttpFields.EMPTY,
+                    new StringRequestContent(this.config.apiModelName)));
+            multiPartContentProvider.addPart(new MultiPart.ContentSourcePart("response_format", null, HttpFields.EMPTY,
+                    new StringRequestContent("text")));
+            multiPartContentProvider.addPart(new MultiPart.ContentSourcePart("temperature", null, HttpFields.EMPTY,
+                    new StringRequestContent(Float.toString(this.config.temperature))));
             if (!language.isBlank()) {
-                multiPartContentProvider.addFieldPart("language", new StringContentProvider(language), null);
+                multiPartContentProvider.addPart(new MultiPart.ContentSourcePart("language", null, HttpFields.EMPTY,
+                        new StringRequestContent(language)));
             }
+            multiPartContentProvider.close();
             Request request = commonHttpClient.newRequest(config.apiUrl).method(HttpMethod.POST)
-                    .content(multiPartContentProvider);
+                    .body(multiPartContentProvider);
             if (!config.apiKey.isBlank()) {
-                request = request.header("Authorization", "Bearer " + config.apiKey);
+                request = request.headers(headers -> headers.put("Authorization", "Bearer " + config.apiKey));
             }
             // execute the request
             ContentResponse response = request.send();
@@ -714,6 +761,22 @@ public class WhisperSTTService implements STTService {
         }
     }
 
+    /**
+     * Builds the base name of a sample file from the recording time and the transcription. The name is kept ASCII-only:
+     * with a non UTF-8 JVM file name encoding (sun.jnu.encoding), non-ASCII characters would make Path.of throw an
+     * InvalidPathException. The timestamp is therefore formatted with {@link Locale#ROOT}, because some locales use
+     * non-ASCII digits.
+     */
+    static String sampleFileName(Date date, String transcription) {
+        String escapedTranscription = Normalizer.normalize(transcription, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .replaceAll("[^a-zA-Z0-9.-]", "_");
+        if (escapedTranscription.length() > 60) {
+            escapedTranscription = escapedTranscription.substring(0, 60);
+        }
+        return new SimpleDateFormat("yyyy-MM-dd.HH.mm.ss.SS", Locale.ROOT).format(date) + "(" + escapedTranscription
+                + ")";
+    }
+
     private void createAudioFile(short[] samples, int size, String transcription, String language) {
         createSamplesDir();
         javax.sound.sampled.AudioFormat jAudioFormat;
@@ -736,14 +799,9 @@ public class WhisperSTTService implements STTService {
             }
         }
         AudioInputStream audioInputStreamTemp = new AudioInputStream(new ByteArrayInputStream(byteBuffer.array()),
-                jAudioFormat, samples.length);
+                jAudioFormat, size);
         try {
-            var scapedTranscription = transcription.replaceAll("[^a-zA-ZÀ-ú0-9.-]", "_");
-            if (scapedTranscription.length() > 60) {
-                scapedTranscription = scapedTranscription.substring(0, 60);
-            }
-            String fileName = new SimpleDateFormat("yyyy-MM-dd.HH.mm.ss.SS").format(new Date()) + "("
-                    + scapedTranscription + ")";
+            String fileName = sampleFileName(new Date(), transcription);
             Path audioPath = Path.of(SAMPLES_FOLDER.toString(), fileName + ".wav");
             Path propertiesPath = Path.of(SAMPLES_FOLDER.toString(), fileName + ".props");
             logger.debug("Saving audio file: {}", audioPath);
@@ -755,7 +813,8 @@ public class WhisperSTTService implements STTService {
             FileOutputStream propertiesFileOutputStream = new FileOutputStream(propertiesPath.toFile());
             propertiesFileOutputStream.write(properties.getBytes(StandardCharsets.UTF_8));
             propertiesFileOutputStream.close();
-        } catch (IOException e) {
+        } catch (IOException | InvalidPathException e) {
+            // storing the sample is optional and must never break the transcription
             logger.warn("Unable to store sample.", e);
         }
     }

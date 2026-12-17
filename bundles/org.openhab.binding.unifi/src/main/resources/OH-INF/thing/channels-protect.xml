@@ -87,8 +87,8 @@
 		<label>Main Light</label>
 		<description>Enable or disable the main floodlight</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Light</tag>
+			<point>Control</point>
+			<property>Light</property>
 		</tags>
 	</channel-type>
 
@@ -97,8 +97,8 @@
 		<label>Is Dark</label>
 		<description>Scene is currently dark</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Illuminance</tag>
+			<point>Measurement</point>
+			<property>Illuminance</property>
 		</tags>
 	</channel-type>
 
@@ -107,8 +107,8 @@
 		<label>Last Motion</label>
 		<description>Timestamp of last motion detected</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 	</channel-type>
 
@@ -117,8 +117,8 @@
 		<label>Light Mode</label>
 		<description>When will floodlight turn on</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 		<state>
 			<options>
@@ -134,8 +134,8 @@
 		<label>Enable At</label>
 		<description>When the lighting mode is relevant</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 		<state>
 			<options>
@@ -150,8 +150,8 @@
 		<label>Status Indicator</label>
 		<description>Enable or disable floodlight status LED indicator</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Light</tag>
+			<point>Control</point>
+			<property>Light</property>
 		</tags>
 	</channel-type>
 
@@ -160,8 +160,8 @@
 		<label>PIR Duration</label>
 		<description>How long the light stays on after motion</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Duration</tag>
+			<point>Control</point>
+			<property>Duration</property>
 		</tags>
 	</channel-type>
 
@@ -170,8 +170,8 @@
 		<label>PIR Sensitivity</label>
 		<description>PIR motion sensitivity (0-100)</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Level</tag>
+			<point>Control</point>
+			<property>Level</property>
 		</tags>
 		<state min="0" max="100" step="1" pattern="%d %%"/>
 	</channel-type>
@@ -181,8 +181,8 @@
 		<label>LED Level</label>
 		<description>Brightness level of the main LED (1-6)</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Brightness</tag>
+			<point>Control</point>
+			<property>Brightness</property>
 		</tags>
 		<state min="1" max="6" step="1" pattern="%d"/>
 	</channel-type>
@@ -192,8 +192,8 @@
 		<label>Battery</label>
 		<description>Battery charge level (%)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Level</tag>
+			<point>Measurement</point>
+			<property>Level</property>
 		</tags>
 		<state min="0" max="100" pattern="%d %%" readOnly="true"/>
 	</channel-type>
@@ -203,8 +203,8 @@
 		<label>Contact</label>
 		<description>Contact state (OPEN/CLOSED)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>OpenState</tag>
+			<point>Measurement</point>
+			<property>OpenState</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -214,8 +214,8 @@
 		<label>Temperature</label>
 		<description>Ambient temperature</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Temperature</tag>
+			<point>Measurement</point>
+			<property>Temperature</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -225,8 +225,8 @@
 		<label>Humidity</label>
 		<description>Ambient humidity</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Humidity</tag>
+			<point>Measurement</point>
+			<property>Humidity</property>
 		</tags>
 		<state min="0" max="100" pattern="%d %%" readOnly="true"/>
 	</channel-type>
@@ -236,8 +236,8 @@
 		<label>Illuminance</label>
 		<description>Ambient light (Lux)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Illuminance</tag>
+			<point>Measurement</point>
+			<property>Illuminance</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -247,7 +247,7 @@
 		<label>Alarm</label>
 		<description>Smoke or CO alarm state (OPEN = alarming)</description>
 		<tags>
-			<tag>Alarm</tag>
+			<point>Alarm</point>
 		</tags>
 	</channel-type>
 
@@ -268,8 +268,8 @@
 		<label>Water Leak</label>
 		<description>Water leak state (OPEN = leak detected)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Water</tag>
+			<point>Measurement</point>
+			<property>Water</property>
 		</tags>
 	</channel-type>
 
@@ -293,8 +293,8 @@
 		<label>Tamper</label>
 		<description>Tamper state (OPEN = tampering)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Tampered</tag>
+			<point>Measurement</point>
+			<property>Tampered</property>
 		</tags>
 	</channel-type>
 
@@ -351,8 +351,8 @@
 		<label>Doorbell Ring</label>
 		<description>Doorbell ring state (OPEN = doorbell ring detected)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Presence</tag>
+			<point>Measurement</point>
+			<property>Presence</property>
 		</tags>
 		<config-description-ref uri="thing-type:unifi:latching-contact-config"/>
 	</channel-type>
@@ -362,8 +362,8 @@
 		<label>Snapshot</label>
 		<description>Latest camera snapshot image</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 		<config-description-ref uri="thing-type:unifi:snapshot-config"/>
 	</channel-type>
@@ -373,8 +373,8 @@
 		<label>Microphone Volume</label>
 		<description>Microphone volume (0-100)</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>SoundVolume</tag>
+			<point>Control</point>
+			<property>SoundVolume</property>
 		</tags>
 		<state min="0" max="100" step="1" pattern="%d %%"/>
 	</channel-type>
@@ -384,8 +384,8 @@
 		<label>Video Mode</label>
 		<description>Current video mode of the camera</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 		<state>
 			<options>
@@ -404,8 +404,8 @@
 		<label>HDR Mode</label>
 		<description>High Dynamic Range (HDR) mode</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 		<state>
 			<options>
@@ -421,8 +421,8 @@
 		<label>OSD Name</label>
 		<description>Show the name on the camera OSD</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Info</tag>
+			<point>Control</point>
+			<property>Info</property>
 		</tags>
 	</channel-type>
 
@@ -431,8 +431,8 @@
 		<label>OSD Date</label>
 		<description>Show the date on the camera OSD</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Info</tag>
+			<point>Control</point>
+			<property>Info</property>
 		</tags>
 	</channel-type>
 
@@ -441,8 +441,8 @@
 		<label>OSD Logo</label>
 		<description>Show the logo on the camera OSD</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Info</tag>
+			<point>Control</point>
+			<property>Info</property>
 		</tags>
 	</channel-type>
 
@@ -451,8 +451,8 @@
 		<label>RTSP Stream URL</label>
 		<description>RTSP stream URL</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -462,8 +462,8 @@
 		<label>WebRTC URL</label>
 		<description>WebRTC stream URL</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -473,8 +473,8 @@
 		<label>Snapshot URL</label>
 		<description>Snapshot image URL</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -484,8 +484,8 @@
 		<label>Status LED</label>
 		<description>Enable or disable the camera status LED</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Light</tag>
+			<point>Control</point>
+			<property>Light</property>
 		</tags>
 	</channel-type>
 
@@ -495,8 +495,8 @@
 		<description>Camera recording mode</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 		<state>
 			<options>
@@ -525,8 +525,8 @@
 		<description>Enable or disable microphone</description>
 		<category>Microphone</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>SoundVolume</tag>
+			<point>Control</point>
+			<property>SoundVolume</property>
 		</tags>
 	</channel-type>
 
@@ -536,8 +536,8 @@
 		<description>Infrared LED mode</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 		<state>
 			<options>
@@ -555,8 +555,8 @@
 		<description>Enable or disable motion detection</description>
 		<category>Motion</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Motion</tag>
+			<point>Control</point>
+			<property>Motion</property>
 		</tags>
 	</channel-type>
 
@@ -566,7 +566,7 @@
 		<description>Use NVR global settings instead of per-camera settings</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
+			<point>Control</point>
 		</tags>
 	</channel-type>
 
@@ -576,8 +576,8 @@
 		<description>Enable person smart detection</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Presence</tag>
+			<point>Control</point>
+			<property>Presence</property>
 		</tags>
 	</channel-type>
 
@@ -587,8 +587,8 @@
 		<description>Enable vehicle smart detection</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Presence</tag>
+			<point>Control</point>
+			<property>Presence</property>
 		</tags>
 	</channel-type>
 
@@ -598,8 +598,8 @@
 		<description>Enable face smart detection</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Presence</tag>
+			<point>Control</point>
+			<property>Presence</property>
 		</tags>
 	</channel-type>
 
@@ -609,8 +609,8 @@
 		<description>Enable license plate smart detection</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Presence</tag>
+			<point>Control</point>
+			<property>Presence</property>
 		</tags>
 	</channel-type>
 
@@ -620,8 +620,8 @@
 		<description>Enable package smart detection</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Presence</tag>
+			<point>Control</point>
+			<property>Presence</property>
 		</tags>
 	</channel-type>
 
@@ -631,8 +631,8 @@
 		<description>Enable animal smart detection</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Presence</tag>
+			<point>Control</point>
+			<property>Presence</property>
 		</tags>
 	</channel-type>
 
@@ -641,8 +641,8 @@
 		<label>Active Patrol Slot</label>
 		<description>Currently active PTZ patrol slot</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 	</channel-type>
 
@@ -657,8 +657,8 @@
 		<label>Motion</label>
 		<description>Motion state (OPEN = motion detected)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Motion</tag>
+			<point>Measurement</point>
+			<property>Motion</property>
 		</tags>
 		<config-description-ref uri="thing-type:unifi:latching-contact-config"/>
 	</channel-type>
@@ -687,8 +687,8 @@
 		<label>Smart Detect Audio</label>
 		<description>Smart audio detection state (OPEN = audio detection active)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Noise</tag>
+			<point>Measurement</point>
+			<property>Noise</property>
 		</tags>
 		<config-description-ref uri="thing-type:unifi:latching-contact-config"/>
 	</channel-type>
@@ -714,8 +714,8 @@
 		<label>Smart Detect Zone</label>
 		<description>Smart detect zone state (OPEN = zone detection active)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Presence</tag>
+			<point>Measurement</point>
+			<property>Presence</property>
 		</tags>
 		<config-description-ref uri="thing-type:unifi:latching-contact-config"/>
 	</channel-type>
@@ -740,8 +740,8 @@
 		<label>Smart Detect Line</label>
 		<description>Smart detect line state (OPEN = line detection active)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Presence</tag>
+			<point>Measurement</point>
+			<property>Presence</property>
 		</tags>
 		<config-description-ref uri="thing-type:unifi:latching-contact-config"/>
 	</channel-type>
@@ -766,8 +766,8 @@
 		<label>Smart Detect Loiter</label>
 		<description>Smart detect loiter state (OPEN = smart detect loiter detected)</description>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Presence</tag>
+			<point>Measurement</point>
+			<property>Presence</property>
 		</tags>
 		<config-description-ref uri="thing-type:unifi:latching-contact-config"/>
 	</channel-type>
@@ -778,8 +778,8 @@
 		<description>Lock or unlock the door (ON = locked, OFF = unlocked)</description>
 		<category>Lock</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>LockState</tag>
+			<point>Control</point>
+			<property>LockState</property>
 		</tags>
 	</channel-type>
 
@@ -789,8 +789,8 @@
 		<description>Current lock status (CLOSED = locked, OPEN = unlocked)</description>
 		<category>Lock</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>LockState</tag>
+			<point>Status</point>
+			<property>LockState</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -808,8 +808,8 @@
 		<description>Automatically lock after this duration (0 = disabled)</description>
 		<category>Lock</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Duration</tag>
+			<point>Control</point>
+			<property>Duration</property>
 		</tags>
 		<state min="0" max="3600" step="1" pattern="%d s"/>
 	</channel-type>
@@ -835,8 +835,8 @@
 		<description>Chime volume (0-100)</description>
 		<category>SoundVolume</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>SoundVolume</tag>
+			<point>Control</point>
+			<property>SoundVolume</property>
 		</tags>
 		<state min="0" max="100" step="1" pattern="%d %%"/>
 	</channel-type>
@@ -847,7 +847,7 @@
 		<description>Number of times to repeat chime (1-6)</description>
 		<category>SoundVolume</category>
 		<tags>
-			<tag>Control</tag>
+			<point>Control</point>
 		</tags>
 		<state min="1" max="6" step="1" pattern="%d"/>
 	</channel-type>
@@ -907,8 +907,8 @@
 		<description>Camera speaker volume (0-100)</description>
 		<category>SoundVolume</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>SoundVolume</tag>
+			<point>Control</point>
+			<property>SoundVolume</property>
 		</tags>
 		<state min="0" max="100" step="1" pattern="%d %%"/>
 	</channel-type>
@@ -919,8 +919,8 @@
 		<description>Camera optical zoom level (0-100)</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Level</tag>
+			<point>Control</point>
+			<property>Level</property>
 		</tags>
 		<state min="0" max="100" step="1" pattern="%d %%"/>
 	</channel-type>
@@ -931,7 +931,7 @@
 		<description>Wide Dynamic Range level (0-3)</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
+			<point>Control</point>
 		</tags>
 		<state min="0" max="3" step="1" pattern="%d"/>
 	</channel-type>
@@ -942,8 +942,8 @@
 		<description>Doorbell ring volume (0-100)</description>
 		<category>SoundVolume</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>SoundVolume</tag>
+			<point>Control</point>
+			<property>SoundVolume</property>
 		</tags>
 		<state min="0" max="100" step="1" pattern="%d %%"/>
 	</channel-type>
@@ -954,8 +954,8 @@
 		<description>Doorbell chime duration in milliseconds</description>
 		<category>Time</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Duration</tag>
+			<point>Control</point>
+			<property>Duration</property>
 		</tags>
 	</channel-type>
 
@@ -1008,8 +1008,8 @@
 		<description>Thumbnail image from the most recent motion event</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 		<state readOnly="true"/>
 		<config-description-ref uri="thing-type:unifi:snapshot-config"/>
@@ -1021,8 +1021,8 @@
 		<description>Heatmap image showing motion zones from the most recent motion event</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 		<state readOnly="true"/>
 		<config-description-ref uri="thing-type:unifi:snapshot-config"/>
@@ -1034,7 +1034,7 @@
 		<description>Motion detection score (0-100) from the most recent motion event</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" min="0" max="100" pattern="%d"/>
 	</channel-type>
@@ -1045,8 +1045,8 @@
 		<description>Thumbnail image from the most recent smart detection event</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 		<state readOnly="true"/>
 		<config-description-ref uri="thing-type:unifi:snapshot-config"/>
@@ -1058,7 +1058,7 @@
 		<description>Smart detection confidence score (0-100) from the most recent event</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" min="0" max="100" pattern="%d"/>
 	</channel-type>
@@ -1069,7 +1069,7 @@
 		<description>Types of objects detected in the most recent smart detection event (comma-separated)</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1080,7 +1080,7 @@
 		<description>Primary object type from the most recent smart detection event</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true">
 			<options>
@@ -1100,8 +1100,8 @@
 		<description>Timestamp of the most recent smart detection event</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1112,8 +1112,8 @@
 		<description>Current motion detection state</description>
 		<category>Motion</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Presence</tag>
+			<point>Status</point>
+			<property>Presence</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1124,8 +1124,8 @@
 		<description>Current smart detection state</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Presence</tag>
+			<point>Status</point>
+			<property>Presence</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1136,7 +1136,7 @@
 		<description>Camera is currently recording</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1147,8 +1147,8 @@
 		<description>Timestamp of the most recent smart detection event</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1159,7 +1159,7 @@
 		<description>Live heatmap is enabled</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1170,7 +1170,7 @@
 		<description>Video reconfiguration is in progress</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1181,7 +1181,7 @@
 		<description>Network physical connection rate (Mbps)</description>
 		<category>Network</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.1f Mbps"/>
 	</channel-type>
@@ -1192,7 +1192,7 @@
 		<description>Camera is currently probing for WiFi</description>
 		<category>Network</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1203,7 +1203,7 @@
 		<description>Network quality is poor</description>
 		<category>Network</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1214,7 +1214,7 @@
 		<description>Wireless uplink is enabled</description>
 		<category>Network</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1225,7 +1225,7 @@
 		<description>Current voltage</description>
 		<category>Energy</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.1f %unit%"/>
 	</channel-type>
@@ -1236,7 +1236,7 @@
 		<description>Battery charge percentage</description>
 		<category>Energy</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" min="0" max="100" pattern="%d %%"/>
 	</channel-type>
@@ -1247,7 +1247,7 @@
 		<description>Battery is currently charging</description>
 		<category>Energy</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1258,7 +1258,7 @@
 		<description>Battery sleep state</description>
 		<category>Energy</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1269,7 +1269,7 @@
 		<description>WiFi channel number</description>
 		<category>Network</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%d"/>
 	</channel-type>
@@ -1280,7 +1280,7 @@
 		<description>WiFi frequency (MHz)</description>
 		<category>Network</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%d MHz"/>
 	</channel-type>
@@ -1291,7 +1291,7 @@
 		<description>WiFi signal quality percentage</description>
 		<category>Network</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" min="0" max="100" pattern="%d %%"/>
 	</channel-type>
@@ -1302,7 +1302,7 @@
 		<description>WiFi signal strength (dBm)</description>
 		<category>Network</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%d dBm"/>
 	</channel-type>
@@ -1313,7 +1313,7 @@
 		<description>Storage space used by this camera</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.2f %unit%"/>
 	</channel-type>
@@ -1324,7 +1324,7 @@
 		<description>Storage write rate (bytes per second)</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.0f B/s"/>
 	</channel-type>
@@ -1335,8 +1335,8 @@
 		<description>Enable high frame rate mode if supported by camera</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 
@@ -1346,8 +1346,8 @@
 		<description>Enable High Dynamic Range mode if supported by camera</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 
@@ -1357,8 +1357,8 @@
 		<description>Timestamp when the device was last booted</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1369,8 +1369,8 @@
 		<description>Timestamp when the device connected to the NVR</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1381,8 +1381,8 @@
 		<description>Timestamp when the device was last seen by the NVR</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1392,8 +1392,8 @@
 		<description>Thumbnail image from the most recent doorbell ring event</description>
 		<category>Camera</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 		<state readOnly="true"/>
 		<config-description-ref uri="thing-type:unifi:snapshot-config"/>
@@ -1405,7 +1405,7 @@
 		<description>Doorbell is currently being pressed</description>
 		<category>Status</category>
 		<tags>
-			<tag>Alarm</tag>
+			<point>Alarm</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1416,8 +1416,8 @@
 		<description>Timestamp of the most recent doorbell ring</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1428,8 +1428,8 @@
 		<description>Custom text message to display on doorbell LCD screen</description>
 		<category>Status</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Info</tag>
+			<point>Control</point>
+			<property>Info</property>
 		</tags>
 	</channel-type>
 
@@ -1439,7 +1439,7 @@
 		<description>NVR uptime in milliseconds</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%d ms"/>
 	</channel-type>
@@ -1450,8 +1450,8 @@
 		<description>Timestamp when the NVR was last updated</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1462,8 +1462,8 @@
 		<description>Timestamp of the last NVR configuration update</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1474,7 +1474,7 @@
 		<description>Average CPU load percentage</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" min="0" max="100" pattern="%.1f %%"/>
 	</channel-type>
@@ -1485,8 +1485,8 @@
 		<description>CPU temperature</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
-			<tag>Temperature</tag>
+			<point>Measurement</point>
+			<property>Temperature</property>
 		</tags>
 		<state readOnly="true" pattern="%.1f %unit%"/>
 	</channel-type>
@@ -1497,7 +1497,7 @@
 		<description>Available system memory</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.0f %unit%"/>
 	</channel-type>
@@ -1508,7 +1508,7 @@
 		<description>Free system memory</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.0f %unit%"/>
 	</channel-type>
@@ -1519,7 +1519,7 @@
 		<description>Total storage capacity</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.2f %unit%"/>
 	</channel-type>
@@ -1530,7 +1530,7 @@
 		<description>Available storage space</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.2f %unit%"/>
 	</channel-type>
@@ -1541,7 +1541,7 @@
 		<description>Storage utilization percentage</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" min="0" max="100" pattern="%.1f %%"/>
 	</channel-type>
@@ -1552,7 +1552,7 @@
 		<description>Storage is recycling old recordings</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1563,7 +1563,7 @@
 		<description>Maximum recording retention duration</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%d %unit%"/>
 	</channel-type>
@@ -1574,8 +1574,7 @@
 		<description>NVR is connected to UniFi Cloud</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1586,7 +1585,7 @@
 		<description>Automatic NVR configuration backups enabled</description>
 		<category>Status</category>
 		<tags>
-			<tag>Control</tag>
+			<point>Control</point>
 		</tags>
 	</channel-type>
 
@@ -1596,8 +1595,8 @@
 		<description>System alerts are enabled</description>
 		<category>Status</category>
 		<tags>
-			<tag>Control</tag>
-			<tag>Alarm</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 
@@ -1607,7 +1606,7 @@
 		<description>Current operational state of the device</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true">
 			<options>
@@ -1628,7 +1627,7 @@
 		<description>Device uptime in milliseconds</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%d ms"/>
 	</channel-type>
@@ -1639,7 +1638,7 @@
 		<description>Total storage capacity</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1650,7 +1649,7 @@
 		<description>Used storage space</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1661,7 +1660,7 @@
 		<description>Available storage space</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1672,7 +1671,7 @@
 		<description>Storage utilization percentage</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.1f %%"/>
 	</channel-type>
@@ -1683,7 +1682,7 @@
 		<description>All storage devices are healthy</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1694,7 +1693,7 @@
 		<description>Camera utilization percentage (current/max)</description>
 		<category>Status</category>
 		<tags>
-			<tag>Measurement</tag>
+			<point>Measurement</point>
 		</tags>
 		<state readOnly="true" pattern="%.0f %%"/>
 	</channel-type>
@@ -1705,7 +1704,7 @@
 		<description>Global recording mode</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true">
 			<options>
@@ -1723,7 +1722,7 @@
 		<description>Recording is globally disabled</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1734,7 +1733,7 @@
 		<description>Recording only on motion detection</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1745,7 +1744,7 @@
 		<description>Recording retention duration</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1756,7 +1755,7 @@
 		<description>System is in away mode</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1767,7 +1766,7 @@
 		<description>Geofencing is enabled</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1778,7 +1777,7 @@
 		<description>Smart detection feature is available</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1789,7 +1788,7 @@
 		<description>Insights feature is enabled</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1800,7 +1799,7 @@
 		<description>Cloud vault is registered</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1811,7 +1810,7 @@
 		<description>Automatic updates are enabled</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1822,8 +1821,8 @@
 		<description>Timestamp of last software update</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -1834,7 +1833,7 @@
 		<description>UniFi Protect software update is available</description>
 		<category>Status</category>
 		<tags>
-			<tag>Status</tag>
+			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>

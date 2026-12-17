@@ -34,8 +34,9 @@ import org.openhab.core.config.core.Configuration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Processes JRuby Configuration Parameters.
@@ -133,7 +134,7 @@ public class JRubyScriptEngineConfiguration {
      * This is used to display the configuration in the console.
      */
     public Map<String, String> getConfigurations() {
-        ObjectMapper objectMapper = new ObjectMapper();
+        ObjectMapper objectMapper = JsonMapper.builder().configureForJackson2().build();
         Map<String, Object> objectMap = (Map<String, Object>) objectMapper.convertValue(configuration,
                 new TypeReference<Map<String, Object>>() {
                 });
@@ -252,22 +253,35 @@ public class JRubyScriptEngineConfiguration {
      * so that gems are available when user scripts are run.
      *
      * @param engine
-     * @param update when true, run Bundler update, otherwise run Bundler install
+     * @param update when true, update all gems; otherwise install, conservatively updating the locked openhab gem if
+     *            its version differs
      */
     public void bundlerInit(ScriptEngine engine, boolean update) {
         String operation = update ? "update --all" : "install";
-        String code = """
-                require "jruby"
-                JRuby.runtime.instance_config.update_native_env_enabled = false
-
-                require "bundler"
-                require "bundler/cli"
-
-                args = "%s".split
-                Bundler::CLI.start(args)
-                """.formatted(operation);
-
         try {
+            if (!update && Boolean.TRUE.equals(engine.eval("""
+                    require "jruby"
+                    JRuby.runtime.instance_config.update_native_env_enabled = false
+                    require "bundler"
+
+                    lockfile = Bundler.default_lockfile
+                    lockfile.file? && Bundler::LockfileParser.new(Bundler.read_file(lockfile)).specs.any? do |spec|
+                      spec.name == "openhab" && spec.version.to_s != org.openhab.core.OpenHAB.version
+                    end
+                    """))) {
+                operation = "update --conservative openhab";
+            }
+            String code = """
+                    require "jruby"
+                    JRuby.runtime.instance_config.update_native_env_enabled = false
+
+                    require "bundler"
+                    require "bundler/cli"
+
+                    args = "%s".split
+                    Bundler::CLI.start(args)
+                    """.formatted(operation);
+
             LOGGER.info("Running 'bundle {}' with Gemfile '{}'", operation, bundleGemfile);
             LOGGER.trace("Bundler code:\n{}", code);
             engine.eval(code);
@@ -294,7 +308,7 @@ public class JRubyScriptEngineConfiguration {
 
                 Bundler.settings.temporary(auto_install: true) do
                   require "bundler/setup"
-                  Bundler.require
+                  Bundler.require(:default, :openhab)
                 end
                 """;
 
@@ -420,10 +434,14 @@ public class JRubyScriptEngineConfiguration {
      * @param scriptEngine Engine in which to configure environment
      */
     public void configureRubyEnvironment(ScriptEngine scriptEngine) {
+        configureRubyEnvironment(scriptEngine, true);
+    }
+
+    void configureRubyEnvironment(ScriptEngine scriptEngine, boolean withBundler) {
         setEnvironmentVariable(scriptEngine, "GEM_HOME", getSpecificGemHome());
         setEnvironmentVariable(scriptEngine, "RUBYLIB", configuration.rubylib);
         setEnvironmentVariable(scriptEngine, "BUNDLE_USER_HOME", BUNDLE_USER_HOME.toString());
-        if (bundleGemfile.exists()) {
+        if (withBundler && bundleGemfile.exists()) {
             Path bundleUserConfigDir = bundleGemfile.toPath().resolveSibling(".bundle");
             ensureDirectoryExists(bundleUserConfigDir.toString(), "Ruby Bundler user config path");
             setEnvironmentVariable(scriptEngine, "BUNDLE_USER_CONFIG",
@@ -433,7 +451,9 @@ public class JRubyScriptEngineConfiguration {
 
         configureRubyLib(scriptEngine);
         disallowExec(scriptEngine);
-        patchBundlerEnvironment(scriptEngine);
+        if (withBundler) {
+            patchBundlerEnvironment(scriptEngine);
+        }
         configureOpenHABGem(scriptEngine);
     }
 

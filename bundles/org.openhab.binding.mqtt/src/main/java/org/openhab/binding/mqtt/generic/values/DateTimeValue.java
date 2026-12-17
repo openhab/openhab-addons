@@ -17,6 +17,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.CoreItemFactory;
@@ -37,7 +38,7 @@ public class DateTimeValue extends Value {
     }
 
     @Override
-    public DateTimeType parseCommand(Command command) throws IllegalArgumentException {
+    public @NonNull DateTimeType parseCommand(Command command) throws IllegalArgumentException {
         if (command instanceof DateTimeType dateTimeCommand) {
             return dateTimeCommand;
         } else {

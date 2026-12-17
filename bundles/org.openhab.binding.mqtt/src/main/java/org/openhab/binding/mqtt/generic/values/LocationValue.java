@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.CoreItemFactory;
@@ -51,7 +52,7 @@ public class LocationValue extends Value {
     }
 
     @Override
-    public PointType parseCommand(Command command) throws IllegalArgumentException {
+    public @NonNull PointType parseCommand(Command command) throws IllegalArgumentException {
         if (command instanceof PointType point) {
             return point;
         } else {

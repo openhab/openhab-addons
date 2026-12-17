@@ -70,9 +70,12 @@ public class PicoKeypadHandler extends BaseKeypadHandler {
                 leapButtonMap = KeypadConfigPico.LEAPBUTTONS_3BRL;
                 break;
         }
+        // The handler is reinitialized when the Pico moves to another bridge, so clear a map from a LEAP bridge
         if (getBridgeHandler() instanceof LeapBridgeHandler) {
             leapButtonInverseMap = leapButtonMap.entrySet().stream()
                     .collect(Collectors.toMap(Entry::getValue, Entry::getKey));
+        } else {
+            leapButtonInverseMap = null;
         }
     }
 }

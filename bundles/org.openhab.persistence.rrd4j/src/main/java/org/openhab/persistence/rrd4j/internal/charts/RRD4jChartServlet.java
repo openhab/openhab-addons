@@ -21,19 +21,16 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
-import java.util.Hashtable;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
-import javax.servlet.Servlet;
-import javax.servlet.ServletConfig;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.auth.AuthenticationException;
+import org.openhab.core.auth.Role;
 import org.openhab.core.i18n.TimeZoneProvider;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemNotFoundException;
@@ -45,10 +42,8 @@ import org.openhab.core.ui.items.ItemUIRegistry;
 import org.openhab.persistence.rrd4j.internal.RRD4jPersistenceService;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
-import org.osgi.service.http.HttpService;
-import org.osgi.service.http.NamespaceException;
+import org.osgi.service.servlet.whiteboard.HttpWhiteboardConstants;
 import org.rrd4j.ConsolFun;
 import org.rrd4j.core.RrdDb;
 import org.rrd4j.core.RrdDb.Builder;
@@ -57,6 +52,15 @@ import org.rrd4j.graph.RrdGraphConstants.FontTag;
 import org.rrd4j.graph.RrdGraphDef;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import jakarta.servlet.Servlet;
+import jakarta.servlet.ServletConfig;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.SecurityContext;
 
 /**
  * This servlet generates time-series charts for a given set of items.
@@ -68,14 +72,17 @@ import org.slf4j.LoggerFactory;
  * <li>items: A comma separated list of item names to display
  * <li>groups: A comma separated list of group names, whose members should be displayed
  * </ul>
+ * Like the persisted states in the REST API, charts are only served to requests with the user role.
  *
  * @author Kai Kreuzer - Initial contribution
  * @author Chris Jackson - a few improvements
  * @author Jan N. Klug - a few improvements
+ * @author Dan Cunningham - Require the user role
  *
  */
 @NonNullByDefault
-@Component(service = ChartProvider.class)
+@Component(service = { ChartProvider.class, Servlet.class }, property = {
+        HttpWhiteboardConstants.HTTP_WHITEBOARD_SERVLET_PATTERN + "=" + RRD4jChartServlet.SERVLET_NAME })
 public class RRD4jChartServlet implements Servlet, ChartProvider {
 
     private final Logger logger = LoggerFactory.getLogger(RRD4jChartServlet.class);
@@ -105,43 +112,40 @@ public class RRD4jChartServlet implements Servlet, ChartProvider {
             entry("Y", Duration.ofDays(365))//
     );
 
-    private final HttpService httpService;
     private final ItemUIRegistry itemUIRegistry;
     private final TimeZoneProvider timeZoneProvider;
     private final PersistenceServiceConfigurationRegistry persistenceServiceConfigurationRegistry;
+    private final AuthFilter authFilter;
 
     @Activate
-    public RRD4jChartServlet(final @Reference HttpService httpService, final @Reference ItemUIRegistry itemUIRegistry,
+    public RRD4jChartServlet(final @Reference ItemUIRegistry itemUIRegistry,
             final @Reference TimeZoneProvider timeZoneProvider,
-            final @Reference PersistenceServiceConfigurationRegistry persistenceServiceConfigurationRegistry) {
-        this.httpService = httpService;
+            final @Reference PersistenceServiceConfigurationRegistry persistenceServiceConfigurationRegistry,
+            final @Reference AuthFilter authFilter) {
         this.itemUIRegistry = itemUIRegistry;
         this.timeZoneProvider = timeZoneProvider;
         this.persistenceServiceConfigurationRegistry = persistenceServiceConfigurationRegistry;
-    }
-
-    @Activate
-    protected void activate() {
-        try {
-            logger.debug("Starting up rrd chart servlet at {}", SERVLET_NAME);
-            httpService.registerServlet(SERVLET_NAME, this, new Hashtable<>(), httpService.createDefaultHttpContext());
-        } catch (NamespaceException | ServletException e) {
-            logger.error("Error during servlet startup", e);
-        }
-    }
-
-    @Deactivate
-    protected void deactivate() {
-        httpService.unregister(SERVLET_NAME);
+        this.authFilter = authFilter;
+        logger.debug("Starting up rrd chart servlet at {}", SERVLET_NAME);
     }
 
     @Override
-    public void service(ServletRequest req, ServletResponse res) throws ServletException, IOException {
-        logger.debug("RRD4J received incoming chart request: {}", req);
+    public void service(@Nullable ServletRequest req, @Nullable ServletResponse res)
+            throws ServletException, IOException {
+        if (!(req instanceof HttpServletRequest request) || !(res instanceof HttpServletResponse response)) {
+            throw new ServletException("Missing request or response");
+        }
+        // The query string is left out, as it may hold an access token.
+        logger.debug("RRD4J received incoming chart request: {}", request.getRequestURI());
 
-        int width = parseInt(req.getParameter("w"), DEFAULT_WIDTH);
-        int height = parseInt(req.getParameter("h"), DEFAULT_HEIGHT);
-        String periodParam = req.getParameter("period");
+        if (!hasUserRole(request)) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
+
+        int width = parseInt(request.getParameter("w"), DEFAULT_WIDTH);
+        int height = parseInt(request.getParameter("h"), DEFAULT_HEIGHT);
+        String periodParam = request.getParameter("period");
         Duration period = periodParam == null ? DEFAULT_PERIOD : PERIODS.getOrDefault(periodParam, DEFAULT_PERIOD);
 
         // Create the start and stop time
@@ -149,17 +153,35 @@ public class RRD4jChartServlet implements Servlet, ChartProvider {
         ZonedDateTime timeBegin = timeEnd.minus(period);
 
         try {
-            BufferedImage chart = createChart(null, null, timeBegin, timeEnd, height, width, req.getParameter("items"),
-                    req.getParameter("groups"), null, null, null);
+            BufferedImage chart = createChart(null, null, timeBegin, timeEnd, height, width,
+                    request.getParameter("items"), request.getParameter("groups"), null, null, null);
             // Set the content type to that provided by the chart provider
-            res.setContentType("image/" + getChartType());
-            ImageIO.write(chart, getChartType().toString(), res.getOutputStream());
+            response.setContentType("image/" + getChartType());
+            ImageIO.write(chart, getChartType().toString(), response.getOutputStream());
         } catch (ItemNotFoundException e) {
             logger.debug("Item not found error while generating chart", e);
-            throw new ServletException("Item not found error while generating chart: " + e.getMessage());
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
         } catch (IllegalArgumentException e) {
             logger.debug("Illegal argument in chart", e);
-            throw new ServletException("Illegal argument in chart: " + e.getMessage());
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        }
+    }
+
+    /**
+     * Checks whether a request has the user or the administrator role, in the same way as the REST API, whose
+     * {@link AuthFilter} does not run for this servlet. Besides the headers accepted by the REST API, the token may be
+     * passed in the "accessToken" query parameter, because browsers load charts in elements that cannot send headers.
+     */
+    private boolean hasUserRole(HttpServletRequest request) {
+        try {
+            SecurityContext securityContext = authFilter.getSecurityContext(request, true);
+            return securityContext != null
+                    && (securityContext.isUserInRole(Role.USER) || securityContext.isUserInRole(Role.ADMIN));
+        } catch (AuthenticationException | IOException | IllegalArgumentException e) {
+            // Basic credentials that are not valid Base64 cause an IllegalArgumentException
+            logger.debug("Refusing chart request from {} with invalid credentials: {}", request.getRemoteAddr(),
+                    e.getMessage());
+            return false;
         }
     }
 

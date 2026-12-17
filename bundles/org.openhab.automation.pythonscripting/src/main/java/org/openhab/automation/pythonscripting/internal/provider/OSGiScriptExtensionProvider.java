@@ -23,7 +23,7 @@ import org.osgi.service.component.annotations.Component;
  * @author Holger Hees - Initial contribution (Reused from jsscripting)
  */
 @NonNullByDefault
-@Component(immediate = true, service = ScriptExtensionProvider.class)
+@Component(immediate = true, service = { ScriptExtensionProvider.class, OSGiScriptExtensionProvider.class })
 public class OSGiScriptExtensionProvider extends AbstractScriptExtensionProvider {
 
     @Override

@@ -165,7 +165,7 @@ But due to openHAB's design there is no default restore of previous values out o
 So after openHAB startup the _output Thing channels_ are either initialized with its configured default value or flagged as 'unknown' until the first update on the channel happens.
 You could either use some 'illegal' value as initial value and use _CoE Value Validation_ on the TA side to detect invalid values.
 Another option would be to use only every 4th analog and 16th digital channel if you only need a few channels.
-Additionally you could use [openHAB's persistence service](https://www.openhab.org/docs/configuration/persistence.html#restoring-item-states-on-restart) and its option to [restore the item states](https://www.openhab.org/docs/configuration/persistence.html#restoring-item-states-on-restart) during openHAB startup.
+Additionally you could use [openHAB's persistence service](/docs/configuration/persistence.html#restoring-item-states-on-restart) and its option to [restore the item states](/docs/configuration/persistence.html#restoring-item-states-on-restart) during openHAB startup.
 As this only restores the item states you have to write a rule issuing _postUpdates_ on the items with the item's current value so the channel for the binding is updated.
 
 Supported channels for the CoE connection are:

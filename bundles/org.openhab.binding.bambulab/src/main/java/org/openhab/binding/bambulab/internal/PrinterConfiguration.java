@@ -39,6 +39,11 @@ public class PrinterConfiguration {
     public String username = LOCAL_USERNAME;
     public int reconnectTime = 300;
     public int reconnectMax = 5;
+    /**
+     * Request the full report ("pushall") when the connection is made. A printer that refuses unsigned commands
+     * (e.g. P2S) shows "MQTT command verification failed" on its screen for it; it sends its full report by itself.
+     */
+    public boolean pushAllOnConnect = true;
     // MQTT
     public String scheme = SCHEME;
     public int port = DEFAULT_PORT;

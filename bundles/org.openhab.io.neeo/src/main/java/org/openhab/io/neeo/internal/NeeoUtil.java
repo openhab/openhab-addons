@@ -17,11 +17,11 @@ import java.io.PrintWriter;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Future;
-
-import javax.servlet.http.HttpServletResponse;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -60,6 +60,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Various utility functions used by the NEEO Integration
@@ -172,6 +174,47 @@ public class NeeoUtil {
         requireNotEmpty(s, "s cannot be null or empty");
         return URLEncoder.encode(s, StandardCharsets.UTF_8).replaceAll("\\+", "%20").replaceAll("\\%21", "!")
                 .replaceAll("\\%27", "'").replaceAll("\\%28", "(").replaceAll("\\%29", ")").replaceAll("\\%7E", "~");
+    }
+
+    /** Characters that can be used as is in a path segment, without any encoding or dot-segment ambiguity */
+    private static final Pattern PATH_SAFE_VALUE = Pattern.compile("[A-Za-z0-9_~-]+");
+
+    /**
+     * Encodes a free form value (like a button value) to a single capability path segment. Simple values are used as
+     * is. Any other value is base64url encoded and prefixed with {@link NeeoConstants#PATH_VALUE_PREFIX}, so the path
+     * never contains an encoded '/' (%2F) or '%' (%25). Jetty rejects those as ambiguous before the request reaches
+     * the servlet. Use {@link #decodePathValue(String)} to reverse.
+     *
+     * @param value the non-empty value to encode
+     * @return the non-empty, path safe segment
+     */
+    public static String encodePathValue(String value) {
+        requireNotEmpty(value, "value cannot be null or empty");
+        if (PATH_SAFE_VALUE.matcher(value).matches() && !value.startsWith(NeeoConstants.PATH_VALUE_PREFIX)) {
+            return value;
+        }
+        return NeeoConstants.PATH_VALUE_PREFIX
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Decodes a capability path segment created by {@link #encodePathValue(String)}. A segment that isn't base64url
+     * encoded is returned as is.
+     *
+     * @param segment the possibly empty path segment
+     * @return the decoded value
+     */
+    public static String decodePathValue(String segment) {
+        if (segment.startsWith(NeeoConstants.PATH_VALUE_PREFIX)) {
+            try {
+                return new String(
+                        Base64.getUrlDecoder().decode(segment.substring(NeeoConstants.PATH_VALUE_PREFIX.length())),
+                        StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                return segment;
+            }
+        }
+        return segment;
     }
 
     /**

@@ -13,6 +13,7 @@
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
 import java.time.Duration;
+import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -31,12 +32,12 @@ public class Recall {
     private @Nullable @SuppressWarnings("unused") Long duration;
 
     public Recall setAction(SceneRecallAction action) {
-        this.action = action.name().toLowerCase();
+        this.action = action.name().toLowerCase(Locale.ROOT);
         return this;
     }
 
     public Recall setAction(SmartSceneRecallAction action) {
-        this.action = action.name().toLowerCase();
+        this.action = action.name().toLowerCase(Locale.ROOT);
         return this;
     }
 

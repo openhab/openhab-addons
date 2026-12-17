@@ -264,7 +264,7 @@ log:set DEFAULT org.openhab.binding.airq
 
 ## Actions
 
-The binding registers the [Thing Action](https://www.openhab.org/docs/configuration/rules-dsl.html#thing-actions) `setWifi` under the `airq` scope.
+The binding registers the [Thing Action](/docs/configuration/rules-dsl.html#things) `setWifi` under the `airq` scope.
 It adds a Wi-Fi network to the air-Q and returns `true` if the device accepted it.
 
 | Parameter          | Description                                                                                          |

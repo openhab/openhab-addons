@@ -21,6 +21,7 @@ import org.openhab.binding.netatmo.internal.api.dto.NAObject;
 import org.openhab.binding.netatmo.internal.handler.CommonInterface;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 /**
  * {@link AirCareCapability} give the ability to read home coach api
@@ -41,11 +42,8 @@ public class AirCareCapability extends RestCapability<AircareApi> {
         try {
             return List.of(api.getHomeCoach(handler.getId()));
         } catch (NetatmoException e) {
-            if (e.isServerError()) {
-                logger.debug("Error retrieving home-coach data '{}': {}", handler.getId(), e.getMessage());
-            } else {
-                logger.warn("Error retrieving home-coach data '{}': {}", handler.getId(), e.getMessage());
-            }
+            logger.atLevel(e.isServerError() ? Level.DEBUG : Level.WARN)
+                    .log("Error retrieving home-coach data '{}': {}", handler.getId(), e.getMessage());
             handler.getCapabilities().get(RefreshAutoCapability.class).ifPresent(refresh -> refresh.fetchFailed(e));
         }
         return List.of();

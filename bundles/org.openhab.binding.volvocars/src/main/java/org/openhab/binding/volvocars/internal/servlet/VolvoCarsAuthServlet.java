@@ -18,16 +18,14 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentHashMap;
-
-import javax.servlet.Servlet;
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -35,9 +33,14 @@ import org.openhab.binding.volvocars.internal.api.VolvoCarsException;
 import org.openhab.binding.volvocars.internal.handler.AccountHandler;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
-import org.osgi.service.http.whiteboard.HttpWhiteboardConstants;
+import org.osgi.service.servlet.whiteboard.HttpWhiteboardConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import jakarta.servlet.Servlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Serves the page to authorize openHAB to access a Volvo ID account and receives the OAuth redirect.
@@ -54,6 +57,8 @@ import org.slf4j.LoggerFactory;
 public class VolvoCarsAuthServlet extends HttpServlet {
     public static final String SERVLET_PATH = "/volvocars";
     private static final long serialVersionUID = 1L;
+    private static final Set<String> REDIRECT_ERROR_CODES = Set.of("invalid_request", "unauthorized_client",
+            "access_denied", "unsupported_response_type", "invalid_scope", "server_error", "temporarily_unavailable");
 
     private final Logger logger = LoggerFactory.getLogger(VolvoCarsAuthServlet.class);
     private final Set<AccountHandler> accounts = ConcurrentHashMap.newKeySet();
@@ -83,10 +88,7 @@ public class VolvoCarsAuthServlet extends HttpServlet {
         String authorize = request.getParameter("authorize");
 
         if (error != null) {
-            String description = request.getParameter("error_description");
-            writePage(response, "Authorization failed",
-                    "<p>Volvo ID returned: " + escape(error) + (description != null ? " - " + escape(description) : "")
-                            + "</p><p><a href=\"" + SERVLET_PATH + "\">Back</a></p>");
+            handleRedirectError(response, error);
         } else if (code != null && state != null) {
             handleCallback(response, code, state);
         } else if (authorize != null) {
@@ -99,7 +101,8 @@ public class VolvoCarsAuthServlet extends HttpServlet {
             try {
                 response.sendRedirect(account.get().createAuthorizationUrl());
             } catch (VolvoCarsException e) {
-                response.sendError(HttpServletResponse.SC_CONFLICT, e.getMessage());
+                response.sendError(HttpServletResponse.SC_CONFLICT,
+                        "The Volvo Cars account is not configured for authorization.");
             }
         } else {
             writeIndexPage(response);
@@ -113,6 +116,11 @@ public class VolvoCarsAuthServlet extends HttpServlet {
             return;
         }
         Map<String, String> parameters = parseQuery(request.getParameter("redirectedUrl"));
+        String error = parameters.get("error");
+        if (error != null) {
+            handleRedirectError(response, error);
+            return;
+        }
         String code = parameters.get("code");
         String state = parameters.get("state");
         if (code == null || state == null) {
@@ -141,10 +149,38 @@ public class VolvoCarsAuthServlet extends HttpServlet {
                             + escape(String.valueOf(handler.getThing().getLabel()))
                             + "</b>. You can close this window.</p>");
         } catch (VolvoCarsException e) {
-            logger.debug("Authorization of {} failed: {}", handler.getThing().getUID(), e.getMessage());
-            writePage(response, "Authorization failed", "<p>" + escape(String.valueOf(e.getMessage()))
-                    + "</p><p><a href=\"" + SERVLET_PATH + "\">Back</a></p>");
+            if (logger.isDebugEnabled()) {
+                logger.debug("Authorization of {} failed: {}{}", handler.getThing().getUID(), e.getMessage(),
+                        causeTypeDetails(e));
+            }
+            writeOAuthFailurePage(response,
+                    "Volvo ID authorization failed. Check the client ID, client secret, and redirect URI in the account "
+                            + "configuration. See the openHAB log for details.");
         }
+    }
+
+    private void handleRedirectError(HttpServletResponse response, String error) throws IOException {
+        logger.debug("Volvo ID authorization redirect error: {}",
+                REDIRECT_ERROR_CODES.contains(error) ? error : "unrecognized");
+        String message = "access_denied".equals(error) ? "Volvo ID authorization was cancelled or denied."
+                : "Volvo ID authorization failed. Check the client ID, redirect URI, and requested scopes in the account "
+                        + "configuration. See the openHAB log for details.";
+        writeOAuthFailurePage(response, message);
+    }
+
+    private static String causeTypeDetails(VolvoCarsException exception) {
+        // Transport exception messages can contain request or response details from the token exchange.
+        StringJoiner types = new StringJoiner(" -> ", " (caused by ", ")").setEmptyValue("");
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = exception.getCause(); cause != null && seen.add(cause); cause = cause.getCause()) {
+            types.add(cause.getClass().getSimpleName());
+        }
+        return types.toString();
+    }
+
+    private void writeOAuthFailurePage(HttpServletResponse response, String message) throws IOException {
+        writePage(response, "Authorization failed",
+                "<p>" + escape(message) + "</p><p><a href=\"" + SERVLET_PATH + "\">Back</a></p>");
     }
 
     private void writeIndexPage(HttpServletResponse response) throws IOException {
