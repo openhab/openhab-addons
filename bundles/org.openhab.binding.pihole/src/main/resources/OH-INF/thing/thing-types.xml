@@ -139,6 +139,12 @@
 				<default>600</default>
 				<advanced>true</advanced>
 			</parameter>
+			<parameter name="noSessionRecheckSeconds" type="integer" unit="s" min="1">
+				<label>Session Recheck Interval</label>
+				<description>Only for a v6 server without password: how long to wait before asking it for a session again.</description>
+				<default>300</default>
+				<advanced>true</advanced>
+			</parameter>
 			<parameter name="serverVersion" type="text">
 				<label>Server Version</label>
 				<description>Defines the API to be used with this server.</description>

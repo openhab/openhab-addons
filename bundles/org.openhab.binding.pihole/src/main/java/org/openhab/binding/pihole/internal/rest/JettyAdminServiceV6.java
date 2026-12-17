@@ -58,9 +58,6 @@ import jakarta.ws.rs.core.UriBuilder;
  */
 @NonNullByDefault
 public class JettyAdminServiceV6 extends AdminService {
-    // without a web password, Pi-hole answers "valid" but hands out no session ID
-    private static final Duration NO_SESSION_RECHECK = Duration.ofMinutes(5);
-
     private final Logger logger = LoggerFactory.getLogger(JettyAdminServiceV6.class);
     private final URI authURI;
     private final URI statsSummaryURI;
@@ -69,12 +66,14 @@ public class JettyAdminServiceV6 extends AdminService {
     private final URI historyClientsURI;
     private final URI configURI;
     private final String tokenJson;
+    private final Duration noSessionRecheck;
 
     private @Nullable String sid;
     private @Nullable Instant sessionValidity;
 
-    public JettyAdminServiceV6(String token, URI baseUrl, HttpClient client, Gson gson) {
+    public JettyAdminServiceV6(String token, URI baseUrl, HttpClient client, Gson gson, Duration noSessionRecheck) {
         super(client, gson);
+        this.noSessionRecheck = noSessionRecheck;
         tokenJson = gson.toJson(new Password(token));
 
         UriBuilder apiUriBuilder = UriBuilder.fromUri(baseUrl).path("api");
@@ -107,7 +106,7 @@ public class JettyAdminServiceV6 extends AdminService {
             String newSid = session.sid();
             sid = newSid;
             sessionValidity = Instant.now()
-                    .plus(newSid == null ? NO_SESSION_RECHECK : Duration.ofSeconds(session.cautiousValidity()));
+                    .plus(newSid == null ? noSessionRecheck : Duration.ofSeconds(session.cautiousValidity()));
             return newSid;
         }
 

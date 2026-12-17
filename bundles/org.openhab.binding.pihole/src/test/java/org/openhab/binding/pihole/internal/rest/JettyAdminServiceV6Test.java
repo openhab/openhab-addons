@@ -19,6 +19,7 @@ import static org.mockito.Mockito.*;
 
 import java.net.ConnectException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
@@ -58,7 +59,7 @@ public class JettyAdminServiceV6Test {
     private final Request authRequest = mock(Request.class, RETURNS_SELF);
     private final Request apiRequest = mock(Request.class, RETURNS_SELF);
     private final JettyAdminServiceV6 service = new JettyAdminServiceV6("token", URI.create("http://192.168.1.2"),
-            client, new Gson());
+            client, new Gson(), Duration.ofMinutes(5));
 
     @BeforeEach
     public void setUp() {

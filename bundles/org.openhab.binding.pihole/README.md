@@ -21,11 +21,13 @@ The Pi-hole Binding allows you to monitor Pi-hole statistics and control its fun
 
 ### `server` Thing Configuration
 
-| Name            | Type    | Description                                              | Default | Required | Advanced |
-| --------------- | ------- | -------------------------------------------------------- | ------- | -------- | -------- |
-| hostname        | text    | URL of the Pi-hole web server, e.g. `http://192.168.1.2` | N/A     | yes      | no       |
-| token           | text    | Token to access the device (see below)                   | N/A     | yes      | no       |
-| refreshInterval | integer | Interval the device is polled in sec                     | 600     | no       | yes      |
+| Name                    | Type    | Description                                                            | Default | Required | Advanced |
+| ----------------------- | ------- | ---------------------------------------------------------------------- | ------- | -------- | -------- |
+| hostname                | text    | URL of the Pi-hole web server, e.g. `http://192.168.1.2`               | N/A     | yes      | no       |
+| token                   | text    | Token to access the device (see below)                                 | N/A     | yes      | no       |
+| serverVersion           | text    | API of the server: `v5` or `v6`                                        | v5      | no       | no       |
+| refreshIntervalSeconds  | integer | Interval the device is polled in sec                                   | 600     | no       | yes      |
+| noSessionRecheckSeconds | integer | Seconds before asking a v6 server without password for a session again | 300     | no       | yes      |
 
 ### Generating a token
 

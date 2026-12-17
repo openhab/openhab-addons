@@ -23,6 +23,7 @@ import static org.openhab.core.thing.ThingStatusDetail.*;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
@@ -111,7 +112,8 @@ public class PiHoleHandler extends BaseThingHandler {
         }
 
         adminService = PiHoleConfiguration.API_V6.equals(config.serverVersion)
-                ? new JettyAdminServiceV6(config.token, hostname, httpClient, gson)
+                ? new JettyAdminServiceV6(config.token, hostname, httpClient, gson,
+                        Duration.ofSeconds(config.noSessionRecheckSeconds))
                 : new JettyAdminService(config.token, hostname, httpClient, gson);
 
         scheduledFuture = scheduler.scheduleWithFixedDelay(this::update, 0, config.refreshIntervalSeconds, SECONDS);
