@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.fronius.internal.api;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -28,6 +29,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+
+import javax.measure.quantity.Power;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -160,5 +163,31 @@ class FroniusBatteryControlTest {
         assertThrows(IllegalArgumentException.class, () -> control.addSchedule(LocalTime.of(22, 0),
                 LocalTime.of(23, 59), ScheduleType.DISCHARGE_MAX, new QuantityType<>(-0.5, Units.WATT)));
         assertEquals(0, control.getTimeOfUse().records().length);
+    }
+
+    @Test
+    void invalidPowerLeavesTheExistingSchedulesIntact() throws Exception {
+        String schedule = """
+                {"timeofuse":[{"Active":true,"Power":500,"ScheduleType":"CHARGE_MAX",
+                "TimeTable":{"Start":"10:00","End":"14:00"},
+                "Weekdays":{"Mon":true,"Tue":true,"Wed":true,"Thu":true,"Fri":true,"Sat":true,"Sun":true}}]}
+                """;
+        FakeInverter inverter = new FakeInverter(schedule, false);
+        FroniusBatteryControl control = new FroniusBatteryControl(inverter, SemverVersion.fromString("1.41.10"), "http",
+                "fronius", "customer", "secret");
+        TimeOfUseRecord[] existing = control.getTimeOfUse().records();
+        QuantityType<Power> invalid = new QuantityType<>(-0.5, Units.WATT);
+
+        assertThrows(IllegalArgumentException.class, () -> control.forceBatteryCharging(invalid));
+        assertThrows(IllegalArgumentException.class, () -> control.limitBatteryCharging(invalid));
+        assertThrows(IllegalArgumentException.class, () -> control.limitBatteryDischarging(invalid));
+        assertThrows(IllegalArgumentException.class, () -> control.forceBatteryDischarging(invalid));
+        assertArrayEquals(existing, control.getTimeOfUse().records());
+
+        control.limitBatteryDischarging(new QuantityType<>(1000, Units.WATT));
+        TimeOfUseRecord[] replaced = control.getTimeOfUse().records();
+        assertEquals(1, replaced.length);
+        assertEquals(ScheduleType.DISCHARGE_MAX, replaced[0].scheduleType());
+        assertEquals(1000, replaced[0].power());
     }
 }

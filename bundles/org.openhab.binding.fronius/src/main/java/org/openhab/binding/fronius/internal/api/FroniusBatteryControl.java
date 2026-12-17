@@ -64,8 +64,8 @@ public class FroniusBatteryControl {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
-    private static final LocalTime BEGIN_OF_DAY = LocalTime.of(0, 0);
-    private static final LocalTime END_OF_DAY = LocalTime.of(23, 59);
+    private static final TimeTableRecord ALL_DAY = new TimeTableRecord("00:00", "23:59");
+    private static final WeekdaysRecord ALL_WEEK = new WeekdaysRecord(true, true, true, true, true, true, true);
 
     /**
      * Upper bound of the integer watt value of time of use entries. Declared in the config API metadata of a GEN24
@@ -243,7 +243,7 @@ public class FroniusBatteryControl {
 
     /**
      * Sets an all-day, all-week schedule entry for the given schedule type, replacing an existing all-time entry of
-     * that type. Entries of other schedule types are preserved, unlike with the reset based battery control methods.
+     * that type. Entries of other schedule types are preserved, unlike with {@link #replaceAllSchedules}.
      *
      * @param scheduleType the type of the schedule
      * @param power the power value for the schedule
@@ -253,17 +253,7 @@ public class FroniusBatteryControl {
      */
     public void setAllTimeSchedule(ScheduleType scheduleType, QuantityType<Power> power)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        QuantityType<Power> powerInWatts = power.toUnit(Units.WATT);
-        if (powerInWatts == null) {
-            throw new IllegalArgumentException("power must be convertible to Watt unit");
-        }
-        BigDecimal watts = powerInWatts.toBigDecimal();
-        if (watts.signum() < 0 || watts.compareTo(MAX_TIME_OF_USE_POWER) > 0) {
-            throw new IllegalArgumentException("power must be between 0 and " + MAX_TIME_OF_USE_POWER + " W");
-        }
-        TimeOfUseRecord allTimeEntry = new TimeOfUseRecord(true, watts.intValue(), scheduleType,
-                new TimeTableRecord(BEGIN_OF_DAY.format(TIME_FORMATTER), END_OF_DAY.format(TIME_FORMATTER)),
-                new WeekdaysRecord(true, true, true, true, true, true, true));
+        TimeOfUseRecord allTimeEntry = new TimeOfUseRecord(true, toValidWatts(power), scheduleType, ALL_DAY, ALL_WEEK);
         modifyTimeOfUse(() -> {
             List<TimeOfUseRecord> records = new ArrayList<>();
             for (TimeOfUseRecord record : getTimeOfUse().records()) {
@@ -286,11 +276,35 @@ public class FroniusBatteryControl {
      * @return whether the record is an all-day, all-week entry as written by {@link #setAllTimeSchedule}
      */
     private static boolean isAllTimeEntry(TimeOfUseRecord record) {
-        WeekdaysRecord weekdays = record.weekdays();
-        return BEGIN_OF_DAY.format(TIME_FORMATTER).equals(record.timeTable().start())
-                && END_OF_DAY.format(TIME_FORMATTER).equals(record.timeTable().end()) && weekdays.monday()
-                && weekdays.tuesday() && weekdays.wednesday() && weekdays.thursday() && weekdays.friday()
-                && weekdays.saturday() && weekdays.sunday();
+        return ALL_DAY.equals(record.timeTable()) && ALL_WEEK.equals(record.weekdays());
+    }
+
+    /**
+     * Validates the exact power, as narrowing it first could turn an invalid power into a valid one.
+     *
+     * @return the power in whole watts
+     * @throws IllegalArgumentException when the inverter would not accept the power
+     */
+    private static int toValidWatts(QuantityType<Power> power) {
+        QuantityType<Power> powerInWatts = power.toUnit(Units.WATT);
+        if (powerInWatts == null) {
+            throw new IllegalArgumentException("power must be convertible to Watt unit");
+        }
+        BigDecimal watts = powerInWatts.toBigDecimal();
+        if (watts.signum() < 0 || watts.compareTo(MAX_TIME_OF_USE_POWER) > 0) {
+            throw new IllegalArgumentException("power must be between 0 and " + MAX_TIME_OF_USE_POWER + " W");
+        }
+        return watts.intValue();
+    }
+
+    /**
+     * Replaces all schedules with a single all-time entry. The table is replaced in one write, so the existing
+     * schedules are kept when the power is invalid.
+     */
+    private void replaceAllSchedules(ScheduleType scheduleType, QuantityType<Power> power)
+            throws FroniusCommunicationException, FroniusUnauthorizedException {
+        TimeOfUseRecord allTimeEntry = new TimeOfUseRecord(true, toValidWatts(power), scheduleType, ALL_DAY, ALL_WEEK);
+        modifyTimeOfUse(() -> setTimeOfUse(new TimeOfUseRecords(new TimeOfUseRecord[] { allTimeEntry })));
     }
 
     /**
@@ -321,15 +335,7 @@ public class FroniusBatteryControl {
      */
     public void addSchedule(LocalTime from, LocalTime until, ScheduleType scheduleType, QuantityType<Power> power,
             Set<DayOfWeek> weekdays) throws FroniusCommunicationException, FroniusUnauthorizedException {
-        QuantityType<Power> powerInWatts = power.toUnit(Units.WATT);
-        if (powerInWatts == null) {
-            throw new IllegalArgumentException("power must be convertible to Watt unit");
-        }
-        BigDecimal watts = powerInWatts.toBigDecimal();
-        if (watts.signum() < 0 || watts.compareTo(MAX_TIME_OF_USE_POWER) > 0) {
-            throw new IllegalArgumentException("power must be between 0 and " + MAX_TIME_OF_USE_POWER + " W");
-        }
-        TimeOfUseRecord holdCharge = new TimeOfUseRecord(true, watts.intValue(), scheduleType,
+        TimeOfUseRecord holdCharge = new TimeOfUseRecord(true, toValidWatts(power), scheduleType,
                 new TimeTableRecord(from.format(TIME_FORMATTER), until.format(TIME_FORMATTER)),
                 new WeekdaysRecord(weekdays.contains(DayOfWeek.MONDAY), weekdays.contains(DayOfWeek.TUESDAY),
                         weekdays.contains(DayOfWeek.WEDNESDAY), weekdays.contains(DayOfWeek.THURSDAY),
@@ -363,10 +369,7 @@ public class FroniusBatteryControl {
      * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
      */
     public void holdBatteryCharge() throws FroniusCommunicationException, FroniusUnauthorizedException {
-        modifyTimeOfUse(() -> {
-            reset();
-            addHoldBatteryChargeSchedule(BEGIN_OF_DAY, END_OF_DAY);
-        });
+        replaceAllSchedules(ScheduleType.DISCHARGE_MAX, new QuantityType<>(0, Units.WATT));
     }
 
     /**
@@ -392,10 +395,7 @@ public class FroniusBatteryControl {
      */
     public void forceBatteryCharging(QuantityType<Power> power)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        modifyTimeOfUse(() -> {
-            reset();
-            addForcedBatteryChargingSchedule(BEGIN_OF_DAY, END_OF_DAY, power);
-        });
+        replaceAllSchedules(ScheduleType.CHARGE_MIN, power);
     }
 
     /**
@@ -421,10 +421,7 @@ public class FroniusBatteryControl {
      */
     public void limitBatteryCharging(QuantityType<Power> power)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        modifyTimeOfUse(() -> {
-            reset();
-            addBatteryChargingLimitSchedule(BEGIN_OF_DAY, END_OF_DAY, power);
-        });
+        replaceAllSchedules(ScheduleType.CHARGE_MAX, power);
     }
 
     /**
@@ -451,10 +448,7 @@ public class FroniusBatteryControl {
      */
     public void limitBatteryDischarging(QuantityType<Power> power)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        modifyTimeOfUse(() -> {
-            reset();
-            addBatteryDischargingLimitSchedule(BEGIN_OF_DAY, END_OF_DAY, power);
-        });
+        replaceAllSchedules(ScheduleType.DISCHARGE_MAX, power);
     }
 
     /**
@@ -479,10 +473,7 @@ public class FroniusBatteryControl {
      * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
      */
     public void preventBatteryCharging() throws FroniusCommunicationException, FroniusUnauthorizedException {
-        modifyTimeOfUse(() -> {
-            reset();
-            addPreventBatteryChargingSchedule(BEGIN_OF_DAY, END_OF_DAY);
-        });
+        replaceAllSchedules(ScheduleType.CHARGE_MAX, new QuantityType<>(0, Units.WATT));
     }
 
     /**
@@ -507,10 +498,7 @@ public class FroniusBatteryControl {
      */
     public void forceBatteryDischarging(QuantityType<Power> power)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        modifyTimeOfUse(() -> {
-            reset();
-            addForcedBatteryDischargingSchedule(BEGIN_OF_DAY, END_OF_DAY, power);
-        });
+        replaceAllSchedules(ScheduleType.DISCHARGE_MIN, power);
     }
 
     /**
