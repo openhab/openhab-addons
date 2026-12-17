@@ -504,14 +504,14 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CURRENT_MAP_ROOMS);
         }
         if (!device.hasCapability(DeviceCapability.MAPPING)
-                || isRejectedByDevice(device, CHANNEL_ID_ACTIVE_MAP, new GetSavedMapsCommand())) {
+                || isUnsupportedByDevice(device, CHANNEL_ID_ACTIVE_MAP, new GetSavedMapsCommand())) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_ACTIVE_MAP);
         }
         if (!device.hasCapability(DeviceCapability.MOPPING_SYSTEM)
-                || isRejectedByDevice(device, CHANNEL_ID_WORK_MODE, new GetWorkModeCommand())) {
+                || isUnsupportedByDevice(device, CHANNEL_ID_WORK_MODE, new GetWorkModeCommand())) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_WORK_MODE);
         }
-        if (isRejectedByDevice(device, CHANNEL_ID_CLEANING_INTENSITY, new GetCleaningIntensityCommand())) {
+        if (isUnsupportedByDevice(device, CHANNEL_ID_CLEANING_INTENSITY, new GetCleaningIntensityCommand())) {
             hasChanges |= removeUnsupportedChannel(builder, CHANNEL_ID_CLEANING_INTENSITY);
         }
         if (!device.hasCapability(DeviceCapability.READ_NETWORK_INFO)) {
@@ -539,20 +539,11 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     }
 
     /**
-     * Checks a setting no device capability tells about by querying it, as long as its channel still exists.
-     * Only an answer of the device rejecting the query counts as missing support; failing to get an answer doesn't.
+     * Checks a setting no device capability tells about, as long as its channel still exists.
      */
-    private boolean isRejectedByDevice(EcovacsDevice device, String channelId,
+    private boolean isUnsupportedByDevice(EcovacsDevice device, String channelId,
             IotDeviceCommand<? extends Optional<?>> query) throws InterruptedException {
-        if (getThing().getChannel(channelId) == null) {
-            return false;
-        }
-        try {
-            return device.sendCommand(query).isEmpty();
-        } catch (EcovacsApiException e) {
-            logger.debug("{}: Checking support for channel {} failed", serialNumber, channelId, e);
-            return false;
-        }
+        return getThing().getChannel(channelId) != null && SettingSupportCheck.isUnsupported(device, query);
     }
 
     private boolean removeUnsupportedChannel(ThingBuilder builder, String channelId) {
