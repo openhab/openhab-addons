@@ -27,6 +27,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -50,6 +52,7 @@ import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -1088,18 +1091,123 @@ class OcppConnectorHandlerTest {
 
         Thread refresh = new Thread(
                 () -> racing.handleCommand(new ChannelUID(THING_UID, CHANNEL_TRANSACTION_ID), RefreshType.REFRESH));
-        refresh.start();
-        assertTrue(inRefresh.await(5, TimeUnit.SECONDS));
         Thread stop = new Thread(
                 () -> racing.onTransactionStopped(new eu.chargetime.ocpp.model.core.StopTransactionRequest(1600,
                         java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7)));
-        stop.start();
-        stop.join(300);
-        release.countDown();
-        refresh.join(5000);
-        stop.join(5000);
+        try {
+            refresh.start();
+            assertTrue(inRefresh.await(5, TimeUnit.SECONDS));
+            stop.start();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (stop.getState() != Thread.State.TERMINATED && !blockedOn(stop, refresh)) {
+                assertTrue(System.nanoTime() < deadline, "the stop neither finished nor waited for the refresh");
+                Thread.sleep(1);
+            }
+        } finally {
+            release.countDown();
+            refresh.join(5000);
+            stop.join(5000);
+        }
 
         assertEquals(UnDefType.UNDEF, seen.get(seen.size() - 1));
+    }
+
+    private static boolean blockedOn(Thread waiter, Thread owner) {
+        ThreadInfo info = ManagementFactory.getThreadMXBean().getThreadInfo(waiter.threadId());
+        return info != null && info.getThreadState() == Thread.State.BLOCKED
+                && info.getLockOwnerId() == owner.threadId();
+    }
+
+    @Test
+    void aReadingMappedWhileTheConnectorIsReassignedIsNotReplayedByARefresh() {
+        handler.initialize();
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("connectorId", 2)));
+        AtomicBoolean reassigned = new AtomicBoolean();
+        when(thing.getChannel(any(ChannelUID.class))).thenAnswer(invocation -> {
+            if (reassigned.compareAndSet(false, true)) {
+                handler.dispose();
+                handler.initialize();
+            }
+            return mock(Channel.class);
+        });
+
+        handler.onMeterValues(meterValues("Voltage", null, "V", "230"));
+        assertTrue(reassigned.get());
+        clearInvocations(callback);
+        command(CHANNEL_VOLTAGE, RefreshType.REFRESH);
+        command(CHANNEL_TIMESTAMP, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void aStatusAppliedWhileTheConnectorIsReassignedIsNotReplayedByARefresh() {
+        handler.initialize();
+        reassignOnFirstUpdateOf(CHANNEL_STATUS);
+
+        handler.onStatusNotification(status(ChargePointStatus.Charging));
+        clearInvocations(callback);
+        command(CHANNEL_CABLE_CONNECTED, RefreshType.REFRESH);
+        command(CHANNEL_AVAILABILITY, RefreshType.REFRESH);
+        command(CHANNEL_CHARGING, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void aStartAppliedWhileTheConnectorIsReassignedIsNotReplayedByARefresh() {
+        handler.initialize();
+        reassignOnFirstUpdateOf(CHANNEL_TRANSACTION_ID);
+
+        startTransaction(7);
+        clearInvocations(callback);
+        command(CHANNEL_ID_TAG, RefreshType.REFRESH);
+        command(CHANNEL_METER_START, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    private void reassignOnFirstUpdateOf(String channelId) {
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("connectorId", 2)));
+        AtomicBoolean reassigned = new AtomicBoolean();
+        doAnswer(invocation -> {
+            if (reassigned.compareAndSet(false, true)) {
+                handler.dispose();
+                handler.initialize();
+            }
+            return null;
+        }).when(callback).stateUpdated(eq(new ChannelUID(THING_UID, channelId)), any());
+    }
+
+    @Test
+    void aReadingHandledBetweenDisposeAndInitializeIsNotReplayedByARefresh() {
+        handler.initialize();
+        handler.dispose();
+        handler.onMeterValues(meterValues("Energy.Active.Import.Register", null, "kWh", "1.6"));
+        handler.initialize();
+        clearInvocations(callback);
+
+        command(CHANNEL_ENERGY_ACTIVE_IMPORT, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void anUnlockOverlappingDisposeIsNotReplayedByARefresh() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        handler.initialize();
+        when(chargePoint.send(argThat(r -> r instanceof eu.chargetime.ocpp.model.core.UnlockConnectorRequest)))
+                .thenAnswer(invocation -> {
+                    handler.dispose();
+                    handler.initialize();
+                    return new CompletableFuture<>();
+                });
+
+        command(CHANNEL_UNLOCK, OnOffType.ON);
+        clearInvocations(callback);
+        command(CHANNEL_UNLOCK, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(any(), any());
     }
 
     @Test

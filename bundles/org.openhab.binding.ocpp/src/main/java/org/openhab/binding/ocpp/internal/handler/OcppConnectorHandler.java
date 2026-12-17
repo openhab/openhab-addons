@@ -218,6 +218,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     @Override
     public void initialize() {
+        synchronized (published) {
+            lifecycle++;
+            published.clear();
+        }
         OcppConnectorConfiguration config = getConfigAs(OcppConnectorConfiguration.class);
         connectorId = config.connectorId;
         forceTxDefaultProfile = config.forceTxDefaultProfile;
@@ -359,6 +363,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             }
             return;
         }
+        long started = lifecycle;
         switch (channelUID.getId()) {
             case CHANNEL_CHARGE_LIMIT:
                 Double limit = toAmps(command);
@@ -417,13 +422,13 @@ public class OcppConnectorHandler extends BaseThingHandler {
                     if (!paused) {
                         applyLimit();
                     }
-                    updateState(CHANNEL_CLEAR_LIMIT, OnOffType.OFF);
+                    publish(started, CHANNEL_CLEAR_LIMIT, OnOffType.OFF);
                 }
                 break;
             case CHANNEL_UNLOCK:
                 if (command == OnOffType.ON) {
                     dispatchIfReady(new UnlockConnectorRequest(connectorId), "UnlockConnector");
-                    updateState(CHANNEL_UNLOCK, OnOffType.OFF);
+                    publish(started, CHANNEL_UNLOCK, OnOffType.OFF);
                 }
                 break;
             case CHANNEL_HARDWARE_MAX_CURRENT:
@@ -1024,18 +1029,19 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     public void onStatusNotification(StatusNotificationRequest request) {
+        long started = lifecycle;
         ChargePointStatus status = request.getStatus();
         if (status != null) {
-            updateState(CHANNEL_STATUS, new StringType(status.name()));
-            updateState(CHANNEL_CABLE_CONNECTED, OnOffType.from(CABLE_PRESENT.contains(status)));
+            publish(started, CHANNEL_STATUS, new StringType(status.name()));
+            publish(started, CHANNEL_CABLE_CONNECTED, OnOffType.from(CABLE_PRESENT.contains(status)));
             // Faulted is a fault, not an availability/charging state.
             if (status == ChargePointStatus.Unavailable) {
-                updateState(CHANNEL_AVAILABILITY, OnOffType.OFF);
+                publish(started, CHANNEL_AVAILABILITY, OnOffType.OFF);
             } else if (status != ChargePointStatus.Faulted) {
-                updateState(CHANNEL_AVAILABILITY, OnOffType.ON);
+                publish(started, CHANNEL_AVAILABILITY, OnOffType.ON);
             }
             if (status != ChargePointStatus.Faulted) {
-                updateState(CHANNEL_CHARGING, OnOffType.from(CHARGING_ACTIVE.contains(status)));
+                publish(started, CHANNEL_CHARGING, OnOffType.from(CHARGING_ACTIVE.contains(status)));
             }
             if (status == ChargePointStatus.Available) {
                 // Available means no active transaction.
@@ -1045,7 +1051,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
                     transactionId = null;
                     meterStart = null;
                     externalStartWh = null;
-                    updateState(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
+                    publish(started, CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
                     OcppChargePointHandler cp = chargePoint;
                     if (cp != null) {
                         cp.transactionCompleted(stale);
@@ -1059,14 +1065,15 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     public void onMeterValues(MeterValuesRequest request) {
+        long started = lifecycle;
         Map<String, State> states = meterValues.toStates(request);
         ensureDynamicChannels(states.keySet());
-        states.forEach(this::updateState);
+        states.forEach((channelId, state) -> publish(started, channelId, state));
         MeterValue[] meterValues = request.getMeterValue();
         if (meterValues != null && meterValues.length > 0) {
             Arrays.stream(meterValues).map(MeterValue::getTimestamp).filter(Objects::nonNull)
                     .max(Comparator.naturalOrder())
-                    .ifPresent(timestamp -> updateState(CHANNEL_TIMESTAMP, new DateTimeType(timestamp)));
+                    .ifPresent(timestamp -> publish(started, CHANNEL_TIMESTAMP, new DateTimeType(timestamp)));
         }
         if (getThing().getStatus() != ThingStatus.ONLINE) {
             updateStatus(ThingStatus.ONLINE);
@@ -1119,21 +1126,22 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     public void onTransactionStarted(StartTransactionRequest request, int transactionId) {
+        long started = lifecycle;
         abandonRemoteStart();
         this.transactionId = transactionId;
-        updateState(CHANNEL_TRANSACTION_ID, new DecimalType(transactionId));
+        publish(started, CHANNEL_TRANSACTION_ID, new DecimalType(transactionId));
         String idTag = request.getIdTag();
         if (idTag != null) {
-            updateState(CHANNEL_ID_TAG, new StringType(idTag));
+            publish(started, CHANNEL_ID_TAG, new StringType(idTag));
         }
         Integer meterStart = request.getMeterStart();
         if (meterStart != null) {
             this.meterStart = meterStart;
-            updateState(CHANNEL_METER_START, new QuantityType<>(meterStart, Units.WATT_HOUR));
+            publish(started, CHANNEL_METER_START, new QuantityType<>(meterStart, Units.WATT_HOUR));
         }
         ZonedDateTime timestamp = request.getTimestamp();
         if (timestamp != null) {
-            updateState(CHANNEL_TIMESTAMP_START, new DateTimeType(timestamp));
+            publish(started, CHANNEL_TIMESTAMP_START, new DateTimeType(timestamp));
         }
         // Without a reading at the start the session falls back to the charger's own register.
         Double external = isLinked(CHANNEL_EXTERNAL_ENERGY) ? externalEnergyWh : null;
@@ -1145,37 +1153,39 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     public void onTransactionStopped(StopTransactionRequest request) {
+        long started = lifecycle;
         Integer meterStop = request.getMeterStop();
         Integer stopped = request.getTransactionId();
         ForgottenTransaction late = forgotten;
         if (late != null && stopped != null && late.transactionId() == stopped) {
             forgotten = null;
             if (meterStop != null) {
-                updateState(CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
+                publish(started, CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
             }
             if (transactionId == null) {
-                updateState(CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, late.meterStart(), late.externalStart()));
+                publish(started, CHANNEL_SESSION_ENERGY,
+                        sessionEnergy(meterStop, late.meterStart(), late.externalStart()));
             }
-            publishStopTimestamp(request);
+            publishStopTimestamp(started, request);
             return;
         }
         Integer start = meterStart;
         if (meterStop != null) {
-            updateState(CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
+            publish(started, CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
         }
-        updateState(CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, start, externalStartWh));
+        publish(started, CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, start, externalStartWh));
         meterStart = null;
         externalStartWh = null;
-        publishStopTimestamp(request);
+        publishStopTimestamp(started, request);
         this.transactionId = null;
-        updateState(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
+        publish(started, CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
         carryLimitPastTransaction();
     }
 
-    private void publishStopTimestamp(StopTransactionRequest request) {
+    private void publishStopTimestamp(long started, StopTransactionRequest request) {
         ZonedDateTime timestamp = request.getTimestamp();
         if (timestamp != null) {
-            updateState(CHANNEL_TIMESTAMP_STOP, new DateTimeType(timestamp));
+            publish(started, CHANNEL_TIMESTAMP_STOP, new DateTimeType(timestamp));
         }
     }
 
