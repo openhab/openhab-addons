@@ -201,6 +201,7 @@ public class WebsocketTest {
             assertTrue(messages(appender).stream().anyMatch(message -> message.contains("req-pin")),
                     "the command is still logged");
         } finally {
+            ws.websocketDispose(true);
             loggerContext.getLogger(Websocket.class).detachAppender(appender);
             loggerContext.getLogger(Websocket.class).setLevel(originalLevel);
         }
