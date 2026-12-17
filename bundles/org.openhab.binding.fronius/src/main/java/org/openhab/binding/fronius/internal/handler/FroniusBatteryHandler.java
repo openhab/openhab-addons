@@ -83,6 +83,12 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
 
     private @Nullable StorageController controller;
     private @Nullable FroniusBatteryConfiguration config;
+
+    /**
+     * Guards replacing the battery control instance and storing data read through it, so that data read through a
+     * previous instance is dropped, even when the request completes after the replacement.
+     */
+    private final Object batteryControlLock = new Object();
     private @Nullable FroniusBatteryControl batteryControl;
     private @Nullable BatterySettings lastBatterySettings;
     private @Nullable Integer lastNightPreservationLimit;
@@ -152,7 +158,12 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
     private void initializeBatteryControl(FroniusBridgeHandler bridgeHandler, String scheme, String hostname,
             @Nullable String username, @Nullable String password) {
         // do not keep a previous instance with outdated credentials when re-initializing after a config change
-        batteryControl = null;
+        synchronized (batteryControlLock) {
+            batteryControl = null;
+            lastBatterySettings = null;
+            lastNightPreservationLimit = null;
+            lastTimeOfUse = null;
+        }
         if (username == null || password == null) {
             logger.info(
                     "Credentials are not configured in the bridge. Battery control is not available for Thing '{}'.",
@@ -283,16 +294,18 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
                             case FroniusBindingConstants.BATTERY_SOC_MIN_CHANNEL -> {
                                 BatterySettings settings = control.getBatterySettings();
                                 control.setSocLimits(value, settings.maxSoc());
-                                applyBatterySettings(new BatterySettings(value, settings.maxSoc(),
-                                        settings.backupReservedCapacity(), settings.backupCriticalSoc(),
-                                        settings.chargeFromGrid(), settings.calibrating()));
+                                applyBatterySettings(control,
+                                        new BatterySettings(value, settings.maxSoc(), settings.backupReservedCapacity(),
+                                                settings.backupCriticalSoc(), settings.chargeFromGrid(),
+                                                settings.calibrating()));
                             }
                             case FroniusBindingConstants.BATTERY_SOC_MAX_CHANNEL -> {
                                 BatterySettings settings = control.getBatterySettings();
                                 control.setSocLimits(settings.minSoc(), value);
-                                applyBatterySettings(new BatterySettings(settings.minSoc(), value,
-                                        settings.backupReservedCapacity(), settings.backupCriticalSoc(),
-                                        settings.chargeFromGrid(), settings.calibrating()));
+                                applyBatterySettings(control,
+                                        new BatterySettings(settings.minSoc(), value, settings.backupReservedCapacity(),
+                                                settings.backupCriticalSoc(), settings.chargeFromGrid(),
+                                                settings.calibrating()));
                             }
                         }
                     }
@@ -307,11 +320,16 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
 
     private void updateBatterySettingsChannels(FroniusBatteryControl control)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        applyBatterySettings(control.getBatterySettings());
+        applyBatterySettings(control, control.getBatterySettings());
     }
 
-    private void applyBatterySettings(BatterySettings settings) {
-        lastBatterySettings = settings;
+    private void applyBatterySettings(FroniusBatteryControl control, BatterySettings settings) {
+        synchronized (batteryControlLock) {
+            if (!control.equals(batteryControl)) {
+                return;
+            }
+            lastBatterySettings = settings;
+        }
         updateState(FroniusBindingConstants.BATTERY_SOC_MIN_CHANNEL,
                 new QuantityType<>(settings.minSoc(), Units.PERCENT));
         updateState(FroniusBindingConstants.BATTERY_SOC_MAX_CHANNEL,
@@ -334,7 +352,7 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
             throws FroniusCommunicationException, FroniusUnauthorizedException {
         BatterySettings previous = lastBatterySettings;
         if (previous != null) {
-            applyBatterySettings(update.apply(previous));
+            applyBatterySettings(control, update.apply(previous));
         } else {
             updateBatterySettingsChannels(control);
         }
@@ -350,7 +368,13 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
             return;
         }
         try {
-            lastTimeOfUse = control.getTimeOfUse();
+            TimeOfUseRecords timeOfUse = control.getTimeOfUse();
+            synchronized (batteryControlLock) {
+                if (!control.equals(batteryControl)) {
+                    return;
+                }
+                lastTimeOfUse = timeOfUse;
+            }
         } catch (FroniusUnauthorizedException e) {
             logger.warn("Failed to read time of use settings: {}", e.getMessage());
             return;
@@ -421,7 +445,12 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
         }
         try {
             int limit = control.getNightPreservationLimit();
-            lastNightPreservationLimit = limit;
+            synchronized (batteryControlLock) {
+                if (!control.equals(batteryControl)) {
+                    return;
+                }
+                lastNightPreservationLimit = limit;
+            }
             updateState(FroniusBindingConstants.BATTERY_NIGHT_PRESERVATION_LIMIT_CHANNEL,
                     new QuantityType<>(limit, Units.PERCENT));
         } catch (FroniusCommunicationException | FroniusUnauthorizedException e) {
