@@ -189,9 +189,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
         SSLContext sslContext;
 
-        childHandlerMap.clear();
-        groupHandlerMap.clear();
-
+        // Children stay registered: editing the bridge Thing initializes this handler again but not its children, so
+        // they would not register again. childHandlerDisposed() removes them.
         config = getConfigAs(LeapBridgeConfig.class);
         String keystorePassword = (config.keystorePassword == null) ? "" : config.keystorePassword;
 
