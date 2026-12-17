@@ -89,7 +89,7 @@ public class SpeedtestHandler extends BaseThingHandler {
 
     private enum VersionCheck {
         OK,
-        WRONG_TOOL,
+        CONFIGURATION_ERROR,
         FAILED
     }
 
@@ -99,7 +99,7 @@ public class SpeedtestHandler extends BaseThingHandler {
      */
     record CommandResult(String output, int exitStatus) {
         static final int NOT_COMPLETED = -1;
-        // POSIX shell exit statuses for a command that could not be executed or was not found
+        // POSIX shell exit statuses for a command that was found but could not be executed, or was not found
         static final int CANNOT_EXECUTE = 126;
         static final int NOT_FOUND = 127;
 
@@ -107,8 +107,12 @@ public class SpeedtestHandler extends BaseThingHandler {
             return new CommandResult("", NOT_COMPLETED);
         }
 
+        /**
+         * @return <code>true</code> if the command did not complete, or could temporarily not be executed, e.g.
+         *         "Text file busy" while the executable is being replaced
+         */
         boolean failedToRun() {
-            return exitStatus == NOT_COMPLETED || exitStatus == CANNOT_EXECUTE || exitStatus == NOT_FOUND;
+            return exitStatus == NOT_COMPLETED || exitStatus == CANNOT_EXECUTE;
         }
     }
 
@@ -228,7 +232,7 @@ public class SpeedtestHandler extends BaseThingHandler {
         }
         try {
             VersionCheck versionCheck = getSpeedTestVersion(currentInitId);
-            if (versionCheck == VersionCheck.WRONG_TOOL || !isCurrentInitId(currentInitId)) {
+            if (versionCheck == VersionCheck.CONFIGURATION_ERROR || !isCurrentInitId(currentInitId)) {
                 return;
             }
             if (versionCheck == VersionCheck.FAILED) {
@@ -378,6 +382,15 @@ public class SpeedtestHandler extends BaseThingHandler {
             logger.debug("Speedtest Version: {}", versionLine);
             return VersionCheck.OK;
         }
+        if (result != null && result.exitStatus() == CommandResult.NOT_FOUND) {
+            // The executable or what it needs to start (e.g. its dynamic loader or interpreter) is missing: the
+            // installation has to be fixed, retrying does not help
+            logger.debug("Speedtest CLI could not be found: {}", versionLine);
+            updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                    checkFileExists(new File(speedTestCommand)) ? "@text/offline.configuration-error.exec"
+                            : "@text/offline.configuration-error.file");
+            return VersionCheck.CONFIGURATION_ERROR;
+        }
         if (result == null || versionString.isBlank() || result.failedToRun()) {
             // e.g. "Text file busy" while the executable is being replaced: retry
             logger.debug("Speedtest CLI could not be run (exit status {}): {}",
@@ -386,7 +399,7 @@ public class SpeedtestHandler extends BaseThingHandler {
         }
         updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
                 "@text/offline.configuration-error.type");
-        return VersionCheck.WRONG_TOOL;
+        return VersionCheck.CONFIGURATION_ERROR;
     }
 
     /**

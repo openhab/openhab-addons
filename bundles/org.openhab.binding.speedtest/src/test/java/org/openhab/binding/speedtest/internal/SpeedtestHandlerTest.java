@@ -450,6 +450,26 @@ class SpeedtestHandlerTest {
     }
 
     @Test
+    void versionProbeThatWasNotFoundIsConfigurationError() throws Exception {
+        NoVersionHandler handler = createNoVersionHandler("sh: 1: /usr/bin/speedtest: not found", 127);
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        try {
+            handler.initialize();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (reportedStatuses.size() < 2) {
+                assertTrue(System.nanoTime() - deadline < 0, "Status not updated");
+                Thread.sleep(10);
+            }
+        } finally {
+            handler.dispose();
+        }
+        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, lastStatus.getStatusDetail());
+        assertEquals("@text/offline.configuration-error.exec", lastStatus.getDescription());
+        assertTrue(handler.retries.isEmpty());
+    }
+
+    @Test
     void versionProbeOfOtherToolIsConfigurationError() throws Exception {
         NoVersionHandler handler = createNoVersionHandler("speedtest: error: unrecognized arguments: -V", 2);
         List<ThingStatusInfo> reportedStatuses = recordStatuses();
