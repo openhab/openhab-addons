@@ -388,6 +388,26 @@ class SpeedtestHandlerTest {
     }
 
     @Test
+    void initializationRetryAfterDisposeDoesNotRunCli() throws Exception {
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put("execPath", "test-speedtest");
+        configuration.put("refreshInterval", 0);
+        when(thing.getConfiguration()).thenReturn(new Configuration(configuration));
+        NoVersionHandler handler = new NoVersionHandler(thing, timeZoneProvider);
+        handler.setCallback(callback);
+
+        handler.initialize();
+        Runnable retry = handler.retries.poll(1, TimeUnit.SECONDS);
+        assertNotNull(retry);
+        handler.dispose();
+
+        // a retry job that was already started when dispose() cancelled it
+        retry.run();
+        assertEquals(1, handler.versionRequests.get());
+        assertTrue(handler.retries.isEmpty());
+    }
+
+    @Test
     void initializationRetryDelayDoublesUpToMaximum() {
         assertEquals(0, SpeedtestHandler.backoffMinutes(0, 1, 60));
         assertEquals(1, SpeedtestHandler.backoffMinutes(1, 1, 60));

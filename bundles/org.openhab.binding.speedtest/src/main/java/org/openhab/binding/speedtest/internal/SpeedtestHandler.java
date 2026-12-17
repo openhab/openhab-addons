@@ -191,10 +191,19 @@ public class SpeedtestHandler extends BaseThingHandler {
         if (!checkConfig(speedTestCommand)) { // check the config
             return;
         }
-        initializationJob = scheduler.schedule(() -> initializeAsync(currentInitId), 0, TimeUnit.MILLISECONDS);
+        // Hold the lock while scheduling: the task can start before schedule() returns, and a retry it schedules
+        // must not be overwritten by the initial job
+        synchronized (lifecycleLock) {
+            if (currentInitId == initId) {
+                initializationJob = scheduler.schedule(() -> initializeAsync(currentInitId), 0, TimeUnit.MILLISECONDS);
+            }
+        }
     }
 
     private void initializeAsync(int currentInitId) {
+        if (!isCurrentInitId(currentInitId)) {
+            return; // disposed or reconfigured before this (retry) job started
+        }
         try {
             VersionCheck versionCheck = getSpeedTestVersion(currentInitId);
             if (versionCheck == VersionCheck.WRONG_TOOL || !isCurrentInitId(currentInitId)) {
