@@ -404,17 +404,17 @@ public class VehicleHandler extends BaseThingHandler {
                             logger.trace("Air Conditioning Temperature Setting not supported");
                             return;
                         }
-                        if (!temperaturePointsStorage.containsKey(activeTemperaturePoint)) {
-                            logger.trace("Selected temperature zone {} not reported by the vehicle",
-                                    activeTemperaturePoint);
+                        // one read: a full update can change the selection while the command is built
+                        int selectedZone = activeTemperaturePoint;
+                        if (!temperaturePointsStorage.containsKey(selectedZone)) {
+                            logger.trace("Selected temperature zone {} not reported by the vehicle", selectedZone);
                             return;
                         }
                         Double targetCelsius = roundToHalfDegreeCelsius(command);
                         if (targetCelsius != null) {
-                            TemperatureConfigure tc = TemperatureConfigure.newBuilder()
-                                    .addTemperaturePoints(
-                                            TemperaturePoint.newBuilder().setZoneValue(activeTemperaturePoint)
-                                                    .setTemperatureInCelsius(targetCelsius).build())
+                            TemperatureConfigure tc = TemperatureConfigure
+                                    .newBuilder().addTemperaturePoints(TemperaturePoint.newBuilder()
+                                            .setZoneValue(selectedZone).setTemperatureInCelsius(targetCelsius).build())
                                     .build();
                             CommandRequest cr = crBuilder.setTemperatureConfigure(tc).build();
                             submitCommand(target, cr);
