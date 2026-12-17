@@ -123,7 +123,7 @@ public final class PrinterHandler extends BaseThingHandler {
             try {
                 return new MessageFormat(pattern, locale).format(arguments);
             } catch (IllegalArgumentException e) {
-                logger.debug("Invalid Moonraker action translation for {}", key);
+                logger.debug("Invalid Moonraker action translation for {}", key, e);
             }
         }
         String fallback = i18n.getText(FrameworkUtil.getBundle(PrinterHandler.class), "action.result.accepted", null,
@@ -355,7 +355,7 @@ public final class PrinterHandler extends BaseThingHandler {
         try {
             return request.get();
         } catch (Failure e) {
-            logger.debug("Optional Moonraker data unavailable ({})", e.getMessage());
+            logger.debug("Optional Moonraker data unavailable", e);
             return new JsonObject();
         }
     }
@@ -489,7 +489,7 @@ public final class PrinterHandler extends BaseThingHandler {
             socket.connect(webSockets, connection.config.connection().webSocketUrl(), headers,
                     connection.config.connection().timeout(), objects);
         } catch (Failure e) {
-            logger.debug("Moonraker WebSocket unavailable ({})", e.getMessage());
+            logger.debug("Moonraker WebSocket unavailable", e);
             socket.close();
         }
     }
@@ -620,7 +620,7 @@ public final class PrinterHandler extends BaseThingHandler {
             metadata = connection.api.metadata(filename);
             cache = true;
         } catch (Failure failure) {
-            logger.debug("Moonraker file metadata unavailable ({})", failure.getMessage());
+            logger.debug("Moonraker file metadata unavailable", failure);
         }
         synchronized (communicationLock) {
             if (!connection.equals(active)) {
@@ -674,7 +674,7 @@ public final class PrinterHandler extends BaseThingHandler {
         }
         submit(connection -> channelCommand(connection, uid, command)).whenComplete((result, error) -> {
             if (error != null) {
-                logger.debug("Moonraker command for {} rejected or failed ({})", uid, error.getMessage());
+                logger.debug("Moonraker command for {} rejected or failed", uid, error);
             }
         });
     }
