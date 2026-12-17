@@ -722,8 +722,8 @@ Send lock/unlock or temperatures in a short period of time will result in failur
 The channels `cmd-result`, `cmd-id` and `cmd-error` belong to the last command which the binding sent.
 This is a command from a channel or from the rule actions [`setSeats`](#setseats) and [`setTemperatures`](#settemperatures).
 When the binding sends a command, it publishes `cmd-error` as `UNDEF`, `cmd-result` as `pending` and `cmd-id` with the request ID of the command.
-This happens before a rule action returns, so a rule can read `cmd-id` right after the call.
-The item may show the new value a moment later.
+The request ID is posted as an Item update on the event bus.
+The linked Item can still hold the previous request ID when the action returns.
 Before the first command after a start the three channels have no state.
 
 A newer command replaces the older one in these three channels.
