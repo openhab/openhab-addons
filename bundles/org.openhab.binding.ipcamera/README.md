@@ -464,9 +464,14 @@ sudo apt update && sudo apt install ffmpeg
 **IMPORTANT:**
 The binding serves snapshots, recordings and video streams through openHAB. These requests follow openHAB API Security, including Implicit User Role and Trusted Networks.
 When credentials are required, use HTTPS and an openHAB API token (use the token as the username and leave the password empty in a browser login dialog).
+Media requests that include credentials over HTTP are rejected, including when anonymous access is allowed.
 If you configure an `ipWhitelist`, it additionally restricts media access to the listed addresses. Setting it to `DISABLE` removes that IP restriction.
+
 Incoming ONVIF and Instar notifications are accepted from the configured camera IP address, an address resolved for the configured camera hostname, or an explicitly listed IP address.
-FFmpeg JPEG uploads use the image2 muxer protocol_opts option, available in FFmpeg 4.4 and later.
+If a notification arrives from a different address, such as an NVR or a NAT address, add that source to `ipWhitelist`. The same list must also include any clients that need to view the media.
+The `DISABLE` setting previously allowed callbacks from any address.
+
+FFmpeg's default JPEG upload uses the `image2` muxer with `protocol_opts`, available in upstream FFmpeg 4.3 and later. This affects FFmpeg-generated snapshots and MJPEG streams.
 
 There are multiple ways to get a moving picture, to use them just enter the URL into any browser using `http://openHAB:8080/ipcamera/{cameraUID}/name.format` replacing the name.format with one of the options that are listed below:
 
@@ -667,6 +672,9 @@ String FrontDoorCamHlsUrl "Front Door" { channel="ipcamera:ONVIF:FrontDoor:hlsUr
 ```
 
 The second method is by using the Chromecast Binding and by sending the URL you wish to cast to the `playuri` channel.
+Camera group channels now publish relative paths such as `/ipcamera/{groupUID}/ipcamera.m3u8`. If a rule sends a group channel value to `playuri`, resolve it against an openHAB URL that the Chromecast device can reach.
+Chromecast fetches the media itself. If the player cannot supply openHAB credentials, the media request must be permitted by the Implicit User Role or Trusted Networks setting for the player's connection.
+Main UI sign-in does not supply credentials to a separate player fetching a media URL.
 You can cast the ipcamera.jpg (static picture), ipcamera.gif (looping moving picture), and ipcamera.m3u8 (aka HLS) for a non stop stream that uses low CPU and can also contain audio.
 
 Example:

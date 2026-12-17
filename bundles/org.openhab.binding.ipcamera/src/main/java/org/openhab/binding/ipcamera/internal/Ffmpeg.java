@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -42,6 +43,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Matthew Skinner - Initial contribution
  * @author Kai Kreuzer - FFmpeg process lifecycle management
+ * @author Leo Siepel - Authenticated JPEG uploads
  */
 
 @NonNullByDefault
@@ -57,6 +59,8 @@ public class Ffmpeg {
     private final Object lifecycleLock = new Object();
     private final IpCameraHandler ipCameraHandler;
     private final ProcessStarter processStarter;
+    private final boolean jpegUpload;
+    private final AtomicBoolean uploadFailureReported = new AtomicBoolean();
     private volatile @Nullable Process process;
     private String ffmpegCommand = "";
     private final FFmpegFormat format;
@@ -71,14 +75,14 @@ public class Ffmpeg {
 
     public Ffmpeg(IpCameraHandler handle, FFmpegFormat format, String ffmpegLocation, String inputArguments,
             String input, String outArguments, String output, String username, String password) {
-        this(handle, format, ffmpegLocation, inputArguments, input, outArguments, output, username, password,
-                command -> new ProcessBuilder(command).start());
+        this(handle, format, ffmpegLocation, inputArguments, input, outArguments, output, username, password, null);
     }
 
     public Ffmpeg(IpCameraHandler handle, FFmpegFormat format, String ffmpegLocation, String inputArguments,
-            String input, String outArguments, String output, String username, String password, String uploadToken) {
-        this(handle, format, ffmpegLocation, inputArguments, input, outArguments, output, username, password);
-        addUploadHeader(outArguments, uploadToken);
+            String input, String outArguments, String output, String username, String password,
+            @Nullable String uploadToken) {
+        this(handle, format, ffmpegLocation, inputArguments, input, outArguments, output, username, password,
+                uploadToken, command -> new ProcessBuilder(command).start());
     }
 
     private void addUploadHeader(String outArguments, String uploadToken) {
@@ -103,8 +107,10 @@ public class Ffmpeg {
     }
 
     Ffmpeg(IpCameraHandler handle, FFmpegFormat format, String ffmpegLocation, String inputArguments, String input,
-            String outArguments, String output, String username, String password, ProcessStarter processStarter) {
+            String outArguments, String output, String username, String password, @Nullable String uploadToken,
+            ProcessStarter processStarter) {
         this.format = format;
+        this.jpegUpload = uploadToken != null;
         this.password = URLEncoder.encode(password, StandardCharsets.UTF_8);
         this.processStarter = processStarter;
 
@@ -124,6 +130,9 @@ public class Ffmpeg {
         Collections.addAll(commandArrayList, ffmpegCommand.trim().split("\\s+"));
         // ffmpegLocation may have a space in its folder
         commandArrayList.add(0, ffmpegLocation);
+        if (uploadToken != null) {
+            addUploadHeader(outArguments, uploadToken);
+        }
     }
 
     public void setKeepAlive(int numberOfEightSeconds) {
@@ -195,6 +204,11 @@ public class Ffmpeg {
                     }
                 }
                 failed = !stopRequested && !disposed && (localProcess.isAlive() || localProcess.exitValue() != 0);
+                if (failed && jpegUpload && uploadFailureReported.compareAndSet(false, true)) {
+                    logger.warn("FFmpeg {} conversion for {} failed. Check the FFmpeg input and output settings. "
+                            + "The default JPEG upload requires image2 protocol_opts support (FFmpeg 4.3 or later).",
+                            format, ipCameraHandler.getThing().getUID());
+                }
             } catch (IOException | SecurityException e) {
                 failed = !stopRequested && !disposed;
                 if (failed) {

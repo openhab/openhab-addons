@@ -57,12 +57,13 @@ public class GroupServlet extends IpCameraServlet {
             return;
         }
         logger.debug("GET:{}, received from {}", pathInfo, req.getRemoteHost());
-        if (!"DISABLE".equals(handler.groupConfig.getIpWhitelist())) {
-            String requestIP = "(" + req.getRemoteAddr() + ")";
-            if (!handler.groupConfig.getIpWhitelist().contains(requestIP)) {
-                resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                return;
-            }
+        String ipWhitelist = handler.groupConfig.getIpWhitelist();
+        String remoteAddress = req.getRemoteAddr();
+        if (!"DISABLE".equals(ipWhitelist) && !ipWhitelist.contains("(" + remoteAddress + ")")) {
+            logger.debug("Rejected group media request from {} because the address is not in ipWhitelist",
+                    remoteAddress);
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return;
         }
         if (!authorizeMediaRequest(req, resp)) {
             return;
