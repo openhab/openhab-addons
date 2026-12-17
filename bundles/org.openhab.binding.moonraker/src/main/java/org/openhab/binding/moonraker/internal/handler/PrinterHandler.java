@@ -851,7 +851,8 @@ public final class PrinterHandler extends BaseThingHandler {
         volatile JsonObject settings = new JsonObject();
         final Map<String, State> published = new HashMap<>();
         Set<String> channelIds = Set.of();
-        volatile PrinterState state = new PrinterState();
+        // Guarded by the handler's communicationLock.
+        PrinterState state = new PrinterState();
         volatile Discovery discovery = new Discovery(List.of(), Map.of(), Set.of(), false);
         volatile boolean rediscover = true;
         @Nullable
