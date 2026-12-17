@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.HttpClient;
@@ -189,7 +190,11 @@ public class WebsocketTest {
 
             ws.websocketAddCommand(command);
 
-            awaitLogMessage(appender, writeSucceeds ? "Send Message " : "Error sending message ");
+            // the snapshot waits for every log line of the send path, the trace after the write comes last
+            awaitLogMessage(appender, message -> message.startsWith("Send Message ") && message.endsWith(" done"));
+            if (!writeSucceeds) {
+                awaitLogMessage(appender, message -> message.startsWith("Error sending message "));
+            }
             for (String message : messages(appender)) {
                 assertFalse(message.contains(PIN), message);
             }
@@ -208,11 +213,11 @@ public class WebsocketTest {
         }
     }
 
-    private static void awaitLogMessage(ListAppender<ILoggingEvent> appender, String prefix) {
+    private static void awaitLogMessage(ListAppender<ILoggingEvent> appender, Predicate<String> expected) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (messages(appender).stream().noneMatch(message -> message.startsWith(prefix))) {
+        while (messages(appender).stream().noneMatch(expected)) {
             if (System.nanoTime() > deadline) {
-                fail("Log message not seen: " + prefix);
+                fail("Expected log message not seen");
             }
             LockSupport.parkNanos(1_000_000L);
         }
