@@ -139,26 +139,42 @@ public final class PrinterHandler extends BaseThingHandler {
     @Override
     public void initialize() {
         synchronized (communicationLock) {
-            dispose();
-            Groups configuration;
             try {
-                configuration = getConfigAs(PrinterConfiguration.class).validate();
-            } catch (InvalidConfiguration e) {
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
-                return;
-            } catch (IllegalArgumentException e) {
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.configuration");
-                return;
+                internalInitialize();
+            } catch (Exception e) {
+                logger.debug("Unexpected error initializing Moonraker Thing {}", getThing().getUID(), e);
+                try {
+                    dispose();
+                } catch (Exception cleanupError) {
+                    logger.debug("Could not clean up Moonraker Thing {} after initialization failed",
+                            getThing().getUID(), cleanupError);
+                }
+                updateStatus(ThingStatus.OFFLINE, "@text/offline.initialization");
             }
-            MoonrakerRestClient rest = new MoonrakerRestClient(http, configuration.connection());
-            AuthenticationService authentication = new AuthenticationService(rest, configuration.authentication(),
-                    clock);
-            Connection connection = new Connection(configuration, rest, new MoonrakerApi(rest, authentication));
-            connection.channelIds = channelIds(getThing().getChannels());
-            active = connection;
-            updateStatus(ThingStatus.UNKNOWN, "@text/status.connecting");
-            schedulePoll(connection, 0);
         }
+    }
+
+    private void internalInitialize() {
+        dispose();
+        Groups configuration;
+        try {
+            configuration = getConfigAs(PrinterConfiguration.class).validate();
+        } catch (InvalidConfiguration e) {
+            logger.debug("Invalid Moonraker configuration for {}", getThing().getUID(), e);
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
+            return;
+        } catch (IllegalArgumentException e) {
+            logger.debug("Could not read Moonraker configuration for {}", getThing().getUID(), e);
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.configuration");
+            return;
+        }
+        MoonrakerRestClient rest = new MoonrakerRestClient(http, configuration.connection());
+        AuthenticationService authentication = new AuthenticationService(rest, configuration.authentication(), clock);
+        Connection connection = new Connection(configuration, rest, new MoonrakerApi(rest, authentication));
+        connection.channelIds = channelIds(getThing().getChannels());
+        active = connection;
+        updateStatus(ThingStatus.UNKNOWN, "@text/status.connecting");
+        schedulePoll(connection, 0);
     }
 
     @Override

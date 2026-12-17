@@ -80,6 +80,26 @@ class PrinterHandlerTest {
     }
 
     @Test
+    void reportsUnexpectedInitializationFailureAndClearsConnection() {
+        var http = mock(HttpClient.class);
+        var callback = mock(ThingHandlerCallback.class);
+        doThrow(new IllegalStateException("Status callback failed")).when(callback).statusUpdated(any(),
+                argThat(info -> info.getStatus() == ThingStatus.UNKNOWN));
+        var sut = handler(http, callback, Map.of("url", "http://moonraker"));
+        try {
+            sut.initialize();
+            verify(callback).statusUpdated(any(),
+                    argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                            && info.getStatusDetail() == ThingStatusDetail.NONE
+                            && "@text/offline.initialization".equals(info.getDescription())));
+            assertFalse(sut.refresh());
+            verifyNoInteractions(http);
+        } finally {
+            sut.dispose();
+        }
+    }
+
+    @Test
     void refreshDoesNotWaitForTheHandlerMonitor() throws Exception {
         var sut = handler(mock(HttpClient.class), mock(ThingHandlerCallback.class), Map.of());
         try (var executor = Executors.newSingleThreadExecutor()) {
