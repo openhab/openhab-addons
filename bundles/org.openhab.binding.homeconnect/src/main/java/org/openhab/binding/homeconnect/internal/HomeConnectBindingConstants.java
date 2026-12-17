@@ -70,6 +70,15 @@ public class HomeConnectBindingConstants {
     public static final String STATUS_REMOTE_CONTROL_ACTIVE = "BSH.Common.Status.RemoteControlActive";
     public static final String STATUS_LOCAL_CONTROL_ACTIVE = "BSH.Common.Status.LocalControlActive";
     public static final String STATUS_BATTERY_LEVEL = "BSH.Common.Status.BatteryLevel";
+    public static final String STATUS_COFFEEMAKER_COUNTER_COFFEE = "ConsumerProducts.CoffeeMaker.Status.BeverageCounterCoffee";
+    public static final String STATUS_COFFEEMAKER_COUNTER_POWDER_COFFEE = "ConsumerProducts.CoffeeMaker.Status.BeverageCounterPowderCoffee";
+    public static final String STATUS_COFFEEMAKER_COUNTER_HOT_WATER = "ConsumerProducts.CoffeeMaker.Status.BeverageCounterHotWater";
+    public static final String STATUS_COFFEEMAKER_COUNTER_HOT_WATER_CUPS = "ConsumerProducts.CoffeeMaker.Status.BeverageCounterHotWaterCups";
+    public static final String STATUS_COFFEEMAKER_COUNTER_HOT_MILK = "ConsumerProducts.CoffeeMaker.Status.BeverageCounterHotMilk";
+    public static final String STATUS_COFFEEMAKER_COUNTER_FROTHY_MILK = "ConsumerProducts.CoffeeMaker.Status.BeverageCounterFrothyMilk";
+    public static final String STATUS_COFFEEMAKER_COUNTER_MILK = "ConsumerProducts.CoffeeMaker.Status.BeverageCounterMilk";
+    public static final String STATUS_COFFEEMAKER_COUNTER_COFFEE_AND_MILK = "ConsumerProducts.CoffeeMaker.Status.BeverageCounterCoffeeAndMilk";
+    public static final String STATUS_COFFEEMAKER_COUNTER_RISTRETTO_ESPRESSO = "ConsumerProducts.CoffeeMaker.Status.BeverageCounterRistrettoEspresso";
 
     // SSE Event types
     public static final String EVENT_ELAPSED_PROGRAM_TIME = "BSH.Common.Option.ElapsedProgramTime";
@@ -161,6 +170,15 @@ public class HomeConnectBindingConstants {
     public static final String CHANNEL_AMBIENT_LIGHT_COLOR_STATE = "ambient_light_color_state";
     public static final String CHANNEL_AMBIENT_LIGHT_CUSTOM_COLOR_STATE = "ambient_light_custom_color_state";
     public static final String CHANNEL_BATTERY_LEVEL = "battery_level";
+    public static final String CHANNEL_COFFEEMAKER_COUNTER_COFFEE = "coffeemaker_counter_coffee";
+    public static final String CHANNEL_COFFEEMAKER_COUNTER_POWDER_COFFEE = "coffeemaker_counter_powder_coffee";
+    public static final String CHANNEL_COFFEEMAKER_COUNTER_HOT_WATER = "coffeemaker_counter_hot_water";
+    public static final String CHANNEL_COFFEEMAKER_COUNTER_HOT_WATER_CUPS = "coffeemaker_counter_hot_water_cups";
+    public static final String CHANNEL_COFFEEMAKER_COUNTER_HOT_MILK = "coffeemaker_counter_hot_milk";
+    public static final String CHANNEL_COFFEEMAKER_COUNTER_FROTHY_MILK = "coffeemaker_counter_frothy_milk";
+    public static final String CHANNEL_COFFEEMAKER_COUNTER_MILK = "coffeemaker_counter_milk";
+    public static final String CHANNEL_COFFEEMAKER_COUNTER_COFFEE_AND_MILK = "coffeemaker_counter_coffee_and_milk";
+    public static final String CHANNEL_COFFEEMAKER_COUNTER_RISTRETTO_ESPRESSO = "coffeemaker_counter_ristretto_espresso";
 
     // List of all supported devices
     public static final Set<ThingTypeUID> SUPPORTED_DEVICE_THING_TYPES_UIDS = Set.of(THING_TYPE_API_BRIDGE,
