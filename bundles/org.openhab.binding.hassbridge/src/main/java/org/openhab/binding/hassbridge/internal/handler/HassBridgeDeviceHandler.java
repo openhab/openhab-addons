@@ -119,7 +119,9 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
 
     @Override
     public void dispose() {
-        this.disposed = true;
+        synchronized (this) {
+            this.disposed = true;
+        }
 
         HassBridgeBridgeHandler handlerToUnregister = null;
         try {
@@ -190,6 +192,17 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     }
 
     /**
+     * Called by {@link HassBridgeBridgeHandler} after Home Assistant removed entities of this Thing from its state
+     * machine, so the Thing status no longer counts their last states.
+     */
+    public void onEntityStatesRemoved() {
+        if (disposed || getCallback() == null) {
+            return;
+        }
+        updateAvailabilityStatus();
+    }
+
+    /**
      * Applies a forecast update without modifying the cached entity state or dispatching current conditions.
      */
     public void onWeatherForecast(String entityId, String forecastType, List<Map<String, Object>> forecast) {
@@ -216,7 +229,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     }
 
     private void applyEntityState(EntityState entityState, BiConsumer<Channel, ParsedData> channelDataDispatcher) {
-        if (getCallback() == null) {
+        if (disposed || getCallback() == null) {
             return;
         }
         // Fallback: If init was deferred due to missing initial state, attempt build once
@@ -228,8 +241,48 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             return;
         }
 
-        updateStatus(ThingStatus.ONLINE);
+        updateAvailabilityStatus();
         applyStateUpdates(entityState, channelDataDispatcher);
+    }
+
+    /**
+     * Derives the Thing status from the cached states of the mapped entities. The Thing is ONLINE once any of them has
+     * a state other than {@code unavailable}, and OFFLINE when Home Assistant reports all known ones as
+     * {@code unavailable}, which happens when the integration or device providing them is down. {@code unknown} means
+     * the entity is available but has no value yet, so it counts as available. While no state is cached, for example
+     * after a reconnect before the initial snapshot has arrived, the Thing keeps waiting for entity states.
+     */
+    private void updateAvailabilityStatus() {
+        HassBridgeBridgeHandler bridgeHandler = getBridgeHandler();
+        if (bridgeHandler == null) {
+            return;
+        }
+        // Entity events can reach this handler while it is shut down: the framework marks the Thing UNINITIALIZED
+        // before calling dispose() and keeps the callback until after it returns. When other device Things are
+        // disposed first, the bridge re-subscribes and Home Assistant answers with a snapshot that lands in exactly
+        // that window. A handler that is still registered only sees UNINITIALIZED then, as the framework sets
+        // INITIALIZING before initialize(), so neither case may bring back a status for a Thing that is shutting down.
+        synchronized (this) {
+            if (disposed || getThing().getStatus() == ThingStatus.UNINITIALIZED) {
+                return;
+            }
+            // Read the cache under the same lock as the status update: the bridge caches a state before dispatching
+            // it, so the thread that publishes last has also read the latest states, and a replay that read the cache
+            // earlier cannot publish an older status after a live update.
+            List<EntityState> cachedStates = entityToChannelsMap.keySet().stream() //
+                    .map(bridgeHandler::getCachedEntityState) //
+                    .filter(Objects::nonNull) //
+                    .toList();
+            if (cachedStates.stream().anyMatch(entityState -> !entityState.isUnavailable())) {
+                updateStatus(ThingStatus.ONLINE);
+            } else if (cachedStates.isEmpty()) {
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_PENDING,
+                        "Waiting for Home Assistant entity states");
+            } else {
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                        "All Home Assistant entities are unavailable");
+            }
+        }
     }
 
     @Override
@@ -433,7 +486,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
                     lastLoggedMissingEntities = Set.of();
                 }
 
-                updateStatus(ThingStatus.ONLINE);
+                updateAvailabilityStatus();
                 syncEntityStates(bridgeHandler);
             }
         } finally {
