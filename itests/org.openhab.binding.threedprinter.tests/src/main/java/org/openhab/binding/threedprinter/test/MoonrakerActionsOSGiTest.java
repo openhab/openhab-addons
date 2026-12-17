@@ -71,13 +71,14 @@ public class MoonrakerActionsOSGiTest extends MoonrakerOSGiSupport {
         command(extrusion, new QuantityType<>("90 %"));
         waitForAssert(() -> {
             List<String> scripts = scripts(fake);
-            for (String expected : List.of("G28", "G28 Z", "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=195",
+            for (String expected : List.of("OPENHAB_MOTION MODE=HOME", "OPENHAB_MOTION MODE=HOME AXIS=Z",
+                    "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=195",
                     "SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=55", "TURN_OFF_HEATERS", "M220 S110", "M221 S95",
                     "M106 S77", "M106 S128", "M220 S120", "M221 S90")) {
                 assertTrue(scripts.contains(expected), () -> "Missing command " + expected);
             }
-            assertTrue(scripts.stream().anyMatch(script -> script.contains("G1 X30 F600")));
-            assertTrue(scripts.stream().anyMatch(script -> script.contains("G1 Y40 F600")));
+            assertTrue(scripts.contains("OPENHAB_MOTION MODE=RELATIVE AXIS=X VALUE=5 SPEED=10"));
+            assertTrue(scripts.contains("OPENHAB_MOTION MODE=ABSOLUTE AXIS=Y VALUE=40 SPEED=10"));
             assertTrue(
                     scripts.stream().anyMatch(script -> script.startsWith("SET_HEATER_TEMPERATURE HEATER=extruder1")));
             assertEquals(200.0, quantityValue(heater, "°C"), 0.001);

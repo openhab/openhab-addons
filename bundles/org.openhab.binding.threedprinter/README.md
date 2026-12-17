@@ -93,12 +93,13 @@ For managed Things, openHAB saves the switch state as a Thing property across re
 The **Camera Refresh Interval** sets the delay between snapshots in milliseconds and runs independently of the printer refresh interval.
 A linked snapshot Item accepts `REFRESH` for an immediate fetch while camera polling is enabled.
 By default it uses the first enabled Moonraker webcam with a usable snapshot URL on the printer host.
-Relative webcam URLs on a direct HTTP Moonraker connection at port 7125 resolve against the printer's HTTP frontend.
+On a direct HTTP connection at port 7125, relative `/server/files/` URLs use Moonraker and other relative webcam URLs use the printer's HTTP frontend.
 Set **Camera → Camera Snapshot URL** (`cameraSnapshotUrl`) to override discovery, including for a camera on a different host.
 For a Snapmaker U1 that exposes a JPEG through Moonraker, use `http://printer:7125/server/files/camera/monitor.jpg`.
 The binding wakes the U1 camera over the Moonraker WebSocket while snapshots are enabled and a linked Item needs them.
 After the camera has idled, the Image Item stays undefined until the printer serves a fresh frame.
-Snapshot requests use HTTP or HTTPS and carry no Moonraker credentials.
+The binding sends Moonraker credentials only for snapshots under the configured Moonraker URL's `/server/files/` path, including any reverse-proxy prefix.
+Other camera endpoints must allow unauthenticated snapshot requests.
 The channel publishes `UNDEF` when an image is unavailable.
 
 ### OctoPrint (`octoprint`)
@@ -417,6 +418,49 @@ The refresh action reports when synchronization is requested. Rejected actions a
 Channels reflect Moonraker's confirmed state. Use `autoupdate="false"` on Items that should display only feedback from the printer.
 Move and home commands require an idle printer. Movement uses the requested axis's home state, configured limits, and current coordinate mode.
 Filenames are relative to the Moonraker G-code directory. Fan percentage is 0–100 and speed and extrusion factors are 1–1000 percent.
+
+### Klipper manual motion setup
+
+The four homing and movement actions require Klipper's `[pause_resume]` module and the following macro in `printer.cfg`.
+Enable `[pause_resume]` once, either in the main configuration or in an included file.
+After saving the macro, restart Klipper when the printer is idle.
+The binding checks the macro version and printer limits before submitting a request.
+The macro checks the job again on the printer, including a virtual SD job that has started since the binding's check.
+If the printer firmware prevents installing macros, the four motion actions are unavailable.
+
+```ini
+[gcode_macro OPENHAB_MOTION]
+variable_guard_version: 1
+gcode:
+    {% if printer.pause_resume.is_paused is not sameas false or printer.idle_timeout.state not in ["Idle", "Ready"]
+          or ("print_stats" in printer and printer.print_stats.state not in ["standby", "complete", "cancelled", "error"])
+          or ("virtual_sdcard" in printer and printer.virtual_sdcard.is_active) %}
+        {action_raise_error("Manual motion requires an idle printer")}
+    {% endif %}
+    {% set axis = params.AXIS|default("") %}
+    {% set mode = params.MODE %}
+    {% if axis not in ["", "X", "Y", "Z"] %}
+        {action_raise_error("Invalid axis")}
+    {% elif mode == "HOME" %}
+        G28 {axis}
+    {% elif mode in ["RELATIVE", "ABSOLUTE"] and axis and axis|lower in printer.toolhead.homed_axes %}
+        {% set move = printer.gcode_move %}
+        {% set index = "XYZ".index(axis) %}
+        {% set value = params.VALUE|float %}
+        {% set delta = value if mode == "RELATIVE" else value - move.gcode_position[index] %}
+        {% set target = move.position[index] + delta %}
+        {% if target < printer.toolhead.axis_minimum[index] or target > printer.toolhead.axis_maximum[index]
+              or move.speed_factor <= 0 or params.SPEED|float <= 0 or params.SPEED|float > printer.toolhead.max_velocity %}
+            {action_raise_error("Movement exceeds printer limits")}
+        {% endif %}
+        {% set arg = move.gcode_position[index] + delta if move.absolute_coordinates else delta %}
+        SAVE_GCODE_STATE NAME=openhab_moonraker
+        G1 {axis}{arg} F{params.SPEED|float * 60 / move.speed_factor}
+        RESTORE_GCODE_STATE NAME=openhab_moonraker
+    {% else %}
+        {action_raise_error("Invalid movement or unhomed axis")}
+    {% endif %}
+```
 
 ### JavaScript
 

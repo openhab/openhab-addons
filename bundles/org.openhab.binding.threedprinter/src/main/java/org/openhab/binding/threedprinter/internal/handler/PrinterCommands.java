@@ -37,7 +37,8 @@ public final class PrinterCommands {
     private static final Set<String> IDLE_PRINT_STATES = Set.of("standby", "complete", "cancelled", "error");
     private static final Map<String, @Nullable String> MOTION = Map.of("print_stats", "state", "idle_timeout", "state",
             "toolhead", "position,homed_axes,axis_minimum,axis_maximum,max_velocity", "gcode_move",
-            "position,gcode_position,absolute_coordinates,speed_factor", "pause_resume", "is_paused");
+            "position,gcode_position,absolute_coordinates,speed_factor", "pause_resume", "is_paused",
+            "gcode_macro OPENHAB_MOTION", "guard_version");
 
     private final MoonrakerApi api;
 
@@ -68,9 +69,9 @@ public final class PrinterCommands {
     }
 
     public void home(@Nullable String requestedAxis) {
-        String axis = requestedAxis == null ? "" : " " + axis(requestedAxis).toUpperCase(Locale.ROOT);
+        String axis = requestedAxis == null ? "" : " AXIS=" + axis(requestedAxis).toUpperCase(Locale.ROOT);
         idleMotionStatus();
-        api.gcode("G28" + axis);
+        api.gcode("OPENHAB_MOTION MODE=HOME" + axis);
     }
 
     public void move(String requestedAxis, double distance, double speed, boolean relative, JsonObject settings) {
@@ -110,10 +111,9 @@ public final class PrinterCommands {
                     "Requested movement exceeds printer limits or coordinate mode is unknown");
         }
 
-        // Calculate the requested move in the existing coordinate mode so a failed move cannot leave the mode changed.
-        double argument = absolute ? position + delta : delta;
-        api.gcode("SAVE_GCODE_STATE NAME=openhab_moonraker\nG1 " + axis.toUpperCase(Locale.ROOT) + decimal(argument)
-                + " F" + decimal(speed * 60 / factor) + "\nRESTORE_GCODE_STATE NAME=openhab_moonraker");
+        // Klipper rechecks the job and resolves the coordinate mode when the macro executes.
+        api.gcode("OPENHAB_MOTION MODE=" + (relative ? "RELATIVE" : "ABSOLUTE") + " AXIS="
+                + axis.toUpperCase(Locale.ROOT) + " VALUE=" + decimal(distance) + " SPEED=" + decimal(speed));
     }
 
     public void setHeater(String objectName, double celsius, JsonObject settings) {
@@ -164,10 +164,16 @@ public final class PrinterCommands {
         JsonObject status = object(api.query(MOTION).get("status"));
         String print = string(status, "print_stats", "state");
         String idle = string(status, "idle_timeout", "state");
-        if (!Boolean.FALSE.equals(bool(status, "pause_resume", "is_paused"))
-                || !("Idle".equals(idle) || "Ready".equals(idle))
+        Boolean paused = bool(status, "pause_resume", "is_paused");
+        if (paused == null) {
+            throw new IllegalArgumentException("Manual motion requires Klipper [pause_resume]");
+        }
+        if (paused || !("Idle".equals(idle) || "Ready".equals(idle))
                 || (status.has("print_stats") && (print == null || !IDLE_PRINT_STATES.contains(print)))) {
             throw new IllegalArgumentException("Manual motion requires an idle printer");
+        }
+        if (!Double.valueOf(1).equals(number(status, "gcode_macro OPENHAB_MOTION", "guard_version"))) {
+            throw new IllegalArgumentException("Manual motion requires the OPENHAB_MOTION macro version 1");
         }
         return status;
     }

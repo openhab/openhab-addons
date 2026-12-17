@@ -14,6 +14,7 @@
   "virtual_sdcard": {
     "progress": 0
   },
+  "gcode_macro OPENHAB_MOTION": {"guard_version": 1},
   "pause_resume": {
     "is_paused": false
   },

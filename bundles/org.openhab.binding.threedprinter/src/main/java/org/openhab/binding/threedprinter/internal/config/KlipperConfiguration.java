@@ -58,7 +58,8 @@ public class KlipperConfiguration {
                 }
                 URI origin = url;
                 if (!reference.isAbsolute() && "http".equals(url.getScheme()) && url.getPort() == 7125
-                        && url.getRawPath().isEmpty()) {
+                        && url.getRawPath().isEmpty()
+                        && !url.resolve(reference).getRawPath().startsWith("/server/files/")) {
                     // Relative Moonraker webcam URLs use the HTTP frontend on the printer host.
                     origin = new URI(url.getScheme(), null, url.getHost(), -1, null, null, null);
                 }

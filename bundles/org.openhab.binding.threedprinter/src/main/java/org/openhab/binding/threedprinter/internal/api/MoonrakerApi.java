@@ -124,7 +124,8 @@ public final class MoonrakerApi {
         if (snapmaker) {
             wakeSnapmakerCamera.run();
         }
-        var response = rest.snapshot(url);
+        var response = rest.isMoonrakerFile(url) ? authenticated(headers -> rest.snapshot(url, headers), true)
+                : rest.snapshot(url, Map.of());
         if (snapmaker && isStaleSnapmakerFrame(response)) {
             return null;
         }

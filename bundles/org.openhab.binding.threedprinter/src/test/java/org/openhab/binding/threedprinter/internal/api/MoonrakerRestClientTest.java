@@ -67,6 +67,17 @@ class MoonrakerRestClientTest {
         verify(request, times(3)).send();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "https://other:8443/moonraker/server/files/camera/frame.gif",
+            "http://printer:8443/moonraker/server/files/camera/frame.gif",
+            "https://printer:8444/moonraker/server/files/camera/frame.gif",
+            "https://printer:8443/server/files/camera/frame.gif",
+            "https://printer:8443/moonraker/server/files/../../camera/frame.gif",
+            "https://printer:8443/moonraker/server/files/%2e%2e%2fcamera/frame.gif" })
+    void limitsSnapshotCredentialsToMoonrakerFiles(String url) {
+        assertFalse(rest.isMoonrakerFile(URI.create(url)));
+    }
+
     private MoonrakerApi apiReturning(String result) throws Exception {
         when(client.newRequest(any(URI.class))).thenReturn(request);
         when(request.send()).thenReturn(response);

@@ -16,6 +16,7 @@ import java.io.Serial;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -85,8 +86,18 @@ public final class MoonrakerRestClient implements AutoCloseable {
         return connection.endpoint("/server/files/camera/monitor.jpg").equals(url);
     }
 
-    ContentResponse snapshot(URI url) {
-        return exchange(url, null, Map.of());
+    boolean isMoonrakerFile(URI url) {
+        URI files = connection.endpoint("/server/files/");
+        String path = url.getPath();
+        return files.getScheme().equalsIgnoreCase(url.getScheme())
+                && files.getRawAuthority().equalsIgnoreCase(url.getRawAuthority())
+                && url.getRawPath().startsWith(files.getRawPath()) && !path.contains("\\") && !path.contains("%")
+                && !path.contains(";") && Arrays.stream(path.split("/")) //
+                        .noneMatch(segment -> ".".equals(segment) || "..".equals(segment));
+    }
+
+    ContentResponse snapshot(URI url, Map<String, String> headers) {
+        return exchange(url, null, headers);
     }
 
     private ContentResponse exchange(URI uri, @Nullable JsonObject body, Map<String, String> headers) {

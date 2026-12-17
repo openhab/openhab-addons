@@ -109,11 +109,24 @@ class PrinterActionsTest {
         assertThrows(IllegalArgumentException.class, () -> commands.move("x", 5, 251, true, new JsonObject()));
         assertThrows(IllegalArgumentException.class, () -> commands.move("e", 1, 10, true, new JsonObject()));
         assertThrows(IllegalArgumentException.class, () -> commands.move("y", Double.NaN, 10, true, new JsonObject()));
-        verify(api).gcode(
-                "SAVE_GCODE_STATE NAME=openhab_moonraker\nG1 X25 F600\nRESTORE_GCODE_STATE NAME=openhab_moonraker");
-        verify(api).gcode(
-                "SAVE_GCODE_STATE NAME=openhab_moonraker\nG1 Y10 F1200\nRESTORE_GCODE_STATE NAME=openhab_moonraker");
+        verify(api).gcode("OPENHAB_MOTION MODE=RELATIVE AXIS=X VALUE=5 SPEED=10");
+        verify(api).gcode("OPENHAB_MOTION MODE=ABSOLUTE AXIS=Y VALUE=30 SPEED=20");
         verify(api, times(2)).gcode(anyString());
+    }
+
+    @Test
+    void explainsMissingMotionPrerequisites() {
+        var query = motion("standby", "xyz", true);
+        when(api.query(anyMap())).thenReturn(query);
+        var status = query.getAsJsonObject("status");
+        status.remove("pause_resume");
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> commands.home(null)).getMessage()
+                .contains("[pause_resume]"));
+        status.add("pause_resume", json("{\"is_paused\":false}"));
+        status.getAsJsonObject("gcode_macro OPENHAB_MOTION").addProperty("guard_version", 2);
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> commands.home(null)).getMessage()
+                .contains("OPENHAB_MOTION"));
+        verify(api, never()).gcode(anyString());
     }
 
     @Test
@@ -147,7 +160,8 @@ class PrinterActionsTest {
         for (String action : new String[] { "cancel", "pause", "resume" }) {
             verify(api).printControl(action);
         }
-        for (String script : new String[] { "G28", "G28 Z", "SET_HEATER_TEMPERATURE HEATER=extruder1 TARGET=215",
+        for (String script : new String[] { "OPENHAB_MOTION MODE=HOME", "OPENHAB_MOTION MODE=HOME AXIS=Z",
+                "SET_HEATER_TEMPERATURE HEATER=extruder1 TARGET=215",
                 "SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=60", "TURN_OFF_HEATERS", "M106 S128",
                 "SET_FAN_SPEED FAN=filter SPEED=0.25", "M220 S120", "M221 S90" }) {
             verify(api).gcode(script);
@@ -160,6 +174,7 @@ class PrinterActionsTest {
             "{\"idle_timeout\":{\"state\":\"Printing\"},\"pause_resume\":{\"is_paused\":false}}",
             "{\"idle_timeout\":{\"state\":\"unrecognized\"},\"pause_resume\":{\"is_paused\":false}}",
             "{\"idle_timeout\":{\"state\":\"Idle\"},\"pause_resume\":{\"is_paused\":false},\"print_stats\":{\"state\":\"unknown\"}}",
+            "{\"idle_timeout\":{\"state\":\"Ready\"},\"pause_resume\":{\"is_paused\":false}}",
             "{\"idle_timeout\":{\"state\":\"Ready\"}}", "{}" })
     void rejectsMotionWhenIdleStateIsNotEstablished(String status) {
         var query = new JsonObject();
@@ -175,6 +190,7 @@ class PrinterActionsTest {
         return json(
                 """
                         {"status":{"print_stats":{"state":"%s"},"idle_timeout":{"state":"Idle"},"pause_resume":{"is_paused":false},
+                        "gcode_macro OPENHAB_MOTION":{"guard_version":1},
                         "toolhead":{"homed_axes":"%s","axis_minimum":[0,0,0],"axis_maximum":[200,200,200],"max_velocity":250},
                         "gcode_move":{"position":[20,20,20],"gcode_position":[20,20,20],"absolute_coordinates":%s,"speed_factor":1}}}
                         """

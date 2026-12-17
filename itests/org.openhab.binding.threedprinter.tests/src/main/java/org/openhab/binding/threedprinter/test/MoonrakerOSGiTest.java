@@ -256,6 +256,33 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
     }
 
     @Test
+    public void authenticatesMoonrakerFileSnapshotsBehindAProxy() throws Exception {
+        var fake = start(Authentication.API_KEY, Map.of("apiKey", "printer-key"));
+        online(fake);
+        String path = "/server/files/camera/protected.png";
+        things().updateConfiguration(UID, Map.of("cameraSnapshotUrl", fake.url() + path));
+        var image = link(new ImageItem("ProtectedCamera"), "camera-snapshot");
+        waitForAssert(() -> assertInstanceOf(RawType.class, image.getState()));
+        waitForAssert(() -> assertTrue(fake.requests().stream() //
+                .anyMatch(request -> path.equals(request.path()) && "printer-key".equals(request.apiKey()))));
+    }
+
+    @Test
+    public void renewsJwtForDiscoveredMoonrakerFiles() throws Exception {
+        var fake = start(Authentication.JWT, Map.of("jwt", "access-1", "refreshToken", "refresh-token"),
+                FakeMoonrakerServer::advertiseSnapmakerCamera);
+        online(fake);
+        fake.cameraFrameFresh(true);
+        var image = link(new ImageItem("JwtCamera"), "camera-snapshot");
+        waitForAssert(() -> assertInstanceOf(RawType.class, image.getState()));
+        fake.expireToken(true);
+        command(image, RefreshType.REFRESH);
+        waitForAssert(() -> assertTrue(fake.requests().stream() //
+                .anyMatch(request -> "/server/files/camera/monitor.jpg".equals(request.path())
+                        && "Bearer access-2".equals(request.bearer()))));
+    }
+
+    @Test
     public void usesTheManualSnapshotUrlWithoutQueryingMoonrakerWebcams() throws Exception {
         try (var camera = new FakeMoonrakerServer(Authentication.TRUSTED)) {
             var fake = start(Authentication.API_KEY,

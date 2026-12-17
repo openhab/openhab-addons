@@ -298,7 +298,8 @@ public final class FakeMoonrakerServer implements AutoCloseable {
                 return true;
             }
 
-            if ("/server/files/gcodes/models/.thumbs/preview.png".equals(path)) {
+            if ("/server/files/camera/protected.png".equals(path)
+                    || "/server/files/gcodes/models/.thumbs/preview.png".equals(path)) {
                 image(response, callback);
                 return true;
             }

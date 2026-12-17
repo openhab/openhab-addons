@@ -99,6 +99,8 @@ class KlipperConfigurationTest {
         config.url = "http://printer:7125";
         assertEquals(URI.create("http://printer/webcam/?action=snapshot"),
                 config.validate().connection().cameraUrl("/webcam/?action=snapshot"));
+        assertEquals(URI.create("http://printer:7125/server/files/camera/frame.webp"),
+                config.validate().connection().cameraUrl("/server/files/camera/frame.webp"));
         config.url = "https://printer:8443/klipper";
         var proxy = config.validate().connection();
         assertEquals(URI.create("https://printer:8443/klipper/webcam/snapshot.jpg"),
