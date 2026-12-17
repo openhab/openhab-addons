@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -142,6 +143,21 @@ public class PleosApiClient {
         }
     }
 
+    private synchronized String ensureValidToken(@Nullable String rejectedToken) throws PleosApiException {
+        if (rejectedToken == null) {
+            if (isTokenExpired()) {
+                authenticate();
+            }
+        } else if (Objects.equals(this.accessToken, rejectedToken) || isTokenExpired()) {
+            authenticate();
+        }
+        String token = this.accessToken;
+        if (token == null) {
+            throw new PleosApiException("No valid Pleos access token available.");
+        }
+        return token;
+    }
+
     /**
      * Sends a GET request, refreshes the token if necessary,
      * and converts the JSON directly into the desired target record (<T>).
@@ -152,13 +168,11 @@ public class PleosApiClient {
 
     private <T> T sendGetRequestInternal(String urlPath, Class<T> responseType, boolean isRetry)
             throws PleosApiException {
-        if (isTokenExpired()) {
-            authenticate();
-        }
+        String usedToken = ensureValidToken(null);
 
         Request request = httpClient.newRequest(PLEOS_API_BASE + urlPath).method(HttpMethod.GET)
                 .timeout(TIMEOUT_SECONDS, TimeUnit.SECONDS).headers(headers -> {
-                    headers.put(HttpHeader.AUTHORIZATION, "Bearer " + this.accessToken);
+                    headers.put(HttpHeader.AUTHORIZATION, "Bearer " + usedToken);
                     headers.put(HttpHeader.CONTENT_TYPE, CONTENT_TYPE_JSON);
                     headers.put("Brand", brand.name().toLowerCase(Locale.ROOT));
                 });
@@ -183,7 +197,7 @@ public class PleosApiClient {
 
             if (!isRetry && apiEx.isTokenExpiredOrInvalid()) {
                 logger.debug("Token is invalid/expired according to the API (code {}). Renewing token...", errorCode);
-                authenticate();
+                ensureValidToken(usedToken);
                 return sendGetRequestInternal(urlPath, responseType, true);
             }
 

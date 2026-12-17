@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -23,6 +25,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.Test;
@@ -314,5 +317,74 @@ public class PleosApiClientTest {
         assertEquals("ok", result);
         assertEquals(2, tokenRequests.get());
         assertEquals(2, dataRequests.get());
+    }
+
+    @Test
+    public void testConcurrentRequestsCoalesceInitialAndRejectedTokenRenewals() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        AtomicInteger tokenRequests = new AtomicInteger();
+        CountDownLatch bothInitialRequestsRejected = new CountDownLatch(2);
+
+        when(httpClient.newRequest(anyString())).thenAnswer(invocation -> {
+            String url = invocation.getArgument(0);
+            Request request = mock(Request.class);
+            Map<String, String> capturedHeaders = new java.util.concurrent.ConcurrentHashMap<>();
+
+            when(request.method(any(HttpMethod.class))).thenReturn(request);
+            when(request.timeout(anyLong(), any(TimeUnit.class))).thenReturn(request);
+            when(request.headers(any())).thenAnswer(hdrInv -> {
+                java.util.function.Consumer<org.eclipse.jetty.http.HttpFields.Mutable> consumer = hdrInv.getArgument(0);
+                org.eclipse.jetty.http.HttpFields.Mutable fields = org.eclipse.jetty.http.HttpFields.build();
+                consumer.accept(fields);
+                fields.forEach(f -> capturedHeaders.put(f.getName(), f.getValue()));
+                return request;
+            });
+            when(request.body(any())).thenReturn(request);
+
+            when(request.send()).thenAnswer(sendInv -> {
+                ContentResponse response = mock(ContentResponse.class);
+                if (url.contains("personal-token")) {
+                    int tokNum = tokenRequests.incrementAndGet();
+                    // Slow down token endpoint slightly so concurrent callers contend on the lock
+                    Thread.sleep(50);
+                    when(response.getStatus()).thenReturn(HttpStatus.OK_200);
+                    when(response.getContentAsString())
+                            .thenReturn("{\"data\":{\"accessToken\":\"tok-" + tokNum + "\",\"expiresIn\":3600}}");
+                    return response;
+                }
+
+                String auth = capturedHeaders.get(HttpHeader.AUTHORIZATION.asString());
+                if ("Bearer tok-1".equals(auth)) {
+                    bothInitialRequestsRejected.countDown();
+                    bothInitialRequestsRejected.await(5, TimeUnit.SECONDS);
+                    when(response.getStatus()).thenReturn(HttpStatus.BAD_REQUEST_400);
+                    when(response.getContentAsString())
+                            .thenReturn("{\"error\":{\"code\":\"40003\",\"message\":\"Token expired\"}}");
+                } else {
+                    when(response.getStatus()).thenReturn(HttpStatus.OK_200);
+                    when(response.getContentAsString()).thenReturn("\"ok\"");
+                }
+                return response;
+            });
+            return request;
+        });
+
+        PleosApiClient testClient = new PleosApiClient(httpClient, "dummyClientId", "dummySecret", Brand.HYUNDAI);
+
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<String> f1 = executor
+                    .submit(() -> testClient.sendGetRequest("/v1/vehicles/VIN1/driving", String.class));
+            java.util.concurrent.Future<String> f2 = executor
+                    .submit(() -> testClient.sendGetRequest("/v1/vehicles/VIN2/driving", String.class));
+
+            assertEquals("ok", f1.get(5, TimeUnit.SECONDS));
+            assertEquals("ok", f2.get(5, TimeUnit.SECONDS));
+
+            // 1 initial token fetch + 1 coalesced renewal after tok-1 was rejected = 2 total token requests
+            assertEquals(2, tokenRequests.get());
+        } finally {
+            executor.shutdownNow();
+        }
     }
 }
