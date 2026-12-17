@@ -651,6 +651,26 @@ class LeapBridgeHandlerTest {
     }
 
     @Test
+    void childrenStayRegisteredWhenTheBridgeAloneIsInitializedAgain() {
+        LutronHandler dimmer = mock(LutronHandler.class);
+        when(dimmer.getIntegrationId()).thenReturn(4);
+        handler.childHandlerInitialized(dimmer, mock(Thing.class));
+
+        // Editing the bridge Thing, for example its label, disposes and initializes the bridge handler but not its
+        // children, so they do not register again
+        handler.initialize();
+        handler.dispose();
+        handler.initialize();
+
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(CASETA_DEVICES);
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/2/status","Level":30,"Zone":{"href":"/zone/2"}}}}""");
+        verify(dimmer).handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(), "30");
+    }
+
+    @Test
     void buttonsOfEveryButtonGroupAreMappedToTheirDevice() {
         LutronHandler keypad = mock(LutronHandler.class);
         when(keypad.getIntegrationId()).thenReturn(5);
