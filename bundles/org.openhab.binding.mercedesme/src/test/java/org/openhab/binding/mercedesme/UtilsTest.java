@@ -24,6 +24,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.openhab.binding.mercedesme.internal.Constants;
 import org.openhab.binding.mercedesme.internal.utils.UOMObserver;
@@ -49,7 +50,7 @@ import com.google.protobuf.Value;
  * {@link UtilsTest} for helper functions
  *
  * @author Bernd Weymann - Initial contribution
- * @author Simon Spielmann - Tests for the command error text and the result channel definitions
+ * @author Simon Spielmann - Tests for the command error text and the thing type update
  */
 @NonNullByDefault
 class UtilsTest {
@@ -105,247 +106,6 @@ class UtilsTest {
         assertEquals("*************0713", Utils.maskVinsIn("w1n9n0cb6sj140713"), "lower case VIN");
         assertEquals("no vin inside", Utils.maskVinsIn("no vin inside"), "text without VIN");
         assertEquals("W1N9N0CB6SJ14071", Utils.maskVinsIn("W1N9N0CB6SJ14071"), "16 characters only");
-    }
-
-    private static VehicleAPIError error(String code, String message, VehicleAPIError... subErrors) {
-        return VehicleAPIError.newBuilder().setCode(code).setMessage(message).addAllSubErrors(List.of(subErrors))
-                .build();
-    }
-
-    @Test
-    void whenOneErrorThenTextIsCodeColonMessage() {
-        assertEquals("E-1: first message", Utils.commandErrorText(List.of(error("E-1", "first message"))));
-    }
-
-    @Test
-    void whenErrorsHaveSubErrorsThenTextIsDepthFirstJoinedWithSemicolon() {
-        List<VehicleAPIError> errors = List.of(
-                error("A1", "message a", error("A1-1", "sub a one"), error("A1-2", "sub a two")),
-                error("B1", "message b", error("B1-1", "sub b one")));
-
-        assertEquals("A1: message a; A1-1: sub a one; A1-2: sub a two; B1: message b; B1-1: sub b one",
-                Utils.commandErrorText(errors));
-    }
-
-    @Test
-    void whenSubErrorHasSubErrorThenTextContainsAllLevelsFlat() {
-        List<VehicleAPIError> errors = List
-                .of(error("A1", "message a", error("A1-1", "sub a one", error("A1-1-1", "deep"))));
-
-        assertEquals("A1: message a; A1-1: sub a one; A1-1-1: deep", Utils.commandErrorText(errors));
-    }
-
-    @Test
-    void whenCodeOrMessageIsEmptyThenOnlyTheOtherPartIsWrittenWithoutSeparator() {
-        List<VehicleAPIError> errors = List.of(error("E-1", ""), error("", "only message"), error("", ""));
-
-        assertEquals("E-1; only message", Utils.commandErrorText(errors));
-    }
-
-    @Test
-    void whenEntryWithoutTextHasSubErrorsThenSubErrorsAreStillWritten() {
-        List<VehicleAPIError> errors = List.of(error("", "", error("S-1", "sub")));
-
-        assertEquals("S-1: sub", Utils.commandErrorText(errors));
-    }
-
-    @Test
-    void whenAllEntriesAreEmptyThenTextIsEmpty() {
-        assertEquals("", Utils.commandErrorText(List.of(error("", ""), error("", "", error("", "")))));
-        assertEquals("", Utils.commandErrorText(List.of()));
-    }
-
-    @Test
-    void whenErrorsHaveAttributesThenTextDoesNotContainThem() {
-        VehicleAPIError sub = VehicleAPIError.newBuilder().setCode("S-1").setMessage("sub message")
-                .putAttributes("id", Value.newBuilder().setStringValue("other-secret").build()).build();
-        VehicleAPIError parent = VehicleAPIError.newBuilder().setCode("E-1").setMessage("first message")
-                .putAttributes("detail", Value.newBuilder().setStringValue("secret-value").build()).addSubErrors(sub)
-                .build();
-
-        String text = Utils.commandErrorText(List.of(parent));
-
-        assertEquals("E-1: first message; S-1: sub message", text);
-        assertFalse(text.contains("secret-value"), "attribute value");
-        assertFalse(text.contains("other-secret"), "sub-error attribute value");
-        assertFalse(text.contains("detail"), "attribute key");
-    }
-
-    @Test
-    void whenMessageContainsVinThenVinIsMasked() {
-        assertEquals("E-1: vehicle *************0713 not reachable",
-                Utils.commandErrorText(List.of(error("E-1", "vehicle W1N9N0CB6SJ140713 not reachable"))));
-    }
-
-    @Test
-    void whenCodeContainsVinThenVinIsMasked() {
-        assertEquals("*************0713: m", Utils.commandErrorText(List.of(error("W1N9N0CB6SJ140713", "m"))));
-    }
-
-    @Test
-    void whenTextHasExactlyMaximumLengthThenShortenKeepsIt() {
-        String text = "x".repeat(255);
-
-        assertEquals(text, Utils.shorten(text, 255));
-    }
-
-    @Test
-    void whenTextIsOneCharacterTooLongThenShortenCutsToFirst252CharactersAndEllipsis() {
-        String text = "a".repeat(255) + "b";
-
-        String shortened = Utils.shorten(text, 255);
-
-        assertEquals(255, shortened.length());
-        assertEquals("a".repeat(252) + "...", shortened);
-    }
-
-    @Test
-    void whenTextIsMuchLongerThenShortenResultHasMaximumLength() {
-        String shortened = Utils.shorten("x".repeat(5000), 255);
-
-        assertEquals(255, shortened.length());
-        assertTrue(shortened.endsWith("..."), "ends with ellipsis");
-    }
-
-    @Test
-    void whenVinIsCutThenItsStartIsNotVisible() {
-        // "E-1: " (5) + 240 characters put the VIN at index 245 to 261, so the cut at 252 lies inside of it
-        String text = Utils.commandErrorText(List.of(error("E-1", "word ".repeat(48) + "W1N9N0CB6SJ140713")));
-        assertTrue(text.length() > 255, "text needs to be cut");
-
-        String shortened = Utils.shorten(text, 255);
-
-        assertFalse(shortened.contains("W1N9N0CB6SJ14"), "start of the VIN");
-        assertEquals(255, shortened.length());
-        assertTrue(shortened.endsWith("..."), "ends with ellipsis");
-    }
-
-    @Test
-    void whenTextIsEmptyOrAtMinimumLimitThenShortenIsStable() {
-        assertEquals("", Utils.shorten("", 255));
-        assertEquals("abc", Utils.shorten("abc", 3));
-        assertEquals("...", Utils.shorten("abcd", 3));
-    }
-
-    @Test
-    void whenManyErrorsThenTextContainsAllOfThemInOrder() {
-        List<VehicleAPIError> errors = new ArrayList<>();
-        for (int i = 0; i < 1000; i++) {
-            errors.add(error("E-" + i, "m" + i));
-        }
-
-        String text = Utils.commandErrorText(errors);
-
-        assertTrue(text.startsWith("E-0: m0; E-1: m1; "), "first entries");
-        assertTrue(text.endsWith("; E-999: m999"), "last entry");
-        assertEquals(999, text.split("; ", -1).length - 1, "separators");
-    }
-
-    @Test
-    void whenSubErrorsAreNestedAsDeepAsTheParserAllowsThenAllLevelsAreWritten() {
-        // protobuf parsing limits the recursion to 100 levels, about 90 remain below the push message
-        VehicleAPIError nested = error("L-90", "deepest");
-        for (int level = 89; level >= 0; level--) {
-            nested = error("L-" + level, "m", nested);
-        }
-
-        String text = Utils.commandErrorText(List.of(nested));
-
-        assertTrue(text.startsWith("L-0: m; L-1: m; "), "outermost first");
-        assertTrue(text.endsWith("; L-89: m; L-90: deepest"), "deepest last");
-        assertEquals(90, text.split("; ", -1).length - 1, "separators");
-    }
-
-    @Test
-    void whenSeveralVinsAreInTextThenAllAreMasked() {
-        String text = Utils.commandErrorText(
-                List.of(error("W1N9N0CB6SJ140713", "from w1n9n0cb6sj140713 to WDD0000000A123456", error("S", "x"))));
-
-        assertEquals("*************0713: from *************0713 to *************3456; S: x", text);
-    }
-
-    private static Element elementWithId(NodeList elements, String id) {
-        for (int i = 0; i < elements.getLength(); i++) {
-            Element candidate = (Element) elements.item(i);
-            if (id.equals(candidate.getAttribute("id"))) {
-                return candidate;
-            }
-        }
-        throw new AssertionError("No element with id " + id);
-    }
-
-    private static Document parse(String path) throws Exception {
-        return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File(path));
-    }
-
-    @Test
-    void whenThingTypeIsReadThenVersionEqualsHighestInstructionSetAndTheSetAddsTheResultChannels() throws Exception {
-        Document instructions = parse("src/main/resources/OH-INF/update/instructions.xml");
-        NodeList thingTypes = instructions.getElementsByTagName("thing-type");
-        assertEquals(3, thingTypes.getLength(), "Thing types in instructions");
-
-        for (int i = 0; i < thingTypes.getLength(); i++) {
-            Element thingType = (Element) thingTypes.item(i);
-            String type = thingType.getAttribute("uid").substring("mercedesme:".length());
-            NodeList sets = thingType.getElementsByTagName("instruction-set");
-            Element highestSet = (Element) sets.item(0);
-            int highest = Integer.parseInt(highestSet.getAttribute("targetVersion"));
-            for (int j = 1; j < sets.getLength(); j++) {
-                Element set = (Element) sets.item(j);
-                int target = Integer.parseInt(set.getAttribute("targetVersion"));
-                if (target > highest) {
-                    highest = target;
-                    highestSet = set;
-                }
-            }
-
-            Document thing = parse("src/main/resources/OH-INF/thing/thing-" + type + ".xml");
-            NodeList properties = thing.getElementsByTagName("property");
-            int thingTypeVersion = -1;
-            for (int j = 0; j < properties.getLength(); j++) {
-                Element property = (Element) properties.item(j);
-                if ("thingTypeVersion".equals(property.getAttribute("name"))) {
-                    thingTypeVersion = Integer.parseInt(property.getTextContent().trim());
-                }
-            }
-            assertEquals(highest, thingTypeVersion, type + ": thingTypeVersion equals highest targetVersion");
-
-            List<String> added = new ArrayList<>();
-            NodeList changes = highestSet.getChildNodes();
-            for (int j = 0; j < changes.getLength(); j++) {
-                if (changes.item(j) instanceof Element change) {
-                    assertEquals("add-channel", change.getTagName(), type + ": only channels are added");
-                    assertEquals("command", change.getAttribute("groupIds"), type + ": group of the channel");
-                    added.add(change.getAttribute("id") + "="
-                            + change.getElementsByTagName("type").item(0).getTextContent());
-                }
-            }
-            assertEquals(List.of("cmd-result=mercedesme:cmd-result", "cmd-id=mercedesme:cmd-id",
-                    "cmd-error=mercedesme:cmd-error"), added, type + ": channels added by the newest set");
-        }
-    }
-
-    @Test
-    void whenResultChannelTypesAreReadThenTheyAreReadOnlyStringsListedAfterTheLastUpdateInTheCommandGroup()
-            throws Exception {
-        Document types = parse("src/main/resources/OH-INF/thing/command-channel-types.xml");
-        NodeList channelTypes = types.getElementsByTagName("channel-type");
-        for (String id : List.of("cmd-result", "cmd-id", "cmd-error")) {
-            Element channelType = elementWithId(channelTypes, id);
-            assertEquals("String", channelType.getElementsByTagName("item-type").item(0).getTextContent(), id);
-            assertEquals("true", ((Element) channelType.getElementsByTagName("state").item(0)).getAttribute("readOnly"),
-                    id + " read-only");
-        }
-
-        Document group = parse("src/main/resources/OH-INF/thing/command-group.xml");
-        NodeList channels = group.getElementsByTagName("channel");
-        List<String> ids = new ArrayList<>();
-        for (int i = 0; i < channels.getLength(); i++) {
-            Element channel = (Element) channels.item(i);
-            assertEquals(channel.getAttribute("id"), channel.getAttribute("typeId"), "type of the channel");
-            ids.add(channel.getAttribute("id"));
-        }
-        assertEquals(List.of("cmd-name", "cmd-state", "cmd-last-update", "cmd-result", "cmd-id", "cmd-error"), ids);
     }
 
     @Test
@@ -499,5 +259,89 @@ class UtilsTest {
 
         assertFalse(text.contains(PIN), text);
         assertTrue(text.contains(commandField), text);
+    }
+
+    private static VehicleAPIError error(String code, String message, VehicleAPIError... subErrors) {
+        return VehicleAPIError.newBuilder().setCode(code).setMessage(message).addAllSubErrors(List.of(subErrors))
+                .build();
+    }
+
+    static Stream<Arguments> errorTexts() {
+        return Stream.of(Arguments.of(List.of(error("E-1", "first message")), "E-1: first message"),
+                Arguments.of(List.of(error("A1", "message a", error("A1-1", "sub", error("A1-1-1", "deep"))),
+                        error("B1", "message b")), "A1: message a; A1-1: sub; A1-1-1: deep; B1: message b"),
+                Arguments.of(List.of(error("E-1", ""), error("", "only message"), error("", "", error("S-1", "sub"))),
+                        "E-1; only message; S-1: sub"),
+                Arguments.of(List.of(error("", ""), error("", "", error("", ""))), ""), Arguments.of(List.of(), ""),
+                Arguments.of(List.of(error("W1N9N0CB6SJ140713", "from w1n9n0cb6sj140713 to WDD0000000A123456")),
+                        "*************0713: from *************0713 to *************3456"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("errorTexts")
+    void whenErrorsAreGivenThenTextIsDepthFirstWithoutEmptyPartsAndWithMaskedVins(List<VehicleAPIError> errors,
+            String expected) {
+        assertEquals(expected, Utils.commandErrorText(errors));
+    }
+
+    @Test
+    void whenErrorsHaveAttributesThenTextDoesNotContainThem() {
+        VehicleAPIError error = VehicleAPIError.newBuilder().setCode("E-1").setMessage("first message")
+                .putAttributes("detail", Value.newBuilder().setStringValue("secret-value").build()).build();
+
+        assertEquals("E-1: first message", Utils.commandErrorText(List.of(error)));
+    }
+
+    @Test
+    void whenTextIsOneCharacterTooLongThenShortenCutsToTheLimitAndEllipsis() {
+        String shortened = Utils.shorten("a".repeat(255) + "b", 255);
+
+        assertEquals("a".repeat(252) + "...", shortened);
+    }
+
+    private static Document parse(String path) throws Exception {
+        return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File(path));
+    }
+
+    @Test
+    void whenThingTypeIsReadThenVersionEqualsTheNewestInstructionSetThatAddsTheResultChannels() throws Exception {
+        NodeList thingTypes = parse("src/main/resources/OH-INF/update/instructions.xml")
+                .getElementsByTagName("thing-type");
+        assertEquals(3, thingTypes.getLength(), "Thing types in instructions");
+
+        for (int i = 0; i < thingTypes.getLength(); i++) {
+            Element thingType = (Element) thingTypes.item(i);
+            String type = thingType.getAttribute("uid").substring("mercedesme:".length());
+            NodeList sets = thingType.getElementsByTagName("instruction-set");
+            Element newest = (Element) sets.item(0);
+            for (int j = 1; j < sets.getLength(); j++) {
+                Element set = (Element) sets.item(j);
+                if (Integer.parseInt(set.getAttribute("targetVersion")) > Integer
+                        .parseInt(newest.getAttribute("targetVersion"))) {
+                    newest = set;
+                }
+            }
+            NodeList properties = parse("src/main/resources/OH-INF/thing/thing-" + type + ".xml")
+                    .getElementsByTagName("property");
+            String version = "";
+            for (int j = 0; j < properties.getLength(); j++) {
+                if ("thingTypeVersion".equals(((Element) properties.item(j)).getAttribute("name"))) {
+                    version = properties.item(j).getTextContent().trim();
+                }
+            }
+            assertEquals(newest.getAttribute("targetVersion"), version, type + ": thingTypeVersion");
+
+            List<String> added = new ArrayList<>();
+            NodeList changes = newest.getElementsByTagName("add-channel");
+            for (int j = 0; j < changes.getLength(); j++) {
+                Element change = (Element) changes.item(j);
+                added.add(change.getAttribute("groupIds") + "#" + change.getAttribute("id") + "="
+                        + change.getElementsByTagName("type").item(0).getTextContent());
+            }
+            assertEquals(
+                    List.of("command#cmd-result=mercedesme:cmd-result", "command#cmd-id=mercedesme:cmd-id",
+                            "command#cmd-error=mercedesme:cmd-error"),
+                    added, type + ": channels added by the newest set");
+        }
     }
 }

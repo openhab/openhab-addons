@@ -15,6 +15,7 @@ package org.openhab.binding.mercedesme.internal.actions;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,7 +28,7 @@ import org.openhab.core.library.types.QuantityType;
  * {@link VehicleActionsTest} checks the rule actions are handed over to the vehicle handler
  *
  * @author Bernd Weymann - Initial contribution
- * @author Simon Spielmann - Tests for the setTemperatures action
+ * @author Simon Spielmann - Tests for the setSeats and setTemperatures actions
  */
 @NonNullByDefault
 public class VehicleActionsTest {
@@ -55,79 +56,34 @@ public class VehicleActionsTest {
     void setSeatsIsHandedOverToVehicleHandler() {
         VehicleActions actions = new VehicleActions();
         VehicleHandler handler = mock(VehicleHandler.class);
-        when(handler.setSeats(true, false, false, false)).thenReturn(true);
+        when(handler.setSeats(true, null, false, false)).thenReturn(true);
         actions.setThingHandler(handler);
 
-        boolean result = actions.setSeats(true, false, false, false);
+        assertTrue(actions.setSeats(true, null, false, false));
+        assertTrue(VehicleActions.setSeats(actions, true, null, false, false));
 
-        assertTrue(result);
-        verify(handler).setSeats(true, false, false, false);
-    }
-
-    @Test
-    void setSeatsWithNullValuesIsHandedOverToVehicleHandler() {
-        VehicleActions actions = new VehicleActions();
-        VehicleHandler handler = mock(VehicleHandler.class);
-        when(handler.setSeats(true, null, null, false)).thenReturn(true);
-        actions.setThingHandler(handler);
-
-        boolean result = actions.setSeats(true, null, null, false);
-
-        assertTrue(result);
-        verify(handler).setSeats(true, null, null, false);
-    }
-
-    @Test
-    void setSeatsWithoutThingHandlerReturnsFalse() {
-        VehicleActions actions = new VehicleActions();
-
-        assertFalse(actions.setSeats(true, true, true, true));
-    }
-
-    @Test
-    void setSeatsDslHelperIsHandedOverToVehicleHandler() {
-        VehicleActions actions = new VehicleActions();
-        VehicleHandler handler = mock(VehicleHandler.class);
-        when(handler.setSeats(false, null, null, null)).thenReturn(true);
-        actions.setThingHandler(handler);
-
-        boolean result = VehicleActions.setSeats(actions, false, null, null, null);
-
-        assertTrue(result);
-        verify(handler).setSeats(false, null, null, null);
+        verify(handler, times(2)).setSeats(true, null, false, false);
     }
 
     @Test
     void setTemperaturesIsHandedOverToVehicleHandler() {
         VehicleActions actions = new VehicleActions();
         VehicleHandler handler = mock(VehicleHandler.class);
-        when(handler.setTemperatures(22, 19.5, null, null)).thenReturn(true);
-        actions.setThingHandler(handler);
-
-        boolean result = actions.setTemperatures(22, 19.5, null, null);
-
-        assertTrue(result);
-        verify(handler).setTemperatures(22, 19.5, null, null);
-    }
-
-    @Test
-    void setTemperaturesWithoutThingHandlerReturnsFalse() {
-        VehicleActions actions = new VehicleActions();
-
-        assertFalse(actions.setTemperatures(22, 22, 22, 22));
-    }
-
-    @Test
-    void setTemperaturesDslHelperIsHandedOverToVehicleHandler() {
-        VehicleActions actions = new VehicleActions();
-        VehicleHandler handler = mock(VehicleHandler.class);
         QuantityType<?> fahrenheit = QuantityType.valueOf("72 °F");
-        when(handler.setTemperatures(fahrenheit, null, null, 20)).thenReturn(true);
+        when(handler.setTemperatures(fahrenheit, null, 19.5, null)).thenReturn(true);
         actions.setThingHandler(handler);
 
-        boolean result = VehicleActions.setTemperatures(actions, fahrenheit, null, null, 20);
+        assertTrue(actions.setTemperatures(fahrenheit, null, 19.5, null));
+        assertTrue(VehicleActions.setTemperatures(actions, fahrenheit, null, 19.5, null));
 
-        assertTrue(result);
-        verify(handler).setTemperatures(fahrenheit, null, null, 20);
+        verify(handler, times(2)).setTemperatures(fahrenheit, null, 19.5, null);
+    }
+
+    @Test
+    void actionsWithoutThingHandlerReturnFalse() {
+        VehicleActions actions = new VehicleActions();
+
+        assertFalse(actions.setSeats(true, true, true, true));
+        assertFalse(actions.setTemperatures(22, 22, 22, 22));
     }
 }

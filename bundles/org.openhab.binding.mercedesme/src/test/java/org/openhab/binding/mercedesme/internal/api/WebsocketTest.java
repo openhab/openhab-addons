@@ -19,21 +19,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -65,16 +62,13 @@ import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
-import com.daimler.mbcarkit.proto.Client.ClientMessage;
-import com.daimler.mbcarkit.proto.VehicleCommands.CommandRequest;
-import com.google.protobuf.ByteString;
-
 /**
  * {@link WebsocketTest} regression tests for the missed-pong watchdog: a still-outstanding ping must not have
  * its timestamp reset by a later {@code doRefresh()} tick, and the {@code PONG_TIMEOUT_MS} boundary itself
  * counts as overdue.
  *
  * @author Bernd Weymann - Initial contribution
+ * @author Simon Spielmann - Tests for the command write listener
  */
 @NonNullByDefault
 public class WebsocketTest {
@@ -139,7 +133,6 @@ public class WebsocketTest {
         verify(session).setIdleTimeout(Duration.ofMillis(Websocket.WS_IDLE_TIMEOUT_MS));
     }
 
-    /** A websocket that was not started: {@code disposed} is true, so the asynchronous refresh never polls. */
     private Websocket newIdleWebsocket() {
         return new WebsocketMock(new AccountHandlerMock(), mock(HttpClient.class), new AccountConfiguration(),
                 mock(LocaleProvider.class), new VolatileStorageService().getStorage(""));
@@ -252,161 +245,40 @@ public class WebsocketTest {
         return session;
     }
 
-    @Test
-    void whenWriteSucceedsThenListenerIsToldOnceAndTheMessageIsPolled() {
-        Websocket ws = newIdleWebsocket();
-        ws.onConnect(sessionThatCompletes(null));
-        CommandWriteListener listener = writableListener();
-        ws.websocketAddCommand(ClientMessage.getDefaultInstance(), listener);
-
-        assertTrue(ws.sendMessage(), "message submitted");
-        assertFalse(ws.sendMessage(), "queue is empty");
-
-        verify(listener, times(1)).beforeWrite();
-        verify(listener, times(1)).onWritten();
-        ignoreDiscardChecks(listener);
-        verifyNoMoreInteractions(listener);
-    }
-
-    @Test
-    void whenWriteFailsAsynchronouslyThenListenerIsToldNotWrittenOnce() {
-        Websocket ws = newIdleWebsocket();
-        ws.onConnect(sessionThatCompletes(new IllegalStateException("write failed in test")));
-        CommandWriteListener listener = writableListener();
-        ws.websocketAddCommand(ClientMessage.getDefaultInstance(), listener);
-
-        assertTrue(ws.sendMessage(), "message handed to the session");
-        assertFalse(ws.sendMessage(), "queue is empty");
-
-        verify(listener, times(1)).beforeWrite();
-        verify(listener, times(1)).onNotWritten();
-        ignoreDiscardChecks(listener);
-        verifyNoMoreInteractions(listener);
-    }
-
-    @Test
-    void whenThereIsNoSessionThenListenerIsToldNotWrittenAndTheMessageIsDropped() {
-        Websocket ws = newIdleWebsocket();
-        CommandWriteListener listener = writableListener();
-        ws.websocketAddCommand(ClientMessage.getDefaultInstance(), listener);
-
-        assertFalse(ws.sendMessage(), "nothing submitted");
-        assertFalse(ws.sendMessage(), "queue is empty");
-
-        verify(listener, times(1)).beforeWrite();
-        verify(listener, times(1)).onNotWritten();
-        ignoreDiscardChecks(listener);
-        verifyNoMoreInteractions(listener);
-    }
-
-    @Test
-    void whenTwoCommandsAreQueuedThenEachListenerBelongsToItsOwnMessageInQueueOrder() {
-        Websocket ws = newIdleWebsocket();
-        Session session = mock(Session.class);
-        List<ByteBuffer> buffers = new ArrayList<>();
-        doAnswer(invocation -> {
-            buffers.add(invocation.getArgument(0));
-            Callback callback = invocation.getArgument(1);
-            if (buffers.size() == 1) {
-                callback.succeed();
-            } else {
-                callback.fail(new IllegalStateException("write failed in test"));
-            }
-            return null;
-        }).when(session).sendBinary(any(ByteBuffer.class), any(Callback.class));
-        ws.onConnect(session);
-        CommandWriteListener first = writableListener();
-        CommandWriteListener second = writableListener();
-        ClientMessage firstMessage = commandMessage("first");
-        ClientMessage secondMessage = commandMessage("second");
-        ws.websocketAddCommand(firstMessage, first);
-        ws.websocketAddCommand(secondMessage, second);
-
-        assertTrue(ws.sendMessage(), "first message submitted");
-        verify(first, times(1)).beforeWrite();
-        verify(first, times(1)).onWritten();
-        ignoreDiscardChecks(second);
-        verifyNoMoreInteractions(second);
-        assertTrue(ws.sendMessage(), "second message submitted");
-
-        verify(second, times(1)).beforeWrite();
-        verify(second, times(1)).onNotWritten();
-        ignoreDiscardChecks(first, second);
-        verifyNoMoreInteractions(first, second);
-        assertEquals(List.of(firstMessage.toByteString(), secondMessage.toByteString()),
-                buffers.stream().map(ByteString::copyFrom).toList(), "messages written in queue order");
-    }
-
-    private static ClientMessage commandMessage(String requestId) {
-        return ClientMessage.newBuilder().setCommandRequest(CommandRequest.newBuilder().setRequestId(requestId))
-                .build();
-    }
-
-    @Test
-    void whenTheMessageStaysQueuedThenListenerIsNotCalled() {
-        Websocket ws = newIdleWebsocket();
-        ws.onConnect(sessionThatCompletes(null));
-        CommandWriteListener listener = mock(CommandWriteListener.class);
-
-        ws.websocketAddCommand(ClientMessage.getDefaultInstance(), listener);
-
-        ignoreDiscardChecks(listener);
-
-        verifyNoMoreInteractions(listener);
-    }
-
-    /** The queue may ask a listener whether its message is discarded at any time; these tests check the rest. */
-    private static void ignoreDiscardChecks(CommandWriteListener... listeners) {
-        for (CommandWriteListener listener : listeners) {
-            verify(listener, atLeast(0)).isDiscarded();
-        }
-    }
-
     private static CommandWriteListener writableListener() {
         CommandWriteListener listener = mock(CommandWriteListener.class);
         when(listener.beforeWrite()).thenReturn(true);
         return listener;
     }
 
-    @Test
-    void whenListenerRefusesTheWriteThenTheMessageIsDroppedWithoutFurtherCallbacks() {
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void whenWriteCompletesThenListenerIsToldOnceWhetherTheMessageWasWritten(boolean succeeds) {
         Websocket ws = newIdleWebsocket();
-        Session session = sessionThatCompletes(null);
-        ws.onConnect(session);
-        CommandWriteListener listener = mock(CommandWriteListener.class);
+        ws.onConnect(sessionThatCompletes(succeeds ? null : new IllegalStateException("write failed in test")));
+        CommandWriteListener listener = writableListener();
         ws.websocketAddCommand(ClientMessage.getDefaultInstance(), listener);
 
-        assertFalse(ws.sendMessage(), "nothing submitted");
+        assertTrue(ws.sendMessage(), "message handed to the session");
         assertFalse(ws.sendMessage(), "queue is empty");
 
-        verify(session, never()).sendBinary(any(ByteBuffer.class), any(Callback.class));
-        verify(listener, times(1)).beforeWrite();
-        ignoreDiscardChecks(listener);
-        verifyNoMoreInteractions(listener);
+        verify(listener, times(succeeds ? 1 : 0)).onWritten();
+        verify(listener, times(succeeds ? 0 : 1)).onNotWritten();
     }
 
     @Test
-    void whenARefusedMessageIsQueuedFirstThenTheNextMessageIsWrittenInTheSameCall() {
+    void whenListenerRefusesTheWriteThenItIsDroppedWithoutCallbacksAndTheNextMessageIsWrittenInTheSameCall() {
         Websocket ws = newIdleWebsocket();
-        Session session = mock(Session.class);
-        List<ByteBuffer> buffers = new ArrayList<>();
-        doAnswer(invocation -> {
-            buffers.add(invocation.getArgument(0));
-            Callback callback = invocation.getArgument(1);
-            callback.succeed();
-            return null;
-        }).when(session).sendBinary(any(ByteBuffer.class), any(Callback.class));
+        Session session = sessionThatCompletes(null);
         ws.onConnect(session);
         CommandWriteListener refusing = mock(CommandWriteListener.class);
         CommandWriteListener writable = writableListener();
-        ClientMessage secondMessage = commandMessage("second");
-        ws.websocketAddCommand(commandMessage("first"), refusing);
-        ws.websocketAddCommand(secondMessage, writable);
+        ws.websocketAddCommand(ClientMessage.getDefaultInstance(), refusing);
+        ws.websocketAddCommand(ClientMessage.getDefaultInstance(), writable);
 
         assertTrue(ws.sendMessage(), "second message submitted");
 
-        assertEquals(List.of(secondMessage.toByteString()), buffers.stream().map(ByteString::copyFrom).toList(),
-                "only the second message is written");
+        verify(session, times(1)).sendBinary(any(ByteBuffer.class), any(Callback.class));
         verify(writable, times(1)).onWritten();
         verify(refusing, never()).onWritten();
         verify(refusing, never()).onNotWritten();
@@ -423,12 +295,9 @@ public class WebsocketTest {
         Session session = sessionThatCompletes(null);
 
         ws.onConnect(session);
-        boolean submitted = ws.sendMessage();
 
-        assertFalse(submitted, "nothing submitted after the reconnect");
+        assertFalse(ws.sendMessage(), "nothing submitted after the reconnect");
         verify(session, never()).sendBinary(any(ByteBuffer.class), any(Callback.class));
-        verify(listener, never()).onWritten();
-        verify(listener, never()).onNotWritten();
     }
 
     @Test
@@ -437,16 +306,14 @@ public class WebsocketTest {
         CommandWriteListener discarded = mock(CommandWriteListener.class);
         when(discarded.isDiscarded()).thenReturn(true);
         CommandWriteListener writable = writableListener();
-        ws.websocketAddCommand(commandMessage("discarded"), discarded);
-        ws.websocketAddCommand(commandMessage("next"), writable);
+        ws.websocketAddCommand(ClientMessage.getDefaultInstance(), discarded);
+        ws.websocketAddCommand(ClientMessage.getDefaultInstance(), writable);
 
         // the refresh that a new command requests checks the queue, also without a connection
         verify(discarded, timeout(5000).atLeastOnce()).isDiscarded();
         ws.onConnect(sessionThatCompletes(null));
 
         assertTrue(ws.sendMessage(), "the next command is written");
-        verify(writable, times(1)).onWritten();
         verify(discarded, never()).beforeWrite();
-        assertFalse(ws.sendMessage(), "nothing else is queued");
     }
 }

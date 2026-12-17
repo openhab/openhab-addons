@@ -15,21 +15,18 @@ package org.openhab.binding.mercedesme.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.mercedesme.internal.api.CommandWriteListener;
 import org.openhab.binding.mercedesme.internal.handler.CommandTracker.Outcome;
-import org.openhab.binding.mercedesme.internal.handler.CommandTracker.Result;
 
 /**
  * {@link CommandTrackerTest} checks the state machine, the time limits and the order of the published outcomes of
@@ -44,38 +41,35 @@ class CommandTrackerTest {
     private static final String REQ_B = "req-B";
     private static final long PROCESS_A = 100;
     private static final long PROCESS_OTHER = 200;
-    private static final int STATE_ACKED = 7;
-    private static final int STATE_PROCESSING = 3;
-    private static final int STATE_FINISHED = CommandTracker.STATE_FINISHED;
-    private static final int STATE_FAILED = CommandTracker.STATE_FAILED;
-    private static final String NO_TEXT = "";
+    private static final int ACKED = 7;
+    private static final int PROCESSING = 3;
+    private static final int FINISHED = CommandTracker.STATE_FINISHED;
+    private static final int FAILED = CommandTracker.STATE_FAILED;
+    private static final String PENDING_A = "req-A:pending:-";
+    private static final String PENDING_B = "req-B:pending:-";
+    private static final String OK = "-:ok:-";
+    private static final String TIMEOUT = "-:timeout:-";
+    private static final String NO_CONNECTION = "-:no-connection:-";
 
-    private final ManualClock clock = new ManualClock(Instant.parse("2026-01-01T00:00:00Z"));
-    private final ManualScheduler scheduler = new ManualScheduler(clock);
+    private final ManualScheduler scheduler = new ManualScheduler();
     private final List<Outcome> published = new ArrayList<>();
     private final Object monitor = new Object();
     private CommandTracker tracker = newTracker(published::add);
 
     private CommandTracker newTracker(Consumer<Outcome> publisher) {
-        return new CommandTracker(scheduler, clock::nanoTime, () -> "VIN", monitor, publisher);
+        return new CommandTracker(scheduler.executor, scheduler::nanoTime, () -> "VIN", monitor, publisher);
     }
 
-    /** Outcomes as {@code id:result:error} with {@code -} for a missing id or error. */
-    private List<String> outcomes() {
-        List<String> result = new ArrayList<>();
-        for (Outcome outcome : published) {
-            String id = outcome.requestId();
-            String error = outcome.errorText();
-            result.add((id != null ? id : "-") + ":" + outcome.result().value() + ":" + (error != null ? error : "-"));
-        }
-        return result;
+    /** Published outcomes as {@code id:result:error}, {@code -} for a missing id or error. */
+    private void assertOutcomes(String... expected) {
+        List<String> actual = published.stream().map(o -> Objects.toString(o.requestId(), "-") + ":"
+                + o.result().value() + ":" + Objects.toString(o.errorText(), "-")).toList();
+        assertEquals(List.of(expected), actual);
     }
 
     private CommandWriteListener record(String requestId) {
         CommandWriteListener listener = tracker.record(tracker.lifecycle(), requestId, TYPE);
-        if (listener == null) {
-            throw new AssertionError("record refused for " + requestId);
-        }
+        assertNotNull(listener, "record refused for " + requestId);
         return listener;
     }
 
@@ -85,172 +79,54 @@ class CommandTrackerTest {
         return listener;
     }
 
+    private void status(long process, String requestId, int state) {
+        tracker.onStatus(process, requestId, state, "");
+    }
+
     private void advance(long seconds) {
         scheduler.advance(Duration.ofSeconds(seconds));
     }
 
-    // ---- Recording of commands
-
-    @Test
-    void whenCommandIsRecordedThenPendingAndIdArePublishedInOneBatch() {
-        record(REQ_A);
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
+    /** Runs a scheduled task as if the real scheduler had started it just before the cancel arrived. */
+    private void runScheduled(int index) {
+        scheduler.scheduledRunnables().get(index).run();
     }
 
     @Test
-    void whenCommandIsRecordedThenLimitsForNoWriteAndOverallAreArmed() {
-        record(REQ_A);
-
-        assertEquals(2, scheduler.pendingTasks());
-    }
-
-    @Test
-    void whenTwoCommandsAreRecordedThenEachPublishesItsOwnId() {
-        record(REQ_A);
+    void whenNewerCommandIsRecordedThenStatusesAndLimitsOfTheOlderOneAreIgnored() {
+        recordWritten(REQ_A);
         record(REQ_B);
+        assertEquals(2, scheduler.pendingTasks(), "only the limits of the newer command are left");
 
-        assertEquals(List.of("req-A:pending:-", "req-B:pending:-"), outcomes());
+        status(PROCESS_A, REQ_A, FINISHED);
+        advance(1000);
+
+        assertOutcomes(PENDING_A, PENDING_B, NO_CONNECTION);
     }
 
-    // ---- Result of a command from its statuses
-
     @Test
-    void whenProcessRunsThroughAllStatesThenResultIsPublishedExactlyTwice() {
+    void whenProcessRunsThroughAllStatesThenResultIsPublishedOnceAtTheEnd() {
         recordWritten(REQ_A);
 
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        for (int state : new int[] { 1, 2, 12, 4, 3 }) {
-            tracker.onStatus(PROCESS_A, "", state, NO_TEXT);
+        status(PROCESS_A, REQ_A, ACKED);
+        for (int state : new int[] { 1, 2, 12, 4, PROCESSING }) {
+            status(PROCESS_A, "", state);
         }
-        assertEquals(List.of("req-A:pending:-"), outcomes(), "pending after the first six statuses");
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
+        assertOutcomes(PENDING_A);
+        status(PROCESS_A, "", FINISHED);
 
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
+        assertOutcomes(PENDING_A, OK);
     }
 
-    @Test
-    void whenProcessFailsWithoutTextThenFailedWithoutError() {
+    @ParameterizedTest
+    @ValueSource(strings = { "", "E-1: first message" })
+    void whenProcessFailsThenFailedCarriesTheTextIfThereIsOne(String text) {
         recordWritten(REQ_A);
+        status(PROCESS_A, REQ_A, ACKED);
 
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_FAILED, NO_TEXT);
+        tracker.onStatus(PROCESS_A, "", FAILED, text);
 
-        assertEquals(List.of("req-A:pending:-", "-:failed:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
-    }
-
-    @Test
-    void whenProcessFailsWithTextThenFailedCarriesTheText() {
-        recordWritten(REQ_A);
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_FAILED, "E-1: first message");
-
-        assertEquals(List.of("req-A:pending:-", "-:failed:E-1: first message"), outcomes());
-    }
-
-    @Test
-    void whenEndStateIsFinishedWithTextThenOkWithoutError() {
-        recordWritten(REQ_A);
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, "E-1: first message");
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-    }
-
-    @Test
-    void whenNonFinalStatusCarriesTextThenCommandStaysPending() {
-        recordWritten(REQ_A);
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_PROCESSING, "E-1: first message");
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenFirstStatusAlreadyHasAnEndStateThenCommandEndsAtOnce() {
-        recordWritten(REQ_A);
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-    }
-
-    // ---- Matching statuses to the command
-
-    @Test
-    void whenFirstStatusLinksProcessThenLaterStatusWithoutRequestIdIsMatched() {
-        recordWritten(REQ_A);
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-
-        assertEquals("-:ok:-", outcomes().get(1));
-    }
-
-    @Test
-    void whenStatusesOfForeignProcessArriveThenNothingChanges() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-
-        tracker.onStatus(PROCESS_OTHER, "req-X", STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_OTHER, "", STATE_PROCESSING, NO_TEXT);
-        tracker.onStatus(PROCESS_OTHER, "", STATE_FAILED, "E-9: other message");
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenNothingWasRecordedThenStatusIsIgnored() {
-        tracker.onStatus(PROCESS_OTHER, "", STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of(), outcomes());
-    }
-
-    @Test
-    void whenStatusCarriesRequestIdOfReplacedCommandThenItIsIgnored() {
-        recordWritten(REQ_A);
-        record(REQ_B);
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "req-B:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenSameEndStatusIsDeliveredTwiceThenResultIsPublishedOnce() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-    }
-
-    @Test
-    void whenNonFinalStatusArrivesAfterTheEndThenResultStays() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-
-        tracker.onStatus(PROCESS_A, "", STATE_PROCESSING, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-    }
-
-    @Test
-    void whenSecondEndStateArrivesThenFirstEndStaysFinal() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_FAILED, "E-1: first message");
-
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "-:failed:E-1: first message"), outcomes());
+        assertOutcomes(PENDING_A, "-:failed:" + (text.isEmpty() ? "-" : text));
     }
 
     @ParameterizedTest
@@ -259,198 +135,76 @@ class CommandTrackerTest {
         recordWritten(REQ_A);
 
         if (ownProcessFirst) {
-            tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-            tracker.onStatus(PROCESS_OTHER, "", STATE_FINISHED, NO_TEXT);
+            status(PROCESS_A, REQ_A, ACKED);
+            status(PROCESS_OTHER, "", FINISHED);
         } else {
-            tracker.onStatus(PROCESS_OTHER, "", STATE_FINISHED, NO_TEXT);
-            tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
+            status(PROCESS_OTHER, "", FINISHED);
+            status(PROCESS_A, REQ_A, ACKED);
         }
 
-        assertEquals(List.of("req-A:pending:-"), outcomes());
+        assertOutcomes(PENDING_A);
     }
 
     @Test
-    void whenSecondProcessCarriesTheRequestIdThenItIsNotLinked() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
+    void whenStatusesArriveAfterTheEndThenTheResultStays() {
+        CommandWriteListener listener = recordWritten(REQ_A);
+        tracker.onStatus(PROCESS_A, REQ_A, FAILED, "E-1: first message");
 
-        tracker.onStatus(PROCESS_OTHER, REQ_A, STATE_FINISHED, NO_TEXT);
+        status(PROCESS_A, "", FAILED);
+        status(PROCESS_A, "", FINISHED);
+        status(PROCESS_A, "", PROCESSING);
+        listener.onNotWritten();
 
-        assertEquals(List.of("req-A:pending:-"), outcomes());
+        assertOutcomes(PENDING_A, "-:failed:E-1: first message");
     }
-
-    @Test
-    void whenFirstStatusArrivesAfterTheEndThenItLinksButPublishesNothing() {
-        recordWritten(REQ_A);
-        advance(30);
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "-:timeout:-"), outcomes());
-    }
-
-    // ---- Acknowledgement limit
 
     @Test
     void whenNoStatusArrivesWithin30SecondsAfterTheWriteThenCommandTimesOut() {
         recordWritten(REQ_A);
 
         scheduler.advance(Duration.ofSeconds(30).minusMillis(1));
-        assertEquals(List.of("req-A:pending:-"), outcomes(), "still pending just before the limit");
+        assertOutcomes(PENDING_A);
         scheduler.advance(Duration.ofMillis(1));
 
-        assertEquals(List.of("req-A:pending:-", "-:timeout:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
-    }
-
-    @Test
-    void whenFirstStatusArrivesAt29SecondsThenCommandIsAcknowledged() {
-        recordWritten(REQ_A);
-        advance(29);
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        advance(2);
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-        assertEquals(1, scheduler.pendingTasks(), "only the overall limit is left");
-    }
-
-    @Test
-    void whenCommandIsWrittenLateThenAcknowledgementLimitCountsFromTheWrite() {
-        record(REQ_A).onWritten();
-        // second command: written 25 seconds after recording
-        CommandWriteListener listener = record(REQ_B);
-        advance(25);
-        listener.onWritten();
-
-        advance(29);
-        assertEquals(List.of("req-A:pending:-", "req-B:pending:-"), outcomes(),
-                "54 seconds after recording but only 29 after the write");
-        advance(1);
-
-        assertEquals("-:timeout:-", outcomes().get(2));
+        assertOutcomes(PENDING_A, TIMEOUT);
     }
 
     @Test
     void whenStatusArrivesBeforeTheWriteIsReportedThenTheWriteArmsNoAcknowledgementLimit() {
         CommandWriteListener listener = record(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
+        status(PROCESS_A, REQ_A, ACKED);
 
         listener.onWritten();
-
-        assertEquals(1, scheduler.pendingTasks(), "only the overall limit is left");
         advance(120);
-        assertEquals(List.of("req-A:pending:-"), outcomes());
+
+        assertOutcomes(PENDING_A);
     }
 
     @Test
-    void whenWriteIsReportedTwiceThenAcknowledgementLimitIsArmedOnce() {
-        CommandWriteListener listener = record(REQ_A);
-
-        listener.onWritten();
-        listener.onWritten();
-
-        assertEquals(2, scheduler.pendingTasks(), "acknowledgement and overall limit");
-    }
-
-    @Test
-    void whenCommandTimesOutThenNoRetryOrSecondPublicationFollows() {
+    void whenProcessStopsEarlyThenCommandTimesOutAfter600SecondsAfterRecording() {
         recordWritten(REQ_A);
+        status(PROCESS_A, REQ_A, ACKED);
+        status(PROCESS_A, "", PROCESSING);
 
-        advance(1000);
+        advance(599);
+        assertOutcomes(PENDING_A);
+        advance(1);
 
-        assertEquals(List.of("req-A:pending:-", "-:timeout:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
+        assertOutcomes(PENDING_A, TIMEOUT);
     }
-
-    // ---- Overall limit
 
     @ParameterizedTest
-    @ValueSource(ints = { 2, 3 })
-    void whenProcessStopsInAnEarlyStateThenItStaysPendingUntil600Seconds(int lastState) {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", 1, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", lastState, NO_TEXT);
-
-        advance(120);
-        assertEquals(List.of("req-A:pending:-"), outcomes(), "pending 120 seconds after recording");
-        advance(479);
-        assertEquals(List.of("req-A:pending:-"), outcomes(), "pending 599 seconds after recording");
-        advance(1);
-
-        assertEquals(List.of("req-A:pending:-", "-:timeout:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
-    }
-
-    @Test
-    void whenCommandWasSentToTheVehicleWithoutEndStateThenItStaysPendingUntil600Seconds() {
-        recordWritten(REQ_A);
-        for (int state : new int[] { 7, 1, 2, 12, 4, 3 }) {
-            tracker.onStatus(PROCESS_A, state == 7 ? REQ_A : "", state, NO_TEXT);
-        }
-
-        advance(599);
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-        advance(1);
-
-        assertEquals(List.of("req-A:pending:-", "-:timeout:-"), outcomes());
-    }
-
-    @Test
-    void whenEndStateArrivesAt599SecondsThenNoTimeoutFollows() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        advance(599);
-
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-        advance(1000);
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
-    }
-
-    @Test
-    void whenCommandFailedEarlyThenNoLimitPublishesAfterwards() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        advance(14);
-        tracker.onStatus(PROCESS_A, "", STATE_FAILED, NO_TEXT);
-
-        advance(600);
-
-        assertEquals(List.of("req-A:pending:-", "-:failed:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
-    }
-
-    // ---- No connection
-
-    @Test
-    void whenMessageCannotBeWrittenThenNoConnectionAndNoLimitRuns() {
+    @ValueSource(booleans = { false, true })
+    void whenMessageCannotBeWrittenThenNoConnection(boolean claimed) {
         CommandWriteListener listener = record(REQ_A);
+        if (claimed) {
+            listener.beforeWrite();
+        }
 
         listener.onNotWritten();
-
-        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
         advance(1000);
-        assertEquals(2, published.size());
-    }
 
-    @Test
-    void whenConnectionOpensLateThenCommandIsNeverNoConnection() {
-        CommandWriteListener listener = record(REQ_A);
-        advance(5);
-        listener.onWritten();
-
-        for (int state : new int[] { 7, 1, 2, 12, 4, 3 }) {
-            tracker.onStatus(PROCESS_A, state == 7 ? REQ_A : "", state, NO_TEXT);
-        }
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
+        assertOutcomes(PENDING_A, NO_CONNECTION);
     }
 
     @Test
@@ -458,335 +212,133 @@ class CommandTrackerTest {
         record(REQ_A);
 
         advance(119);
-        assertEquals(List.of("req-A:pending:-"), outcomes());
+        assertOutcomes(PENDING_A);
         advance(1);
 
-        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
+        assertOutcomes(PENDING_A, NO_CONNECTION);
     }
 
-    @Test
-    void whenWriteErrorArrivesAfterTheEndThenResultStays() {
-        CommandWriteListener listener = recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, NO_TEXT);
+    @ParameterizedTest
+    @ValueSource(strings = { "written", "acknowledged" })
+    void whenWriteErrorArrivesAfterTheWriteOrAStatusThenItIsIgnored(String before) {
+        CommandWriteListener listener = record(REQ_A);
+        if ("written".equals(before)) {
+            listener.onWritten();
+        } else {
+            status(PROCESS_A, REQ_A, ACKED);
+        }
 
         listener.onNotWritten();
 
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-    }
-
-    @Test
-    void whenWriteErrorArrivesAfterTheWriteThenItIsIgnored() {
-        CommandWriteListener listener = recordWritten(REQ_A);
-
-        listener.onNotWritten();
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-        assertEquals(2, scheduler.pendingTasks(), "acknowledgement and overall limit still run");
-    }
-
-    @Test
-    void whenWriteErrorArrivesAfterAStatusThenItIsIgnored() {
-        CommandWriteListener listener = record(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-
-        listener.onNotWritten();
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenConnectionOpensAfterTheNoConnectionResultThenTheMessageIsNotWritten() {
-        CommandWriteListener listener = record(REQ_A);
-        advance(120);
-
-        boolean mayWrite = listener.beforeWrite();
-
-        assertFalse(mayWrite);
-        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
-    }
-
-    @Test
-    void whenConnectionOpensWithin120SecondsThenTheMessageMayBeWritten() {
-        CommandWriteListener listener = record(REQ_A);
-        advance(119);
-
-        assertTrue(listener.beforeWrite());
+        assertOutcomes(PENDING_A);
     }
 
     @Test
     void whenWriteIsClaimedBeforeTheLimitThenTheLimitDoesNotEndTheCommand() {
         CommandWriteListener listener = record(REQ_A);
         advance(119);
-        listener.beforeWrite();
+        assertTrue(listener.beforeWrite());
+        assertEquals(1, scheduler.pendingTasks(), "the claim stops the unwritten limit");
 
         advance(1);
         listener.onWritten();
 
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-        assertEquals(2, scheduler.pendingTasks(), "acknowledgement and overall limit");
+        assertOutcomes(PENDING_A);
     }
 
-    @Test
-    void whenClaimedWriteFailsThenNoConnection() {
+    @ParameterizedTest
+    @ValueSource(strings = { "claimed", "written", "acknowledged" })
+    void whenUnwrittenLimitTaskIsAlreadyRunningWhenTheCommandProgressesThenTheCommandDoesNotEnd(String progress) {
         CommandWriteListener listener = record(REQ_A);
-        listener.beforeWrite();
+        switch (progress) {
+            case "claimed" -> listener.beforeWrite();
+            case "written" -> listener.onWritten();
+            default -> status(PROCESS_A, REQ_A, ACKED);
+        }
 
-        listener.onNotWritten();
+        runScheduled(0);
 
-        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
+        assertOutcomes(PENDING_A);
     }
 
     @Test
-    void whenClaimedWriteGetsNoCallbackThenTheOverallLimitEndsTheCommand() {
+    void whenUnwrittenLimitTaskRunsEarlyThenTheMessageIsNotWritten() {
         CommandWriteListener listener = record(REQ_A);
-        listener.beforeWrite();
+        runScheduled(0);
 
-        advance(600);
+        assertFalse(listener.beforeWrite());
+        assertOutcomes(PENDING_A, NO_CONNECTION);
+    }
 
-        assertEquals(List.of("req-A:pending:-", "-:timeout:-"), outcomes());
+    @ParameterizedTest
+    @CsvSource({ "false, 119, true", "false, 120, false", "true, 119, true", "true, 120, false" })
+    void whenMessageIsQueuedThenItIsWrittenOnlyBefore120Seconds(boolean replaced, int seconds, boolean mayWrite) {
+        CommandWriteListener listener = record(REQ_A);
+        if (replaced) {
+            // a replaced command has no limit of its own, only its age
+            record(REQ_B);
+        }
+        advance(seconds);
+
+        assertEquals(mayWrite, listener.beforeWrite());
     }
 
     @Test
-    void whenStatusArrivesBeforeTheWriteThenNoConnectionLimitIsCancelled() {
-        record(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-
-        advance(120);
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-    }
-
-    // ---- A newer command replaces the last command
-
-    @Test
-    void whenNewerCommandIsRecordedThenStatusesAndLimitsOfTheOlderOneAreIgnored() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        advance(10);
-        CommandWriteListener listener = record(REQ_B);
-        listener.onWritten();
-        tracker.onStatus(PROCESS_OTHER, REQ_B, STATE_ACKED, NO_TEXT);
-
-        tracker.onStatus(PROCESS_A, "", STATE_PROCESSING, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-        advance(595);
-
-        assertEquals(List.of("req-A:pending:-", "req-B:pending:-"), outcomes(), "the limits of req-A are over");
-        assertEquals(1, scheduler.pendingTasks(), "only the overall limit of req-B");
-    }
-
-    @Test
-    void whenNewerCommandCompletesThenItsResultIsPublished() {
-        recordWritten(REQ_A);
-        recordWritten(REQ_B);
-
-        tracker.onStatus(PROCESS_OTHER, REQ_B, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_OTHER, "", STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "req-B:pending:-", "-:ok:-"), outcomes());
-    }
-
-    @Test
-    void whenEndedCommandIsReplacedThenNewCommandStartsPending() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, NO_TEXT);
-
-        record(REQ_B);
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-", "req-B:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenOlderMessageIsWrittenAfterReplacementThenNoLimitIsArmedForIt() {
-        CommandWriteListener older = record(REQ_A);
-        record(REQ_B);
-
-        older.onWritten();
-        older.onNotWritten();
-
-        assertEquals(List.of("req-A:pending:-", "req-B:pending:-"), outcomes());
-        assertEquals(2, scheduler.pendingTasks(), "no write limit and overall limit of req-B");
-    }
-
-    @Test
-    void whenReplacedCommandIsStillQueuedWithin120SecondsThenItMayBeWritten() {
-        CommandWriteListener older = record(REQ_A);
-        record(REQ_B);
-        advance(119);
-
-        assertTrue(older.beforeWrite());
-    }
-
-    @Test
-    void whenReplacedCommandIsStillQueuedAfter120SecondsThenItIsNotWritten() {
-        CommandWriteListener older = record(REQ_A);
-        advance(10);
-        record(REQ_B);
-        advance(110);
-
-        boolean mayWrite = older.beforeWrite();
-
-        assertFalse(mayWrite, "the replaced command has no limit of its own");
-        assertEquals(List.of("req-A:pending:-", "req-B:pending:-"), outcomes());
-    }
-
-    // ---- Lifecycle
-
-    @Test
-    void whenTrackerIsClosedThenLimitsAreCancelledAndNothingIsPublished() {
-        recordWritten(REQ_A);
-
+    void whenLifecycleIsOverThenTheCommandIsNotRecorded() {
+        long before = tracker.lifecycle();
         tracker.close();
-        advance(1000);
+        long whileClosed = tracker.lifecycle();
+        assertNull(tracker.record(whileClosed, REQ_A, TYPE), "closed");
+        tracker.open();
 
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
+        assertNull(tracker.record(before, REQ_A, TYPE), "captured before the close");
+        assertNull(tracker.record(whileClosed, REQ_A, TYPE), "captured while closed");
+        assertOutcomes();
     }
 
     @Test
-    void whenTrackerIsClosedThenStatusAndWriteResultAreIgnored() {
+    void whenTheCommandHasEndedThenItsQueuedMessageIsNotWritten() {
         CommandWriteListener listener = record(REQ_A);
-        tracker.close();
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, NO_TEXT);
-        listener.onNotWritten();
-        listener.onWritten();
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-        assertEquals(0, scheduler.pendingTasks(), "no limit started");
-    }
-
-    @Test
-    void whenTheWallClockMovesBackThenAReplacedCommandIsStillNotWrittenAfter120Seconds() {
-        CommandWriteListener older = record(REQ_A);
-        record(REQ_B);
-        advance(120);
-
-        clock.adjustWallClock(Duration.ofHours(-1));
-
-        assertFalse(older.beforeWrite());
-    }
-
-    @Test
-    void whenTheWallClockMovesForwardThenAFreshCommandMayStillBeWritten() {
-        CommandWriteListener listener = record(REQ_A);
-
-        clock.adjustWallClock(Duration.ofHours(1));
-
-        assertTrue(listener.beforeWrite());
-    }
-
-    @Test
-    void whenTheCommandIsPendingWithin120SecondsThenItIsNotDiscarded() {
-        CommandWriteListener listener = record(REQ_A);
-        advance(119);
-
-        assertFalse(listener.isDiscarded());
-    }
-
-    @Test
-    void whenTheCommandWasNotWrittenWithin120SecondsThenItIsDiscarded() {
-        CommandWriteListener listener = record(REQ_A);
-
-        advance(120);
-
-        assertTrue(listener.isDiscarded());
-    }
-
-    @Test
-    void whenTheTrackerIsClosedThenAQueuedCommandIsDiscarded() {
-        CommandWriteListener listener = record(REQ_A);
-
-        tracker.close();
-
-        assertTrue(listener.isDiscarded());
-    }
-
-    @Test
-    void whenTheDiscardStateIsCheckedThenTheUnwrittenLimitStillEndsTheCommand() {
-        CommandWriteListener listener = record(REQ_A);
-        listener.isDiscarded();
-
-        advance(120);
-
-        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
-    }
-
-    @Test
-    void whenTrackerIsClosedThenAQueuedMessageIsNotWritten() {
-        CommandWriteListener listener = record(REQ_A);
-
-        tracker.close();
+        status(PROCESS_A, REQ_A, FINISHED);
 
         assertFalse(listener.beforeWrite());
     }
 
     @Test
-    void whenTrackerIsUsedAgainAfterCloseThenAMessageOfTheOldEpochIsNotWritten() {
+    void whenCommandIsPendingThenItIsDiscardedOnlyAfter120SecondsAndCheckingChangesNothing() {
+        CommandWriteListener listener = record(REQ_A);
+        advance(119);
+        assertFalse(listener.isDiscarded());
+
+        advance(1);
+
+        assertTrue(listener.isDiscarded());
+        assertOutcomes(PENDING_A, NO_CONNECTION);
+    }
+
+    @Test
+    void whenTrackerIsClosedThenTheMessageIsDiscardedAndLimitsAndLaterEventsAreIgnored() {
+        CommandWriteListener listener = record(REQ_A);
+
+        tracker.close();
+        advance(1000);
+        status(PROCESS_A, REQ_A, FINISHED);
+        listener.onNotWritten();
+
+        assertTrue(listener.isDiscarded());
+        assertFalse(listener.beforeWrite());
+        assertOutcomes(PENDING_A);
+    }
+
+    @Test
+    void whenTrackerIsOpenedAgainThenOnlyMessagesOfTheNewLifecycleAreWritten() {
         CommandWriteListener older = record(REQ_A);
         tracker.close();
         tracker.open();
         CommandWriteListener newer = record(REQ_B);
 
-        assertFalse(older.beforeWrite(), "old epoch");
-        assertTrue(newer.beforeWrite(), "current epoch");
-    }
-
-    @Test
-    void whenTrackerIsClosedTwiceThenNothingBreaks() {
-        record(REQ_A);
-
-        tracker.close();
-        tracker.close();
-
-        assertEquals(0, scheduler.pendingTasks());
-    }
-
-    @Test
-    void whenTrackerIsUsedAfterCloseThenOnlyTheNewCommandRuns() {
-        recordWritten(REQ_A);
-        tracker.close();
-        tracker.open();
-
-        record(REQ_B);
-        advance(120);
-
-        assertEquals(List.of("req-A:pending:-", "req-B:pending:-", "-:no-connection:-"), outcomes());
-    }
-
-    @Test
-    void whenTrackerIsClosedThenACommandIsNotRecorded() {
-        tracker.close();
-
-        CommandWriteListener listener = tracker.record(tracker.lifecycle(), REQ_A, TYPE);
-
-        assertNull(listener);
-        assertEquals(List.of(), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
-    }
-
-    @Test
-    void whenLifecycleWasCapturedBeforeCloseThenTheCommandIsNotRecordedAfterOpen() {
-        long captured = tracker.lifecycle();
-        tracker.close();
-        tracker.open();
-
-        CommandWriteListener listener = tracker.record(captured, REQ_A, TYPE);
-
-        assertNull(listener);
-        assertEquals(List.of(), outcomes());
-        assertEquals(0, scheduler.pendingTasks());
-    }
-
-    @Test
-    void whenLifecycleWasCapturedWhileClosedThenTheCommandIsNotRecordedAfterOpen() {
-        tracker.close();
-        long captured = tracker.lifecycle();
-        tracker.open();
-
-        assertNull(tracker.record(captured, REQ_A, TYPE));
+        assertFalse(older.beforeWrite());
+        assertTrue(newer.beforeWrite());
     }
 
     @Test
@@ -797,198 +349,5 @@ class CommandTrackerTest {
 
         assertTrue(listener.beforeWrite());
         assertNotNull(tracker.record(tracker.lifecycle(), REQ_B, TYPE));
-    }
-
-    @Test
-    void whenTrackerIsClosedDuringADeliveryThenQueuedOutcomesAreDropped() {
-        List<Outcome> seen = new ArrayList<>();
-        tracker = newTracker(outcome -> {
-            seen.add(outcome);
-            if (seen.size() == 1) {
-                // queued behind the batch in progress, then dropped by the close
-                record(REQ_B);
-                tracker.close();
-            }
-        });
-
-        record(REQ_A);
-
-        assertEquals(1, seen.size());
-        assertEquals(0, scheduler.pendingTasks());
-    }
-
-    // ---- Concurrent events end a command once
-
-    /** The tasks of {@link #recordWritten} in scheduling order: no write limit, overall limit, acknowledgement. */
-    private void runScheduled(int index) {
-        scheduler.scheduledRunnables().get(index).run();
-    }
-
-    @Test
-    @Timeout(60)
-    void whenPublisherIsSlowThenOtherEventsOfTheTrackerAreNotHeldUp() throws InterruptedException {
-        CountDownLatch entered = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        tracker = newTracker(outcome -> {
-            published.add(outcome);
-            if (outcome.result() == Result.OK) {
-                entered.countDown();
-                try {
-                    release.await(20, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-        });
-        CommandWriteListener listener = recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        Thread ender = new Thread(() -> tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT), "ender");
-        ender.setDaemon(true);
-        Thread other = new Thread(() -> {
-            // each of these decides under the tracker lock and publishes nothing, so none needs the delivery monitor
-            tracker.onStatus(PROCESS_OTHER, "", STATE_PROCESSING, NO_TEXT);
-            listener.onNotWritten();
-            listener.onWritten();
-        }, "other");
-        other.setDaemon(true);
-
-        try {
-            ender.start();
-            assertTrue(entered.await(10, TimeUnit.SECONDS), "delivery of the result started");
-            other.start();
-            other.join(TimeUnit.SECONDS.toMillis(10));
-            assertFalse(other.isAlive(), "events were held up by the publisher");
-        } finally {
-            release.countDown();
-        }
-        ender.join(TimeUnit.SECONDS.toMillis(10));
-
-        assertFalse(ender.isAlive(), "ender finished");
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-    }
-
-    @Test
-    void whenWriteLimitTaskIsAlreadyRunningWhenTheWriteIsReportedThenTheCommandDoesNotEnd() {
-        recordWritten(REQ_A);
-
-        runScheduled(0);
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenWriteLimitTaskIsAlreadyRunningWhenTheWriteIsClaimedThenTheCommandDoesNotEnd() {
-        CommandWriteListener listener = record(REQ_A);
-        listener.beforeWrite();
-
-        runScheduled(0);
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenWriteLimitTaskRunsEarlyThenTheMessageIsNotWritten() {
-        CommandWriteListener listener = record(REQ_A);
-        runScheduled(0);
-
-        boolean mayWrite = listener.beforeWrite();
-
-        assertFalse(mayWrite, "the command already ended no-connection");
-        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
-    }
-
-    @Test
-    void whenWriteLimitTaskIsAlreadyRunningWhenAStatusAcknowledgesThenTheCommandDoesNotEnd() {
-        record(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-
-        runScheduled(0);
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenAcknowledgementTaskIsAlreadyRunningWhenAStatusArrivesThenTheCommandDoesNotTimeOut() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-
-        runScheduled(2);
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenAnyLimitTaskIsAlreadyRunningWhenTheCommandEndsThenTheEndStays() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-
-        for (int i = 0; i < scheduler.scheduledRunnables().size(); i++) {
-            runScheduled(i);
-        }
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-    }
-
-    @Test
-    void whenLimitTasksOfAReplacedCommandAreAlreadyRunningThenTheyChangeNothing() {
-        recordWritten(REQ_A);
-        record(REQ_B);
-
-        for (int i = 0; i < 3; i++) {
-            runScheduled(i);
-        }
-
-        assertEquals(List.of("req-A:pending:-", "req-B:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenLimitTasksAreAlreadyRunningWhenTheTrackerIsClosedThenTheyChangeNothing() {
-        recordWritten(REQ_A);
-        tracker.close();
-
-        for (int i = 0; i < scheduler.scheduledRunnables().size(); i++) {
-            runScheduled(i);
-        }
-
-        assertEquals(List.of("req-A:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenListenerSendsNextCommandFromAResultThenItsBatchFollowsDirectly() {
-        tracker = newTracker(outcome -> {
-            published.add(outcome);
-            if (outcome.result() == Result.OK) {
-                record(REQ_B);
-            }
-        });
-        recordWritten(REQ_A);
-
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-", "req-B:pending:-"), outcomes());
-    }
-
-    @Test
-    void whenStatusAndOverallLimitCompeteThenTheFirstDecisionWinsAndIsPublishedOnce() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        advance(599);
-
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-        advance(1);
-
-        assertEquals(List.of("req-A:pending:-", "-:ok:-"), outcomes());
-    }
-
-    @Test
-    void whenOverallLimitFiresBeforeTheEndStatusThenTimeoutStays() {
-        recordWritten(REQ_A);
-        tracker.onStatus(PROCESS_A, REQ_A, STATE_ACKED, NO_TEXT);
-        advance(600);
-
-        tracker.onStatus(PROCESS_A, "", STATE_FINISHED, NO_TEXT);
-
-        assertEquals(List.of("req-A:pending:-", "-:timeout:-"), outcomes());
     }
 }

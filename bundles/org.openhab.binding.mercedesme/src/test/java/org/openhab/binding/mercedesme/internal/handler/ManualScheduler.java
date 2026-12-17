@@ -12,175 +12,82 @@
  */
 package org.openhab.binding.mercedesme.internal.handler;
 
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.AbstractExecutorService;
-import java.util.concurrent.Callable;
-import java.util.concurrent.Delayed;
+import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
+import org.eclipse.jdt.annotation.NonNullByDefault;
+
 /**
- * {@link ManualScheduler} runs scheduled tasks only when a test advances its {@link ManualClock}. Only
- * {@link #schedule(Runnable, long, TimeUnit)} is supported.
- *
- * <p>
- * Not annotated with {@code @NonNullByDefault}: the JDK types it implements carry no null annotations.
+ * {@link ManualScheduler} runs scheduled tasks only when a test advances its monotonic time. Only
+ * {@code schedule(Runnable, long, TimeUnit)} and {@code ScheduledFuture.cancel} are supported.
  *
  * @author Simon Spielmann - Initial contribution
  */
-class ManualScheduler extends AbstractExecutorService implements ScheduledExecutorService {
+@NonNullByDefault
+class ManualScheduler {
 
-    private final class Task implements ScheduledFuture<Object> {
-        private final Runnable runnable;
-        private final long due;
-        boolean cancelled;
-        boolean done;
+    final ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
+    private final List<Runnable> scheduled = new ArrayList<>();
+    // the not yet run and not cancelled tasks with their due time
+    private final Map<Runnable, Long> pending = new LinkedHashMap<>();
+    private long nanos;
 
-        Task(Runnable runnable, long due) {
-            this.runnable = runnable;
-            this.due = due;
-        }
-
-        @Override
-        public long getDelay(TimeUnit unit) {
-            return unit.convert(due - clock.nanoTime(), TimeUnit.NANOSECONDS);
-        }
-
-        @Override
-        public int compareTo(Delayed other) {
-            return Long.compare(getDelay(TimeUnit.NANOSECONDS), other.getDelay(TimeUnit.NANOSECONDS));
-        }
-
-        @Override
-        public boolean cancel(boolean mayInterruptIfRunning) {
-            synchronized (ManualScheduler.this) {
-                if (done || cancelled) {
-                    return false;
-                }
-                cancelled = true;
-                return true;
-            }
-        }
-
-        @Override
-        public boolean isCancelled() {
-            synchronized (ManualScheduler.this) {
-                return cancelled;
-            }
-        }
-
-        @Override
-        public boolean isDone() {
-            synchronized (ManualScheduler.this) {
-                return done || cancelled;
-            }
-        }
-
-        @Override
-        public Object get() {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Object get(long timeout, TimeUnit unit) {
-            throw new UnsupportedOperationException();
-        }
-    }
-
-    private final ManualClock clock;
-    private final List<Task> tasks = new ArrayList<>();
-
-    ManualScheduler(ManualClock clock) {
-        this.clock = clock;
-    }
-
-    @Override
-    public synchronized ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
-        Task task = new Task(command, clock.nanoTime() + unit.toNanos(delay));
-        tasks.add(task);
-        return task;
-    }
-
-    /** Moves the clock in steps from due time to due time and runs every task that becomes due, in order. */
-    void advance(Duration duration) {
-        long target = clock.nanoTime() + duration.toNanos();
-        while (true) {
-            Task next;
+    ManualScheduler() {
+        when(executor.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenAnswer(invocation -> {
+            Runnable task = invocation.getArgument(0);
+            long delay = invocation.<TimeUnit> getArgument(2).toNanos(invocation.<Long> getArgument(1));
             synchronized (this) {
-                next = tasks.stream().filter(t -> !t.cancelled && !t.done && t.due <= target)
-                        .min(Comparator.comparingLong((Task t) -> t.due)).orElse(null);
-                if (next == null) {
-                    break;
+                scheduled.add(task);
+                pending.put(task, nanos + delay);
+            }
+            return mock(ScheduledFuture.class, call -> {
+                synchronized (this) {
+                    pending.remove(task);
                 }
-                next.done = true;
+                return true;
+            });
+        });
+    }
+
+    synchronized long nanoTime() {
+        return nanos;
+    }
+
+    /** Moves the time from due time to due time and runs every task that becomes due, in order. */
+    void advance(Duration duration) {
+        long target = nanoTime() + duration.toNanos();
+        while (true) {
+            Runnable next;
+            synchronized (this) {
+                Map.Entry<Runnable, Long> due = pending.entrySet().stream().filter(e -> e.getValue() <= target)
+                        .min(Map.Entry.comparingByValue()).orElse(null);
+                if (due == null) {
+                    nanos = target;
+                    return;
+                }
+                next = due.getKey();
+                nanos = Math.max(nanos, due.getValue());
+                pending.remove(next);
             }
-            if (next.due > clock.nanoTime()) {
-                clock.advance(Duration.ofNanos(next.due - clock.nanoTime()));
-            }
-            next.runnable.run();
+            next.run();
         }
-        clock.advance(Duration.ofNanos(target - clock.nanoTime()));
     }
 
-    /**
-     * Every task ever scheduled, in scheduling order, also cancelled and finished ones. A test runs one of them to
-     * play a task that the real scheduler had already started when the cancel arrived.
-     */
+    /** Every task ever scheduled in order, also cancelled ones: a test runs one that was already running. */
     synchronized List<Runnable> scheduledRunnables() {
-        return tasks.stream().map(t -> t.runnable).toList();
+        return List.copyOf(scheduled);
     }
 
-    /** Number of tasks that are neither run nor cancelled. */
     synchronized int pendingTasks() {
-        return (int) tasks.stream().filter(t -> !t.cancelled && !t.done).count();
-    }
-
-    @Override
-    public void execute(Runnable command) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public <V> ScheduledFuture<V> schedule(Callable<V> callable, long delay, TimeUnit unit) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public ScheduledFuture<?> scheduleAtFixedRate(Runnable command, long initialDelay, long period, TimeUnit unit) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public ScheduledFuture<?> scheduleWithFixedDelay(Runnable command, long initialDelay, long delay, TimeUnit unit) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public void shutdown() {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public List<Runnable> shutdownNow() {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public boolean isShutdown() {
-        return false;
-    }
-
-    @Override
-    public boolean isTerminated() {
-        return false;
-    }
-
-    @Override
-    public boolean awaitTermination(long timeout, TimeUnit unit) {
-        throw new UnsupportedOperationException();
+        return pending.size();
     }
 }
