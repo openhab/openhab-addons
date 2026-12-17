@@ -200,6 +200,7 @@ public class SpeedtestHandler extends BaseThingHandler {
         } else {
             switch (getOperatingSystemType()) {
                 case WINDOWS:
+                case BSD:
                     speedTestCommand = "";
                     break;
                 case LINUX:
