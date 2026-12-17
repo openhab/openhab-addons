@@ -415,7 +415,6 @@ public class Connection {
     }
 
     private void exchangeToken(String cookieDomain) throws ConnectionException {
-        this.connectionRenewalTime = 0;
         // Amazon answers the exchange for the domain asked for, so the request has to name the domain whose
         // cookies are wanted - not the retail domain of the account.
         String domain = normalizeRetailDomain(cookieDomain);
@@ -443,12 +442,18 @@ public class Connection {
         exchangeToken.response.tokens.cookies.forEach(
                 (responseDomain, cookies) -> cookies.stream().map(cookie -> TOMapper.mapCookie(cookie, responseDomain))
                         .forEach(httpCookie -> cookieStore.add(null, httpCookie)));
-
-        this.connectionRenewalTime = renewalTime(System.currentTimeMillis(), EXPIRES_IN);
     }
 
     private String retailUrlFor(String cookieDomain) {
-        return cookieDomain.equals(loginData.getRetailDomain()) ? getRetailUrl() : "https://www." + cookieDomain;
+        String retailUrl = getRetailUrl();
+        try {
+            String host = new URI(retailUrl).getHost();
+            if (host != null && cookieDomain.equals(normalizeRetailDomain(host))) {
+                return retailUrl;
+            }
+        } catch (URISyntaxException ignored) {
+        }
+        return "https://www." + cookieDomain;
     }
 
     public String getAccessToken() throws ConnectionException {
@@ -494,6 +499,8 @@ public class Connection {
                 if (!verifyLogin()) {
                     throw new ConnectionException("Verify login failed after token exchange");
                 }
+                // The session only counts as renewed once the API accepted the exchanged cookies.
+                this.connectionRenewalTime = renewalTime(System.currentTimeMillis(), EXPIRES_IN);
                 // Keep the retail cookies used by the activity and messaging channels alive as well. The session
                 // is already renewed, so a failure here must not take the account offline.
                 if (!apiCookieDomain.equals(retailDomain)) {

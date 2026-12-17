@@ -18,6 +18,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
@@ -71,7 +72,6 @@ public class ConnectionForeignDomainSessionTest {
     private static final String EXCHANGE_TOKEN_URI = "www.amazon.com/ap/exchangetoken";
     private static final String RETAIL_EXCHANGE_TOKEN_URI = "www.amazon.de/ap/exchangetoken";
 
-    private static final String NEXT_TOKEN = "{\"access_token\":\"token\",\"expires_in\":3600}";
     private static final String REGISTERED_AS_APP = "{\"response\":{\"success\":{\"tokens\":{\"bearer\":"
             + "{\"access_token\":\"token\",\"refresh_token\":\"refresh\"}}}}}";
     private static final String USERS_ME = "{\"marketPlaceDomainName\":\"https://www.amazon.de\"}";
@@ -81,7 +81,9 @@ public class ConnectionForeignDomainSessionTest {
     private final Map<String, Request> requestsByUri = new ConcurrentHashMap<>();
     private final Map<String, List<HttpCookie>> sentCookiesByUri = new ConcurrentHashMap<>();
     private final Map<String, String> requestBodies = new ConcurrentHashMap<>();
+    private final Map<String, Integer> requestCounts = new ConcurrentHashMap<>();
     private final Set<String> failingUris = new HashSet<>();
+    private long tokenExpiresIn = 3600;
     private @NonNullByDefault({}) Connection connection;
 
     @BeforeEach
@@ -138,6 +140,47 @@ public class ConnectionForeignDomainSessionTest {
     }
 
     @Test
+    public void aFailedRetailExchangeKeepsTheRenewalInterval() throws ConnectionException {
+        failingUris.add(RETAIL_EXCHANGE_TOKEN_URI);
+        // The defect only shows on the next renewal, so let the access token expire immediately to reach it.
+        tokenExpiresIn = 0;
+        connection.getLoginData()
+                .deserialize(storedSession("amazon.de", "https://www.amazon.de", "https://eu-api-alexa.amazon.com"));
+
+        connection.renewTokens();
+        // The failed retail exchange must not cause the API host cookies to be exchanged again.
+        connection.renewTokens();
+
+        assertThat(requestCount(EXCHANGE_TOKEN_URI), is(1));
+    }
+
+    @Test
+    public void aFailedVerificationKeepsTheRenewalDue() {
+        failingUris.add(API_HOST + CUSTOMER_STATUS_PATH);
+        tokenExpiresIn = 0;
+        connection.getLoginData()
+                .deserialize(storedSession("amazon.de", "https://www.amazon.de", "https://eu-api-alexa.amazon.com"));
+
+        // Both renewals have to repeat the exchange: a failed verification must not postpone it.
+        assertThrows(ConnectionException.class, connection::renewTokens);
+        assertThrows(ConnectionException.class, connection::renewTokens);
+
+        assertThat(requestCount(EXCHANGE_TOKEN_URI), is(2));
+    }
+
+    @Test
+    public void aMarketplaceChangeExchangesAtTheNewRetailHost() throws ConnectionException {
+        // the retail domain changed, but the stored retail URL still points to the previous marketplace
+        connection.getLoginData()
+                .deserialize(storedSession("amazon.fr", "https://www.amazon.de", "https://eu-api-alexa.amazon.com"));
+
+        connection.renewTokens();
+
+        assertThat(requestBodies, hasKey("www.amazon.fr/ap/exchangetoken"));
+        assertThat(requestBodies.get("www.amazon.fr/ap/exchangetoken"), containsString("domain=.amazon.fr"));
+    }
+
+    @Test
     public void renewalOfAnAmazonComAccountExchangesOnce() throws ConnectionException {
         connection.getLoginData()
                 .deserialize(storedSession("amazon.com", "https://www.amazon.com", "https://alexa.amazon.com"));
@@ -177,6 +220,7 @@ public class ConnectionForeignDomainSessionTest {
             return request;
         }).when(request).body(any());
         doAnswer(invocation -> {
+            requestCounts.merge(hostAndPath(uri), 1, Integer::sum);
             BufferingResponseListener listener = invocation.getArgument(0);
             Answer answer = answerFor(uri, sentCookies);
             Response response = response(request, answer.status());
@@ -203,12 +247,21 @@ public class ConnectionForeignDomainSessionTest {
         return switch (hostAndPath(uri)) {
             case EXCHANGE_TOKEN_URI -> new Answer(200, exchangeResponse(".amazon.com", AT_MAIN));
             case RETAIL_EXCHANGE_TOKEN_URI -> new Answer(200, exchangeResponse(".amazon.de", "at-acbde"));
-            case "api.amazon.com/auth/token" -> new Answer(200, NEXT_TOKEN);
+            case "www.amazon.fr/ap/exchangetoken" -> new Answer(200, exchangeResponse(".amazon.fr", "at-acbfr"));
+            case "api.amazon.com/auth/token" -> new Answer(200, nextToken());
             case "api.amazon.com/auth/register" -> new Answer(200, REGISTERED_AS_APP);
             case "alexa.amazon.com/api/users/me" -> new Answer(200, USERS_ME);
             case "alexa.amazon.com/api/endpoints" -> new Answer(200, ENDPOINTS);
             default -> new Answer(200, "{}");
         };
+    }
+
+    private String nextToken() {
+        return "{\"access_token\":\"token\",\"expires_in\":" + tokenExpiresIn + "}";
+    }
+
+    private int requestCount(String uri) {
+        return requestCounts.getOrDefault(uri, 0);
     }
 
     private static String exchangeResponse(String cookieDomain, String cookieName) {
