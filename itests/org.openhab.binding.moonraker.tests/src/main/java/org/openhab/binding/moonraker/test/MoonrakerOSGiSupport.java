@@ -33,6 +33,7 @@ import org.openhab.core.items.GenericItem;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.events.ItemEventFactory;
 import org.openhab.core.library.items.NumberItem;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.test.java.JavaOSGiTest;
 import org.openhab.core.test.storage.VolatileStorageService;
 import org.openhab.core.thing.ChannelUID;
@@ -148,5 +149,14 @@ abstract class MoonrakerOSGiSupport extends JavaOSGiTest {
 
     protected void state(GenericItem item, String state) {
         waitForAssert(() -> assertEquals(state, item.getState().toString()), 10000, 50);
+    }
+
+    protected static double quantityValue(GenericItem item, String unit) {
+        var quantity = assertInstanceOf(QuantityType.class, item.getState());
+        var converted = quantity.toUnit(unit);
+        if (converted == null) {
+            return fail("Cannot convert " + item.getName() + " state " + quantity + " to " + unit);
+        }
+        return converted.doubleValue();
     }
 }

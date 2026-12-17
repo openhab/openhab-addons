@@ -89,31 +89,24 @@ public final class FakeMoonrakerServer implements AutoCloseable {
         jetty.addConnector(connector);
         ContextHandler context = new ContextHandler("/proxy");
         jetty.setHandler(context);
-        WebSocketUpgradeHandler upgrade = WebSocketUpgradeHandler.from(jetty, context, container -> {
-            container.addMapping("/websocket", (request, response, callback) -> {
-                record(request, "/websocket", "");
-                URI redirect = upgradeRedirect.get();
-                if (redirect != null) {
-                    response.setStatus(302);
-                    response.getHeaders().put(HttpHeader.LOCATION, redirect.toString());
-                } else if (!available || !webSocketsAvailable) {
-                    response.setStatus(503);
-                } else if (!authorized(request)) {
-                    response.setStatus(401);
-                } else {
-                    return new FakeMoonrakerWebSocket(this);
-                }
-                callback.succeeded();
-                return null;
-            });
-        });
-        upgrade.setHandler(new Handler.Abstract() {
-            @Override
-            public boolean handle(@NonNullByDefault({}) Request request, @NonNullByDefault({}) Response response,
-                    @NonNullByDefault({}) Callback callback) throws Exception {
-                return handleHttp(request, response, callback);
-            }
-        });
+        WebSocketUpgradeHandler upgrade = WebSocketUpgradeHandler.from(jetty, context,
+                container -> container.addMapping("/websocket", (request, response, callback) -> {
+                    record(request, "/websocket", "");
+                    URI redirect = upgradeRedirect.get();
+                    if (redirect != null) {
+                        response.setStatus(302);
+                        response.getHeaders().put(HttpHeader.LOCATION, redirect.toString());
+                    } else if (!available || !webSocketsAvailable) {
+                        response.setStatus(503);
+                    } else if (unauthorized(request)) {
+                        response.setStatus(401);
+                    } else {
+                        return new FakeMoonrakerWebSocket(this);
+                    }
+                    callback.succeeded();
+                    return null;
+                }));
+        upgrade.setHandler(new HttpHandler());
         context.setHandler(upgrade);
         jetty.start();
     }
@@ -228,176 +221,180 @@ public final class FakeMoonrakerServer implements AutoCloseable {
         sockets.forEach(socket -> socket.notification(notification, null));
     }
 
-    private boolean handleHttp(Request request, Response response, Callback callback) throws Exception {
-        String path = Request.getPathInContext(request);
-        String body = "POST".equals(request.getMethod()) ? Content.Source.asString(request, StandardCharsets.UTF_8)
-                : "";
-        record(request, path, body);
+    private final class HttpHandler extends Handler.Abstract {
+        @Override
+        public boolean handle(@NonNullByDefault({}) Request request, @NonNullByDefault({}) Response response,
+                @NonNullByDefault({}) Callback callback) throws Exception {
+            String path = Request.getPathInContext(request);
+            String body = "POST".equals(request.getMethod()) ? Content.Source.asString(request, StandardCharsets.UTF_8)
+                    : "";
+            record(request, path, body);
 
-        if (!available || consume(error, path)) {
-            send(response, callback, 503, "{}");
-            return true;
-        }
-        if (consume(notFound, path)) {
-            send(response, callback, 404, "{}");
-            return true;
-        }
-        if (consume(malformed, path)) {
-            send(response, callback, 200, "{malformed");
-            return true;
-        }
-        if ("/access/login".equals(path) || "/access/refresh_jwt".equals(path)) {
-            authenticate(path, response, callback, body);
-            return true;
-        }
-        if (!authorized(request)) {
-            send(response, callback, 401, "{}");
-            return true;
-        }
-
-        if ("/printer/objects/query".equals(path)) {
-            DelayedQuery pending = delay.getAndSet(null);
-            JsonObject snapshot = query(request);
-            awaitRelease(pending);
-            if (pending != null && pending.fail()) {
+            if (!available || consume(error, path)) {
                 send(response, callback, 503, "{}");
+                return true;
+            }
+            if (consume(notFound, path)) {
+                send(response, callback, 404, "{}");
+                return true;
+            }
+            if (consume(malformed, path)) {
+                send(response, callback, 200, "{malformed");
+                return true;
+            }
+            if ("/access/login".equals(path) || "/access/refresh_jwt".equals(path)) {
+                authenticate(path, response, callback, body);
+                return true;
+            }
+            if (unauthorized(request)) {
+                send(response, callback, 401, "{}");
+                return true;
+            }
+
+            if ("/printer/objects/query".equals(path)) {
+                DelayedQuery pending = delay.getAndSet(null);
+                JsonObject snapshot = query(request);
+                awaitRelease(pending);
+                if (pending != null && pending.fail()) {
+                    send(response, callback, 503, "{}");
+                } else {
+                    result(response, callback, snapshot);
+                }
+                return true;
+            }
+
+            JsonElement result = switch (path) {
+                case "/server/info" -> printer.info();
+                case "/printer/info" -> FakePrinter.fixture("printer");
+                case "/printer/objects/list" -> printer.names();
+                case "/server/files/metadata" -> FakePrinter.fixture("metadata");
+                case "/machine/proc_stats" -> FakePrinter.fixture("system");
+                case "/server/files/directory" -> FakePrinter.fixture("disk");
+                case "/printer/print/start" -> {
+                    String filename = FakePrinter.json(body).get("filename").getAsString();
+                    publish(printer.job("printing", filename, 0, 0));
+                    yield new JsonPrimitive("ok");
+                }
+                case "/printer/print/pause", "/printer/print/resume", "/printer/print/cancel" -> {
+                    String state = switch (path) {
+                        case "/printer/print/pause" -> "paused";
+                        case "/printer/print/resume" -> "printing";
+                        default -> "cancelled";
+                    };
+                    publish(printer.jobTransition(state));
+                    yield new JsonPrimitive("ok");
+                }
+                case "/printer/gcode/script" -> {
+                    awaitRelease(commandDelay.getAndSet(null));
+                    gcode(FakePrinter.json(body).get("script").getAsString());
+                    yield new JsonPrimitive("ok");
+                }
+                default -> null;
+            };
+            if (result == null) {
+                send(response, callback, 404, "{}");
             } else {
-                result(response, callback, snapshot);
+                result(response, callback, result);
             }
             return true;
         }
 
-        JsonElement result = switch (path) {
-            case "/server/info" -> printer.info();
-            case "/printer/info" -> FakePrinter.fixture("printer");
-            case "/printer/objects/list" -> printer.names();
-            case "/server/files/metadata" -> FakePrinter.fixture("metadata");
-            case "/machine/proc_stats" -> FakePrinter.fixture("system");
-            case "/server/files/directory" -> FakePrinter.fixture("disk");
-            case "/printer/print/start" -> {
-                String filename = FakePrinter.json(body).get("filename").getAsString();
-                publish(printer.job("printing", filename, 0, 0));
-                yield new JsonPrimitive("ok");
-            }
-            case "/printer/print/pause", "/printer/print/resume", "/printer/print/cancel" -> {
-                String state = switch (path) {
-                    case "/printer/print/pause" -> "paused";
-                    case "/printer/print/resume" -> "printing";
-                    default -> "cancelled";
-                };
-                publish(printer.jobTransition(state));
-                yield new JsonPrimitive("ok");
-            }
-            case "/printer/gcode/script" -> {
-                awaitRelease(commandDelay.getAndSet(null));
-                gcode(FakePrinter.json(body).get("script").getAsString());
-                yield new JsonPrimitive("ok");
-            }
-            default -> null;
-        };
-        if (result == null) {
-            send(response, callback, 404, "{}");
-        } else {
-            result(response, callback, result);
-        }
-        return true;
-    }
-
-    private void gcode(String script) {
-        if (script.startsWith("SET_HEATER_TEMPERATURE HEATER=")) {
-            String[] fields = script.split(" ");
-            String heater = fields[1].substring("HEATER=".length());
-            double target = Double.parseDouble(fields[2].substring("TARGET=".length()));
-            JsonObject patch = new JsonObject();
-            JsonObject values = new JsonObject();
-            values.addProperty("target", target);
-            patch.add(heater, values);
-            publish(patch);
-        } else if (script.startsWith("M106 S")) {
-            double fraction = Double.parseDouble(script.substring("M106 S".length())) / 255;
-            publish(FakePrinter.json("{\"fan\":{\"speed\":" + fraction + "}}"));
-        } else if (script.startsWith("M220 S") || script.startsWith("M221 S")) {
-            String factor = script.startsWith("M220 S") ? "speed_factor" : "extrude_factor";
-            double value = Double.parseDouble(script.substring(6)) / 100;
-            publish(FakePrinter.json("{\"gcode_move\":{\"" + factor + "\":" + value + "}}"));
-        }
-    }
-
-    private JsonObject query(Request request) {
-        JsonObject selection = new JsonObject();
-        for (var field : Request.extractQueryParameters(request)) {
-            String attributes = field.getValue();
-            if (attributes == null || attributes.isEmpty()) {
-                selection.add(field.getName(), JsonNull.INSTANCE);
-            } else {
-                JsonArray names = new JsonArray();
-                Arrays.stream(attributes.split(",")) //
-                        .forEachOrdered(names::add);
-                selection.add(field.getName(), names);
+        private void gcode(String script) {
+            if (script.startsWith("SET_HEATER_TEMPERATURE HEATER=")) {
+                String[] fields = script.split(" ");
+                String heater = fields[1].substring("HEATER=".length());
+                double target = Double.parseDouble(fields[2].substring("TARGET=".length()));
+                JsonObject patch = new JsonObject();
+                JsonObject values = new JsonObject();
+                values.addProperty("target", target);
+                patch.add(heater, values);
+                publish(patch);
+            } else if (script.startsWith("M106 S")) {
+                double fraction = Double.parseDouble(script.substring("M106 S".length())) / 255;
+                publish(FakePrinter.json("{\"fan\":{\"speed\":" + fraction + "}}"));
+            } else if (script.startsWith("M220 S") || script.startsWith("M221 S")) {
+                String factor = script.startsWith("M220 S") ? "speed_factor" : "extrude_factor";
+                double value = Double.parseDouble(script.substring(6)) / 100;
+                publish(FakePrinter.json("{\"gcode_move\":{\"" + factor + "\":" + value + "}}"));
             }
         }
-        return printer.snapshot(selection);
-    }
 
-    private static void awaitRelease(@Nullable DelayedQuery pending) throws InterruptedException, IOException {
-        if (pending != null) {
-            pending.captured().countDown();
-            if (!pending.release().await(8, TimeUnit.SECONDS)) {
-                throw new IOException("Test did not release its delayed response");
+        private JsonObject query(Request request) {
+            JsonObject selection = new JsonObject();
+            for (var field : Request.extractQueryParameters(request)) {
+                String attributes = field.getValue();
+                if (attributes == null || attributes.isEmpty()) {
+                    selection.add(field.getName(), JsonNull.INSTANCE);
+                } else {
+                    JsonArray names = new JsonArray();
+                    Arrays.stream(attributes.split(",")) //
+                            .forEachOrdered(names::add);
+                    selection.add(field.getName(), names);
+                }
+            }
+            return printer.snapshot(selection);
+        }
+
+        private static void awaitRelease(@Nullable DelayedQuery pending) throws InterruptedException, IOException {
+            if (pending != null) {
+                pending.captured().countDown();
+                if (!pending.release().await(8, TimeUnit.SECONDS)) {
+                    throw new IOException("Test did not release its delayed response");
+                }
             }
         }
+
+        private void authenticate(String path, Response response, Callback callback, String body) {
+            JsonObject submitted = FakePrinter.json(body);
+            boolean login = "/access/login".equals(path);
+            boolean valid = login
+                    ? authentication == Authentication.CREDENTIALS
+                            && new JsonPrimitive("printer-user").equals(submitted.get("username"))
+                            && new JsonPrimitive("printer-password").equals(submitted.get("password"))
+                    : refreshAccepted && new JsonPrimitive("refresh-token").equals(submitted.get("refresh_token"));
+            if (!valid) {
+                send(response, callback, 401, "{}");
+                return;
+            }
+            JsonObject tokens = new JsonObject();
+            issuedGeneration = tokenGeneration.get();
+            tokens.addProperty("token", "access-" + issuedGeneration);
+            if (login) {
+                tokens.addProperty("refresh_token", "refresh-token");
+            }
+            result(response, callback, tokens);
+        }
+
+        private static boolean consume(AtomicReference<@Nullable String> fault, String path) {
+            String armed = fault.get();
+            return path.equals(armed) && fault.compareAndSet(armed, null);
+        }
+
+        private static void result(Response response, Callback callback, JsonElement value) {
+            JsonObject envelope = new JsonObject();
+            envelope.add("result", value);
+            send(response, callback, 200, envelope.toString());
+        }
+
+        private static void send(Response response, Callback callback, int status, String body) {
+            response.setStatus(status);
+            response.getHeaders().put(HttpHeader.CONTENT_TYPE, "application/json");
+            Content.Sink.write(response, true, body, callback);
+        }
     }
 
-    private void authenticate(String path, Response response, Callback callback, String body) {
-        JsonObject submitted = FakePrinter.json(body);
-        boolean login = "/access/login".equals(path);
-        boolean valid = login
-                ? authentication == Authentication.CREDENTIALS
-                        && new JsonPrimitive("printer-user").equals(submitted.get("username"))
-                        && new JsonPrimitive("printer-password").equals(submitted.get("password"))
-                : refreshAccepted && new JsonPrimitive("refresh-token").equals(submitted.get("refresh_token"));
-        if (!valid) {
-            send(response, callback, 401, "{}");
-            return;
-        }
-        JsonObject tokens = new JsonObject();
-        issuedGeneration = tokenGeneration.get();
-        tokens.addProperty("token", "access-" + issuedGeneration);
-        if (login) {
-            tokens.addProperty("refresh_token", "refresh-token");
-        }
-        result(response, callback, tokens);
-    }
-
-    private boolean authorized(Request request) {
+    private boolean unauthorized(Request request) {
         return switch (authentication) {
-            case TRUSTED -> true;
-            case API_KEY -> "printer-key".equals(request.getHeaders().get("X-Api-Key"));
-            case JWT, CREDENTIALS -> issuedGeneration == tokenGeneration.get()
-                    && ("Bearer access-" + issuedGeneration).equals(request.getHeaders().get(HttpHeader.AUTHORIZATION));
+            case TRUSTED -> false;
+            case API_KEY -> !"printer-key".equals(request.getHeaders().get("X-Api-Key"));
+            case JWT, CREDENTIALS -> issuedGeneration != tokenGeneration.get() || !("Bearer access-" + issuedGeneration)
+                    .equals(request.getHeaders().get(HttpHeader.AUTHORIZATION));
         };
     }
 
     private void record(Request request, String path, String body) {
         requests.add(new RecordedRequest(path, request.getMethod(), request.getHeaders().get("X-Api-Key"),
                 request.getHeaders().get(HttpHeader.AUTHORIZATION), body, request.getHttpURI().getQuery()));
-    }
-
-    private static boolean consume(AtomicReference<@Nullable String> fault, String path) {
-        String armed = fault.get();
-        return path.equals(armed) && fault.compareAndSet(armed, null);
-    }
-
-    private static void result(Response response, Callback callback, JsonElement value) {
-        JsonObject envelope = new JsonObject();
-        envelope.add("result", value);
-        send(response, callback, 200, envelope.toString());
-    }
-
-    private static void send(Response response, Callback callback, int status, String body) {
-        response.setStatus(status);
-        response.getHeaders().put(HttpHeader.CONTENT_TYPE, "application/json");
-        Content.Sink.write(response, true, body, callback);
     }
 
     @Override

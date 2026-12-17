@@ -117,12 +117,12 @@ public class PrinterConfiguration {
         if (url != null) {
             try {
                 URI parsed = URI.create(url.strip());
-                String scheme = parsed.getScheme();
-                if (scheme != null && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                        && parsed.getHost() != null && parsed.getRawUserInfo() == null && parsed.getRawQuery() == null
+                String rawScheme = parsed.getScheme();
+                String scheme = rawScheme == null ? "" : rawScheme.toLowerCase(Locale.ROOT);
+                if (("http".equals(scheme) || "https".equals(scheme)) && parsed.getHost() != null
+                        && parsed.getRawUserInfo() == null && parsed.getRawQuery() == null
                         && parsed.getRawFragment() == null && parsed.getPort() != 0 && parsed.getPort() <= 65535) {
-                    return URI.create(scheme.toLowerCase(Locale.ROOT) + ":"
-                            + parsed.getRawSchemeSpecificPart().replaceAll("/+$", ""));
+                    return URI.create(scheme + ":" + parsed.getRawSchemeSpecificPart().replaceAll("/+$", ""));
                 }
             } catch (IllegalArgumentException ignored) {
                 // URI syntax errors may contain the original input.
@@ -139,7 +139,7 @@ public class PrinterConfiguration {
         String secret = nonBlank(password);
         int modes = (key == null ? 0 : 1) + (access == null && refresh == null ? 0 : 1)
                 + (user == null && secret == null ? 0 : 1);
-        if (modes > 1 || (access == null && refresh != null) || (user == null) != (secret == null)) {
+        if (modes > 1 || (access == null && refresh != null)) {
             throw new InvalidConfiguration("@text/offline.configuration.authentication");
         }
         if (key != null) {
@@ -148,7 +148,13 @@ public class PrinterConfiguration {
         if (access != null) {
             return new JwtConfiguration(access, refresh);
         }
-        return user != null && secret != null ? new CredentialsConfiguration(user, secret) : new TrustedConfiguration();
+        if (user == null && secret == null) {
+            return new TrustedConfiguration();
+        }
+        if (user == null || secret == null) {
+            throw new InvalidConfiguration("@text/offline.configuration.authentication");
+        }
+        return new CredentialsConfiguration(user, secret);
     }
 
     private static @Nullable String nonBlank(@Nullable String value) {

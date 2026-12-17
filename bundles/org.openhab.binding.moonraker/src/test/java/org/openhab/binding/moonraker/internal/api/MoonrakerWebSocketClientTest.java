@@ -66,9 +66,10 @@ class MoonrakerWebSocketClientTest {
 
     @Test
     void failsSubscriptionOnJsonRpcError() {
-        var client = new MoonrakerWebSocketClient(event -> {
-        });
-        client.onWebSocketText("{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":503}}");
-        assertTrue(client.subscriptionResult().isCompletedExceptionally());
+        try (var client = new MoonrakerWebSocketClient(event -> {
+        })) {
+            client.onWebSocketText("{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":503}}");
+            assertTrue(client.subscriptionResult().isCompletedExceptionally());
+        }
     }
 }

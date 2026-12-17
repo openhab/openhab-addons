@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.moonraker.test.server.FakeMoonrakerServer.Authentication;
 import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
-import org.openhab.core.library.types.QuantityType;
 
 /**
  * @author Martin Grześlowski - Initial contribution
@@ -52,17 +51,12 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
         state(printing, "ON");
         state(slicer, "PrusaSlicer");
         fake.publish(fake.printer().job("printing", "models/test cube.gcode", 0.25, 1800));
-        waitForAssert(
-                () -> assertEquals(5400.0,
-                        assertInstanceOf(QuantityType.class, remaining.getState()).toUnit("s").doubleValue(), 0.001),
-                10000, 50);
+        waitForAssert(() -> assertEquals(5400.0, quantityValue(remaining, "s"), 0.001), 10000, 50);
 
         fake.publish(json("{\"extruder\":{\"temperature\":190},\"extruder1\":{\"temperature\":205}}"));
         waitForAssert(() -> {
-            assertEquals(190.0,
-                    assertInstanceOf(QuantityType.class, firstExtruder.getState()).toUnit("°C").doubleValue(), 0.001);
-            assertEquals(205.0,
-                    assertInstanceOf(QuantityType.class, otherExtruder.getState()).toUnit("°C").doubleValue(), 0.001);
+            assertEquals(190.0, quantityValue(firstExtruder, "°C"), 0.001);
+            assertEquals(205.0, quantityValue(otherExtruder, "°C"), 0.001);
         }, 10000, 50);
         actions().pausePrint();
         state(printState, "paused");
@@ -71,10 +65,7 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
         state(printState, "printing");
         fake.publish(fake.printer().job("complete", "models/test cube.gcode", 1, 2000));
         state(printState, "complete");
-        waitForAssert(
-                () -> assertEquals(0.0,
-                        assertInstanceOf(QuantityType.class, remaining.getState()).toUnit("s").doubleValue(), 0.001),
-                10000, 50);
+        waitForAssert(() -> assertEquals(0.0, quantityValue(remaining, "s"), 0.001), 10000, 50);
     }
 
     @Test

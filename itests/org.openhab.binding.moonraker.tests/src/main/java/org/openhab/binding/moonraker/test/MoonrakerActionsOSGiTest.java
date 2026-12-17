@@ -80,15 +80,14 @@ public class MoonrakerActionsOSGiTest extends MoonrakerOSGiSupport {
             assertTrue(scripts.stream().anyMatch(script -> script.contains("G1 Y40 F600")));
             assertTrue(
                     scripts.stream().anyMatch(script -> script.startsWith("SET_HEATER_TEMPERATURE HEATER=extruder1")));
-            assertEquals(200.0, assertInstanceOf(QuantityType.class, heater.getState()).toUnit("°C").doubleValue(),
-                    0.001);
+            assertEquals(200.0, quantityValue(heater, "°C"), 0.001);
         }, 15000, 50);
 
         assertEquals("Start print request accepted for models/test cube.gcode.",
                 PrinterActions.startPrint(actions, "models/test cube.gcode"));
         assertEquals("Printer synchronization requested.", actions.refresh());
         state(print, "printing");
-        assertThrows(IllegalArgumentException.class, () -> actions.homeAll());
+        assertThrows(IllegalArgumentException.class, actions::homeAll);
         command(paused, OnOffType.ON);
         state(print, "paused");
         assertThrows(IllegalArgumentException.class, () -> actions.moveAxis("x", 5, 10));

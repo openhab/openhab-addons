@@ -18,12 +18,14 @@ import static org.openhab.binding.moonraker.internal.channel.PrinterStateTest.js
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Objects;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 
 /**
@@ -35,7 +37,7 @@ class DerivedChannelCalculatorTest {
 
     @Test
     void estimatesJobAndUsesActualTimeAcrossDaylightSavingTransition() {
-        var state = printing("printing", 1800, 0.25);
+        var state = printing(1800, 0.25);
         var result = calculator.print(state, null);
         assertEquals(7200, result.duration());
         assertEquals(5400, result.remaining());
@@ -45,12 +47,12 @@ class DerivedChannelCalculatorTest {
         assertEquals(0.25, result.layerProgress());
         assertEquals(900, result.filamentRemaining());
         assertEquals(75, result.averageLayerTime());
-        assertTrue(calculator.printing(state));
+        assertEquals(Boolean.TRUE, calculator.printing(state));
     }
 
     @Test
     void freezesOnPauseAndObservesCompletionOnce() {
-        var state = printing("printing", 1800, 0.25);
+        var state = printing(1800, 0.25);
         var active = calculator.print(state, null);
         var paused = state.merge(json("""
                 {"print_stats":{"state":"paused"},"virtual_sdcard":{"progress":0.30}}
@@ -58,7 +60,7 @@ class DerivedChannelCalculatorTest {
         var frozen = calculator.print(paused, active);
         assertEquals(active.remaining(), frozen.remaining());
         assertNull(frozen.finishesAt());
-        assertFalse(calculator.printing(paused));
+        assertEquals(Boolean.FALSE, calculator.printing(paused));
         var resumed = paused.merge(json("""
                 {"print_stats":{"state":"printing"}}
                 """), 3, NOW);
@@ -86,7 +88,7 @@ class DerivedChannelCalculatorTest {
 
     @Test
     void prefersSlicerAtLowProgressAndRejectsInvalidInputs() {
-        var state = printing("printing", 10, 0);
+        var state = printing(10, 0);
         assertEquals(1490, calculator.print(state, null).remaining());
         var noMetadata = state.withMetadata(json("{}"), state.job()).merge(json("""
                 {"print_stats":{"info":{"total_layer":null,"current_layer":0},"print_duration":1e999}}
@@ -97,7 +99,7 @@ class DerivedChannelCalculatorTest {
         assertNull(estimate.averageLayerTime());
         assertNull(estimate.remainingLayers());
         assertNull(estimate.layerProgress());
-        var overdue = printing("printing", 2000, 0);
+        var overdue = printing(2000, 0);
         assertEquals(0, calculator.print(overdue, null).remaining());
     }
 
@@ -107,7 +109,7 @@ class DerivedChannelCalculatorTest {
     void evaluatesHeaterTolerance(double target, double measured, double difference, boolean heating,
             boolean atTarget) {
         var heater = calculator.heater(json("{\"target\":" + target + ",\"temperature\":" + measured + "}"));
-        assertEquals(difference, heater.difference(), 0.00001);
+        assertEquals(difference, Objects.requireNonNull(heater.difference()), 0.00001);
         assertEquals(heating, heater.heating());
         assertEquals(atTarget, heater.atTarget());
         assertNull(calculator.heater(json("{\"target\":200}")).atTarget());
@@ -115,20 +117,20 @@ class DerivedChannelCalculatorTest {
 
     @Test
     void calculatesConnectivityHomingFansAndDiskUsage() {
-        var state = printing("printing", 1800, 0.25).withServer(json("""
+        var state = printing(1800, 0.25).withServer(json("""
                 {"klippy_connected":true,"klippy_state":"ready"}
                 """), json("{}"), json("{}"), json("{\"total\":100,\"used\":70}"), NOW);
         state = state.merge(json("""
                 {"toolhead":{"homed_axes":"xyz"},"extruder":{"target":200,"temperature":199},"fan":{"speed":0.25}}
                 """), 2, NOW);
-        assertTrue(calculator.ready(state));
-        assertFalse(calculator.error(state));
-        assertTrue(calculator.heatersActive(state, Set.of("extruder")));
-        assertTrue(calculator.homed(state.component("toolhead"), "xyz"));
-        assertTrue(calculator.fanRunning(state.component("fan")));
+        assertEquals(Boolean.TRUE, calculator.ready(state));
+        assertEquals(Boolean.FALSE, calculator.error(state));
+        assertEquals(Boolean.TRUE, calculator.heatersActive(state, Set.of("extruder")));
+        assertEquals(Boolean.TRUE, calculator.homed(state.component("toolhead"), "xyz"));
+        assertEquals(Boolean.TRUE, calculator.fanRunning(state.component("fan")));
         assertEquals(0.7, calculator.diskUsage(state));
         var failed = state.merge(json("{\"print_stats\":{\"state\":\"error\"}}"), 3, NOW);
-        assertTrue(calculator.error(failed));
+        assertEquals(Boolean.TRUE, calculator.error(failed));
         assertNull(calculator
                 .diskUsage(failed.withServer(json("{}"), json("{}"), json("{}"), json("{\"total\":0}"), NOW)));
 
@@ -141,15 +143,15 @@ class DerivedChannelCalculatorTest {
         assertFalse(delta.containsKey("print#progress"));
         assertFalse(delta.containsKey("fan#rpm"));
         assertFalse(delta.containsKey("server#diskUsage"));
-        assertEquals("ON", values.get("server#webSocketConnected").toString());
+        assertEquals(OnOffType.ON, values.get("server#webSocketConnected"));
         assertEquals(25, assertInstanceOf(QuantityType.class, values.get("print#progress")).doubleValue());
     }
 
-    private static PrinterState printing(String status, double elapsed, double progress) {
+    private static PrinterState printing(double elapsed, double progress) {
         var state = new PrinterState().merge(json("""
-                {"print_stats":{"filename":"cube.gcode","state":"%s","print_duration":%s,"total_duration":%s,
+                {"print_stats":{"filename":"cube.gcode","state":"printing","print_duration":%s,"total_duration":%s,
                 "filament_used":100,"info":{"current_layer":25,"total_layer":100}},"virtual_sdcard":{"progress":%s}}
-                """.formatted(status, elapsed, elapsed + 100, progress)), 1, NOW);
+                """.formatted(elapsed, elapsed + 100, progress)), 1, NOW);
         return state.withMetadata(json("{\"estimated_time\":1500,\"filament_total\":1000}"), state.job());
     }
 

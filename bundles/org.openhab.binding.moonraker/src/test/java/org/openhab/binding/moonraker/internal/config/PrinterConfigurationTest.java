@@ -53,8 +53,8 @@ class PrinterConfigurationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "hostname", "ftp://hostname", "http://host:99999", "http://user:password@hostname",
-            "https://hostname?token=secret", "http://hostname/#fragment" })
+    @ValueSource(strings = { "hostname", "ftp://hostname", "https://host:99999", "https://user:password@hostname",
+            "https://hostname?token=secret", "https://hostname/#fragment" })
     void rejectsUnsupportedUrls(String url) {
         var config = new PrinterConfiguration();
         config.url = url;

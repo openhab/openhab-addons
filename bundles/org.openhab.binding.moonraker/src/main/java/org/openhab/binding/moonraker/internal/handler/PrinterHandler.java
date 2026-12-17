@@ -810,11 +810,11 @@ public final class PrinterHandler extends BaseThingHandler {
         while (true) {
             PendingCommand pending;
             synchronized (communicationLock) {
-                pending = connection.pendingCommands.pollFirst();
-                if (pending == null) {
+                if (connection.pendingCommands.isEmpty()) {
                     connection.runningCommands = false;
                     return;
                 }
+                pending = connection.pendingCommands.removeFirst();
             }
             try {
                 pending.action().accept(connection);
@@ -831,8 +831,8 @@ public final class PrinterHandler extends BaseThingHandler {
     }
 
     private static void discardCommands(Connection connection) {
-        PendingCommand pending;
-        while ((pending = connection.pendingCommands.pollFirst()) != null) {
+        while (!connection.pendingCommands.isEmpty()) {
+            PendingCommand pending = connection.pendingCommands.removeFirst();
             pending.result().completeExceptionally(new IllegalStateException("Moonraker connection changed"));
         }
     }
