@@ -192,6 +192,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private final Object lock = new Object();
     private final Map<String, State> published = new ConcurrentHashMap<>();
     private volatile long lifecycle;
+    static final long NOT_SERVING = -1;
 
     private double pendingLimitAmps;
     private long lastProfileSentAt;
@@ -218,12 +219,12 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     @Override
     public void initialize() {
+        OcppConnectorConfiguration config = getConfigAs(OcppConnectorConfiguration.class);
         synchronized (published) {
             lifecycle++;
             published.clear();
+            connectorId = config.connectorId;
         }
-        OcppConnectorConfiguration config = getConfigAs(OcppConnectorConfiguration.class);
-        connectorId = config.connectorId;
         forceTxDefaultProfile = config.forceTxDefaultProfile;
         disableSmartCharging = config.disableSmartCharging;
         profileMinIntervalMs = config.profileMinIntervalMs;
@@ -340,6 +341,16 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 poll.cancel(false);
             }
             pendingPoll = null;
+        }
+    }
+
+    /**
+     * @return the current run if this handler still serves {@code connectorId}, else {@link #NOT_SERVING}; taken
+     *         together with the route so a message cannot land in a run that serves another connector
+     */
+    long runServing(int connectorId) {
+        synchronized (published) {
+            return this.connectorId == connectorId ? lifecycle : NOT_SERVING;
         }
     }
 
@@ -1028,8 +1039,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         return value >= 0 && value <= 3 ? value : null;
     }
 
-    public void onStatusNotification(StatusNotificationRequest request) {
-        long started = lifecycle;
+    public void onStatusNotification(long started, StatusNotificationRequest request) {
         ChargePointStatus status = request.getStatus();
         if (status != null) {
             publish(started, CHANNEL_STATUS, new StringType(status.name()));
@@ -1044,28 +1054,14 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 publish(started, CHANNEL_CHARGING, OnOffType.from(CHARGING_ACTIVE.contains(status)));
             }
             if (status == ChargePointStatus.Available) {
-                // Available means no active transaction.
-                Integer stale = transactionId;
-                if (stale != null) {
-                    forgotten = new ForgottenTransaction(stale, meterStart, externalStartWh);
-                    transactionId = null;
-                    meterStart = null;
-                    externalStartWh = null;
-                    publish(started, CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
-                    OcppChargePointHandler cp = chargePoint;
-                    if (cp != null) {
-                        cp.transactionCompleted(stale);
-                    }
-                    carryLimitPastTransaction();
-                }
+                forgetOpenTransaction(started);
             }
             armStuckWatchdog(status);
         }
         updateStatus(ThingStatus.ONLINE);
     }
 
-    public void onMeterValues(MeterValuesRequest request) {
-        long started = lifecycle;
+    public void onMeterValues(long started, MeterValuesRequest request) {
         Map<String, State> states = meterValues.toStates(request);
         ensureDynamicChannels(states.keySet());
         states.forEach((channelId, state) -> publish(started, channelId, state));
@@ -1125,60 +1121,90 @@ public class OcppConnectorHandler extends BaseThingHandler {
         }
     }
 
-    public void onTransactionStarted(StartTransactionRequest request, int transactionId) {
-        long started = lifecycle;
-        abandonRemoteStart();
-        this.transactionId = transactionId;
+    public void onTransactionStarted(long started, StartTransactionRequest request, int transactionId) {
+        Integer meterStart = request.getMeterStart();
+        // Without a reading at the start the session falls back to the charger's own register.
+        Double external = isLinked(CHANNEL_EXTERNAL_ENERGY) ? externalEnergyWh : null;
+        synchronized (published) {
+            if (started != lifecycle) {
+                return;
+            }
+            abandonRemoteStart();
+            this.transactionId = transactionId;
+            if (meterStart != null) {
+                this.meterStart = meterStart;
+            }
+            externalStartWh = external;
+            OcppChargePointHandler cp = chargePoint;
+            if (external != null && cp != null) {
+                cp.rememberExternalStart(transactionId, external);
+            }
+        }
         publish(started, CHANNEL_TRANSACTION_ID, new DecimalType(transactionId));
         String idTag = request.getIdTag();
         if (idTag != null) {
             publish(started, CHANNEL_ID_TAG, new StringType(idTag));
         }
-        Integer meterStart = request.getMeterStart();
         if (meterStart != null) {
-            this.meterStart = meterStart;
             publish(started, CHANNEL_METER_START, new QuantityType<>(meterStart, Units.WATT_HOUR));
         }
         ZonedDateTime timestamp = request.getTimestamp();
         if (timestamp != null) {
             publish(started, CHANNEL_TIMESTAMP_START, new DateTimeType(timestamp));
         }
-        // Without a reading at the start the session falls back to the charger's own register.
-        Double external = isLinked(CHANNEL_EXTERNAL_ENERGY) ? externalEnergyWh : null;
-        externalStartWh = external;
-        OcppChargePointHandler cp = chargePoint;
-        if (external != null && cp != null) {
-            cp.rememberExternalStart(transactionId, external);
-        }
     }
 
-    public void onTransactionStopped(StopTransactionRequest request) {
-        long started = lifecycle;
+    public void onTransactionStopped(long started, StopTransactionRequest request) {
         Integer meterStop = request.getMeterStop();
         Integer stopped = request.getTransactionId();
-        ForgottenTransaction late = forgotten;
-        if (late != null && stopped != null && late.transactionId() == stopped) {
-            forgotten = null;
+        synchronized (published) {
+            if (started != lifecycle) {
+                return;
+            }
+            ForgottenTransaction late = forgotten;
+            if (late != null && stopped != null && late.transactionId() == stopped) {
+                forgotten = null;
+                if (meterStop != null) {
+                    publish(started, CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
+                }
+                if (transactionId == null) {
+                    publish(started, CHANNEL_SESSION_ENERGY,
+                            sessionEnergy(meterStop, late.meterStart(), late.externalStart()));
+                }
+                publishStopTimestamp(started, request);
+                return;
+            }
+            Integer start = meterStart;
             if (meterStop != null) {
                 publish(started, CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
             }
-            if (transactionId == null) {
-                publish(started, CHANNEL_SESSION_ENERGY,
-                        sessionEnergy(meterStop, late.meterStart(), late.externalStart()));
-            }
+            publish(started, CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, start, externalStartWh));
+            meterStart = null;
+            externalStartWh = null;
             publishStopTimestamp(started, request);
-            return;
+            this.transactionId = null;
+            publish(started, CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
         }
-        Integer start = meterStart;
-        if (meterStop != null) {
-            publish(started, CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
+        carryLimitPastTransaction();
+    }
+
+    /** Available means no transaction is running, so one still open here never had its StopTransaction. */
+    private void forgetOpenTransaction(long started) {
+        synchronized (published) {
+            Integer stale = transactionId;
+            if (started != lifecycle || stale == null) {
+                return;
+            }
+            forgotten = new ForgottenTransaction(stale, meterStart, externalStartWh);
+            transactionId = null;
+            meterStart = null;
+            externalStartWh = null;
+            publish(started, CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
+            OcppChargePointHandler cp = chargePoint;
+            if (cp != null) {
+                cp.transactionCompleted(stale);
+            }
         }
-        publish(started, CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, start, externalStartWh));
-        meterStart = null;
-        externalStartWh = null;
-        publishStopTimestamp(started, request);
-        this.transactionId = null;
-        publish(started, CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
         carryLimitPastTransaction();
     }
 
