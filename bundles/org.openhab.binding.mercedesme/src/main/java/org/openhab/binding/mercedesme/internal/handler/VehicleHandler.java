@@ -427,9 +427,11 @@ public class VehicleHandler extends BaseThingHandler {
                         }
                         Double vehicleCelsius = roundToHalfDegreeCelsius(command);
                         if (vehicleCelsius != null) {
+                            // one snapshot per command, a full update can replace the zones meanwhile
+                            List<Integer> reportedZones = List.copyOf(temperaturePointsStorage.keySet());
                             SortedMap<Integer, Double> celsiusByZone = new TreeMap<>();
                             for (int zoneNumber = Zone.frontLeft_VALUE; zoneNumber <= Zone.rear2Center_VALUE; zoneNumber++) {
-                                if (temperaturePointsStorage.containsKey(zoneNumber)) {
+                                if (reportedZones.contains(zoneNumber)) {
                                     celsiusByZone.put(zoneNumber, vehicleCelsius);
                                 }
                             }
@@ -724,13 +726,14 @@ public class VehicleHandler extends BaseThingHandler {
             given.put(Zone.rearRight_VALUE, rearRight);
         }
         // Convert all values first: one unusable value stops the whole call, even for a zone the vehicle lacks
+        List<Integer> reportedZones = List.copyOf(temperaturePointsStorage.keySet());
         SortedMap<Integer, Double> celsiusByZone = new TreeMap<>();
         for (Map.Entry<Integer, Number> entry : given.entrySet()) {
             Double celsius = toHalfDegreeCelsius(entry.getValue());
             if (celsius == null) {
                 return false;
             }
-            if (temperaturePointsStorage.containsKey(entry.getKey())) {
+            if (reportedZones.contains(entry.getKey())) {
                 celsiusByZone.put(entry.getKey(), celsius);
             } else {
                 logger.debug("Temperature zone {} not reported by the vehicle, skipped", entry.getKey());
