@@ -78,6 +78,7 @@ public class SpeedtestHandler extends BaseThingHandler {
     private volatile int initId = 0;
     private @Nullable Integer speedTestRunningInitId;
     private final Object lifecycleLock = new Object();
+    private static final long COMMAND_TIMEOUT_MILLIS = 60000;
 
     // Retry of a failed initialization, guarded by lifecycleLock
     static final long INIT_RETRY_INITIAL_MINUTES = 1;
@@ -87,7 +88,26 @@ public class SpeedtestHandler extends BaseThingHandler {
     private enum VersionCheck {
         OK,
         WRONG_TOOL,
-        NO_OUTPUT
+        FAILED
+    }
+
+    /**
+     * Output and exit status of a command. The exit status is {@link #NOT_COMPLETED} if the command could not be
+     * started, timed out or was interrupted.
+     */
+    record CommandResult(String output, int exitStatus) {
+        static final int NOT_COMPLETED = -1;
+        // POSIX shell exit statuses for a command that could not be executed or was not found
+        static final int CANNOT_EXECUTE = 126;
+        static final int NOT_FOUND = 127;
+
+        static CommandResult notCompleted() {
+            return new CommandResult("", NOT_COMPLETED);
+        }
+
+        boolean failedToRun() {
+            return exitStatus == NOT_COMPLETED || exitStatus == CANNOT_EXECUTE || exitStatus == NOT_FOUND;
+        }
     }
 
     public static final String[] SHELL_WINDOWS = new String[] { "cmd" };
@@ -209,7 +229,7 @@ public class SpeedtestHandler extends BaseThingHandler {
             if (versionCheck == VersionCheck.WRONG_TOOL || !isCurrentInitId(currentInitId)) {
                 return;
             }
-            if (versionCheck == VersionCheck.NO_OUTPUT) {
+            if (versionCheck == VersionCheck.FAILED) {
                 logger.debug("Speedtest CLI did not return its version");
                 scheduleInitializationRetry(currentInitId);
                 return;
@@ -342,20 +362,23 @@ public class SpeedtestHandler extends BaseThingHandler {
      * Gets the version information from speedtest, this is really for debug in the event they change things
      */
     private VersionCheck getSpeedTestVersion(int currentInitId) {
-        String versionString = doExecuteRequest(" -V", String.class);
-        if ((versionString != null) && !versionString.isBlank()) {
-            int newLI = versionString.indexOf(System.lineSeparator());
-            String versionLine = newLI >= 0 ? versionString.substring(0, newLI) : versionString.strip();
-            if (versionString.contains("Speedtest by Ookla")) {
-                logger.debug("Speedtest Version: {}", versionLine);
-                return VersionCheck.OK;
-            } else {
-                updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
-                        "@text/offline.configuration-error.type");
-                return VersionCheck.WRONG_TOOL;
-            }
+        CommandResult result = doExecuteRequest(" -V", CommandResult.class);
+        String versionString = result != null ? result.output() : "";
+        int newLI = versionString.indexOf(System.lineSeparator());
+        String versionLine = newLI >= 0 ? versionString.substring(0, newLI) : versionString.strip();
+        if (versionString.contains("Speedtest by Ookla")) {
+            logger.debug("Speedtest Version: {}", versionLine);
+            return VersionCheck.OK;
         }
-        return VersionCheck.NO_OUTPUT;
+        if (result == null || versionString.isBlank() || result.failedToRun()) {
+            // e.g. "Text file busy" while the executable is being replaced: retry
+            logger.debug("Speedtest CLI could not be run (exit status {}): {}",
+                    result != null ? result.exitStatus() : "-", versionLine);
+            return VersionCheck.FAILED;
+        }
+        updateStatusIfCurrent(currentInitId, ThingStatusDetail.CONFIGURATION_ERROR,
+                "@text/offline.configuration-error.type");
+        return VersionCheck.WRONG_TOOL;
     }
 
     /**
@@ -662,7 +685,11 @@ public class SpeedtestHandler extends BaseThingHandler {
     }
 
     protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
-        String dataOut = executeCmd(speedTestCommand + arguments);
+        CommandResult result = runCommand(speedTestCommand + arguments, COMMAND_TIMEOUT_MILLIS);
+        if (type == CommandResult.class) {
+            return type.cast(result);
+        }
+        String dataOut = result.output();
         if (type == String.class) {
             @SuppressWarnings("unchecked")
             T obj = (T) dataOut;
@@ -770,11 +797,11 @@ public class SpeedtestHandler extends BaseThingHandler {
     /**
      * Executes a given command and returns back the String data of stdout.
      */
-    private String executeCmd(String commandLine) {
-        return executeCmd(commandLine, 60000);
+    String executeCmd(String commandLine, long timeoutMillis) {
+        return runCommand(commandLine, timeoutMillis).output();
     }
 
-    String executeCmd(String commandLine, long timeoutMillis) {
+    CommandResult runCommand(String commandLine, long timeoutMillis) {
         String[] cmdArray;
         String[] shell;
         logger.debug("Passing to shell for parsing command.");
@@ -798,12 +825,12 @@ public class SpeedtestHandler extends BaseThingHandler {
                 break;
             default:
                 logger.debug("OS: Unknown ({})", getOperatingSystemName());
-                return "";
+                return CommandResult.notCompleted();
         }
 
         if (cmdArray.length == 0) {
             logger.debug("Empty command received, not executing");
-            return "";
+            return CommandResult.notCompleted();
         }
 
         logger.debug("The command to be executed will be '{}'", Arrays.asList(cmdArray));
@@ -813,7 +840,7 @@ public class SpeedtestHandler extends BaseThingHandler {
             process = new ProcessBuilder(cmdArray).redirectErrorStream(true).start();
         } catch (IOException | SecurityException e) {
             logger.debug("An exception occurred while executing '{}': '{}'", Arrays.asList(cmdArray), e.getMessage());
-            return "";
+            return CommandResult.notCompleted();
         }
         try {
             // The CLI must never wait for input, e.g. for an interactive license prompt
@@ -830,32 +857,33 @@ public class SpeedtestHandler extends BaseThingHandler {
                         timeoutMillis);
                 terminateProcess(process);
                 output.cancel(true);
-                return "";
+                return CommandResult.notCompleted();
             }
             long remainingNanos = deadline - System.nanoTime();
             if (remainingNanos <= 0) {
                 terminateProcess(process);
                 output.cancel(true);
-                return "";
+                return CommandResult.notCompleted();
             }
-            return output.get(remainingNanos, TimeUnit.NANOSECONDS);
+            String out = output.get(remainingNanos, TimeUnit.NANOSECONDS);
+            return new CommandResult(out, process.exitValue());
         } catch (InterruptedException e) {
             terminateProcess(process);
             output.cancel(true);
             Thread.currentThread().interrupt();
             logger.debug("Interrupted while waiting for the process ('{}') to finish", commandLine);
-            return "";
+            return CommandResult.notCompleted();
         } catch (TimeoutException e) {
             logger.debug("Timed out while collecting process output for '{}'", commandLine);
             terminateProcess(process);
             output.cancel(true);
-            return "";
+            return CommandResult.notCompleted();
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             logger.debug("Exception while collecting process output for '{}': {}", commandLine,
                     cause == null ? e.getMessage() : cause.getMessage());
             terminateProcess(process);
-            return "";
+            return CommandResult.notCompleted();
         }
     }
 

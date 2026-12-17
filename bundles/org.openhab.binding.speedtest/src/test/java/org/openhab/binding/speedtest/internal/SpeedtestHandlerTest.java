@@ -87,6 +87,8 @@ class SpeedtestHandlerTest {
               "result": { "persisted": false }
             }
             """, ResultContainer.class);
+    private static final SpeedtestHandler.CommandResult VERSION = new SpeedtestHandler.CommandResult(
+            "Speedtest by Ookla 1.2.0.84 (ea6b6773cf) Linux/x86_64-linux-musl" + System.lineSeparator(), 0);
     private static final ResultContainer RATE_LIMITED = new Gson().fromJson("""
             {
               "type": "log",
@@ -385,6 +387,53 @@ class SpeedtestHandlerTest {
         ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
         assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, lastStatus.getStatusDetail());
         assertEquals("@text/offline.configuration-error.server", lastStatus.getDescription());
+    }
+
+    @Test
+    void versionProbeThatCouldNotRunIsRetried() throws Exception {
+        NoVersionHandler handler = createNoVersionHandler("sh: 1: /usr/bin/speedtest: Text file busy", 126);
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        try {
+            handler.initialize();
+            assertNotNull(handler.retries.poll(1, TimeUnit.SECONDS));
+        } finally {
+            handler.dispose();
+        }
+        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, lastStatus.getStatusDetail());
+        assertEquals("@text/offline.communication-error.init", lastStatus.getDescription());
+    }
+
+    @Test
+    void versionProbeOfOtherToolIsConfigurationError() throws Exception {
+        NoVersionHandler handler = createNoVersionHandler("speedtest: error: unrecognized arguments: -V", 2);
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        try {
+            handler.initialize();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (reportedStatuses.size() < 2) {
+                assertTrue(System.nanoTime() - deadline < 0, "Status not updated");
+                Thread.sleep(10);
+            }
+        } finally {
+            handler.dispose();
+        }
+        ThingStatusInfo lastStatus = reportedStatuses.get(reportedStatuses.size() - 1);
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, lastStatus.getStatusDetail());
+        assertEquals("@text/offline.configuration-error.type", lastStatus.getDescription());
+        assertTrue(handler.retries.isEmpty());
+    }
+
+    private NoVersionHandler createNoVersionHandler(String version, int exitStatus) {
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put("execPath", "test-speedtest");
+        configuration.put("refreshInterval", 0);
+        when(thing.getConfiguration()).thenReturn(new Configuration(configuration));
+        NoVersionHandler handler = new NoVersionHandler(thing, timeZoneProvider);
+        handler.version = version;
+        handler.exitStatus = exitStatus;
+        handler.setCallback(callback);
+        return handler;
     }
 
     @Test
@@ -693,7 +742,7 @@ class SpeedtestHandlerTest {
 
         @Override
         protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
-            if (type == String.class) {
+            if (type == SpeedtestHandler.CommandResult.class) {
                 versionRequestThread.set(Thread.currentThread());
                 versionRequestStarted.countDown();
                 boolean interrupted = false;
@@ -709,7 +758,7 @@ class SpeedtestHandlerTest {
                     Thread.currentThread().interrupt();
                 }
                 versionRequestFinished.countDown();
-                return type.cast("Speedtest by Ookla 1.0" + System.lineSeparator());
+                return type.cast(VERSION);
             }
 
             ResultsContainerServerList serverList = new ResultsContainerServerList();
@@ -745,8 +794,8 @@ class SpeedtestHandlerTest {
         @Override
         protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
             this.arguments.add(arguments);
-            if (type == String.class && arguments.contains("-V")) {
-                return type.cast("Speedtest by Ookla 1.2.0.84 (ea6b6773cf) Linux/x86_64-linux-musl");
+            if (type == SpeedtestHandler.CommandResult.class) {
+                return type.cast(VERSION);
             }
             return type == ResultContainer.class ? type.cast(result) : null;
         }
@@ -757,6 +806,7 @@ class SpeedtestHandlerTest {
         final BlockingQueue<Runnable> retries = new LinkedBlockingQueue<>();
         final List<Long> retryDelays = new CopyOnWriteArrayList<>();
         volatile String version = "";
+        volatile int exitStatus = 0;
 
         NoVersionHandler(Thing thing, TimeZoneProvider timeZoneProvider) {
             super(thing, timeZoneProvider);
@@ -786,9 +836,9 @@ class SpeedtestHandlerTest {
 
         @Override
         protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
-            if (type == String.class && arguments.contains("-V")) {
+            if (type == SpeedtestHandler.CommandResult.class) {
                 versionRequests.incrementAndGet();
-                return type.cast(version);
+                return type.cast(new SpeedtestHandler.CommandResult(version, exitStatus));
             }
             return null;
         }
@@ -810,8 +860,8 @@ class SpeedtestHandlerTest {
 
         @Override
         protected @Nullable <T> T doExecuteRequest(String arguments, Class<T> type) {
-            if (type == String.class) {
-                return type.cast("Speedtest by Ookla 1.0" + System.lineSeparator());
+            if (type == SpeedtestHandler.CommandResult.class) {
+                return type.cast(VERSION);
             }
             if (type == ResultsContainerServerList.class) {
                 ResultsContainerServerList serverList = new ResultsContainerServerList();
