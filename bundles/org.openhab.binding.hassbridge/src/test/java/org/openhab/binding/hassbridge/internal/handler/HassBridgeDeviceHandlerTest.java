@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.hassbridge.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -707,10 +709,13 @@ class HassBridgeDeviceHandlerTest {
     @Test
     void doesNotUpdateStatusWhenDisposedWhileApplyingEntityState() throws ReflectiveOperationException {
         HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
-        // Dispose the handler after the event has passed the entity mapping check, as a concurrent dispose would
-        when(fixture.bridgeHandler.getCachedEntityState(ENTITY_ID)).thenAnswer(invocation -> {
+        fixture.cache(fixture.entityState);
+        // Dispose the handler after the event has passed the entity mapping check and is about to update the status,
+        // as a concurrent dispose would
+        Bridge bridge = fixture.bridge;
+        when(fixture.callback.getBridge(bridge.getUID())).thenAnswer(invocation -> {
             fixture.handler.dispose();
-            return fixture.entityState;
+            return bridge;
         });
 
         fixture.handler.onEntityStateUpdate(fixture.entityState);
@@ -726,6 +731,20 @@ class HassBridgeDeviceHandlerTest {
         fixture.handler.onEntityStateSnapshot(fixture.cache(new EntityState(ENTITY_ID, "21.5", Map.of())));
 
         verify(fixture.callback, never()).statusUpdated(any(Thing.class), any(ThingStatusInfo.class));
+    }
+
+    @Test
+    void readsCachedStatesUnderStatusLock() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        List<Boolean> readUnderLock = new ArrayList<>();
+        when(fixture.bridgeHandler.getCachedEntityState(ENTITY_ID)).thenAnswer(invocation -> {
+            readUnderLock.add(Thread.holdsLock(fixture.handler));
+            return fixture.entityState;
+        });
+
+        fixture.handler.onEntityStateSnapshot(fixture.entityState);
+
+        assertEquals(List.of(true), readUnderLock);
     }
 
     @Test
@@ -748,6 +767,7 @@ class HassBridgeDeviceHandlerTest {
                 Map.of("event_type", new JsonPrimitive("button_pressed")));
         private final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         private final HassBridgeBridgeHandler bridgeHandler = mock(HassBridgeBridgeHandler.class);
+        private final Bridge bridge;
         private final HassBridgeDeviceHandler handler;
         private final Map<String, Set<ChannelUID>> mappings;
 
@@ -763,7 +783,8 @@ class HassBridgeDeviceHandlerTest {
                     .withChannel(channel).build();
             thing.setStatusInfo(ThingStatusInfoBuilder.create(ThingStatus.INITIALIZING).build());
 
-            Bridge bridge = mock(Bridge.class);
+            bridge = mock(Bridge.class);
+            when(bridge.getUID()).thenReturn(bridgeUID);
             when(callback.getBridge(bridgeUID)).thenReturn(bridge);
             when(bridge.getHandler()).thenReturn(bridgeHandler);
             when(callback.isChannelLinked(channelUID)).thenReturn(false);
