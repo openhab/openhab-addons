@@ -209,4 +209,14 @@
 		<state readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="camera-snapshot">
+		<item-type>Image</item-type>
+		<label>Camera Snapshot</label>
+		<description>Still image from the Klipper printer camera.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
 </thing:thing-descriptions>

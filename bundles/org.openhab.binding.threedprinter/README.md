@@ -64,9 +64,10 @@ The reverse proxy must forward HTTP requests and WebSocket upgrades.
 | Username and Password Authentication | `username`                        | Optional |
 | Username and Password Authentication | `password`                        | Optional |
 | Synchronization                      | `refreshInterval`                 | 30 s     |
-| Synchronization                      | `reconnectInterval` (advanced)     | 10 s     |
+| Synchronization                      | `reconnectInterval` (advanced)    | 10 s     |
 | Synchronization                      | `reconnectMaxInterval` (advanced) | 300 s    |
 | Commands                             | `maxPendingCommands` (advanced)   | 32       |
+| Camera                               | `cameraSnapshotUrl`               | Optional |
 
 The command queue limit counts commands waiting to run and accepts integers of at least 1.
 The binding rejects new commands when the queue is full.
@@ -80,6 +81,17 @@ Use the authentication method configured on your Moonraker server.
 
 Use one authentication method per Thing. Use HTTPS for credentials or tokens sent across an untrusted network.
 The connection uses openHAB's default TLS certificate validation.
+
+#### Camera snapshots
+
+Link `camera-snapshot` to an `Image` Item to receive a still image.
+The binding updates a linked snapshot at the Thing's refresh interval and accepts `REFRESH` for an immediate fetch.
+By default it uses the first enabled Moonraker webcam with a usable snapshot URL on the printer host.
+Relative webcam URLs on a direct HTTP Moonraker connection at port 7125 resolve against the printer's HTTP frontend.
+Set **Camera → Camera Snapshot URL** (`cameraSnapshotUrl`) to override discovery, including for a camera on a different host.
+For example, a Snapmaker U1 that exposes a JPEG through Moonraker may use `http://printer:7125/server/files/camera/monitor.jpg`.
+Snapshot requests use HTTP or HTTPS and carry no Moonraker credentials.
+The channel publishes `UNDEF` when an image is unavailable.
 
 ### OctoPrint (`octoprint`)
 

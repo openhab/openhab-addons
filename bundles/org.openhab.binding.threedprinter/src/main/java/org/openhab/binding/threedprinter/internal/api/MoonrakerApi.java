@@ -14,7 +14,9 @@ package org.openhab.binding.threedprinter.internal.api;
 
 import static org.openhab.binding.threedprinter.internal.api.dto.MoonrakerJson.*;
 
+import java.net.URI;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -37,6 +39,12 @@ import com.google.gson.JsonPrimitive;
  */
 @NonNullByDefault
 public final class MoonrakerApi {
+    private static final Set<String> SNAPSHOT_MEDIA_TYPES = Set.of("image/jpeg", "image/png", "image/webp",
+            "image/gif");
+
+    public record CameraSnapshot(byte[] data, String mediaType) {
+    }
+
     private final MoonrakerRestClient rest;
     private final AuthenticationService authentication;
 
@@ -98,6 +106,37 @@ public final class MoonrakerApi {
         }
         String path = "/server/files/gcodes/" + String.join("/", encoded);
         return authenticated(headers -> rest.bytes(path, headers), true);
+    }
+
+    public @Nullable CameraSnapshot cameraSnapshot(@Nullable URI override) {
+        URI url = override != null ? override : discoverCamera();
+        if (url == null) {
+            return null;
+        }
+        var response = rest.snapshot(url);
+        String mediaType = response.getMediaType();
+        if (mediaType == null || !SNAPSHOT_MEDIA_TYPES.contains(mediaType.toLowerCase(Locale.ROOT))
+                || response.getContent().length == 0) {
+            throw new Failure(0, "Camera snapshot response did not contain a supported image");
+        }
+        return new CameraSnapshot(response.getContent(), mediaType.toLowerCase(Locale.ROOT));
+    }
+
+    private @Nullable URI discoverCamera() {
+        if (!(get("/server/webcams/list", Map.of()).get("webcams") instanceof JsonArray webcams)) {
+            throw new Failure(0, "Invalid Moonraker webcam list");
+        }
+        for (JsonElement element : webcams) {
+            JsonObject webcam = object(element);
+            String snapshotUrl = string(webcam, "snapshot_url");
+            if (Boolean.TRUE.equals(bool(webcam, "enabled")) && snapshotUrl != null && !snapshotUrl.isBlank()) {
+                URI url = rest.cameraUrl(snapshotUrl);
+                if (url != null) {
+                    return url;
+                }
+            }
+        }
+        return null;
     }
 
     public Map<String, String> webSocketHeaders() {

@@ -42,10 +42,31 @@ public class KlipperConfiguration {
     public int reconnectInterval = 10;
     public int reconnectMaxInterval = 300;
     public int maxPendingCommands = 32;
+    public @Nullable String cameraSnapshotUrl;
 
     public record ConnectionConfiguration(URI url, Duration timeout) {
         public URI endpoint(String path) {
             return URI.create(url.toASCIIString() + path);
+        }
+
+        public @Nullable URI cameraUrl(String advertisedUrl) {
+            try {
+                URI reference = URI.create(advertisedUrl.strip());
+                if (reference.getRawAuthority() != null && !reference.isAbsolute()) {
+                    return null;
+                }
+                URI origin = url;
+                if (!reference.isAbsolute() && "http".equals(url.getScheme()) && url.getPort() == 7125
+                        && url.getRawPath().isEmpty()) {
+                    // Relative Moonraker webcam URLs use the HTTP frontend on the printer host.
+                    origin = new URI(url.getScheme(), null, url.getHost(), -1, null, null, null);
+                }
+                URI resolved = URI.create(origin.toASCIIString() + "/").resolve(reference);
+                return isHttpEndpoint(resolved) && url.getHost().equalsIgnoreCase(resolved.getHost()) ? resolved : null;
+            } catch (IllegalArgumentException | URISyntaxException e) {
+                // URI syntax errors may contain a token from the snapshot URL.
+                return null;
+            }
         }
 
         public URI webSocketUrl() {
@@ -89,8 +110,15 @@ public class KlipperConfiguration {
     public record CommandConfiguration(int maxPendingCommands) {
     }
 
+    public record CameraConfiguration(@Nullable URI snapshotUrl) {
+        @Override
+        public String toString() {
+            return "CameraConfiguration";
+        }
+    }
+
     public record Groups(ConnectionConfiguration connection, AuthenticationConfiguration authentication,
-            SynchronizationConfiguration synchronization, CommandConfiguration commands) {
+            SynchronizationConfiguration synchronization, CommandConfiguration commands, CameraConfiguration camera) {
     }
 
     public static final class InvalidConfiguration extends IllegalArgumentException {
@@ -115,7 +143,7 @@ public class KlipperConfiguration {
         return new Groups(new ConnectionConfiguration(endpoint, Duration.ofSeconds(timeout)), authentication(),
                 new SynchronizationConfiguration(Duration.ofSeconds(refreshInterval),
                         Duration.ofSeconds(reconnectInterval), Duration.ofSeconds(reconnectMaxInterval)),
-                new CommandConfiguration(maxPendingCommands));
+                new CommandConfiguration(maxPendingCommands), camera());
     }
 
     private URI legacyEndpoint() {
@@ -130,15 +158,35 @@ public class KlipperConfiguration {
         throw new InvalidConfiguration("@text/offline.configuration.url");
     }
 
+    private CameraConfiguration camera() {
+        String configured = nonBlank(cameraSnapshotUrl);
+        if (configured == null) {
+            return new CameraConfiguration(null);
+        }
+        try {
+            URI uri = URI.create(configured);
+            if (isHttpEndpoint(uri)) {
+                return new CameraConfiguration(uri);
+            }
+        } catch (IllegalArgumentException e) {
+            // URI syntax errors may contain a token from the snapshot URL.
+        }
+        throw new InvalidConfiguration("@text/offline.configuration.cameraSnapshotUrl");
+    }
+
+    private static boolean isHttpEndpoint(URI uri) {
+        return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                && uri.getHost() != null && uri.getRawUserInfo() == null && uri.getRawFragment() == null
+                && uri.getPort() != 0 && uri.getPort() <= 65535;
+    }
+
     private static URI parseUrl(@Nullable String url) {
         if (url != null) {
             try {
                 URI parsed = URI.create(url.strip());
                 String rawScheme = parsed.getScheme();
                 String scheme = rawScheme == null ? "" : rawScheme.toLowerCase(Locale.ROOT);
-                if (("http".equals(scheme) || "https".equals(scheme)) && parsed.getHost() != null
-                        && parsed.getRawUserInfo() == null && parsed.getRawQuery() == null
-                        && parsed.getRawFragment() == null && parsed.getPort() != 0 && parsed.getPort() <= 65535) {
+                if (isHttpEndpoint(parsed) && parsed.getRawQuery() == null) {
                     return URI.create(scheme + ":" + parsed.getRawSchemeSpecificPart().replaceAll("/+$", ""));
                 }
             } catch (IllegalArgumentException ignored) {

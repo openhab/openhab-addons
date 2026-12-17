@@ -20,11 +20,13 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.threedprinter.test.server.FakeMoonrakerServer;
 import org.openhab.binding.threedprinter.test.server.FakeMoonrakerServer.Authentication;
 import org.openhab.core.library.items.ImageItem;
 import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
 import org.openhab.core.library.types.RawType;
+import org.openhab.core.types.UnDefType;
 
 /**
  * @author Martin Grześlowski - Initial contribution
@@ -86,6 +88,51 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
         fake.publish(fake.printer().job("complete", "models/test cube.gcode", 1, 2000));
         state(printState, "complete");
         waitForAssert(() -> assertEquals(0.0, quantityValue(remaining, "s"), 0.001), 10000, 50);
+    }
+
+    @Test
+    public void discoversAnEnabledSnapshotAndPublishesItWithoutForwardingCredentials() throws Exception {
+        var fake = start(Authentication.API_KEY, Map.of("apiKey", "printer-key"));
+        online(fake);
+        assertTrue(fake.requests().stream().noneMatch(r -> "/server/webcams/list".equals(r.path())));
+        var snapshot = link(new ImageItem("DiscoveredCamera"), "camera-snapshot");
+        waitForAssert(
+                () -> assertEquals("image/png", assertInstanceOf(RawType.class, snapshot.getState()).getMimeType()));
+
+        assertTrue(fake.requests().stream()
+                .anyMatch(r -> "/server/webcams/list".equals(r.path()) && "printer-key".equals(r.apiKey())));
+        assertTrue(fake.requests().stream().anyMatch(r -> "/camera/discovered.png".equals(r.path())
+                && "action=snapshot".equals(r.query()) && r.apiKey() == null && r.bearer() == null));
+        assertTrue(fake.requests().stream().noneMatch(r -> "/camera/disabled.png".equals(r.path())));
+    }
+
+    @Test
+    public void usesTheManualSnapshotUrlWithoutQueryingMoonrakerWebcams() throws Exception {
+        try (var camera = new FakeMoonrakerServer(Authentication.TRUSTED)) {
+            var fake = start(Authentication.API_KEY,
+                    Map.of("apiKey", "printer-key", "cameraSnapshotUrl", camera.url() + "/camera/manual.png"));
+            online(fake);
+            var snapshot = link(new ImageItem("ManualCamera"), "camera-snapshot");
+            waitForAssert(() -> assertEquals("image/png",
+                    assertInstanceOf(RawType.class, snapshot.getState()).getMimeType()));
+
+            assertTrue(fake.requests().stream().noneMatch(r -> "/server/webcams/list".equals(r.path())));
+            assertTrue(camera.requests().stream()
+                    .anyMatch(r -> "/camera/manual.png".equals(r.path()) && r.apiKey() == null && r.bearer() == null));
+        }
+    }
+
+    @Test
+    public void leavesThePrinterOnlineWhenTheSnapshotUrlDoesNotReturnAnImage() throws Exception {
+        try (var camera = new FakeMoonrakerServer(Authentication.TRUSTED)) {
+            var fake = start(Authentication.TRUSTED, Map.of("cameraSnapshotUrl", camera.url() + "/camera/page"));
+            online(fake);
+            var snapshot = link(new ImageItem("UnavailableCamera"), "camera-snapshot");
+            state(snapshot, UnDefType.UNDEF.toString());
+
+            assertTrue(camera.requests().stream().anyMatch(r -> "/camera/page".equals(r.path())));
+            assertEquals(org.openhab.core.thing.ThingStatus.ONLINE, thing().getStatus());
+        }
     }
 
     @Test

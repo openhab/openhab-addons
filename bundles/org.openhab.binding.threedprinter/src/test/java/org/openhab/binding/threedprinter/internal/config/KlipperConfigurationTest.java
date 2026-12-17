@@ -14,6 +14,7 @@ package org.openhab.binding.threedprinter.internal.config;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.net.URI;
 import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,7 @@ class KlipperConfigurationTest {
         assertEquals(Duration.ofSeconds(10), groups.synchronization().reconnectInterval());
         assertEquals(Duration.ofSeconds(300), groups.synchronization().reconnectMaxInterval());
         assertEquals(32, groups.commands().maxPendingCommands());
+        assertNull(groups.camera().snapshotUrl());
     }
 
     @Test
@@ -52,6 +54,46 @@ class KlipperConfigurationTest {
         config.url = "https://printers.local/klipper";
         assertEquals("wss://printers.local/klipper/websocket",
                 config.validate().connection().webSocketUrl().toString());
+    }
+
+    @Test
+    void acceptsAManualCameraUrlWithAQueryAndRedactsIt() {
+        var config = new KlipperConfiguration();
+        config.url = "http://printer:7125";
+        String snapshotUrl = "https://camera:8443/webcam?action=snapshot&token=secret";
+        config.cameraSnapshotUrl = snapshotUrl;
+        var groups = config.validate();
+
+        assertEquals(URI.create(snapshotUrl), groups.camera().snapshotUrl());
+        assertFalse(groups.toString().contains("secret"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "/snapshot.jpg", "file:///snapshot.jpg", "http://camera:0/snapshot.jpg",
+            "http://username:secret@camera/snapshot.jpg", "http://camera/snapshot.jpg#frame" })
+    void rejectsUnsupportedManualCameraUrls(String snapshotUrl) {
+        var config = new KlipperConfiguration();
+        config.url = "http://printer:7125";
+        config.cameraSnapshotUrl = snapshotUrl;
+        var failure = assertThrows(KlipperConfiguration.InvalidConfiguration.class, config::validate);
+        assertEquals("@text/offline.configuration.cameraSnapshotUrl", failure.getMessage());
+    }
+
+    @Test
+    void resolvesCameraUrlsAgainstThePrinterFrontendAndReverseProxy() {
+        var config = new KlipperConfiguration();
+        config.url = "http://printer:7125";
+        assertEquals(URI.create("http://printer/webcam/?action=snapshot"),
+                config.validate().connection().cameraUrl("/webcam/?action=snapshot"));
+        config.url = "https://printer:8443/klipper";
+        var proxy = config.validate().connection();
+        assertEquals(URI.create("https://printer:8443/klipper/webcam/snapshot.jpg"),
+                proxy.cameraUrl("webcam/snapshot.jpg"));
+        assertEquals(URI.create("http://printer:8080/snapshot.jpg"),
+                proxy.cameraUrl("http://printer:8080/snapshot.jpg"));
+        assertNull(proxy.cameraUrl("http://other-camera/snapshot.jpg"));
+        assertNull(proxy.cameraUrl("//printer/ambiguous.jpg"));
+        assertNull(proxy.cameraUrl("http://user:secret@printer/snapshot.jpg"));
     }
 
     @ParameterizedTest

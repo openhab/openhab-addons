@@ -65,6 +65,9 @@ public final class FakeMoonrakerServer implements AutoCloseable {
     public record DelayedQuery(CountDownLatch captured, CountDownLatch release, boolean fail) {
     }
 
+    private static final byte[] PNG_FIXTURE = Base64.getDecoder()
+            .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRVIASUVORK5CYII=");
+
     private final FakePrinter printer = new FakePrinter();
     private final Server jetty = new Server();
     private final ServerConnector connector = new ServerConnector(jetty);
@@ -248,17 +251,21 @@ public final class FakeMoonrakerServer implements AutoCloseable {
                 authenticate(path, response, callback, body);
                 return true;
             }
+            if ("/camera/discovered.png".equals(path) || "/camera/manual.png".equals(path)) {
+                image(response, callback);
+                return true;
+            }
+            if ("/camera/page".equals(path)) {
+                send(response, callback, 200, "{}");
+                return true;
+            }
             if (unauthorized(request)) {
                 send(response, callback, 401, "{}");
                 return true;
             }
 
             if ("/server/files/gcodes/models/.thumbs/preview.png".equals(path)) {
-                byte[] preview = Base64.getDecoder().decode(
-                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRVIASUVORK5CYII=");
-                response.setStatus(200);
-                response.getHeaders().put(HttpHeader.CONTENT_TYPE, "image/png");
-                response.write(true, ByteBuffer.wrap(preview), callback);
+                image(response, callback);
                 return true;
             }
 
@@ -279,6 +286,13 @@ public final class FakeMoonrakerServer implements AutoCloseable {
                 case "/printer/info" -> FakePrinter.fixture("printer");
                 case "/printer/objects/list" -> printer.names();
                 case "/server/files/metadata" -> FakePrinter.fixture("metadata");
+                case "/server/webcams/list" -> FakePrinter.json("""
+                        {"webcams":[
+                          {"enabled":false,"snapshot_url":"/proxy/camera/disabled.png"},
+                          {"enabled":true,"snapshot_url":"","stream_url":"/proxy/camera/stream"},
+                          {"enabled":true,"snapshot_url":"/proxy/camera/discovered.png?action=snapshot"}
+                        ]}
+                        """);
                 case "/machine/proc_stats" -> FakePrinter.fixture("system");
                 case "/server/files/directory" -> FakePrinter.fixture("disk");
                 case "/printer/print/start" -> {
@@ -385,6 +399,12 @@ public final class FakeMoonrakerServer implements AutoCloseable {
             JsonObject envelope = new JsonObject();
             envelope.add("result", value);
             send(response, callback, 200, envelope.toString());
+        }
+
+        private static void image(Response response, Callback callback) {
+            response.setStatus(200);
+            response.getHeaders().put(HttpHeader.CONTENT_TYPE, "image/png");
+            response.write(true, ByteBuffer.wrap(PNG_FIXTURE), callback);
         }
 
         private static void send(Response response, Callback callback, int status, String body) {

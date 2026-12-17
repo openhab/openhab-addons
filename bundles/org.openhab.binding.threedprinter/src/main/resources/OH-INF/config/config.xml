@@ -49,6 +49,9 @@
 		<parameter-group name="commands">
 			<label>Commands</label>
 		</parameter-group>
+		<parameter-group name="camera">
+			<label>Camera</label>
+		</parameter-group>
 		<parameter name="hostname" type="text" groupName="connection">
 			<label>Hostname / IP</label>
 			<description>Hostname or IP address of the Moonraker server when URL is empty.</description>
@@ -109,6 +112,10 @@
 			<description>Maximum retry delay in seconds.</description>
 			<advanced>true</advanced>
 			<default>300</default>
+		</parameter>
+		<parameter name="cameraSnapshotUrl" type="text" groupName="camera">
+			<label>Camera Snapshot URL</label>
+			<description>Optional HTTP or HTTPS still-image URL. Leave empty to discover a snapshot URL via Moonraker.</description>
 		</parameter>
 		<parameter name="maxPendingCommands" type="integer" min="1" groupName="commands">
 			<label>Maximum Pending Commands</label>

@@ -60,7 +60,7 @@ public final class MoonrakerRestClient implements AutoCloseable {
             Map<String, String> headers) {
         String encoded = query.entrySet().stream().map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue()))
                 .collect(Collectors.joining("&", query.isEmpty() ? "" : "?", ""));
-        ContentResponse response = exchange(path + encoded, body, headers);
+        ContentResponse response = exchange(connection.endpoint(path + encoded), body, headers);
         try {
             JsonElement envelope = JsonParser.parseString(response.getContentAsString());
             if (!envelope.isJsonObject() || !envelope.getAsJsonObject().has("result")) {
@@ -73,11 +73,19 @@ public final class MoonrakerRestClient implements AutoCloseable {
     }
 
     byte[] bytes(String path, Map<String, String> headers) {
-        return exchange(path, null, headers).getContent();
+        return exchange(connection.endpoint(path), null, headers).getContent();
     }
 
-    private ContentResponse exchange(String path, @Nullable JsonObject body, Map<String, String> headers) {
-        URI uri = connection.endpoint(path);
+    @Nullable
+    URI cameraUrl(String snapshotUrl) {
+        return connection.cameraUrl(snapshotUrl);
+    }
+
+    ContentResponse snapshot(URI url) {
+        return exchange(url, null, Map.of());
+    }
+
+    private ContentResponse exchange(URI uri, @Nullable JsonObject body, Map<String, String> headers) {
         Request request = client.newRequest(uri).method(body == null ? "GET" : "POST").followRedirects(false)
                 .timeout(connection.timeout().toMillis(), TimeUnit.MILLISECONDS);
         request.headers(fields -> headers.forEach(fields::put));
