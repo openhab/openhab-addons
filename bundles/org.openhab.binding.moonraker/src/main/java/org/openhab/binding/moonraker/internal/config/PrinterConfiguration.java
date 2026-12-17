@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.moonraker.internal.config;
 
+import java.io.Serial;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Locale;
@@ -85,6 +86,7 @@ public class PrinterConfiguration {
     }
 
     public static final class InvalidConfiguration extends IllegalArgumentException {
+        @Serial
         private static final long serialVersionUID = 1L;
 
         InvalidConfiguration(String statusMessage) {

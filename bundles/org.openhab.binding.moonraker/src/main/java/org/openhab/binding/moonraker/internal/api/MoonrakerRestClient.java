@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.moonraker.internal.api;
 
+import java.io.Serial;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -125,6 +126,7 @@ public final class MoonrakerRestClient implements AutoCloseable {
      * @author Martin Grześlowski - Initial contribution
      */
     public static final class Failure extends RuntimeException {
+        @Serial
         private static final long serialVersionUID = 1L;
         private final int status;
 
