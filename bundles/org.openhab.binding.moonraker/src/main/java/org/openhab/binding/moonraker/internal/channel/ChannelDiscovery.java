@@ -13,6 +13,7 @@
 package org.openhab.binding.moonraker.internal.channel;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -58,9 +59,8 @@ public final class ChannelDiscovery {
                     subscription.add(name, com.google.gson.JsonNull.INSTANCE);
                 } else {
                     var attributes = new com.google.gson.JsonArray();
-                    for (String field : fields.split(",")) {
-                        attributes.add(field);
-                    }
+                    Arrays.stream(fields.split(",")) //
+                            .forEachOrdered(attributes::add);
                     subscription.add(name, attributes);
                 }
             });
@@ -72,21 +72,23 @@ public final class ChannelDiscovery {
         Map<String, @Nullable String> objects = new TreeMap<>();
         List<Component> components = new ArrayList<>();
         Set<String> microcontrollers = new java.util.TreeSet<>();
-        names.stream().sorted().forEach(name -> {
-            String fields = STATIC_OBJECTS.get(name);
-            if (fields != null) {
-                objects.put(name, fields);
-            }
-            if (name.equals("mcu") || name.startsWith("mcu ")) {
-                microcontrollers.add(name);
-                objects.put(name, "mcu_version,mcu_build_versions");
-            }
-            Component component = component(name);
-            if (component != null) {
-                components.add(component);
-                objects.put(name, null);
-            }
-        });
+        names.stream() //
+                .sorted() //
+                .forEachOrdered(name -> {
+                    String fields = STATIC_OBJECTS.get(name);
+                    if (fields != null) {
+                        objects.put(name, fields);
+                    }
+                    if (name.equals("mcu") || name.startsWith("mcu ")) {
+                        microcontrollers.add(name);
+                        objects.put(name, "mcu_version,mcu_build_versions");
+                    }
+                    Component component = component(name);
+                    if (component != null) {
+                        components.add(component);
+                        objects.put(name, null);
+                    }
+                });
         return new Discovery(List.copyOf(components), Collections.unmodifiableMap(objects),
                 Set.copyOf(microcontrollers), names.contains("configfile"));
     }

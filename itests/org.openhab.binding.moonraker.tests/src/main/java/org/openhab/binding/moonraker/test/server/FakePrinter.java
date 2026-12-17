@@ -78,12 +78,10 @@ public final class FakePrinter {
             }
             if (entry.getValue().isJsonArray()) {
                 JsonObject attributes = new JsonObject();
-                for (JsonElement field : entry.getValue().getAsJsonArray()) {
-                    String attribute = field.getAsString();
-                    if (values.has(attribute)) {
-                        attributes.add(attribute, values.get(attribute));
-                    }
-                }
+                entry.getValue().getAsJsonArray().asList().stream() //
+                        .map(JsonElement::getAsString) //
+                        .filter(values::has) //
+                        .forEachOrdered(attribute -> attributes.add(attribute, values.get(attribute)));
                 selected.add(name, attributes);
             } else {
                 selected.add(name, values);

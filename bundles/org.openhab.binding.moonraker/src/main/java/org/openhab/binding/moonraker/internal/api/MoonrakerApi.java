@@ -17,7 +17,7 @@ import static org.openhab.binding.moonraker.internal.api.dto.MoonrakerJson.*;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -25,6 +25,7 @@ import org.openhab.binding.moonraker.internal.api.MoonrakerRestClient.Failure;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Provides the protocol operations used by the printer handler and commands.
@@ -71,18 +72,18 @@ public final class MoonrakerApi {
     }
 
     public Set<String> objects() {
-        Set<String> result = new TreeSet<>();
         var objects = get("/printer/objects/list", Map.of()).get("objects");
         if (objects == null || !objects.isJsonArray()) {
             throw new Failure(0, "Invalid Moonraker printer object list");
         }
-        for (JsonElement value : objects.getAsJsonArray()) {
-            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString() || value.getAsString().isBlank()) {
-                throw new Failure(0, "Invalid Moonraker printer object name");
-            }
-            result.add(value.getAsString());
-        }
-        return Set.copyOf(result);
+        return objects.getAsJsonArray().asList().stream() //
+                .map(value -> {
+                    if (value instanceof JsonPrimitive name && name.isString() && !name.getAsString().isBlank()) {
+                        return name.getAsString();
+                    }
+                    throw new Failure(0, "Invalid Moonraker printer object name");
+                }) //
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public JsonObject query(Map<String, @Nullable String> objects) {

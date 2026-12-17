@@ -15,6 +15,7 @@ package org.openhab.binding.moonraker.internal.handler;
 import static org.openhab.binding.moonraker.internal.api.dto.MoonrakerJson.*;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -49,10 +50,9 @@ public final class PrinterCommands {
                 || filename.codePoints().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("Expected a relative G-code filename");
         }
-        for (String part : filename.split("/", -1)) {
-            if (part.isEmpty() || ".".equals(part) || "..".equals(part)) {
-                throw new IllegalArgumentException("Expected a relative G-code filename");
-            }
+        if (Arrays.stream(filename.split("/", -1)) //
+                .anyMatch(part -> part.isEmpty() || ".".equals(part) || "..".equals(part))) {
+            throw new IllegalArgumentException("Expected a relative G-code filename");
         }
         api.start(filename);
     }

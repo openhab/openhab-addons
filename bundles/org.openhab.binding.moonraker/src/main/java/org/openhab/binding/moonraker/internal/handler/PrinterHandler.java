@@ -22,7 +22,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +31,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -293,15 +294,15 @@ public final class PrinterHandler extends BaseThingHandler {
             copyNumber(printer, motion, "max_z_velocity");
             limits.add("printer", motion);
         }
-        for (Component component : found.components()) {
-            if (component.kind() == Kind.HEATER) {
-                JsonObject heater = object(settings.get(component.object()));
-                JsonObject heaterLimits = new JsonObject();
-                copyNumber(heater, heaterLimits, "min_temp");
-                copyNumber(heater, heaterLimits, "max_temp");
-                limits.add(component.object(), heaterLimits);
-            }
-        }
+        found.components().stream() //
+                .filter(component -> component.kind() == Kind.HEATER) //
+                .forEachOrdered(component -> {
+                    JsonObject heater = object(settings.get(component.object()));
+                    JsonObject heaterLimits = new JsonObject();
+                    copyNumber(heater, heaterLimits, "min_temp");
+                    copyNumber(heater, heaterLimits, "max_temp");
+                    limits.add(component.object(), heaterLimits);
+                });
         return limits;
     }
 
@@ -394,18 +395,18 @@ public final class PrinterHandler extends BaseThingHandler {
                 existing.put(uid.getId(), channel);
             }
         }
-        for (Component component : components) {
-            for (var definition : ChannelStates.dynamicChannels(component)) {
-                Channel previous = existing.get(definition.id());
-                ChannelTypeUID type = new ChannelTypeUID(MoonrakerBindingConstants.BINDING_ID, definition.type());
-                if (previous != null && type.equals(previous.getChannelTypeUID())) {
-                    channels.add(previous);
-                } else {
+        components.stream() //
+                .flatMap(component -> ChannelStates.dynamicChannels(component).stream()) //
+                .map(definition -> {
+                    Channel previous = existing.get(definition.id());
+                    ChannelTypeUID type = new ChannelTypeUID(MoonrakerBindingConstants.BINDING_ID, definition.type());
+                    if (previous != null && type.equals(previous.getChannelTypeUID())) {
+                        return previous;
+                    }
                     ChannelUID uid = new ChannelUID(getThing().getUID(), definition.id());
-                    channels.add(ChannelBuilder.create(uid, definition.itemType()).withType(type).build());
-                }
-            }
-        }
+                    return ChannelBuilder.create(uid, definition.itemType()).withType(type).build();
+                }) //
+                .forEachOrdered(channels::add);
         connection.channelIds = channelIds(channels);
         connection.published.keySet().retainAll(connection.channelIds);
         if (!channels.equals(getThing().getChannels())) {
@@ -414,11 +415,10 @@ public final class PrinterHandler extends BaseThingHandler {
     }
 
     private static Set<String> channelIds(Collection<Channel> channels) {
-        Set<String> ids = new HashSet<>();
-        for (Channel channel : channels) {
-            ids.add(channel.getUID().getId());
-        }
-        return ids;
+        return channels.stream() //
+                .map(Channel::getUID) //
+                .map(ChannelUID::getId) //
+                .collect(Collectors.toSet());
     }
 
     private void updateProperties(Connection connection, boolean rediscovered) {
@@ -428,12 +428,10 @@ public final class PrinterHandler extends BaseThingHandler {
         put(updated, "klipperVersion", string(connection.state.printer(), "software_version"));
         put(updated, "moonrakerVersion", string(connection.state.server(), "moonraker_version"));
         if (rediscovered) {
-            Set<String> retained = new HashSet<>();
-            for (String mcu : connection.discovery.microcontrollers()) {
-                String key = mcu.replace(' ', '.');
-                retained.add(key + ".version");
-                retained.add(key + ".build");
-            }
+            Set<String> retained = connection.discovery.microcontrollers().stream() //
+                    .map(mcu -> mcu.replace(' ', '.')) //
+                    .flatMap(key -> Stream.of(key + ".version", key + ".build")) //
+                    .collect(Collectors.toSet());
             updated.keySet()
                     .removeIf(key -> key.matches("mcu(?:\\..+)?\\.(?:version|build)") && !retained.contains(key));
         }
@@ -698,19 +696,22 @@ public final class PrinterHandler extends BaseThingHandler {
                 if (group == null) {
                     return;
                 }
-                for (Component component : connection.discovery.components()) {
-                    if (group.equals(component.group()) && component.controllable()) {
-                        String id = uid.getIdWithoutGroup();
-                        if ("targetTemperature".equals(id) && component.kind() == Kind.HEATER) {
-                            connection.commands.setHeater(component.object(), commandNumber(command, "°C"),
-                                    connection.settings);
-                        } else if ("speed".equals(id) && component.kind() == Kind.FAN) {
-                            double value = command instanceof OnOffType on ? (on == OnOffType.ON ? 100 : 0)
-                                    : commandNumber(command, "%");
-                            connection.commands.setFan(component.object(), value);
-                        }
-                        return;
-                    }
+                Component component = connection.discovery.components().stream() //
+                        .filter(Component::controllable) //
+                        .filter(candidate -> group.equals(candidate.group())) //
+                        .findFirst() //
+                        .orElse(null);
+                if (component == null) {
+                    return;
+                }
+                String id = uid.getIdWithoutGroup();
+                if ("targetTemperature".equals(id) && component.kind() == Kind.HEATER) {
+                    connection.commands.setHeater(component.object(), commandNumber(command, "°C"),
+                            connection.settings);
+                } else if ("speed".equals(id) && component.kind() == Kind.FAN) {
+                    double value = command instanceof OnOffType on ? (on == OnOffType.ON ? 100 : 0)
+                            : commandNumber(command, "%");
+                    connection.commands.setFan(component.object(), value);
                 }
             }
         }

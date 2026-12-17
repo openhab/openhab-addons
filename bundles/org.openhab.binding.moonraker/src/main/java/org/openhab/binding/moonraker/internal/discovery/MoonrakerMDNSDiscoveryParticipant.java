@@ -18,6 +18,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -135,12 +136,11 @@ public class MoonrakerMDNSDiscoveryParticipant implements MDNSDiscoveryParticipa
     }
 
     private static @Nullable String address(InetAddress[] addresses) {
-        for (InetAddress address : addresses) {
-            if (!address.isAnyLocalAddress() && !address.isLoopbackAddress() && !address.isLinkLocalAddress()
-                    && !address.isMulticastAddress()) {
-                return address.getHostAddress();
-            }
-        }
-        return null;
+        return Arrays.stream(addresses) //
+                .filter(address -> !address.isAnyLocalAddress() && !address.isLoopbackAddress()
+                        && !address.isLinkLocalAddress() && !address.isMulticastAddress()) //
+                .map(InetAddress::getHostAddress) //
+                .findFirst() //
+                .orElse(null);
     }
 }

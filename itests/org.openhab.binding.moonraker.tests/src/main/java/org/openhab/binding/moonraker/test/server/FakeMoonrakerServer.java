@@ -15,6 +15,7 @@ package org.openhab.binding.moonraker.test.server;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -330,9 +331,8 @@ public final class FakeMoonrakerServer implements AutoCloseable {
                 selection.add(field.getName(), JsonNull.INSTANCE);
             } else {
                 JsonArray names = new JsonArray();
-                for (String name : attributes.split(",")) {
-                    names.add(name);
-                }
+                Arrays.stream(attributes.split(",")) //
+                        .forEachOrdered(names::add);
                 selection.add(field.getName(), names);
             }
         }
