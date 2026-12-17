@@ -120,6 +120,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     @Override
     public void dispose() {
         this.disposed = true;
+        this.channelsInitialized = false;
 
         HassBridgeBridgeHandler handlerToUnregister = null;
         try {
