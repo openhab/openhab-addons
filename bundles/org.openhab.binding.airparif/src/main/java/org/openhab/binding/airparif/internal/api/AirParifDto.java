@@ -36,6 +36,7 @@ import com.google.gson.annotations.SerializedName;
 
 /**
  * {@link AirParifDto} class defines DTO used to interact with server api
+ * Response schema : https://api.airparif.fr/openapi.json
  *
  * @author Gaël L'hopital - Initial contribution
  *
@@ -153,8 +154,9 @@ public class AirParifDto {
             return localValues != null && localValues.length > 0 ? localValues[0] : null;
         }
 
-        public int getAlertLevel() {
-            return pollutant.getAppreciation(getValue()).ordinal();
+        public @Nullable Integer getAlertLevel() {
+            Appreciation appreciation = pollutant.getAppreciation(getValue());
+            return Appreciation.UNKNOWN.equals(appreciation) ? null : appreciation.ordinal();
         }
 
         public State getAlertState() {
@@ -170,6 +172,6 @@ public class AirParifDto {
 
     }
 
-    public record ItineraireResponse(@SerializedName("itineraires") Route[] routes) {
+    public record ItineraireResponse(@SerializedName("itineraires") @Nullable Route @Nullable [] routes) {
     }
 }

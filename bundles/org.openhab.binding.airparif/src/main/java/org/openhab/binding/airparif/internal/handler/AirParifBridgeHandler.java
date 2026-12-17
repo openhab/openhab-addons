@@ -260,7 +260,10 @@ public class AirParifBridgeHandler extends BaseBridgeHandler implements HandlerU
                     LocalDateTime.now(AirParifDto.DEFAULT_TZ).truncatedTo(ChronoUnit.HOURS), elements[1], elements[0]);
             try {
                 ItineraireResponse result = executeUri(HORAIR_URI, ItineraireResponse.class, req);
-                return result.routes()[0];
+                Route[] routes = result.routes();
+                if (routes != null && routes.length > 0) {
+                    return routes[0];
+                }
             } catch (AirParifException e) {
                 logger.warn("Error getting detailed concentrations: {}", e.getMessage());
             }
