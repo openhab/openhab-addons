@@ -260,6 +260,10 @@ public class Websocket extends RestApi {
         return false;
     }
 
+    private void dropDiscardedCommands() {
+        commandQueue.removeIf(queued -> queued.listener().isDiscarded());
+    }
+
     private @Nullable QueuedCommand pollWritable() {
         QueuedCommand queued;
         while ((queued = commandQueue.poll()) != null) {
@@ -353,6 +357,9 @@ public class Websocket extends RestApi {
      * itself, otherwise it (re)starts the connection. Does nothing when disposed.
      */
     private void doRefresh() {
+        // also without a connection, so a queued listener cannot keep a disposed vehicle handler; every new command
+        // and every regular refresh comes here
+        dropDiscardedCommands();
         if (disposed) {
             logger.trace("Refresh: Websocket disposed - state {}", state);
             return;

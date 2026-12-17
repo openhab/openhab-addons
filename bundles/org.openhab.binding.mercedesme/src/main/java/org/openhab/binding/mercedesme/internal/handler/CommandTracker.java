@@ -305,14 +305,8 @@ final class CommandTracker {
         @Nullable
         String refusal = null;
         synchronized (lock) {
-            Result result = entry.result;
-            if (entry.epoch != epoch) {
-                refusal = "tracker closed";
-            } else if (result != null) {
-                refusal = "already ended " + result.value();
-            } else if (nanoTime.getAsLong() - entry.recordedNanos >= UNWRITTEN_LIMIT.toNanos()) {
-                refusal = "not written within " + UNWRITTEN_LIMIT.toSeconds() + " s";
-            } else {
+            refusal = refusalLocked(entry);
+            if (refusal == null) {
                 entry.claimed = true;
                 takeFuture(entry, Limit.UNWRITTEN, toCancel);
             }
@@ -324,6 +318,25 @@ final class CommandTracker {
             return false;
         }
         return true;
+    }
+
+    private boolean isDiscarded(Entry entry) {
+        synchronized (lock) {
+            return refusalLocked(entry) != null;
+        }
+    }
+
+    /** Must be called with {@code lock} held; null if the message of the entry may still be written. */
+    private @Nullable String refusalLocked(Entry entry) {
+        Result result = entry.result;
+        if (entry.epoch != epoch) {
+            return "tracker closed";
+        } else if (result != null) {
+            return "already ended " + result.value();
+        } else if (nanoTime.getAsLong() - entry.recordedNanos >= UNWRITTEN_LIMIT.toNanos()) {
+            return "not written within " + UNWRITTEN_LIMIT.toSeconds() + " s";
+        }
+        return null;
     }
 
     private void written(Entry entry) {
@@ -487,6 +500,11 @@ final class CommandTracker {
         @Override
         public boolean beforeWrite() {
             return claimWrite(entry);
+        }
+
+        @Override
+        public boolean isDiscarded() {
+            return CommandTracker.this.isDiscarded(entry);
         }
 
         @Override

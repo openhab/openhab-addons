@@ -19,12 +19,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -263,6 +264,7 @@ public class WebsocketTest {
 
         verify(listener, times(1)).beforeWrite();
         verify(listener, times(1)).onWritten();
+        ignoreDiscardChecks(listener);
         verifyNoMoreInteractions(listener);
     }
 
@@ -278,6 +280,7 @@ public class WebsocketTest {
 
         verify(listener, times(1)).beforeWrite();
         verify(listener, times(1)).onNotWritten();
+        ignoreDiscardChecks(listener);
         verifyNoMoreInteractions(listener);
     }
 
@@ -292,6 +295,7 @@ public class WebsocketTest {
 
         verify(listener, times(1)).beforeWrite();
         verify(listener, times(1)).onNotWritten();
+        ignoreDiscardChecks(listener);
         verifyNoMoreInteractions(listener);
     }
 
@@ -321,11 +325,13 @@ public class WebsocketTest {
         assertTrue(ws.sendMessage(), "first message submitted");
         verify(first, times(1)).beforeWrite();
         verify(first, times(1)).onWritten();
-        verifyNoInteractions(second);
+        ignoreDiscardChecks(second);
+        verifyNoMoreInteractions(second);
         assertTrue(ws.sendMessage(), "second message submitted");
 
         verify(second, times(1)).beforeWrite();
         verify(second, times(1)).onNotWritten();
+        ignoreDiscardChecks(first, second);
         verifyNoMoreInteractions(first, second);
         assertEquals(List.of(firstMessage.toByteString(), secondMessage.toByteString()),
                 buffers.stream().map(ByteString::copyFrom).toList(), "messages written in queue order");
@@ -344,7 +350,16 @@ public class WebsocketTest {
 
         ws.websocketAddCommand(ClientMessage.getDefaultInstance(), listener);
 
-        verifyNoInteractions(listener);
+        ignoreDiscardChecks(listener);
+
+        verifyNoMoreInteractions(listener);
+    }
+
+    /** The queue may ask a listener whether its message is discarded at any time; these tests check the rest. */
+    private static void ignoreDiscardChecks(CommandWriteListener... listeners) {
+        for (CommandWriteListener listener : listeners) {
+            verify(listener, atLeast(0)).isDiscarded();
+        }
     }
 
     private static CommandWriteListener writableListener() {
@@ -366,6 +381,7 @@ public class WebsocketTest {
 
         verify(session, never()).sendBinary(any(ByteBuffer.class), any(Callback.class));
         verify(listener, times(1)).beforeWrite();
+        ignoreDiscardChecks(listener);
         verifyNoMoreInteractions(listener);
     }
 
@@ -413,5 +429,24 @@ public class WebsocketTest {
         verify(session, never()).sendBinary(any(ByteBuffer.class), any(Callback.class));
         verify(listener, never()).onWritten();
         verify(listener, never()).onNotWritten();
+    }
+
+    @Test
+    void whenADiscardedCommandIsQueuedThenTheRefreshDropsIt() {
+        Websocket ws = newIdleWebsocket();
+        CommandWriteListener discarded = mock(CommandWriteListener.class);
+        when(discarded.isDiscarded()).thenReturn(true);
+        CommandWriteListener writable = writableListener();
+        ws.websocketAddCommand(commandMessage("discarded"), discarded);
+        ws.websocketAddCommand(commandMessage("next"), writable);
+
+        // the refresh that a new command requests checks the queue, also without a connection
+        verify(discarded, timeout(5000).atLeastOnce()).isDiscarded();
+        ws.onConnect(sessionThatCompletes(null));
+
+        assertTrue(ws.sendMessage(), "the next command is written");
+        verify(writable, times(1)).onWritten();
+        verify(discarded, never()).beforeWrite();
+        assertFalse(ws.sendMessage(), "nothing else is queued");
     }
 }

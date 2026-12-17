@@ -679,6 +679,42 @@ class CommandTrackerTest {
     }
 
     @Test
+    void whenTheCommandIsPendingWithin120SecondsThenItIsNotDiscarded() {
+        CommandWriteListener listener = record(REQ_A);
+        advance(119);
+
+        assertFalse(listener.isDiscarded());
+    }
+
+    @Test
+    void whenTheCommandWasNotWrittenWithin120SecondsThenItIsDiscarded() {
+        CommandWriteListener listener = record(REQ_A);
+
+        advance(120);
+
+        assertTrue(listener.isDiscarded());
+    }
+
+    @Test
+    void whenTheTrackerIsClosedThenAQueuedCommandIsDiscarded() {
+        CommandWriteListener listener = record(REQ_A);
+
+        tracker.close();
+
+        assertTrue(listener.isDiscarded());
+    }
+
+    @Test
+    void whenTheDiscardStateIsCheckedThenTheUnwrittenLimitStillEndsTheCommand() {
+        CommandWriteListener listener = record(REQ_A);
+        listener.isDiscarded();
+
+        advance(120);
+
+        assertEquals(List.of("req-A:pending:-", "-:no-connection:-"), outcomes());
+    }
+
+    @Test
     void whenTrackerIsClosedThenAQueuedMessageIsNotWritten() {
         CommandWriteListener listener = record(REQ_A);
 

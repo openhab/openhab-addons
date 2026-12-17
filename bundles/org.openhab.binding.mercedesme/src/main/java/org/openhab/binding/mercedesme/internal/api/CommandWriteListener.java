@@ -16,8 +16,9 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
  * {@link CommandWriteListener} decides whether one queued command message may still be written and learns what became
- * of it. The callbacks can arrive on any thread and must return quickly. {@link #beforeWrite()} is called once, right
- * before the write; after {@code true} at most one of the other callbacks follows, after {@code false} none.
+ * of it. The callbacks can arrive on any thread and must return quickly. {@link #isDiscarded()} can be called any
+ * number of times while the message is queued. {@link #beforeWrite()} is called once, right before the write; after
+ * {@code true} at most one of the other callbacks follows, after {@code false} none.
  *
  * @author Simon Spielmann - Initial contribution
  */
@@ -26,6 +27,9 @@ public interface CommandWriteListener {
 
     /** @return false if the message must be dropped without being written */
     boolean beforeWrite();
+
+    /** @return true if the message will never be written; changes nothing, the queue may drop it */
+    boolean isDiscarded();
 
     /** The message was written to the open connection without an error. */
     void onWritten();

@@ -2816,6 +2816,16 @@ class VehicleHandlerTest {
     }
 
     @Test
+    void whenHandlerIsDisposedThenAQueuedCommandIsDiscarded() {
+        HvacFixture f = createTrackingFixture();
+        sendCommand(f);
+
+        f.handler().dispose();
+
+        assertTrue(f.account().getWriteListeners().get(0).isDiscarded());
+    }
+
+    @Test
     void whenHandlerIsUsedAgainAfterDisposeThenOnlyTheLimitsOfTheNewCommandRun() {
         HvacFixture f = createTrackingFixture();
         sendCommand(f);
