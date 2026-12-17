@@ -42,6 +42,7 @@ class KlipperConfigurationTest {
         assertEquals(Duration.ofSeconds(300), groups.synchronization().reconnectMaxInterval());
         assertEquals(32, groups.commands().maxPendingCommands());
         assertNull(groups.camera().snapshotUrl());
+        assertEquals(Duration.ofMillis(1000), groups.camera().refreshInterval());
     }
 
     @Test
@@ -62,9 +63,12 @@ class KlipperConfigurationTest {
         config.url = "http://printer:7125";
         String snapshotUrl = "https://camera:8443/webcam?action=snapshot&token=secret";
         config.cameraSnapshotUrl = snapshotUrl;
+        config.cameraRefreshInterval = 250;
         var groups = config.validate();
 
         assertEquals(URI.create(snapshotUrl), groups.camera().snapshotUrl());
+        assertEquals(Duration.ofMillis(250), groups.camera().refreshInterval());
+        assertEquals(Duration.ofSeconds(30), groups.synchronization().refreshInterval());
         assertFalse(groups.toString().contains("secret"));
     }
 
@@ -77,6 +81,16 @@ class KlipperConfigurationTest {
         config.cameraSnapshotUrl = snapshotUrl;
         var failure = assertThrows(KlipperConfiguration.InvalidConfiguration.class, config::validate);
         assertEquals("@text/offline.configuration.cameraSnapshotUrl", failure.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, -1 })
+    void rejectsNonPositiveCameraRefreshIntervals(int interval) {
+        var config = new KlipperConfiguration();
+        config.url = "http://printer:7125";
+        config.cameraRefreshInterval = interval;
+        var failure = assertThrows(KlipperConfiguration.InvalidConfiguration.class, config::validate);
+        assertEquals("@text/offline.configuration.cameraRefreshInterval", failure.getMessage());
     }
 
     @Test

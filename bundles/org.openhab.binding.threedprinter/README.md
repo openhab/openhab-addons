@@ -68,6 +68,7 @@ The reverse proxy must forward HTTP requests and WebSocket upgrades.
 | Synchronization                      | `reconnectMaxInterval` (advanced) | 300 s    |
 | Commands                             | `maxPendingCommands` (advanced)   | 32       |
 | Camera                               | `cameraSnapshotUrl`               | Optional |
+| Camera                               | `cameraRefreshInterval`           | 1000 ms  |
 
 The command queue limit counts commands waiting to run and accepts integers of at least 1.
 The binding rejects new commands when the queue is full.
@@ -84,8 +85,13 @@ The connection uses openHAB's default TLS certificate validation.
 
 #### Camera snapshots
 
-Link `camera-snapshot` to an `Image` Item to receive a still image.
-The binding updates a linked snapshot at the Thing's refresh interval and accepts `REFRESH` for an immediate fetch.
+Link `camera-snapshot` to an `Image` Item to receive a still image and `camera-enabled` to a `Switch` Item to control polling.
+Camera polling is enabled by default for linked snapshot Items.
+Sending `OFF` cancels snapshot requests and clears the image to `UNDEF`.
+Sending `ON` resumes snapshot requests immediately when an Image Item is linked.
+For managed Things, openHAB saves the switch state as a Thing property across restarts.
+The **Camera Refresh Interval** sets the delay between snapshots in milliseconds and runs independently of the printer refresh interval.
+A linked snapshot Item accepts `REFRESH` for an immediate fetch while camera polling is enabled.
 By default it uses the first enabled Moonraker webcam with a usable snapshot URL on the printer host.
 Relative webcam URLs on a direct HTTP Moonraker connection at port 7125 resolve against the printer's HTTP frontend.
 Set **Camera → Camera Snapshot URL** (`cameraSnapshotUrl`) to override discovery, including for a camera on a different host.

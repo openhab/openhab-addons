@@ -52,6 +52,7 @@
 			<channel id="cancel" typeId="cancel"/>
 			<channel id="job-preview" typeId="job-preview"/>
 			<channel id="camera-snapshot" typeId="camera-snapshot"/>
+			<channel id="camera-enabled" typeId="camera-enabled"/>
 		</channels>
 
 		<representation-property>moonrakerId</representation-property>

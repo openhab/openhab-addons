@@ -15,8 +15,10 @@ package org.openhab.binding.threedprinter.test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.openhab.binding.threedprinter.test.server.FakePrinter.json;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -25,10 +27,12 @@ import org.openhab.binding.threedprinter.test.server.FakeMoonrakerServer.Authent
 import org.openhab.core.library.items.ImageItem;
 import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.RawType;
 import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.thing.type.ChannelTypeUID;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -125,6 +129,76 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
         assertTrue(fake.requests().stream().anyMatch(r -> "/camera/discovered.png".equals(r.path())
                 && "action=snapshot".equals(r.query()) && r.apiKey() == null && r.bearer() == null));
         assertTrue(fake.requests().stream().noneMatch(r -> "/camera/disabled.png".equals(r.path())));
+    }
+
+    @Test
+    public void honorsMillisecondIntervalWhilePrinterSynchronizationIsBlocked() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of("cameraRefreshInterval", BigDecimal.valueOf(500)));
+        online(fake);
+        var image = link(new ImageItem("IndependentCamera"), "camera-snapshot");
+        waitForAssert(() -> assertInstanceOf(RawType.class, image.getState()));
+
+        var printerPoll = fake.delayNextQuery();
+        try {
+            assertTrue(printerPoll.captured().await(5, TimeUnit.SECONDS));
+            var cameraPoll = fake.delayNextSnapshot();
+            try {
+                assertTrue(cameraPoll.captured().await(4, TimeUnit.SECONDS));
+                var followingPoll = fake.delayNextSnapshot();
+                try {
+                    long previousCompletion = System.nanoTime();
+                    cameraPoll.release().countDown();
+                    assertTrue(followingPoll.captured().await(3, TimeUnit.SECONDS));
+                    assertTrue(System.nanoTime() - previousCompletion >= TimeUnit.MILLISECONDS.toNanos(500));
+                } finally {
+                    followingPoll.release().countDown();
+                }
+            } finally {
+                cameraPoll.release().countDown();
+            }
+        } finally {
+            printerPoll.release().countDown();
+        }
+    }
+
+    @Test
+    public void disablesSnapshotsAndDiscardsAnInFlightImage() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of());
+        online(fake);
+        var image = link(new ImageItem("SwitchedCamera"), "camera-snapshot");
+        var enabled = link(new SwitchItem("CameraEnabled"), "camera-enabled");
+        state(enabled, "ON");
+        waitForAssert(() -> assertInstanceOf(RawType.class, image.getState()));
+
+        var inFlight = fake.delayNextSnapshot();
+        try {
+            command(image, RefreshType.REFRESH);
+            assertTrue(inFlight.captured().await(5, TimeUnit.SECONDS));
+            command(enabled, OnOffType.OFF);
+            state(image, UnDefType.UNDEF.toString());
+            state(enabled, "OFF");
+            waitForAssert(() -> assertEquals("false", thing().getProperties().get("cameraEnabled")));
+        } finally {
+            inFlight.release().countDown();
+        }
+
+        var next = fake.delayNextSnapshot();
+        try {
+            things().updateConfiguration(UID, Map.of("cameraRefreshInterval", BigDecimal.valueOf(500)));
+            online(fake);
+            state(enabled, "OFF");
+            command(image, RefreshType.REFRESH);
+            assertFalse(next.captured().await(2, TimeUnit.SECONDS));
+            state(image, UnDefType.UNDEF.toString());
+
+            command(enabled, OnOffType.ON);
+            state(enabled, "ON");
+            assertTrue(next.captured().await(5, TimeUnit.SECONDS));
+        } finally {
+            next.release().countDown();
+        }
+        waitForAssert(() -> assertInstanceOf(RawType.class, image.getState()));
+        waitForAssert(() -> assertEquals("true", thing().getProperties().get("cameraEnabled")));
     }
 
     @Test

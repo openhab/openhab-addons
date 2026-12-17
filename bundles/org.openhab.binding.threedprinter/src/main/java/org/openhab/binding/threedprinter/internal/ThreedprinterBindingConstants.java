@@ -49,6 +49,7 @@ public class ThreedprinterBindingConstants {
     public static final String CHANNEL_CANCEL = "cancel";
     public static final String CHANNEL_JOB_PREVIEW = "job-preview";
     public static final String CHANNEL_CAMERA_SNAPSHOT = "camera-snapshot";
+    public static final String CHANNEL_CAMERA_ENABLED = "camera-enabled";
 
     // Printer state values
     public static final String STATE_IDLE = "IDLE";

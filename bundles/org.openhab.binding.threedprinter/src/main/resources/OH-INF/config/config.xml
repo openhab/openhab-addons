@@ -117,6 +117,12 @@
 			<label>Camera Snapshot URL</label>
 			<description>Optional HTTP or HTTPS still-image URL. Leave empty to discover a snapshot URL via Moonraker.</description>
 		</parameter>
+		<parameter name="cameraRefreshInterval" type="integer" min="1" groupName="camera">
+			<label>Camera Refresh Interval</label>
+			<description>Milliseconds to wait between camera snapshot requests.</description>
+			<default>1000</default>
+			<unitLabel>ms</unitLabel>
+		</parameter>
 		<parameter name="maxPendingCommands" type="integer" min="1" groupName="commands">
 			<label>Maximum Pending Commands</label>
 			<description>Maximum number of commands waiting to run.</description>

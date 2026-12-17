@@ -180,8 +180,9 @@ class KlipperHandlerTest {
             Map<String, Object> parameters) {
         var channel = ChannelBuilder.create(new ChannelUID(UID, "server#klippyConnected"), "Switch").build();
         var camera = ChannelBuilder.create(new ChannelUID(UID, "camera-snapshot"), "Image").build();
+        var cameraEnabled = ChannelBuilder.create(new ChannelUID(UID, "camera-enabled"), "Switch").build();
         var thing = ThingBuilder.create(THING_TYPE_KLIPPER, UID).withConfiguration(new Configuration(parameters))
-                .withChannel(channel).withChannel(camera).build();
+                .withChannel(channel).withChannel(camera).withChannel(cameraEnabled).build();
         var handler = new KlipperHandler(thing, http, mock(WebSocketClient.class), Clock.systemUTC(),
                 mock(TranslationProvider.class), () -> Locale.ROOT);
         handler.setCallback(callback);

@@ -219,4 +219,15 @@
 		<state readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="camera-enabled">
+		<item-type>Switch</item-type>
+		<label>Camera Enabled</label>
+		<description>Controls whether openHAB fetches camera snapshots.</description>
+		<tags>
+			<point>Switch</point>
+			<property>Mode</property>
+		</tags>
+		<state readOnly="false"/>
+	</channel-type>
+
 </thing:thing-descriptions>

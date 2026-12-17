@@ -76,6 +76,7 @@ public final class FakeMoonrakerServer implements AutoCloseable {
     private final AtomicInteger subscriptions = new AtomicInteger();
     private final AtomicReference<@Nullable DelayedQuery> delay = new AtomicReference<>();
     private final AtomicReference<@Nullable DelayedQuery> commandDelay = new AtomicReference<>();
+    private final AtomicReference<@Nullable DelayedQuery> cameraDelay = new AtomicReference<>();
     private final AtomicReference<@Nullable URI> upgradeRedirect = new AtomicReference<>();
     private final AtomicReference<@Nullable String> notFound = new AtomicReference<>();
     private final AtomicReference<@Nullable String> malformed = new AtomicReference<>();
@@ -191,6 +192,12 @@ public final class FakeMoonrakerServer implements AutoCloseable {
         return pending;
     }
 
+    public DelayedQuery delayNextSnapshot() {
+        DelayedQuery pending = new DelayedQuery(new CountDownLatch(1), new CountDownLatch(1), false);
+        cameraDelay.set(pending);
+        return pending;
+    }
+
     public void redirectUpgrade(URI location) {
         upgradeRedirect.set(location);
     }
@@ -252,6 +259,7 @@ public final class FakeMoonrakerServer implements AutoCloseable {
                 return true;
             }
             if ("/camera/discovered.png".equals(path) || "/camera/manual.png".equals(path)) {
+                awaitRelease(cameraDelay.getAndSet(null));
                 image(response, callback);
                 return true;
             }

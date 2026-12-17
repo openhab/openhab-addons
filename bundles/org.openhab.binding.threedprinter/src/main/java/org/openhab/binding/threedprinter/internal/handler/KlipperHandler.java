@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.threedprinter.internal.handler;
 
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.openhab.binding.threedprinter.internal.ThreedprinterBindingConstants.*;
 import static org.openhab.binding.threedprinter.internal.api.dto.MoonrakerJson.*;
@@ -99,6 +101,7 @@ import com.google.gson.JsonObject;
 public final class KlipperHandler extends BaseThingHandler {
     private static final ExecutorService COMMAND_EXECUTOR = ThreadPoolManager.getPool("threedprinterKlipperCommands");
     private static final List<String> STATIC_GROUPS = List.of("print", "file", "toolhead", "printer", "server");
+    private static final String PROPERTY_CAMERA_ENABLED = "cameraEnabled";
 
     private final Object communicationLock = new Object();
     private final Logger logger = LoggerFactory.getLogger(KlipperHandler.class);
@@ -179,10 +182,16 @@ public final class KlipperHandler extends BaseThingHandler {
         AuthenticationService authentication = new AuthenticationService(rest, configuration.authentication(), clock);
         Connection connection = new Connection(configuration, rest, new MoonrakerApi(rest, authentication));
         connection.channelIds = channelIds(getThing().getChannels());
+        connection.cameraEnabled = !"false".equals(getThing().getProperties().get(PROPERTY_CAMERA_ENABLED));
         active = connection;
         addStaticChannels(connection);
         updateStatus(ThingStatus.UNKNOWN, "@text/status.connecting");
+        publishState(connection, CHANNEL_CAMERA_ENABLED, OnOffType.from(connection.cameraEnabled));
+        if (!connection.cameraEnabled) {
+            publishState(connection, CHANNEL_CAMERA_SNAPSHOT, UnDefType.UNDEF);
+        }
         schedulePoll(connection, 0);
+        scheduleCameraSnapshot(connection, 0);
     }
 
     @Override
@@ -195,7 +204,7 @@ public final class KlipperHandler extends BaseThingHandler {
                 cancel(connection.poll);
                 cancel(connection.reconnect);
                 cancel(connection.metadata);
-                cancel(connection.cameraSnapshot);
+                cancelCameraSnapshot(connection);
                 closeSocket(connection);
                 connection.rest.close();
             }
@@ -235,7 +244,6 @@ public final class KlipperHandler extends BaseThingHandler {
             epoch = connection.klippyEpoch;
             known = connection.discovery;
             baseline = connection.state;
-            scheduleCameraSnapshot(connection);
         }
 
         long next = connection.config.synchronization().refreshInterval().toSeconds();
@@ -419,10 +427,11 @@ public final class KlipperHandler extends BaseThingHandler {
         }
         Thing thing = getThing();
         List<Channel> channels = new ArrayList<>(thing.getChannels());
-        if (thing.getChannel(CHANNEL_CAMERA_SNAPSHOT) == null) {
-            ChannelUID uid = new ChannelUID(thing.getUID(), CHANNEL_CAMERA_SNAPSHOT);
-            channels.add(callback.createChannelBuilder(uid, new ChannelTypeUID(BINDING_ID, CHANNEL_CAMERA_SNAPSHOT))
-                    .build());
+        for (String id : List.of(CHANNEL_CAMERA_SNAPSHOT, CHANNEL_CAMERA_ENABLED)) {
+            if (thing.getChannel(id) == null) {
+                ChannelUID uid = new ChannelUID(thing.getUID(), id);
+                channels.add(callback.createChannelBuilder(uid, new ChannelTypeUID(BINDING_ID, id)).build());
+            }
         }
         for (String group : STATIC_GROUPS) {
             var groupUID = new ChannelGroupUID(thing.getUID(), group);
@@ -745,13 +754,53 @@ public final class KlipperHandler extends BaseThingHandler {
         }
     }
 
-    private void scheduleCameraSnapshot(Connection connection) {
-        if (connection.cameraSnapshot == null && isLinked(CHANNEL_CAMERA_SNAPSHOT)) {
-            connection.cameraSnapshot = scheduler.schedule(() -> fetchCameraSnapshot(connection), 0, SECONDS);
+    private void scheduleCameraSnapshot(Connection connection, long delayMillis) {
+        if (connection.cameraEnabled && connection.cameraSnapshot == null && isLinked(CHANNEL_CAMERA_SNAPSHOT)) {
+            long generation = connection.cameraGeneration;
+            connection.cameraSnapshot = scheduler.schedule(() -> fetchCameraSnapshot(connection, generation),
+                    delayMillis, MILLISECONDS);
         }
     }
 
-    private void fetchCameraSnapshot(Connection connection) {
+    private void refreshCameraSnapshot(Connection connection) {
+        ScheduledFuture<?> pending = connection.cameraSnapshot;
+        if (pending != null && pending.getDelay(NANOSECONDS) > 0) {
+            cancelCameraSnapshot(connection);
+        }
+        scheduleCameraSnapshot(connection, 0);
+    }
+
+    private static void cancelCameraSnapshot(Connection connection) {
+        connection.cameraGeneration++;
+        ScheduledFuture<?> pending = connection.cameraSnapshot;
+        connection.cameraSnapshot = null;
+        if (pending != null) {
+            pending.cancel(true);
+        }
+    }
+
+    private void setCameraEnabled(Connection connection, boolean enabled) {
+        if (connection.cameraEnabled != enabled) {
+            connection.cameraEnabled = enabled;
+            if (!enabled) {
+                cancelCameraSnapshot(connection);
+            }
+            updateProperty(PROPERTY_CAMERA_ENABLED, Boolean.toString(enabled));
+        }
+        if (enabled) {
+            scheduleCameraSnapshot(connection, 0);
+        } else {
+            publishState(connection, CHANNEL_CAMERA_SNAPSHOT, UnDefType.UNDEF);
+        }
+        publishState(connection, CHANNEL_CAMERA_ENABLED, OnOffType.from(enabled));
+    }
+
+    private void fetchCameraSnapshot(Connection connection, long generation) {
+        synchronized (communicationLock) {
+            if (!connection.equals(active) || generation != connection.cameraGeneration) {
+                return;
+            }
+        }
         State state = UnDefType.UNDEF;
         try {
             var snapshot = connection.api.cameraSnapshot(connection.config.camera().snapshotUrl());
@@ -762,9 +811,10 @@ public final class KlipperHandler extends BaseThingHandler {
             logger.debug("Klipper camera snapshot unavailable", e);
         } finally {
             synchronized (communicationLock) {
-                if (connection.equals(active)) {
+                if (connection.equals(active) && generation == connection.cameraGeneration) {
                     connection.cameraSnapshot = null;
                     publishState(connection, CHANNEL_CAMERA_SNAPSHOT, state);
+                    scheduleCameraSnapshot(connection, connection.config.camera().refreshInterval().toMillis());
                 }
             }
         }
@@ -786,7 +836,19 @@ public final class KlipperHandler extends BaseThingHandler {
                     updateState(uid, state);
                 }
                 if (CHANNEL_CAMERA_SNAPSHOT.equals(uid.getId())) {
-                    scheduleCameraSnapshot(connection);
+                    scheduleCameraSnapshot(connection, 0);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void channelUnlinked(ChannelUID uid) {
+        if (CHANNEL_CAMERA_SNAPSHOT.equals(uid.getId())) {
+            synchronized (communicationLock) {
+                Connection connection = active;
+                if (connection != null && !isLinked(uid)) {
+                    cancelCameraSnapshot(connection);
                 }
             }
         }
@@ -794,6 +856,15 @@ public final class KlipperHandler extends BaseThingHandler {
 
     @Override
     public void handleCommand(ChannelUID uid, Command command) {
+        if (CHANNEL_CAMERA_ENABLED.equals(uid.getId()) && command instanceof OnOffType enabled) {
+            synchronized (communicationLock) {
+                Connection connection = active;
+                if (connection != null) {
+                    setCameraEnabled(connection, enabled == OnOffType.ON);
+                }
+            }
+            return;
+        }
         if (command == RefreshType.REFRESH) {
             synchronized (communicationLock) {
                 Connection connection = active;
@@ -803,8 +874,8 @@ public final class KlipperHandler extends BaseThingHandler {
                         updateState(uid, current);
                     }
                     if (CHANNEL_CAMERA_SNAPSHOT.equals(uid.getId())) {
-                        scheduleCameraSnapshot(connection);
-                    } else {
+                        refreshCameraSnapshot(connection);
+                    } else if (!CHANNEL_CAMERA_ENABLED.equals(uid.getId())) {
                         refresh();
                     }
                 }
@@ -1034,6 +1105,8 @@ public final class KlipperHandler extends BaseThingHandler {
         RawType preview;
         @Nullable
         ScheduledFuture<?> cameraSnapshot;
+        long cameraGeneration;
+        boolean cameraEnabled;
         long metadataAttemptJob = Long.MIN_VALUE;
         Instant nextMetadataAttempt = Instant.MIN;
         long klippyEpoch;

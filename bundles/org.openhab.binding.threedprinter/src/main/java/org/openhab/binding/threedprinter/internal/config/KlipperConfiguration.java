@@ -43,6 +43,7 @@ public class KlipperConfiguration {
     public int reconnectMaxInterval = 300;
     public int maxPendingCommands = 32;
     public @Nullable String cameraSnapshotUrl;
+    public int cameraRefreshInterval = 1000;
 
     public record ConnectionConfiguration(URI url, Duration timeout) {
         public URI endpoint(String path) {
@@ -110,7 +111,7 @@ public class KlipperConfiguration {
     public record CommandConfiguration(int maxPendingCommands) {
     }
 
-    public record CameraConfiguration(@Nullable URI snapshotUrl) {
+    public record CameraConfiguration(@Nullable URI snapshotUrl, Duration refreshInterval) {
         @Override
         public String toString() {
             return "CameraConfiguration";
@@ -159,14 +160,18 @@ public class KlipperConfiguration {
     }
 
     private CameraConfiguration camera() {
+        if (cameraRefreshInterval <= 0) {
+            throw new InvalidConfiguration("@text/offline.configuration.cameraRefreshInterval");
+        }
+        Duration interval = Duration.ofMillis(cameraRefreshInterval);
         String configured = nonBlank(cameraSnapshotUrl);
         if (configured == null) {
-            return new CameraConfiguration(null);
+            return new CameraConfiguration(null, interval);
         }
         try {
             URI uri = URI.create(configured);
             if (isHttpEndpoint(uri)) {
-                return new CameraConfiguration(uri);
+                return new CameraConfiguration(uri, interval);
             }
         } catch (IllegalArgumentException e) {
             // URI syntax errors may contain a token from the snapshot URL.
