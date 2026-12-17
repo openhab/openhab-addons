@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -52,6 +53,7 @@ import org.openhab.binding.threedprinter.internal.channel.ChannelDiscovery.Compo
 import org.openhab.binding.threedprinter.internal.channel.ChannelDiscovery.Discovery;
 import org.openhab.binding.threedprinter.internal.channel.ChannelDiscovery.Kind;
 import org.openhab.binding.threedprinter.internal.channel.ChannelStates;
+import org.openhab.binding.threedprinter.internal.channel.ChannelStates.DynamicChannel;
 import org.openhab.binding.threedprinter.internal.channel.DerivedChannelCalculator;
 import org.openhab.binding.threedprinter.internal.channel.DerivedChannelCalculator.PrintEstimate;
 import org.openhab.binding.threedprinter.internal.channel.PrinterState;
@@ -445,30 +447,55 @@ public final class KlipperHandler extends BaseThingHandler {
             }
         }
         components.stream() //
-                .flatMap(component -> ChannelStates.dynamicChannels(component).stream()) //
-                .map(definition -> {
-                    Channel previous = existing.get(definition.id());
-                    ChannelTypeUID type = new ChannelTypeUID(BINDING_ID, definition.type());
-                    if (previous != null && type.equals(previous.getChannelTypeUID())) {
-                        return previous;
-                    }
-                    ChannelUID uid = new ChannelUID(getThing().getUID(), definition.id());
-                    ChannelBuilder builder = ChannelBuilder.create(uid, definition.itemType()).withType(type);
-                    if (ChannelStates.isExtraToolChannel(definition.id())) {
-                        int separator = definition.id().lastIndexOf('-');
-                        String tool = definition.id().substring(separator + 1);
-                        String label = CHANNEL_NOZZLE_TEMPERATURE_SETPOINT.equals(definition.type()) ? " Setpoint"
-                                : " Temperature";
-                        builder.withLabel("Nozzle " + tool + label);
-                    }
-                    return builder.build();
-                }) //
+                .flatMap(component -> ChannelStates.dynamicChannels(component).stream() //
+                        .map(definition -> dynamicChannel(component, definition, existing.get(definition.id())))) //
                 .forEachOrdered(channels::add);
         connection.channelIds = channelIds(channels);
         connection.published.keySet().retainAll(connection.channelIds);
         if (!channels.equals(getThing().getChannels())) {
             updateThing(editThing().withChannels(channels).build());
         }
+    }
+
+    private Channel dynamicChannel(Component component, DynamicChannel definition, @Nullable Channel previous) {
+        ChannelTypeUID type = new ChannelTypeUID(BINDING_ID, definition.type());
+        String label = definition.type().startsWith("heater-") ? heaterChannelLabel(component, definition.type())
+                : null;
+        if (previous != null && type.equals(previous.getChannelTypeUID())) {
+            return label == null || label.equals(previous.getLabel()) ? previous
+                    : ChannelBuilder.create(previous).withLabel(label).build();
+        }
+        ChannelUID uid = new ChannelUID(getThing().getUID(), definition.id());
+        ChannelBuilder builder = ChannelBuilder.create(uid, definition.itemType()).withType(type);
+        if (label != null) {
+            builder.withLabel(label);
+        } else if (ChannelStates.isExtraToolChannel(definition.id())) {
+            int separator = definition.id().lastIndexOf('-');
+            String tool = definition.id().substring(separator + 1);
+            String suffix = CHANNEL_NOZZLE_TEMPERATURE_SETPOINT.equals(definition.type()) ? " Setpoint"
+                    : " Temperature";
+            builder.withLabel("Nozzle " + tool + suffix);
+        }
+        return builder.build();
+    }
+
+    private @Nullable String heaterChannelLabel(Component component, String type) {
+        var bundle = FrameworkUtil.getBundle(KlipperHandler.class);
+        var locale = localeProvider.getLocale();
+        String measurement = Objects.requireNonNullElse(
+                i18n.getText(bundle, "channel-type." + BINDING_ID + "." + type + ".label", null, locale),
+                type.substring("heater-".length()));
+        String object = component.object();
+        if ("heater_bed".equals(object)) {
+            return i18n.getText(bundle, "channel.dynamic.heater.bed", "Bed {0}", locale, measurement);
+        }
+        if (object.startsWith("extruder")) {
+            String index = "extruder".equals(object) ? "0" : object.substring("extruder".length());
+            return i18n.getText(bundle, "channel.dynamic.heater.extruder", "Extruder {0} {1}", locale, index,
+                    measurement);
+        }
+        String name = object.substring(object.indexOf(' ') + 1);
+        return i18n.getText(bundle, "channel.dynamic.heater.named", "Heater {0} {1}", locale, name, measurement);
     }
 
     private static Set<String> channelIds(Collection<Channel> channels) {

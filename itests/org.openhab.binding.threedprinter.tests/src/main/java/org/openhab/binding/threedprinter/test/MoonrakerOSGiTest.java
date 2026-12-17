@@ -44,7 +44,14 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
         assertNotNull(thing().getChannel("nozzle-temperature-4"));
         assertNotNull(thing().getChannel("extruder3#temperature"));
         assertNotNull(thing().getChannel("bed#targetTemperature"));
-        assertNotNull(thing().getChannel("heater-chamber#temperature"));
+        Map.of("extruder#heating", "Extruder 0 Heating", "extruder1#heating", "Extruder 1 Heating", "extruder2#heating",
+                "Extruder 2 Heating", "extruder3#heating", "Extruder 3 Heating", "bed#heating", "Bed Heating",
+                "heater-chamber#heating", "Heater chamber Heating", "heater-chamber#temperature",
+                "Heater chamber Temperature").forEach((id, label) -> {
+                    var channel = thing().getChannel(id);
+                    assertNotNull(channel, id);
+                    assertEquals(label, channel.getLabel(), id);
+                });
         assertNotNull(thing().getChannel("temperature-enclosure#measuredMinTemp"));
         assertNotNull(thing().getChannel("filament-runout#detected"));
         assertEquals("fake-klipper", thing().getProperties().get("hostname"));

@@ -300,6 +300,9 @@ Check a discovered channel's full UID in the Thing before linking it.
 
 ### Heaters
 
+Each heater channel has a component-specific label, such as **Extruder 0 Heating** or **Bed Heating**.
+When adding Items in MainUI, link a separate Item to each heater channel.
+
 | Channel                 | Item type              | Access       | Value                               |
 | ----------------------- | ---------------------- | ------------ | ----------------------------------- |
 | `temperature`           | `Number:Temperature`   | Read         | Temperature                         |
