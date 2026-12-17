@@ -20,6 +20,7 @@ import static org.openhab.binding.moonraker.internal.MoonrakerBindingConstants.P
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Clock;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -35,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
@@ -130,12 +132,25 @@ class PrinterHandlerTest {
         assertThrows(IllegalStateException.class, () -> sut.startPrint("test.gcode"));
     }
 
+    @Test
+    void formatsActionMessagesUsingTheConfiguredLocale() {
+        var translation = mock(TranslationProvider.class);
+        when(translation.getText(isNull(), eq("action.setBedTemperature.result"), isNull(), eq(Locale.GERMAN)))
+                .thenReturn("Heizbett-Solltemperatur {0} °C.");
+        var thing = ThingBuilder.create(PRINTER, UID).build();
+        var sut = new PrinterHandler(thing, mock(HttpClient.class), mock(WebSocketClient.class), Clock.systemUTC(),
+                translation, () -> Locale.GERMAN);
+
+        assertEquals("Heizbett-Solltemperatur 50,5 °C.", sut.formatActionResult("setBedTemperature", 50.5));
+    }
+
     private static PrinterHandler handler(HttpClient http, ThingHandlerCallback callback,
             Map<String, Object> parameters) {
         var channel = ChannelBuilder.create(new ChannelUID(UID, "server#klippyConnected"), "Switch").build();
         var thing = ThingBuilder.create(PRINTER, UID).withConfiguration(new Configuration(parameters))
                 .withChannel(channel).build();
-        var handler = new PrinterHandler(thing, http, mock(WebSocketClient.class), Clock.systemUTC());
+        var handler = new PrinterHandler(thing, http, mock(WebSocketClient.class), Clock.systemUTC(),
+                mock(TranslationProvider.class), () -> Locale.ROOT);
         handler.setCallback(callback);
         return handler;
     }

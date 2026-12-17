@@ -15,6 +15,7 @@ package org.openhab.binding.moonraker.internal.handler;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.openhab.binding.moonraker.internal.api.dto.MoonrakerJson.*;
 
+import java.text.MessageFormat;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -57,6 +58,8 @@ import org.openhab.binding.moonraker.internal.config.PrinterConfiguration;
 import org.openhab.binding.moonraker.internal.config.PrinterConfiguration.Groups;
 import org.openhab.binding.moonraker.internal.config.PrinterConfiguration.InvalidConfiguration;
 import org.openhab.core.common.ThreadPoolManager;
+import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -73,6 +76,7 @@ import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.osgi.framework.FrameworkUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -93,16 +97,37 @@ public final class PrinterHandler extends BaseThingHandler {
     private final HttpClient http;
     private final WebSocketClient webSockets;
     private final Clock clock;
+    private final TranslationProvider i18n;
+    private final LocaleProvider localeProvider;
     private final DerivedChannelCalculator calculator;
     private final ChannelDiscovery discovery = new ChannelDiscovery();
     private @Nullable Connection active;
 
-    public PrinterHandler(Thing thing, HttpClient http, WebSocketClient webSockets, Clock clock) {
+    public PrinterHandler(Thing thing, HttpClient http, WebSocketClient webSockets, Clock clock,
+            TranslationProvider i18n, LocaleProvider localeProvider) {
         super(thing);
         this.http = http;
         this.webSockets = webSockets;
         this.clock = clock;
+        this.i18n = i18n;
+        this.localeProvider = localeProvider;
         calculator = new DerivedChannelCalculator(clock);
+    }
+
+    public String formatActionResult(String action, Object... arguments) {
+        var locale = localeProvider.getLocale();
+        String key = "action." + action + ".result";
+        String pattern = i18n.getText(FrameworkUtil.getBundle(PrinterHandler.class), key, null, locale);
+        if (pattern != null) {
+            try {
+                return new MessageFormat(pattern, locale).format(arguments);
+            } catch (IllegalArgumentException e) {
+                logger.debug("Invalid Moonraker action translation for {}", key);
+            }
+        }
+        String fallback = i18n.getText(FrameworkUtil.getBundle(PrinterHandler.class), "action.result.accepted", null,
+                locale);
+        return fallback != null ? fallback : "Moonraker action accepted.";
     }
 
     @Override
@@ -146,16 +171,17 @@ public final class PrinterHandler extends BaseThingHandler {
         }
     }
 
-    public synchronized void refresh() {
+    public synchronized boolean refresh() {
         Connection connection = active;
         if (connection == null) {
-            return;
+            return false;
         }
         if (connection.polling) {
             connection.refreshRequested = true;
         } else {
             schedulePoll(connection, 0);
         }
+        return true;
     }
 
     private void schedulePoll(Connection connection, long seconds) {

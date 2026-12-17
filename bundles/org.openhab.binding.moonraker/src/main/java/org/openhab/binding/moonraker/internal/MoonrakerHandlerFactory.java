@@ -17,6 +17,8 @@ import java.time.Clock;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.moonraker.internal.handler.PrinterHandler;
+import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Thing;
@@ -38,11 +40,16 @@ import org.osgi.service.component.annotations.Reference;
 public final class MoonrakerHandlerFactory extends BaseThingHandlerFactory {
     private final HttpClientFactory httpClients;
     private final WebSocketFactory webSockets;
+    private final TranslationProvider i18n;
+    private final LocaleProvider localeProvider;
 
     @Activate
-    public MoonrakerHandlerFactory(@Reference HttpClientFactory httpClients, @Reference WebSocketFactory webSockets) {
+    public MoonrakerHandlerFactory(@Reference HttpClientFactory httpClients, @Reference WebSocketFactory webSockets,
+            @Reference TranslationProvider i18n, @Reference LocaleProvider localeProvider) {
         this.httpClients = httpClients;
         this.webSockets = webSockets;
+        this.i18n = i18n;
+        this.localeProvider = localeProvider;
     }
 
     @Override
@@ -53,6 +60,6 @@ public final class MoonrakerHandlerFactory extends BaseThingHandlerFactory {
     @Override
     protected @Nullable ThingHandler createHandler(Thing thing) {
         return supportsThingType(thing.getThingTypeUID()) ? new PrinterHandler(thing, httpClients.getCommonHttpClient(),
-                webSockets.getCommonWebSocketClient(), Clock.systemUTC()) : null;
+                webSockets.getCommonWebSocketClient(), Clock.systemUTC(), i18n, localeProvider) : null;
     }
 }

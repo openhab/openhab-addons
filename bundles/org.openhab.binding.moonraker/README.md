@@ -235,6 +235,10 @@ String PrinterControl "Print Control" { channel="moonraker:printer:workshop:prin
 
 ## Thing actions and commands
 
+Each action returns a `String` describing the accepted command in openHAB's configured language when a translation is available.
+Read the channels for confirmed printer state.
+The refresh action reports when synchronization is requested. Rejected actions and communication failures raise exceptions.
+
 | Thing action                                               | Description                                          |
 | ---------------------------------------------------------- | ---------------------------------------------------- |
 | `startPrint(String filename)`                              | Start an existing G-code file.                       |
@@ -263,7 +267,7 @@ Filenames are relative to the Moonraker G-code directory. Fan percentage is 0–
 ```javascript
 const { actions } = require('openhab');
 const printer = actions.get('moonraker', 'moonraker:printer:workshop');
-printer.pausePrint();
+console.info(printer.pausePrint());
 ```
 
 ### Rules DSL
@@ -275,7 +279,7 @@ when
 then
     val printer = getActions("moonraker", "moonraker:printer:workshop")
     if (printer !== null) {
-        printer.pausePrint()
+        logInfo("moonraker", printer.pausePrint())
     }
 end
 ```

@@ -53,7 +53,7 @@ public class MoonrakerActionsOSGiTest extends MoonrakerOSGiSupport {
         var control = link(new StringItem("PrintControl"), "print#control");
         var print = link(new StringItem("PrintState"), "print#state");
 
-        actions.homeAll();
+        assertEquals("Homing command accepted for all axes.", actions.homeAll());
         actions.homeAxis("z");
         actions.moveAxis("x", 5, 10);
         actions.moveAxisTo("y", 40, 10);
@@ -82,7 +82,9 @@ public class MoonrakerActionsOSGiTest extends MoonrakerOSGiSupport {
                     0.001);
         }, 15000, 50);
 
-        PrinterActions.startPrint(actions, "models/test cube.gcode");
+        assertEquals("Start print request accepted for models/test cube.gcode.",
+                PrinterActions.startPrint(actions, "models/test cube.gcode"));
+        assertEquals("Printer synchronization requested.", actions.refresh());
         state(print, "printing");
         assertThrows(IllegalArgumentException.class, () -> actions.homeAll());
         command(paused, OnOffType.ON);

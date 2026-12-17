@@ -16,6 +16,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.text.MessageFormat;
+import java.util.Locale;
+import java.util.ResourceBundle;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -38,21 +42,31 @@ class PrinterActionsTest {
         var handler = mock(PrinterHandler.class);
         var actions = new PrinterActions();
         actions.setThingHandler(handler);
-        PrinterActions.startPrint(actions, "cube.gcode");
-        actions.cancelPrint();
-        actions.pausePrint();
-        actions.resumePrint();
-        actions.homeAll();
-        actions.homeAxis("y");
-        actions.moveAxis("x", -5, 10);
-        actions.moveAxisTo("y", 20, 10);
-        actions.setExtruderTemperature(1, 200);
-        actions.setBedTemperature(50);
-        actions.turnOffHeaters();
-        actions.setFanSpeed(25);
-        actions.setSpeedFactor(110);
-        actions.setExtrusionFactor(95);
-        actions.refresh();
+        when(handler.refresh()).thenReturn(true);
+        var messages = ResourceBundle.getBundle("OH-INF.i18n.moonraker", Locale.ROOT);
+        when(handler.formatActionResult(anyString(), any(Object[].class))).thenAnswer(call -> {
+            String key = "action." + call.getArgument(0, String.class) + ".result";
+            Object[] arguments = (Object[]) call.getRawArguments()[1];
+            return new MessageFormat(messages.getString(key), Locale.ROOT).format(arguments);
+        });
+        assertEquals("Start print request accepted for cube.gcode.", PrinterActions.startPrint(actions, "cube.gcode"));
+        assertEquals("Print cancellation accepted.", PrinterActions.cancelPrint(actions));
+        assertEquals("Print pause accepted.", PrinterActions.pausePrint(actions));
+        assertEquals("Print resume accepted.", PrinterActions.resumePrint(actions));
+        assertEquals("Homing command accepted for all axes.", PrinterActions.homeAll(actions));
+        assertEquals("Homing command accepted for axis Y.", PrinterActions.homeAxis(actions, "y"));
+        assertEquals("Relative move accepted for axis X by -5 mm at 10 mm/s.",
+                PrinterActions.moveAxis(actions, "x", -5, 10));
+        assertEquals("Absolute move accepted for axis Y to 20 mm at 10 mm/s.",
+                PrinterActions.moveAxisTo(actions, "y", 20, 10));
+        assertEquals("Extruder 1 temperature target accepted at 200 °C.",
+                PrinterActions.setExtruderTemperature(actions, 1, 200));
+        assertEquals("Bed temperature target accepted at 50 °C.", PrinterActions.setBedTemperature(actions, 50));
+        assertEquals("Heater shutdown command accepted.", PrinterActions.turnOffHeaters(actions));
+        assertEquals("Part cooling fan speed accepted at 25%.", PrinterActions.setFanSpeed(actions, 25));
+        assertEquals("Print speed factor accepted at 110%.", PrinterActions.setSpeedFactor(actions, 110));
+        assertEquals("Extrusion factor accepted at 95%.", PrinterActions.setExtrusionFactor(actions, 95));
+        assertEquals("Printer synchronization requested.", PrinterActions.refresh(actions));
         verify(handler).startPrint("cube.gcode");
         verify(handler).printControl("CANCEL");
         verify(handler).printControl("PAUSE");
@@ -68,6 +82,18 @@ class PrinterActionsTest {
         verify(handler).setSpeedFactor(110);
         verify(handler).setExtrusionFactor(95);
         verify(handler).refresh();
+    }
+
+    @Test
+    void propagatesFailuresInsteadOfReturningSuccess() {
+        var handler = mock(PrinterHandler.class);
+        var actions = new PrinterActions();
+        actions.setThingHandler(handler);
+        var rejected = new IllegalArgumentException("Manual motion requires an idle printer");
+        doThrow(rejected).when(handler).home(null);
+
+        assertSame(rejected, assertThrows(IllegalArgumentException.class, () -> PrinterActions.homeAll(actions)));
+        assertThrows(IllegalStateException.class, actions::refresh);
     }
 
     @Test
