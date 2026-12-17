@@ -156,7 +156,8 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
                         try {
                             fetchActions(deviceIdentifier);
                         } catch (MieleWebserviceException e) {
-                            logger.warn("Failed to fetch action state for device {}: {} - {}", deviceIdentifier,
+                            // Not critical: the next actions event triggers another fetch.
+                            logger.debug("Failed to fetch action state for device {}: {} - {}", deviceIdentifier,
                                     e.getConnectionError(), e.getMessage());
                         } catch (AuthorizationFailedException e) {
                             logger.warn("Failed to fetch action state for device {}: {}", deviceIdentifier,
@@ -192,7 +193,7 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
     @Override
     public void fetchActions(String deviceId) {
         Actions actions = retryStrategy.performRetryableOperation(() -> getActions(deviceId),
-                e -> logger.warn("Cannot poll action state: {}. Retrying...", e.getMessage()));
+                e -> logger.debug("Cannot poll action state, retrying: {}", e.getMessage()));
         if (actions != null) {
             deviceStateDispatcher.dispatchActionStateUpdates(deviceId, actions);
         } else {

@@ -23,7 +23,9 @@ import java.util.concurrent.ExecutionException;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -73,6 +75,26 @@ public class TeslaSSOHandlerTest {
         respondWith(status, "{\"error\":\"invalid_grant\"}");
 
         assertNull(ssoHandler.getAccessToken("refresh-token"));
+    }
+
+    @Test
+    public void returnsNullIfRefreshTokenIsRejectedWithoutChallenge() throws Exception {
+        // Jetty fails a 401 response that has no WWW-Authenticate header
+        Response unauthorized = mock(Response.class);
+        when(unauthorized.getStatus()).thenReturn(401);
+        when(request.send()).thenThrow(new ExecutionException(new HttpResponseException(
+                "HTTP protocol violation: Authentication challenge without WWW-Authenticate header", unauthorized)));
+
+        assertNull(ssoHandler.getAccessToken("refresh-token"));
+    }
+
+    @Test
+    public void throwsIfRequestFailsWithUnexpectedResponse() throws Exception {
+        Response unavailable = mock(Response.class);
+        when(unavailable.getStatus()).thenReturn(503);
+        when(request.send()).thenThrow(new ExecutionException(new HttpResponseException("failed", unavailable)));
+
+        assertThrows(IOException.class, () -> ssoHandler.getAccessToken("refresh-token"));
     }
 
     @ParameterizedTest

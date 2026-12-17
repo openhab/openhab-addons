@@ -1,7 +1,7 @@
 import { ColorControl, LevelControl, OnOff } from "@matter/main/clusters";
 import { Endpoint } from "@matter/node";
 import { ExtendedColorLightDevice } from "@matter/node/devices/extended-color-light";
-import { CustomColorControlServer, CustomLevelControlServer, CustomOnOffLocalServer } from "../behaviors";
+import { CustomColorControlServer, CustomLevelControlServer, CustomOnOffServer } from "../behaviors";
 import { BaseDeviceType } from "./BaseDeviceType";
 
 export class ColorDeviceType extends BaseDeviceType {
@@ -40,12 +40,9 @@ export class ColorDeviceType extends BaseDeviceType {
         const endpoint = new Endpoint(
             // Supplying a behavior replaces the one the device type defines, so the features it specializes have to
             // be repeated here. ExtendedColorLightDevice requires OnOff with Lighting and LevelControl with
-            // Lighting and OnOff; without the latter LevelControlServer.couple() never runs and a
-            // MoveToLevelWithOnOff command sets the level without turning the light on.
+            // Lighting and OnOff.
             ExtendedColorLightDevice.with(
-                // set OnOff Locally to ensure moveToHueAndSaturationLogic gets triggered when the
-                // device is switched on from openHAB.
-                CustomOnOffLocalServer.with(OnOff.Feature.Lighting),
+                CustomOnOffServer.with(OnOff.Feature.Lighting),
                 CustomLevelControlServer.with(LevelControl.Feature.Lighting, LevelControl.Feature.OnOff),
                 CustomColorControlServer.with(
                     ColorControl.Feature.HueSaturation,
@@ -66,7 +63,7 @@ export class ColorDeviceType extends BaseDeviceType {
     override defaultClusterValues() {
         return {
             levelControl: { ...CustomLevelControlServer.DEFAULTS },
-            onOff: { ...CustomOnOffLocalServer.DEFAULTS },
+            onOff: { ...CustomOnOffServer.DEFAULTS },
             colorControl: { ...CustomColorControlServer.DEFAULTS },
         };
     }

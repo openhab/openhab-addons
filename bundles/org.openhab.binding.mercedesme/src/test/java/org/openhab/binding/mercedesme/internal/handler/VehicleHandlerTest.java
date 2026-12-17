@@ -739,9 +739,26 @@ class VehicleHandlerTest {
         vh.handleCommand(cuid, QuantityType.valueOf("18 °C"));
         assertEquals("frontLeft", ahm.getCommand().get("zone").toString(), "Zone Selection");
         assertEquals(18, ahm.getCommand().getDouble("temperature_in_celsius"), "Temperature Selection");
+        vh.handleCommand(cuid, QuantityType.valueOf("20.5 °C"));
+        assertEquals("frontLeft", ahm.getCommand().get("zone").toString(), "Zone Selection");
+        assertEquals(20.5, ahm.getCommand().getDouble("temperature_in_celsius"), "Half Degree Temperature Selection");
+        // values off the half degree grid must be rounded, not merely cast to double
+        vh.handleCommand(cuid, QuantityType.valueOf("20.1 °C"));
+        assertEquals(20.0, ahm.getCommand().getDouble("temperature_in_celsius"), "20.1 °C rounds to 20.0 °C");
+        vh.handleCommand(cuid, QuantityType.valueOf("20.6 °C"));
+        assertEquals(20.5, ahm.getCommand().getDouble("temperature_in_celsius"), "20.6 °C rounds to 20.5 °C");
+        vh.handleCommand(cuid, QuantityType.valueOf("20.9 °C"));
+        assertEquals(21.0, ahm.getCommand().getDouble("temperature_in_celsius"), "20.9 °C rounds to 21.0 °C");
+        vh.handleCommand(cuid, QuantityType.valueOf("20.25 °C"));
+        assertEquals(20.5, ahm.getCommand().getDouble("temperature_in_celsius"), "Ties round half up");
         vh.handleCommand(cuid, QuantityType.valueOf("80 °F"));
         assertEquals("frontLeft", ahm.getCommand().get("zone").toString(), "Zone Selection");
-        assertEquals(26, ahm.getCommand().getDouble("temperature_in_celsius"), "Temperature Selection");
+        // 80 °F = 26.67 °C, rounded to nearest half degree
+        assertEquals(26.5, ahm.getCommand().getDouble("temperature_in_celsius"), "Temperature Selection");
+        vh.handleCommand(cuid, QuantityType.valueOf("60 °F"));
+        assertEquals(15.5, ahm.getCommand().getDouble("temperature_in_celsius"), "60 °F rounds to 15.5 °C");
+        vh.handleCommand(cuid, QuantityType.valueOf("84 °F"));
+        assertEquals(29.0, ahm.getCommand().getDouble("temperature_in_celsius"), "84 °F rounds to 29.0 °C");
     }
 
     @Test

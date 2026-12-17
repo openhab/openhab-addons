@@ -163,8 +163,7 @@ public class VerisureAlarmThingHandler extends VerisureThingHandler<VerisureAlar
                     list.add(alarmJSON);
 
                     String queryQLAlarmSetState = gson.toJson(list);
-                    logger.debug("Trying to set alarm state to {} with URL {} and data {}", operation, url,
-                            queryQLAlarmSetState);
+                    logger.debug("Trying to set alarm state to {} with URL {}", operation, url);
 
                     int httpResultCode = session.sendCommand(url, queryQLAlarmSetState, installationId);
                     if (httpResultCode == HttpStatus.OK_200) {
@@ -410,7 +409,7 @@ public class VerisureAlarmThingHandler extends VerisureThingHandler<VerisureAlar
 
     @Override
     public void updateTriggerChannel(String event) {
-        logger.debug("ThingHandler trigger event {}", event);
-        triggerChannel(CHANNEL_SMARTLOCK_TRIGGER_CHANNEL, event);
+        logger.debug("AlarmThingHandler trigger event {}", event);
+        triggerChannel(CHANNEL_ALARM_TRIGGER_CHANNEL, event);
     }
 }

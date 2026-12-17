@@ -18,13 +18,17 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.mercedesme.internal.config.AccountConfiguration;
 import org.openhab.binding.mercedesme.internal.handler.AccountHandlerMock;
@@ -88,5 +92,48 @@ public class WebsocketTest {
     void isPongOverdueFalseWhenNoPingIsOutstanding() {
         Websocket ws = newConnectedWebsocket();
         assertFalse(ws.isPongOverdue(), "no ping sent yet - nothing can be overdue");
+    }
+
+    @Test
+    void onConnectSetsTheIdleTimeoutOnTheSession() {
+        Session session = mock(Session.class);
+        Websocket ws = new WebsocketMock(new AccountHandlerMock(), mock(HttpClient.class), new AccountConfiguration(),
+                mock(LocaleProvider.class), new VolatileStorageService().getStorage(""));
+
+        ws.onConnect(session);
+
+        verify(session).setIdleTimeout(Duration.ofMillis(Websocket.WS_IDLE_TIMEOUT_MS));
+    }
+
+    private Websocket newIdleWebsocket() {
+        return new WebsocketMock(new AccountHandlerMock(), mock(HttpClient.class), new AccountConfiguration(),
+                mock(LocaleProvider.class), new VolatileStorageService().getStorage(""));
+    }
+
+    @Test
+    void whenTheCurrentConnectAttemptFailsThenTheStateLeavesStarted() {
+        Websocket ws = newIdleWebsocket();
+        WebSocketClient attempt = mock(WebSocketClient.class);
+        ws.webSocketClient = attempt;
+        ws.state = Websocket.WebsocketState.STARTED;
+
+        ws.onConnectFailed(attempt, new TimeoutException("Total timeout 30000 ms elapsed"));
+
+        assertEquals(Websocket.WebsocketState.DISCONNECTED, ws.state,
+                "a failed connect must end the STARTED state so the next refresh can connect again");
+    }
+
+    @Test
+    void whenAPreviousConnectAttemptFailsThenTheCurrentAttemptIsKept() {
+        Websocket ws = newIdleWebsocket();
+        WebSocketClient previous = mock(WebSocketClient.class);
+        WebSocketClient current = mock(WebSocketClient.class);
+        ws.webSocketClient = current;
+        ws.state = Websocket.WebsocketState.STARTED;
+
+        ws.onConnectFailed(previous, new TimeoutException("Total timeout 30000 ms elapsed"));
+
+        assertEquals(Websocket.WebsocketState.STARTED, ws.state, "a stale failure must not end the current attempt");
+        assertEquals(current, ws.webSocketClient, "a stale failure must not drop the current client");
     }
 }

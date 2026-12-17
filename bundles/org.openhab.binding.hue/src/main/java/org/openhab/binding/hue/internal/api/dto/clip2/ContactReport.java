@@ -13,6 +13,7 @@
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
 import java.time.Instant;
+import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.hue.internal.api.dto.clip2.enums.ContactStateType;
@@ -29,7 +30,7 @@ public class ContactReport {
     private @NonNullByDefault({}) String state;
 
     public ContactStateType getContactState() throws IllegalArgumentException {
-        return ContactStateType.valueOf(state.toUpperCase());
+        return ContactStateType.valueOf(state.toUpperCase(Locale.ROOT));
     }
 
     public Instant getLastChanged() {

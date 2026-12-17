@@ -17,6 +17,7 @@ import static org.openhab.binding.hue.internal.HueBindingConstants.*;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -92,7 +93,7 @@ public class HueBridgeNupnpDiscovery extends AbstractDiscoveryService {
             if (id == null) {
                 continue;
             }
-            String serialNumber = id.toLowerCase();
+            String serialNumber = id.toLowerCase(Locale.ROOT);
             ThingUID uid = new ThingUID(THING_TYPE_BRIDGE, serialNumber);
             ThingUID legacyUID = null;
             String label = String.format(DISCOVERY_LABEL_PATTERN, host);

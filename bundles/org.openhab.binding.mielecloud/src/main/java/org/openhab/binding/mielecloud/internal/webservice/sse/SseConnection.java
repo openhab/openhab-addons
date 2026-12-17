@@ -14,8 +14,10 @@ package org.openhab.binding.mielecloud.internal.webservice.sse;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -27,6 +29,7 @@ import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.client.Result;
 import org.eclipse.jetty.http.HttpStatus;
+import org.openhab.binding.mielecloud.internal.MieleCloudBindingConstants;
 import org.openhab.binding.mielecloud.internal.webservice.ConnectionError;
 import org.openhab.binding.mielecloud.internal.webservice.HttpUtil;
 import org.openhab.binding.mielecloud.internal.webservice.exception.AuthorizationFailedException;
@@ -34,6 +37,7 @@ import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserv
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceTransientException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.TooManyRequestsException;
+import org.openhab.core.common.NamedThreadFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,11 +56,20 @@ public final class SseConnection {
     private static final long CONNECTION_TIMEOUT = 60;
     private static final TimeUnit CONNECTION_TIMEOUT_UNIT = TimeUnit.SECONDS;
 
+    /**
+     * The stream parser blocks its thread for as long as the connection is open. It must not run on the scheduler that
+     * is shared with other bindings, and a fixed-size pool would limit the number of bridges that receive events. Each
+     * stream therefore gets its own thread, which ends when the request of that stream completes or is aborted.
+     */
+    private static final ThreadFactory STREAM_PARSER_THREAD_FACTORY = new NamedThreadFactory(
+            MieleCloudBindingConstants.BINDING_ID + "-sse", true);
+
     private final Logger logger = LoggerFactory.getLogger(SseConnection.class);
 
     private final String endpoint;
     private final SseRequestFactory requestFactory;
     private final ScheduledExecutorService scheduler;
+    private final Executor streamParserExecutor;
     private final BackoffStrategy backoffStrategy;
 
     private final List<SseListener> listeners = new ArrayList<>();
@@ -83,10 +96,11 @@ public final class SseConnection {
      *
      * @param endpoint The endpoint to connect to.
      * @param requestFactory Factory for creating requests.
-     * @param scheduler Scheduler to run scheduled and concurrent tasks on.
+     * @param scheduler Scheduler to run reconnect attempts on.
      */
     public SseConnection(String endpoint, SseRequestFactory requestFactory, ScheduledExecutorService scheduler) {
-        this(endpoint, requestFactory, scheduler, new ExponentialBackoffWithJitter());
+        this(endpoint, requestFactory, scheduler, task -> STREAM_PARSER_THREAD_FACTORY.newThread(task).start(),
+                new ExponentialBackoffWithJitter());
     }
 
     /**
@@ -96,14 +110,16 @@ public final class SseConnection {
      *
      * @param endpoint The endpoint to connect to.
      * @param requestFactory Factory for creating requests.
-     * @param scheduler Scheduler to run scheduled and concurrent tasks on.
+     * @param scheduler Scheduler to run reconnect attempts on.
+     * @param streamParserExecutor Executor to run the blocking event stream parser on.
      * @param backoffStrategy Strategy for deriving the wait time between connection attempts.
      */
     SseConnection(String endpoint, SseRequestFactory requestFactory, ScheduledExecutorService scheduler,
-            BackoffStrategy backoffStrategy) {
+            Executor streamParserExecutor, BackoffStrategy backoffStrategy) {
         this.endpoint = endpoint;
         this.requestFactory = requestFactory;
         this.scheduler = scheduler;
+        this.streamParserExecutor = streamParserExecutor;
         this.backoffStrategy = backoffStrategy;
     }
 
@@ -144,7 +160,7 @@ public final class SseConnection {
     private void onResponseHeaders(Response response, SseStreamParser eventStreamParser) {
         int status = response.getStatus();
         if (HttpStatus.isSuccess(status)) {
-            scheduler.schedule(eventStreamParser::parseAndDispatchEvents, 0, TimeUnit.SECONDS);
+            streamParserExecutor.execute(eventStreamParser::parseAndDispatchEvents);
         } else {
             // The body of an error response is not an event stream. The response is aborted instead of being read so
             // that it completes immediately; the status is evaluated in onConnectionComplete.

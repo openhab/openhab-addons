@@ -87,6 +87,8 @@ Additional [example rules are available](https://openhab.github.io/openhab-jruby
   - [Transformations](#transformations)
   - [Profile](#profile)
   - [Sitemaps](#sitemaps)
+  - [MainUI Pages](#mainui-pages)
+  - [MainUI Widgets](#mainui-widgets)
 - [File Based Rules](#file-based-rules)
   - [Basic Rule Structure](#basic-rule-structure)
   - [Rule Triggers](#rule-triggers)
@@ -215,7 +217,7 @@ If the Gemfile doesn't exist, the [gems](#gems) setting will take effect, and bu
 The [bundler init console command](#console-commands) can be used to create a new Gemfile, or you can create it manually.
 When this Gemfile exists, the [gems](#gems) setting will be ignored, and only the gems specified in your Gemfile will be installed and used.
 
-Note that by default, the gems listed in the Gemfile will also be required, so it's not necessary to require them again in the [require](#require) setting.
+openHAB will automatically require all gems in the `:default` group of the Gemfile, as well as the `:openhab` group (openHAB 5.3+), so it's not necessary to require them again in the [require](#require) setting.
 To disable this behavior for a specific gem, add a `require: false` argument to the `gem` command within the Gemfile.
 
 ### check_update
@@ -723,6 +725,34 @@ items.build do
   number_item OutdoorBrightness, state: 10_000 | "lx"
 end
 ```
+
+Use [persist](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/Items/ItemBuilder.html#persist-instance_method) to configure automatic state persistence:
+
+**Persistence must be configured through the UI to use this feature.** The selected
+service must already have an editable configuration. Configurations supplied by
+`.persist` files are read-only through the framework and will raise an error.
+
+```ruby
+items.build do
+  number_item Temperature, persist: :on_change
+  number_item Power do
+    persist :on_update, service: :influxdb
+    persist every: 5.minutes, filter: :within_range
+  end
+  number_item Counter, persist: { cron: "0 * * * * ?" }
+end
+```
+
+Strategies can also be an array, such as `%i[on_change restore_on_startup]`.
+The default persistence service is used unless `service:` is specified.
+`filter:` names an existing filter configured through the UI (such as
+`within_range` above).
+
+If the persistence service already has configuration for the item in question,
+it will be replaced. Conversely, if you don't define a persistence configuration
+in the builder, any existing configuration will be retained. Transient items
+created in Ruby will also remove their persistence configuration when the item
+is unloaded.
 
 ### Things
 
@@ -1513,6 +1543,214 @@ sitemaps.build do
   end
 end
 ```
+
+### MainUI Pages
+
+Create MainUI pages with [pages.build](https://openhab.github.io/openhab-jruby/main/OpenHAB/Core/Pages/Registry.html#build-instance_method), using the same nested block style as the
+sitemap builder:
+
+```ruby
+pages.build do
+  layout_page "ruby_home", label: "My Home", sidebar: true do
+    block title: "Lighting" do
+      grid_row do
+        grid_col do
+          toggle_card item: LivingRoomLight, title: "Living Room"
+        end
+      end
+    end
+  end
+
+  map_page "ruby_map", label: "Locations" do
+    map_marker item: GardenLocation, label: "Garden"
+  end
+
+  tabbed_page "ruby_tabs", label: "Home & Garden" do
+    tab title: "Home", page: "ruby_home"
+    tab title: "Garden", page: "ruby_map"
+  end
+end
+```
+
+The page helpers are `layout_page`, `map_page`, `plan_page`, `tabs_page`, and `chart_page`. For other root components,
+use `page "uid", component: "component-name"`.
+
+Component helpers follow MainUI names: remove `oh-` and replace remaining hyphens with underscores. For example,
+`oh-toggle-card` becomes `toggle_card`. Shared helpers are documented by category in [OpenHAB::DSL::UI::Components](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/UI/Components.html);
+specialized helpers are documented on their page builder classes. System widgets, standalone cards, list items, cells,
+and home cards are available in every page context. Layout, map, floorplan, chart, and tab helpers are available in
+their respective builder classes. Layout helper blocks retain layout helpers for nested containers. Map markers,
+floorplan markers, chart elements, and tabs create generic component builders with shared helpers only. An embedded
+`chart` helper creates a chart builder. Generic `component` / `c` blocks have only the shared helper categories,
+regardless of the component name or enclosing builder. Generic `page` likewise has only the shared helpers; use the
+page-specific helpers to obtain a specialized page builder. The DSL passes configuration through to MainUI; it does not
+validate every combination of children or options.
+
+Children generally go into the `default` slot. Use `slot` for other MainUI slots, using their exact spelling.
+Chart component helpers select their slots automatically inside `chart_page` or `chart`. Time and category axes default
+to the X axis, and value axes default to the Y axis:
+
+```ruby
+pages.build do
+  chart_page "ruby_temperature", label: "Temperature", period: "D" do
+    time_axis
+    value_axis
+    time_series item: LivingRoomTemperature
+  end
+end
+```
+
+Use chart slot helpers such as `y_axis { category_axis }` to override the default placement. The full set is
+`series`, `x_axis`, `y_axis`, `single_axis`, `grid`, `calendar`, `tooltip`, `visual_map`, `data_zoom`, `legend`,
+`title`, and `toolbox`.
+
+Inside a layout page, `masonry { ... }` automatically uses the `masonry` slot. An explicitly selected slot is preserved.
+Repeated calls to a slot append children.
+
+A slot block can take a builder argument, just like other builder blocks. This keeps the surrounding Ruby `self`, while
+the argument provides access to the current component builder:
+
+```ruby
+pages.build do |b|
+  b.chart_page "ruby_temperature", label: "Temperature" do
+    b.series do |series|
+      series.time_series item: LivingRoomTemperature
+    end
+  end
+end
+```
+
+Here `series` and `b` are the same builder proxy; a slot selects where children are added within the current component,
+rather than creating another component.
+
+Built-in helpers group related configuration into hashes. For example:
+
+```ruby
+pages.build do
+  plan_page "ruby_plan", image: { url: "/static/plan.png", width: 1000, height: 600 } do
+    plan_marker item: LivingRoomLight,
+                icon: { value: "f7:lightbulb", size: 24, color: "yellow" },
+                tooltip: { value: "Living Room", font_size: "14px", color: "white" },
+                action: { value: "command", item: LivingRoomLight, command: "ON" }
+  end
+end
+```
+
+Use `value:` for a group's base value. A scalar remains valid when setting only the base value, such as
+`tooltip: "Living Room"` or `action: "toggle"`. Groups without a base value accept a hash only, such as
+`screen: { width: 1280, height: 720 }`. Detailed settings must use the grouped form; flat keywords such as
+`tooltip_font_size` and `action_item` are not accepted by built-in helpers. Each helper documents its supported groups
+and their keys. Unknown keys in a group raise `ArgumentError`.
+
+Generic `component` / `c` keyword configuration uses Ruby snake_case: `action_item` becomes MainUI's `actionItem`. Item
+references become item names, including references to items not yet created. MainUI expression strings are preserved.
+Nested hashes and explicit `config:` keys retain their spelling. Use
+[component](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/UI/ComponentBuilder.html#component-instance_method), or its alias `c`, for arbitrary component names. For personal
+widgets, [widget](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/UI/ComponentBuilder.html#widget-instance_method) automatically prefixes the UID with `widget:`:
+
+```ruby
+pages.build do
+  layout_page "ruby_custom", label: "Custom" do
+    masonry do
+      widget "my_card", config: { "my_item" => LivingRoomLight }
+    end
+  end
+end
+```
+
+To retain the surrounding Ruby context and call helper methods, use an explicit builder argument:
+
+```ruby
+pages.build do |b|
+  b.layout_page "ruby_home", label: "My Home" do
+    b.block do
+      b.grid_row do
+        b.grid_col { b.toggle_card item: LivingRoomLight }
+      end
+    end
+  end
+end
+```
+
+Access pages with `pages["ruby_home"]` and enumerate them with `pages.each`. Rebuilding a page updates it by default;
+`pages.build(update: false)` rejects existing UIDs. Pages created by this script are removed when it unloads, and can be
+removed explicitly with `pages.remove("ruby_home")`. Pages owned by MainUI, configuration files, or another script can
+be read but cannot be replaced or removed.
+
+### MainUI Widgets
+
+Create reusable MainUI widgets with [widgets.build](https://openhab.github.io/openhab-jruby/main/OpenHAB/Core/Widgets/Registry.html#build-instance_method). Each widget has a UID,
+optional tags, a property schema, and exactly one root component. The root component is the widget itself; the builder
+does not add a wrapper component.
+
+```ruby
+widgets.build do
+  widget "light_card", tags: ["lighting"] do
+    props do
+      parameter :light_item, :text, label: "Light", context: "item", required: true
+      group :appearance, label: "Appearance" do
+        parameter :title, :text, label: "Title", default: "Light"
+      end
+    end
+
+    toggle_card item: "=props.light_item", title: "=props.title"
+  end
+end
+
+pages.build do
+  layout_page "lighting", label: "Lighting" do
+    masonry do
+      widget "light_card", config: { "light_item" => LivingRoomLight, "title" => "Living Room" }
+      widget "light_card", config: { "light_item" => KitchenLight, "title" => "Kitchen" }
+    end
+  end
+end
+```
+
+The `props` block uses the [parameter](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/ConfigDescription/Builder.html#parameter-instance_method) DSL, including types,
+labels, defaults, required flags, numeric limits, options, item contexts, and filter criteria. Property names retain
+their spelling, including underscores. Reference them with MainUI expressions such as `=props.light_item`.
+[group](https://openhab.github.io/openhab-jruby/main/OpenHAB/DSL/Widgets/PropertiesBuilder.html#group-instance_method) blocks assign their parameters to a property group; groups cannot
+be nested. A group with `context: "action"` can provide MainUI action settings without declaring individual parameters.
+Widgets can omit `props`, define only groups, or append declarations with multiple `props` blocks.
+
+Use shared component helpers such as `card`, `toggle_card`, and `repeater` to build the widget.
+Generic `component` / `c` calls also support Framework7 and HTML roots, as well as references to other custom widgets.
+Declare slots inside the root component block:
+
+```ruby
+widgets.build do
+  widget "status_card" do
+    c "f7-card" do
+      slot("header") { c "span", content: "Status" }
+      slot("content") { label_card item: SystemStatus }
+    end
+  end
+end
+```
+
+The widget, property, group, and component blocks support explicit builder arguments. With one, the block retains its
+surrounding Ruby `self`, and the builder follows the current nested context:
+
+```ruby
+widgets.build do |b|
+  b.widget "light_card" do
+    b.props do
+      b.group :appearance do
+        b.parameter :title, :text, default: "Light"
+      end
+      b.parameter :light_item, :text, context: "item"
+    end
+    b.toggle_card item: "=props.light_item", title: "=props.title"
+  end
+end
+```
+
+Look up a definition with `widgets["light_card"]`, enumerate definitions with `widgets.each`, or remove an owned widget
+with `widgets.remove("light_card")`. Rebuilding updates an owned widget by default; `widgets.build(update: false)`
+rejects existing UIDs. Definitions disappear when their script unloads. MainUI widgets and widgets from other scripts
+can be read but cannot be replaced or removed. Page and widget UIDs belong to separate namespaces, so they can share a
+name without interfering with each other.
 
 ## File Based Rules
 

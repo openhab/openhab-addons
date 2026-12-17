@@ -93,6 +93,11 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
     private final ThingUID thingUID;
     private final int responseTimeout;
     private final int readingPause;
+
+    /** Minimum pause between the end of a reachability check and the start of the next one. */
+    private static final long REACHABILITY_CHECK_PAUSE_NS = TimeUnit.MILLISECONDS.toNanos(50);
+    private boolean reachabilityChecked;
+    private long lastReachabilityCheck;
     private final int autoReconnectPeriod;
     private final int readRetriesLimit;
     private final StatusUpdateCallback statusUpdateCallback;
@@ -488,9 +493,20 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
             return false;
         }
         try {
+            // Some KNX/IP interfaces do not answer a connection to a device that is opened right after the
+            // previous one was closed, so that device would be reported as unreachable. Leave a short pause.
+            if (reachabilityChecked) {
+                long pause = REACHABILITY_CHECK_PAUSE_NS - (System.nanoTime() - lastReachabilityCheck);
+                if (pause > 0) {
+                    TimeUnit.NANOSECONDS.sleep(pause);
+                }
+            }
             return managementProcedures.isAddressOccupied(address);
         } catch (InterruptedException e) {
             logger.debug("Interrupted pinging KNX device '{}'", address);
+        } finally {
+            lastReachabilityCheck = System.nanoTime();
+            reachabilityChecked = true;
         }
         return false;
     }

@@ -375,12 +375,15 @@ The channels are named `<period>-<suffix>`, with `<period>` being `day` (the com
 | --------------------- | -------------------- | ----------------------------------------------- |
 | `solar`               | Number:Energy        | Photovoltaic energy of the period               |
 | `house`               | Number:Energy        | Household energy of the period                  |
-| `grid-in`             | Number:Energy        | Energy drawn from the grid in the period        |
-| `grid-out`            | Number:Energy        | Energy fed into the grid in the period          |
+| `grid-in`             | Number:Energy        | Energy fed into the grid in the period          |
+| `grid-out`            | Number:Energy        | Energy drawn from the grid in the period        |
 | `battery-in`          | Number:Energy        | Energy charged into the battery in the period   |
 | `battery-out`         | Number:Energy        | Energy taken from the battery in the period     |
 | `autarky`             | Number:Dimensionless | Share of consumption covered by the power plant |
 | `consumed-production` | Number:Dimensionless | Share of production used on site                |
+
+E3/DC names the history tags after the grid's point of view: `grid-in` is the energy fed into the grid and `grid-out` the energy drawn from it.
+The suffix follows the tag name and not the direction seen from the house.
 
 For example, `day-solar` is the photovoltaic energy of the completed day and `year-autarky` is the autarky of the current year.
 The earlier periods are published as time series entries with a date in the past, see [History Fetch](#history-fetch); only a persistence service with a real time series database can store them.

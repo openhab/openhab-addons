@@ -95,7 +95,7 @@ public class NukiDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
     }
 
     @Override
-    protected synchronized void stopScan() {
+    protected void stopScan() {
         super.stopScan();
         removeOlderResults(getTimestampOfLastScan());
     }

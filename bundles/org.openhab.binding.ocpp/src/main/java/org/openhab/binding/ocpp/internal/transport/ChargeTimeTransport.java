@@ -60,6 +60,7 @@ import eu.chargetime.ocpp.feature.profile.ServerCoreProfile;
 import eu.chargetime.ocpp.feature.profile.ServerLocalAuthListProfile;
 import eu.chargetime.ocpp.feature.profile.ServerRemoteTriggerProfile;
 import eu.chargetime.ocpp.feature.profile.ServerSmartChargingProfile;
+import eu.chargetime.ocpp.feature.profile.securityext.ServerSecurityExtProfile;
 import eu.chargetime.ocpp.model.Confirmation;
 import eu.chargetime.ocpp.model.Request;
 import eu.chargetime.ocpp.model.SessionInformation;
@@ -97,6 +98,7 @@ public class ChargeTimeTransport implements OcppTransport {
         featureRepository.addFeatureProfile(new ServerSmartChargingProfile());
         featureRepository.addFeatureProfile(new ServerRemoteTriggerProfile());
         featureRepository.addFeatureProfile(new ServerLocalAuthListProfile());
+        featureRepository.addFeatureProfile(new ServerSecurityExtProfile(new InboundSecurityExtHandler()));
         featureRepository.addFeature(new TolerantBootNotificationFeature(coreHandler));
 
         JSONConfiguration configuration = JSONConfiguration.get();

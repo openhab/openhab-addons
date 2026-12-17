@@ -930,11 +930,11 @@ public class VeluxBridgeHandler extends ExtendedBaseBridgeHandler implements Vel
             } catch (IllegalArgumentException e) {
                 logger.warn("Cannot handle command on channel {} as it isn't (yet) known to the bridge.", itemName);
             }
-            if (newValue != null) {
+            if (newValue instanceof State newLevel) {
                 if (disposing) {
                     return;
                 }
-                postCommand(channelUID, newValue);
+                updateState(channelUID, newLevel);
             }
         }
 

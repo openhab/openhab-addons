@@ -13,6 +13,7 @@
 package org.openhab.binding.homekit.internal.enums;
 
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -201,8 +202,9 @@ public enum CharacteristicType {
      */
     @Override
     public String toString() {
-        return Arrays.stream(name().split("_")).map(
-                word -> word.isEmpty() ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1).toLowerCase())
+        return Arrays.stream(name().split("_"))
+                .map(word -> word.isEmpty() ? word
+                        : Character.toUpperCase(word.charAt(0)) + word.substring(1).toLowerCase(Locale.ROOT))
                 .collect(Collectors.joining(" "));
     }
 
@@ -211,9 +213,9 @@ public enum CharacteristicType {
      */
     public String toCamelCase() {
         String[] parts = name().split("_");
-        StringBuilder camelCase = new StringBuilder(parts[0].toLowerCase());
+        StringBuilder camelCase = new StringBuilder(parts[0].toLowerCase(Locale.ROOT));
         for (int i = 1; i < parts.length; i++) {
-            String part = parts[i].toLowerCase();
+            String part = parts[i].toLowerCase(Locale.ROOT);
             if (!part.isEmpty()) {
                 camelCase.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
             }

@@ -23,6 +23,7 @@ import com.google.gson.annotations.SerializedName;
 public class Header {
     public static final String STATUS_NO_CONTENT = "204 NoContent";
     public static final String STATUS_OK = "200 OK";
+    public static final String STATUS_PROCESSING_CODE = "102";
 
     @SerializedName("MessageBodyType")
     public String messageBodyType;

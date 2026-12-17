@@ -68,6 +68,7 @@ public class TeslaAccountHandlerTest {
     private @Mock @NonNullByDefault({}) ContentResponse response;
     private @Mock @NonNullByDefault({}) ThingTypeMigrationService thingTypeMigrationService;
     private @NonNullByDefault({}) Request request;
+    private @NonNullByDefault({}) Configuration configuration;
     private @NonNullByDefault({}) TeslaAccountHandler handler;
 
     @BeforeEach
@@ -76,7 +77,8 @@ public class TeslaAccountHandlerTest {
         when(httpClientFactory.getCommonHttpClient()).thenReturn(httpClient);
         when(httpClient.newRequest(anyString())).thenReturn(request);
         when(bridge.getUID()).thenReturn(new ThingUID(THING_TYPE_ACCOUNT, "account"));
-        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of(CONFIG_REFRESHTOKEN, "refresh-token")));
+        configuration = new Configuration(Map.of(CONFIG_REFRESHTOKEN, "refresh-token"));
+        when(bridge.getConfiguration()).thenReturn(configuration);
 
         handler = new TeslaAccountHandler(bridge, mock(Client.class, RETURNS_DEEP_STUBS), httpClientFactory,
                 thingTypeMigrationService);
@@ -107,6 +109,40 @@ public class TeslaAccountHandlerTest {
         verify(callback).statusUpdated(eq(bridge),
                 argThat(status -> hasStatus(status, ThingStatus.ONLINE, ThingStatusDetail.NONE)));
         assertEquals("Bearer new-access-token", handler.getAuthHeader());
+    }
+
+    @Test
+    public void storesNewRefreshToken() throws Exception {
+        respondWithToken(
+                "{\"access_token\":\"new-access-token\",\"refresh_token\":\"new-refresh-token\",\"expires_in\":28800}");
+
+        handler.reauthenticate();
+
+        assertEquals("new-refresh-token", configuration.get(CONFIG_REFRESHTOKEN));
+        verify(callback).thingUpdated(bridge);
+    }
+
+    @Test
+    public void keepsRefreshTokenIfNoneIsReturned() throws Exception {
+        respondWithToken(TOKEN_RESPONSE);
+
+        handler.reauthenticate();
+
+        assertEquals("refresh-token", configuration.get(CONFIG_REFRESHTOKEN));
+        verify(callback, never()).thingUpdated(any());
+    }
+
+    @Test
+    public void keepsRefreshTokenFromVariable() throws Exception {
+        // the variable only needs to resolve to some refresh token
+        configuration.put(CONFIG_REFRESHTOKEN, "${ENV:PATH}");
+        respondWithToken(
+                "{\"access_token\":\"new-access-token\",\"refresh_token\":\"new-refresh-token\",\"expires_in\":28800}");
+
+        handler.reauthenticate();
+
+        assertEquals("${ENV:PATH}", configuration.get(CONFIG_REFRESHTOKEN));
+        verify(callback, never()).thingUpdated(any());
     }
 
     @Test
@@ -168,6 +204,12 @@ public class TeslaAccountHandlerTest {
         assertEquals("Bearer new-access-token", account.getAuthHeader());
         verify(callback, never()).statusUpdated(eq(bridge),
                 argThat(status -> hasStatus(status, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR)));
+    }
+
+    private void respondWithToken(String content) throws Exception {
+        when(response.getStatus()).thenReturn(200);
+        when(response.getContentAsString()).thenReturn(content);
+        when(request.send()).thenReturn(response);
     }
 
     private static void waitUntil(BooleanSupplier condition) throws InterruptedException {
