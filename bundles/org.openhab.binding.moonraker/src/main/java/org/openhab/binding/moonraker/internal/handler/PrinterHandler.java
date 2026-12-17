@@ -90,7 +90,6 @@ import com.google.gson.JsonObject;
  */
 @NonNullByDefault
 public final class PrinterHandler extends BaseThingHandler {
-    private static final int MAX_PENDING_COMMANDS = 32;
     private static final ExecutorService COMMAND_EXECUTOR = ThreadPoolManager.getPool("moonrakerCommands");
     private static final Set<String> STATIC_GROUPS = Set.of("print", "file", "toolhead", "printer", "server");
 
@@ -794,7 +793,7 @@ public final class PrinterHandler extends BaseThingHandler {
             if (connection == null || !connection.state.ready()) {
                 return CompletableFuture.failedFuture(new IllegalStateException("Moonraker printer is unavailable"));
             }
-            if (connection.pendingCommands.size() >= MAX_PENDING_COMMANDS) {
+            if (connection.pendingCommands.size() >= connection.config.commands().maxPendingCommands()) {
                 return CompletableFuture.failedFuture(new IllegalStateException("Moonraker command queue is full"));
             }
             CompletableFuture<@Nullable Void> result = new CompletableFuture<>();

@@ -39,6 +39,17 @@ class PrinterConfigurationTest {
         assertEquals(Duration.ofSeconds(60), groups.synchronization().refreshInterval());
         assertEquals(Duration.ofSeconds(10), groups.synchronization().reconnectInterval());
         assertEquals(Duration.ofSeconds(300), groups.synchronization().reconnectMaxInterval());
+        assertEquals(32, groups.commands().maxPendingCommands());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, -1 })
+    void rejectsNonPositiveCommandQueueLimits(int limit) {
+        var config = new PrinterConfiguration();
+        config.url = "http://printer:7125";
+        config.maxPendingCommands = limit;
+        var failure = assertThrows(PrinterConfiguration.InvalidConfiguration.class, config::validate);
+        assertEquals("@text/offline.configuration.maxPendingCommands", failure.getMessage());
     }
 
     @ParameterizedTest

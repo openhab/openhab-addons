@@ -14,6 +14,8 @@ package org.openhab.binding.moonraker.test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -98,9 +100,10 @@ public class MoonrakerActionsOSGiTest extends MoonrakerOSGiSupport {
     }
 
     @Test
-    public void ordersChannelCommandsAndActionsDuringBlockedRequest() throws Exception {
-        var fake = start(Authentication.TRUSTED, Map.of());
+    public void ordersCommandsAndRejectsOverflowAtConfiguredLimit() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of("maxPendingCommands", BigDecimal.valueOf(2)));
         online(fake);
+        var actions = actions();
         var handler = Objects.requireNonNull(thing().getHandler());
         var speed = new ChannelUID(UID, "toolhead#speedFactor");
         var blocked = fake.delayNextCommand();
@@ -109,11 +112,15 @@ public class MoonrakerActionsOSGiTest extends MoonrakerOSGiSupport {
             assertTrue(blocked.captured().await(5, TimeUnit.SECONDS));
             handler.handleCommand(speed, new DecimalType(105));
             handler.handleCommand(speed, new DecimalType(100));
+            var failure = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> assertThrows(IllegalStateException.class, () -> actions.setSpeedFactor(90)));
+            assertEquals("Moonraker command queue is full", failure.getMessage());
             assertEquals(List.of("M220 S115"), scripts(fake));
         } finally {
             blocked.release().countDown();
         }
-        actions().setSpeedFactor(95);
+        waitForAssert(() -> assertEquals(List.of("M220 S115", "M220 S105", "M220 S100"), scripts(fake)));
+        actions.setSpeedFactor(95);
         assertEquals(List.of("M220 S115", "M220 S105", "M220 S100", "M220 S95"), scripts(fake));
     }
 

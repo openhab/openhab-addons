@@ -37,6 +37,7 @@ public class PrinterConfiguration {
     public int refreshInterval = 60;
     public int reconnectInterval = 10;
     public int reconnectMaxInterval = 300;
+    public int maxPendingCommands = 32;
 
     public record ConnectionConfiguration(URI url, Duration timeout) {
         public URI endpoint(String path) {
@@ -81,8 +82,11 @@ public class PrinterConfiguration {
             Duration reconnectMaxInterval) {
     }
 
+    public record CommandConfiguration(int maxPendingCommands) {
+    }
+
     public record Groups(ConnectionConfiguration connection, AuthenticationConfiguration authentication,
-            SynchronizationConfiguration synchronization) {
+            SynchronizationConfiguration synchronization, CommandConfiguration commands) {
     }
 
     public static final class InvalidConfiguration extends IllegalArgumentException {
@@ -100,9 +104,13 @@ public class PrinterConfiguration {
                 || reconnectMaxInterval < reconnectInterval) {
             throw new InvalidConfiguration("@text/offline.configuration.intervals");
         }
+        if (maxPendingCommands < 1) {
+            throw new InvalidConfiguration("@text/offline.configuration.maxPendingCommands");
+        }
         return new Groups(new ConnectionConfiguration(endpoint, Duration.ofSeconds(timeout)), authentication(),
                 new SynchronizationConfiguration(Duration.ofSeconds(refreshInterval),
-                        Duration.ofSeconds(reconnectInterval), Duration.ofSeconds(reconnectMaxInterval)));
+                        Duration.ofSeconds(reconnectInterval), Duration.ofSeconds(reconnectMaxInterval)),
+                new CommandConfiguration(maxPendingCommands));
     }
 
     private static URI parseUrl(@Nullable String url) {

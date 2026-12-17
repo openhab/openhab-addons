@@ -31,6 +31,9 @@
 			<parameter-group name="synchronization">
 				<label>Synchronization</label>
 			</parameter-group>
+			<parameter-group name="commands">
+				<label>Commands</label>
+			</parameter-group>
 			<parameter name="url" type="text" required="true" groupName="connection">
 				<label>Moonraker URL</label>
 				<description>Base HTTP or HTTPS URL, including any reverse proxy path prefix.</description>
@@ -81,6 +84,12 @@
 				<description>Maximum retry delay in seconds.</description>
 				<advanced>true</advanced>
 				<default>300</default>
+			</parameter>
+			<parameter name="maxPendingCommands" type="integer" min="1" groupName="commands">
+				<label>Maximum Pending Commands</label>
+				<description>Maximum number of commands waiting to run.</description>
+				<advanced>true</advanced>
+				<default>32</default>
 			</parameter>
 		</config-description>
 	</thing-type>

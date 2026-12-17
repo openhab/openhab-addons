@@ -50,8 +50,11 @@ If your Docker network or VLAN does not carry mDNS, add a Thing manually with th
 | Synchronization                      | `refreshInterval`                 | 60 s     |
 | Synchronization                      | `reconnectInterval` (advanced)    | 10 s     |
 | Synchronization                      | `reconnectMaxInterval` (advanced) | 300 s    |
+| Commands                             | `maxPendingCommands` (advanced)   | 32       |
 
 All intervals and the request timeout are in seconds. The maximum reconnect interval must be at least the initial interval.
+Set `maxPendingCommands` to an integer of at least 1. It counts commands waiting to run.
+The binding rejects new commands when the queue is full.
 
 ```java
 Thing moonraker:printer:workshop "Workshop printer" [
