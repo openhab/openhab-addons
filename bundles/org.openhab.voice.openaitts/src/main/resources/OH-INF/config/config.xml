@@ -20,19 +20,19 @@
 		</parameter>
 		<parameter name="apiUrl" type="text" required="true" groupName="authentication">
 			<label>API URL</label>
-			<description>TTS host API URL.</description>
-			<default>https://api.openai.com/v1/audio/speech</default>
+			<description>URL of the OpenAI chat completions endpoint, or of the /v1/audio/speech endpoint of another
+				server.</description>
+			<default>https://api.openai.com/v1/chat/completions</default>
 		</parameter>
-		<parameter name="model" type="text" required="true" groupName="tts">
+		<parameter name="model" type="text" groupName="tts">
 			<label>Model</label>
-			<description>ID of the model to use.</description>
+			<description>ID of the model to use. If empty, gpt-audio-1.5 is used with a chat completions endpoint and tts-1
+				with a
+				speech endpoint.</description>
 			<options>
-				<option value="tts-1">Standard TTS (fast)</option>
-				<option value="tts-1-hd">High-quality TTS</option>
-				<option value="gpt-4o-mini-tts">GPT-4o mini TTS</option>
+				<option value="gpt-audio-1.5">GPT Audio 1.5</option>
 			</options>
 			<limitToOptions>false</limitToOptions>
-			<default>gpt-4o-mini-tts</default>
 		</parameter>
 		<parameter name="instructions" type="text" groupName="tts">
 			<label>Instructions</label>
@@ -42,7 +42,7 @@
 		</parameter>
 		<parameter name="speed" type="decimal" min="0.25" max="4" groupName="tts">
 			<label>Speed</label>
-			<description>The speed of the generated audio. Select a value from 0.25 to 4.0.</description>
+			<description>The speed of the generated audio. Select a value from 0.25 to 4.0. Chat completions endpoints ignore it.</description>
 			<default>1.0</default>
 		</parameter>
 
