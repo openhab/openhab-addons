@@ -25,7 +25,10 @@ import org.openhab.binding.threedprinter.test.server.FakeMoonrakerServer.Authent
 import org.openhab.core.library.items.ImageItem;
 import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.RawType;
+import org.openhab.core.thing.type.ChannelTypeRegistry;
+import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -33,6 +36,24 @@ import org.openhab.core.types.UnDefType;
  */
 @NonNullByDefault
 public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
+    @Test
+    public void suggestsPrinterUnitsWhenCreatingItems() {
+        var registry = getService(ChannelTypeRegistry.class);
+        assertNotNull(registry);
+        Map.ofEntries(Map.entry("print-filamentUsed", "mm"), Map.entry("print-filamentRemaining", "mm"),
+                Map.entry("file-filamentTotal", "mm"), Map.entry("file-filamentWeight", "g"),
+                Map.entry("file-layerHeight", "mm"), Map.entry("file-firstLayerHeight", "mm"),
+                Map.entry("file-objectHeight", "mm"), Map.entry("file-nozzleDiameter", "mm"),
+                Map.entry("toolhead-positionX", "mm"), Map.entry("toolhead-positionY", "mm"),
+                Map.entry("toolhead-positionZ", "mm"), Map.entry("toolhead-speed", "mm/s"), Map.entry("fan-rpm", "rpm"),
+                Map.entry("job-progress", "%"), Map.entry("prusa-fan-speed", "rpm")).forEach((id, hint) -> {
+                    var type = registry.getChannelType(new ChannelTypeUID("threedprinter", id));
+                    assertNotNull(type, id);
+                    assertEquals(hint, type.getUnitHint(), id);
+                });
+        assertNotNull(new QuantityType<>("1 mm/s").toUnit("m/s"));
+    }
+
     @Test
     public void discoversChannelsAndPublishesACompletePrintLifecycle() throws Exception {
         var fake = start(Authentication.TRUSTED, Map.of(), server -> server.updateWithoutNotification(json("""

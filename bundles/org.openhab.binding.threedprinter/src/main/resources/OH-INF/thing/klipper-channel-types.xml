@@ -145,7 +145,7 @@
 	</channel-type>
 
 	<channel-type id="print-filamentUsed">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>Filament Used</label>
 		<state readOnly="true"/>
 	</channel-type>
@@ -213,7 +213,7 @@
 	</channel-type>
 
 	<channel-type id="print-filamentRemaining">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>Filament Remaining</label>
 		<state readOnly="true"/>
 	</channel-type>
@@ -249,13 +249,13 @@
 	</channel-type>
 
 	<channel-type id="file-filamentTotal">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>Total Filament</label>
 		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="file-filamentWeight">
-		<item-type>Number:Mass</item-type>
+		<item-type unitHint="g">Number:Mass</item-type>
 		<label>Filament Weight</label>
 		<state readOnly="true"/>
 	</channel-type>
@@ -267,43 +267,43 @@
 	</channel-type>
 
 	<channel-type id="file-layerHeight">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>Layer Height</label>
 		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="file-firstLayerHeight">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>First Layer Height</label>
 		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="file-objectHeight">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>Object Height</label>
 		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="file-nozzleDiameter">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>Nozzle Diameter</label>
 		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="toolhead-positionX">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>X Position</label>
 		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="toolhead-positionY">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>Y Position</label>
 		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="toolhead-positionZ">
-		<item-type>Number:Length</item-type>
+		<item-type unitHint="mm">Number:Length</item-type>
 		<label>Z Position</label>
 		<state readOnly="true"/>
 	</channel-type>
@@ -321,7 +321,7 @@
 	</channel-type>
 
 	<channel-type id="toolhead-speed">
-		<item-type>Number:Speed</item-type>
+		<item-type unitHint="mm/s">Number:Speed</item-type>
 		<label>Toolhead Speed</label>
 		<state readOnly="true"/>
 	</channel-type>
@@ -541,7 +541,7 @@
 	</channel-type>
 
 	<channel-type id="fan-rpm">
-		<item-type>Number:Frequency</item-type>
+		<item-type unitHint="rpm">Number:Frequency</item-type>
 		<label>Fan Speed in RPM</label>
 		<state readOnly="true"/>
 	</channel-type>
