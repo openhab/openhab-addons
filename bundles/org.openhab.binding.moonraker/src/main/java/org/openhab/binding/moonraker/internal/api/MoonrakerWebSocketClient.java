@@ -186,8 +186,14 @@ public final class MoonrakerWebSocketClient implements Session.Listener.AutoDema
     }
 
     @Override
-    public void onWebSocketClose(int statusCode, @Nullable String reason) {
-        close();
+    public void onWebSocketClose(int statusCode, @Nullable String reason, @Nullable Callback callback) {
+        try {
+            close();
+        } finally {
+            if (callback != null) {
+                callback.succeed();
+            }
+        }
     }
 
     @Override

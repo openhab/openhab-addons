@@ -45,8 +45,14 @@ public final class FakeMoonrakerWebSocket implements Session.Listener.AutoDemand
     }
 
     @Override
-    public void onWebSocketClose(int statusCode, @Nullable String reason) {
-        server.closed(this);
+    public void onWebSocketClose(int statusCode, @Nullable String reason, @Nullable Callback callback) {
+        try {
+            server.closed(this);
+        } finally {
+            if (callback != null) {
+                callback.succeed();
+            }
+        }
     }
 
     @Override
