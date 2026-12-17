@@ -157,7 +157,7 @@ public final class PrinterHandler extends BaseThingHandler {
             Connection connection = new Connection(configuration, rest, new MoonrakerApi(rest, authentication));
             connection.channelIds = channelIds(getThing().getChannels());
             active = connection;
-            updateStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, "@text/status.connecting");
+            updateStatus(ThingStatus.UNKNOWN, "@text/status.connecting");
             schedulePoll(connection, 0);
         }
     }
