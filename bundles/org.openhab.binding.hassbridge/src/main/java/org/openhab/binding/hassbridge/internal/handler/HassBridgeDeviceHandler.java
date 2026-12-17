@@ -257,10 +257,6 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         if (bridgeHandler == null) {
             return;
         }
-        List<EntityState> cachedStates = entityToChannelsMap.keySet().stream() //
-                .map(bridgeHandler::getCachedEntityState) //
-                .filter(Objects::nonNull) //
-                .toList();
         // Entity events can reach this handler while it is shut down: the framework marks the Thing UNINITIALIZED
         // before calling dispose() and keeps the callback until after it returns. When other device Things are
         // disposed first, the bridge re-subscribes and Home Assistant answers with a snapshot that lands in exactly
@@ -270,6 +266,13 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             if (disposed || getThing().getStatus() == ThingStatus.UNINITIALIZED) {
                 return;
             }
+            // Read the cache under the same lock as the status update: the bridge caches a state before dispatching
+            // it, so the thread that publishes last has also read the latest states, and a replay that read the cache
+            // earlier cannot publish an older status after a live update.
+            List<EntityState> cachedStates = entityToChannelsMap.keySet().stream() //
+                    .map(bridgeHandler::getCachedEntityState) //
+                    .filter(Objects::nonNull) //
+                    .toList();
             if (cachedStates.stream().anyMatch(entityState -> !entityState.isUnavailable())) {
                 updateStatus(ThingStatus.ONLINE);
             } else if (cachedStates.isEmpty()) {
