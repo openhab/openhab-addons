@@ -56,7 +56,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.startPrint.label", description = "@text/action.startPrint.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String startPrint(
             @ActionInput(name = "filename", label = "@text/action.startPrint.filename.label", description = "@text/action.startPrint.filename.description") String filename) {
         PrinterHandler printer = printer();
@@ -69,7 +69,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.cancelPrint.label", description = "@text/action.cancelPrint.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String cancelPrint() {
         PrinterHandler printer = printer();
         printer.printControl("CANCEL");
@@ -81,7 +81,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.pausePrint.label", description = "@text/action.pausePrint.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String pausePrint() {
         PrinterHandler printer = printer();
         printer.printControl("PAUSE");
@@ -93,7 +93,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.resumePrint.label", description = "@text/action.resumePrint.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String resumePrint() {
         PrinterHandler printer = printer();
         printer.printControl("RESUME");
@@ -105,7 +105,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.homeAll.label", description = "@text/action.homeAll.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String homeAll() {
         PrinterHandler printer = printer();
         printer.home(null);
@@ -117,7 +117,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.homeAxis.label", description = "@text/action.homeAxis.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String homeAxis(
             @ActionInput(name = "axis", label = "@text/action.homeAxis.axis.label", description = "@text/action.homeAxis.axis.description") String axis) {
         PrinterHandler printer = printer();
@@ -130,7 +130,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.moveAxis.label", description = "@text/action.moveAxis.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String moveAxis(
             @ActionInput(name = "axis", label = "@text/action.moveAxis.axis.label", description = "@text/action.moveAxis.axis.description") String axis,
             @ActionInput(name = "distance", label = "@text/action.moveAxis.distance.label", description = "@text/action.moveAxis.distance.description") double distance,
@@ -145,7 +145,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.moveAxisTo.label", description = "@text/action.moveAxisTo.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String moveAxisTo(
             @ActionInput(name = "axis", label = "@text/action.moveAxisTo.axis.label", description = "@text/action.moveAxisTo.axis.description") String axis,
             @ActionInput(name = "position", label = "@text/action.moveAxisTo.position.label", description = "@text/action.moveAxisTo.position.description") double position,
@@ -160,7 +160,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.setExtruderTemperature.label", description = "@text/action.setExtruderTemperature.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String setExtruderTemperature(
             @ActionInput(name = "extruder", label = "@text/action.setExtruderTemperature.extruder.label", description = "@text/action.setExtruderTemperature.extruder.description") int extruder,
             @ActionInput(name = "temperature", label = "@text/action.setExtruderTemperature.temperature.label", description = "@text/action.setExtruderTemperature.temperature.description") double temperature) {
@@ -174,7 +174,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.setBedTemperature.label", description = "@text/action.setBedTemperature.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String setBedTemperature(
             @ActionInput(name = "temperature", label = "@text/action.setBedTemperature.temperature.label", description = "@text/action.setBedTemperature.temperature.description") double temperature) {
         PrinterHandler printer = printer();
@@ -187,7 +187,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.turnOffHeaters.label", description = "@text/action.turnOffHeaters.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String turnOffHeaters() {
         PrinterHandler printer = printer();
         printer.turnOffHeaters();
@@ -199,7 +199,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.setFanSpeed.label", description = "@text/action.setFanSpeed.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String setFanSpeed(
             @ActionInput(name = "percentage", label = "@text/action.setFanSpeed.percentage.label", description = "@text/action.setFanSpeed.percentage.description") int percentage) {
         PrinterHandler printer = printer();
@@ -212,7 +212,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.setSpeedFactor.label", description = "@text/action.setSpeedFactor.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String setSpeedFactor(
             @ActionInput(name = "percentage", label = "@text/action.setSpeedFactor.percentage.label", description = "@text/action.setSpeedFactor.percentage.description") int percentage) {
         PrinterHandler printer = printer();
@@ -225,7 +225,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.setExtrusionFactor.label", description = "@text/action.setExtrusionFactor.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String setExtrusionFactor(
             @ActionInput(name = "percentage", label = "@text/action.setExtrusionFactor.percentage.label", description = "@text/action.setExtrusionFactor.percentage.description") int percentage) {
         PrinterHandler printer = printer();
@@ -238,7 +238,7 @@ public final class PrinterActions implements ThingActions {
     }
 
     @RuleAction(label = "@text/action.refresh.label", description = "@text/action.refresh.description")
-    @ActionOutputs({ @ActionOutput(name = "result", type = "java.lang.String", label = "@text/action.result.label") })
+    @ActionOutputs({ @ActionOutput(type = "java.lang.String", label = "@text/action.result.label") })
     public String refresh() {
         PrinterHandler printer = printer();
         if (!printer.refresh()) {
