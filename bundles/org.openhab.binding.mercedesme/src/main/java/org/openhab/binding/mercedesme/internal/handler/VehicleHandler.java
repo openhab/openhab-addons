@@ -404,6 +404,11 @@ public class VehicleHandler extends BaseThingHandler {
                             logger.trace("Air Conditioning Temperature Setting not supported");
                             return;
                         }
+                        if (!temperaturePointsStorage.containsKey(activeTemperaturePoint)) {
+                            logger.trace("Selected temperature zone {} not reported by the vehicle",
+                                    activeTemperaturePoint);
+                            return;
+                        }
                         Double targetCelsius = roundToHalfDegreeCelsius(command);
                         if (targetCelsius != null) {
                             TemperatureConfigure tc = TemperatureConfigure.newBuilder()
@@ -1084,9 +1089,11 @@ public class VehicleHandler extends BaseThingHandler {
                         mmcop.setCommandOptions(cuid, commandOptions);
                         mmsop.setStateOptions(cuid, stateOptions);
                         temperaturePointsStorage = zones;
-                        updateZoneTemperatureChannels(hvacTemperaturePointAttribute.hasTemperatureUnit()
+                        UOMObserver zoneObserver = hvacTemperaturePointAttribute.hasTemperatureUnit()
                                 ? new UOMObserver(hvacTemperaturePointAttribute.getTemperatureUnit().toString())
-                                : null);
+                                : null;
+                        reconcileSelectedZone(zones, zoneObserver);
+                        updateZoneTemperatureChannels(zoneObserver);
                     } else {
                         // a partial update keeps the known zones, a full update is handled below
                         logger.trace("No TemperaturePoints found - list empty");
@@ -1103,6 +1110,7 @@ public class VehicleHandler extends BaseThingHandler {
         if (fullUpdate && !pointsDelivered) {
             // full update without temperature points: no zone is known any more
             temperaturePointsStorage = zones;
+            activeTemperaturePoint = -1;
             ChannelStateMap zoneMap = new ChannelStateMap(OH_CHANNEL_ZONE, Constants.GROUP_HVAC, UnDefType.UNDEF);
             updateChannel(zoneMap);
             QuantityType<Temperature> tempState = QuantityType.valueOf(-1, Mapper.defaultTemperatureUnit);
@@ -1250,6 +1258,27 @@ public class VehicleHandler extends BaseThingHandler {
         AccountHandler localAccountHandler = accountHandler;
         if (localAccountHandler != null) {
             localAccountHandler.keepAlive(config.vin, ignitionState == 4 || chargingState);
+        }
+    }
+
+    /** Keeps the selected zone if the vehicle still reports it, otherwise selects the lowest reported zone or none. */
+    private void reconcileSelectedZone(Map<Integer, QuantityType<Temperature>> zones, @Nullable UOMObserver observer) {
+        if (zones.containsKey(activeTemperaturePoint)) {
+            return;
+        }
+        int selected = -1;
+        for (int zoneNumber : zones.keySet()) {
+            if (selected == -1 || zoneNumber < selected) {
+                selected = zoneNumber;
+            }
+        }
+        activeTemperaturePoint = selected;
+        QuantityType<Temperature> selectedTemperature = zones.get(selected);
+        if (selectedTemperature != null) {
+            updateChannel(new ChannelStateMap(OH_CHANNEL_ZONE, GROUP_HVAC, new DecimalType(selected)));
+            updateChannel(new ChannelStateMap(OH_CHANNEL_TEMPERATURE, GROUP_HVAC, selectedTemperature, observer));
+        } else {
+            updateChannel(new ChannelStateMap(OH_CHANNEL_ZONE, GROUP_HVAC, UnDefType.UNDEF));
         }
     }
 

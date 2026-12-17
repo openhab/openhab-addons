@@ -1390,6 +1390,43 @@ class VehicleHandlerTest {
     }
 
     @Test
+    void whenAFullUpdateDropsTheSelectedZoneThenTheFirstReportedZoneIsSelected() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().handleCommand(f.channel("zone"), new DecimalType(2));
+
+        f.handler().handleUpdate(buildTemperatureUpdate(true, new ZonePoint(Zone.FRONT_LEFT, 21.0)));
+
+        assertEquals("1", f.state("zone").toString(), "selected zone");
+        assertEquals("21 °C", f.state(OH_CHANNEL_TEMPERATURE).toFullString(), "temperature of the selected zone");
+    }
+
+    @Test
+    void whenAFullUpdateDropsTheSelectedZoneThenATemperatureCommandTargetsTheNewSelection() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().handleCommand(f.channel("zone"), new DecimalType(2));
+        f.handler().handleUpdate(buildTemperatureUpdate(true, new ZonePoint(Zone.FRONT_LEFT, 21.0)));
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE), QuantityType.valueOf("23 °C"));
+
+        TemperatureConfigure tc = temperatureRequest(f.onlyRequest());
+        assertEquals(1, tc.getTemperaturePointsCount(), "Zones in request");
+        assertEquals(1, tc.getTemperaturePoints(0).getZoneValue(), "Front left");
+    }
+
+    @Test
+    void whenNoZoneIsReportedThenATemperatureCommandSendsNothing() {
+        HvacFixture f = createConfigurableFixture();
+        f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
+        f.handler().handleUpdate(buildTemperatureUpdate(true));
+
+        f.handler().handleCommand(f.channel(OH_CHANNEL_TEMPERATURE), QuantityType.valueOf("23 °C"));
+
+        assertTrue(f.sent().isEmpty(), "Nothing sent");
+    }
+
+    @Test
     void whenFullUpdateHasFewerZonesThenCommandsExcludeTheDroppedZone() {
         HvacFixture f = createConfigurableFixture();
         f.handler().handleUpdate(buildTwoZoneTemperatureUpdate());
