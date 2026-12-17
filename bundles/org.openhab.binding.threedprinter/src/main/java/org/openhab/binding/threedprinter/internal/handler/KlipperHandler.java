@@ -795,7 +795,10 @@ public final class KlipperHandler extends BaseThingHandler {
         } else {
             publishState(connection, CHANNEL_CAMERA_SNAPSHOT, UnDefType.UNDEF);
         }
-        publishState(connection, CHANNEL_CAMERA_ENABLED, OnOffType.from(enabled));
+        OnOffType state = OnOffType.from(enabled);
+        // A linked Item can lose its state while the camera setting stays the same.
+        connection.published.put(CHANNEL_CAMERA_ENABLED, state);
+        updateState(CHANNEL_CAMERA_ENABLED, state);
     }
 
     private void fetchCameraSnapshot(Connection connection, long generation) {

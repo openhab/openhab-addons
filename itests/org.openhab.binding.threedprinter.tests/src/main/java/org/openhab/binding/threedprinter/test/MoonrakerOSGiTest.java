@@ -18,6 +18,7 @@ import static org.openhab.binding.threedprinter.test.server.FakePrinter.json;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -30,6 +31,7 @@ import org.openhab.core.library.items.SwitchItem;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.RawType;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.RefreshType;
@@ -199,6 +201,28 @@ public class MoonrakerOSGiTest extends MoonrakerOSGiSupport {
         }
         waitForAssert(() -> assertInstanceOf(RawType.class, image.getState()));
         waitForAssert(() -> assertEquals("true", thing().getProperties().get("cameraEnabled")));
+    }
+
+    @Test
+    public void republishesCameraSwitchStateWhenTheItemLosesItsValue() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of());
+        online(fake);
+        var enabled = link(new SwitchItem("CameraSwitchWithLostState"), "camera-enabled");
+        var uid = new ChannelUID(UID, "camera-enabled");
+        var handler = Objects.requireNonNull(thing().getHandler());
+        state(enabled, "ON");
+
+        enabled.setState(UnDefType.NULL);
+        handler.handleCommand(uid, OnOffType.ON);
+        state(enabled, "ON");
+
+        handler.handleCommand(uid, OnOffType.OFF);
+        state(enabled, "OFF");
+        assertEquals("false", thing().getProperties().get("cameraEnabled"));
+
+        enabled.setState(UnDefType.NULL);
+        handler.handleCommand(uid, OnOffType.OFF);
+        state(enabled, "OFF");
     }
 
     @Test
