@@ -70,8 +70,8 @@ public class Websocket extends RestApi {
     // set on the session in onConnect(): WebSocketClient.setIdleTimeout() would also set it on the shared HttpClient
     // passed in, i.e. for every binding that uses it. Package-private for WebsocketTest.
     static final int WS_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
-    // Jetty's handshake timeout is off by default; without it a handshake that never gets an answer keeps the
-    // state at STARTED forever because no endpoint callback fires
+    // Jetty's handshake timeout is off by default; without it a handshake that never gets an answer never ends.
+    // Its failure is reported through the future of connect(), see onConnectFailed()
     private static final long WS_HANDSHAKE_TIMEOUT_MS = 30 * 1000L;
     // randomized 1-3 minutes per connect - anti-bot pattern, same idea as AccountHandler.nextRefreshSeconds()
     private static final long WS_RUNTIME_MIN_MS = 60 * 1000L;
@@ -101,7 +101,8 @@ public class Websocket extends RestApi {
             .getPoolBasedSequentialScheduledExecutorService("mercedesme-websocket", null);
 
     private @Nullable ScheduledFuture<?> refresher;
-    private @Nullable WebSocketClient webSocketClient;
+    // package-private for WebsocketTest, which seeds the connection attempt state directly
+    volatile @Nullable WebSocketClient webSocketClient;
     // written by Jetty's session/frame callbacks, read by the scheduler thread
     private volatile @Nullable Session session;
     // package-private for WebsocketTest, which reads/seeds the watchdog state directly. Atomic because the
@@ -109,7 +110,7 @@ public class Websocket extends RestApi {
     final AtomicReference<@Nullable Instant> pingSentAt = new AtomicReference<>();
     private final Queue<ClientMessage> commandQueue = new ConcurrentLinkedQueue<>();
     private volatile Instant runTill = Instant.now();
-    private volatile WebsocketState state = WebsocketState.STOPPED;
+    volatile WebsocketState state = WebsocketState.STOPPED;
     private volatile boolean keepAlive = false;
     private volatile boolean disposed = true;
     // set right before a deliberate (idle-timeout) close so onClosedSession doesn't try to reconnect
@@ -262,7 +263,14 @@ public class Websocket extends RestApi {
                         localWebSocketClient.getMaxBinaryMessageSize());
                 runTill = Instant.now().plusMillis(nextRuntimeMillis());
                 localWebSocketClient.start();
-                localWebSocketClient.connect(this, new URI(websocketURL), request);
+                localWebSocketClient.connect(this, new URI(websocketURL), request)
+                        .whenComplete((connectedSession, error) -> {
+                            if (error != null) {
+                                // can complete on this thread before the fields below are set - the sequential
+                                // scheduler runs the check after start() has finished
+                                scheduler.execute(() -> onConnectFailed(localWebSocketClient, error));
+                            }
+                        });
                 webSocketClient = localWebSocketClient;
                 state = WebsocketState.STARTED;
             } catch (Exception e) {
@@ -292,6 +300,24 @@ public class Websocket extends RestApi {
         rateLimitRetryCounter++;
         long seconds = (long) RATE_LIMIT_BACKOFF_BASE_SECONDS * rateLimitRetryCounter * rateLimitRetryCounter;
         return seconds * 1000L;
+    }
+
+    /**
+     * Handles a failed connection attempt. Jetty reports a failure before the session is open (handshake timeout,
+     * HTTP error such as 429, connect or TLS error) only through the future returned by connect(); the annotated
+     * {@code @OnWebSocketError} method is not called. Without this handler the state stays STARTED and start() never
+     * connects again. Package-private for WebsocketTest.
+     *
+     * @param attempt client of the failed connection attempt
+     * @param error failure of the connection attempt
+     */
+    void onConnectFailed(WebSocketClient attempt, Throwable error) {
+        if (!attempt.equals(webSocketClient) || state != WebsocketState.STARTED) {
+            logger.trace("Websocket connect failure of a previous attempt ignored: {}", error.getMessage());
+            return;
+        }
+        logger.debug("Websocket connect failed: {}", error.getMessage());
+        onClosedSession(error);
     }
 
     /**
