@@ -84,8 +84,8 @@ import org.slf4j.LoggerFactory;
  * <p>
  * HomeKit accessories may change their IP address and port when they restart, so the participant also keeps the
  * latest announced {@link HomekitEndpoint} of each accessory, keyed by its unique id. Thing handlers use it to find
- * their accessory without relying on the address in their configuration. Only managed Things get that configuration
- * updated from discovery results, so without this Things defined in files would keep a stale address.
+ * their accessory when no address is configured, or when the configured one fails. Only managed Things get that
+ * configuration updated from discovery results, so without this Things defined in files would keep a stale address.
  *
  * @author Andrew Fiddian-Green - Initial contribution
  * @author Arne Seime - Track accessory endpoints announced via mDNS

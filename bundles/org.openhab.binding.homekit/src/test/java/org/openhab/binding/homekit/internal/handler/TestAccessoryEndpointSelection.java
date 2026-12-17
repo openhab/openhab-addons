@@ -213,21 +213,43 @@ class TestAccessoryEndpointSelection {
     }
 
     @Test
-    void connectsToAnnouncedEndpointInsteadOfConfiguredAddress() throws Exception {
+    void connectsToConfiguredAddressEvenIfAnnouncedElsewhere() throws Exception {
         ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
         this.server = server;
         CompletableFuture<Boolean> connected = startFakeAccessory(server);
-        String announced = "127.0.0.1:" + server.getLocalPort();
-        when(participant.getEndpoint(UNIQUE_ID)).thenReturn(new HomekitEndpoint(announced, "fake.local"));
+        when(participant.getEndpoint(UNIQUE_ID)).thenReturn(new HomekitEndpoint("127.0.0.1:1", "fake.local:1"));
+
+        TestHandler handler = createHandler(config("127.0.0.1:" + server.getLocalPort()));
+        handler.initialize();
+
+        assertTimeoutPreemptively(Duration.ofSeconds(30), this::runScheduled);
+
+        assertTrue(connected.get(1, TimeUnit.SECONDS), "handler must connect to the configured address");
+        verify(participant, never()).getEndpoint(any());
+        verify(participant, never()).lookupEndpoint(any(), any());
+    }
+
+    @Test
+    void connectsToAnnouncedEndpointAfterTheConfiguredAddressFailed() throws Exception {
+        ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        this.server = server;
+        CompletableFuture<Boolean> connected = startFakeAccessory(server);
+        HomekitEndpoint announced = new HomekitEndpoint("127.0.0.1:" + server.getLocalPort(), "fake.local");
+        when(participant.getEndpoint(UNIQUE_ID)).thenReturn(announced);
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenReturn(announced);
 
         // the configured port is stale; nothing listens there
         TestHandler handler = createHandler(config("127.0.0.1:1"));
         handler.initialize();
 
         assertTimeoutPreemptively(Duration.ofSeconds(30), this::runScheduled);
+        assertFalse(connected.isDone(), "the configured address is tried first");
+        verify(participant, never()).lookupEndpoint(any(), any());
+
+        assertTimeoutPreemptively(Duration.ofSeconds(30), this::runScheduled);
 
         assertTrue(connected.get(1, TimeUnit.SECONDS), "handler must connect to the announced endpoint");
-        verify(macResolver).resolveMac("127.0.0.1");
+        verify(participant).lookupEndpoint(UNIQUE_ID, new HomekitEndpoint("127.0.0.1:1", ""));
     }
 
     @Test
@@ -247,6 +269,7 @@ class TestAccessoryEndpointSelection {
 
     @Test
     void invalidConfiguredAddressIsAConfigurationError() throws Exception {
+        when(participant.getEndpoint(UNIQUE_ID)).thenReturn(new HomekitEndpoint("127.0.0.1:2", "fake.local:2"));
         TestHandler handler = createHandler(config("not-an-address"));
         handler.initialize();
 
@@ -255,7 +278,7 @@ class TestAccessoryEndpointSelection {
         ThingStatusInfo status = lastStatus();
         assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
         assertEquals("@text/error.invalid-ip-address", status.getDescription());
-        assertEquals(1, scheduled.size(), "retried, as mDNS may find the accessory later");
+        assertTrue(scheduled.isEmpty(), "not retried");
     }
 
     @Test
@@ -394,19 +417,25 @@ class TestAccessoryEndpointSelection {
     }
 
     @Test
-    void invalidFallbackAddressIsIgnoredWhenTheAccessoryIsAnnounced() throws Exception {
-        ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
-        this.server = server;
-        CompletableFuture<Boolean> connected = startFakeAccessory(server);
-        when(participant.getEndpoint(UNIQUE_ID))
-                .thenReturn(new HomekitEndpoint("127.0.0.1:" + server.getLocalPort(), "fake.local"));
-        TestHandler handler = createHandler(config("not-an-address"));
+    void announcementIsIgnoredWhileTheConfiguredAddressIsInUse() throws Exception {
+        HomekitEndpoint configured = new HomekitEndpoint("127.0.0.1:2", "");
+        TestHandler handler = createHandler(config(configured.ipAddress()));
         handler.initialize();
+        scheduled.clear();
+        delays.clear();
+        Field transportEndpoint = HomekitBaseAccessoryHandler.class.getDeclaredField("transportEndpoint");
+        transportEndpoint.setAccessible(true);
+        transportEndpoint.set(handler, configured);
+        Consumer<HomekitEndpoint> listener = endpointListener();
 
-        assertTimeoutPreemptively(Duration.ofSeconds(30), this::runScheduled);
+        listener.accept(new HomekitEndpoint("127.0.0.1:3", "fake.local:3"));
+        assertTrue(scheduled.isEmpty(), "the configured address takes precedence");
 
-        assertTrue(connected.get(1, TimeUnit.SECONDS), "handler must connect to the announced endpoint");
-        assertNotEquals("@text/error.invalid-ip-address", lastStatus().getDescription());
+        Field failedEndpoint = HomekitBaseAccessoryHandler.class.getDeclaredField("failedEndpoint");
+        failedEndpoint.setAccessible(true);
+        failedEndpoint.set(handler, configured);
+        listener.accept(new HomekitEndpoint("127.0.0.1:4", "fake.local:4"));
+        assertEquals(List.of(2L), delays, "reconnect to the announced address once the configured one failed");
     }
 
     @Test
