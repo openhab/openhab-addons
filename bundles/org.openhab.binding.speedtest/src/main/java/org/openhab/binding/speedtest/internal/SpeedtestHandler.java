@@ -20,7 +20,9 @@ import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -172,7 +174,7 @@ public class SpeedtestHandler extends BaseThingHandler {
             if (command instanceof OnOffType) {
                 if (command == OnOffType.ON) {
                     int currentInitId = initId;
-                    getSpeed(currentInitId);
+                    runSpeedTest(currentInitId);
                     synchronized (lifecycleLock) {
                         if (currentInitId == initId) {
                             updateState(channelUID, OnOffType.OFF);
@@ -348,7 +350,13 @@ public class SpeedtestHandler extends BaseThingHandler {
     };
 
     void runSpeedTest() {
-        int currentInitId = initId;
+        runSpeedTest(initId);
+    }
+
+    /**
+     * Run a test, scheduled or triggered manually, and handle unexpected exceptions as a failed run.
+     */
+    private void runSpeedTest(int currentInitId) {
         try {
             getSpeed(currentInitId);
         } catch (RuntimeException e) {
@@ -356,7 +364,7 @@ public class SpeedtestHandler extends BaseThingHandler {
             registerRunFailure(currentInitId, "@text/offline.communication-error.no-result",
                     String.valueOf(e.getMessage()));
         }
-    };
+    }
 
     /**
      * Gets the version information from speedtest, this is really for debug in the event they change things
@@ -448,6 +456,11 @@ public class SpeedtestHandler extends BaseThingHandler {
             handleFailedRun(currentInitId, tmpCont);
             return;
         }
+        String missing = missingResultParts(tmpCont);
+        if (!missing.isEmpty()) {
+            handleFailedRun(currentInitId, "incomplete result: missing " + missing);
+            return;
+        }
 
         ResultSnapshot snapshot = parseResult(tmpCont);
         synchronized (lifecycleLock) {
@@ -471,10 +484,6 @@ public class SpeedtestHandler extends BaseThingHandler {
      * sets the Thing ONLINE again.
      */
     private void handleFailedRun(int currentInitId, @Nullable ResultContainer output) {
-        if (!checkExecutableIfCurrent(currentInitId)) {
-            return;
-        }
-
         String reason;
         if (output == null) {
             reason = "no output, the Speedtest CLI timed out or could not be started";
@@ -482,6 +491,13 @@ public class SpeedtestHandler extends BaseThingHandler {
             String message = output.getMessage();
             reason = (message != null && !message.isBlank()) ? message
                     : "unexpected output of type '" + output.getType() + "'";
+        }
+        handleFailedRun(currentInitId, reason);
+    }
+
+    private void handleFailedRun(int currentInitId, String reason) {
+        if (!checkExecutableIfCurrent(currentInitId)) {
+            return;
         }
         if (!serverID.isBlank() && SpeedtestOutputParser.isUnknownServer(reason)) {
             logger.debug("Speedtest server '{}' is not available, check the server ID: {}", serverID, reason);
@@ -558,6 +574,36 @@ public class SpeedtestHandler extends BaseThingHandler {
         synchronized (lifecycleLock) {
             return currentInitId == initId;
         }
+    }
+
+    /**
+     * @return the parts of a result that {@link #parseResult(ResultContainer)} needs and that are missing, separated
+     *         by spaces, or an empty string if the result is complete
+     */
+    static String missingResultParts(ResultContainer result) {
+        List<String> missing = new ArrayList<>();
+        if (result.getTimestamp() == null) {
+            missing.add("timestamp");
+        }
+        if (result.getPing() == null) {
+            missing.add("ping");
+        }
+        if (result.getDownload() == null) {
+            missing.add("download");
+        }
+        if (result.getUpload() == null) {
+            missing.add("upload");
+        }
+        if (result.getInterface() == null) {
+            missing.add("interface");
+        }
+        if (result.getServer() == null) {
+            missing.add("server");
+        }
+        if (result.getResult() == null) {
+            missing.add("result");
+        }
+        return String.join(" ", missing);
     }
 
     private ResultSnapshot parseResult(ResultContainer tmpCont) {

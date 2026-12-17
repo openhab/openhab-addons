@@ -129,6 +129,51 @@ class SpeedtestHandlerTest {
     }
 
     @Test
+    void manualRunWithPartialResultSetsStatusAndResetsTrigger() throws Exception {
+        ResultContainer partialResult = new Gson().fromJson("""
+                {
+                  "type": "result",
+                  "timestamp": "2026-10-02T10:00:00Z",
+                  "ping": { "jitter": "1.0", "latency": "10.0" },
+                  "isp": "Example ISP",
+                  "interface": { "internalIp": "192.0.2.1", "externalIp": "198.51.100.1" },
+                  "server": { "id": 1, "name": "Example", "location": "Test City" },
+                  "result": { "persisted": false }
+                }
+                """, ResultContainer.class);
+        BlockingSpeedtestHandler handler = createHandler(partialResult);
+        handler.executableAvailable = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        ChannelUID triggerChannel = new ChannelUID(thing.getUID(), SpeedtestBindingConstants.TRIGGER_TEST);
+        handler.releaseRequest();
+
+        handler.handleCommand(triggerChannel, OnOffType.ON);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+        assertEquals("@text/offline.communication-error.no-result [\"incomplete result: missing download upload\"]",
+                reportedStatuses.get(0).getDescription());
+        verify(callback).stateUpdated(triggerChannel, OnOffType.OFF);
+    }
+
+    @Test
+    void manualRunWithExceptionSetsStatusAndResetsTrigger() throws Exception {
+        BlockingSpeedtestHandler handler = createHandler(RESULT);
+        handler.throwAfterRelease = true;
+        List<ThingStatusInfo> reportedStatuses = recordStatuses();
+        ChannelUID triggerChannel = new ChannelUID(thing.getUID(), SpeedtestBindingConstants.TRIGGER_TEST);
+        handler.releaseRequest();
+
+        handler.handleCommand(triggerChannel, OnOffType.ON);
+
+        assertEquals(1, reportedStatuses.size());
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, reportedStatuses.get(0).getStatusDetail());
+        assertEquals("@text/offline.communication-error.no-result [\"test failure\"]",
+                reportedStatuses.get(0).getDescription());
+        verify(callback).stateUpdated(triggerChannel, OnOffType.OFF);
+    }
+
+    @Test
     void disposedManualTriggerDoesNotPublishOffState() throws Exception {
         BlockingSpeedtestHandler handler = createHandler(RESULT);
         ChannelUID triggerChannel = new ChannelUID(thing.getUID(), SpeedtestBindingConstants.TRIGGER_TEST);
