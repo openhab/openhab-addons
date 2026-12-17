@@ -289,6 +289,27 @@
 		</tags>
 		<state pattern="%.1f %unit%" readOnly="true"/>
 	</channel-type>
+	<channel-type id="site-grid-power-l1">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Site Grid Power 1</label>
+		<description>Current power from grid phase 1 (negative means feed-in)</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="site-grid-power-l2">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Site Grid Power 2</label>
+		<description>Current power from grid phase 2 (negative means feed-in)</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="site-grid-power-l3">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Site Grid Power 3</label>
+		<description>Current power from grid phase 3 (negative means feed-in)</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
 	<channel-type id="site-home-power">
 		<item-type unitHint="W">Number:Power</item-type>
 		<label>Home Power</label>
