@@ -242,10 +242,14 @@ public class PleosVehicleHandlerTest {
             // Trigger 2nd poll while vehicle is asleep
             handler.handleCommand(socChannel, RefreshType.REFRESH);
 
+            // Wait until the 2nd poll has actually fetched battery & powertrain data
+            verify(apiClient, timeout(2000).times(2)).getBatteryStatus("KMHKR81AFNU104300");
+            verify(apiClient, timeout(2000).times(2)).getPowertrainStatus("KMHKR81AFNU104300");
             verify(callback, timeout(2000)).stateUpdated(eq(sleepModeChannel), eq(new StringType("ON")));
 
             // Ensure zero values during sleepMode=on were NOT published
             verify(callback, never()).stateUpdated(eq(socChannel), eq(new QuantityType<>(0.0, Units.PERCENT)));
+            verify(callback, never()).stateUpdated(eq(socChannel), eq(UnDefType.UNDEF));
             verify(callback, never()).stateUpdated(eq(targetStdChannel), eq(new QuantityType<>(0.0, Units.PERCENT)));
             verify(callback, never()).stateUpdated(eq(distanceChannel),
                     eq(new QuantityType<>(0.0, MetricPrefix.KILO(SIUnits.METRE))));

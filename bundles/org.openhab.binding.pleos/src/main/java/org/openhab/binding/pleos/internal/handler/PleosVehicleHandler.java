@@ -118,7 +118,9 @@ public class PleosVehicleHandler extends BaseThingHandler {
     private static final long REFRESH_DEBOUNCE_MS = 250;
     private final AtomicInteger refreshGeneration = new AtomicInteger();
     private volatile boolean active;
-    private volatile @Nullable ScheduledFuture<?> pendingRefresh;
+    private @Nullable ScheduledFuture<?> pendingRefresh;
+    private boolean refreshRunning = false;
+    private boolean refreshQueued = false;
     private final Object refreshLock = new Object();
 
     public PleosVehicleHandler(Thing thing) {
@@ -149,14 +151,8 @@ public class PleosVehicleHandler extends BaseThingHandler {
             this.vehicleType = VehicleType.fromApiValue(getThing().getProperties().get(PROPERTY_VEHICLE_TYPE));
         } else {
             this.vehicleType = VehicleType.UNKNOWN;
-            if (cachedVin != null || existingProps.containsKey(PROPERTY_VEHICLE_TYPE)) {
-                Map<String, String> cleanedProps = new HashMap<>(existingProps);
-                cleanedProps.remove(PROPERTY_VIN);
-                cleanedProps.remove(PROPERTY_VEHICLE_TYPE);
-                cleanedProps.remove(PROPERTY_MODEL_NAME);
-                cleanedProps.remove(PROPERTY_MODEL_CODE);
-                updateProperties(cleanedProps);
-            }
+            List.of(PROPERTY_VIN, PROPERTY_VEHICLE_TYPE, PROPERTY_MODEL_NAME, PROPERTY_MODEL_CODE).stream()
+                    .filter(existingProps::containsKey).forEach(key -> updateProperty(key, null));
         }
         if (this.vehicleType != VehicleType.UNKNOWN) {
             createDynamicChannels();
@@ -189,7 +185,6 @@ public class PleosVehicleHandler extends BaseThingHandler {
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
-            channelStateCache.remove(channelUID.getId());
             scheduleRefresh("refresh-command");
         }
     }
@@ -205,6 +200,8 @@ public class PleosVehicleHandler extends BaseThingHandler {
             job.cancel(false);
         }
         pendingRefresh = null;
+        refreshRunning = false;
+        refreshQueued = false;
     }
 
     /**
@@ -217,8 +214,9 @@ public class PleosVehicleHandler extends BaseThingHandler {
         }
         ScheduledFuture<?> job = pendingRefresh;
         // If a refresh is already queued we keep the first one.
-        if (job != null && !job.isDone()) {
-            logger.trace("Refresh already scheduled – ignoring new request ({})", cause);
+        if (refreshRunning || (job != null && !job.isDone())) {
+            refreshQueued = true;
+            logger.trace("Refresh already running or scheduled – coalescing request ({})", cause);
             return;
         }
         int generation = refreshGeneration.get();
@@ -232,42 +230,58 @@ public class PleosVehicleHandler extends BaseThingHandler {
                 return;
             }
             pendingRefresh = null;
+            refreshRunning = true;
+            refreshQueued = false;
         }
 
-        PleosAccountHandler accountHandler = getAccountHandler();
-        if (accountHandler == null) {
-            synchronized (this) {
-                if (active && generation == refreshGeneration.get()) {
-                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+        try {
+            PleosAccountHandler accountHandler = getAccountHandler();
+            if (accountHandler == null) {
+                synchronized (this) {
+                    if (active && generation == refreshGeneration.get()) {
+                        updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+                    }
+                }
+                return;
+            }
+
+            PleosApiClient apiClient = accountHandler.getApiClient();
+            if (apiClient == null) {
+                synchronized (this) {
+                    if (active && generation == refreshGeneration.get() && accountHandler.getApiClient() == null) {
+                        updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+                    }
+                }
+                return;
+            }
+
+            synchronized (refreshLock) {
+                try {
+                    if (!isRefreshValid(accountHandler, apiClient, generation)) {
+                        return;
+                    }
+                    doRefreshVehicleData(accountHandler, apiClient, generation);
+                } catch (PleosApiException e) {
+                    runIfRefreshValid(accountHandler, apiClient, generation,
+                            () -> handleApiException(accountHandler, apiClient, e));
+                } catch (Exception e) {
+                    runIfRefreshValid(accountHandler, apiClient, generation, () -> {
+                        logger.error("Unexpected error while refreshing vehicle data", e);
+                        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                    });
                 }
             }
-            return;
-        }
-
-        PleosApiClient apiClient = accountHandler.getApiClient();
-        if (apiClient == null) {
+        } finally {
             synchronized (this) {
-                if (active && generation == refreshGeneration.get() && accountHandler.getApiClient() == null) {
-                    updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+                if (generation == refreshGeneration.get()) {
+                    refreshRunning = false;
+                    if (active && refreshQueued) {
+                        refreshQueued = false;
+                        logger.debug("Scheduling coalesced follow-up vehicle refresh");
+                        pendingRefresh = scheduler.schedule(() -> runRefresh(generation), REFRESH_DEBOUNCE_MS,
+                                TimeUnit.MILLISECONDS);
+                    }
                 }
-            }
-            return;
-        }
-
-        synchronized (refreshLock) {
-            try {
-                if (!isRefreshValid(accountHandler, apiClient, generation)) {
-                    return;
-                }
-                doRefreshVehicleData(accountHandler, apiClient, generation);
-            } catch (PleosApiException e) {
-                runIfRefreshValid(accountHandler, apiClient, generation,
-                        () -> handleApiException(accountHandler, apiClient, e));
-            } catch (Exception e) {
-                runIfRefreshValid(accountHandler, apiClient, generation, () -> {
-                    logger.error("Unexpected error while refreshing vehicle data", e);
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-                });
             }
         }
     }
