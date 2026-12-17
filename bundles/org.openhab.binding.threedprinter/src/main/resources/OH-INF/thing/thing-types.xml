@@ -53,6 +53,7 @@
 			<channel id="job-preview" typeId="job-preview"/>
 		</channels>
 
+		<representation-property>moonrakerId</representation-property>
 		<config-description-ref uri="thing-type:threedprinter:klipper"/>
 	</thing-type>
 

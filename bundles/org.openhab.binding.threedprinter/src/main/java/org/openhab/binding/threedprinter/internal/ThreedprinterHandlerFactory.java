@@ -14,6 +14,7 @@ package org.openhab.binding.threedprinter.internal;
 
 import static org.openhab.binding.threedprinter.internal.ThreedprinterBindingConstants.*;
 
+import java.time.Clock;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -22,7 +23,10 @@ import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.threedprinter.internal.handler.KlipperHandler;
 import org.openhab.binding.threedprinter.internal.handler.OctoPrintHandler;
 import org.openhab.binding.threedprinter.internal.handler.PrusaLinkHandler;
+import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.binding.BaseThingHandlerFactory;
@@ -45,10 +49,18 @@ public class ThreedprinterHandlerFactory extends BaseThingHandlerFactory {
             THING_TYPE_OCTOPRINT);
 
     private final HttpClient httpClient;
+    private final WebSocketFactory webSockets;
+    private final TranslationProvider i18n;
+    private final LocaleProvider localeProvider;
 
     @Activate
-    public ThreedprinterHandlerFactory(@Reference HttpClientFactory httpClientFactory) {
+    public ThreedprinterHandlerFactory(@Reference HttpClientFactory httpClientFactory,
+            @Reference WebSocketFactory webSockets, @Reference TranslationProvider i18n,
+            @Reference LocaleProvider localeProvider) {
         this.httpClient = httpClientFactory.getCommonHttpClient();
+        this.webSockets = webSockets;
+        this.i18n = i18n;
+        this.localeProvider = localeProvider;
     }
 
     @Override
@@ -63,7 +75,8 @@ public class ThreedprinterHandlerFactory extends BaseThingHandlerFactory {
             return new PrusaLinkHandler(thing, httpClient);
         }
         if (THING_TYPE_KLIPPER.equals(uid)) {
-            return new KlipperHandler(thing, httpClient);
+            return new KlipperHandler(thing, httpClient, webSockets.getCommonWebSocketClient(), Clock.systemUTC(), i18n,
+                    localeProvider);
         }
         if (THING_TYPE_OCTOPRINT.equals(uid)) {
             return new OctoPrintHandler(thing, httpClient);
