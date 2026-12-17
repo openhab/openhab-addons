@@ -260,7 +260,11 @@ public class Websocket extends RestApi {
         return false;
     }
 
-    private void dropDiscardedCommands() {
+    /**
+     * Drops queued commands that will never be written. The account refresh calls it also when the login fails, so a
+     * queued listener cannot keep a disposed vehicle handler.
+     */
+    public void websocketDropDiscardedCommands() {
         commandQueue.removeIf(queued -> queued.listener().isDiscarded());
     }
 
@@ -357,9 +361,8 @@ public class Websocket extends RestApi {
      * itself, otherwise it (re)starts the connection. Does nothing when disposed.
      */
     private void doRefresh() {
-        // also without a connection, so a queued listener cannot keep a disposed vehicle handler; every new command
-        // and every regular refresh comes here
-        dropDiscardedCommands();
+        // also without a connection, so a queued listener cannot keep a disposed vehicle handler
+        websocketDropDiscardedCommands();
         if (disposed) {
             logger.trace("Refresh: Websocket disposed - state {}", state);
             return;

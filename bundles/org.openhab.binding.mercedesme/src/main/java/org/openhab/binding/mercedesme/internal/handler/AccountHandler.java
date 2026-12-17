@@ -155,6 +155,8 @@ public class AccountHandler extends BaseBridgeHandler implements AccessTokenRefr
             logger.debug("AccountHandler is disposed, skipping refresh");
             return;
         }
+        // independent of the login, which can keep failing while commands wait in the queue
+        api.websocketDropDiscardedCommands();
         if (api.authTokenIsValid() || authorize()) {
             // The REST "vehicleattributes" endpoint only returns the small widget-tile attribute set and can
             // never trigger keepAlive(), so every refresh goes through the WebSocket; each vehicle then decides
