@@ -56,10 +56,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.lutron.internal.config.LeapBridgeConfig;
 import org.openhab.binding.lutron.internal.protocol.DeviceCommand;
+import org.openhab.binding.lutron.internal.protocol.OutputCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
+import org.openhab.binding.lutron.internal.protocol.lip.LutronOperation;
+import org.openhab.binding.lutron.internal.protocol.lip.TargetType;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
@@ -600,6 +603,51 @@ class LeapBridgeHandlerTest {
             request = requests.poll(5, TimeUnit.SECONDS);
             assertNotNull(request, "Missing the device status read");
         } while (!isDeviceStatusRead(request));
+    }
+
+    private static final String CASETA_DEVICES = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+            "StatusCode":"200 OK","Url":"/device"},"Body":{"Devices":[\
+            {"href":"/device/1","Name":"Smart Bridge 2","DeviceType":"SmartBridge"},\
+            {"href":"/device/4","Name":"Den Lamp","DeviceType":"PlugInDimmer","LocalZones":[{"href":"/zone/2"}]}]}}
+            """;
+
+    // The bridge answers the read of its own device before the button groups and the full device list
+    private static final String CASETA_STARTUP_RESPONSES = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+            "StatusCode":"200 OK","Url":"/device?where=IsThisDevice:true"},"Body":{"Devices":[\
+            {"href":"/device/1","Name":"Smart Bridge 2","DeviceType":"SmartBridge","IsThisDevice":true}]}}
+            {"CommuniqueType":"ReadResponse","Header":{"Url":"/buttongroup","StatusCode":"204 NoContent"}}
+            """ + CASETA_DEVICES;
+
+    @Test
+    void casetaBridgeGoesOnlineOnlyOnceItKnowsTheZonesOfItsDevices() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        // A dimmer queries its level as soon as the bridge goes online
+        AtomicReference<ThingStatusInfo> status = new AtomicReference<>(
+                new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null));
+        when(bridge.getStatusInfo()).thenAnswer(invocation -> status.get());
+        doAnswer(invocation -> {
+            ThingStatusInfo info = invocation.getArgument(1);
+            status.set(info);
+            statuses.add(info);
+            if (info.getStatus() == ThingStatus.ONLINE) {
+                handler.sendCommand(new OutputCommand(TargetType.DIMMER, LutronOperation.QUERY, 4,
+                        OutputCommand.ACTION_ZONELEVEL, (Number) null, null, null));
+            }
+            return null;
+        }).when(callback).statusUpdated(any(), any());
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+
+        hub.write(CASETA_STARTUP_RESPONSES.getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.getZoneStatus(2));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
     }
 
     @Test

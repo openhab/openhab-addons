@@ -737,6 +737,18 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     @Override
     public void handleMultipleDeviceDefinition(List<Device> deviceList) {
+        // The read of the bridge's own device answers before the full device list. Going online on it would let
+        // children query their zones before the zone maps are filled.
+        if (!deviceList.isEmpty() && deviceList.stream().allMatch(device -> device.isThisDevice)) {
+            synchronized (zoneMapsLock) {
+                deviceList.forEach(this::setBridgeProperties);
+            }
+            LeapDeviceDiscoveryService discoveryService = this.discoveryService;
+            if (discoveryService != null) {
+                discoveryService.processDeviceDefinitions(deviceList, zoneIdToName, areaIdToName);
+            }
+            return;
+        }
         synchronized (zoneMapsLock) {
             zoneToDevice.clear();
             deviceToZone.clear();
