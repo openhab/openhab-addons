@@ -23,6 +23,7 @@ import java.time.Clock;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -75,6 +76,16 @@ class PrinterHandlerTest {
             verifyNoInteractions(http);
         } finally {
             sut.dispose();
+        }
+    }
+
+    @Test
+    void refreshDoesNotWaitForTheHandlerMonitor() throws Exception {
+        var sut = handler(mock(HttpClient.class), mock(ThingHandlerCallback.class), Map.of());
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            synchronized (sut) {
+                assertFalse(executor.submit(sut::refresh).get(5, TimeUnit.SECONDS));
+            }
         }
     }
 

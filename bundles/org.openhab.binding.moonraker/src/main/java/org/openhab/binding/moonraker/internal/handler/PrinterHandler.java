@@ -93,6 +93,7 @@ public final class PrinterHandler extends BaseThingHandler {
     private static final ExecutorService COMMAND_EXECUTOR = ThreadPoolManager.getPool("moonrakerCommands");
     private static final Set<String> STATIC_GROUPS = Set.of("print", "file", "toolhead", "printer", "server");
 
+    private final Object communicationLock = new Object();
     private final Logger logger = LoggerFactory.getLogger(PrinterHandler.class);
     private final HttpClient http;
     private final WebSocketClient webSockets;
@@ -136,52 +137,59 @@ public final class PrinterHandler extends BaseThingHandler {
     }
 
     @Override
-    public synchronized void initialize() {
-        dispose();
-        Groups configuration;
-        try {
-            configuration = getConfigAs(PrinterConfiguration.class).validate();
-        } catch (InvalidConfiguration e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
-            return;
-        } catch (IllegalArgumentException e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.configuration");
-            return;
+    public void initialize() {
+        synchronized (communicationLock) {
+            dispose();
+            Groups configuration;
+            try {
+                configuration = getConfigAs(PrinterConfiguration.class).validate();
+            } catch (InvalidConfiguration e) {
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
+                return;
+            } catch (IllegalArgumentException e) {
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.configuration");
+                return;
+            }
+            MoonrakerRestClient rest = new MoonrakerRestClient(http, configuration.connection());
+            AuthenticationService authentication = new AuthenticationService(rest, configuration.authentication(),
+                    clock);
+            Connection connection = new Connection(configuration, rest, new MoonrakerApi(rest, authentication));
+            connection.channelIds = channelIds(getThing().getChannels());
+            active = connection;
+            updateStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, "@text/status.connecting");
+            schedulePoll(connection, 0);
         }
-        MoonrakerRestClient rest = new MoonrakerRestClient(http, configuration.connection());
-        AuthenticationService authentication = new AuthenticationService(rest, configuration.authentication(), clock);
-        Connection connection = new Connection(configuration, rest, new MoonrakerApi(rest, authentication));
-        connection.channelIds = channelIds(getThing().getChannels());
-        active = connection;
-        updateStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, "@text/status.connecting");
-        schedulePoll(connection, 0);
     }
 
     @Override
-    public synchronized void dispose() {
-        Connection connection = active;
-        active = null;
-        if (connection != null) {
-            discardCommands(connection);
-            cancel(connection.poll);
-            cancel(connection.reconnect);
-            cancel(connection.metadata);
-            closeSocket(connection);
-            connection.rest.close();
+    public void dispose() {
+        synchronized (communicationLock) {
+            Connection connection = active;
+            active = null;
+            if (connection != null) {
+                discardCommands(connection);
+                cancel(connection.poll);
+                cancel(connection.reconnect);
+                cancel(connection.metadata);
+                closeSocket(connection);
+                connection.rest.close();
+            }
         }
     }
 
-    public synchronized boolean refresh() {
-        Connection connection = active;
-        if (connection == null) {
-            return false;
+    public boolean refresh() {
+        synchronized (communicationLock) {
+            Connection connection = active;
+            if (connection == null) {
+                return false;
+            }
+            if (connection.polling) {
+                connection.refreshRequested = true;
+            } else {
+                schedulePoll(connection, 0);
+            }
+            return true;
         }
-        if (connection.polling) {
-            connection.refreshRequested = true;
-        } else {
-            schedulePoll(connection, 0);
-        }
-        return true;
     }
 
     private void schedulePoll(Connection connection, long seconds) {
@@ -193,7 +201,7 @@ public final class PrinterHandler extends BaseThingHandler {
         long epoch;
         Discovery known;
         PrinterState baseline;
-        synchronized (this) {
+        synchronized (communicationLock) {
             if (!connection.equals(active) || connection.polling) {
                 return;
             }
@@ -257,7 +265,7 @@ public final class PrinterHandler extends BaseThingHandler {
         } catch (Failure failure) {
             next = pollFailed(connection, epoch, failure);
         } finally {
-            synchronized (this) {
+            synchronized (communicationLock) {
                 if (connection.equals(active)) {
                     connection.polling = false;
                     boolean immediate = connection.refreshRequested;
@@ -304,40 +312,42 @@ public final class PrinterHandler extends BaseThingHandler {
         }
     }
 
-    private synchronized void acceptPoll(Connection connection, long epoch, boolean ready, JsonObject server,
-            JsonObject printer, JsonObject system, JsonObject disk, Discovery found, JsonObject snapshot,
-            JsonObject settings, boolean rediscovered, boolean restarted) {
-        if (!connection.equals(active) || epoch != connection.klippyEpoch) {
-            return;
-        }
+    private void acceptPoll(Connection connection, long epoch, boolean ready, JsonObject server, JsonObject printer,
+            JsonObject system, JsonObject disk, Discovery found, JsonObject snapshot, JsonObject settings,
+            boolean rediscovered, boolean restarted) {
+        synchronized (communicationLock) {
+            if (!connection.equals(active) || epoch != connection.klippyEpoch) {
+                return;
+            }
 
-        if (ready) {
-            if (restarted) {
+            if (ready) {
+                if (restarted) {
+                    invalidatePrinter(connection);
+                    closeSocket(connection);
+                }
+                connection.settings = settings;
+                if (!connection.discovery.equals(found)) {
+                    connection.discovery = found;
+                    reconcileChannels(connection, found.components());
+                    closeSocket(connection);
+                }
+                connection.rediscover = false;
+                Double timestamp = number(snapshot, "eventtime");
+                if (timestamp != null && snapshot.get("status") instanceof JsonObject status) {
+                    connection.state = connection.state.replaceSnapshot(status, timestamp, clock.instant());
+                }
+            } else if (connection.state.ready()) {
                 invalidatePrinter(connection);
-                closeSocket(connection);
             }
-            connection.settings = settings;
-            if (!connection.discovery.equals(found)) {
-                connection.discovery = found;
-                reconcileChannels(connection, found.components());
-                closeSocket(connection);
-            }
-            connection.rediscover = false;
-            Double timestamp = number(snapshot, "eventtime");
-            if (timestamp != null && snapshot.get("status") instanceof JsonObject status) {
-                connection.state = connection.state.replaceSnapshot(status, timestamp, clock.instant());
-            }
-        } else if (connection.state.ready()) {
-            invalidatePrinter(connection);
-        }
 
-        connection.state = connection.state.withServer(server, printer, system, disk, clock.instant());
-        connection.pollDelay = connection.config.synchronization().reconnectInterval().toSeconds();
-        updateProperties(connection, rediscovered && ready);
-        updateStatus(ThingStatus.ONLINE);
-        publish(connection);
-        if (ready) {
-            scheduleSocket(connection, 0);
+            connection.state = connection.state.withServer(server, printer, system, disk, clock.instant());
+            connection.pollDelay = connection.config.synchronization().reconnectInterval().toSeconds();
+            updateProperties(connection, rediscovered && ready);
+            updateStatus(ThingStatus.ONLINE);
+            publish(connection);
+            if (ready) {
+                scheduleSocket(connection, 0);
+            }
         }
     }
 
@@ -350,23 +360,26 @@ public final class PrinterHandler extends BaseThingHandler {
         }
     }
 
-    private synchronized long pollFailed(Connection connection, long epoch, Failure failure) {
-        long delay = connection.pollDelay;
-        if (connection.equals(active) && epoch == connection.klippyEpoch) {
-            connection.pollDelay = backoff(connection, delay);
-            discardCommands(connection);
-            closeSocket(connection);
-            connection.state = connection.state.clearAll();
-            connection.settings = new JsonObject();
-            connection.estimate = null;
-            connection.metadataJob = Long.MIN_VALUE;
-            connection.rediscover = true;
-            boolean authentication = failure.status() == 401 || failure.status() == 403;
-            updateStatus(authentication ? ThingStatusDetail.CONFIGURATION_ERROR : ThingStatusDetail.COMMUNICATION_ERROR,
-                    authentication ? "@text/offline.authentication" : "@text/offline.communication");
-            publish(connection);
+    private long pollFailed(Connection connection, long epoch, Failure failure) {
+        synchronized (communicationLock) {
+            long delay = connection.pollDelay;
+            if (connection.equals(active) && epoch == connection.klippyEpoch) {
+                connection.pollDelay = backoff(connection, delay);
+                discardCommands(connection);
+                closeSocket(connection);
+                connection.state = connection.state.clearAll();
+                connection.settings = new JsonObject();
+                connection.estimate = null;
+                connection.metadataJob = Long.MIN_VALUE;
+                connection.rediscover = true;
+                boolean authentication = failure.status() == 401 || failure.status() == 403;
+                updateStatus(
+                        authentication ? ThingStatusDetail.CONFIGURATION_ERROR : ThingStatusDetail.COMMUNICATION_ERROR,
+                        authentication ? "@text/offline.authentication" : "@text/offline.communication");
+                publish(connection);
+            }
+            return delay;
         }
-        return delay;
     }
 
     private void reconcileChannels(Connection connection, List<Component> components) {
@@ -453,7 +466,7 @@ public final class PrinterHandler extends BaseThingHandler {
         MoonrakerWebSocketClient socket;
         JsonObject objects;
         long generation;
-        synchronized (this) {
+        synchronized (communicationLock) {
             if (!connection.equals(active) || !connection.state.ready() || connection.socket != null) {
                 connection.reconnect = null;
                 return;
@@ -467,7 +480,7 @@ public final class PrinterHandler extends BaseThingHandler {
         socket.subscriptionResult().thenRun(() -> socketSubscribed(connection, generation));
         try {
             var headers = connection.api.webSocketHeaders();
-            synchronized (this) {
+            synchronized (communicationLock) {
                 if (!connection.equals(active) || connection.socketGeneration != generation) {
                     socket.close();
                     return;
@@ -481,61 +494,66 @@ public final class PrinterHandler extends BaseThingHandler {
         }
     }
 
-    private synchronized void socketSubscribed(Connection connection, long generation) {
-        if (connection.equals(active) && generation == connection.socketGeneration) {
-            connection.socketConnected = true;
-            connection.socketDelay = connection.config.synchronization().reconnectInterval().toSeconds();
-            publish(connection);
+    private void socketSubscribed(Connection connection, long generation) {
+        synchronized (communicationLock) {
+            if (connection.equals(active) && generation == connection.socketGeneration) {
+                connection.socketConnected = true;
+                connection.socketDelay = connection.config.synchronization().reconnectInterval().toSeconds();
+                publish(connection);
+            }
         }
     }
 
-    private synchronized void socketEvent(Connection connection, long generation, Event event) {
-        if (!connection.equals(active) || generation != connection.socketGeneration) {
-            return;
-        }
-        switch (event) {
-            case Status status -> {
-                if (connection.state.ready()) {
-                    if (status.snapshot()) {
-                        connection.state = connection.state.replaceSnapshot(status.status(), status.eventTime(),
-                                clock.instant());
-                        publish(connection);
-                    } else if (status.eventTime() >= connection.state.eventTime()) {
-                        connection.state = connection.state.merge(status.status(), status.eventTime(), clock.instant());
-                        publish(connection, status.status().keySet());
+    private void socketEvent(Connection connection, long generation, Event event) {
+        synchronized (communicationLock) {
+            if (!connection.equals(active) || generation != connection.socketGeneration) {
+                return;
+            }
+            switch (event) {
+                case Status status -> {
+                    if (connection.state.ready()) {
+                        if (status.snapshot()) {
+                            connection.state = connection.state.replaceSnapshot(status.status(), status.eventTime(),
+                                    clock.instant());
+                            publish(connection);
+                        } else if (status.eventTime() >= connection.state.eventTime()) {
+                            connection.state = connection.state.merge(status.status(), status.eventTime(),
+                                    clock.instant());
+                            publish(connection, status.status().keySet());
+                        }
                     }
                 }
-            }
-            case MoonrakerWebSocketClient.Lifecycle lifecycle -> {
-                switch (lifecycle) {
-                    case SOCKET_CLOSED -> {
-                        connection.socket = null;
-                        boolean wasSubscribed = connection.socketConnected;
-                        connection.socketConnected = false;
-                        long delay = connection.socketDelay;
-                        connection.socketDelay = backoff(connection, delay);
-                        scheduleSocket(connection, delay);
-                        if (wasSubscribed) {
+                case MoonrakerWebSocketClient.Lifecycle lifecycle -> {
+                    switch (lifecycle) {
+                        case SOCKET_CLOSED -> {
+                            connection.socket = null;
+                            boolean wasSubscribed = connection.socketConnected;
+                            connection.socketConnected = false;
+                            long delay = connection.socketDelay;
+                            connection.socketDelay = backoff(connection, delay);
+                            scheduleSocket(connection, delay);
+                            if (wasSubscribed) {
+                                refresh();
+                            }
+                        }
+                        case KLIPPY_READY -> {
+                            invalidatePrinter(connection);
+                            closeSocket(connection);
+                            refresh();
+                        }
+                        case KLIPPY_DISCONNECTED, KLIPPY_SHUTDOWN -> {
+                            invalidatePrinter(connection);
+                            JsonObject server = connection.state.server();
+                            boolean shutdown = lifecycle == MoonrakerWebSocketClient.Lifecycle.KLIPPY_SHUTDOWN;
+                            server.addProperty("klippy_connected", shutdown);
+                            server.addProperty("klippy_state", shutdown ? "shutdown" : "disconnected");
+                            connection.state = connection.state.withServer(server, new JsonObject(),
+                                    connection.state.system(), connection.state.disk(), clock.instant());
                             refresh();
                         }
                     }
-                    case KLIPPY_READY -> {
-                        invalidatePrinter(connection);
-                        closeSocket(connection);
-                        refresh();
-                    }
-                    case KLIPPY_DISCONNECTED, KLIPPY_SHUTDOWN -> {
-                        invalidatePrinter(connection);
-                        JsonObject server = connection.state.server();
-                        boolean shutdown = lifecycle == MoonrakerWebSocketClient.Lifecycle.KLIPPY_SHUTDOWN;
-                        server.addProperty("klippy_connected", shutdown);
-                        server.addProperty("klippy_state", shutdown ? "shutdown" : "disconnected");
-                        connection.state = connection.state.withServer(server, new JsonObject(),
-                                connection.state.system(), connection.state.disk(), clock.instant());
-                        refresh();
-                    }
+                    publish(connection);
                 }
-                publish(connection);
             }
         }
     }
@@ -604,7 +622,7 @@ public final class PrinterHandler extends BaseThingHandler {
         } catch (Failure failure) {
             logger.debug("Moonraker file metadata unavailable ({})", failure.getMessage());
         }
-        synchronized (this) {
+        synchronized (communicationLock) {
             if (!connection.equals(active)) {
                 return;
             }
@@ -627,12 +645,14 @@ public final class PrinterHandler extends BaseThingHandler {
     }
 
     @Override
-    public synchronized void channelLinked(ChannelUID uid) {
-        Connection connection = active;
-        if (connection != null) {
-            State state = connection.published.get(uid.getId());
-            if (state != null) {
-                updateState(uid, state);
+    public void channelLinked(ChannelUID uid) {
+        synchronized (communicationLock) {
+            Connection connection = active;
+            if (connection != null) {
+                State state = connection.published.get(uid.getId());
+                if (state != null) {
+                    updateState(uid, state);
+                }
             }
         }
     }
@@ -640,7 +660,7 @@ public final class PrinterHandler extends BaseThingHandler {
     @Override
     public void handleCommand(ChannelUID uid, Command command) {
         if (command == RefreshType.REFRESH) {
-            synchronized (this) {
+            synchronized (communicationLock) {
                 Connection connection = active;
                 if (connection != null) {
                     State current = connection.published.get(uid.getId());
@@ -767,27 +787,29 @@ public final class PrinterHandler extends BaseThingHandler {
         }
     }
 
-    private synchronized CompletableFuture<@Nullable Void> submit(Consumer<Connection> action) {
-        Connection connection = active;
-        if (connection == null || !connection.state.ready()) {
-            return CompletableFuture.failedFuture(new IllegalStateException("Moonraker printer is unavailable"));
+    private CompletableFuture<@Nullable Void> submit(Consumer<Connection> action) {
+        synchronized (communicationLock) {
+            Connection connection = active;
+            if (connection == null || !connection.state.ready()) {
+                return CompletableFuture.failedFuture(new IllegalStateException("Moonraker printer is unavailable"));
+            }
+            if (connection.pendingCommands.size() >= MAX_PENDING_COMMANDS) {
+                return CompletableFuture.failedFuture(new IllegalStateException("Moonraker command queue is full"));
+            }
+            CompletableFuture<@Nullable Void> result = new CompletableFuture<>();
+            connection.pendingCommands.addLast(new PendingCommand(action, result));
+            if (!connection.runningCommands) {
+                connection.runningCommands = true;
+                COMMAND_EXECUTOR.execute(() -> drainCommands(connection));
+            }
+            return result;
         }
-        if (connection.pendingCommands.size() >= MAX_PENDING_COMMANDS) {
-            return CompletableFuture.failedFuture(new IllegalStateException("Moonraker command queue is full"));
-        }
-        CompletableFuture<@Nullable Void> result = new CompletableFuture<>();
-        connection.pendingCommands.addLast(new PendingCommand(action, result));
-        if (!connection.runningCommands) {
-            connection.runningCommands = true;
-            COMMAND_EXECUTOR.execute(() -> drainCommands(connection));
-        }
-        return result;
     }
 
     private void drainCommands(Connection connection) {
         while (true) {
             PendingCommand pending;
-            synchronized (this) {
+            synchronized (communicationLock) {
                 pending = connection.pendingCommands.pollFirst();
                 if (pending == null) {
                     connection.runningCommands = false;
@@ -796,7 +818,7 @@ public final class PrinterHandler extends BaseThingHandler {
             }
             try {
                 pending.action().accept(connection);
-                synchronized (this) {
+                synchronized (communicationLock) {
                     if (connection.equals(active) && !connection.socketConnected) {
                         refresh();
                     }

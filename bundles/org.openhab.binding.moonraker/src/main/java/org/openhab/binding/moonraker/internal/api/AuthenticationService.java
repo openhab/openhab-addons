@@ -38,6 +38,7 @@ import com.google.gson.JsonParser;
  */
 @NonNullByDefault
 public final class AuthenticationService {
+    private final Object authenticationLock = new Object();
     private final MoonrakerRestClient rest;
     private final AuthenticationConfiguration configuration;
     private final Clock clock;
@@ -54,28 +55,32 @@ public final class AuthenticationService {
         }
     }
 
-    synchronized Map<String, String> headers() {
-        if (configuration instanceof ApiKeyConfiguration key) {
-            return Map.of("X-Api-Key", key.apiKey());
+    Map<String, String> headers() {
+        synchronized (authenticationLock) {
+            if (configuration instanceof ApiKeyConfiguration key) {
+                return Map.of("X-Api-Key", key.apiKey());
+            }
+            String access = token;
+            if (access != null && expiresSoon(access)) {
+                renew();
+                access = token;
+            } else if (access == null && configuration instanceof CredentialsConfiguration credentials) {
+                login(credentials);
+                access = token;
+            }
+            return access == null ? Map.of() : Map.of("Authorization", "Bearer " + access);
         }
-        String access = token;
-        if (access != null && expiresSoon(access)) {
-            renew();
-            access = token;
-        } else if (access == null && configuration instanceof CredentialsConfiguration credentials) {
-            login(credentials);
-            access = token;
-        }
-        return access == null ? Map.of() : Map.of("Authorization", "Bearer " + access);
     }
 
-    synchronized void rejected(Map<String, String> rejectedHeaders) {
-        if (!(configuration instanceof JwtConfiguration || configuration instanceof CredentialsConfiguration)) {
-            throw new Failure(401, "Moonraker authentication failed");
-        }
-        String access = token;
-        if (access != null && ("Bearer " + access).equals(rejectedHeaders.get("Authorization"))) {
-            renew();
+    void rejected(Map<String, String> rejectedHeaders) {
+        synchronized (authenticationLock) {
+            if (!(configuration instanceof JwtConfiguration || configuration instanceof CredentialsConfiguration)) {
+                throw new Failure(401, "Moonraker authentication failed");
+            }
+            String access = token;
+            if (access != null && ("Bearer " + access).equals(rejectedHeaders.get("Authorization"))) {
+                renew();
+            }
         }
     }
 

@@ -46,6 +46,7 @@ import com.google.gson.JsonParser;
 public final class MoonrakerWebSocketClient implements Session.Listener.AutoDemanding, AutoCloseable {
     private static final int SUBSCRIPTION_ID = 1;
 
+    private final Object communicationLock = new Object();
     private final Consumer<Event> listener;
     private final CompletableFuture<@Nullable Void> subscribed = new CompletableFuture<>();
     private volatile @Nullable Session session;
@@ -191,7 +192,7 @@ public final class MoonrakerWebSocketClient implements Session.Listener.AutoDema
 
     @Override
     public void close() {
-        synchronized (this) {
+        synchronized (communicationLock) {
             if (closed) {
                 return;
             }

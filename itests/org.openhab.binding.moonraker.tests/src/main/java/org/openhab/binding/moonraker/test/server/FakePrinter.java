@@ -32,32 +32,41 @@ import com.google.gson.JsonParser;
  */
 @NonNullByDefault
 public final class FakePrinter {
+    private final Object stateLock = new Object();
     private JsonObject status = fixture("objects");
     private long eventTime = 100;
     private String klippy = "ready";
 
-    public synchronized JsonObject info() {
-        JsonObject info = new JsonObject();
-        info.addProperty("klippy_connected", !"disconnected".equals(klippy));
-        info.addProperty("klippy_state", klippy);
-        info.addProperty("moonraker_version", "v0.9.3-test");
-        return info;
+    public JsonObject info() {
+        synchronized (stateLock) {
+            JsonObject info = new JsonObject();
+            info.addProperty("klippy_connected", !"disconnected".equals(klippy));
+            info.addProperty("klippy_state", klippy);
+            info.addProperty("moonraker_version", "v0.9.3-test");
+            return info;
+        }
     }
 
-    public synchronized void klippy(String state) {
-        klippy = state;
+    public void klippy(String state) {
+        synchronized (stateLock) {
+            klippy = state;
+        }
     }
 
-    public synchronized void reboot() {
-        status = fixture("objects");
-        eventTime = 1;
+    public void reboot() {
+        synchronized (stateLock) {
+            status = fixture("objects");
+            eventTime = 1;
+        }
     }
 
-    public synchronized JsonObject snapshot(JsonObject selection) {
-        JsonObject response = new JsonObject();
-        response.addProperty("eventtime", eventTime);
-        response.add("status", select(status, selection).deepCopy());
-        return response;
+    public JsonObject snapshot(JsonObject selection) {
+        synchronized (stateLock) {
+            JsonObject response = new JsonObject();
+            response.addProperty("eventtime", eventTime);
+            response.add("status", select(status, selection).deepCopy());
+            return response;
+        }
     }
 
     static JsonObject select(JsonObject supplied, JsonObject selection) {
@@ -83,33 +92,39 @@ public final class FakePrinter {
         return selected;
     }
 
-    public synchronized JsonObject names() {
-        JsonArray names = new JsonArray();
-        status.keySet().forEach(names::add);
-        JsonObject result = new JsonObject();
-        result.add("objects", names);
-        return result;
+    public JsonObject names() {
+        synchronized (stateLock) {
+            JsonArray names = new JsonArray();
+            status.keySet().forEach(names::add);
+            JsonObject result = new JsonObject();
+            result.add("objects", names);
+            return result;
+        }
     }
 
-    public synchronized void remove(String object) {
-        status.remove(object);
-        eventTime++;
+    public void remove(String object) {
+        synchronized (stateLock) {
+            status.remove(object);
+            eventTime++;
+        }
     }
 
-    public synchronized JsonArray apply(JsonObject patch) {
-        patch.entrySet().forEach(entry -> {
-            String name = entry.getKey();
-            JsonObject changes = entry.getValue().getAsJsonObject();
-            if (!(status.get(name) instanceof JsonObject)) {
-                status.add(name, new JsonObject());
-            }
-            JsonObject component = status.getAsJsonObject(name);
-            changes.entrySet().forEach(field -> component.add(field.getKey(), field.getValue().deepCopy()));
-        });
-        JsonArray params = new JsonArray();
-        params.add(patch);
-        params.add(++eventTime);
-        return params;
+    public JsonArray apply(JsonObject patch) {
+        synchronized (stateLock) {
+            patch.entrySet().forEach(entry -> {
+                String name = entry.getKey();
+                JsonObject changes = entry.getValue().getAsJsonObject();
+                if (!(status.get(name) instanceof JsonObject)) {
+                    status.add(name, new JsonObject());
+                }
+                JsonObject component = status.getAsJsonObject(name);
+                changes.entrySet().forEach(field -> component.add(field.getKey(), field.getValue().deepCopy()));
+            });
+            JsonArray params = new JsonArray();
+            params.add(patch);
+            params.add(++eventTime);
+            return params;
+        }
     }
 
     public JsonObject job(String state, String filename, double progress, int duration) {
@@ -129,10 +144,12 @@ public final class FakePrinter {
         return changes;
     }
 
-    public synchronized JsonObject jobTransition(String state) {
-        JsonObject print = status.getAsJsonObject("print_stats");
-        double progress = status.getAsJsonObject("virtual_sdcard").get("progress").getAsDouble();
-        return job(state, print.get("filename").getAsString(), progress, print.get("print_duration").getAsInt());
+    public JsonObject jobTransition(String state) {
+        synchronized (stateLock) {
+            JsonObject print = status.getAsJsonObject("print_stats");
+            double progress = status.getAsJsonObject("virtual_sdcard").get("progress").getAsDouble();
+            return job(state, print.get("filename").getAsString(), progress, print.get("print_duration").getAsInt());
+        }
     }
 
     public static JsonObject fixture(String name) {

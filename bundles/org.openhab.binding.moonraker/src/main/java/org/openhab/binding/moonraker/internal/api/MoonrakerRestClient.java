@@ -44,6 +44,7 @@ import com.google.gson.JsonParser;
  */
 @NonNullByDefault
 public final class MoonrakerRestClient implements AutoCloseable {
+    private final Object communicationLock = new Object();
     private final HttpClient client;
     private final ConnectionConfiguration connection;
     private final Set<Request> pending = new HashSet<>();
@@ -65,7 +66,7 @@ public final class MoonrakerRestClient implements AutoCloseable {
         if (body != null) {
             request.body(new StringRequestContent("application/json", body.toString()));
         }
-        synchronized (this) {
+        synchronized (communicationLock) {
             if (closed) {
                 throw new Failure(0, "Moonraker connection closed");
             }
@@ -98,7 +99,7 @@ public final class MoonrakerRestClient implements AutoCloseable {
         } catch (JsonParseException e) {
             throw new Failure(0, "Invalid Moonraker JSON");
         } finally {
-            synchronized (this) {
+            synchronized (communicationLock) {
                 pending.remove(request);
             }
         }
@@ -107,7 +108,7 @@ public final class MoonrakerRestClient implements AutoCloseable {
     @Override
     public void close() {
         Set<Request> requests;
-        synchronized (this) {
+        synchronized (communicationLock) {
             closed = true;
             requests = Set.copyOf(pending);
         }

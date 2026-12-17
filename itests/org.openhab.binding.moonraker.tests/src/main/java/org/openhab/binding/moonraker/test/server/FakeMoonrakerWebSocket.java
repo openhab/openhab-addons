@@ -29,6 +29,7 @@ import com.google.gson.JsonObject;
  */
 @NonNullByDefault
 public final class FakeMoonrakerWebSocket implements Session.Listener.AutoDemanding {
+    private final Object sendLock = new Object();
     private final FakeMoonrakerServer server;
     private volatile @Nullable Session session;
     private volatile JsonObject subscription = new JsonObject();
@@ -77,11 +78,13 @@ public final class FakeMoonrakerWebSocket implements Session.Listener.AutoDemand
         send(message);
     }
 
-    private synchronized void send(JsonObject message) {
-        Session connection = session;
-        if (connection != null && connection.isOpen()) {
-            Callback.Completable.with(callback -> connection.sendText(message.toString(), callback))
-                    .orTimeout(5, TimeUnit.SECONDS).join();
+    private void send(JsonObject message) {
+        synchronized (sendLock) {
+            Session connection = session;
+            if (connection != null && connection.isOpen()) {
+                Callback.Completable.with(callback -> connection.sendText(message.toString(), callback))
+                        .orTimeout(5, TimeUnit.SECONDS).join();
+            }
         }
     }
 
