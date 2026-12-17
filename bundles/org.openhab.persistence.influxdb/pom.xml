@@ -142,6 +142,13 @@
       <groupId>org.influxdb</groupId>
       <artifactId>influxdb-java</artifactId>
       <version>${influx1.version}</version>
+      <exclusions>
+        <!-- MessagePack response format is not used; org.msgpack.* is excluded from Import-Package -->
+        <exclusion>
+          <groupId>org.msgpack</groupId>
+          <artifactId>msgpack-core</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>com.squareup.retrofit2</groupId>
