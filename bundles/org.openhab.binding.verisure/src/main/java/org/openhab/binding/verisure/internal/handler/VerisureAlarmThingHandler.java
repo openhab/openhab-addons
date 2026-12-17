@@ -163,8 +163,7 @@ public class VerisureAlarmThingHandler extends VerisureThingHandler<VerisureAlar
                     list.add(alarmJSON);
 
                     String queryQLAlarmSetState = gson.toJson(list);
-                    logger.debug("Trying to set alarm state to {} with URL {} and data {}", operation, url,
-                            queryQLAlarmSetState);
+                    logger.debug("Trying to set alarm state to {} with URL {}", operation, url);
 
                     int httpResultCode = session.sendCommand(url, queryQLAlarmSetState, installationId);
                     if (httpResultCode == HttpStatus.OK_200) {

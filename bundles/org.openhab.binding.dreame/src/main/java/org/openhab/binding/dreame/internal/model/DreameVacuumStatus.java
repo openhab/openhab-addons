@@ -488,6 +488,8 @@ public final class DreameVacuumStatus {
                     });
                     case "CleanRoute" -> updates.put("cleaning-route", switch (value.getAsInt()) {
                         case 1 -> new StringType("STANDARD");
+                        case 2 -> new StringType("INTENSIVE");
+                        case 3 -> new StringType("DEEP");
                         case 4 -> new StringType("QUICK");
                         default -> unknown(value.getAsInt());
                     });

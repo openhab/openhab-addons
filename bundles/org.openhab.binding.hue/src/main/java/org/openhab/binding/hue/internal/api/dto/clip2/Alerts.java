@@ -13,6 +13,7 @@
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -45,7 +46,7 @@ public class Alerts {
     }
 
     public Alerts setAction(ActionType actionType) {
-        this.action = actionType.name().toLowerCase();
+        this.action = actionType.name().toLowerCase(Locale.ROOT);
         return this;
     }
 }

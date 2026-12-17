@@ -85,6 +85,11 @@ public class HomeAssistantPythonBridge {
                         if os.sep != '/':
                             sys.path.append(os.path.join(sys.prefix, "lib", "python%d.%d" % sys.version_info[:2], "site-packages"))
 
+                        # dateutil.tz only tolerates an ImportError from its Windows registry support, but on GraalPy
+                        # for Windows that module fails otherwise (ctypes needs the NFI native backend, and winreg
+                        # lacks ConnectRegistry). Blocking it makes dateutil fall back as it does on other platforms.
+                        sys.modules['dateutil.tz.win'] = None
+
                         from dateutil.parser import parse
                         from homeassistant.helpers.template import Template
                         from homeassistant.components.mqtt.models import MqttCommandTemplate, MqttValueTemplate

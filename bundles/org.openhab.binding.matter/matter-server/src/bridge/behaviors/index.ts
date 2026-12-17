@@ -4,7 +4,6 @@ export * from "./CustomDoorLockServer";
 export * from "./CustomFanControlServer";
 export * from "./CustomLevelControlServer";
 export * from "./CustomModeSelectServer";
-export * from "./CustomOnOffLocalServer";
 export * from "./CustomOnOffServer";
 export * from "./CustomThermostatServer";
 export * from "./CustomWindowCoveringServer";

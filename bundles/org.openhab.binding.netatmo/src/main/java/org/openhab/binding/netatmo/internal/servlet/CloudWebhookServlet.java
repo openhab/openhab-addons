@@ -53,8 +53,9 @@ public class CloudWebhookServlet extends WebhookServlet {
     private @Nullable String cloudWebhookPath;
 
     public CloudWebhookServlet(ApiBridgeHandler handler, HttpService httpService, NADeserializer deserializer,
-            WebhookApi api, WebhookService cloudWebhookService, ScheduledExecutorService scheduler) {
-        super(handler, httpService, deserializer, api);
+            WebhookApi api, String clientSecret, WebhookService cloudWebhookService,
+            ScheduledExecutorService scheduler) {
+        super(handler, httpService, deserializer, api, clientSecret);
         this.cloudWebhookService = cloudWebhookService;
         this.scheduler = scheduler;
     }

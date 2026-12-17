@@ -13,6 +13,7 @@
 package org.openhab.binding.hue.internal.api.dto.clip2.enums;
 
 import java.util.EnumSet;
+import java.util.Locale;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -80,7 +81,7 @@ public enum ResourceType {
     public static ResourceType of(@Nullable String value) {
         if (value != null) {
             try {
-                return valueOf(value.toUpperCase());
+                return valueOf(value.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 // fall through
             }
@@ -98,7 +99,7 @@ public enum ResourceType {
     @Override
     public String toString() {
         String s = this.name().replace("_", " ");
-        s = s.substring(0, 1).toUpperCase() + s.substring(1).toLowerCase();
+        s = Character.toUpperCase(s.charAt(0)) + s.substring(1).toLowerCase(Locale.ROOT);
         return unknownTypeId == null ? s : s + String.format(" (%s)", unknownTypeId);
     }
 }

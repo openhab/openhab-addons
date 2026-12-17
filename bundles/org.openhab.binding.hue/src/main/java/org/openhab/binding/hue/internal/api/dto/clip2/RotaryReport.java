@@ -13,6 +13,7 @@
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
 import java.time.Instant;
+import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -41,7 +42,7 @@ public class RotaryReport {
      */
     public @Nullable RotationEventType getAction() {
         String action = this.action;
-        return action == null ? null : RotationEventType.valueOf(action.toUpperCase());
+        return action == null ? null : RotationEventType.valueOf(action.toUpperCase(Locale.ROOT));
     }
 
     public @Nullable Rotation getRotation() {

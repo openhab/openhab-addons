@@ -586,6 +586,24 @@ class RachioWebhookCoordinatorTest {
     }
 
     @Test
+    void cloudWebhookServiceUnavailableDoesNotScheduleRetryFromCallers() throws Exception {
+        RachioCloudWebhookRegistry registry = new RachioCloudWebhookRegistry(() -> null);
+        ScheduledExecutorService scheduler = Mockito.mock(ScheduledExecutorService.class);
+        RachioBridgeHandler handler = cloudWebhookHandler("bridge", registry, scheduler);
+        RachioApi api = Mockito.mock(RachioApi.class);
+        setField(handler, "rachioApi", api);
+        markApiReady(handler);
+
+        handler.registerWebHook("controller-id", RequestPurpose.INITIALIZATION);
+
+        verify(scheduler, never()).schedule(Mockito.any(Runnable.class), Mockito.anyLong(),
+                Mockito.any(TimeUnit.class));
+        assertThat(webhookProperty(handler, PROPERTY_WEBHOOK_REGISTRATION_STATE),
+                is("cloud WebhookService unavailable"));
+        handler.dispose();
+    }
+
+    @Test
     void cloudWebhookServiceUnavailableUsesLegacyCallbackWhenConfigured() throws Exception {
         RachioApi api = Mockito.mock(RachioApi.class);
         RachioBridgeHandler handler = new RachioBridgeHandler(BridgeBuilder.create(THING_TYPE_CLOUD, "bridge").build(),
@@ -1221,6 +1239,7 @@ class RachioWebhookCoordinatorTest {
     void staleAcquisitionAfterDisposeCannotRegisterModernOrLegacyCallbacks(boolean reinitialized) throws Exception {
         String webhookUrl = "https://cloud.example.org/rachio/recovered";
         RachioCloudWebhookRegistry registry = Mockito.mock(RachioCloudWebhookRegistry.class);
+        Mockito.when(registry.hasProvider()).thenReturn(true);
         Mockito.when(registry.isLeaseActive(Mockito.anyString(), Mockito.anyLong())).thenReturn(true);
         CountDownLatch acquisitionStarted = new CountDownLatch(1);
         CountDownLatch allowAcquisition = new CountDownLatch(1);
@@ -1283,6 +1302,7 @@ class RachioWebhookCoordinatorTest {
         String manualUrl = "https://manual.example.org/rachio/webhook";
         String currentUrl = "https://cloud.example.org/rachio/current";
         RachioCloudWebhookRegistry registry = Mockito.mock(RachioCloudWebhookRegistry.class);
+        Mockito.when(registry.hasProvider()).thenReturn(true);
         Mockito.when(registry.isLeaseActive(Mockito.anyString(), Mockito.anyLong())).thenReturn(true);
         Mockito.when(registry.acquire(Mockito.anyString()))
                 .thenReturn(new CloudWebhookLease(currentUrl, Instant.now().plusSeconds(24 * 60 * 60), 1, 123));
@@ -1677,6 +1697,7 @@ class RachioWebhookCoordinatorTest {
     void lateAcquisitionFailureRetriesSkippedControllerUsingNewUrl() throws Exception {
         String webhookUrl = "https://cloud.example.org/rachio/recovered";
         RachioCloudWebhookRegistry registry = Mockito.mock(RachioCloudWebhookRegistry.class);
+        Mockito.when(registry.hasProvider()).thenReturn(true);
         Mockito.when(registry.isLeaseActive(Mockito.anyString(), Mockito.anyLong())).thenReturn(true);
         ScheduledExecutorService scheduler = Mockito.mock(ScheduledExecutorService.class);
         ScheduledFuture<?> retryFuture = mockCloudWebhookRetry(scheduler);
@@ -1931,6 +1952,7 @@ class RachioWebhookCoordinatorTest {
     void staleCloudWebhookAcquisitionFailureDoesNotOverwriteNewSuccess() throws Exception {
         String webhookUrl = "https://cloud.example.org/rachio/recovered";
         RachioCloudWebhookRegistry registry = Mockito.mock(RachioCloudWebhookRegistry.class);
+        Mockito.when(registry.hasProvider()).thenReturn(true);
         Mockito.when(registry.isLeaseActive(Mockito.anyString(), Mockito.anyLong())).thenReturn(true);
         ScheduledExecutorService scheduler = Mockito.mock(ScheduledExecutorService.class);
         RachioBridgeHandler handler = cloudWebhookHandler("bridge", registry, scheduler);

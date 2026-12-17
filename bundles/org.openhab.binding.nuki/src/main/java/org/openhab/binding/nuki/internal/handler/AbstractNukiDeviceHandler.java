@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -34,8 +35,6 @@ import org.openhab.binding.nuki.internal.dto.BridgeApiDeviceStateDto;
 import org.openhab.binding.nuki.internal.dto.BridgeApiListDeviceDto;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DateTimeType;
-import org.openhab.core.library.types.DecimalType;
-import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
@@ -97,7 +96,12 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
                     new IllegalStateException());
             return defaultValue;
         } else {
-            return consumer.apply(client);
+            try {
+                return consumer.apply(client);
+            } catch (CancellationException e) {
+                logger.debug("Request to Bridge for nukiId[{}] was cancelled", configuration.nukiId);
+                return defaultValue;
+            }
         }
     }
 
@@ -155,14 +159,15 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
                 this.nukiHttpClient = bridgeHandler.getNukiHttpClient();
                 withHttpClient(client -> {
                     BridgeListResponse bridgeListResponse = client.getList();
-                    if (handleResponse(bridgeListResponse, null, null)) {
+                    if (handleResponse(client, bridgeListResponse, null, null)) {
                         BridgeApiListDeviceDto device = bridgeListResponse.getDevice(configuration.nukiId);
                         if (device == null) {
                             logger.warn("Configured Smart Lock [{}] not present in bridge device list",
                                     configuration.nukiId);
-                        } else {
+                        } else if (client.runIfOpen(() -> {
                             updateStatus(ThingStatus.ONLINE);
                             refreshData(device);
+                        })) {
                             stopReInitJob();
                         }
                     }
@@ -248,10 +253,12 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
                 withHttpClient(client -> {
                     BridgeLockStateResponse bridgeLockStateResponse = client.getBridgeLockState(configuration.nukiId,
                             getDeviceType());
-                    if (handleResponse(bridgeLockStateResponse, channelUID.getAsString(), command.toString())) {
-                        if (!doHandleRefreshCommand(channelUID, command, bridgeLockStateResponse)) {
-                            logger.debug("Command[{}] for channelUID[{}] not implemented!", command, channelUID);
-                        }
+                    if (handleResponse(client, bridgeLockStateResponse, channelUID.getAsString(), command.toString())) {
+                        client.runIfOpen(() -> {
+                            if (!doHandleRefreshCommand(channelUID, command, bridgeLockStateResponse)) {
+                                logger.debug("Command[{}] for channelUID[{}] not implemented!", command, channelUID);
+                            }
+                        });
                     }
                 });
             });
@@ -265,8 +272,15 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
     }
 
     /**
+     * Method called when communication with the device failed, so the last known state can no longer be trusted.
+     * Implementors should set channels describing the device state to an undefined value, never to a value which
+     * claims a known state.
+     */
+    protected abstract void resetState();
+
+    /**
      * Get type of this device
-     * 
+     *
      * @return Device type
      */
     protected abstract int getDeviceType();
@@ -300,8 +314,14 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
         return true;
     }
 
-    protected boolean handleResponse(NukiBaseResponse nukiBaseResponse, @Nullable String channelUID,
-            @Nullable String command) {
+    /**
+     * Checks the response of a request and reports a failure.
+     *
+     * @param client Client which was used to make the request, nothing is reported if it was closed meanwhile
+     * @return true if the request succeeded
+     */
+    protected boolean handleResponse(NukiHttpClient client, NukiBaseResponse nukiBaseResponse,
+            @Nullable String channelUID, @Nullable String command) {
         if (nukiBaseResponse.getStatus() == 200 && nukiBaseResponse.isSuccess()) {
             logger.debug("Command[{}] succeeded for channelUID[{}] on nukiId[{}]!", command, channelUID,
                     configuration.nukiId);
@@ -317,13 +337,12 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
         logger.debug("Could not handle command[{}] for channelUID[{}] on nukiId[{}]!", command, channelUID,
                 configuration.nukiId);
 
-        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, nukiBaseResponse.getMessage());
-
-        updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK, OnOffType.OFF, Function.identity());
-        updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_STATE, NukiBindingConstants.LOCK_STATES_UNDEFINED,
-                DecimalType::new);
-        updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_DOOR_STATE, NukiBindingConstants.DOORSENSOR_STATES_UNKNOWN,
-                DecimalType::new);
+        if (!client.runIfOpen(() -> {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, nukiBaseResponse.getMessage());
+            resetState();
+        })) {
+            return false;
+        }
 
         withBridgeAsync(bridge -> {
             bridge.checkBridgeOnline();

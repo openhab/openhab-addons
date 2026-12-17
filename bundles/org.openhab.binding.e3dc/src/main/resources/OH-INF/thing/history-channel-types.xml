@@ -28,8 +28,8 @@
 
 	<channel-type id="history-day-grid-in">
 		<item-type>Number:Energy</item-type>
-		<label>Grid Supply Today</label>
-		<description>Energy drawn from the grid on the completed day</description>
+		<label>Grid Feed Today</label>
+		<description>Energy fed into the grid on the completed day</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>
@@ -39,8 +39,8 @@
 
 	<channel-type id="history-day-grid-out">
 		<item-type>Number:Energy</item-type>
-		<label>Grid Feed Today</label>
-		<description>Energy fed into the grid on the completed day</description>
+		<label>Grid Supply Today</label>
+		<description>Energy drawn from the grid on the completed day</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>
@@ -104,8 +104,8 @@
 
 	<channel-type id="history-week-grid-in">
 		<item-type>Number:Energy</item-type>
-		<label>Grid Supply Week</label>
-		<description>Energy drawn from the grid in the last seven days</description>
+		<label>Grid Feed Week</label>
+		<description>Energy fed into the grid in the last seven days</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>
@@ -115,8 +115,8 @@
 
 	<channel-type id="history-week-grid-out">
 		<item-type>Number:Energy</item-type>
-		<label>Grid Feed Week</label>
-		<description>Energy fed into the grid in the last seven days</description>
+		<label>Grid Supply Week</label>
+		<description>Energy drawn from the grid in the last seven days</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>
@@ -180,8 +180,8 @@
 
 	<channel-type id="history-month-grid-in">
 		<item-type>Number:Energy</item-type>
-		<label>Grid Supply Month</label>
-		<description>Energy drawn from the grid in the current month</description>
+		<label>Grid Feed Month</label>
+		<description>Energy fed into the grid in the current month</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>
@@ -191,8 +191,8 @@
 
 	<channel-type id="history-month-grid-out">
 		<item-type>Number:Energy</item-type>
-		<label>Grid Feed Month</label>
-		<description>Energy fed into the grid in the current month</description>
+		<label>Grid Supply Month</label>
+		<description>Energy drawn from the grid in the current month</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>
@@ -256,8 +256,8 @@
 
 	<channel-type id="history-year-grid-in">
 		<item-type>Number:Energy</item-type>
-		<label>Grid Supply Year</label>
-		<description>Energy drawn from the grid in the current year</description>
+		<label>Grid Feed Year</label>
+		<description>Energy fed into the grid in the current year</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>
@@ -267,8 +267,8 @@
 
 	<channel-type id="history-year-grid-out">
 		<item-type>Number:Energy</item-type>
-		<label>Grid Feed Year</label>
-		<description>Energy fed into the grid in the current year</description>
+		<label>Grid Supply Year</label>
+		<description>Energy drawn from the grid in the current year</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>

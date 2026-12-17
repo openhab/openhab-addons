@@ -86,6 +86,7 @@ import io.socket.engineio.client.Transport;
 import io.socket.engineio.client.transports.WebSocket;
 import io.socket.parser.Packet;
 import io.socket.parser.Parser;
+import io.socket.thread.EventThread;
 import okhttp3.OkHttpClient.Builder;
 import okhttp3.logging.HttpLoggingInterceptor;
 import okhttp3.logging.HttpLoggingInterceptor.Level;
@@ -608,7 +609,7 @@ public class CloudClient {
                     responseJson.put("headers", getJSONHeaders(response.getHeaders()));
                     responseJson.put("responseStatusCode", response.getStatus());
                     responseJson.put("responseStatusText", response.getReason());
-                    socket.emit("responseHeader", responseJson);
+                    emitInOrder("responseHeader", responseJson);
                     logger.trace("Sent headers to request {}", requestId);
                     logger.trace("{}", responseJson.toString());
                 } catch (JSONException e) {
@@ -623,7 +624,7 @@ public class CloudClient {
                     if (logger.isTraceEnabled()) {
                         logger.trace("{}", StandardCharsets.UTF_8.decode(content).toString());
                     }
-                    socket.emit("responseContentBinary", responseJson);
+                    emitInOrder("responseContentBinary", responseJson);
                     logger.trace("Sent content to request {}", requestId);
                 } catch (JSONException e) {
                     logger.debug("{}", e.getMessage());
@@ -634,7 +635,7 @@ public class CloudClient {
                 try {
                     responseJson.put("id", requestId);
                     responseJson.put("responseStatusText", "openHAB connection error: " + failure.getMessage());
-                    socket.emit("responseError", responseJson);
+                    emitInOrder("responseError", responseJson);
                 } catch (JSONException e) {
                     logger.debug("{}", e.getMessage());
                 }
@@ -657,7 +658,7 @@ public class CloudClient {
                 JSONObject responseJson = new JSONObject();
                 try {
                     responseJson.put("id", requestId);
-                    socket.emit("responseFinished", responseJson);
+                    emitInOrder("responseFinished", responseJson);
                     logger.debug("Finished responding to request {}", requestId);
                 } catch (JSONException e) {
                     logger.debug("{}", e.getMessage());
@@ -1041,6 +1042,16 @@ public class CloudClient {
                 socket.connect();
             }
         }, delay, TimeUnit.MILLISECONDS))).ifPresent(future -> future.cancel(true));
+    }
+
+    /**
+     * Socket.emit() runs at once on the socket.io event thread and is queued from any other thread. A response can
+     * complete on the event thread while its headers and content, reported by a Jetty thread, are still queued. The
+     * cloud then ends the response before they arrive and the client gets an empty 200.
+     */
+    private void emitInOrder(String event, JSONObject data) {
+        Socket target = socket;
+        EventThread.nextTick(() -> target.emit(event, data));
     }
 
     private JSONObject getJSONHeaders(HttpFields httpFields) {
