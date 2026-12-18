@@ -24,6 +24,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
+import org.openhab.binding.tedee.internal.api.TedeeKeypad;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
 import org.openhab.binding.tedee.internal.handler.TedeeCloudBridgeHandler;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
@@ -40,6 +41,7 @@ import org.slf4j.LoggerFactory;
  * as child Things.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - Keypad discovery support
  */
 @NonNullByDefault
 @Component(scope = ServiceScope.PROTOTYPE, service = TedeeCloudDiscoveryService.class)
@@ -57,7 +59,8 @@ public class TedeeCloudDiscoveryService extends AbstractThingHandlerDiscoverySer
      * Creates a discovery service for locks accessible through a Tedee Cloud bridge.
      */
     public TedeeCloudDiscoveryService() {
-        super(TedeeCloudBridgeHandler.class, Set.of(TedeeBindingConstants.LOCK), SCAN_TIMEOUT_SECONDS, true);
+        super(TedeeCloudBridgeHandler.class, Set.of(TedeeBindingConstants.LOCK, TedeeBindingConstants.KEYPAD),
+                SCAN_TIMEOUT_SECONDS, true);
     }
 
     /**
@@ -144,6 +147,24 @@ public class TedeeCloudDiscoveryService extends AbstractThingHandlerDiscoverySer
                 thingDiscovered(result);
 
                 logger.debug("Discovered Tedee Cloud lock {} '{}' as {}", lock.id, label, thingUID);
+            }
+
+            try {
+                for (TedeeKeypad keypad : thingHandler.getKeypads()) {
+                    ThingUID thingUID = new ThingUID(TedeeBindingConstants.KEYPAD, currentBridgeUID,
+                            "keypad" + keypad.id);
+                    Map<String, Object> properties = new HashMap<>();
+                    properties.put("keypadId", keypad.id);
+                    String label = keypad.name.isBlank()
+                            ? "@text/discovery.keypad.label [ \"%s\" ]".formatted(keypad.id)
+                            : keypad.name;
+                    DiscoveryResult result = DiscoveryResultBuilder.create(thingUID).withBridge(currentBridgeUID)
+                            .withProperties(properties).withLabel(label).withRepresentationProperty("keypadId").build();
+                    thingDiscovered(result);
+                    logger.debug("Discovered Tedee Cloud keypad {} '{}' as {}", keypad.id, label, thingUID);
+                }
+            } catch (TedeeApiException e) {
+                logger.debug("Tedee Cloud keypad discovery failed: {}", e.getMessage());
             }
         } catch (TedeeApiException e) {
             logger.warn("Tedee Cloud discovery failed: {}", e.getMessage());

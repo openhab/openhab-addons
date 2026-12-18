@@ -58,6 +58,7 @@ import com.google.gson.JsonParser;
  * monitoring, webhook registration, and access to lock operations for child Things.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - PIN creation support
  */
 @NonNullByDefault
 public class TedeeBridgeHandler extends BaseBridgeHandler implements TedeeTransportProvider {
@@ -242,6 +243,11 @@ public class TedeeBridgeHandler extends BaseBridgeHandler implements TedeeTransp
     @Override
     public void unlockOrPull(int id) throws TedeeApiException {
         apiOrThrow().unlockOrPull(id);
+    }
+
+    @Override
+    public void createPin(int id, JsonObject pin) throws TedeeApiException {
+        apiOrThrow().createPin(id, pin);
     }
 
     private void check() {

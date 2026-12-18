@@ -14,15 +14,22 @@
 package org.openhab.binding.tedee.internal.handler;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.binding.tedee.internal.api.TedeeApiException;
 import org.openhab.binding.tedee.internal.api.TedeeClient;
+
+import com.google.gson.JsonObject;
 
 /**
  * Provides Tedee operations to child handlers through a bridge handler.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - PIN creation support
  */
 @NonNullByDefault
 public interface TedeeTransportProvider extends TedeeClient {
 
     boolean ready();
+
+    @Override
+    void createPin(int id, JsonObject pin) throws TedeeApiException;
 }
