@@ -89,6 +89,7 @@ import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2InputStatus;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatusTemp;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2RelayStatus;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCoverJsonDTO.Shelly2CoverStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCoverJsonDTO.Shelly2DevConfigCover;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCoverJsonDTO.Shelly2DevConfigCover.Shelly2DeviceConfigCoverObstructionDetection;
@@ -108,10 +109,12 @@ import org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.Shelly
 import org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.Shelly2StatusPresence;
 import org.openhab.binding.shelly.internal.config.ShellyApiConfiguration;
 import org.openhab.binding.shelly.internal.handler.ShellyBaseHandler;
+import org.openhab.binding.shelly.internal.handler.ShellyCameraHandler;
 import org.openhab.binding.shelly.internal.handler.ShellyComponents;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentBattery;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentMedia;
+import org.openhab.binding.shelly.internal.handler.component.ShellyComponentStorage;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentThermostat;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.types.State;
@@ -515,6 +518,8 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             }
         }
 
+        profile.cameraConfig = dc.camera0;
+
         return dc;
     }
 
@@ -725,6 +730,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         updated |= updateLightModeStatus(0, status, result.cct0, channelUpdate);
         updated |= updateLightModeStatus(1, status, result.cct1, channelUpdate);
         updated |= updateLoraStatus(result.lora100);
+        updated |= updateCameraStatus(status, result.camera0, channelUpdate);
         if (channelUpdate) {
             updated |= ShellyComponents.updateMeters(getThing(), status);
         }
@@ -743,9 +749,19 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         ShellyComponentBattery.fillExtStatus(sensorData, result.devicepower1, !channelUpdate);
         ShellyComponentThermostat.fillStatus(status, result, !channelUpdate);
         ShellyComponentMedia.fillStatus(status, result, !channelUpdate);
+        ShellyComponentStorage.fillStatus(status, result, !channelUpdate);
         updateAddonStatus(status, result);
         updated |= ShellyComponents.updateSensors(getThing(), status);
         return updated;
+    }
+
+    private boolean updateCameraStatus(ShellySettingsStatus status, @Nullable Shelly2CameraStatus cs,
+            boolean channelUpdate) throws ShellyApiException {
+        if (cs == null) {
+            return false;
+        }
+        status.camera = ShellyCameraHandler.mergeStatus(status.camera, cs);
+        return channelUpdate && getThing().updateDeviceStatus(status);
     }
 
     private boolean updateRelayStatus(int id, ShellySettingsStatus status, @Nullable Shelly2RelayStatus rs,

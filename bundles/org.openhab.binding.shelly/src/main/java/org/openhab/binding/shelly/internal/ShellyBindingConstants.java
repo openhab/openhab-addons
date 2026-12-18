@@ -59,6 +59,8 @@ public class ShellyBindingConstants {
     public static final String PROPERTY_COAP_VERSION = "coapVersion";
     public static final String PROPERTY_COIOTAUTO = "coiotAutoEnable";
     public static final String PROPERTY_CHANNEL_SCHEMA_VERSION = "channelSchemaVersion";
+    public static final String PROPERTY_CAMERA_RTSP_MAIN = "rtspStreamMain";
+    public static final String PROPERTY_CAMERA_RTSP_SUB = "rtspStreamSub";
 
     /*
      * Channel Groups Used at Runtime
@@ -296,6 +298,9 @@ public class ShellyBindingConstants {
     public static final String CHANNEL_DEVST_FIRMWARE = "firmware";
     public static final String CHANNEL_DEVST_RELAY_IN_THERMOSTAT = "relayInThermostat";
     public static final String CHANNEL_DEVST_SENSOR_IN_THERMOSTAT = "sensorInThermostat";
+    public static final String CHANNEL_DEVST_STORAGE_STATE = "storageState";
+    public static final String CHANNEL_DEVST_STORAGE_SIZE = "storageSize";
+    public static final String CHANNEL_DEVST_STORAGE_FREE = "storageFree";
 
     // Diagnostics (Gen2+ only)
     public static final String CHANNEL_GROUP_DIAG = "diagnostics";
@@ -334,6 +339,23 @@ public class ShellyBindingConstants {
     public static final String CHANNEL_LORA_RSSI = "rssi";
     public static final String CHANNEL_LORA_SNR = "snr";
     public static final String CHANNEL_LORA_AIRTIME = "airtime";
+
+    // Camera
+    public static final String CHANNEL_GROUP_CAMERA = "camera";
+    public static final String CHANNEL_CAMERA_ARMED = "armed"; // control group
+    public static final String CHANNEL_CAMERA_PRIVACY = "privacy"; // control group
+    public static final String CHANNEL_CAMERA_STREAMER = "streamerState";
+    public static final String CHANNEL_CAMERA_NIGHT_VISION = "nightVisionMode";
+    public static final String CHANNEL_CAMERA_IR_LEDS = "irLeds";
+    public static final String CHANNEL_CAMERA_MOTION_SENSITIVITY = "motionSensitivity";
+    public static final String CHANNEL_CAMERA_RECORD_ON_MOTION = "recordOnMotion";
+    public static final String CHANNEL_CAMERA_RTSP = "rtspEnabled";
+
+    // Media (camera speaker/microphone), CHANNEL_GROUP_MEDIA and CHANNEL_MEDIA_VOLUME are shared with the Media
+    // component
+    public static final String CHANNEL_MEDIA_MUTE = "mute";
+    public static final String CHANNEL_MEDIA_SOUNDS = "sounds";
+    public static final String CHANNEL_MEDIA_PLAY_SOUND = "playSound";
 
     // General
     public static final String CHANNEL_LAST_UPDATE = "lastUpdate";
