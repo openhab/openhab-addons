@@ -51,8 +51,8 @@ class SmaReadPlanTest {
                 "33003+2", "35469+2"), ranges(blocks, false, PollClass.FAST));
         // 30225 (insulation) lies behind the fast block 30201+18 and 30953 (internal temperature) before the fast
         // block 30955+: both get a slow read of their own
-        assertEquals(List.of("30225+2", "30513+8", "30559+42", "30881+2", "30953+2", "31057+2", "31391+14", "35471+4"),
-                ranges(blocks, false, PollClass.SLOW));
+        assertEquals(List.of("30225+2", "30513+8", "30559+42", "30881+2", "30953+2", "31057+2", "31391+14", "34661+8",
+                "35471+4"), ranges(blocks, false, PollClass.SLOW));
         assertEquals(List.of("40029+2"), ranges(blocks, true, PollClass.FAST));
         assertEquals(List.of("40187+2"), ranges(blocks, true, PollClass.SLOW));
     }

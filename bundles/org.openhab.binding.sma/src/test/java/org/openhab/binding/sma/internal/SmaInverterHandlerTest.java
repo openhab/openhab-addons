@@ -104,9 +104,10 @@ class SmaInverterHandlerTest {
         FakeDevice device = new FakeDevice(SmaProbeFixtures.STP_SE);
         Setup s = setup("hybrid-inverter", device);
 
-        assertEquals(75, s.thing().getChannels().size(), "channels after detection");
+        assertEquals(77, s.thing().getChannels().size(), "channels after detection");
         assertTrue(hasChannel(s, "energy", "pv-total-yield"));
         assertTrue(hasChannel(s, "meter", "grid-voltage-l1"));
+        assertTrue(hasChannel(s, "battery", "bms-charged-energy"));
         assertFalse(hasChannel(s, "energy", "operating-time"), "operating time 0: not supported");
         assertTrue(hasChannel(s, "dc-b", "power"));
         assertFalse(hasChannel(s, "dc-c", "power"), "DC input C does not exist");
@@ -120,6 +121,8 @@ class SmaInverterHandlerTest {
                 argThat(info -> info.getStatus() == ThingStatus.ONLINE));
         assertEquals(new QuantityType<>(new BigDecimal(103), Units.WATT), s.state("ac", "active-power"));
         assertEquals(new QuantityType<>(new BigDecimal(53), Units.PERCENT), s.state("battery", "state-of-charge"));
+        assertEquals(new QuantityType<>(new BigDecimal(7949556), Units.WATT_HOUR),
+                s.state("battery", "bms-charged-energy"));
     }
 
     @Test
@@ -185,7 +188,7 @@ class SmaInverterHandlerTest {
         device.tickAll();
         device.tickAll();
 
-        assertEquals(75, s.thing().getChannels().size(), "pending channels decided");
+        assertEquals(77, s.thing().getChannels().size(), "pending channels decided");
         assertEquals(new DecimalType(235), s.state("status", "run-status"));
     }
 
@@ -210,7 +213,7 @@ class SmaInverterHandlerTest {
         Setup s = setup("hybrid-inverter", device);
 
         assertFalse(hasChannel(s, "ac", "reactive-power"));
-        assertEquals(74, s.thing().getChannels().size());
+        assertEquals(76, s.thing().getChannels().size());
     }
 
     @Test
@@ -294,7 +297,7 @@ class SmaInverterHandlerTest {
         device.scheduler.runDelayed();
 
         assertTrue(hasChannel(s, "battery", "state-of-charge"), "read again after slowRefresh");
-        assertEquals(75, s.thing().getChannels().size());
+        assertEquals(77, s.thing().getChannels().size());
         device.tickAll();
         assertEquals(new QuantityType<>(53, Units.PERCENT), s.state("battery", "state-of-charge"));
     }
@@ -314,7 +317,7 @@ class SmaInverterHandlerTest {
             Setup s = setup("hybrid-inverter", device);
             device.set(30217, 51);
             device.tickAll(); // feeds in: the pending channels are removed and read again after slowRefresh
-            assertEquals(75, s.thing().getChannels().size());
+            assertEquals(77, s.thing().getChannels().size());
 
             device.set(30217, 311); // stops feeding in before they are read again, e.g. at dawn
             device.tickAll();
@@ -331,7 +334,7 @@ class SmaInverterHandlerTest {
 
             device.set(30217, 51); // feeds in again: decided once more
             device.tickAll();
-            assertEquals(75, s.thing().getChannels().size());
+            assertEquals(77, s.thing().getChannels().size());
         } finally {
             log.detachAppender(appender);
             log.setLevel(previousLevel);
@@ -430,7 +433,7 @@ class SmaInverterHandlerTest {
 
         device.reachable = true;
         device.scheduler.runDelayed();
-        assertEquals(75, s.thing().getChannels().size());
+        assertEquals(77, s.thing().getChannels().size());
         assertTrue(device.scheduler.polling());
     }
 
@@ -614,6 +617,9 @@ class SmaInverterHandlerTest {
             if (probes.get(30845) == ProbeResult.VALUE) {
                 set(30845, 53);
             }
+            if (probes.get(34661) == ProbeResult.VALUE) {
+                set64(34661, 7949556);
+            }
         }
 
         private static java.math.BigInteger nan(Register register) {
@@ -638,6 +644,12 @@ class SmaInverterHandlerTest {
         void set(int address, long value) {
             words.put(address, (int) (value >> 16) & 0xFFFF);
             words.put(address + 1, (int) value & 0xFFFF);
+        }
+
+        /** Sets a 64-bit register (four words). */
+        void set64(int address, long value) {
+            set(address, value >>> 32);
+            set(address + 2, value);
         }
 
         private void answer(ModbusReadRequestBlueprint request, ModbusReadCallback result,

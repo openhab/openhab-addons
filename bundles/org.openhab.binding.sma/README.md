@@ -198,21 +198,23 @@ If several inverters use the same meter, link the group of one thing only.
 
 Battery values (`hybrid-inverter`, `battery-inverter`).
 
-| Channel             | Type                     | Register | Description                            | When not available |
-| ------------------- | ------------------------ | -------- | -------------------------------------- | ------------------ |
-| `state-of-charge`   | Number:Dimensionless     | 30845    | Battery State of Charge                | UNDEF              |
-| `current`           | Number:ElectricCurrent   | 30843    | Battery Current                        | 0                  |
-| `voltage`           | Number:ElectricPotential | 30851    | Battery Voltage                        | UNDEF              |
-| `charge-power`      | Number:Power             | 31393    | Battery Charge Power                   | 0                  |
-| `discharge-power`   | Number:Power             | 31395    | Battery Discharge Power                | 0                  |
-| `operating-status`  | Number                   | 30955    | Battery Operating Status (status code) | UNDEF              |
-| `capacity`          | Number:Dimensionless     | 30847    | Battery Capacity                       | UNDEF              |
-| `rated-capacity`    | Number:Energy            | 40187    | Battery Rated Capacity                 | UNDEF              |
-| `temperature`       | Number:Temperature       | 30849    | Battery Temperature                    | UNDEF              |
-| `health`            | Number                   | 31391    | Battery Health (status code)           | UNDEF              |
-| `usage-area`        | Number                   | 31057    | Battery Usage Area (status code)       | UNDEF              |
-| `charged-energy`    | Number:Energy            | 31397    | Battery Charged Energy                 | last value kept    |
-| `discharged-energy` | Number:Energy            | 31401    | Battery Discharged Energy              | last value kept    |
+| Channel                 | Type                     | Register | Description                                                                                                                                              | When not available |
+| ----------------------- | ------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `state-of-charge`       | Number:Dimensionless     | 30845    | Battery State of Charge                                                                                                                                  | UNDEF              |
+| `current`               | Number:ElectricCurrent   | 30843    | Battery Current                                                                                                                                          | 0                  |
+| `voltage`               | Number:ElectricPotential | 30851    | Battery Voltage                                                                                                                                          | UNDEF              |
+| `charge-power`          | Number:Power             | 31393    | Battery Charge Power                                                                                                                                     | 0                  |
+| `discharge-power`       | Number:Power             | 31395    | Battery Discharge Power                                                                                                                                  | 0                  |
+| `operating-status`      | Number                   | 30955    | Battery Operating Status (status code)                                                                                                                   | UNDEF              |
+| `capacity`              | Number:Dimensionless     | 30847    | Battery Capacity                                                                                                                                         | UNDEF              |
+| `rated-capacity`        | Number:Energy            | 40187    | Battery Rated Capacity                                                                                                                                   | UNDEF              |
+| `temperature`           | Number:Temperature       | 30849    | Battery Temperature                                                                                                                                      | UNDEF              |
+| `health`                | Number                   | 31391    | Battery Health (status code)                                                                                                                             | UNDEF              |
+| `usage-area`            | Number                   | 31057    | Battery Usage Area (status code)                                                                                                                         | UNDEF              |
+| `charged-energy`        | Number:Energy            | 31397    | Energy charged into the battery as counted by the inverter. Differs from BMS Charged Energy, e.g. by the conversion losses between inverter and battery. | last value kept    |
+| `discharged-energy`     | Number:Energy            | 31401    | Energy discharged from the battery as counted by the inverter.                                                                                           | last value kept    |
+| `bms-charged-energy`    | Number:Energy            | 34661    | Energy charged into the currently connected battery as counted by its battery management system.                                                         | last value kept    |
+| `bms-discharged-energy` | Number:Energy            | 34665    | Energy discharged from the currently connected battery as counted by its battery management system.                                                      | last value kept    |
 
 ### Group `diagnostics`
 

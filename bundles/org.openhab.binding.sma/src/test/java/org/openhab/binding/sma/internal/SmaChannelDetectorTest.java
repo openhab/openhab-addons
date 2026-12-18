@@ -47,7 +47,7 @@ class SmaChannelDetectorTest {
 
     @Test
     void declaredChannelsFollowThingType() {
-        assertEquals(90, SmaChannelDetector.declaredChannels("hybrid-inverter").size());
+        assertEquals(92, SmaChannelDetector.declaredChannels("hybrid-inverter").size());
         assertEquals(77, SmaChannelDetector.declaredChannels("inverter").size());
         assertTrue(SmaChannelDetector.declaredChannels("battery-inverter").stream()
                 .noneMatch(c -> c.getGroupId().startsWith("dc-")));
@@ -58,7 +58,7 @@ class SmaChannelDetectorTest {
     void hybridInverterInOperation() {
         Decision d = decide("hybrid-inverter", SmaProbeFixtures.STP_SE, true, 0);
 
-        assertEquals(75, d.active().size());
+        assertEquals(77, d.active().size());
         assertTrue(d.pending().isEmpty());
         Set<SmaChannel> expectedRemoved = EnumSet.copyOf(DC_C_TO_F);
         expectedRemoved.add(STATUS_DERATING_REASON);
@@ -69,6 +69,7 @@ class SmaChannelDetectorTest {
         assertEquals(30513, requireNonNull(d.selected().get(ENERGY_TOTAL_YIELD)).address());
         assertEquals(30953, requireNonNull(d.selected().get(DIAGNOSTICS_INTERNAL_TEMPERATURE)).address());
         assertTrue(d.active().contains(BATTERY_STATE_OF_CHARGE));
+        assertTrue(d.active().containsAll(EnumSet.of(BATTERY_BMS_CHARGED_ENERGY, BATTERY_BMS_DISCHARGED_ENERGY)));
         assertTrue(d.active().contains(METER_GRID_DRAW_POWER));
     }
 
@@ -145,7 +146,7 @@ class SmaChannelDetectorTest {
 
         assertTrue(d.active().contains(DC_A_POWER));
         assertTrue(d.removed().contains(DC_B_POWER));
-        assertEquals(72, d.active().size());
+        assertEquals(74, d.active().size());
     }
 
     @Test

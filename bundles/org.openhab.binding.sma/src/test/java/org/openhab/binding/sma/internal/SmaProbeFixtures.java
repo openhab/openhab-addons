@@ -55,7 +55,7 @@ final class SmaProbeFixtures {
             entry(35471, VALUE), entry(31447, VALUE), entry(31433, VALUE), entry(31455, VALUE), entry(31277, VALUE),
             entry(31253, VALUE), entry(31255, VALUE), entry(31257, VALUE), entry(31435, VALUE), entry(31437, VALUE),
             entry(31439, VALUE), entry(31265, VALUE), entry(31267, VALUE), entry(31269, VALUE), entry(31259, VALUE),
-            entry(31261, VALUE), entry(31263, VALUE));
+            entry(31261, VALUE), entry(31263, VALUE), entry(34661, VALUE), entry(34665, VALUE));
 
     static final Map<Integer, ProbeResult> STP_3AV = Map.ofEntries(entry(30201, VALUE), entry(30211, VALUE),
             entry(30213, VALUE), entry(30217, VALUE), entry(30219, VALUE), entry(30225, VALUE), entry(30513, VALUE),
@@ -76,7 +76,7 @@ final class SmaProbeFixtures {
             entry(35471, VALUE), entry(31447, NAN), entry(31433, NAN), entry(31455, NAN), entry(31277, NAN),
             entry(31253, NAN), entry(31255, NAN), entry(31257, NAN), entry(31435, NAN), entry(31437, NAN),
             entry(31439, NAN), entry(31265, NAN), entry(31267, NAN), entry(31269, NAN), entry(31259, NAN),
-            entry(31261, NAN), entry(31263, NAN));
+            entry(31261, NAN), entry(31263, NAN), entry(34661, NAN), entry(34665, NAN));
 
     private SmaProbeFixtures() {
     }
