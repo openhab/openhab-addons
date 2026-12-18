@@ -16,9 +16,12 @@ import static org.eclipse.jetty.http.HttpMethod.GET;
 import static org.eclipse.jetty.http.HttpMethod.POST;
 import static org.eclipse.jetty.http.HttpMethod.PUT;
 import static org.openhab.binding.spotify.internal.SpotifyBindingConstants.SPOTIFY_API_PLAYER_URL;
+import static org.openhab.binding.spotify.internal.SpotifyBindingConstants.SPOTIFY_API_SEARCH_URL;
 import static org.openhab.binding.spotify.internal.SpotifyBindingConstants.SPOTIFY_API_URL;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -44,6 +47,7 @@ import org.openhab.binding.spotify.internal.api.model.Me;
 import org.openhab.binding.spotify.internal.api.model.ModelUtil;
 import org.openhab.binding.spotify.internal.api.model.Playlist;
 import org.openhab.binding.spotify.internal.api.model.Playlists;
+import org.openhab.binding.spotify.internal.api.model.SearchResult;
 import org.openhab.core.auth.client.oauth2.AccessTokenResponse;
 import org.openhab.core.auth.client.oauth2.OAuthClientService;
 import org.openhab.core.auth.client.oauth2.OAuthException;
@@ -230,6 +234,24 @@ public class SpotifyApi {
                 Playlists.class);
 
         return playlists == null || playlists.getItems() == null ? Collections.emptyList() : playlists.getItems();
+    }
+
+    /**
+     * Call Spotify Api to search the Spotify catalog.
+     *
+     * @param query search query
+     * @param types comma separated list of item types to search (track, album, artist, playlist)
+     * @param limit maximum number of results per type
+     * @param market country whose catalog is searched (ISO 3166-1 alpha-2 code), or null to omit it
+     * @return the search result, empty if nothing was returned
+     */
+    public SearchResult search(String query, String types, int limit, @Nullable String market) {
+        final String url = SPOTIFY_API_SEARCH_URL + "?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&type="
+                + URLEncoder.encode(types, StandardCharsets.UTF_8) + "&limit=" + limit
+                + (market == null ? "" : "&market=" + market);
+        final SearchResult result = request(GET, url, "", SearchResult.class);
+
+        return result == null ? new SearchResult() : result;
     }
 
     /**
