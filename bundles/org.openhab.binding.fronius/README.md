@@ -53,7 +53,7 @@ The binding has no configuration options, all configuration is done at `bridge`,
 | Parameter                        | Description                                                                                                                                                                                    |
 |----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `deviceId`                       | The identifier of your battery device (Default: 0)                                                                                                                                             |
-| `batterySettingsRefreshInterval` | The interval in minutes at which the battery settings channels are read from the inverter's config API. Reading them requires a login, therefore the interval should be kept high. Set to 0 to disable reading the battery settings from the inverter. (Default: 5) |
+| `batterySettingsRefreshInterval` | The interval in minutes at which the battery settings and charge/discharge power limit channels are read from the inverter's config API. Reading them requires a login, therefore the interval should be kept high. Set to 0 to disable reading them from the inverter. (Default: 5) |
 
 ### Meter Thing Configuration
 
@@ -138,6 +138,7 @@ The charge/discharge power limit channels (`min-charge-power`, `max-charge-power
 Writing such a channel sets a single all-time entry of its schedule type, entries of the other schedule types are preserved.
 The inverter applies an entry up to, but excluding, its end time; as 23:59 is the latest possible end time (also in the inverter web UI), an entry ending at 23:59, such as this all-time entry, is not in effect during the last minute of the day.
 The write is refused while other entries of that schedule type exist, e.g. schedules added through the [Actions](#actions) or the inverter web UI, so that they are not destroyed.
+Like the battery settings channels, these channels require the username and password and are refreshed every `batterySettingsRefreshInterval` minutes and after each write to them, so changes made through the actions or the inverter's web UI show up with a delay.
 
 ### `meter` Thing Channels
 
@@ -205,7 +206,7 @@ Please note that user-specified time of use plans cannot be used together with b
 The `battery` Thing provides actions to control the battery charging and discharging behaviour of hybrid inverters, such as Symo Gen24 Plus, if username and password are provided in the bridge configuration.
 The inverter must have the battery time of use plan settings available in the web interface.
 
-For backward compatibility, the actions can also be retrieved through the `powerinverter` Thing, but this is deprecated - please retrieve them through the `battery` Thing instead.
+For backward compatibility, the actions except `getTimeOfUseSchedules()` can also be retrieved through the `powerinverter` Thing, but this is deprecated - please retrieve them through the `battery` Thing instead.
 
 You can retrieve the actions as follows:
 
