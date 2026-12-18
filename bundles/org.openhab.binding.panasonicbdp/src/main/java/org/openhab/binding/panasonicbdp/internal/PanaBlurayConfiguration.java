@@ -26,5 +26,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 public class PanaBlurayConfiguration {
     public String hostName = EMPTY;
     public int refresh = DEFAULT_REFRESH_PERIOD_SEC;
+    public String macAddress = EMPTY;
     public String playerKey = EMPTY;
 }

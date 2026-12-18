@@ -60,11 +60,14 @@ public class PanaBlurayDiscoveryParticipant implements UpnpDiscoveryParticipant 
     public @Nullable DiscoveryResult createResult(RemoteDevice device) {
         final ThingUID uid = getThingUID(device);
         if (uid != null) {
-            final Map<String, Object> properties = new HashMap<>(2);
+            final Map<String, Object> properties = new HashMap<>(3);
             final String label = device.getDetails().getFriendlyName();
 
             properties.put(PROPERTY_UUID, uid.getId());
             properties.put(PROPERTY_HOST_NAME, device.getIdentity().getDescriptorURL().getHost());
+            if (isUhdModel(device.getDetails().getModelDetails().getModelNumber())) {
+                properties.put(PROPERTY_MAC_ADDRESS, uid.getId().replaceAll("(..)(?!$)", "$1:"));
+            }
 
             final DiscoveryResult result = DiscoveryResultBuilder.create(uid).withProperties(properties)
                     .withRepresentationProperty(PROPERTY_UUID).withLabel(label).build();
@@ -92,7 +95,7 @@ public class PanaBlurayDiscoveryParticipant implements UpnpDiscoveryParticipant 
                 final String modelNumber = device.getDetails().getModelDetails().getModelNumber();
 
                 if (MODELS.stream().anyMatch(supportedModel -> (modelNumber.contains(supportedModel)))) {
-                    if (modelNumber.contains(UB_PREFIX)) {
+                    if (isUhdModel(modelNumber)) {
                         // UHD (UB-nnnn) players return multiple UPNP results, ignore all but the 'MediaRenderer' result
                         if (UPNP_RESULT_MEDIA_RENDERER.equals(device.getType().getType())) {
                             return new ThingUID(THING_TYPE_UHD_PLAYER, id);
@@ -104,5 +107,9 @@ public class PanaBlurayDiscoveryParticipant implements UpnpDiscoveryParticipant 
             }
         }
         return null;
+    }
+
+    private boolean isUhdModel(String modelNumber) {
+        return modelNumber.contains(UB_PREFIX);
     }
 }
