@@ -46,6 +46,12 @@
 				<description>The folder for video .mp4 files downloaded from ring.com. Use a directory outside openHAB's public HTML
 					folder that openHAB can write to. Leave empty to use the private default.</description>
 			</parameter>
+			<parameter name="useHttpsForVideoUrls" type="boolean">
+				<label>Use HTTPS for Video URLs</label>
+				<description>Publish HTTPS recording links. Enable this when access to recordings requires credentials.</description>
+				<default>false</default>
+				<advanced>true</advanced>
+			</parameter>
 			<parameter name="videoRetentionCount" type="integer">
 				<label>Number of videos to keep</label>
 				<description>The number of video files to keep when automatically downloading the latest event video, or 0 to

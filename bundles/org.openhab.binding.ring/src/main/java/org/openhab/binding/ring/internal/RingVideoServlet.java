@@ -21,6 +21,7 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.util.StringUtil;
 import org.openhab.core.OpenHAB;
 import org.openhab.core.auth.AuthenticationException;
 import org.openhab.core.auth.Role;
@@ -52,6 +54,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
@@ -67,19 +70,25 @@ import jakarta.ws.rs.core.SecurityContext;
 @NonNullByDefault
 public class RingVideoServlet extends HttpServlet {
     private static final long serialVersionUID = -5592161948589682812L;
+    private static final String OPENHAB_TOKEN_HEADER = "X-OPENHAB-TOKEN";
 
     private final Logger logger = LoggerFactory.getLogger(RingVideoServlet.class);
     private final AuthFilter authFilter;
 
     private final Map<ThingUID, Path> pathRegistrations = new ConcurrentHashMap<>();
-    private final RingVideoStorage storage = new RingVideoStorage(Path.of(OpenHAB.getConfigFolder()),
-            Path.of(OpenHAB.getUserDataFolder()));
+    private final RingVideoStorage storage;
     private volatile List<Path> videoPaths = List.of();
     private @Nullable Future<?> migrationJob;
 
     @Activate
     public RingVideoServlet(@Reference AuthFilter authFilter) {
+        this(authFilter,
+                new RingVideoStorage(Path.of(OpenHAB.getConfigFolder()), Path.of(OpenHAB.getUserDataFolder())));
+    }
+
+    RingVideoServlet(AuthFilter authFilter, RingVideoStorage storage) {
         this.authFilter = authFilter;
+        this.storage = storage;
     }
 
     @Activate
@@ -140,13 +149,15 @@ public class RingVideoServlet extends HttpServlet {
 
             responseString += videoPaths.stream().flatMap(path -> {
                 try (Stream<Path> stream = Files.list(path)) {
-                    return stream.toList().stream();
+                    return stream.filter(file -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)).toList()
+                            .stream();
                 } catch (IOException ignored) {
                     return Stream.empty();
                 }
             }).map(file -> "<a href=\"" + SERVLET_VIDEO_PATH + "/"
                     + URLEncoder.encode(file.getFileName().toString(), StandardCharsets.UTF_8) + "\">"
-                    + file.getFileName() + "</a><br>").collect(Collectors.joining());
+                    + StringUtil.sanitizeXmlString(file.getFileName().toString()) + "</a><br>")
+                    .collect(Collectors.joining());
 
             responseString += """
                     </body>
@@ -158,27 +169,30 @@ public class RingVideoServlet extends HttpServlet {
             return;
         }
 
-        String path = request.getRequestURI().substring(0, SERVLET_VIDEO_PATH.length());
-
-        if (!path.equalsIgnoreCase(SERVLET_VIDEO_PATH)) {
-            logger.warn("RingVideo: Invalid request received - path = {}", path);
+        String downloadPrefix = SERVLET_VIDEO_PATH + "/";
+        if (!requestURI.startsWith(downloadPrefix)) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
 
-        String filename = URLDecoder.decode(
-                request.getRequestURI().substring(request.getRequestURI().lastIndexOf("/") + 1),
-                StandardCharsets.UTF_8);
+        String filename;
+        Path relativePath;
+        try {
+            filename = URLDecoder.decode(requestURI.substring(downloadPrefix.length()), StandardCharsets.UTF_8);
+            relativePath = Path.of(filename);
+        } catch (IllegalArgumentException e) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        if (filename.isEmpty() || filename.contains("/") || filename.contains("\\") || relativePath.getRoot() != null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
 
         logger.debug("RingVideo: {} video '{}' requested", request.getMethod(), filename);
 
-        Path fullPath = videoPaths.stream().map(p -> {
-            Path targetPath = p.resolve(filename).normalize();
-            // Prevent directory traversal attacks
-            if (!targetPath.startsWith(p.normalize())) {
-                return null;
-            }
-            return targetPath;
-        }).filter(p -> p != null && Files.exists(p)).findFirst().orElse(null);
+        Path fullPath = videoPaths.stream().map(p -> p.resolve(relativePath))
+                .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).findFirst().orElse(null);
 
         if (fullPath != null) {
             String mimeType = URLConnection.guessContentTypeFromName(filename);
@@ -187,8 +201,6 @@ public class RingVideoServlet extends HttpServlet {
             response.setHeader("Content-Disposition", contentDisposition);
             response.setContentLength((int) Files.size(fullPath));
             response.setContentType(mimeType);
-
-            response.setHeader("Access-Control-Allow-Origin", "*");
 
             try (OutputStream out = response.getOutputStream()) {
                 Files.copy(fullPath, out);
@@ -205,13 +217,12 @@ public class RingVideoServlet extends HttpServlet {
 
     private static boolean authorize(AuthFilter authFilter, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        response.setHeader("Cache-Control", "no-store");
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         boolean secure = request.isSecure();
-        boolean credentialsPresented = request.getHeader("Authorization") != null
-                || request.getHeader("X-OPENHAB-TOKEN") != null;
+        boolean credentialsPresented = request.getHeader(HttpHeaders.AUTHORIZATION) != null
+                || request.getHeader(OPENHAB_TOKEN_HEADER) != null;
         if (!secure && credentialsPresented) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            return false;
+            return rejectInsecure(response);
         }
 
         SecurityContext context;
@@ -224,20 +235,26 @@ public class RingVideoServlet extends HttpServlet {
         if (anonymous && !credentialsPresented) {
             return true;
         }
+        if (!secure) {
+            return rejectInsecure(response);
+        }
         if (context != null && !anonymous) {
-            if (secure && (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN))) {
+            if (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN)) {
                 return true;
             }
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return false;
         }
 
-        if (secure) {
-            response.setHeader("WWW-Authenticate", "Basic realm=\"openHAB\", charset=\"UTF-8\"");
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        } else {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-        }
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"openHAB\", charset=\"UTF-8\"");
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        return false;
+    }
+
+    private static boolean rejectInsecure(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("text/plain;charset=UTF-8");
+        response.getWriter().write("HTTPS is required");
         return false;
     }
 }
