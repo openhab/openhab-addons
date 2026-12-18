@@ -43,7 +43,7 @@ enum SmaChannel {
             false, false, false, null, reg(30217, UINT32, Format.TAGLIST)),
     STATUS_OPERATING_STATUS("status", "operating-status", "status-operating-status", PollClass.FAST, NanPolicy.UNDEF,
             Detection.OPERATION, false, false, false, null, reg(40029, UINT32, Format.TAGLIST)),
-    STATUS_RUN_STATUS("status", "run-status", "status-run-status", PollClass.FAST, NanPolicy.UNDEF, Detection.PERMANENT,
+    STATUS_RUN_STATUS("status", "run-status", "status-run-status", PollClass.FAST, NanPolicy.UNDEF, Detection.OPERATION,
             false, false, false, null, reg(33003, UINT32, Format.TAGLIST)),
     STATUS_DERATING_REASON("status", "derating-reason", "status-derating-reason", PollClass.FAST, NanPolicy.UNDEF,
             Detection.OPERATION, false, false, false, null, reg(30219, UINT32, Format.TAGLIST)),
