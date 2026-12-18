@@ -92,7 +92,7 @@ public class ShadeDataWriter {
     /**
      * Encrypt the bytes using the given hexadecimal key. No-Op if key is blank or null.
      *
-     * @param keyHex encryption key
+     * @param keyHex decryption key
      * @return encrypted bytes
      * @throws IllegalArgumentException (the key hex value could not be parsed)
      * @throws NoSuchAlgorithmException
@@ -109,7 +109,6 @@ public class ShadeDataWriter {
             byte[] keyBytes = HexFormat.of().parseHex(keyHex);
             SecretKey keySecret = new SecretKeySpec(keyBytes, "AES");
             Cipher cipher = Cipher.getInstance("AES/CTR/NoPadding");
-            // PowerView Gen 3 starts the counter at zero for every BLE command frame.
             cipher.init(Cipher.ENCRYPT_MODE, keySecret, new IvParameterSpec(new byte[16]));
             return cipher.doFinal(bytes);
         }
