@@ -15,17 +15,24 @@ package org.openhab.binding.mercedesme;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+
+import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.openhab.binding.mercedesme.internal.Constants;
 import org.openhab.binding.mercedesme.internal.utils.UOMObserver;
 import org.openhab.binding.mercedesme.internal.utils.Utils;
 import org.openhab.core.library.unit.ImperialUnits;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 import com.daimler.mbcarkit.proto.Client.ClientMessage;
 import com.daimler.mbcarkit.proto.VehicleCommands.CommandRequest;
@@ -34,13 +41,16 @@ import com.daimler.mbcarkit.proto.VehicleCommands.TemperatureConfigure;
 import com.daimler.mbcarkit.proto.VehicleCommands.TemperatureConfigure.TemperaturePoint;
 import com.daimler.mbcarkit.proto.VehicleEvents.AttributeStatus;
 import com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus;
+import com.daimler.mbcarkit.proto.Vehicleapi.VehicleAPIError;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Message;
+import com.google.protobuf.Value;
 
 /**
  * {@link UtilsTest} for helper functions
  *
  * @author Bernd Weymann - Initial contribution
+ * @author Simon Spielmann - Tests for the command error text and the thing type update
  */
 @NonNullByDefault
 class UtilsTest {
@@ -249,5 +259,89 @@ class UtilsTest {
 
         assertFalse(text.contains(PIN), text);
         assertTrue(text.contains(commandField), text);
+    }
+
+    private static VehicleAPIError error(String code, String message, VehicleAPIError... subErrors) {
+        return VehicleAPIError.newBuilder().setCode(code).setMessage(message).addAllSubErrors(List.of(subErrors))
+                .build();
+    }
+
+    static Stream<Arguments> errorTexts() {
+        return Stream.of(Arguments.of(List.of(error("E-1", "first message")), "E-1: first message"),
+                Arguments.of(List.of(error("A1", "message a", error("A1-1", "sub", error("A1-1-1", "deep"))),
+                        error("B1", "message b")), "A1: message a; A1-1: sub; A1-1-1: deep; B1: message b"),
+                Arguments.of(List.of(error("E-1", ""), error("", "only message"), error("", "", error("S-1", "sub"))),
+                        "E-1; only message; S-1: sub"),
+                Arguments.of(List.of(error("", ""), error("", "", error("", ""))), ""), Arguments.of(List.of(), ""),
+                Arguments.of(List.of(error("W1N9N0CB6SJ140713", "from w1n9n0cb6sj140713 to WDD0000000A123456")),
+                        "*************0713: from *************0713 to *************3456"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("errorTexts")
+    void whenErrorsAreGivenThenTextIsDepthFirstWithoutEmptyPartsAndWithMaskedVins(List<VehicleAPIError> errors,
+            String expected) {
+        assertEquals(expected, Utils.commandErrorText(errors));
+    }
+
+    @Test
+    void whenErrorsHaveAttributesThenTextDoesNotContainThem() {
+        VehicleAPIError error = VehicleAPIError.newBuilder().setCode("E-1").setMessage("first message")
+                .putAttributes("detail", Value.newBuilder().setStringValue("secret-value").build()).build();
+
+        assertEquals("E-1: first message", Utils.commandErrorText(List.of(error)));
+    }
+
+    @Test
+    void whenTextIsOneCharacterTooLongThenShortenCutsToTheLimitAndEllipsis() {
+        String shortened = Utils.shorten("a".repeat(255) + "b", 255);
+
+        assertEquals("a".repeat(252) + "...", shortened);
+    }
+
+    private static Document parse(String path) throws Exception {
+        return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File(path));
+    }
+
+    @Test
+    void whenThingTypeIsReadThenVersionEqualsTheNewestInstructionSetThatAddsTheResultChannels() throws Exception {
+        NodeList thingTypes = parse("src/main/resources/OH-INF/update/instructions.xml")
+                .getElementsByTagName("thing-type");
+        assertEquals(3, thingTypes.getLength(), "Thing types in instructions");
+
+        for (int i = 0; i < thingTypes.getLength(); i++) {
+            Element thingType = (Element) thingTypes.item(i);
+            String type = thingType.getAttribute("uid").substring("mercedesme:".length());
+            NodeList sets = thingType.getElementsByTagName("instruction-set");
+            Element newest = (Element) sets.item(0);
+            for (int j = 1; j < sets.getLength(); j++) {
+                Element set = (Element) sets.item(j);
+                if (Integer.parseInt(set.getAttribute("targetVersion")) > Integer
+                        .parseInt(newest.getAttribute("targetVersion"))) {
+                    newest = set;
+                }
+            }
+            NodeList properties = parse("src/main/resources/OH-INF/thing/thing-" + type + ".xml")
+                    .getElementsByTagName("property");
+            String version = "";
+            for (int j = 0; j < properties.getLength(); j++) {
+                if ("thingTypeVersion".equals(((Element) properties.item(j)).getAttribute("name"))) {
+                    version = properties.item(j).getTextContent().trim();
+                }
+            }
+            assertEquals(newest.getAttribute("targetVersion"), version, type + ": thingTypeVersion");
+
+            List<String> added = new ArrayList<>();
+            NodeList changes = newest.getElementsByTagName("add-channel");
+            for (int j = 0; j < changes.getLength(); j++) {
+                Element change = (Element) changes.item(j);
+                added.add(change.getAttribute("groupIds") + "#" + change.getAttribute("id") + "="
+                        + change.getElementsByTagName("type").item(0).getTextContent());
+            }
+            assertEquals(
+                    List.of("command#cmd-result=mercedesme:cmd-result", "command#cmd-id=mercedesme:cmd-id",
+                            "command#cmd-error=mercedesme:cmd-error"),
+                    added, type + ": channels added by the newest set");
+        }
     }
 }
