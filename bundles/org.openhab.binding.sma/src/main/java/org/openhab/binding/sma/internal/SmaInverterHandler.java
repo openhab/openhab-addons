@@ -357,7 +357,14 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
         newPending.addAll(pending);
         newPending.addAll(decision.pending());
         pending = newPending;
-        logger.info("{}: supported after reading them again: {}", thing.getUID(), names(decision.selected().keySet()));
+        // NaN of a channel that is only valid while feeding in proves nothing while the inverter does not feed in
+        Set<SmaChannel> supported = decision.active();
+        if (!supported.isEmpty()) {
+            logger.info("{}: supported after reading them again: {}", thing.getUID(), names(supported));
+        }
+        if (!decision.pending().isEmpty()) {
+            logger.info("{}: waiting for the inverter to feed in again: {}", thing.getUID(), names(decision.pending()));
+        }
         applyChannels();
         startPolling();
     }
