@@ -15,16 +15,27 @@ package org.openhab.binding.mercedesme;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.File;
+import java.util.List;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.openhab.binding.mercedesme.internal.Constants;
 import org.openhab.binding.mercedesme.internal.utils.UOMObserver;
 import org.openhab.binding.mercedesme.internal.utils.Utils;
 import org.openhab.core.library.unit.ImperialUnits;
 
+import com.daimler.mbcarkit.proto.Client.ClientMessage;
+import com.daimler.mbcarkit.proto.VehicleCommands.CommandRequest;
+import com.daimler.mbcarkit.proto.VehicleCommands.DoorsUnlock;
+import com.daimler.mbcarkit.proto.VehicleCommands.TemperatureConfigure;
+import com.daimler.mbcarkit.proto.VehicleCommands.TemperatureConfigure.TemperaturePoint;
 import com.daimler.mbcarkit.proto.VehicleEvents.AttributeStatus;
 import com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus;
+import com.google.protobuf.Descriptors.FieldDescriptor;
+import com.google.protobuf.Message;
 
 /**
  * {@link UtilsTest} for helper functions
@@ -174,5 +185,69 @@ class UtilsTest {
                 }
             }
         }
+    }
+
+    private static final String PIN = "1234";
+    private static final String TEST_VIN = "W1N0000000PNTEST5";
+
+    private static ClientMessage commandMessage(CommandRequest.Builder command) {
+        return ClientMessage.newBuilder().setCommandRequest(command.setVin(TEST_VIN).setRequestId("req-1")).build();
+    }
+
+    @Test
+    void whenCommandCarriesThePinThenTheLogTextMasksItAndKeepsTheRest() {
+        ClientMessage message = commandMessage(
+                CommandRequest.newBuilder().setDoorsUnlock(DoorsUnlock.newBuilder().setPin(PIN)));
+
+        String text = Utils.loggableText(message);
+
+        assertFalse(text.contains(PIN), text);
+        assertTrue(text.contains("****"), text);
+        assertTrue(text.contains("doors_unlock"), text);
+        assertTrue(text.contains("req-1"), text);
+        assertFalse(text.contains(TEST_VIN), text);
+    }
+
+    @Test
+    void whenMessageHasNoPinThenTheLogTextIsUnchanged() {
+        TemperatureConfigure.Builder points = TemperatureConfigure.newBuilder()
+                .addTemperaturePoints(TemperaturePoint.newBuilder().setZoneValue(1).setTemperatureInCelsius(22))
+                .addTemperaturePoints(TemperaturePoint.newBuilder().setZoneValue(2).setTemperatureInCelsius(21));
+        ClientMessage message = commandMessage(CommandRequest.newBuilder().setTemperatureConfigure(points));
+
+        String text = Utils.loggableText(message);
+
+        assertEquals(Utils.maskVinsIn(message.getAllFields().toString()), text);
+    }
+
+    /** Every command of the protocol whose message has a PIN field, read from the schema. */
+    static Stream<String> commandsWithPin() {
+        return CommandRequest.getDescriptor().getFields().stream()
+                .filter(field -> field.getJavaType() == FieldDescriptor.JavaType.MESSAGE
+                        && field.getMessageType().findFieldByName("pin") != null)
+                .map(FieldDescriptor::getName);
+    }
+
+    @Test
+    void whenTheSchemaIsReadThenTheKnownCommandsWithAPinAreFound() {
+        List<String> commands = commandsWithPin().toList();
+
+        assertTrue(commands.containsAll(List.of("doors_unlock", "engine_start", "windows_open", "windows_ventilate",
+                "sunroof_open", "sunroof_lift")), commands.toString());
+    }
+
+    @ParameterizedTest
+    @MethodSource("commandsWithPin")
+    void whenAnyCommandWithAPinIsLoggedThenThePinIsMasked(String commandField) {
+        FieldDescriptor command = CommandRequest.getDescriptor().findFieldByName(commandField);
+        CommandRequest.Builder request = CommandRequest.newBuilder();
+        Message.Builder commandMessage = request.newBuilderForField(command);
+        commandMessage.setField(commandMessage.getDescriptorForType().findFieldByName("pin"), PIN);
+        request.setField(command, commandMessage.build());
+
+        String text = Utils.loggableText(commandMessage(request));
+
+        assertFalse(text.contains(PIN), text);
+        assertTrue(text.contains(commandField), text);
     }
 }
