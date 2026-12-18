@@ -14,36 +14,35 @@ package org.openhab.binding.roborock.internal.transport;
 
 import java.io.UnsupportedEncodingException;
 import java.security.SecureRandom;
+import java.util.Arrays;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.roborock.internal.RoborockAccountHandler;
 import org.openhab.binding.roborock.internal.RoborockBindingConstants;
-import org.openhab.binding.roborock.internal.util.RequestCorrelationTracker;
 
 /**
  * Cloud-backed command transport using existing MQTT bridge behavior.
  *
  * @author Maciej Pham - Initial contribution
- * @author Leo Siepel - Use a fresh key for each map request
  */
 @NonNullByDefault
 public class CloudMqttTransport implements RoborockCommandTransport {
 
     private final RoborockAccountHandler accountHandler;
     private final String duid;
-    private final RequestCorrelationTracker requestCorrelationTracker;
+    private final byte[] nonce;
     private String localKey = "";
     private final boolean b01;
     private final boolean q7;
     private final boolean q10;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public CloudMqttTransport(RoborockAccountHandler accountHandler, String duid,
-            RequestCorrelationTracker requestCorrelationTracker, boolean b01, boolean q7, boolean q10) {
+    public CloudMqttTransport(RoborockAccountHandler accountHandler, String duid, byte[] nonce, boolean b01, boolean q7,
+            boolean q10) {
         this.accountHandler = accountHandler;
         this.duid = duid;
-        this.requestCorrelationTracker = requestCorrelationTracker;
+        this.nonce = Arrays.copyOf(nonce, nonce.length);
         this.b01 = b01;
         this.q7 = q7;
         this.q10 = q10;
@@ -58,13 +57,11 @@ public class CloudMqttTransport implements RoborockCommandTransport {
             return -1;
         }
 
-        byte[] requestNonce = new byte[RoborockBindingConstants.AES_BLOCK_SIZE];
-        secureRandom.nextBytes(requestNonce);
+        byte[] requestNonce = this.nonce;
 
-        // The V1 map response uses this nonce as its AES key and a protocol-defined zero IV.
-        if (RoborockBindingConstants.COMMAND_GET_MAP.equals(method)
-                && !requestCorrelationTracker.setMapKey(requestId, requestNonce)) {
-            return -1;
+        if (!RoborockBindingConstants.COMMAND_GET_MAP.equals(method)) {
+            requestNonce = new byte[16];
+            secureRandom.nextBytes(requestNonce);
         }
 
         return accountHandler.sendRPCCommand(method, params, duid, localKey, requestNonce, requestId);

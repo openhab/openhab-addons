@@ -38,8 +38,7 @@ class ProtocolUtilsDirectJsonDecodeTest {
         String payload = "{\"dps\":{\"102\":" + quoteJsonString(rpc) + "}}";
 
         byte[] frame = buildEncryptedV10Frame(4, timestamp, localKey, payload.getBytes(StandardCharsets.UTF_8));
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(frame, localKey, "ABCDEF==", -1, -1,
-                ignored -> null);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(frame, localKey, new byte[16], "ABCDEF==");
 
         ProtocolUtils.JsonPayloadResponse json = assertInstanceOf(ProtocolUtils.JsonPayloadResponse.class, decoded);
         assertRpcId(json.payload(), 73001);
@@ -53,8 +52,7 @@ class ProtocolUtilsDirectJsonDecodeTest {
         String payload = "{\"dps\":{\"102\":" + quoteJsonString(rpc) + "}}";
 
         byte[] frame = buildEncryptedV10Frame(5, timestamp, localKey, payload.getBytes(StandardCharsets.UTF_8));
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(frame, localKey, "ABCDEF==", -1, -1,
-                ignored -> null);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(frame, localKey, new byte[16], "ABCDEF==");
 
         ProtocolUtils.JsonPayloadResponse json = assertInstanceOf(ProtocolUtils.JsonPayloadResponse.class, decoded);
         assertRpcId(json.payload(), 73002);
@@ -67,8 +65,7 @@ class ProtocolUtilsDirectJsonDecodeTest {
         byte[] frame = buildEncryptedV10Frame(9, timestamp, localKey,
                 "{\"dps\":{\"102\":\"{}\"}}".getBytes(StandardCharsets.UTF_8));
 
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(frame, localKey, "ABCDEF==", -1, -1,
-                ignored -> null);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(frame, localKey, new byte[16], "ABCDEF==");
         assertEquals(ProtocolUtils.IgnoredResponse.class, decoded.getClass());
     }
 
@@ -80,12 +77,12 @@ class ProtocolUtilsDirectJsonDecodeTest {
         byte[] frame = buildL01Frame(localKey, connectNonce, ackNonce,
                 "{\"id\":74001,\"result\":[{\"start_hour\":22,\"enabled\":1}]}");
 
-        ProtocolUtils.DecodedMessage withoutHandshake = ProtocolUtils.decodeMessage(frame, localKey, "ABCDEF==", -1, -1,
-                ignored -> null);
+        ProtocolUtils.DecodedMessage withoutHandshake = ProtocolUtils.decodeMessage(frame, localKey, new byte[16],
+                "ABCDEF==");
         assertEquals(ProtocolUtils.IgnoredResponse.class, withoutHandshake.getClass());
 
-        ProtocolUtils.DecodedMessage withHandshake = ProtocolUtils.decodeMessage(frame, localKey, "ABCDEF==",
-                connectNonce, ackNonce, ignored -> null);
+        ProtocolUtils.DecodedMessage withHandshake = ProtocolUtils.decodeMessage(frame, localKey, new byte[16],
+                "ABCDEF==", connectNonce, ackNonce);
         ProtocolUtils.JsonPayloadResponse json = assertInstanceOf(ProtocolUtils.JsonPayloadResponse.class,
                 withHandshake);
         assertRpcId(json.payload(), 74001);
@@ -98,8 +95,8 @@ class ProtocolUtilsDirectJsonDecodeTest {
         int ackNonce = 0x9ABCDEFF;
         byte[] frame = buildL01Frame(localKey, connectNonce, ackNonce, "{\"id\":74002,\"result\":[{\"enabled\":1}]}");
 
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(frame, localKey, "ABCDEF==", connectNonce,
-                ackNonce, true, ignored -> null);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(frame, localKey, new byte[16], "ABCDEF==",
+                connectNonce, ackNonce, true);
         ProtocolUtils.JsonPayloadResponse json = assertInstanceOf(ProtocolUtils.JsonPayloadResponse.class, decoded);
         assertRpcId(json.payload(), 74002);
         assertTrue(ackNonce < 0);

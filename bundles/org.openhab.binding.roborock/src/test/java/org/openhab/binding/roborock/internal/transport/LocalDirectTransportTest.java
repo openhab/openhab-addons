@@ -430,12 +430,12 @@ class LocalDirectTransportTest {
         byte[] frame = buildL01Frame(localKey, connectNonce, ackNonce,
                 "{\"id\":50001,\"result\":[{\"start_hour\":22,\"enabled\":1}]}");
 
-        ProtocolUtils.DecodedMessage missingContext = ProtocolUtils.decodeMessage(frame, localKey, "ABCDEF==", -1, -1,
-                ignored -> null);
+        ProtocolUtils.DecodedMessage missingContext = ProtocolUtils.decodeMessage(frame, localKey, new byte[16],
+                "ABCDEF==");
         assertTrue(missingContext instanceof ProtocolUtils.IgnoredResponse);
 
-        ProtocolUtils.DecodedMessage withContext = ProtocolUtils.decodeMessage(frame, localKey, "ABCDEF==",
-                connectNonce, ackNonce, ignored -> null);
+        ProtocolUtils.DecodedMessage withContext = ProtocolUtils.decodeMessage(frame, localKey, new byte[16],
+                "ABCDEF==", connectNonce, ackNonce);
         assertTrue(withContext instanceof ProtocolUtils.JsonPayloadResponse);
     }
 

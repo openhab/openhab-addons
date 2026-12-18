@@ -54,21 +54,11 @@ class ProtocolUtilsMapDecodeTest {
         System.arraycopy(encryptedBody, 0, payload, transportHeader.length, encryptedBody.length);
 
         byte[] message = buildMessage(PROTOCOL_MAP, 12345, payload, "unused");
-        RequestCorrelationTracker requests = new RequestCorrelationTracker();
-        requests.register(COMMAND_GET_MAP, 42);
-        requests.setMapKey(42, nonce);
-        requests.register(COMMAND_GET_MAP, 43);
-        requests.setMapKey(43, new byte[AES_BLOCK_SIZE]);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", nonce, "ABCDEF==");
 
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", "ABCDEF==", -1, -1,
-                requests::findMapKey);
         ProtocolUtils.MapPayloadResponse map = assertInstanceOf(ProtocolUtils.MapPayloadResponse.class, decoded);
         assertEquals(42, map.requestId());
         assertArrayEquals(decompressedPayload, map.payload());
-
-        requests.removeByRequestId(42);
-        assertInstanceOf(ProtocolUtils.IgnoredResponse.class,
-                ProtocolUtils.decodeMessage(message, "unused", "ABCDEF==", -1, -1, requests::findMapKey));
     }
 
     @Test
@@ -91,8 +81,7 @@ class ProtocolUtilsMapDecodeTest {
         System.arraycopy(encryptedBody, 0, payload, transportHeader.length, encryptedBody.length);
 
         byte[] message = buildMessage(PROTOCOL_MAP, 222, payload, "unused");
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", "ABCDEF==", -1, -1,
-                requestId -> requestId == 42 ? nonce : null);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", nonce, "ABCDEF==");
 
         ProtocolUtils.MapPayloadResponse map = assertInstanceOf(ProtocolUtils.MapPayloadResponse.class, decoded);
         assertEquals(42, map.requestId());
@@ -101,18 +90,18 @@ class ProtocolUtilsMapDecodeTest {
 
     @Test
     void decodeMapResponseIgnoresShortPayload() {
+        byte[] nonce = new byte[AES_BLOCK_SIZE];
         byte[] message = buildMessage(PROTOCOL_MAP, 111, new byte[8], "unused");
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", "ABCDEF==", -1, -1,
-                ignored -> null);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", nonce, "ABCDEF==");
         assertTrue(decoded instanceof ProtocolUtils.IgnoredResponse);
     }
 
     @Test
     void decodeMapResponseRejectsBadCrc() {
+        byte[] nonce = new byte[AES_BLOCK_SIZE];
         byte[] message = buildMessage(PROTOCOL_MAP, 111, new byte[MAP_TRANSPORT_HEADER_LENGTH], "unused");
         message[message.length - 1] ^= 0x7F;
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", "ABCDEF==", -1, -1,
-                ignored -> null);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", nonce, "ABCDEF==");
         assertTrue(decoded instanceof ProtocolUtils.IgnoredResponse);
     }
 
@@ -133,8 +122,7 @@ class ProtocolUtilsMapDecodeTest {
         System.arraycopy(badEncryptedBody, 0, payload, transportHeader.length, badEncryptedBody.length);
 
         byte[] message = buildMessage(PROTOCOL_MAP, 333, payload, "unused");
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", "ABCDEF==", -1, -1,
-                requestId -> requestId == 16 ? nonce : null);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", nonce, "ABCDEF==");
         assertTrue(decoded instanceof ProtocolUtils.IgnoredResponse);
     }
 
@@ -157,8 +145,7 @@ class ProtocolUtilsMapDecodeTest {
         System.arraycopy(encryptedBody, 0, payload, transportHeader.length, encryptedBody.length);
 
         byte[] message = buildMessage(PROTOCOL_MAP, 444, payload, "unused");
-        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", "ABCDEF==", -1, -1,
-                requestId -> requestId == 0x1234 ? nonce : null);
+        ProtocolUtils.DecodedMessage decoded = ProtocolUtils.decodeMessage(message, "unused", nonce, "ABCDEF==");
         assertTrue(decoded instanceof ProtocolUtils.IgnoredResponse);
     }
 
