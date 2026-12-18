@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -112,6 +113,7 @@ import com.google.gson.JsonSyntaxException;
  * sent to one of the channels.
  *
  * @author Paul Smedley - Initial contribution
+ * @author Leo Siepel - Correlate map responses with per-request keys
  */
 @NonNullByDefault
 public class RoborockVacuumHandler extends BaseThingHandler {
@@ -138,7 +140,6 @@ public class RoborockVacuumHandler extends BaseThingHandler {
     private boolean b01 = false;
     private boolean q7 = false;
     private boolean q10 = false;
-    private final byte[] nonce = new byte[16];
     private boolean hasChannelStructure;
     private RoborockCommunicationMode communicationMode = RoborockCommunicationMode.CLOUD;
     private @Nullable RoborockCommandTransport cloudTransport;
@@ -166,6 +167,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
     private final RRMapRenderer rrMapRenderer = new RRMapRenderer();
     private final MapUpdateDeduplicator mapUpdateDeduplicator = new MapUpdateDeduplicator();
     private final Map<Integer, CompletableFuture<byte[]>> pendingRrMapDownloads = new ConcurrentHashMap<>();
+    private boolean mapDownloadsDisposed;
 
     public RoborockVacuumHandler(Thing thing, ChannelTypeRegistry channelTypeRegistry,
             RoborockStateDescriptionOptionProvider stateDescriptionProvider) {
@@ -175,7 +177,6 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         initTask = new SchedulerTask(scheduler, logger, "Init", this::initDevice);
         pollTask = new SchedulerTask(scheduler, logger, "Poll", this::pollData);
         statusPollTask = new SchedulerTask(scheduler, logger, "StatusPoll", this::pollStatusOnly);
-        secureRandom.nextBytes(nonce);
     }
 
     protected String getTokenFromBridge() {
@@ -403,10 +404,15 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         }
         bridgeHandler = accountHandler;
         b01 = isB01Device();
-        cloudTransport = new CloudMqttTransport(accountHandler, config.duid, nonce, b01, q7, q10);
+        CloudMqttTransport localCloudTransport = new CloudMqttTransport(accountHandler, config.duid,
+                requestCorrelationTracker, b01, q7, q10);
         LocalDirectTransport localDirectTransport = new LocalDirectTransport();
         localDirectTransport.setMessageConsumer(this::handleMessage);
-        directTransport = localDirectTransport;
+        synchronized (this) {
+            cloudTransport = localCloudTransport;
+            directTransport = localDirectTransport;
+            mapDownloadsDisposed = false;
+        }
         refreshTransportContext();
         hasChannelStructure = false;
         applyCloudOnlyCapabilityPolicies();
@@ -499,24 +505,27 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         }
     }
 
-    private synchronized void teardown(boolean scheduleReconnection) {
+    private synchronized void teardown(boolean disposing) {
         pollTask.cancel();
         statusPollTask.cancel();
         initTask.cancel();
-        requestCorrelationTracker.cleanupExpired(0);
-
-        if (scheduleReconnection) {
-            initTask.schedule(30);
+        if (disposing) {
+            mapDownloadsDisposed = true;
+            requestCorrelationTracker.cleanupExpired(0);
+            pendingRrMapDownloads.values().forEach(download -> download.cancel(false));
+        } else {
+            // The account handler can still dispatch a reply after reporting the bridge offline.
+            requestCorrelationTracker.removeAllExceptMethod(MAP_DOWNLOAD_REQUEST_METHOD);
         }
     }
 
     @Override
     public void dispose() {
+        teardown(true);
         RoborockCommandTransport localDirectTransport = directTransport;
         if (localDirectTransport != null) {
             localDirectTransport.dispose();
         }
-        teardown(false);
         super.dispose();
     }
 
@@ -725,8 +734,8 @@ public class RoborockVacuumHandler extends BaseThingHandler {
                 ackNonce = localDirect.getAckNonce();
             }
 
-            ProtocolUtils.DecodedMessage decodedMessage = ProtocolUtils.decodeMessage(payload, localKey, nonce,
-                    endpointPrefix, connectNonce, ackNonce);
+            ProtocolUtils.DecodedMessage decodedMessage = ProtocolUtils.decodeMessage(payload, localKey, endpointPrefix,
+                    connectNonce, ackNonce, requestCorrelationTracker::findMapKey);
             if (decodedMessage instanceof ProtocolUtils.IgnoredResponse) {
                 return;
             }
@@ -1209,9 +1218,9 @@ public class RoborockVacuumHandler extends BaseThingHandler {
 
     void handleGetMap(int requestId, byte[] mapPayload) {
         String methodName = requestCorrelationTracker.findMethodByRequestId(requestId);
-        CompletableFuture<byte[]> pendingDownload = pendingRrMapDownloads.remove(Integer.valueOf(requestId));
-        if (pendingDownload != null) {
-            pendingDownload.complete(mapPayload);
+        CompletableFuture<byte[]> pendingDownload = pendingRrMapDownloads.get(requestId);
+        if (pendingDownload != null && !pendingDownload.complete(mapPayload)) {
+            return;
         }
         if (!"getMap".equals(methodName) && !COMMAND_GET_MAP.equals(methodName)
                 && !MAP_DOWNLOAD_REQUEST_METHOD.equals(methodName) && pendingDownload == null) {
@@ -1243,7 +1252,9 @@ public class RoborockVacuumHandler extends BaseThingHandler {
                 logger.debug("Failed to render map image for request id {}: {}", requestId, e.getMessage());
             }
         } finally {
-            requestCorrelationTracker.removeByRequestId(requestId);
+            if (pendingDownload == null) {
+                requestCorrelationTracker.removeByRequestId(requestId);
+            }
         }
     }
 
@@ -1315,25 +1326,28 @@ public class RoborockVacuumHandler extends BaseThingHandler {
 
     public @Nullable String downloadRrMap(@Nullable String requestedDirectory) {
         int requestId = 0;
+        CompletableFuture<byte[]> rrMapFuture = new CompletableFuture<>();
         try {
             requestCorrelationTracker.cleanupExpired(MAP_REQUEST_CORRELATION_TIMEOUT_MS);
-            RoborockCommunicationMode selectedMode = RoborockTransportRouting.selectTransportMode(communicationMode,
-                    COMMAND_GET_MAP);
-            RoborockCommandTransport selectedTransport = selectedMode == RoborockCommunicationMode.DIRECT
-                    ? directTransport
-                    : cloudTransport;
-            if (selectedTransport == null) {
-                logger.debug("Cannot download RR map because transport {} is not available.", selectedMode);
-                return null;
+            RoborockCommandTransport selectedTransport;
+            synchronized (this) {
+                if (mapDownloadsDisposed) {
+                    return null;
+                }
+                RoborockCommunicationMode selectedMode = RoborockTransportRouting.selectTransportMode(communicationMode,
+                        COMMAND_GET_MAP);
+                selectedTransport = selectedMode == RoborockCommunicationMode.DIRECT ? directTransport : cloudTransport;
+                if (selectedTransport == null) {
+                    logger.debug("Cannot download RR map because transport {} is not available.", selectedMode);
+                    return null;
+                }
+
+                do {
+                    requestId = secureRandom.nextInt(22767 + 1) + 10000;
+                } while (pendingRrMapDownloads.containsKey(requestId)
+                        || !requestCorrelationTracker.register(MAP_DOWNLOAD_REQUEST_METHOD, requestId));
+                pendingRrMapDownloads.put(requestId, rrMapFuture);
             }
-
-            do {
-                requestId = secureRandom.nextInt(22767 + 1) + 10000;
-            } while (requestCorrelationTracker.isRequestIdInUse(requestId));
-
-            CompletableFuture<byte[]> rrMapFuture = new CompletableFuture<>();
-            pendingRrMapDownloads.put(Integer.valueOf(requestId), rrMapFuture);
-            registerRequest(MAP_DOWNLOAD_REQUEST_METHOD, requestId);
             int sentRequestId = selectedTransport.sendCommand(COMMAND_GET_MAP, "[]", requestId);
             if (sentRequestId <= 0) {
                 logger.debug("Cannot download RR map because request id {} could not be sent.", sentRequestId);
@@ -1348,6 +1362,8 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             logger.debug("Interrupted while waiting for RR map download: {}", e.getMessage());
+        } catch (CancellationException e) {
+            logger.debug("RR map download cancelled because the Thing was disposed.");
         } catch (ExecutionException | TimeoutException e) {
             logger.debug("Timed out while waiting for RR map payload: {}", e.getMessage());
         } catch (UnsupportedEncodingException e) {
@@ -1356,7 +1372,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
             logger.debug("Failed to store RR map payload: {}", e.getMessage());
         } finally {
             if (requestId > 0) {
-                pendingRrMapDownloads.remove(Integer.valueOf(requestId));
+                pendingRrMapDownloads.remove(requestId, rrMapFuture);
                 requestCorrelationTracker.removeByRequestId(requestId);
             }
         }
@@ -1529,13 +1545,6 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         }
         try {
             requestCorrelationTracker.cleanupExpired(MAP_REQUEST_CORRELATION_TIMEOUT_MS);
-            @Nullable
-            String methodName = null;
-            int id;
-            do {
-                id = secureRandom.nextInt(22767 + 1) + 10000;
-                methodName = requestCorrelationTracker.isRequestIdInUse(id) ? "inUse" : null;
-            } while (methodName != null);
             RoborockCommunicationMode selectedMode = RoborockTransportRouting.selectTransportMode(communicationMode,
                     method);
             RoborockCommandTransport selectedTransport = selectedMode == RoborockCommunicationMode.DIRECT
@@ -1558,18 +1567,24 @@ public class RoborockVacuumHandler extends BaseThingHandler {
             boolean preRegisterForCloudMap = selectedMode == RoborockCommunicationMode.CLOUD
                     && COMMAND_GET_MAP.equals(method);
             boolean preRegisterRequest = preRegisterForDirect || preRegisterForCloudMap;
-            if (preRegisterRequest) {
-                requestCorrelationTracker.register(method, id);
-                if (preRegisterForCloudMap) {
-                    logger.debug("Pre-registered cloud map correlation for request id {}", id);
+            int id;
+            do {
+                id = secureRandom.nextInt(22767 + 1) + 10000;
+            } while (preRegisterRequest ? !requestCorrelationTracker.register(method, id)
+                    : requestCorrelationTracker.isRequestIdInUse(id));
+            if (preRegisterForCloudMap) {
+                logger.debug("Pre-registered cloud map correlation for request id {}", id);
+            }
+
+            int requestId = 0;
+            try {
+                requestId = selectedTransport.sendCommand(method, params, id);
+            } finally {
+                if (preRegisterRequest && requestId <= 0) {
+                    requestCorrelationTracker.removeByRequestId(id);
                 }
             }
-            int requestId = selectedTransport.sendCommand(method, params, id);
-            if (requestId <= 0 && preRegisterRequest) {
-                requestCorrelationTracker.removeByRequestId(id);
-                return requestId;
-            }
-            if (preRegisterRequest && !requestCorrelationTracker.isRequestIdInUse(id)) {
+            if (requestId > 0 && preRegisterRequest && !requestCorrelationTracker.isRequestIdInUse(id)) {
                 return REQUEST_ID_SYNC_DIRECT_COMPLETED;
             }
             return requestId;
@@ -1613,6 +1628,10 @@ public class RoborockVacuumHandler extends BaseThingHandler {
             String methodName = requestCorrelationTracker.findMethodByRequestId(messageId);
             if (methodName == null) {
                 logger.trace("Received response for unknown or already handled message ID: {}", messageId);
+                return;
+            }
+            if (RequestCorrelationTracker.isMapRelatedMethod(methodName)) {
+                // Keep the key until the separately delivered binary map arrives.
                 return;
             }
 
