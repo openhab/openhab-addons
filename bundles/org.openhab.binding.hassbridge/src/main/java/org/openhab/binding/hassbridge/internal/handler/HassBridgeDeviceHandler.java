@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -99,6 +100,8 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     private Set<String> lastLoggedMissingEntities = Set.of();
 
     private final AtomicBoolean isBuildingChannels = new AtomicBoolean(false);
+    private final AtomicReference<ChannelBuildRequest> pendingChannelBuild = new AtomicReference<>(
+            ChannelBuildRequest.NONE);
     private volatile boolean channelsInitialized = false;
     private volatile boolean disposed = false;
 
@@ -290,7 +293,11 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
      * @param forceRebuild whether to force a rebuild of channels
      */
     private void buildChannels(boolean forceRebuild) {
-        if (disposed || getCallback() == null || !isBuildingChannels.compareAndSet(false, true)) {
+        if (disposed || getCallback() == null) {
+            return;
+        }
+        if (!isBuildingChannels.compareAndSet(false, true)) {
+            requestChannelBuild(forceRebuild);
             return;
         }
 
@@ -445,7 +452,33 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             }
         } finally {
             isBuildingChannels.set(false);
+            runPendingChannelBuild();
         }
+    }
+
+    private void requestChannelBuild(boolean forceRebuild) {
+        ChannelBuildRequest requested = forceRebuild ? ChannelBuildRequest.FORCE : ChannelBuildRequest.NORMAL;
+        pendingChannelBuild.accumulateAndGet(requested,
+                (pending, next) -> pending == ChannelBuildRequest.FORCE || next == ChannelBuildRequest.FORCE
+                        ? ChannelBuildRequest.FORCE
+                        : ChannelBuildRequest.NORMAL);
+
+        if (!isBuildingChannels.get()) {
+            runPendingChannelBuild();
+        }
+    }
+
+    private void runPendingChannelBuild() {
+        ChannelBuildRequest requested = pendingChannelBuild.getAndSet(ChannelBuildRequest.NONE);
+        if (requested != ChannelBuildRequest.NONE && !disposed && getCallback() != null) {
+            buildChannels(requested == ChannelBuildRequest.FORCE);
+        }
+    }
+
+    private enum ChannelBuildRequest {
+        NONE,
+        NORMAL,
+        FORCE
     }
 
     /**

@@ -13,6 +13,7 @@
 package org.openhab.binding.hassbridge.internal.handler;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
@@ -27,6 +28,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Assertions;
@@ -38,6 +40,7 @@ import org.openhab.binding.hassbridge.internal.api.dto.CompressedEntityState;
 import org.openhab.binding.hassbridge.internal.api.dto.EntityState;
 import org.openhab.binding.hassbridge.internal.api.dto.EntityStateCompressedEvent;
 import org.openhab.binding.hassbridge.internal.entity.impl.EventEntity;
+import org.openhab.binding.hassbridge.internal.registry.HomeAssistantRegistry;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
@@ -161,6 +164,51 @@ class HassBridgeDeviceHandlerTest {
 
         verify(callback, atLeastOnce()).statusUpdated(any(Thing.class),
                 argThat(statusInfo -> statusInfo.getStatus() == ThingStatus.ONLINE));
+        handler.dispose();
+    }
+
+    @Test
+    void createsChannelsWhenSnapshotArrivesDuringSubscriptionReconciliation() {
+        ThingUID thingUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_DEVICE, "test_device");
+        ThingUID bridgeUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_BRIDGE, "test_server");
+        Configuration thingConfiguration = new Configuration(Map.of("entityIds", List.of(ENTITY_ID)));
+        AtomicReference<Thing> thingRef = new AtomicReference<>(
+                ThingBuilder.create(HassBridgeBindingConstants.THING_TYPE_DEVICE, thingUID).withBridge(bridgeUID)
+                        .withConfiguration(thingConfiguration).build());
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        Bridge bridge = mock(Bridge.class);
+        HassBridgeBridgeHandler bridgeHandler = mock(HassBridgeBridgeHandler.class);
+        when(callback.getBridge(bridgeUID)).thenReturn(bridge);
+        when(bridge.getHandler()).thenReturn(bridgeHandler);
+        when(bridgeHandler.getRegistry()).thenReturn(new HomeAssistantRegistry());
+        when(bridgeHandler.getEntityType(any(EntityState.class))).thenReturn(new EventEntity());
+        doAnswer(invocation -> {
+            thingRef.set(invocation.getArgument(0));
+            return null;
+        }).when(callback).thingUpdated(any(Thing.class));
+
+        EntityState snapshot = new EntityState(ENTITY_ID, "button_pressed",
+                Map.of("event_type", new JsonPrimitive("button_pressed")));
+        AtomicBoolean snapshotCached = new AtomicBoolean();
+        when(bridgeHandler.getCachedEntityState(ENTITY_ID))
+                .thenAnswer(invocation -> snapshotCached.get() ? snapshot : null);
+
+        HassBridgeDeviceHandler handler = new HassBridgeDeviceHandler(thingRef.get(),
+                mock(HassBridgeDynamicStateDescriptionProvider.class),
+                mock(HassBridgeDynamicCommandDescriptionProvider.class));
+        handler.setCallback(callback);
+        doAnswer(invocation -> {
+            snapshotCached.set(true);
+            handler.onEntityStateSnapshot(snapshot);
+            return null;
+        }).when(bridgeHandler).registerDeviceHandler(any(HassBridgeDeviceHandler.class), anyBoolean());
+
+        handler.initialize();
+
+        Assertions.assertEquals(1, thingRef.get().getChannels().size());
+        Assertions.assertEquals(ENTITY_ID,
+                thingRef.get().getChannels().get(0).getConfiguration().get(HassBridgeDeviceHandler.CONFIG_ENTITY_ID));
         handler.dispose();
     }
 
