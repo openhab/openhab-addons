@@ -1256,6 +1256,134 @@ class OcppConnectorHandlerTest {
                 && Integer.valueOf(8).equals(stop.getTransactionId())));
     }
 
+    @Test
+    void aLimitCarriedPastAStopIsNotSentOnceTheThingMoved() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        handler.initialize();
+        startTransaction(7);
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(10));
+        AtomicBoolean moved = new AtomicBoolean();
+        // The move lands between the stop's bookkeeping and the re-send it asked for.
+        when(chargePoint.isReady()).thenAnswer(invocation -> {
+            if (moved.compareAndSet(false, true)) {
+                moveToConnector2();
+                clearInvocations(chargePoint);
+            }
+            return true;
+        });
+
+        endTransaction(7);
+
+        assertTrue(moved.get());
+        verify(chargePoint, never()).send(argThat(r -> r instanceof SetChargingProfileRequest));
+    }
+
+    @Test
+    void aStuckWatchdogArmedBeforeTheThingMovedDoesNotFireAfterIt() {
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("stuckStateRecovery", true)));
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        handler.stuckStateMillis = 200;
+        handler.initialize();
+        handler.onStatusNotification(handler.runServing(1), status(ChargePointStatus.Preparing));
+        when(thing.getConfiguration())
+                .thenReturn(new Configuration(Map.of("connectorId", 2, "stuckStateRecovery", true)));
+        handler.thingUpdated(thing);
+
+        verify(chargePoint, org.mockito.Mockito.after(600).never())
+                .send(argThat(r -> r instanceof eu.chargetime.ocpp.model.core.UnlockConnectorRequest));
+    }
+
+    @Test
+    void aStatusRoutedBeforeTheThingMovedLeavesTheNewRunAlone() {
+        handler.initialize();
+        long run = handler.runServing(1);
+        moveToConnector2();
+        clearInvocations(callback);
+
+        handler.onStatusNotification(run, status(ChargePointStatus.Preparing));
+
+        verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    @Test
+    void aReadingRoutedBeforeTheThingMovedAddsNoChannel() {
+        handler.initialize();
+        long run = handler.runServing(1);
+        moveToConnector2();
+        clearInvocations(callback);
+
+        handler.onMeterValues(run, meterValues("SoC", null, "Percent", "62"));
+
+        verify(callback, never()).thingUpdated(any());
+        verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    @Test
+    void aStartRoutedDuringRecoveryIsNotOverwrittenByTheStoredTransaction() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.recoverTransactionId(1)).thenAnswer(invocation -> {
+            startTransaction(9);
+            return 7;
+        });
+        handler.initialize();
+        clearInvocations(chargePoint);
+
+        command(CHANNEL_CHARGING, OnOffType.OFF);
+
+        verify(chargePoint).send(argThat(r -> r instanceof RemoteStopTransactionRequest stop
+                && Integer.valueOf(9).equals(stop.getTransactionId())));
+    }
+
+    @Test
+    void aProfileRefusedAfterTheThingMovedDoesNotSwitchOffTheNewRun() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> answer = holdFirstProfile(chargePoint);
+        handler.initialize();
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(10));
+        moveToConnector2();
+
+        answer.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.NotSupported));
+        clearInvocations(chargePoint);
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(12));
+
+        verify(chargePoint).send(argThat(r -> r instanceof SetChargingProfileRequest));
+    }
+
+    @Test
+    void aProfileAcceptedAfterTheThingMovedLeavesTheNewRunsDeferredLimit() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> answer = holdFirstProfile(chargePoint);
+        handler.initialize();
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(10));
+        moveToConnector2();
+        when(chargePoint.isReady()).thenReturn(false);
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(12));
+
+        answer.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+        clearInvocations(chargePoint);
+        when(chargePoint.isReady()).thenReturn(true);
+        handler.onChargePointReady();
+
+        assertEquals(12.0, sentLimit(lastProfile(chargePoint)));
+    }
+
+    /** The first SetChargingProfile stays unanswered until the test completes it; everything else is Accepted. */
+    private static CompletableFuture<eu.chargetime.ocpp.model.Confirmation> holdFirstProfile(
+            OcppChargePointHandler chargePoint) {
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> held = new CompletableFuture<>();
+        AtomicBoolean first = new AtomicBoolean(true);
+        // Mockito answers 0 for an Integer, which would read as a recovered transaction.
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        when(chargePoint.send(any())).thenAnswer(invocation -> {
+            if (invocation.getArgument(0) instanceof SetChargingProfileRequest && first.getAndSet(false)) {
+                return held;
+            }
+            return CompletableFuture
+                    .completedFuture(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+        });
+        return held;
+    }
+
     private void moveToConnector2() {
         when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("connectorId", 2)));
         handler.thingUpdated(thing);
