@@ -21,6 +21,36 @@
 		</tags>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
+	<channel-type id="whole-car-hvac">
+		<item-type>Switch</item-type>
+		<label>AC Whole Car</label>
+		<description>Same temperature for all zones like the whole car mode of the vehicle</description>
+		<tags>
+			<point>Switch</point>
+			<property>Airconditioning</property>
+		</tags>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="temperature-left-hvac">
+		<item-type>Number:Temperature</item-type>
+		<label>AC Temperature Left</label>
+		<description>Setpoint temperature of the front left zone</description>
+		<tags>
+			<point>Setpoint</point>
+			<property>Temperature</property>
+		</tags>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="temperature-right-hvac">
+		<item-type>Number:Temperature</item-type>
+		<label>AC Temperature Right</label>
+		<description>Setpoint temperature of the front right zone</description>
+		<tags>
+			<point>Setpoint</point>
+			<property>Temperature</property>
+		</tags>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
 	<channel-type id="active-hvac">
 		<item-type>Switch</item-type>
 		<label>AC Precondition Control</label>

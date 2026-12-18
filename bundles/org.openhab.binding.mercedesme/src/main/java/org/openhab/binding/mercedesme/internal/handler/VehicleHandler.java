@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -115,6 +116,7 @@ import com.google.protobuf.Int32Value;
  * @author Bernd Weymann - Initial contribution
  * @author Bernd Weymann - Bugfix https://github.com/openhab/openhab-addons/issues/16932
  * @author Bernd Weymann - Added adblue-channel https://community.openhab.org/t/mercedes-me-binding/136852/239
+ * @author Uli Joergens - Whole car mode and front zone temperatures
  */
 @NonNullByDefault
 public class VehicleHandler extends BaseThingHandler {
@@ -135,6 +137,7 @@ public class VehicleHandler extends BaseThingHandler {
     // via the flat maxSoc / ChargingConfigure fallback (e.g. MB-BEV-CLA)
     private boolean hasChargePrograms = false;
     private int activeTemperaturePoint = -1;
+    private boolean wholeCar = true;
     private Map<Integer, QuantityType<Temperature>> temperaturePointsStorage = new HashMap<>();
     private JSONObject chargeGroupValueStorage = new JSONObject();
     private Map<String, State> hvacGroupValueStorage = new HashMap<>();
@@ -316,28 +319,25 @@ public class VehicleHandler extends BaseThingHandler {
             case GROUP_HVAC:
                 switch (channel) {
                     case OH_CHANNEL_TEMPERATURE:
-                        if (!supports(MB_KEY_COMMAND_TEMPERATURE_CONFIGURE)) {
-                            logger.trace("Air Conditioning Temperature Setting not supported");
+                        sendTemperature(localAccountHandler, crBuilder, command, activeTemperaturePoint);
+                        break;
+                    case OH_CHANNEL_TEMPERATURE_LEFT:
+                        sendTemperature(localAccountHandler, crBuilder, command, ZONE_FRONT_LEFT);
+                        break;
+                    case OH_CHANNEL_TEMPERATURE_RIGHT:
+                        sendTemperature(localAccountHandler, crBuilder, command, ZONE_FRONT_RIGHT);
+                        break;
+                    case OH_CHANNEL_WHOLE_CAR:
+                        if (!(command instanceof OnOffType)) {
+                            logger.trace("Whole car {} shall be OnOffType", command);
                             return;
                         }
-                        if (command instanceof QuantityType<?> quantityTypeCommand) {
-                            QuantityType<?> targetTempCelsius = quantityTypeCommand.toInvertibleUnit(SIUnits.CELSIUS);
-                            if (targetTempCelsius == null) {
-                                logger.trace("Cannot handle temperature command {}", quantityTypeCommand);
-                                return;
-                            }
-                            // vehicle accepts half degree steps - round to nearest 0.5 °C instead of truncating
-                            double targetTemp = Math.round(targetTempCelsius.doubleValue() * 2) / 2.0;
-                            TemperatureConfigure tc = TemperatureConfigure.newBuilder()
-                                    .addTemperaturePoints(
-                                            TemperaturePoint.newBuilder().setZoneValue(activeTemperaturePoint)
-                                                    .setTemperatureInCelsius(targetTemp).build())
-                                    .build();
-                            CommandRequest cr = crBuilder.setTemperatureConfigure(tc).build();
-                            localAccountHandler.sendCommand(createCM(cr));
-                        } else {
-                            logger.trace("Temperature {} shall be QuantityType with degree Celsius or Fahrenheit",
-                                    command);
+                        wholeCar = OnOffType.ON.equals(command);
+                        updateChannel(new ChannelStateMap(OH_CHANNEL_WHOLE_CAR, GROUP_HVAC, OnOffType.from(wholeCar)));
+                        // like the vehicle: switching on takes over the driver temperature for all zones
+                        QuantityType<Temperature> driverTemp = temperaturePointsStorage.get(ZONE_FRONT_LEFT);
+                        if (wholeCar && driverTemp != null && !zonesSynchronized()) {
+                            sendTemperature(localAccountHandler, crBuilder, driverTemp, ZONE_FRONT_LEFT);
                         }
                         break;
                     case OH_CHANNEL_ACTIVE:
@@ -545,6 +545,67 @@ public class VehicleHandler extends BaseThingHandler {
                 logger.trace("No command {} found for {}#{}", command, group, channel);
                 break;
         }
+    }
+
+    /**
+     * Send a temperature to the vehicle. In whole car mode all zones receive the temperature like the Mercedes app
+     * does - sending a single zone only changes this zone.
+     */
+    private void sendTemperature(AccountHandler localAccountHandler, CommandRequest.Builder crBuilder, Command command,
+            int zone) {
+        if (!supports(MB_KEY_COMMAND_TEMPERATURE_CONFIGURE)) {
+            logger.trace("Air Conditioning Temperature Setting not supported");
+            return;
+        }
+        if (!(command instanceof QuantityType<?> quantityTypeCommand)) {
+            logger.trace("Temperature {} shall be QuantityType with degree Celsius or Fahrenheit", command);
+            return;
+        }
+        QuantityType<?> targetTempCelsius = quantityTypeCommand.toInvertibleUnit(SIUnits.CELSIUS);
+        if (targetTempCelsius == null) {
+            logger.trace("Cannot handle temperature command {}", quantityTypeCommand);
+            return;
+        }
+        // vehicle accepts half degree steps - round to nearest 0.5 °C instead of truncating
+        double targetTemp = Math.round(targetTempCelsius.doubleValue() * 2) / 2.0;
+        List<Integer> zones = zonesToConfigure(temperaturePointsStorage.keySet(), zone, wholeCar);
+        logger.debug("Send temperature {} °C to zones {} (whole car {})", targetTemp, zones, wholeCar);
+        TemperatureConfigure.Builder tcBuilder = TemperatureConfigure.newBuilder();
+        for (int z : zones) {
+            tcBuilder.addTemperaturePoints(
+                    TemperaturePoint.newBuilder().setZoneValue(z).setTemperatureInCelsius(targetTemp).build());
+        }
+        CommandRequest cr = crBuilder.setTemperatureConfigure(tcBuilder.build()).build();
+        localAccountHandler.sendCommand(createCM(cr));
+    }
+
+    /**
+     * Zones which shall receive a temperature command.
+     *
+     * @param knownZones zones reported by the vehicle
+     * @param zone zone addressed by the command
+     * @param wholeCar true if all zones shall receive the same temperature
+     * @return sorted list of zones
+     */
+    static List<Integer> zonesToConfigure(Collection<Integer> knownZones, int zone, boolean wholeCar) {
+        List<Integer> zones = new ArrayList<>();
+        if (wholeCar) {
+            zones.addAll(knownZones);
+        }
+        if (zones.isEmpty()) {
+            zones.add(zone);
+        }
+        Collections.sort(zones);
+        return zones;
+    }
+
+    /**
+     * @return true if the front zones reported by the vehicle have the same temperature
+     */
+    private boolean zonesSynchronized() {
+        QuantityType<Temperature> left = temperaturePointsStorage.get(ZONE_FRONT_LEFT);
+        QuantityType<Temperature> right = temperaturePointsStorage.get(ZONE_FRONT_RIGHT);
+        return left == null || right == null || left.equals(right);
     }
 
     private void configureSeats(ChannelUID channelUID, State command) {
@@ -832,6 +893,8 @@ public class VehicleHandler extends BaseThingHandler {
                     TemperaturePointsValue tpValue = hvacTemperaturePointAttribute.getTemperaturePointsValue();
                     if (tpValue.getTemperaturePointsCount() > 0) {
                         List<VehicleEvents.TemperaturePoint> tPointList = tpValue.getTemperaturePointsList();
+                        QuantityType<Temperature> previousLeft = temperaturePointsStorage.get(ZONE_FRONT_LEFT);
+                        QuantityType<Temperature> previousRight = temperaturePointsStorage.get(ZONE_FRONT_RIGHT);
                         List<CommandOption> commandOptions = new ArrayList<>();
                         List<StateOption> stateOptions = new ArrayList<>();
                         tPointList.forEach(point -> {
@@ -875,6 +938,12 @@ public class VehicleHandler extends BaseThingHandler {
                                             Constants.GROUP_HVAC, temperatureState, observer);
                                     updateChannel(tempCSM);
                                 }
+                                if (zoneNumber == ZONE_FRONT_LEFT || zoneNumber == ZONE_FRONT_RIGHT) {
+                                    updateChannel(new ChannelStateMap(
+                                            zoneNumber == ZONE_FRONT_LEFT ? OH_CHANNEL_TEMPERATURE_LEFT
+                                                    : OH_CHANNEL_TEMPERATURE_RIGHT,
+                                            Constants.GROUP_HVAC, temperatureState, observer));
+                                }
                             } else {
                                 logger.trace("No Integer mapping found for Temperature Zone {}", zoneName);
                             }
@@ -884,6 +953,17 @@ public class VehicleHandler extends BaseThingHandler {
                         ChannelUID cuid = new ChannelUID(thing.getUID(), GROUP_HVAC, OH_CHANNEL_ZONE);
                         mmcop.setCommandOptions(cuid, commandOptions);
                         mmsop.setStateOptions(cuid, stateOptions);
+                        /*
+                         * Whole car mode isn't reported. The vehicle switches it on at each start and then reports
+                         * the same temperature for all zones, so derive it from the front temperatures - but only if
+                         * they changed, otherwise a periodic update would undo a whole car OFF command.
+                         */
+                        if (!Objects.equals(previousLeft, temperaturePointsStorage.get(ZONE_FRONT_LEFT))
+                                || !Objects.equals(previousRight, temperaturePointsStorage.get(ZONE_FRONT_RIGHT))) {
+                            wholeCar = zonesSynchronized();
+                        }
+                        updateChannel(new ChannelStateMap(OH_CHANNEL_WHOLE_CAR, Constants.GROUP_HVAC,
+                                OnOffType.from(wholeCar)));
                     } else {
                         // don't set to undef - maybe partial update
                         logger.trace("No TemperaturePoints found - list empty");
@@ -904,6 +984,10 @@ public class VehicleHandler extends BaseThingHandler {
                 QuantityType<Temperature> tempState = QuantityType.valueOf(-1, Mapper.defaultTemperatureUnit);
                 ChannelStateMap tempMap = new ChannelStateMap(OH_CHANNEL_TEMPERATURE, Constants.GROUP_HVAC, tempState);
                 updateChannel(tempMap);
+                for (String zoneChannel : List.of(OH_CHANNEL_TEMPERATURE_LEFT, OH_CHANNEL_TEMPERATURE_RIGHT,
+                        OH_CHANNEL_WHOLE_CAR)) {
+                    updateChannel(new ChannelStateMap(zoneChannel, Constants.GROUP_HVAC, UnDefType.UNDEF));
+                }
             }
         }
 

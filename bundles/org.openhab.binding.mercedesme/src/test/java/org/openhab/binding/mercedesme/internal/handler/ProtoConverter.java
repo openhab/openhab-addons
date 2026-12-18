@@ -221,7 +221,17 @@ public class ProtoConverter {
         JSONObject cmJson = new JSONObject();
         CommandRequest cr = cm.getCommandRequest();
         if (cr.hasTemperatureConfigure()) {
-            return Utils.getJsonObject(cr.getTemperatureConfigure().getTemperaturePoints(0).getAllFields());
+            JSONObject tpJson = Utils
+                    .getJsonObject(cr.getTemperatureConfigure().getTemperaturePoints(0).getAllFields());
+            JSONArray zones = new JSONArray();
+            JSONArray temperatures = new JSONArray();
+            cr.getTemperatureConfigure().getTemperaturePointsList().forEach(tp -> {
+                zones.put(tp.getZone().toString());
+                temperatures.put(tp.getTemperatureInCelsius());
+            });
+            tpJson.put("zones", zones);
+            tpJson.put("temperatures", temperatures);
+            return tpJson;
         }
         if (cr.hasChargeProgramConfigure()) {
             JSONObject cpv = Utils.getJsonObject(cr.getChargeProgramConfigure().getAllFields());
