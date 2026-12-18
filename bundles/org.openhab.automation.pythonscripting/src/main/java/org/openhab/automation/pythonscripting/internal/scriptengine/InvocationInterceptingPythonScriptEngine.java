@@ -62,6 +62,8 @@ public abstract class InvocationInterceptingPythonScriptEngine extends GraalPyth
             throw afterThrowsInvocation(toScriptException(e));
         } catch (NoSuchMethodException e) {
             throw afterThrowsInvocation(e);
+        } catch (RuntimeException e) {
+            throw e;
         } catch (Exception e) {
             throw new UndeclaredThrowableException(afterThrowsInvocation(e)); // Wrap and rethrow other exceptions
         }
@@ -78,6 +80,8 @@ public abstract class InvocationInterceptingPythonScriptEngine extends GraalPyth
             throw afterThrowsInvocation(toScriptException(e));
         } catch (NoSuchMethodException e) {
             throw afterThrowsInvocation(e);
+        } catch (RuntimeException e) {
+            throw e;
         } catch (Exception e) {
             throw new UndeclaredThrowableException(afterThrowsInvocation(e)); // Wrap and rethrow other exceptions
         }

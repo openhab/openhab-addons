@@ -15,8 +15,12 @@ package org.openhab.automation.pythonscripting.internal.scriptengine.graal;
 import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
+import java.lang.reflect.UndeclaredThrowableException;
+import java.util.concurrent.CancellationException;
 
 import javax.script.AbstractScriptEngine;
 import javax.script.Bindings;
@@ -27,6 +31,7 @@ import javax.script.ScriptContext;
 import javax.script.ScriptEngine;
 import javax.script.ScriptException;
 
+import org.eclipse.jdt.annotation.Nullable;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.PolyglotException;
@@ -83,6 +88,10 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
         try {
             bindings.close();
         } catch (PolyglotException e) {
+            CancellationException cancellationException = translateGraalCancellation(e);
+            if (cancellationException != null) {
+                throw cancellationException;
+            }
             throw toScriptException(e);
         }
     }
@@ -118,6 +127,10 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
         try {
             return getPolyglotContext().eval(source).as(Object.class);
         } catch (PolyglotException e) {
+            CancellationException cancellationException = translateGraalCancellation(e);
+            if (cancellationException != null) {
+                throw cancellationException;
+            }
             throw toScriptException(e);
         }
     }
@@ -139,6 +152,10 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
             }
             return thisValue.invokeMember(name, args).as(Object.class);
         } catch (PolyglotException e) {
+            CancellationException cancellationException = translateGraalCancellation(e);
+            if (cancellationException != null) {
+                throw cancellationException;
+            }
             throw toScriptException(e);
         }
     }
@@ -154,6 +171,10 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
             }
             return function.execute(args).as(Object.class);
         } catch (PolyglotException e) {
+            CancellationException cancellationException = translateGraalCancellation(e);
+            if (cancellationException != null) {
+                throw cancellationException;
+            }
             throw toScriptException(e);
         }
     }
@@ -161,7 +182,15 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
     @Override
     public <T> T getInterface(Class<T> clasz) {
         checkInterface(clasz);
-        return getInterfaceInner(evalInternal(getPolyglotContext(), "this"), clasz);
+        try {
+            return getInterfaceInner(evalInternal(getPolyglotContext(), "this"), clasz);
+        } catch (PolyglotException e) {
+            CancellationException cancellationException = translateGraalCancellation(e);
+            if (cancellationException != null) {
+                throw cancellationException;
+            }
+            throw e;
+        }
     }
 
     @Override
@@ -170,9 +199,17 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
             throw new IllegalArgumentException("this cannot be null");
         }
         checkInterface(clasz);
-        Value thisValue = getPolyglotContext().asValue(thiz);
-        checkThis(thisValue);
-        return getInterfaceInner(thisValue, clasz);
+        try {
+            Value thisValue = getPolyglotContext().asValue(thiz);
+            checkThis(thisValue);
+            return getInterfaceInner(thisValue, clasz);
+        } catch (PolyglotException e) {
+            CancellationException cancellationException = translateGraalCancellation(e);
+            if (cancellationException != null) {
+                throw cancellationException;
+            }
+            throw e;
+        }
     }
 
     @Override
@@ -191,6 +228,10 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
             // Syntax check
             getPolyglotContext().parse(source);
         } catch (PolyglotException pex) {
+            CancellationException cancellationException = translateGraalCancellation(pex);
+            if (cancellationException != null) {
+                throw cancellationException;
+            }
             throw toScriptException(pex);
         }
 
@@ -219,11 +260,19 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
         }
     }
 
-    private static <T> T getInterfaceInner(Value thiz, Class<T> iface) {
+    static <T> T getInterfaceInner(Value thiz, Class<T> iface) {
         if (!isInterfaceImplemented(iface, thiz)) {
             return null;
         }
-        return thiz.as(iface);
+        T guestProxy = thiz.as(iface);
+        return iface.cast(
+                Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] { iface }, (proxy, method, args) -> {
+                    try {
+                        return method.invoke(guestProxy, args);
+                    } catch (InvocationTargetException exception) {
+                        throw translateGraalInvocationException(exception.getCause());
+                    }
+                }));
     }
 
     private static String read(Reader reader) throws ScriptException {
@@ -275,6 +324,39 @@ public abstract class GraalPythonScriptEngine extends AbstractScriptEngine
             }
         }
         return true;
+    }
+
+    static @Nullable CancellationException translateGraalCancellation(PolyglotException ex) {
+        if (!ex.isCancelled()) {
+            return null;
+        }
+        CancellationException cancellationException = new CancellationException(ex.getMessage());
+        cancellationException.initCause(ex);
+        return cancellationException;
+    }
+
+    static RuntimeException translateGraalInvocationException(Throwable throwable) {
+        Throwable current = throwable;
+        while (current != null) {
+            if (current instanceof PolyglotException polyglotException && polyglotException.isCancelled()) {
+                CancellationException cancellationException = translateGraalCancellation(polyglotException);
+                if (cancellationException != null) {
+                    return cancellationException;
+                }
+            }
+            Throwable cause = current.getCause();
+            if (cause != null && cause.equals(current)) {
+                break;
+            }
+            current = cause;
+        }
+        if (throwable instanceof RuntimeException runtimeException) {
+            return runtimeException;
+        }
+        if (throwable instanceof Error error) {
+            throw error;
+        }
+        return new UndeclaredThrowableException(throwable);
     }
 
     protected static ScriptException toScriptException(PolyglotException ex) {
