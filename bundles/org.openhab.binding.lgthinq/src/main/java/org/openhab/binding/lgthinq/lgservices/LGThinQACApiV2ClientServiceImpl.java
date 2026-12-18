@@ -12,8 +12,6 @@
  */
 package org.openhab.binding.lgthinq.lgservices;
 
-import java.io.IOException;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
@@ -28,9 +26,10 @@ import org.openhab.binding.lgthinq.lgservices.model.devices.ac.ExtendedDeviceInf
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The {@link LGThinQACApiV2ClientServiceImpl}
@@ -69,7 +68,7 @@ public class LGThinQACApiV2ClientServiceImpl extends
     }
 
     public void turnAutoDryMode(String bridgeName, String deviceId, String modeOnOff) throws LGThinqApiException {
-        turnGenericMode(bridgeName, deviceId, "airState.miscFuncState.autoDry", modeOnOff);
+        turnGenericMode(bridgeName, deviceId, "Set", "airState.miscFuncState.autoDry", modeOnOff);
     }
 
     public void turnEnergySavingMode(String bridgeName, String deviceId, String modeOnOff) throws LGThinqApiException {
@@ -78,12 +77,17 @@ public class LGThinQACApiV2ClientServiceImpl extends
 
     protected void turnGenericMode(String bridgeName, String deviceId, String modeName, String modeOnOff)
             throws LGThinqApiException {
+        turnGenericMode(bridgeName, deviceId, "Operation", modeName, modeOnOff);
+    }
+
+    protected void turnGenericMode(String bridgeName, String deviceId, String command, String modeName,
+            String modeOnOff) throws LGThinqApiException {
         try {
-            RestResult resp = sendBasicControlCommands(bridgeName, deviceId, "Operation", modeName,
+            RestResult resp = sendBasicControlCommands(bridgeName, deviceId, command, modeName,
                     Integer.parseInt(modeOnOff));
             handleGenericErrorResult(resp);
         } catch (Exception e) {
-            throw new LGThinqApiException("Error adjusting cool jet mode", e);
+            throw new LGThinqApiException("Error adjusting " + modeName + " mode", e);
         }
     }
 
@@ -204,9 +208,9 @@ public class LGThinQACApiV2ClientServiceImpl extends
      *
      * @param jsonResult json result
      * @param obj object to be updated
-     * @throws IOException if there are errors deserialization the jsonResult
+     * @throws JacksonException if there are errors deserialization the jsonResult
      */
-    private void readDataResultNodeToObject(String jsonResult, Object obj) throws IOException {
+    private void readDataResultNodeToObject(String jsonResult, Object obj) throws JacksonException {
         JsonNode node = objectMapper.readTree(jsonResult);
         JsonNode data = node.path("result").path("data");
         if (data.isObject()) {

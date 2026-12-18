@@ -17,11 +17,14 @@ import static org.openhab.binding.lgthinq.internal.LGThinQBindingConstants.*;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.io.Writer;
+import java.lang.reflect.Constructor;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -32,8 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-
-import javax.ws.rs.core.UriBuilder;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -57,15 +58,18 @@ import org.openhab.binding.lgthinq.lgservices.model.DeviceTypes;
 import org.openhab.binding.lgthinq.lgservices.model.LGDevice;
 import org.openhab.binding.lgthinq.lgservices.model.MonitoringResultFormat;
 import org.openhab.binding.lgthinq.lgservices.model.ResultCodes;
+import org.openhab.binding.lgthinq.lgservices.model.SnapshotBuilder;
 import org.openhab.binding.lgthinq.lgservices.model.SnapshotBuilderFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.ws.rs.core.UriBuilder;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The {@link LGThinQAbstractApiClientService} - base class for all LG API client service. It's provide commons methods
@@ -77,7 +81,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 @SuppressWarnings("unchecked")
 public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefinition, S extends AbstractSnapshotDefinition>
         implements LGThinQApiClientService<C, S> {
-    protected final ObjectMapper objectMapper = new ObjectMapper();
+    protected final ObjectMapper objectMapper = JsonMapper.builder().configureForJackson2().build();
     protected final TokenManager tokenManager;
     protected final Class<C> capabilityClass;
     protected final Class<S> snapshotClass;
@@ -182,12 +186,17 @@ public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefini
         File regFile = new File(String.format(getBaseCapConfigDataFile(), deviceId));
         try {
             if (!regFile.isFile() || forceRecreate) {
-                try (InputStream in = new URI(uri).toURL().openStream()) {
-                    Files.copy(in, regFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                try (InputStream in = new URI(uri).toURL().openStream();
+                        Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8);
+                        Writer writer = Files.newBufferedWriter(regFile.toPath(), StandardCharsets.UTF_8)) {
+                    reader.transferTo(writer);
                 }
             }
         } catch (IOException | URISyntaxException e) {
             throw new LGThinqApiException("Error reading IO interface", e);
+        } catch (IllegalArgumentException e) {
+            logger.error("Error reading device {} thing definition with uri: [{}]", deviceId, uri);
+            throw new LGThinqApiException("Error reading device definition", e);
         }
         return regFile;
     }
@@ -251,7 +260,7 @@ public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefini
                             "Error calling device settings from LG Server API. The code is: %s and The reason is: %s",
                             resultCode, ResultCodes.fromCode(resultCode)));
                 }
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 // This exception doesn't matter, it's because response is not in json format. Logging raw response.
                 logger.trace(
                         "Error calling device settings from LG Server API. Response is not in json format. Ignoring...",
@@ -269,7 +278,7 @@ public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefini
                             "LG API report error processing the request -> resultCode=[{%s], message=[%s]", code,
                             getErrorCodeMessage(code)));
                 }
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new IllegalStateException("Unknown error occurred deserializing json stream", e);
             }
         }
@@ -303,7 +312,7 @@ public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefini
                         .requireNonNull(devicesResult.get("result"), "Not expected null here")).get("item");
                 devices = objectMapper.convertValue(items, new TypeReference<>() {
                 });
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new IllegalStateException("Unknown error occurred deserializing json stream.", e);
             }
         }
@@ -322,9 +331,13 @@ public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefini
     public C getCapability(String deviceId, String uri, boolean forceRecreate) throws LGThinqApiException {
         try {
             File regFile = loadDeviceCapability(deviceId, uri, forceRecreate);
-            JsonNode rootNode = objectMapper.readTree(regFile);
+            JsonNode rootNode;
+            try (InputStream in = Files.newInputStream(regFile.toPath());
+                    Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+                rootNode = objectMapper.readTree(reader);
+            }
             return CapabilityFactory.getInstance().create(rootNode, capabilityClass);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new LGThinqApiException("Error reading IO interface", e);
         } catch (LGThinqException e) {
             throw new LGThinqApiException("Error parsing capability registry", e);
@@ -334,8 +347,9 @@ public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefini
     public S buildDefaultOfflineSnapshot() {
         try {
             // As I don't know the current device status, then I reset to default values.
-
-            S shot = snapshotClass.getDeclaredConstructor().newInstance();
+            Constructor<S> ctor = Objects.requireNonNull(snapshotClass.getDeclaredConstructor(),
+                    "Snapshot class default constructor not found");
+            S shot = Objects.requireNonNull(ctor.newInstance());
             shot.setPowerStatus(DevicePowerState.DV_POWER_OFF);
             shot.setOnline(false);
             return shot;
@@ -367,12 +381,18 @@ public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefini
         Map<String, Object> workList = objectMapper
                 .convertValue(envelop.getOrDefault("workList", Collections.emptyMap()), new TypeReference<>() {
                 });
+        return getMonitorData(deviceId, deviceType, deviceCapability, workList);
+    }
+
+    protected @Nullable S getMonitorData(String deviceId, DeviceTypes deviceType, C deviceCapability,
+            Map<String, Object> workList)
+            throws LGThinqApiException, LGThinqUnmarshallException, LGThinqDeviceV1MonitorExpiredException {
         if (workList.get("returnData") != null) {
             if (logger.isDebugEnabled()) {
                 try {
                     objectMapper.writeValue(new File(String.format(LGThinQBindingConstants.getThinqUserDataFolder()
                             + File.separator + "thinq-%s-datatrace.json", deviceId)), workList);
-                } catch (IOException e) {
+                } catch (JacksonException e) {
                     // Only debug since datatrace is a trace data.
                     logger.debug("Unexpected error saving data trace", e);
                 }
@@ -389,18 +409,24 @@ public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefini
             }
 
             String monDataB64 = (String) workList.get("returnData");
-            String monData = new String(Base64.getDecoder().decode(monDataB64));
+            // The "format" field of the work list ("B64") only describes how returnData is encoded. Whether the
+            // decoded payload is JSON or packed bytes is defined by the device model's monitoring type.
+            MonitoringResultFormat resultFormat = deviceCapability.getMonitoringDataFormat();
+
+            byte[] monData = Base64.getDecoder().decode(monDataB64);
             S shot;
             try {
-                if (MonitoringResultFormat.JSON_FORMAT.equals(deviceCapability.getMonitoringDataFormat())) {
-                    shot = (S) SnapshotBuilderFactory.getInstance().getBuilder(snapshotClass).createFromJson(monData,
-                            deviceType, deviceCapability);
-                } else if (MonitoringResultFormat.BINARY_FORMAT.equals(deviceCapability.getMonitoringDataFormat())) {
-                    shot = (S) SnapshotBuilderFactory.getInstance().getBuilder(snapshotClass).createFromBinary(monData,
-                            deviceCapability.getMonitoringBinaryProtocol(), deviceCapability);
+                SnapshotBuilder<S> builder = (SnapshotBuilder<S>) SnapshotBuilderFactory.getInstance()
+                        .getBuilder(snapshotClass);
+                if (MonitoringResultFormat.JSON_FORMAT.equals(resultFormat)) {
+                    shot = builder.createFromJson(new String(monData, StandardCharsets.UTF_8), deviceType,
+                            deviceCapability);
+                } else if (MonitoringResultFormat.BINARY_FORMAT.equals(resultFormat)) {
+                    shot = builder.createFromBinary(monData, deviceCapability.getMonitoringBinaryProtocol(),
+                            deviceCapability);
                 } else {
-                    throw new LGThinqApiException(String.format("Returned data format not supported: %s",
-                            deviceCapability.getMonitoringDataFormat()));
+                    throw new LGThinqApiException(
+                            String.format("Returned data format not supported: %s", resultFormat));
                 }
                 shot.setOnline("E".equals(workList.get("deviceState")));
             } catch (LGThinqUnmarshallException ex) {
@@ -454,7 +480,7 @@ public abstract class LGThinQAbstractApiClientService<C extends CapabilityDefini
                 try {
                     objectMapper.writeValue(new File(String.format(LGThinQBindingConstants.getThinqUserDataFolder()
                             + File.separator + "thinq-%s-datatrace.json", deviceId)), deviceSettings);
-                } catch (IOException e) {
+                } catch (JacksonException e) {
                     logger.debug("Error saving data trace", e);
                 }
             }

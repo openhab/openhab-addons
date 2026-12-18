@@ -8,6 +8,7 @@
 		<label>API Monitoring</label>
 		<channels>
 			<channel id="request-count" typeId="request-count"/>
+			<channel id="hook-set" typeId="hook-set"/>
 		</channels>
 	</channel-group-type>
 
@@ -16,6 +17,18 @@
 		<channels>
 			<channel id="value" typeId="rssi"/>
 			<channel id="strength" typeId="system.signal-strength"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="signal-extended">
+		<label>Signal</label>
+		<channels>
+			<channel id="value" typeId="rssi"/>
+			<channel id="strength" typeId="system.signal-strength"/>
+			<channel id="ambient" typeId="rssi">
+				<label>Ambient Status</label>
+				<description>RF ambient status reported by the station.</description>
+			</channel>
 		</channels>
 	</channel-group-type>
 

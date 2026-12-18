@@ -104,7 +104,6 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
     public CloudService(final @Reference HttpClientFactory httpClientFactory,
             final @Reference ItemRegistry itemRegistry, final @Reference EventPublisher eventPublisher) {
         this.httpClient = httpClientFactory.createHttpClient(HTTPCLIENT_NAME);
-        this.httpClient.setStopTimeout(0);
         this.httpClient.setMaxConnectionsPerDestination(DEFAULT_LOCAL_OPENHAB_MAX_CONCURRENT_REQUESTS);
         this.httpClient.setConnectTimeout(DEFAULT_LOCAL_OPENHAB_REQUEST_TIMEOUT);
         this.httpClient.setFollowRedirects(false);
@@ -321,8 +320,8 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
         }
 
         String localBaseUrl = "http://localhost:" + localPort;
-        cloudClient = new CloudClient(httpClient, InstanceUUID.get(), getSecret(), cloudBaseUrl, localBaseUrl,
-                remoteAccessEnabled, exposedItems);
+        cloudClient = new CloudClient(httpClient, InstanceUUID.get(), getSecret(), OpenHAB.getVersion(), cloudBaseUrl,
+                localBaseUrl, remoteAccessEnabled, exposedItems);
         cloudClient.connect();
         cloudClient.setListener(this);
         NotificationAction.setCloudService(this);

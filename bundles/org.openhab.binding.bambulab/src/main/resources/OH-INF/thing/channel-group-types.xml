@@ -3,6 +3,38 @@
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
 	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+	<channel-group-type id="ams-unit">
+		<label>AMS Unit</label>
+		<description>The AMS itself: humidity and temperature inside it, and drying (AMS models that can dry).</description>
+		<channels>
+			<channel id="ams-humidity" typeId="humidity"/>
+			<channel id="ams-humidity-index" typeId="number">
+				<label>Humidity Index</label>
+				<description>The humidity level as the printer shows it (1-5).</description>
+			</channel>
+			<channel id="ams-temperature" typeId="temperature-measurement">
+				<label>Temperature</label>
+				<description>Temperature inside the AMS.</description>
+			</channel>
+			<channel id="ams-dry-filament" typeId="string">
+				<label>Drying Filament</label>
+				<description>The filament the AMS is drying, UNDEF when it is not drying.</description>
+			</channel>
+			<channel id="ams-dry-temperature" typeId="temperature-setpoint">
+				<label>Drying Temperature</label>
+				<description>The drying temperature, UNDEF when the AMS is not drying.</description>
+			</channel>
+			<channel id="ams-dry-duration" typeId="time-hours">
+				<label>Drying Duration</label>
+				<description>How long the drying is set to run, UNDEF when the AMS is not drying.</description>
+			</channel>
+			<channel id="ams-dry-remaining" typeId="time-min">
+				<label>Drying Time Left</label>
+				<description>Drying time left, 0 when the AMS is not drying.</description>
+			</channel>
+		</channels>
+	</channel-group-type>
+
 	<channel-group-type id="ams-tray">
 		<label>AMS Tray</label>
 		<description>This channel group represents a single AMS tray.</description>

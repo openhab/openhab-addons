@@ -69,7 +69,7 @@
 				"property": "mode",
 				"siid": 2,
 				"piid": 7,
-				"friendlyName": "Mode",
+				"friendlyName": "Fan Mode",
 				"channel": "Mode",
 				"type": "Number",
 				"stateDescription": {

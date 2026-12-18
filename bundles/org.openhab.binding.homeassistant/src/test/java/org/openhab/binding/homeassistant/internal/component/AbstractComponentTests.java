@@ -43,6 +43,7 @@ import org.openhab.binding.mqtt.generic.MqttChannelStateDescriptionProvider;
 import org.openhab.binding.mqtt.generic.MqttChannelTypeProvider;
 import org.openhab.binding.mqtt.generic.values.Value;
 import org.openhab.core.i18n.UnitProvider;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -72,6 +73,7 @@ public abstract class AbstractComponentTests extends AbstractHomeAssistantTests 
     protected @Mock @NonNullByDefault({}) BaseThingHandlerFactory thingHandlerFactory;
     private @NonNullByDefault({}) LatchThingHandler thingHandler;
     protected @Mock @NonNullByDefault({}) UnitProvider unitProvider;
+    protected @Mock @NonNullByDefault({}) HttpClientFactory httpClientFactory;
     private Gson gson = new Gson();
 
     @BeforeEach
@@ -90,8 +92,8 @@ public abstract class AbstractComponentTests extends AbstractHomeAssistantTests 
         when(callbackMock.getBridge(eq(BRIDGE_UID))).thenReturn(bridgeThing);
 
         thingHandler = new LatchThingHandler(haThing, thingHandlerFactory, channelTypeProvider,
-                stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider, SUBSCRIBE_TIMEOUT,
-                ATTRIBUTE_RECEIVE_TIMEOUT);
+                stateDescriptionProvider, channelTypeRegistry, gson, PYTHON, unitProvider, httpClientFactory,
+                SUBSCRIBE_TIMEOUT, ATTRIBUTE_RECEIVE_TIMEOUT);
         thingHandler.setConnection(bridgeConnection);
         thingHandler.setCallback(callbackMock);
         thingHandler = spy(thingHandler);
@@ -361,10 +363,10 @@ public abstract class AbstractComponentTests extends AbstractHomeAssistantTests 
         public LatchThingHandler(Thing thing, BaseThingHandlerFactory thingHandlerFactory,
                 MqttChannelTypeProvider channelTypeProvider,
                 MqttChannelStateDescriptionProvider stateDescriptionProvider, ChannelTypeRegistry channelTypeRegistry,
-                Gson gson, HomeAssistantPythonBridge python, UnitProvider unitProvider, int subscribeTimeout,
-                int attributeReceiveTimeout) {
+                Gson gson, HomeAssistantPythonBridge python, UnitProvider unitProvider,
+                HttpClientFactory httpClientFactory, int subscribeTimeout, int attributeReceiveTimeout) {
             super(thing, thingHandlerFactory, channelTypeProvider, stateDescriptionProvider, channelTypeRegistry, gson,
-                    python, unitProvider, subscribeTimeout, attributeReceiveTimeout);
+                    python, unitProvider, httpClientFactory, subscribeTimeout, attributeReceiveTimeout);
         }
 
         @Override

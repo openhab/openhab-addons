@@ -11,3 +11,15 @@ https://www.eclipse.org/legal/epl-2.0/.
 == Source Code
 
 https://github.com/openhab/openhab-addons
+
+== Third-party Content
+
+aircompressor
+* License: Apache License 2.0
+* Project: https://github.com/airlift/aircompressor
+* Source:  https://github.com/airlift/aircompressor
+
+XZ for Java
+* License: 0BSD
+* Project: https://tukaani.org/xz/java.html
+* Source:  https://github.com/tukaani-project/xz-java

@@ -15,15 +15,19 @@ package org.openhab.binding.fineoffsetweatherstation.internal.service;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.HttpBinding;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.HttpGroup;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.MeasurandRegistry;
+import org.openhab.binding.fineoffsetweatherstation.internal.domain.Sensor;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.SensorGatewayBinding;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.BatteryStatus;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.MeasuredValue;
@@ -47,25 +51,32 @@ import com.google.gson.JsonSyntaxException;
  * structure and dispatches each value to the matching measurand.
  *
  * @author Andreas Berger - Initial contribution
+ * @author Christopher Smith - Robust parsing of malformed and incomplete responses
  */
 @NonNullByDefault
 public class EcowittDataParser {
 
     private static final String DISABLED_SENSOR = "FFFFFFFE";
     private static final String REGISTERING_SENSOR = "FFFFFFFF";
+    private static final int DEFAULT_SENSOR_PAGES = 2;
+    private static final int NO_BATTERY_DATA = 9;
+    private static final List<String> WH46_ONLY_FIELDS = List.of("PM1", "PM1_24H", "PM4", "PM4_24H");
+    private static final Pattern MAC_PATTERN = Pattern.compile("([0-9A-F]{2}:){5}[0-9A-F]{2}");
 
     private final Logger logger = LoggerFactory.getLogger(EcowittDataParser.class);
     private final MeasurandRegistry registry = MeasurandRegistry.standard();
 
     /**
      * Parses a {@code get_livedata_info} response into the measured values.
+     *
+     * @return the measured values, or {@code null} if the response is not a JSON object
      */
-    public List<MeasuredValue> parseLiveData(String json) {
-        List<MeasuredValue> result = new ArrayList<>();
+    public @Nullable List<MeasuredValue> parseLiveData(String json) {
         JsonObject root = parseObject(json);
         if (root == null) {
-            return result;
+            return null;
         }
+        List<MeasuredValue> result = new ArrayList<>();
         for (HttpGroup group : HttpGroup.values()) {
             JsonElement element = root.get(group.getJsonKey());
             if (element == null) {
@@ -74,9 +85,7 @@ public class EcowittDataParser {
             switch (group.getKeying()) {
                 case CODE:
                     if (element.isJsonArray()) {
-                        for (JsonElement entry : element.getAsJsonArray()) {
-                            parseCodeEntry(group, entry.getAsJsonObject(), result);
-                        }
+                        forEachObject(element, entry -> parseCodeEntry(group, entry, result));
                     }
                     break;
                 case FIELD:
@@ -94,13 +103,13 @@ public class EcowittDataParser {
     }
 
     private void parseCodeEntry(HttpGroup group, JsonObject entry, List<MeasuredValue> result) {
-        if (!entry.has("id") || !entry.has("val")) {
+        String id = asString(entry, "id");
+        String val = asString(entry, "val");
+        if (id.isEmpty() || val.isEmpty()) {
             return;
         }
-        String id = entry.get("id").getAsString();
-        String val = entry.get("val").getAsString();
         @Nullable
-        String unit = entry.has("unit") ? entry.get("unit").getAsString() : null;
+        String unit = asStringOrNull(entry, "unit");
         @Nullable
         HttpBinding binding = registry.http(group, id);
         if (binding == null) {
@@ -111,8 +120,23 @@ public class EcowittDataParser {
     }
 
     private void parseFields(HttpGroup group, JsonObject obj, @Nullable Integer channel, List<MeasuredValue> result) {
+        if (group == HttpGroup.CO2 && WH46_ONLY_FIELDS.stream().noneMatch(obj::has)) {
+            // Both CO2 sensors are reported in this group; only the WH46 measures PM1 (and PM4). A WH45's values
+            // belong to its sensor Thing, and its battery is reported with the paired sensors, not as the WH46's.
+            List<MeasuredValue> values = new ArrayList<>();
+            JsonObject withoutBattery = obj.deepCopy();
+            withoutBattery.remove("battery");
+            parseGroupFields(group, withoutBattery, channel, values);
+            values.forEach(value -> result.add(value.withSensor(Sensor.WH45)));
+            return;
+        }
+        parseGroupFields(group, obj, channel, result);
+    }
+
+    private void parseGroupFields(HttpGroup group, JsonObject obj, @Nullable Integer channel,
+            List<MeasuredValue> result) {
         @Nullable
-        String unit = obj.has("unit") ? obj.get("unit").getAsString() : null;
+        String unit = asStringOrNull(obj, "unit");
         for (Map.Entry<String, JsonElement> field : obj.entrySet()) {
             @Nullable
             HttpBinding binding = registry.http(group, field.getKey());
@@ -145,8 +169,11 @@ public class EcowittDataParser {
      *
      * @param pages the JSON of each requested page
      * @param useWh24 whether the gateway uses a WH24 (vs. WH65) for the sensor sharing index 0
+     * @return the paired sensors, or {@code null} if a page is not a JSON array or holds an entry that cannot be read,
+     *         as its sensors would otherwise look unpaired
      */
-    public Map<SensorGatewayBinding, SensorDevice> parseSensors(List<String> pages, boolean useWh24) {
+    public @Nullable Map<SensorGatewayBinding, SensorDevice> parseSensors(List<String> pages,
+            @Nullable Boolean useWh24) {
         Map<SensorGatewayBinding, SensorDevice> result = new LinkedHashMap<>();
         for (String page : pages) {
             JsonArray array;
@@ -154,48 +181,65 @@ public class EcowittDataParser {
                 array = JsonParser.parseString(page).getAsJsonArray();
             } catch (RuntimeException e) {
                 logger.debug("failed to parse get_sensors_info page", e);
-                continue;
+                return null;
             }
             for (JsonElement element : array) {
-                parseSensor(element.getAsJsonObject(), useWh24, result);
+                if (!element.isJsonObject() || !parseSensor(element.getAsJsonObject(), useWh24, result)) {
+                    logger.debug("incomplete get_sensors_info page, keeping the last known sensors: {}", element);
+                    return null;
+                }
             }
         }
         return result;
     }
 
-    private void parseSensor(JsonObject obj, boolean useWh24, Map<SensorGatewayBinding, SensorDevice> result) {
+    /**
+     * @return {@code false} if the entry cannot be read (no numeric type or hex id) or the sensor cannot be identified
+     *         because {@code useWh24} is unknown; an entry of an unknown sensor type is skipped
+     */
+    private boolean parseSensor(JsonObject obj, @Nullable Boolean useWh24,
+            Map<SensorGatewayBinding, SensorDevice> result) {
         String idString = asString(obj, "id");
-        if (idString.isEmpty() || DISABLED_SENSOR.equalsIgnoreCase(idString)
+        // the API lists unpaired slots with the id "0"
+        if ("0".equals(idString) || DISABLED_SENSOR.equalsIgnoreCase(idString)
                 || REGISTERING_SENSOR.equalsIgnoreCase(idString) || "0".equals(asString(obj, "idst"))) {
-            return;
+            return true;
         }
         Integer type = parseIntOrNull(asString(obj, "type"));
         if (type == null) {
-            return;
+            return false;
         }
         List<SensorGatewayBinding> candidates = SensorGatewayBinding.forIndex((byte) (int) type);
         if (candidates == null || candidates.isEmpty()) {
             logger.debug("unknown sensor type {}", type);
-            return;
+            return true;
         }
         SensorGatewayBinding sensorGatewayBinding;
         if (candidates.size() == 1) {
             sensorGatewayBinding = candidates.getFirst();
         } else if (candidates.size() == 2 && type == 0) {
+            if (useWh24 == null) {
+                // without knowing whether index 0 is a WH24 or a WH65, the list would misreport that sensor
+                return false;
+            }
             sensorGatewayBinding = useWh24 ? SensorGatewayBinding.WH24 : SensorGatewayBinding.WH65;
         } else {
             logger.debug("ambiguous sensor type {}: {}", type, candidates);
-            return;
+            return true;
         }
         int id;
         try {
             id = (int) Long.parseLong(idString, 16);
         } catch (NumberFormatException e) {
-            return;
+            return false;
         }
-        BatteryStatus batteryStatus = sensorGatewayBinding.getHttpBatteryStatus((byte) parseInt(asString(obj, "batt")));
+        // "9" (or a missing or non-numeric value) means the gateway has no battery data for the sensor
+        Integer batt = parseIntOrNull(asString(obj, "batt"));
+        BatteryStatus batteryStatus = batt == null || batt == NO_BATTERY_DATA ? BatteryStatus.unknown()
+                : sensorGatewayBinding.getHttpBatteryStatus((byte) (int) batt);
         int signal = parseInt(asString(obj, "signal"));
         result.put(sensorGatewayBinding, new SensorDevice(id, sensorGatewayBinding, batteryStatus, signal));
+        return true;
     }
 
     /**
@@ -246,15 +290,77 @@ public class EcowittDataParser {
     }
 
     /**
-     * @return the number of {@code get_sensors_info} pages advertised by a {@code get_version} response, or 1
+     * @return the number of {@code get_sensors_info} pages advertised by a {@code get_version} response, or 2
      */
     public int parseSensorPageCount(String json) {
+        // the API specification does not document "sensorid_page"; without it, request the two pages the
+        // specification describes
+        Integer pages = parseAdvertisedSensorPageCount(json);
+        return pages == null ? DEFAULT_SENSOR_PAGES : pages;
+    }
+
+    /**
+     * @return the number of {@code get_sensors_info} pages a {@code get_version} response advertises, or {@code null}
+     *         if it does not
+     */
+    public @Nullable Integer parseAdvertisedSensorPageCount(String json) {
         JsonObject root = parseObject(json);
         if (root == null) {
-            return 1;
+            return null;
         }
         Integer pages = parseIntOrNull(asString(root, "sensorid_page"));
-        return pages == null || pages < 1 ? 1 : pages;
+        return pages == null || pages < 1 ? null : pages;
+    }
+
+    /**
+     * @return {@code true} if the response is a {@code get_sensors_info} page, i.e. a JSON array
+     */
+    public boolean isSensorPage(String json) {
+        try {
+            return JsonParser.parseString(json).isJsonArray();
+        } catch (JsonSyntaxException e) {
+            return false;
+        }
+    }
+
+    /**
+     * @return the names the user gave the sensors on the gateway, from a {@code get_livedata_info} response; sensors
+     *         without a name are left out
+     */
+    public Map<SensorGatewayBinding, String> parseSensorNames(String json) {
+        Map<SensorGatewayBinding, String> names = new HashMap<>();
+        JsonObject root = parseObject(json);
+        if (root == null) {
+            return names;
+        }
+        for (HttpGroup group : HttpGroup.values()) {
+            Sensor sensor = group.getSensor();
+            JsonElement element = root.get(group.getJsonKey());
+            if (sensor == null || element == null) {
+                continue;
+            }
+            forEachObject(element, obj -> {
+                String name = asString(obj, "name").trim();
+                Integer channel = parseIntOrNull(asString(obj, "channel"));
+                SensorGatewayBinding binding = SensorGatewayBinding.forSensorAndChannel(sensor, channel);
+                if (!name.isEmpty() && binding != null) {
+                    names.put(binding, name);
+                }
+            });
+        }
+        return names;
+    }
+
+    /**
+     * @return the MAC address from a {@code get_network_info} response, as {@code AA:BB:CC:DD:EE:FF}, or {@code null}
+     */
+    public @Nullable String parseMacAddress(String json) {
+        JsonObject root = parseObject(json);
+        if (root == null) {
+            return null;
+        }
+        String mac = asString(root, "mac").trim().toUpperCase(Locale.ROOT);
+        return MAC_PATTERN.matcher(mac).matches() ? mac : null;
     }
 
     /**
@@ -289,6 +395,11 @@ public class EcowittDataParser {
     private static String asString(JsonObject obj, String key) {
         JsonElement element = obj.get(key);
         return element != null && element.isJsonPrimitive() ? element.getAsString() : "";
+    }
+
+    private static @Nullable String asStringOrNull(JsonObject obj, String key) {
+        String value = asString(obj, key);
+        return value.isEmpty() ? null : value;
     }
 
     private static int parseInt(String value) {

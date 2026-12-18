@@ -84,7 +84,11 @@ public class Sensor extends AbstractComponent<Sensor.Configuration> {
         String sc = config.getStateClass();
         ComponentChannelType type;
 
-        if (uom != null && !uom.isBlank()) {
+        if ("uptime".equals(config.getDeviceClass())) {
+            value = new TemporalComponent.TemporalValue(TemporalComponent.Kind.DATETIME, null,
+                    componentContext.getPython());
+            type = ComponentChannelType.DATETIME;
+        } else if (uom != null && !uom.isBlank()) {
             value = new NumberValue(null, null, null, UnitUtils.parseUnit(uom));
             type = ComponentChannelType.NUMBER;
         } else if (sc != null && !sc.isBlank()) {
@@ -100,6 +104,7 @@ public class Sensor extends AbstractComponent<Sensor.Configuration> {
         value.setNullValue(PAYLOAD_NONE);
 
         buildChannel(SENSOR_CHANNEL_ID, type, value, "Sensor", getListener(componentContext, value))
+                .withUnitHint(UnitUtils.parseUnit(config.getUnitOfMeasurement()))
                 .stateTopic(config.getStateTopic(), config.getValueTemplate())
                 .withTemplateDefault(HomeAssistantChannelTransformation.PAYLOAD_SENTINEL_DEFAULT).build();
 

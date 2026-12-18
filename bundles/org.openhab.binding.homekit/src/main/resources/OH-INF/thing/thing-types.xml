@@ -52,4 +52,24 @@
 		</config-description>
 	</channel-type>
 
+	<channel-type id="camera-url">
+		<item-type>String</item-type>
+		<label>Camera URL</label>
+		<description>Browser URL of a go2rtc page for camera video, audio, and talk-back.</description>
+		<state readOnly="true"/>
+		<config-description>
+			<parameter name="requiresCredentials" type="text" required="false">
+				<label>Requires Credentials</label>
+				<description>Select whether credentials are required to view the camera feed.</description>
+				<options>
+					<option value="default">Follow API settings (HTTPS only)</option>
+					<option value="always">Always (HTTPS only)</option>
+					<option value="never">Never (anonymous access)</option>
+				</options>
+				<limitToOptions>true</limitToOptions>
+				<default>default</default>
+			</parameter>
+		</config-description>
+	</channel-type>
+
 </thing:thing-descriptions>

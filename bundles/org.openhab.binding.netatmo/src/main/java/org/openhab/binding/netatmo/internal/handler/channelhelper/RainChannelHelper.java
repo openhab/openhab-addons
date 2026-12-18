@@ -38,14 +38,11 @@ public class RainChannelHelper extends ChannelHelper {
 
     @Override
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
-        switch (channelId) {
-            case CHANNEL_VALUE:
-                return toQuantityType(dashboard.getRain(), MeasureClass.RAIN_INTENSITY);
-            case CHANNEL_SUM_RAIN1:
-                return toQuantityType(dashboard.getSumRain1(), MeasureClass.RAIN_QUANTITY);
-            case CHANNEL_SUM_RAIN24:
-                return toQuantityType(dashboard.getSumRain24(), MeasureClass.RAIN_QUANTITY);
-        }
-        return null;
+        return switch (channelId) {
+            case CHANNEL_VALUE -> toQuantityType(dashboard.getRain(), MeasureClass.RAIN_INTENSITY);
+            case CHANNEL_SUM_RAIN1 -> toQuantityType(dashboard.getSumRain1(), MeasureClass.RAIN_QUANTITY);
+            case CHANNEL_SUM_RAIN24 -> toQuantityType(dashboard.getSumRain24(), MeasureClass.RAIN_QUANTITY);
+            default -> super.internalGetDashboard(channelId, dashboard);
+        };
     }
 }

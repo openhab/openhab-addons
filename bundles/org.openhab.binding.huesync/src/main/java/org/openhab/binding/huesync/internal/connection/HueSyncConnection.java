@@ -22,12 +22,11 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.AuthenticationStore;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.HttpResponseException;
-import org.eclipse.jetty.client.api.AuthenticationStore;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.util.StringContentProvider;
-import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.http.MimeTypes;
@@ -41,9 +40,10 @@ import org.osgi.framework.ServiceRegistration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 
@@ -52,8 +52,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  */
 @NonNullByDefault
 public class HueSyncConnection {
-    public static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+    public static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder().configureForJackson2()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
     /**
      * Request format: The Sync Box API can be accessed locally via HTTPS on root
      * level (port 443, /api/v1), resource level /api/v1/<resource>
@@ -99,8 +99,7 @@ public class HueSyncConnection {
 
             var request = httpClient.newRequest(uri).method(method).timeout(1, TimeUnit.SECONDS);
             if (!payload.isBlank()) {
-                request.header(HttpHeader.CONTENT_TYPE, MimeTypes.Type.APPLICATION_JSON_UTF_8.toString())
-                        .content(new StringContentProvider(payload));
+                request.body(new StringRequestContent(MimeTypes.Type.APPLICATION_JSON_UTF_8.asString(), payload));
             }
 
             return request.send();
@@ -204,7 +203,7 @@ public class HueSyncConnection {
             throw new HueSyncConnectionException(message, e);
         } catch (HttpResponseException e) {
             handleResponseStatus(e.getResponse().getStatus(), e);
-        } catch (JsonProcessingException | InterruptedException | TimeoutException e) {
+        } catch (JacksonException | InterruptedException | TimeoutException e) {
             this.logger.trace("{}: {}", e.getMessage(), message);
 
             throw new HueSyncConnectionException(message, e);
@@ -231,7 +230,7 @@ public class HueSyncConnection {
         throw new HueSyncConnectionException(message, e);
     }
 
-    private @Nullable <T> T deserialize(String json, @Nullable Class<T> type) throws JsonProcessingException {
+    private @Nullable <T> T deserialize(String json, @Nullable Class<T> type) {
         return type == null ? null : OBJECT_MAPPER.readValue(json, type);
     }
 

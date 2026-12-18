@@ -37,7 +37,8 @@ public class CookieTO {
 
     @Override
     public @NonNull String toString() {
-        return "CookieTO{path='" + path + "', secure=" + secure + ", value='" + value + "', expires='" + expires
-                + "', httpOnly=" + httpOnly + ", name='" + name + "'}";
+        // value is a secret and must not be exposed
+        return "CookieTO{path='" + path + "', secure=" + secure + ", expires='" + expires + "', httpOnly=" + httpOnly
+                + ", name='" + name + "'}";
     }
 }

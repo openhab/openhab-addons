@@ -128,5 +128,5 @@ For further assistance, refer to the openHAB community forums or the Z-Wave JS d
 ## Resources
 
 - [Z-Wave JS Documentation](https://zwave-js.github.io/node-zwave-js/)
-- [openHAB Documentation](https://www.openhab.org/docs/)
+- [openHAB Documentation](/docs/)
 - [openHAB Community](https://community.openhab.org/)

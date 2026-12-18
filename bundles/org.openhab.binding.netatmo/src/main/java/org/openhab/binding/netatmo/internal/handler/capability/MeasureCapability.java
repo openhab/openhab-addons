@@ -16,7 +16,6 @@ import static org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils.*;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +24,6 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.netatmo.internal.api.NetatmoException;
 import org.openhab.binding.netatmo.internal.api.WeatherApi;
 import org.openhab.binding.netatmo.internal.api.data.NetatmoConstants.MeasureClass;
-import org.openhab.binding.netatmo.internal.api.dto.Device;
 import org.openhab.binding.netatmo.internal.api.dto.NAObject;
 import org.openhab.binding.netatmo.internal.config.MeasureConfiguration;
 import org.openhab.binding.netatmo.internal.handler.CommonInterface;
@@ -46,19 +44,20 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public class MeasureCapability extends CacheCapability<WeatherApi> {
     private final Logger logger = LoggerFactory.getLogger(MeasureCapability.class);
-    private final Map<String, State> measures = new HashMap<>();
+    private final Map<String, State> measures;
 
     public MeasureCapability(CommonInterface handler, List<ChannelHelper> helpers) {
         super(handler, Duration.ofMinutes(30), WeatherApi.class);
-        MeasuresChannelHelper measureChannelHelper = (MeasuresChannelHelper) helpers.stream()
-                .filter(c -> c instanceof MeasuresChannelHelper).findFirst()
+        MeasuresChannelHelper channelHelper = helpers.stream() //
+                .filter(MeasuresChannelHelper.class::isInstance).findFirst() //
+                .map(MeasuresChannelHelper.class::cast) //
                 .orElseThrow(() -> new IllegalArgumentException(
                         "MeasureCapability must find a MeasuresChannelHelper, please file a bug report."));
-        measureChannelHelper.setMeasures(measures);
+        measures = channelHelper.getMeasures();
     }
 
     @Override
-    protected void updateNADevice(Device newData) {
+    protected void internalSetNewData(Object newData) {
         // Resolution of issue #15684 :
         // Do not transfer newData to superclass - MeasureCapability pulls its own data based on measurement channels
         // configuration and store them in 'measures' for the channel helper.

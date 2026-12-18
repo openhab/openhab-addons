@@ -51,4 +51,12 @@ public class ModuleTypeTest {
             }
         });
     }
+
+    @Test
+    public void checkPushModeChannelIsUngrouped() {
+        ModuleType.AS_SET.forEach(moduleType -> {
+            boolean supportsPushMode = EventType.DEVICE_EVENT.validFor(moduleType);
+            assertEquals(supportsPushMode, moduleType.supportsPushMode(), moduleType.name());
+        });
+    }
 }

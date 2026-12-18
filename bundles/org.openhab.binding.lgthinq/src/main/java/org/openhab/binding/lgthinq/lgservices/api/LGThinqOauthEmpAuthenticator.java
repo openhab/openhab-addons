@@ -29,8 +29,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TimeZone;
 
-import javax.ws.rs.core.UriBuilder;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
@@ -40,8 +38,10 @@ import org.openhab.binding.lgthinq.lgservices.model.ResultCodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ws.rs.core.UriBuilder;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The {@link LGThinqOauthEmpAuthenticator} main service to authenticate against LG Emp Server via Oauth
@@ -51,7 +51,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @NonNullByDefault
 public class LGThinqOauthEmpAuthenticator {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builder().configureForJackson2().build();
 
     private final Logger logger = LoggerFactory.getLogger(LGThinqOauthEmpAuthenticator.class);
     private final HttpClient httpClient;

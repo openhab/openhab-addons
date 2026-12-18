@@ -30,6 +30,7 @@ Variables needed for the setup of the binding are:
 
 - `<CLIENT_ID>` Your client ID taken from your App at <https://dev.netatmo.com/apps>
 - `<CLIENT_SECRET>` A token provided along with the `<CLIENT_ID>`.
+
 The binding has the following configuration options:
 
 | Parameter   | Type    | Description                                                  |
@@ -42,19 +43,23 @@ You will have to create at first a bridge to handle communication with your Neta
 
 The Account bridge has the following configuration elements:
 
-| Parameter         | Type   | Required | Description                                                                                                         |
-| ----------------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------- |
-| clientId          | String | Yes      | Client ID provided for the application you created on <http://dev.netatmo.com/createapp>                            |
-| clientSecret      | String | Yes      | Client Secret provided for the application you created                                                              |
-| webHookUrl        | String | No       | Protocol, public IP and port to access openHAB server from internet                                                 |
-| webHookPostfix    | String | No       | String appended to the generated webhook address (should start with "/")                                            |
-| reconnectInterval | Number | No       | The reconnection interval to Netatmo API (in s)                                                                     |
+| Parameter         | Type    | Required | Description                                                                                                         |
+| ----------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| clientId          | String  | Yes      | Client ID provided for the application you created on <http://dev.netatmo.com/createapp>                            |
+| clientSecret      | String  | Yes      | Client Secret provided for the application you created                                                              |
+| webHookUrl        | String  | No       | Protocol, public IP and port to access openHAB server from internet                                                 |
+| webHookPostfix    | String  | No       | String appended to the generated webhook address (should start with "/")                                            |
+| reconnectInterval | Number  | No       | The reconnection interval to Netatmo API (in s)                                                                     |
+| useCloudWebhook   | Boolean | No       | Request the public webhook URL from openHAB Cloud Connector                                                         |
+
+openHAB Cloud webhook publication will be prioritized over local webhook.
 
 **Supported channels for the Account bridge Thing:**
 
 | Channel Group | Channel Id    | Item Type | Description                                                        |
 | ------------- | ------------- | --------- | ------------------------------------------------------------------ |
 | monitoring    | request-count | Number    | Number of requests transmitted to Netatmo API during the last hour |
+| monitoring    | hook-set      | Switch    | Hook defined in configuration is declared at Netatmo server        |
 
 ### Configure the Bridge
 
@@ -112,7 +117,12 @@ Your Netatmo App will be configured automatically by the bridge to the endpoint:
 http(s)://xx.yy.zz.ww:443/netatmo/webhook/<_CLIENT_ID_><webHookPostfix>
 ```
 
-Please be aware of Netatmo's own limits regarding webhook usage that lead to a 24h ban time when the webhook does not answer 5 times.
+Please be aware of Netatmo's own limits regarding webhook usage:
+
+- unanswered webhook 5 times leads to a 24h ban time
+- no more than one webhook per application
+
+Webhook enabled thing will publish push/pull mode on the `push-mode` channel.
 
 NB: Allowed ports for webhooks are 80, 88, 443 and 9443.
 
@@ -171,6 +181,7 @@ It will auto-adapt to stick as closely as possible to the last data availability
 | pressure      | absolute            | Number:Pressure      | Pressure at sea level                            |
 | pressure      | trend               | String               | Pressure evolution trend over time               |
 | noise         | value               | Number:Dimensionless | Current noise level                              |
+| noise         | average             | Number:Dimensionless | Average noise level reported by the station (*)  |
 | humidity      | value               | Number:Dimensionless | Current humidity                                 |
 | humidity      | humidex             | Number               | Computed Humidex index                           |
 | humidity      | humidex-scale       | Number               | Humidex index appreciation                       |
@@ -184,11 +195,17 @@ It will auto-adapt to stick as closely as possible to the last data availability
 | temperature   | dewpoint            | Number:Temperature   | Computed dewpoint temperature                    |
 | temperature   | dewpoint-depression | Number:Temperature   | Computed dewpoint depression                     |
 | airquality    | co2                 | Number:Dimensionless | CO2 level in ppm                                 |
+| airquality    | calibrating         | Switch               | CO2 sensor is currently calibrating (*)          |
 | location      | value               | Location             | Location of the device                           |
 | timestamp     | last-seen           | DateTime             | Last time the module reported its presence       |
 | timestamp     | measures            | DateTime             | Moment of the last measures update               |
 | signal        | strength            | Number               | Signal strength (0 for no signal, 1 for weak...) |
 | signal        | value               | Number:Power         | Signal strength in dBm                           |
+| signal        | ambient             | Number:Power         | RF ambient status reported by the station (*)    |
+|               | usb-status          | Switch               | USB status reported by the station (*)           |
+|               | push-mode           | Switch               | The thing receives push events via webhooks      |
+
+(*) Provided only in push mode
 
 All these channels are read only.
 
@@ -262,12 +279,16 @@ All these channels are read only.
 | temperature   | dewpoint            | Number:Temperature   | Computed dewpoint temperature                    |
 | temperature   | dewpoint-depression | Number:Temperature   | Computed dewpoint depression                     |
 | airquality    | co2                 | Number:Dimensionless | Air quality                                      |
+| airquality    | calibrating         | Switch               | CO2 sensor is currently calibrating (*)          |
 | timestamp     | last-seen           | DateTime             | Last time the module reported its presence       |
 | timestamp     | measures            | DateTime             | Moment of the last measures update               |
 | signal        | strength            | Number               | Signal strength (0 for no signal, 1 for weak...) |
 | signal        | value               | Number:Power         | Signal strength in dBm                           |
 | battery       | value               | Number               | Battery level                                    |
 | battery       | low-battery         | Switch               | Low battery                                      |
+|               | push-mode           | Switch               | The thing receives push events via webhooks      |
+
+(*) Provided only in push mode
 
 All these channels are read only.
 
@@ -337,6 +358,7 @@ It will auto-adapt to stick as closely as possible to the last data availability
 | Channel Group | Channel Id          | Item Type            | Description                                      |
 | ------------- | ------------------- | -------------------- | ------------------------------------------------ |
 | noise         | value               | Number:Dimensionless | Current noise level                              |
+| noise         | average             | Number:Dimensionless | Average noise level reported by the Thing (*)    |
 | humidity      | value               | Number:Dimensionless | Current humidity                                 |
 | humidity      | humidex             | Number               | Computed Humidex index                           |
 | humidity      | humidex-scale       | Number               | Humidex index appreciation                       |
@@ -350,14 +372,18 @@ It will auto-adapt to stick as closely as possible to the last data availability
 | temperature   | heat-index          | Number:Temperature   | Computed Heat Index                              |
 | temperature   | dewpoint            | Number:Temperature   | Computed dewpoint temperature                    |
 | temperature   | dewpoint-depression | Number:Temperature   | Computed dewpoint depression                     |
-| airquality    | health-index        | Number               | Health index (*)                                 |
+| airquality    | health-index        | Number               | Health index (**)                                |
 | airquality    | co2                 | Number:Dimensionless | Air quality                                      |
+| airquality    | calibrating         | Switch               | CO2 sensor is currently calibrating (*)          |
 | timestamp     | last-seen           | DateTime             | Last time the module reported its presence       |
 | timestamp     | measures            | DateTime             | Moment of the last measures update               |
 | signal        | strength            | Number               | Signal strength (0 for no signal, 1 for weak...) |
 | signal        | value               | Number:Power         | Signal strength in dBm                           |
+|               | usb-status          | Switch               | USB status reported by the Thing (*)             |
+|               | push-mode           | Switch               | The thing receives push events via webhooks      |
 
-(*) Health index values:
+(*) Provided only in push mode
+(**) Health index values:
 
 - 0: healthy
 - 1: fine

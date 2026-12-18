@@ -34,6 +34,7 @@ public class AbstractComponentConfiguration extends AbstractConfiguration {
     private final @Nullable Device device;
     private final String name;
     private final boolean enabledByDefault;
+    private final boolean visibleByDefault;
     private final @Nullable List<Availability> availability;
 
     /**
@@ -92,6 +93,7 @@ public class AbstractComponentConfiguration extends AbstractConfiguration {
         } else {
             this.enabledByDefault = enabledByDefault;
         }
+        this.visibleByDefault = !Boolean.FALSE.equals(getOptionalBoolean("visible_by_default"));
         List<Map<String, @Nullable Object>> availability = (List<Map<String, @Nullable Object>>) config
                 .get("availability");
         if (availability != null) {
@@ -189,6 +191,10 @@ public class AbstractComponentConfiguration extends AbstractConfiguration {
 
     public boolean isEnabledByDefault() {
         return enabledByDefault;
+    }
+
+    public boolean isVisibleByDefault() {
+        return visibleByDefault;
     }
 
     public @Nullable Device getDevice() {

@@ -1,0 +1,515 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="bydbatterybox"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<channel-type id="state-of-charge">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>State of Charge</label>
+		<tags>
+			<tag>Measurement</tag>
+			<tag>StateOfCharge</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %%"/>
+	</channel-type>
+
+	<channel-type id="state-of-health">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>State of Health</label>
+		<description>Remaining capacity relative to the nominal capacity, as estimated by the battery.</description>
+		<tags>
+			<tag>Measurement</tag>
+		</tags>
+		<state readOnly="true" pattern="%.0f %%"/>
+	</channel-type>
+
+	<channel-type id="voltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Voltage</label>
+		<tags>
+			<tag>Measurement</tag>
+			<tag>Voltage</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="voltage-calculated">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Voltage</label>
+		<description>Calculated from the cell voltages.</description>
+		<tags>
+			<tag>Calculation</tag>
+			<tag>Voltage</tag>
+		</tags>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+
+	<channel-type id="current">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Current</label>
+		<description>Battery current. Positive while discharging, negative while charging.</description>
+		<tags>
+			<tag>Measurement</tag>
+			<tag>Current</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="power">
+		<item-type>Number:Power</item-type>
+		<label>Power</label>
+		<description>Current multiplied by output voltage. Positive while discharging, negative while charging.</description>
+		<tags>
+			<tag>Calculation</tag>
+			<tag>Power</tag>
+		</tags>
+		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
+
+	<channel-type id="cell-voltage">
+		<item-type unitHint="mV">Number:ElectricPotential</item-type>
+		<label>Cell Voltage</label>
+		<tags>
+			<tag>Measurement</tag>
+			<tag>Voltage</tag>
+		</tags>
+		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
+
+	<channel-type id="cell-voltage-calculated">
+		<item-type unitHint="mV">Number:ElectricPotential</item-type>
+		<label>Cell Voltage</label>
+		<description>Calculated from the cell voltages.</description>
+		<tags>
+			<tag>Calculation</tag>
+			<tag>Voltage</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="cell-number">
+		<item-type>Number</item-type>
+		<label>Cell Number</label>
+		<description>1-based number of the cell or sensor within the tower.</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Temperature</label>
+		<tags>
+			<tag>Measurement</tag>
+			<tag>Temperature</tag>
+		</tags>
+		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
+
+	<channel-type id="temperature-calculated">
+		<item-type>Number:Temperature</item-type>
+		<label>Temperature</label>
+		<tags>
+			<tag>Calculation</tag>
+			<tag>Temperature</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="energy">
+		<item-type unitHint="kWh">Number:Energy</item-type>
+		<label>Energy</label>
+		<tags>
+			<tag>Measurement</tag>
+			<tag>Energy</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="energy-calculated">
+		<item-type unitHint="kWh">Number:Energy</item-type>
+		<label>Energy</label>
+		<tags>
+			<tag>Calculation</tag>
+			<tag>Energy</tag>
+		</tags>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+
+	<channel-type id="efficiency">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Efficiency</label>
+		<description>Lifetime discharged energy divided by lifetime charged energy.</description>
+		<tags>
+			<tag>Calculation</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %%"/>
+	</channel-type>
+
+	<channel-type id="tower-efficiency" advanced="true">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Efficiency</label>
+		<description>Lifetime discharged energy of the tower divided by its lifetime charged energy.</description>
+		<tags>
+			<tag>Calculation</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %%"/>
+	</channel-type>
+
+	<channel-type id="module-balancing-cells" advanced="true">
+		<item-type>Number</item-type>
+		<label>Balancing Cells</label>
+		<description>Number of cells of the module currently being balanced.</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="balancing-cell-numbers" advanced="true">
+		<item-type>String</item-type>
+		<label>Balancing Cell Numbers</label>
+		<description>Numbers of the cells of the module currently being balanced, e.g. "5, 17", or "None".</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="balancing-cells">
+		<item-type>Number</item-type>
+		<label>Balancing Cells</label>
+		<description>Number of cells currently being balanced.</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="alarm">
+		<item-type>Switch</item-type>
+		<label>Alarm</label>
+		<tags>
+			<tag>Alarm</tag>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="status-text">
+		<item-type>String</item-type>
+		<label>Status Text</label>
+		<tags>
+			<tag>Status</tag>
+			<tag>Info</tag>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="timestamp">
+		<item-type>DateTime</item-type>
+		<label>Timestamp</label>
+		<tags>
+			<tag>Status</tag>
+			<tag>Timestamp</tag>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="clock-offset">
+		<item-type unitHint="s">Number:Time</item-type>
+		<label>BMU Clock Offset</label>
+		<description>Deviation of the battery clock, read as UTC, from the openHAB clock, as measured in the last reading.
+			Positive if the battery clock is ahead. The times of the event log are corrected by the deviation pinned when the
+			Thing read the battery for the first time, which this value only matches as long as the clock does not
+			move.</description>
+		<tags>
+			<tag>Measurement</tag>
+		</tags>
+		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
+
+	<channel-type id="event">
+		<kind>trigger</kind>
+		<label>Event</label>
+		<description>Fired once for every new event log entry. The payload is the source and the event code, e.g. BMU:32 or
+			BMS1:7.</description>
+		<event>
+			<options>
+				<option value="BMU:0">BMU: Power on</option>
+				<option value="BMU:1">BMU: Power off</option>
+				<option value="BMU:2">BMU: Events record</option>
+				<option value="BMU:22">BMU: Firmware update started</option>
+				<option value="BMU:23">BMU: Firmware update finished</option>
+				<option value="BMU:24">BMU: Firmware update failed</option>
+				<option value="BMU:25">BMU: Serial number changed</option>
+				<option value="BMU:26">BMU: Current calibration</option>
+				<option value="BMU:27">BMU: Battery voltage calibration</option>
+				<option value="BMU:28">BMU: Pack voltage calibration</option>
+				<option value="BMU:29">BMU: SoC/SoH calibration</option>
+				<option value="BMU:32">BMU: System status changed</option>
+				<option value="BMU:33">BMU: BMS firmware erased</option>
+				<option value="BMU:34">BMU: BMS update started</option>
+				<option value="BMU:35">BMU: BMS update done</option>
+				<option value="BMU:36">BMU: Functional safety info</option>
+				<option value="BMU:38">BMU: SOP info</option>
+				<option value="BMU:39">BMU: BCU hardware failure</option>
+				<option value="BMU:40">BMU: BMS firmware list</option>
+				<option value="BMU:41">BMU: MCU list of BMS</option>
+				<option value="BMU:101">BMU: Firmware update started</option>
+				<option value="BMU:102">BMU: Firmware update successful</option>
+				<option value="BMU:103">BMU: Firmware update failed</option>
+				<option value="BMU:104">BMU: Switched to the other firmware section</option>
+				<option value="BMU:105">BMU: Parameter table update</option>
+				<option value="BMU:106">BMU: Serial number changed</option>
+				<option value="BMU:111">BMU: Date/time calibration</option>
+				<option value="BMU:112">BMU: BMS disconnected from BMU</option>
+				<option value="BMU:113">BMU: MU firmware reset</option>
+				<option value="BMU:114">BMU: BMU watchdog reset</option>
+				<option value="BMU:115">BMU: Pre-charge failed</option>
+				<option value="BMU:116">BMU: Address registration failed</option>
+				<option value="BMU:117">BMU: Parameter table load failed</option>
+				<option value="BMU:118">BMU: System timing log</option>
+				<option value="BMU:120">BMU: Parameter table update finished</option>
+				<option value="BMS1:0">BMS 1: Power on</option>
+				<option value="BMS1:1">BMS 1: Power off</option>
+				<option value="BMS1:2">BMS 1: Events record</option>
+				<option value="BMS1:3">BMS 1: Timing record</option>
+				<option value="BMS1:4">BMS 1: Start charging</option>
+				<option value="BMS1:5">BMS 1: Stop charging</option>
+				<option value="BMS1:6">BMS 1: Start discharging</option>
+				<option value="BMS1:7">BMS 1: Stop discharging</option>
+				<option value="BMS1:8">BMS 1: SoC calibration (rough)</option>
+				<option value="BMS1:9">BMS 1: SoC calibration (fine)</option>
+				<option value="BMS1:10">BMS 1: SoC calibration stop</option>
+				<option value="BMS1:11">BMS 1: CAN communication failed</option>
+				<option value="BMS1:12">BMS 1: Serial communication failed</option>
+				<option value="BMS1:13">BMS 1: Pre-charge command received</option>
+				<option value="BMS1:14">BMS 1: Pre-charge successful</option>
+				<option value="BMS1:15">BMS 1: Pre-charge failed</option>
+				<option value="BMS1:16">BMS 1: End SoC calibration started</option>
+				<option value="BMS1:17">BMS 1: Start balancing</option>
+				<option value="BMS1:18">BMS 1: Stop balancing</option>
+				<option value="BMS1:19">BMS 1: Address registered</option>
+				<option value="BMS1:20">BMS 1: System functional safety fault</option>
+				<option value="BMS1:21">BMS 1: Events additional info</option>
+				<option value="BMS1:101">BMS 1: Firmware update started</option>
+				<option value="BMS1:102">BMS 1: Firmware update successful</option>
+				<option value="BMS1:103">BMS 1: Firmware update failed</option>
+				<option value="BMS1:104">BMS 1: Switched to the other firmware section</option>
+				<option value="BMS1:105">BMS 1: Parameter table update</option>
+				<option value="BMS1:106">BMS 1: Serial number changed</option>
+				<option value="BMS1:107">BMS 1: Current calibration</option>
+				<option value="BMS1:108">BMS 1: Battery voltage calibration</option>
+				<option value="BMS1:109">BMS 1: Pack voltage calibration</option>
+				<option value="BMS1:110">BMS 1: SoC/SoH calibration</option>
+				<option value="BMS1:111">BMS 1: Date/time calibration</option>
+				<option value="BMS2:0">BMS 2: Power on</option>
+				<option value="BMS2:1">BMS 2: Power off</option>
+				<option value="BMS2:2">BMS 2: Events record</option>
+				<option value="BMS2:3">BMS 2: Timing record</option>
+				<option value="BMS2:4">BMS 2: Start charging</option>
+				<option value="BMS2:5">BMS 2: Stop charging</option>
+				<option value="BMS2:6">BMS 2: Start discharging</option>
+				<option value="BMS2:7">BMS 2: Stop discharging</option>
+				<option value="BMS2:8">BMS 2: SoC calibration (rough)</option>
+				<option value="BMS2:9">BMS 2: SoC calibration (fine)</option>
+				<option value="BMS2:10">BMS 2: SoC calibration stop</option>
+				<option value="BMS2:11">BMS 2: CAN communication failed</option>
+				<option value="BMS2:12">BMS 2: Serial communication failed</option>
+				<option value="BMS2:13">BMS 2: Pre-charge command received</option>
+				<option value="BMS2:14">BMS 2: Pre-charge successful</option>
+				<option value="BMS2:15">BMS 2: Pre-charge failed</option>
+				<option value="BMS2:16">BMS 2: End SoC calibration started</option>
+				<option value="BMS2:17">BMS 2: Start balancing</option>
+				<option value="BMS2:18">BMS 2: Stop balancing</option>
+				<option value="BMS2:19">BMS 2: Address registered</option>
+				<option value="BMS2:20">BMS 2: System functional safety fault</option>
+				<option value="BMS2:21">BMS 2: Events additional info</option>
+				<option value="BMS2:101">BMS 2: Firmware update started</option>
+				<option value="BMS2:102">BMS 2: Firmware update successful</option>
+				<option value="BMS2:103">BMS 2: Firmware update failed</option>
+				<option value="BMS2:104">BMS 2: Switched to the other firmware section</option>
+				<option value="BMS2:105">BMS 2: Parameter table update</option>
+				<option value="BMS2:106">BMS 2: Serial number changed</option>
+				<option value="BMS2:107">BMS 2: Current calibration</option>
+				<option value="BMS2:108">BMS 2: Battery voltage calibration</option>
+				<option value="BMS2:109">BMS 2: Pack voltage calibration</option>
+				<option value="BMS2:110">BMS 2: SoC/SoH calibration</option>
+				<option value="BMS2:111">BMS 2: Date/time calibration</option>
+				<option value="BMS3:0">BMS 3: Power on</option>
+				<option value="BMS3:1">BMS 3: Power off</option>
+				<option value="BMS3:2">BMS 3: Events record</option>
+				<option value="BMS3:3">BMS 3: Timing record</option>
+				<option value="BMS3:4">BMS 3: Start charging</option>
+				<option value="BMS3:5">BMS 3: Stop charging</option>
+				<option value="BMS3:6">BMS 3: Start discharging</option>
+				<option value="BMS3:7">BMS 3: Stop discharging</option>
+				<option value="BMS3:8">BMS 3: SoC calibration (rough)</option>
+				<option value="BMS3:9">BMS 3: SoC calibration (fine)</option>
+				<option value="BMS3:10">BMS 3: SoC calibration stop</option>
+				<option value="BMS3:11">BMS 3: CAN communication failed</option>
+				<option value="BMS3:12">BMS 3: Serial communication failed</option>
+				<option value="BMS3:13">BMS 3: Pre-charge command received</option>
+				<option value="BMS3:14">BMS 3: Pre-charge successful</option>
+				<option value="BMS3:15">BMS 3: Pre-charge failed</option>
+				<option value="BMS3:16">BMS 3: End SoC calibration started</option>
+				<option value="BMS3:17">BMS 3: Start balancing</option>
+				<option value="BMS3:18">BMS 3: Stop balancing</option>
+				<option value="BMS3:19">BMS 3: Address registered</option>
+				<option value="BMS3:20">BMS 3: System functional safety fault</option>
+				<option value="BMS3:21">BMS 3: Events additional info</option>
+				<option value="BMS3:101">BMS 3: Firmware update started</option>
+				<option value="BMS3:102">BMS 3: Firmware update successful</option>
+				<option value="BMS3:103">BMS 3: Firmware update failed</option>
+				<option value="BMS3:104">BMS 3: Switched to the other firmware section</option>
+				<option value="BMS3:105">BMS 3: Parameter table update</option>
+				<option value="BMS3:106">BMS 3: Serial number changed</option>
+				<option value="BMS3:107">BMS 3: Current calibration</option>
+				<option value="BMS3:108">BMS 3: Battery voltage calibration</option>
+				<option value="BMS3:109">BMS 3: Pack voltage calibration</option>
+				<option value="BMS3:110">BMS 3: SoC/SoH calibration</option>
+				<option value="BMS3:111">BMS 3: Date/time calibration</option>
+			</options>
+		</event>
+	</channel-type>
+
+	<channel-type id="event-details" advanced="true">
+		<kind>trigger</kind>
+		<label>Event Details</label>
+		<description>Fired once for every new event log entry, after the event channel. The payload is a JSON object with the
+			time of the entry, the identifier of the event trigger, the source, the event, its reason, the values the
+			entry
+			carries and the full text. Members an entry does not have are left out; the documentation of the
+			binding lists them.</description>
+		<event/>
+	</channel-type>
+
+	<channel-type id="bmu-event" advanced="true">
+		<item-type>Number</item-type>
+		<label>BMU Event</label>
+		<description>Code of the newest entry of the event log of the BMU. Updated from the event log, so it follows the log
+			interval and not the refresh interval. The binding also publishes it as a time series, so that a persistence service
+			that can store historic values records every entry at the time the battery logged it.</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true" pattern="%d">
+			<options>
+				<option value="0">Power on</option>
+				<option value="1">Power off</option>
+				<option value="2">Events record</option>
+				<option value="22">Firmware update started</option>
+				<option value="23">Firmware update finished</option>
+				<option value="24">Firmware update failed</option>
+				<option value="25">Serial number changed</option>
+				<option value="26">Current calibration</option>
+				<option value="27">Battery voltage calibration</option>
+				<option value="28">Pack voltage calibration</option>
+				<option value="29">SoC/SoH calibration</option>
+				<option value="32">System status changed</option>
+				<option value="33">BMS firmware erased</option>
+				<option value="34">BMS update started</option>
+				<option value="35">BMS update done</option>
+				<option value="36">Functional safety info</option>
+				<option value="38">SOP info</option>
+				<option value="39">BCU hardware failure</option>
+				<option value="40">BMS firmware list</option>
+				<option value="41">MCU list of BMS</option>
+				<option value="101">Firmware update started</option>
+				<option value="102">Firmware update successful</option>
+				<option value="103">Firmware update failed</option>
+				<option value="104">Switched to the other firmware section</option>
+				<option value="105">Parameter table update</option>
+				<option value="106">Serial number changed</option>
+				<option value="111">Date/time calibration</option>
+				<option value="112">BMS disconnected from BMU</option>
+				<option value="113">MU firmware reset</option>
+				<option value="114">BMU watchdog reset</option>
+				<option value="115">Pre-charge failed</option>
+				<option value="116">Address registration failed</option>
+				<option value="117">Parameter table load failed</option>
+				<option value="118">System timing log</option>
+				<option value="120">Parameter table update finished</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="bms-event" advanced="true">
+		<item-type>Number</item-type>
+		<label>Event</label>
+		<description>Code of the newest entry of the event log of the tower. Updated from the event log, so it follows the log
+			interval and not the refresh interval. The binding also publishes it as a time series, so that a persistence service
+			that can store historic values records every entry at the time the battery logged it.</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true" pattern="%d">
+			<options>
+				<option value="0">Power on</option>
+				<option value="1">Power off</option>
+				<option value="2">Events record</option>
+				<option value="3">Timing record</option>
+				<option value="4">Start charging</option>
+				<option value="5">Stop charging</option>
+				<option value="6">Start discharging</option>
+				<option value="7">Stop discharging</option>
+				<option value="8">SoC calibration (rough)</option>
+				<option value="9">SoC calibration (fine)</option>
+				<option value="10">SoC calibration stop</option>
+				<option value="11">CAN communication failed</option>
+				<option value="12">Serial communication failed</option>
+				<option value="13">Pre-charge command received</option>
+				<option value="14">Pre-charge successful</option>
+				<option value="15">Pre-charge failed</option>
+				<option value="16">End SoC calibration started</option>
+				<option value="17">Start balancing</option>
+				<option value="18">Stop balancing</option>
+				<option value="19">Address registered</option>
+				<option value="20">System functional safety fault</option>
+				<option value="21">Events additional info</option>
+				<option value="101">Firmware update started</option>
+				<option value="102">Firmware update successful</option>
+				<option value="103">Firmware update failed</option>
+				<option value="104">Switched to the other firmware section</option>
+				<option value="105">Parameter table update</option>
+				<option value="106">Serial number changed</option>
+				<option value="107">Current calibration</option>
+				<option value="108">Battery voltage calibration</option>
+				<option value="109">Pack voltage calibration</option>
+				<option value="110">SoC/SoH calibration</option>
+				<option value="111">Date/time calibration</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="system-state" advanced="true">
+		<item-type>Number</item-type>
+		<label>System State</label>
+		<description>State the battery reported with its last change of the system state. No other part of the protocol
+			carries this value, so it stays undefined until the event log holds a change of it. Updated from the event log, so it
+			follows the log interval and not the refresh interval. The binding also publishes it as a time series, so that a
+			persistence service that can store historic values records every entry at the time the battery logged it.</description>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true" pattern="%d">
+			<options>
+				<option value="0">Standby</option>
+				<option value="1">Inactive</option>
+				<option value="2">Black start</option>
+				<option value="3">Active</option>
+				<option value="4">Fault</option>
+				<option value="5">Updating</option>
+				<option value="6">Shutdown</option>
+				<option value="7">Pre-charge</option>
+				<option value="8">Battery check</option>
+				<option value="9">Address assignment</option>
+				<option value="10">Loading parameters</option>
+				<option value="11">Initialisation</option>
+			</options>
+		</state>
+	</channel-type>
+
+</thing:thing-descriptions>

@@ -22,6 +22,7 @@ import org.openhab.binding.homeassistant.internal.HomeAssistantStateDescriptionP
 import org.openhab.binding.mqtt.generic.MqttChannelStateDescriptionProvider;
 import org.openhab.binding.mqtt.generic.MqttChannelTypeProvider;
 import org.openhab.core.i18n.UnitProvider;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.binding.BaseThingHandlerFactory;
@@ -47,6 +48,7 @@ public class HomeAssistantThingHandlerFactory extends BaseThingHandlerFactory {
     private final MqttChannelStateDescriptionProvider stateDescriptionProvider;
     private final ChannelTypeRegistry channelTypeRegistry;
     private final UnitProvider unitProvider;
+    private final HttpClientFactory httpClientFactory;
     private final Gson gson;
     private final HomeAssistantPythonBridge python;
 
@@ -58,11 +60,12 @@ public class HomeAssistantThingHandlerFactory extends BaseThingHandlerFactory {
     public HomeAssistantThingHandlerFactory(final @Reference MqttChannelTypeProvider typeProvider,
             final @Reference HomeAssistantStateDescriptionProvider stateDescriptionProvider,
             final @Reference ChannelTypeRegistry channelTypeRegistry, final @Reference UnitProvider unitProvider,
-            final @Reference HomeAssistantPythonBridge python) {
+            final @Reference HomeAssistantPythonBridge python, final @Reference HttpClientFactory httpClientFactory) {
         this.typeProvider = typeProvider;
         this.stateDescriptionProvider = stateDescriptionProvider;
         this.channelTypeRegistry = channelTypeRegistry;
         this.unitProvider = unitProvider;
+        this.httpClientFactory = httpClientFactory;
         this.gson = new Gson();
         this.python = python;
 
@@ -90,7 +93,7 @@ public class HomeAssistantThingHandlerFactory extends BaseThingHandlerFactory {
 
         if (supportsThingType(thingTypeUID)) {
             return new HomeAssistantThingHandler(thing, this, typeProvider, stateDescriptionProvider,
-                    channelTypeRegistry, gson, python, unitProvider, 10000, 2000);
+                    channelTypeRegistry, gson, python, unitProvider, httpClientFactory, 10000, 2000);
         }
         return null;
     }

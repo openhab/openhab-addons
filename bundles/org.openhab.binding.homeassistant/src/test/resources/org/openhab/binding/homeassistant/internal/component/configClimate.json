@@ -33,8 +33,8 @@
   "mode_state_template": "z",
   "mode_state_topic": "A",
   "modes": [
-    "B1",
-    "B2"
+    "heat",
+    "off"
   ],
   "swing_mode_command_template": "C",
   "swing_mode_command_topic": "D",

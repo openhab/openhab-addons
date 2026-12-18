@@ -23,9 +23,7 @@ import org.openhab.binding.netatmo.internal.api.data.ModuleType;
 import org.openhab.binding.netatmo.internal.api.data.NetatmoConstants.VideoStatus;
 import org.openhab.binding.netatmo.internal.api.dto.Event;
 import org.openhab.binding.netatmo.internal.api.dto.HomeEvent;
-import org.openhab.binding.netatmo.internal.api.dto.NAObject;
 import org.openhab.binding.netatmo.internal.utils.ChannelTypeUtils;
-import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -55,7 +53,7 @@ public class EventChannelHelper extends ChannelHelper {
     }
 
     @Override
-    public void setNewData(@Nullable NAObject data) {
+    public void setNewData(Object data) {
         if (data instanceof Event event && !event.getEventType().validFor(moduleType)) {
             return;
         }
@@ -67,7 +65,7 @@ public class EventChannelHelper extends ChannelHelper {
         return switch (channelId) {
             case CHANNEL_EVENT_TYPE -> toStringType(event.getEventType());
             case CHANNEL_EVENT_MESSAGE -> toStringType(event.getName());
-            case CHANNEL_EVENT_TIME -> new DateTimeType(event.getTime());
+            case CHANNEL_EVENT_TIME -> toDateTimeType(event.getTime());
             case CHANNEL_EVENT_PERSON_ID -> toStringType(event.getPersonId());
             case CHANNEL_EVENT_CAMERA_ID -> toStringType(event.getCameraId());
             case CHANNEL_EVENT_SUBTYPE ->
@@ -85,13 +83,10 @@ public class EventChannelHelper extends ChannelHelper {
     @Override
     protected @Nullable State internalGetHomeEvent(String channelId, @Nullable String groupId, HomeEvent event) {
         String videoId = event.getVideoId();
-        if (videoId == null) {
-            return null;
-        }
         return switch (channelId) {
             case CHANNEL_EVENT_VIDEO_STATUS -> toStringType(event.getVideoStatus());
-            case CHANNEL_EVENT_VIDEO_LOCAL_URL -> getStreamURL(true, event.getVideoId(), event.getVideoStatus());
-            case CHANNEL_EVENT_VIDEO_VPN_URL -> getStreamURL(false, event.getVideoId(), event.getVideoStatus());
+            case CHANNEL_EVENT_VIDEO_LOCAL_URL -> getStreamURL(true, videoId, event.getVideoStatus());
+            case CHANNEL_EVENT_VIDEO_VPN_URL -> getStreamURL(false, videoId, event.getVideoStatus());
             default -> null;
         };
     }

@@ -41,11 +41,14 @@ public class HumidityChannelHelper extends ChannelHelper {
     @Override
     protected @Nullable State internalGetDashboard(String channelId, Dashboard dashboard) {
         return switch (channelId) {
-            case CHANNEL_HUMIDEX -> new DecimalType(humidex(dashboard.getTemperature(), dashboard.getHumidity()));
-            case CHANNEL_HUMIDEX_SCALE ->
-                new DecimalType(humidexScale(humidex(dashboard.getTemperature(), dashboard.getHumidity())));
+            case CHANNEL_HUMIDEX -> new DecimalType(toHumidex(dashboard));
+            case CHANNEL_HUMIDEX_SCALE -> new DecimalType(humidexScale(toHumidex(dashboard)));
             case CHANNEL_VALUE -> toQuantityType(dashboard.getHumidity(), MeasureClass.HUMIDITY);
-            default -> null;
+            default -> super.internalGetDashboard(channelId, dashboard);
         };
+    }
+
+    private double toHumidex(Dashboard dashboard) {
+        return humidex(dashboard.getTemperature(), dashboard.getHumidity());
     }
 }

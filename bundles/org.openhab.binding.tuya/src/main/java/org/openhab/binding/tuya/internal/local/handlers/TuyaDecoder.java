@@ -20,7 +20,6 @@ import static org.openhab.binding.tuya.internal.local.CommandType.SESS_KEY_NEG_R
 import static org.openhab.binding.tuya.internal.local.CommandType.STATUS;
 import static org.openhab.binding.tuya.internal.local.CommandType.UDP;
 import static org.openhab.binding.tuya.internal.local.CommandType.UDP_NEW;
-import static org.openhab.binding.tuya.internal.local.ProtocolVersion.V3_3;
 import static org.openhab.binding.tuya.internal.local.ProtocolVersion.V3_4;
 import static org.openhab.binding.tuya.internal.local.ProtocolVersion.V3_5;
 import static org.openhab.binding.tuya.internal.local.TuyaDevice.*;
@@ -184,14 +183,18 @@ public class TuyaDecoder extends ByteToMessageDecoder {
             return;
         }
 
-        if (Arrays.equals(Arrays.copyOfRange(payload, 0, protocol.getBytes().length), protocol.getBytes())) {
-            if (protocol == V3_3) {
-                // Remove 3.3 header
-                payload = Arrays.copyOfRange(payload, 15, payload.length);
-            } else {
-                payload = Base64.getDecoder().decode(Arrays.copyOfRange(payload, 19, payload.length));
-            }
-        }
+        boolean versionHeader = Arrays.equals(Arrays.copyOfRange(payload, 0, protocol.getBytes().length),
+                protocol.getBytes());
+        payload = switch (protocol) {
+            // "3.1", 16 bytes MD5 digest, then the Base64 encoded payload
+            case V3_1 ->
+                versionHeader ? Base64.getDecoder().decode(Arrays.copyOfRange(payload, 19, payload.length)) : payload;
+            // "3.3" and 12 bytes, then the binary payload
+            case V3_3 -> versionHeader ? Arrays.copyOfRange(payload, 15, payload.length) : payload;
+            // The version header is part of the encrypted payload and removed after decryption. The raw payload is
+            // ciphertext (3.4) or starts with the GCM nonce (3.5), so it can start with the version bytes by chance.
+            case V3_4, V3_5 -> payload;
+        };
 
         MessageWrapper<?> m;
         String decodedString;

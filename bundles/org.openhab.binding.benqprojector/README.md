@@ -39,6 +39,8 @@ The `projector-tcp` thing has the following configuration parameters:
 Some notes:
 
 - If using a serial port connection, the baud rate in the projector OSD menu must be set to 9600 bps.
+- The control port on most BenQ projectors is a male DE-9 connector that requires a "null modem" or "crossover" cable to connect to a serial port or USB to serial adapter.
+- On some models the control port may instead be an 8-pin Mini-DIN connector which requires the appropriate serial adapter cable.
 - The _source_, _picturemode_ and _aspectratio_ channels include state options with the most commonly used settings.
 - Not all pre-defined state options will be usable if your particular projector does support a given option.
 - If your projector has an option that is not in the available state options, the string code to access that option will be displayed by the channel when that option is selected by the remote control.

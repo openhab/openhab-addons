@@ -12,21 +12,26 @@
  */
 package org.openhab.binding.fineoffsetweatherstation.internal.service;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
+import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.fineoffsetweatherstation.internal.FineOffsetGatewayConfiguration;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.SensorGatewayBinding;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.MeasuredValue;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.SensorDevice;
 import org.openhab.binding.fineoffsetweatherstation.internal.domain.response.SystemInfo;
 import org.openhab.binding.fineoffsetweatherstation.internal.handler.ThingStatusListener;
-import org.openhab.core.io.net.http.HttpUtil;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 
@@ -37,18 +42,37 @@ import org.openhab.core.thing.ThingStatusDetail;
  * objects the TCP services produce, so the handler does not need to know which transport is in use.
  *
  * @author Andreas Berger - Initial contribution
+ * @author Christopher Smith - Shared HTTP client, MAC address
  */
 @NonNullByDefault
 public class EcowittHttpGatewayQueryService extends GatewayQueryService {
 
-    private static final int TIMEOUT_MS = 5000;
     private static final int MAX_SENSOR_PAGES = 8;
 
     private final EcowittDataParser parser = new EcowittDataParser();
+    private final HttpClient httpClient;
+    /** Whether the last request timed out, as opposed to being refused or answered; only used by the refresh job. */
+    private boolean lastRequestTimedOut;
+    /** The names the user gave the sensors, from the last live data. */
+    private volatile Map<SensorGatewayBinding, String> sensorNames = Map.of();
+
+    /**
+     * The highest page that a gateway without an advertised page count has answered with a sensor page. Only used by
+     * the refresh job.
+     */
+    private int highestUnadvertisedPageRead = 1;
 
     public EcowittHttpGatewayQueryService(FineOffsetGatewayConfiguration config,
-            @Nullable ThingStatusListener thingStatusListener) {
+            @Nullable ThingStatusListener thingStatusListener, HttpClient httpClient) {
         super(config, thingStatusListener);
+        this.httpClient = httpClient;
+    }
+
+    @Override
+    public @Nullable String getMacAddress() {
+        // the response also holds the Wi-Fi password, so it must not be logged
+        String response = get("get_network_info", false);
+        return response == null ? null : parser.parseMacAddress(response);
     }
 
     @Override
@@ -58,23 +82,47 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
     }
 
     @Override
-    public Map<SensorGatewayBinding, SensorDevice> getRegisteredSensors() {
+    public @Nullable Map<SensorGatewayBinding, SensorDevice> getRegisteredSensors() {
         String version = get("get_version");
         if (version == null) {
-            return Map.of();
+            return null;
         }
+        boolean advertised = parser.parseAdvertisedSensorPageCount(version) != null;
         int pageCount = Math.min(parser.parseSensorPageCount(version), MAX_SENSOR_PAGES);
         @Nullable
         SystemInfo systemInfo = fetchSystemInfo();
-        boolean useWh24 = systemInfo != null && systemInfo.isUseWh24();
+        // null if unknown: then the outdoor unit at index 0 cannot be told apart (WH24 or WH65)
+        Boolean useWh24 = systemInfo == null ? null : systemInfo.isUseWh24();
         List<String> pages = new ArrayList<>();
         for (int page = 1; page <= pageCount; page++) {
             String response = get("get_sensors_info?page=" + page);
-            if (response != null) {
-                pages.add(response);
+            if (!advertised && page > 1) {
+                if (response == null || !parser.isSensorPage(response)) {
+                    if (page > highestUnadvertisedPageRead && (response != null || !lastRequestTimedOut)) {
+                        // the page count is only assumed: a gateway refusing a page it never answered, or answering it
+                        // with something other than a page, has no more pages
+                        break;
+                    }
+                    // a timeout, or a failure on a page answered before, may hide sensors that are still paired
+                    return null;
+                }
+                highestUnadvertisedPageRead = Math.max(highestUnadvertisedPageRead, page);
             }
+            if (response == null) {
+                // a missing page would make its sensors look unpaired
+                return null;
+            }
+            pages.add(response);
         }
-        return parser.parseSensors(pages, useWh24);
+        Map<SensorGatewayBinding, SensorDevice> sensors = parser.parseSensors(pages, useWh24);
+        if (sensors == null) {
+            return null;
+        }
+        // the sensor list only has generic names; the ones the user gave are in the live data
+        Map<SensorGatewayBinding, String> names = sensorNames;
+        Map<SensorGatewayBinding, SensorDevice> named = new LinkedHashMap<>();
+        sensors.forEach((binding, device) -> named.put(binding, device.withName(names.get(binding))));
+        return named;
     }
 
     @Override
@@ -89,6 +137,7 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
         if (response == null) {
             return null;
         }
+        sensorNames = parser.parseSensorNames(response);
         return parser.parseLiveData(response);
     }
 
@@ -101,16 +150,36 @@ public class EcowittHttpGatewayQueryService extends GatewayQueryService {
     }
 
     private @Nullable String get(String endpoint) {
+        return get(endpoint, true);
+    }
+
+    private @Nullable String get(String endpoint, boolean logResponse) {
         String url = "http://" + config.ip + "/" + endpoint;
+        String error;
+        lastRequestTimedOut = false;
         try {
-            String response = HttpUtil.executeUrl("GET", url, TIMEOUT_MS);
-            updateThingStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
-            logger.trace("GET {} -> {}", url, response);
-            return response;
-        } catch (IOException e) {
-            logger.debug("GET {} failed: {}", url, e.getMessage());
-            updateThingStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            ContentResponse response = httpClient.newRequest(url).timeout(config.timeout, TimeUnit.SECONDS).send();
+            if (response.getStatus() == HttpStatus.OK_200) {
+                String content = response.getContentAsString();
+                updateThingStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
+                if (logResponse) {
+                    logger.trace("GET {} -> {}", url, content);
+                }
+                return content;
+            }
+            error = "HTTP " + response.getStatus();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return null;
+        } catch (TimeoutException e) {
+            lastRequestTimedOut = true;
+            error = "Request timed out";
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            error = cause == null ? e.getMessage() : cause.getMessage();
         }
+        logger.debug("GET {} failed: {}", url, error);
+        updateThingStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, error);
+        return null;
     }
 }

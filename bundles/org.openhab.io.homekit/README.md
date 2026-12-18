@@ -3,7 +3,7 @@
 This is an add-on that exposes your openHAB system as a bridge over the HomeKit protocol.
 
 This integration **exports** openHAB Items to a HomeKit controller, so you can control openHAB from the Home app on Apple devices.
-Do not confuse this with the HomeKit **binding** (<https://www.openhab.org/addons/bindings/homekit/>) which **imports** data from HomeKit accessories so that you can control them directly from openHAB.
+Do not confuse this with the [HomeKit **binding**](/addons/bindings/homekit/) which **imports** data from HomeKit accessories so that you can control them directly from openHAB.
 
 Using this add-on, you will be able to control your openHAB system using Apple's Siri, or any of a number of HomeKit enabled iOS apps.
 In order to do so, you will need to make some configuration changes.
@@ -120,7 +120,7 @@ Some settings are only visible in UI if the checkbox "Show advanced" is activate
 
 ## Item Configuration
 
-After setting the global configuration, you will need to tag your [openHAB items](https://www.openhab.org/docs/configuration/items.html) for HomeKit with an accessory type.
+After setting the global configuration, you will need to tag your [openHAB items](/docs/configuration/items.html) for HomeKit with an accessory type.
 For our purposes, you may consider HomeKit accessories to be of two types: simple and complex.
 
 A simple accessory will be mapped to a single openHAB item, e.g., HomeKit lighting can represent an openHAB Switch, Dimmer, or Color item.
@@ -128,7 +128,14 @@ A complex accessory will be made up of multiple openHAB items, e.g., HomeKit The
 Complex accessories require a tag on a Group Item indicating the accessory type, as well as tags on the items it composes.
 
 A HomeKit accessory has mandatory and optional characteristics (listed below in the table).
-The mapping between openHAB items and HomeKit accessory and characteristics is done by means of [metadata](https://www.openhab.org/docs/concepts/items.html#item-metadata).
+The mapping between openHAB items and HomeKit accessory and characteristics is done by means of [metadata](/docs/concepts/items.html#item-metadata).
+
+For simple items whose HomeKit metadata contains only `Lighting`, Brightness is automatically linked for Dimmer and Color items, and Hue and Saturation are also linked for Color items.
+For a Dimmer item with only `Fan`, RotationSpeed is automatically linked.
+This also applies to groups with a corresponding base item type.
+Metadata configuration settings such as `Name` and `Manufacturer` do not disable these automatic links.
+Explicitly linking any characteristics disables these automatic optional links; for example, use `Lighting,Lighting.OnState` to expose only the power control.
+Groups without a base item continue to use explicitly configured member characteristics.
 
 If the first word of the item name matches the room name in the Home app, the Home app will hide it.
 E.g., an item with the name "Kitchen Light" will be shown in the "Kitchen" room as "Light". This is the recommended naming convention for HomeKit items and rooms.
@@ -319,7 +326,7 @@ However, some dimmer devices, for example, do not expect brightness on "ON" even
 In order to support different devices, the HomeKit integration can filter some events. Which events should be filtered is defined via the dimmerMode configuration.
 
 ```java
-Dimmer dimmer_light   "Dimmer Light"     {homekit="Lighting, Lighting.Brightness" [dimmerMode="<mode>"]}
+Dimmer dimmer_light   "Dimmer Light"     {homekit="Lighting" [dimmerMode="<mode>"]}
 ```
 
 The following modes are supported:
@@ -332,9 +339,9 @@ The following modes are supported:
 Examples:
 
  ```java
- Dimmer dimmer_light_1   "Dimmer Light 1"     {homekit="Lighting, Lighting.Brightness" [dimmerMode="filterOn"]}
- Dimmer dimmer_light_2   "Dimmer Light 2"     {homekit="Lighting, Lighting.Brightness" [dimmerMode="filterBrightness100"]}
- Dimmer dimmer_light_3   "Dimmer Light 3"     {homekit="Lighting, Lighting.Brightness" [dimmerMode="filterOnExceptBrightness100"]}
+ Dimmer dimmer_light_1   "Dimmer Light 1"     {homekit="Lighting" [dimmerMode="filterOn"]}
+ Dimmer dimmer_light_2   "Dimmer Light 2"     {homekit="Lighting" [dimmerMode="filterBrightness100"]}
+ Dimmer dimmer_light_3   "Dimmer Light 3"     {homekit="Lighting" [dimmerMode="filterOnExceptBrightness100"]}
  ```
 
 ### Color Temperature
@@ -1024,8 +1031,8 @@ See the sample below for example items:
 
 ```java
 Color           color_light_single         "Color Light Single"                                        {homekit="Lighting"}
-Color           color_light_dimmable       "Legacy Color Light Dimmable"                               {homekit="Lighting, Lighting.Brightness"}
-Color           color_light_hue            "Legacy Color Light Hue"                                    {homekit="Lighting, Lighting.Hue, Lighting.Brightness, Lighting.Saturation"}
+Color           color_light_dimmable       "Color Light Dimmable"                                      {homekit="Lighting"}
+Color           color_light_hue            "Color Light Hue"                                           {homekit="Lighting"}
 
 Rollershutter   window_covering            "Window Rollershutter"                                      {homekit="WindowCovering"}
 Rollershutter   window_covering_long       "Window Rollershutter long"                                 {homekit="WindowCovering, WindowCovering.CurrentPosition, WindowCovering.TargetPosition, WindowCovering.PositionState"}
@@ -1127,7 +1134,7 @@ String          security_target_state      "Security Target State"              
 HomeKit allows only a single pairing to be established with the bridge.
 This pairing is normally shared across devices via iCloud.
 If you need to establish a new pairing, you will need to clear the existing pairings.
-To do this, you can issue the command `openhab:homekit clearPairings` from the [OSGi console](https://www.openhab.org/docs/administration/console.html).
+To do this, you can issue the command `openhab:homekit clearPairings` from the [OSGi console](/docs/administration/console.html).
 After doing this, you may need to remove the file `$OPENHAB_USERDATA/jsondb/homekit.json` and restart openHAB.
 
 HomeKit requires a unique identifier for each accessory advertised by the bridge.
@@ -1141,7 +1148,7 @@ To prefer the IPv4 network stack, adapt the Java command line arguments to inclu
 Depending on the openHAB installation method, you should modify `start.sh`, `start_debug.sh`, `start.bat`, or `start_debug.bat` (standalone/manual installation) or `EXTRA_JAVA_OPTS` in `/etc/default/openhab2` (Debian installation).
 
 If you encounter any issues with the add-on and need support, it may be important to get detailed logs of your device's communication with openHAB.
-In order to get logs from the underlying library used to implement the HomeKit protocol, enable trace logging using the following commands at [the console](https://www.openhab.org/docs/administration/console.html):
+In order to get logs from the underlying library used to implement the HomeKit protocol, enable trace logging using the following commands at [the console](/docs/administration/console.html):
 
 ```shell
 openhab> log:set TRACE io.github.hapjava
@@ -1193,7 +1200,7 @@ You can verify this with the [Discovery DNS iOS app](https://apps.apple.com/us/a
 There are various reasons this may happen.
 Try the following:
 
-- In [openhab-cli](https://www.openhab.org/docs/administration/console.html), run `openhab:homekit clearPairings`.
+- In [openhab-cli](/docs/administration/console.html), run `openhab:homekit clearPairings`.
   Try again.
 - In the HomeKit settings, change the port, setupId, and PIN.
   Save the settings, then re-open the settings to refresh the QR code.
@@ -1218,7 +1225,7 @@ To resolve:
    If in the GUI, delete the HomeKit metadata for all items associated with the accessory.
 
 1. If you have `useDummyAccessories` enabled, open the
-   [openhab-cli](https://www.openhab.org/docs/administration/console.html).
+   [openhab-cli](/docs/administration/console.html).
    Run `openhab:homekit listDummyAccessories` and
    confirm your item is in the list.
    Once you've confirmed, clear it with `openhab:homekit clearDummyAccessories`.

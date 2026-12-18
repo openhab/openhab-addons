@@ -13,10 +13,9 @@
 package org.openhab.binding.ecovacs.internal.api.impl;
 
 import java.security.KeyStore;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
@@ -55,7 +54,8 @@ import io.netty.handler.ssl.util.SimpleTrustManagerFactory;
 @NonNullByDefault
 public class MqttConnection implements MqttClientDisconnectedListener {
     private final Logger logger = LoggerFactory.getLogger(MqttConnection.class);
-    private final Map<String, MqttEventReceiver> listeners = new HashMap<>();
+    // concurrent, as the disconnect callback must not wait for the lock held while connecting
+    private final Map<String, MqttEventReceiver> listeners = new ConcurrentHashMap<>();
     private @Nullable Mqtt3AsyncClient client;
 
     MqttConnection() {
@@ -154,11 +154,7 @@ public class MqttConnection implements MqttClientDisconnectedListener {
 
         boolean expectedShutdown = source == MqttDisconnectSource.USER && cause instanceof Mqtt3DisconnectException;
         logger.debug("MQTT connection disconnected (source {}, cause {})", source, cause.getMessage());
-        final ArrayList<MqttEventReceiver> listeners;
-        synchronized (this) {
-            listeners = new ArrayList<>(this.listeners.values());
-        }
-        listeners.forEach(listener -> listener.onEventStreamDisconnected(expectedShutdown, cause));
+        listeners.values().forEach(listener -> listener.onEventStreamDisconnected(expectedShutdown, cause));
     }
 
     private TrustManagerFactory createTrustManagerFactory() {

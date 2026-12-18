@@ -1,0 +1,16 @@
+{
+   "extra_params": {
+      "device_type": "NAPlug",
+      "event_type": "temperature_variation_event",
+      "mode": "home",
+      "room_id": "1222222222240",
+      "setpoint": 21,
+      "temperature": 20.5,
+      "ts": 1794124100
+   },
+   "push_type": "device_event",
+   "user_id": "51c55ddddd0035",
+   "device_id": "70:ee:55:99:cc:99",
+   "home_id": "5995959959599595995959959",
+   "home_name": "Orgeval Chauffage"
+}

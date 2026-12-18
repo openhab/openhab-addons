@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 from enum import StrEnum
 import logging
 from numbers import Number
@@ -111,11 +112,14 @@ def ensure_list[_T](value: _T | None) -> list[_T] | list[Any]:
     return [value]
 
 
+_WHITESPACE = re.compile(r"\s")
+
+
 def icon(value: Any) -> str:
     """Validate icon."""
-    str_value = str(value)
+    str_value = str(value).strip()
 
-    if ":" in str_value:
+    if ":" in str_value and not _WHITESPACE.search(str_value):
         return str_value
 
     raise vol.Invalid('Icons should be specified in the form "prefix:name"')
@@ -139,22 +143,56 @@ def string(value: Any) -> str:
     return str(value)
 
 
+_URL_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
 def url(
     value: Any,
-    _schema_list: frozenset = EXTERNAL_URL_PROTOCOL_SCHEMA_LIST,
+    _schema_list: frozenset[UrlProtocolSchema] = EXTERNAL_URL_PROTOCOL_SCHEMA_LIST,
 ) -> str:
-    """Validate an URL."""
-    url_in = str(value)
+    """Validate a URL."""
+    url_in = str(value).strip()
+    # urlparse silently drops embedded tabs and newlines.
+    if _URL_CONTROL_CHARS.search(url_in):
+        raise vol.Invalid("invalid url")
+    try:
+        parsed = urlparse(url_in)
+        _port = parsed.port
+    except ValueError as err:
+        raise vol.Invalid("invalid url") from err
 
-    if urlparse(url_in).scheme in _schema_list:
-        return cast(str, vol.Schema(vol.Url())(url_in))
+    # HTTP clients encode spaces in the userinfo, path and query, but not the host
+    if parsed.scheme not in _schema_list or _WHITESPACE.search(parsed.hostname or ""):
+        raise vol.Invalid("invalid url")
 
-    raise vol.Invalid("invalid url")
+    return cast(str, vol.Schema(vol.Url())(url_in))
 
 
 def configuration_url(value: Any) -> str:
     """Validate an URL that allows the homeassistant schema."""
     return url(value, CONFIGURATION_URL_PROTOCOL_SCHEMA_LIST)
+
+
+_TIME_PERIOD_DICT_SCHEMA = vol.Schema(
+    {
+        unit: vol.Coerce(float)
+        for unit in ("days", "hours", "minutes", "seconds", "milliseconds")
+    }
+)
+
+
+def positive_time_period_dict(value: Any) -> timedelta:
+    """Validate a mapping of time units and convert it to a non-negative duration."""
+    period = _TIME_PERIOD_DICT_SCHEMA(value)
+    if not period:
+        raise vol.Invalid("At least one time period unit is required")
+    try:
+        duration = timedelta(**period)
+    except (OverflowError, ValueError) as err:
+        raise vol.Invalid("Time period is out of range") from err
+    if duration < timedelta(0):
+        raise vol.Invalid("Time period should be positive")
+    return duration
 
 
 def temperature_unit(value: Any) -> UnitOfTemperature:

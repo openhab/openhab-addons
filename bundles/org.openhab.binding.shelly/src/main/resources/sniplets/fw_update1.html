@@ -15,7 +15,8 @@
 	</table>
 	<p/>
 	
-    <form style="padding: 6px 6px;">
+    <form method="post" action="${uri}/fwupdate" style="padding: 6px 6px;">
+        <input type="hidden" name="shellyManagerCsrf" value="{{shellyManagerCsrf}}">
         <p>Please select connection type:</p>
         <input type="radio" name="connection" id="internet" value="internet"/>
             <label for="internet">Device downloads firmware directly from Internet</label><br/>
@@ -24,7 +25,7 @@
         <input type="radio" name="connection" id="custom" value="custom"/>
             <label for="custom">Use custom URL</label>
             <div style="padding-left: 38px;">
-                <input type="text" name = "url" id="url" value="http://" style=" padding: 3px 3px;/>
+                <input type="text" name = "url" id="url" value="http://" style="padding: 3px;">
                     <label for="url">&nbsp;</label>
             </div>
 

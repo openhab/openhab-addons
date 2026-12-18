@@ -398,7 +398,7 @@ The purpose is to indicate an alarm condition if the binding is no longer provid
 
 | Configuration Parameter | Type    | Description                                                                                                                                                                                                              |
 |-------------------------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `timeout`               | text    | Duration after which the Item's state is updated if no data is received from the binding. The default is 1h. The format is the same as used in the [expire parameter](https://www.openhab.org/docs/configuration/items). |
+| `timeout`               | text    | Duration after which the Item's state is updated if no data is received from the binding. The default is 1h. The format is the same as used in the [expire parameter](/docs/configuration/items). |
 | `inverted`              | boolean | Optional. If false (default), the Item's state is initially OFF and changes to ON after the timeout. If true, the behavior is reversed: the initial state is ON, and it changes to OFF after the timeout.                |
 
 ### Inactivity Profile Example
@@ -436,7 +436,7 @@ This will break the steady time frame but reports rapid changes e.g. for power c
 
 | Configuration Parameter | Type    | Description                                                                                                                                         |
 |-------------------------|---------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| `duration`              | text    | Duration of the time frame to collect state updates. See [format examples](https://www.openhab.org/docs/configuration/items.html#parameter-expire). |
+| `duration`              | text    | Duration of the time frame to collect state updates. See [format examples](/docs/configuration/items.html#parameter-expire). |
 | `delta`                 | decimal | Optional: If state change increases or decreases above configured delta it's published immediately.                                                 |
 
 ### Time-weighted Average Profile Example

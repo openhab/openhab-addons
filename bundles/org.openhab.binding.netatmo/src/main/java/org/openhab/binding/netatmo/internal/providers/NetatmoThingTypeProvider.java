@@ -14,6 +14,7 @@ package org.openhab.binding.netatmo.internal.providers;
 
 import static org.openhab.binding.netatmo.internal.NetatmoBindingConstants.*;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -27,8 +28,11 @@ import org.openhab.binding.netatmo.internal.config.NAThingConfiguration;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.binding.ThingTypeProvider;
 import org.openhab.core.thing.i18n.ThingTypeI18nLocalizationService;
+import org.openhab.core.thing.type.ChannelDefinition;
+import org.openhab.core.thing.type.ChannelDefinitionBuilder;
 import org.openhab.core.thing.type.ChannelGroupDefinition;
 import org.openhab.core.thing.type.ChannelGroupTypeUID;
+import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.thing.type.ThingType;
 import org.openhab.core.thing.type.ThingTypeBuilder;
 import org.osgi.framework.Bundle;
@@ -75,6 +79,7 @@ public class NetatmoThingTypeProvider implements ThingTypeProvider {
                 ThingTypeBuilder thingTypeBuilder = ThingTypeBuilder.instance(thingTypeUID, thingTypeUID.toString())
                         .withRepresentationProperty(NAThingConfiguration.ID)
                         .withExtensibleChannelTypeIds(moduleType.getExtensions())
+                        .withChannelDefinitions(getChannelDefinitions(moduleType))
                         .withChannelGroupDefinitions(getGroupDefinitions(moduleType))
                         .withProperties(Map.of(PROPERTY_THING_TYPE_VERSION, moduleType.thingTypeVersion))
                         .withConfigDescriptionURI(moduleType.configDescription);
@@ -96,6 +101,23 @@ public class NetatmoThingTypeProvider implements ThingTypeProvider {
     private List<ChannelGroupDefinition> getGroupDefinitions(ModuleType thingType) {
         return thingType.getGroupTypes().stream().map(groupType -> new ChannelGroupDefinition(toGroupName(groupType),
                 new ChannelGroupTypeUID(BINDING_ID, groupType))).toList();
+    }
+
+    private List<ChannelDefinition> getChannelDefinitions(ModuleType thingType) {
+        List<ChannelDefinition> channels = new ArrayList<>(3);
+
+        if (thingType.supportsPushMode()) {
+            channels.add(buildChannelDef(CHANNEL_PUSH_MODE));
+        }
+        if (thingType.supportsUsbStatus()) {
+            channels.add(buildChannelDef(CHANNEL_USB_STATUS));
+        }
+
+        return channels;
+    }
+
+    private ChannelDefinition buildChannelDef(String channelId) {
+        return new ChannelDefinitionBuilder(channelId, new ChannelTypeUID(BINDING_ID, channelId)).build();
     }
 
     public static String toGroupName(String groupeTypeName) {

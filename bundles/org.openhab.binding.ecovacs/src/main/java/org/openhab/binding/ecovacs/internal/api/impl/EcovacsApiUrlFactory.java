@@ -32,8 +32,12 @@ public final class EcovacsApiUrlFactory {
     private static final String PORTAL_CLEAN_RESULTS_PATH = "/app/dln/api/log/clean_result/list";
 
     public static String getPrivateApiUrl(String endpoint, EcovacsApiConfiguration config) {
-        return String.format("https://gl-%1$s-api.ecovacs.%2$s/v1/private/%1$s/%3$s/%4$s/%5$s/%6$s/%7$s/%8$s/%9$s",
-                config.getCountry(), getApiUrlTld(config), config.getLanguage(), config.getDeviceId(),
+        return getPrivateApiUrl("v1", endpoint, config);
+    }
+
+    public static String getPrivateApiUrl(String apiVersion, String endpoint, EcovacsApiConfiguration config) {
+        return String.format("https://gl-%1$s-api.ecovacs.%2$s/%3$s/private/%1$s/%4$s/%5$s/%6$s/%7$s/%8$s/%9$s/%10$s",
+                config.getCountry(), getApiUrlTld(config), apiVersion, config.getLanguage(), config.getDeviceId(),
                 config.getAppCode(), config.getAppVersion(), config.getChannel(), config.getDeviceType(), endpoint);
     }
 

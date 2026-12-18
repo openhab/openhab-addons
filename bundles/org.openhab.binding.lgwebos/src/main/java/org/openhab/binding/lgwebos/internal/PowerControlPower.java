@@ -12,16 +12,21 @@
  */
 package org.openhab.binding.lgwebos.internal;
 
+import java.util.Optional;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lgwebos.internal.handler.LGWebOSHandler;
-import org.openhab.binding.lgwebos.internal.handler.LGWebOSTVSocket.State;
-import org.openhab.binding.lgwebos.internal.handler.core.CommandConfirmation;
+import org.openhab.binding.lgwebos.internal.handler.LGWebOSTVSocket;
+import org.openhab.binding.lgwebos.internal.handler.command.ServiceSubscription;
+import org.openhab.binding.lgwebos.internal.handler.core.ResponseListener;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,9 +35,10 @@ import org.slf4j.LoggerFactory;
  * Note: Connect SDK only supports powering OFF for most devices.
  *
  * @author Sebastian Prehn - Initial contribution
+ * @author Cody Cutrer - Report power from webOS power state
  */
 @NonNullByDefault
-public class PowerControlPower extends BaseChannelHandler<CommandConfirmation> {
+public class PowerControlPower extends BaseChannelHandler<String> {
     private static final int WOL_PACKET_RETRY_COUNT = 10;
     private static final int WOL_PACKET_RETRY_DELAY_MILLIS = 100;
 
@@ -47,20 +53,24 @@ public class PowerControlPower extends BaseChannelHandler<CommandConfirmation> {
 
     @Override
     public void onReceiveCommand(String channelId, LGWebOSHandler handler, Command command) {
-        final State state = handler.getSocket().getState();
+        LGWebOSTVSocket socket = handler.getSocket();
+        LGWebOSTVSocket.State state = socket.getState();
         if (RefreshType.REFRESH == command) {
-            handler.postUpdate(channelId, OnOffType.from(state == State.REGISTERED));
+            switch (state) {
+                case REGISTERED, DISCONNECTING -> socket.getPowerState(powerStateListener(channelId, handler, socket));
+                case DISCONNECTED -> handler.postUpdate(channelId, OnOffType.OFF);
+                default -> {
+                    // The subscription will provide the state after registration.
+                }
+            }
         } else if (OnOffType.ON == command) {
             switch (state) {
                 case CONNECTING:
                 case REGISTERING:
                     logger.debug("Received ON - TV is currently connecting.");
-                    handler.postUpdate(channelId, OnOffType.OFF);
                     break;
-                case REGISTERED:
-                    logger.debug("Received ON - TV is already on.");
-                    break;
-                case DISCONNECTING: // WOL will not stop the shutdown process, but we must not update the state to ON
+                case REGISTERED: // The socket can still be registered in standby.
+                case DISCONNECTING:
                 case DISCONNECTED:
                     String macAddress = configProvider.getMacAddress();
                     String broadcastAddress = configProvider.getBroadcastAddress();
@@ -70,7 +80,6 @@ public class PowerControlPower extends BaseChannelHandler<CommandConfirmation> {
                                 You may succeed using wake on lan (WOL). \
                                 Please set the macAddress config value in Thing configuration to enable this.\
                                 """);
-                        handler.postUpdate(channelId, OnOffType.OFF);
                     } else {
                         for (int i = 0; i < WOL_PACKET_RETRY_COUNT; i++) {
                             scheduler.schedule(() -> {
@@ -99,7 +108,7 @@ public class PowerControlPower extends BaseChannelHandler<CommandConfirmation> {
                     logger.debug("Received OFF - TV is currently connecting.");
                     break;
                 case REGISTERED:
-                    handler.getSocket().powerOff(getDefaultResponseListener());
+                    socket.powerOff(createResponseListener());
                     break;
                 case DISCONNECTING:
                 case DISCONNECTED:
@@ -112,8 +121,34 @@ public class PowerControlPower extends BaseChannelHandler<CommandConfirmation> {
     }
 
     @Override
-    public void onDeviceReady(String channelId, LGWebOSHandler handler) {
-        handler.postUpdate(channelId, OnOffType.ON);
+    protected Optional<ServiceSubscription<String>> getSubscription(String channelId, LGWebOSHandler handler) {
+        LGWebOSTVSocket socket = handler.getSocket();
+        return Optional.of(socket.subscribePowerState(powerStateListener(channelId, handler, socket)));
+    }
+
+    private ResponseListener<String> powerStateListener(String channelId, LGWebOSHandler handler,
+            LGWebOSTVSocket socket) {
+        return new ResponseListener<>() {
+            @Override
+            public void onError(String error) {
+                logger.debug("Could not read TV power state: {}", error);
+                onSuccess(null);
+            }
+
+            @Override
+            public void onSuccess(@Nullable String powerState) {
+                LGWebOSTVSocket.State socketState = socket.getState();
+                if (socketState == LGWebOSTVSocket.State.REGISTERED
+                        || socketState == LGWebOSTVSocket.State.DISCONNECTING) {
+                    State state = switch (powerState == null ? "" : powerState) {
+                        case "Active", "Screen Saver", "Screen Saver Active" -> OnOffType.ON;
+                        case "Active Standby", "Power Off", "Screen Off", "Suspend" -> OnOffType.OFF;
+                        default -> UnDefType.UNDEF;
+                    };
+                    handler.postUpdate(channelId, state);
+                }
+            }
+        };
     }
 
     @Override

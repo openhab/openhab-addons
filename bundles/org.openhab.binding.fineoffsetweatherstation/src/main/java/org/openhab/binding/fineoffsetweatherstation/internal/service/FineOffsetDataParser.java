@@ -43,6 +43,7 @@ import org.slf4j.LoggerFactory;
  * Class to Convert the protocol data
  *
  * @author Andreas Berger - Initial contribution
+ * @author Christopher Smith - Unidentifiable outdoor units
  */
 @NonNullByDefault
 public class FineOffsetDataParser {
@@ -61,7 +62,11 @@ public class FineOffsetDataParser {
         return null;
     }
 
-    public Map<SensorGatewayBinding, SensorDevice> getRegisteredSensors(byte[] data,
+    /**
+     * @return the paired sensors, or {@code null} if the outdoor unit at index 0 cannot be told apart (WH24 or WH65)
+     *         because {@code isUseWh24} has no answer
+     */
+    public @Nullable Map<SensorGatewayBinding, SensorDevice> getRegisteredSensors(byte[] data,
             Supplier<@Nullable Boolean> isUseWh24) {
         /*
          * Pos | Length | Description
@@ -90,27 +95,28 @@ public class FineOffsetDataParser {
                 logger.debug("unknown sensor (id={}) for index {}", id, data[idx]);
                 continue;
             }
+            if (id == 0xFFFFFFFE || id == 0xFFFFFFFF) {
+                // disabled or still registering: checked first, as the slot at index 0 is listed even without an
+                // outdoor unit and must not require telling a WH24 from a WH65
+                logger.trace("sensor at index {} is {}", data[idx], id == 0xFFFFFFFE ? "disabled" : "registering");
+                continue;
+            }
             SensorGatewayBinding sensorGatewayBinding = null;
             if (sensorCandidates.size() == 1) {
                 sensorGatewayBinding = sensorCandidates.getFirst();
             } else if (sensorCandidates.size() == 2 && data[idx] == 0) {
-                sensorGatewayBinding = Boolean.TRUE.equals(isUseWh24.get()) ? SensorGatewayBinding.WH24
-                        : SensorGatewayBinding.WH65;
+                Boolean useWh24 = isUseWh24.get();
+                if (useWh24 == null) {
+                    // reporting a WH65 for a WH24 would mark the WH24 Thing as gone
+                    return null;
+                }
+                sensorGatewayBinding = useWh24 ? SensorGatewayBinding.WH24 : SensorGatewayBinding.WH65;
             }
             if (sensorGatewayBinding == null) {
                 logger.debug("too many sensor candidates for (id={}) and index {}: {}", id, data[idx],
                         sensorCandidates);
                 continue;
             }
-            switch (id) {
-                case 0xFFFFFFFE:
-                    logger.trace("sensor {} = disabled", sensorGatewayBinding);
-                    continue;
-                case 0xFFFFFFFF:
-                    logger.trace("sensor {} = registering", sensorGatewayBinding);
-                    continue;
-            }
-
             BatteryStatus batteryStatus = sensorGatewayBinding.getBatteryStatus(data[idx + 5]);
             int signal = Utils.toUInt8(data[idx + 6]);
 
@@ -141,7 +147,8 @@ public class FineOffsetDataParser {
         boolean useWh24 = data[5] == 0;
         var unix = toUInt32(data, 6);
         var date = LocalDateTime.ofEpochSecond(unix, 0, ZoneOffset.UTC);
-        var dst = data[11] != 0;
+        // bit 0: DST on, bit 1: manual (vs. automatic) time zone
+        var dst = (data[11] & 0x01) != 0;
         return new SystemInfo(frequency, date, dst, useWh24);
     }
 
@@ -185,7 +192,8 @@ public class FineOffsetDataParser {
             byte code = data[idx++];
             CodeBinding measurand = registry.tcpByCode(code);
             if (measurand == null) {
-                logger.warn("failed to get measurand 0x{}", Integer.toHexString(code));
+                // the size of an unknown item is unknown, so the rest of the data cannot be parsed
+                logger.debug("unknown measurand 0x{}, ignoring the remaining data", Integer.toHexString(code & 0xFF));
                 debugDetails.addDebugDetails(idx - 1, 1, "unknown measurand");
                 return result;
             } else {

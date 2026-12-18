@@ -409,6 +409,29 @@
 				]
 			},
 			{
+				"property": "clean-time",
+				"siid": 11,
+				"piid": 1,
+				"friendlyName": "Cleaning Time Left",
+				"channel": "clean_time_left",
+				"type": "Number:Time",
+				"unit": "minutes",
+				"stateDescription": {
+					"minimum": 0,
+					"maximum": 30,
+					"step": 1,
+					"pattern": "%.0f %unit%",
+					"readOnly": true
+				},
+				"refresh": true,
+				"actions": [],
+				"category": "time",
+				"tags": [
+					"Measurement",
+					"Duration"
+				]
+			},
+			{
 				"property": "clean-start",
 				"siid": 11,
 				"piid": 1,
@@ -437,29 +460,6 @@
 					"Enabled"
 				],
 				"readmeComment": "Starts the 30 minute cleaning cycle while the humidifier is off; the cleaning time left shows the progress. Switch the humidifier off to stop"
-			},
-			{
-				"property": "clean-time",
-				"siid": 11,
-				"piid": 1,
-				"friendlyName": "Cleaning Time Left",
-				"channel": "clean_time_left",
-				"type": "Number:Time",
-				"unit": "minutes",
-				"stateDescription": {
-					"minimum": 0,
-					"maximum": 30,
-					"step": 1,
-					"pattern": "%.0f %unit%",
-					"readOnly": true
-				},
-				"refresh": true,
-				"actions": [],
-				"category": "time",
-				"tags": [
-					"Measurement",
-					"Duration"
-				]
 			},
 			{
 				"property": "",

@@ -23,7 +23,7 @@
 		</channel-groups>
 
 		<properties>
-			<property name="thingTypeVersion">1</property>
+			<property name="thingTypeVersion">3</property>
 		</properties>
 
 		<config-description>
@@ -49,6 +49,8 @@
 			<channel id="current-cleaning-time" typeId="current-cleaning-time"/>
 			<channel id="current-cleaned-area" typeId="current-cleaned-area"/>
 			<channel id="current-cleaning-spot-definition" typeId="current-cleaning-spot-definition"/>
+			<channel id="current-map" typeId="current-map"/>
+			<channel id="current-map-rooms" typeId="current-map-rooms"/>
 			<channel id="water-system-present" typeId="water-system-present"/>
 			<channel id="wifi-rssi" typeId="wifi-rssi"/>
 			<channel id="error-code" typeId="error-code"/>
@@ -146,8 +148,8 @@
 		<label>Current Cleaning Mode</label>
 		<description>Mode used in current clean cycle</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Mode</tag>
+			<point>Status</point>
+			<property>Mode</property>
 		</tags>
 		<state readOnly="true">
 			<options>
@@ -167,8 +169,8 @@
 		<label>Current Cleaning Time</label>
 		<description>Cleaning time in current clean cycle</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Duration</tag>
+			<point>Status</point>
+			<property>Duration</property>
 		</tags>
 		<state pattern="%d %unit%" readOnly="true"></state>
 	</channel-type>
@@ -192,8 +194,8 @@
 		<label>Total Cleaning Time</label>
 		<description>Cleaning time in device life time</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Duration</tag>
+			<point>Status</point>
+			<property>Duration</property>
 		</tags>
 		<state pattern="%d %unit%" readOnly="true"></state>
 	</channel-type>
@@ -217,8 +219,8 @@
 		<label>Last Cleaning Start</label>
 		<description>Start time of last completed cleaning run</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Timestamp</tag>
+			<point>Status</point>
+			<property>Timestamp</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -228,8 +230,8 @@
 		<label>Last Cleaning Duration</label>
 		<description>Duration of last completed cleaning run</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Duration</tag>
+			<point>Status</point>
+			<property>Duration</property>
 		</tags>
 		<state pattern="%d %unit%" readOnly="true"></state>
 	</channel-type>
@@ -246,8 +248,8 @@
 		<label>Last Cleaning Mode</label>
 		<description>Operation mode used in last completed cleaning run</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Mode</tag>
+			<point>Status</point>
+			<property>Mode</property>
 		</tags>
 		<state readOnly="true">
 			<options>
@@ -259,6 +261,20 @@
 				<option value="singleRoom">@text/ecovacs.cleaning-mode.singleRoom</option>
 			</options>
 		</state>
+	</channel-type>
+
+	<channel-type id="current-map">
+		<item-type>Image</item-type>
+		<label>Current Map</label>
+		<description>Map with rooms, virtual walls, robot and station position, and the cleaning path</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="current-map-rooms" advanced="true">
+		<item-type>String</item-type>
+		<label>Current Map Rooms</label>
+		<description>Rooms of the current map as JSON, with their position on the map image</description>
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="last-clean-map">
@@ -273,8 +289,8 @@
 		<label>Auto Empty</label>
 		<description>Automatically empty dust bin in station</description>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Mode</tag>
+			<point>Switch</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 
@@ -290,8 +306,8 @@
 		<label>Continuous Cleaning</label>
 		<description>Automatically resume unfinished cleaning after charging</description>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Mode</tag>
+			<point>Switch</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 
@@ -300,8 +316,8 @@
 		<label>Cleaning Power Level</label>
 		<description>Amount of suction power to be used while cleaning</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Speed</tag>
+			<point>Control</point>
+			<property>Speed</property>
 		</tags>
 		<state>
 			<options>
@@ -318,8 +334,8 @@
 		<label>True Detect 3D</label>
 		<description>Enable the True Detect 3D object recognition technology</description>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Mode</tag>
+			<point>Switch</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 
@@ -328,8 +344,8 @@
 		<label>Water System Present</label>
 		<description>Water plate with mop attached to device?</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Info</tag>
+			<point>Status</point>
+			<property>Info</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
@@ -359,8 +375,8 @@
 		<description>Received signal strength indicator for Wi-Fi</description>
 		<category>QualityOfService</category>
 		<tags>
-			<tag>Status</tag>
-			<tag>RSSI</tag>
+			<point>Status</point>
+			<property>RSSI</property>
 		</tags>
 		<state pattern="%d %unit%" readOnly="true"></state>
 	</channel-type>
@@ -384,8 +400,8 @@
 		<label>Dust Filter Lifetime</label>
 		<description>Remaining life time of dust bin filter in percent</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Level</tag>
+			<point>Status</point>
+			<property>Level</property>
 		</tags>
 		<state pattern="%d %unit%" readOnly="true"></state>
 	</channel-type>
@@ -409,8 +425,8 @@
 		<label>Voice Volume</label>
 		<description>Volume level of voice reports</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>SoundVolume</tag>
+			<point>Control</point>
+			<property>SoundVolume</property>
 		</tags>
 		<state min="0" max="100" step="10"/>
 	</channel-type>
@@ -427,7 +443,7 @@
 		<label>Last Error Description</label>
 		<description>A text describing the last encountered error</description>
 		<tags>
-			<tag>Alarm</tag>
+			<point>Alarm</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>

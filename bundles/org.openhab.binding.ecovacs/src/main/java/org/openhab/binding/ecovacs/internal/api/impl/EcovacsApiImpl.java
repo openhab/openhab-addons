@@ -47,10 +47,10 @@ import javax.xml.transform.TransformerException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Request;
-import org.eclipse.jetty.client.util.StringContentProvider;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
@@ -68,6 +68,7 @@ import org.openhab.binding.ecovacs.internal.api.impl.dto.request.portal.PortalLo
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.main.AccessData;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.main.AuthCode;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.main.ConfigEntry;
+import org.openhab.binding.ecovacs.internal.api.impl.dto.response.main.LoginResult;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.main.ResponseWrapper;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.main.VerificationRequest;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.AbstractPortalIotCommandResponse;
@@ -108,6 +109,11 @@ public final class EcovacsApiImpl implements EcovacsApi {
     private final EcovacsApiConfiguration configuration;
     private @Nullable PublicKey publicKey;
     private @Nullable Credentials credentials;
+    private final Object loginLock = new Object();
+    private @Nullable PendingLogin pendingLogin;
+
+    private record PendingLogin(String riskTicket, String verificationId) {
+    }
 
     public EcovacsApiImpl(HttpClient httpClient, EcovacsApiConfiguration configuration) {
         this.httpClient = httpClient;
@@ -124,28 +130,79 @@ public final class EcovacsApiImpl implements EcovacsApi {
     }
 
     @Override
-    public void startLoginAndRequestVerificationCode() throws EcovacsApiException, InterruptedException {
-        String encryptedAccount = encryptAccount();
-        Map<String, String> params = getBaseLoginRequestParameters();
-        params.put("encryptEmail", encryptedAccount);
-        params.put("verifyType", "EMAIL_VERIFY_DEVICE");
-        params.put("supportChar", "N");
-        params.put("isForce", "N");
+    public @Nullable Credentials startLoginAndRequestVerificationCode()
+            throws EcovacsApiException, InterruptedException {
+        synchronized (loginLock) {
+            this.pendingLogin = null;
+            return startLogin();
+        }
+    }
 
-        Request request = createAuthRequest(
-                EcovacsApiUrlFactory.getPrivateApiUrl("user/sendEmailVerifyCode", configuration),
-                configuration.getClientKey(), configuration.getClientSecret(), params);
-        ContentResponse response = executeRequest(request);
-        Type responseType = new TypeToken<ResponseWrapper<VerificationRequest>>() {
+    private @Nullable Credentials startLogin() throws EcovacsApiException, InterruptedException {
+        Map<String, String> loginParams = new HashMap<>();
+        loginParams.put("encryptAccount", encrypt(configuration.getUsername()));
+        loginParams.put("encryptPwd", encrypt(configuration.getPassword()));
+        Request loginRequest = createPrivateApiRequest("v2", "user/login2", loginParams);
+        Type loginResponseType = new TypeToken<ResponseWrapper<LoginResult>>() {
         }.getType();
-        handleResponseWrapper(gson.fromJson(response.getContentAsString(), responseType));
+        LoginResult loginResult = handleResponseWrapper(
+                gson.fromJson(executeRequest(loginRequest).getContentAsString(), loginResponseType));
+
+        if (LoginResult.RESULT_SUCCESS.equals(loginResult.getResult())) {
+            return completeLogin(loginResult.getUid(), loginResult.getAccessToken());
+        }
+        String riskTicket = loginResult.getRiskTicket();
+        if (!LoginResult.RESULT_HIGH_RISK.equals(loginResult.getResult()) || riskTicket == null) {
+            throw new EcovacsApiException("Login rejected: " + loginResult.getResult());
+        }
+        logger.debug("Login requires verification ({})", loginResult.getRiskScene());
+
+        Map<String, String> codeParams = new HashMap<>();
+        codeParams.put("encryptEmail", encrypt(configuration.getUsername()));
+        codeParams.put("verifyType", "EMAIL_LOGIN_RISK_CHECK");
+        codeParams.put("supportChar", "N");
+        codeParams.put("isForce", "N");
+        Request codeRequest = createPrivateApiRequest("v1", "user/sendEmailVerifyCode", codeParams);
+        Type codeResponseType = new TypeToken<ResponseWrapper<VerificationRequest>>() {
+        }.getType();
+        VerificationRequest verificationRequest = handleResponseWrapper(
+                gson.fromJson(executeRequest(codeRequest).getContentAsString(), codeResponseType));
+
+        this.pendingLogin = new PendingLogin(riskTicket, verificationRequest.getVerificationId());
+        return null;
     }
 
     @Override
     public Credentials finishLogin(String verificationCode) throws EcovacsApiException, InterruptedException {
-        AccessData accessData = verifyDeviceAndLogin(verificationCode);
-        AuthCode authCode = getAuthCode(accessData.getUid(), accessData.getAccessToken());
-        Credentials creds = portalLogin(authCode, accessData.getUid());
+        synchronized (loginLock) {
+            PendingLogin pending = this.pendingLogin;
+            if (pending == null) {
+                throw new EcovacsApiException("No pending login, request a verification code first");
+            }
+            Credentials creds = finishLogin(pending, verificationCode);
+            this.pendingLogin = null;
+            return creds;
+        }
+    }
+
+    private Credentials finishLogin(PendingLogin pending, String verificationCode)
+            throws EcovacsApiException, InterruptedException {
+        Map<String, String> params = new HashMap<>();
+        params.put("riskTicket", pending.riskTicket());
+        params.put("encryptEmail", encrypt(configuration.getUsername()));
+        params.put("verifyId", pending.verificationId());
+        params.put("verifyCode", verificationCode.trim());
+        Request request = createPrivateApiRequest("v2", "user/loginByRiskVerify", params);
+        Type responseType = new TypeToken<ResponseWrapper<AccessData>>() {
+        }.getType();
+        AccessData accessData = handleResponseWrapper(
+                gson.fromJson(executeRequest(request).getContentAsString(), responseType));
+        return completeLogin(accessData.getUid(), accessData.getAccessToken());
+    }
+
+    private Credentials completeLogin(String uid, String accessToken) throws EcovacsApiException, InterruptedException {
+        AuthCode authCode = getAuthCode(uid, accessToken);
+        Credentials creds = portalLogin(authCode, uid);
         this.credentials = creds;
         return creds;
     }
@@ -198,17 +255,17 @@ public final class EcovacsApiImpl implements EcovacsApi {
         return params;
     }
 
-    private String encryptAccount() throws EcovacsApiException, InterruptedException {
+    private String encrypt(String value) throws EcovacsApiException, InterruptedException {
         PublicKey publicKey = getPublicKey();
         try {
             Cipher cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding");
             cipher.init(Cipher.ENCRYPT_MODE, publicKey);
 
-            byte[] encrypted = cipher.doFinal(configuration.getUsername().getBytes(StandardCharsets.UTF_8));
+            byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(encrypted);
         } catch (NoSuchAlgorithmException | NoSuchPaddingException | InvalidKeyException | IllegalBlockSizeException
                 | BadPaddingException e) {
-            throw new EcovacsApiException("Failed to encrypt account", e);
+            throw new EcovacsApiException("Failed to encrypt login data", e);
         }
     }
 
@@ -258,24 +315,6 @@ public final class EcovacsApiImpl implements EcovacsApi {
         } catch (NoSuchAlgorithmException | InvalidKeySpecException e) {
             throw new EcovacsApiException("Failed to parse public key", e);
         }
-    }
-
-    private AccessData verifyDeviceAndLogin(String verificationCode) throws EcovacsApiException, InterruptedException {
-        String encryptedAccount = encryptAccount();
-        Map<String, String> params = getBaseLoginRequestParameters();
-        params.put("encryptAccount", encryptedAccount);
-        params.put("backUpEmail", "");
-        params.put("verifyCode", verificationCode.trim());
-        params.put("model", configuration.getAppModel());
-        params.put("system", configuration.getAppSystem());
-
-        Request request = createAuthRequest(EcovacsApiUrlFactory.getPrivateApiUrl("user/verifyDevice", configuration),
-                configuration.getClientKey(), configuration.getClientSecret(), params);
-        ContentResponse response = executeRequest(request);
-
-        Type responseType = new TypeToken<ResponseWrapper<AccessData>>() {
-        }.getType();
-        return handleResponseWrapper(gson.fromJson(response.getContentAsString(), responseType));
     }
 
     private AuthCode getAuthCode(String uid, String token) throws EcovacsApiException, InterruptedException {
@@ -538,19 +577,53 @@ public final class EcovacsApiImpl implements EcovacsApi {
     private Request createAuthRequest(String url, String clientKey, String clientSecret,
             Map<String, String> requestSpecificParameters) {
         HashMap<String, String> signedRequestParameters = new HashMap<>(requestSpecificParameters);
-        StringBuilder signOnText = new StringBuilder(clientKey);
-        signedRequestParameters.keySet().stream().sorted().forEach(key -> {
-            signOnText.append(key).append("=").append(signedRequestParameters.get(key));
-        });
-        signOnText.append(clientSecret);
-
         signedRequestParameters.put("authAppkey", clientKey);
-        signedRequestParameters.put("authSign", HashUtil.getMD5Hash(signOnText.toString()));
+        signedRequestParameters.put("authSign", computeSignature(clientKey, clientSecret, requestSpecificParameters));
 
         Request request = httpClient.newRequest(url).method(HttpMethod.GET);
         signedRequestParameters.forEach(request::param);
 
         return request;
+    }
+
+    /**
+     * Creates a request for the private login API like the Ecovacs app does: the app metadata is part of the
+     * URL path and of the signature, but is not sent as query parameters.
+     */
+    private Request createPrivateApiRequest(String apiVersion, String endpoint, Map<String, String> params) {
+        Map<String, String> queryParameters = new HashMap<>(params);
+        long now = System.currentTimeMillis();
+        queryParameters.put("authTimespan", String.valueOf(now));
+        queryParameters.put("authTimeZone", configuration.getTimeZone());
+        queryParameters.put("requestId", HashUtil.getMD5Hash(String.valueOf(now)));
+
+        Map<String, String> signParameters = new HashMap<>(queryParameters);
+        signParameters.put("country", configuration.getCountry());
+        signParameters.put("lang", configuration.getLanguage());
+        signParameters.put("deviceId", configuration.getDeviceId());
+        signParameters.put("appCode", configuration.getAppCode());
+        signParameters.put("appVersion", configuration.getAppVersion());
+        signParameters.put("channel", configuration.getChannel());
+        signParameters.put("deviceType", configuration.getDeviceType());
+
+        String clientKey = configuration.getClientKey();
+        queryParameters.put("authAppkey", clientKey);
+        queryParameters.put("authSign", computeSignature(clientKey, configuration.getClientSecret(), signParameters));
+
+        Request request = httpClient
+                .newRequest(EcovacsApiUrlFactory.getPrivateApiUrl(apiVersion, endpoint, configuration))
+                .method(HttpMethod.GET);
+        queryParameters.forEach(request::param);
+        return request;
+    }
+
+    private String computeSignature(String clientKey, String clientSecret, Map<String, String> parameters) {
+        StringBuilder signOnText = new StringBuilder(clientKey);
+        parameters.keySet().stream().sorted().forEach(key -> {
+            signOnText.append(key).append("=").append(parameters.get(key));
+        });
+        signOnText.append(clientSecret);
+        return HashUtil.getMD5Hash(signOnText.toString());
     }
 
     private Request createSignedAppRequest(String url) {
@@ -560,23 +633,25 @@ public final class EcovacsApiImpl implements EcovacsApi {
         if (creds == null) {
             throw new IllegalStateException("Not logged in");
         }
-        return httpClient.newRequest(url).method(HttpMethod.GET) //
-                .header("Authorization", "Bearer " + creds.token()) //
-                .header("token", creds.token()) //
-                .header("appid", configuration.getAppId()) //
-                .header("plat", configuration.getAppPlatform()) //
-                .header("userid", creds.userId()) //
-                .header("user-agent", configuration.getAppUserAgent()) //
-                .header("v", configuration.getAppVersion()) //
-                .header("country", configuration.getCountry()) //
-                .header("sign", HashUtil.getSHA256Hash(signContent)) //
-                .header("signType", "sha256") //
+        return httpClient.newRequest(url).method(HttpMethod.GET).headers(h -> {
+            h.add("Authorization", "Bearer " + creds.token());
+            h.add("token", creds.token());
+            h.add("appid", configuration.getAppId());
+            h.add("plat", configuration.getAppPlatform());
+            h.add("userid", creds.userId());
+            h.add("user-agent", configuration.getAppUserAgent());
+            h.add("v", configuration.getAppVersion());
+            h.add("country", configuration.getCountry());
+            h.add("sign", HashUtil.getSHA256Hash(signContent));
+            h.add("signType", "sha256");
+        }) //
                 .param("et1", timestamp);
     }
 
     private Request createJsonRequest(String url, Object data) {
-        return httpClient.newRequest(url).method(HttpMethod.POST).header(HttpHeader.CONTENT_TYPE, "application/json")
-                .content(new StringContentProvider(gson.toJson(data)));
+        return httpClient.newRequest(url).method(HttpMethod.POST)
+                .headers(h -> h.add(HttpHeader.CONTENT_TYPE, "application/json"))
+                .body(new StringRequestContent(gson.toJson(data)));
     }
 
     private ContentResponse executeRequest(Request request) throws EcovacsApiException, InterruptedException {

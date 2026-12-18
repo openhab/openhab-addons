@@ -46,24 +46,31 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
     private final boolean command;
     private final String defaultValue;
     private final boolean parseValueAsInteger;
+    private final @Nullable String temporalValueType;
 
     public HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, boolean command) {
-        this(python, component, template, command, PAYLOAD_SENTINEL_NONE, false);
+        this(python, component, template, command, PAYLOAD_SENTINEL_NONE, false, null);
     }
 
     public HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, boolean command, boolean parseValueAsInteger) {
-        this(python, component, template, command, PAYLOAD_SENTINEL_NONE, parseValueAsInteger);
+        this(python, component, template, command, PAYLOAD_SENTINEL_NONE, parseValueAsInteger, null);
+    }
+
+    HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component, Value template,
+            boolean parseValueAsInteger, @Nullable String temporalValueType) {
+        this(python, component, template, true, PAYLOAD_SENTINEL_NONE, parseValueAsInteger, temporalValueType);
     }
 
     public HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
             Value template, String defaultValue) {
-        this(python, component, template, false, defaultValue, false);
+        this(python, component, template, false, defaultValue, false, null);
     }
 
     private HomeAssistantChannelTransformation(HomeAssistantPythonBridge python, AbstractComponent<?> component,
-            Value template, boolean command, String defaultValue, boolean parseValueAsInteger) {
+            Value template, boolean command, String defaultValue, boolean parseValueAsInteger,
+            @Nullable String temporalValueType) {
         super((String) null);
         this.python = python;
         this.component = component;
@@ -71,6 +78,7 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
         this.template = command ? python.newCommandTemplate(template) : python.newValueTemplate(template);
         this.defaultValue = defaultValue;
         this.parseValueAsInteger = parseValueAsInteger;
+        this.temporalValueType = temporalValueType;
     }
 
     @Override
@@ -98,6 +106,10 @@ public class HomeAssistantChannelTransformation extends ChannelTransformation {
 
     public @Nullable String transform(Object value) {
         try {
+            String temporalType = temporalValueType;
+            if (temporalType != null) {
+                return python.renderTemporalCommandTemplate(template, value, temporalType);
+            }
             return command ? python.renderCommandTemplate(template, value)
                     : python.renderValueTemplate(template, value, defaultValue);
         } catch (PolyglotException e) {

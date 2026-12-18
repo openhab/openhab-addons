@@ -86,6 +86,42 @@
 		<config-description-ref uri="thing-type:bigassfan:device"/>
 	</thing-type>
 
+	<!-- Thing Type for fans running firmware 3.x -->
+	<thing-type id="fan-v3">
+		<label>Big Ass Fan (Firmware 3.x)</label>
+		<description>Haiku, i6 or es6 fan with firmware 3.x. Channels the fan does not support are removed.</description>
+		<semantic-equipment-tag>CeilingFan</semantic-equipment-tag>
+
+		<channels>
+			<channel id="fan-power" typeId="fan-power"/>
+			<channel id="fan-speed" typeId="fan-speed"/>
+			<channel id="fan-speed-level" typeId="fan-speed-level"/>
+			<channel id="fan-direction" typeId="fan-direction-control"/>
+			<channel id="fan-auto" typeId="fan-auto"/>
+			<channel id="fan-whoosh" typeId="fan-whoosh"/>
+			<channel id="fan-eco" typeId="fan-eco"/>
+			<channel id="fan-rpm" typeId="fan-rpm"/>
+			<channel id="light-power" typeId="light-power"/>
+			<channel id="light-level" typeId="light-level"/>
+			<channel id="light-auto" typeId="light-auto"/>
+			<channel id="light-color-temperature" typeId="system.color-temperature-abs"/>
+			<channel id="light-dim-to-warm" typeId="light-dim-to-warm"/>
+			<channel id="light-target" typeId="light-target"/>
+			<channel id="light-uvc" typeId="light-uvc"/>
+			<channel id="motion" typeId="motion"/>
+			<channel id="temperature" typeId="system.indoor-temperature"/>
+			<channel id="humidity" typeId="system.atmospheric-humidity"/>
+		</channels>
+
+		<properties>
+			<property name="vendor">Big Ass Fans</property>
+		</properties>
+
+		<representation-property>uuid</representation-property>
+
+		<config-description-ref uri="thing-type:bigassfan:fan-v3"/>
+	</thing-type>
+
 	<!-- Channel types -->
 	<channel-type id="fan-power">
 		<item-type>Switch</item-type>
@@ -93,8 +129,8 @@
 		<description>Turn the fan on and off</description>
 		<category>Switch</category>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Power</tag>
+			<point>Switch</point>
+			<property>Power</property>
 		</tags>
 	</channel-type>
 	<channel-type id="fan-speed">
@@ -102,8 +138,8 @@
 		<label>Fan Speed</label>
 		<description>Control the speed of the fan</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Speed</tag>
+			<point>Control</point>
+			<property>Speed</property>
 		</tags>
 	</channel-type>
 	<channel-type id="fan-direction">
@@ -111,8 +147,8 @@
 		<label>Fan Direction</label>
 		<description>Forward or reverse</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Mode</tag>
+			<point>Status</point>
+			<property>Mode</property>
 		</tags>
 		<state readOnly="true">
 			<options>
@@ -127,8 +163,8 @@
 		<description>Enable or disable fan auto mode</description>
 		<category>Switch</category>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Mode</tag>
+			<point>Switch</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 	<channel-type id="fan-whoosh">
@@ -137,8 +173,8 @@
 		<description>Enable or disable fan whoosh mode</description>
 		<category>Switch</category>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Mode</tag>
+			<point>Switch</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 	<channel-type id="fan-smartmode">
@@ -146,8 +182,8 @@
 		<label>Fan Smartmode</label>
 		<description>Set Smartmode to OFF, COOLING, or HEATING</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 		<state>
 			<options>
@@ -183,8 +219,8 @@
 		<description>Enable or disable fan winter mode</description>
 		<category>Switch</category>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Mode</tag>
+			<point>Switch</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 	<channel-type id="fan-sleep">
@@ -193,8 +229,8 @@
 		<description>Enable or disable fan sleep mode</description>
 		<category>Switch</category>
 		<tags>
-			<tag>Switch</tag>
-			<tag>Mode</tag>
+			<point>Switch</point>
+			<property>Mode</property>
 		</tags>
 	</channel-type>
 	<channel-type id="light-power">
@@ -263,8 +299,8 @@
 		<label>Motion Sensor</label>
 		<description>The fan's motion sensor has detected motion</description>
 		<tags>
-			<tag>Status</tag>
-			<tag>Motion</tag>
+			<point>Status</point>
+			<property>Motion</property>
 		</tags>
 		<state readOnly="true">
 			<options>
@@ -278,5 +314,74 @@
 		<label>Time</label>
 		<description>Time reported by the fan</description>
 		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="fan-speed-level">
+		<item-type>Number</item-type>
+		<label>Fan Speed Level</label>
+		<description>Speed of the fan as a level from 0 (off) to 7</description>
+		<tags>
+			<point>Control</point>
+			<property>Speed</property>
+		</tags>
+		<state min="0" max="7" step="1" pattern="%d"/>
+	</channel-type>
+	<channel-type id="fan-direction-control">
+		<item-type>String</item-type>
+		<label>Fan Direction</label>
+		<description>Forward or reverse</description>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<state>
+			<options>
+				<option value="FWD">Forward</option>
+				<option value="REV">Reverse</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="fan-eco">
+		<item-type>Switch</item-type>
+		<label>Eco Mode</label>
+		<description>Enable or disable eco mode</description>
+		<category>Switch</category>
+		<tags>
+			<point>Switch</point>
+			<property>Mode</property>
+		</tags>
+	</channel-type>
+	<channel-type id="fan-rpm" advanced="true">
+		<item-type unitHint="rpm">Number:Frequency</item-type>
+		<label>Fan RPM</label>
+		<description>Actual rotation speed of the fan</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Speed</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+	<channel-type id="light-dim-to-warm">
+		<item-type>Switch</item-type>
+		<label>Dim to Warm</label>
+		<description>Make the light warmer as it is dimmed</description>
+		<category>Switch</category>
+	</channel-type>
+	<channel-type id="light-target">
+		<item-type>String</item-type>
+		<label>Light Target</label>
+		<description>Which light the light channels control on fans with both a downlight and an uplight</description>
+		<state>
+			<options>
+				<option value="ALL">Both</option>
+				<option value="DOWN">Downlight</option>
+				<option value="UP">Uplight</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="light-uvc">
+		<item-type>Switch</item-type>
+		<label>UV-C Light</label>
+		<description>Turn the UV-C light on and off</description>
+		<category>Switch</category>
 	</channel-type>
 </thing:thing-descriptions>

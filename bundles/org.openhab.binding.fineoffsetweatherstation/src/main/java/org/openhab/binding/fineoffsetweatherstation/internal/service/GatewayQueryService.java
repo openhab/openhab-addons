@@ -55,10 +55,18 @@ public abstract class GatewayQueryService implements AutoCloseable {
     @Nullable
     public abstract String getFirmwareVersion();
 
-    public abstract Map<SensorGatewayBinding, SensorDevice> getRegisteredSensors();
+    /**
+     * @return the sensors paired with the gateway, or {@code null} if they could not be read (completely)
+     */
+    public abstract @Nullable Map<SensorGatewayBinding, SensorDevice> getRegisteredSensors();
 
     @Nullable
     public abstract SystemInfo fetchSystemInfo();
+
+    /**
+     * @return the MAC address as {@code AA:BB:CC:DD:EE:FF}, or {@code null} if it could not be read
+     */
+    public abstract @Nullable String getMacAddress();
 
     /**
      * @return the measured values, or {@code null} if the poll failed; an empty collection is a valid response

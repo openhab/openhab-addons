@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import re
 from typing import Any
 
@@ -22,7 +21,9 @@ from .const import (
     CONF_AVAILABILITY,
     CONF_COMPONENTS,
     CONF_ORIGIN,
+    CONF_QOS,
     CONF_TOPIC,
+    DEFAULT_QOS,
 )
 from .models import MqttComponentConfig
 from .schemas import DEVICE_DISCOVERY_SCHEMA, MQTT_ORIGIN_INFO_SCHEMA, SHARED_OPTIONS
@@ -150,7 +151,6 @@ def _parse_device_payload(
     if _process_discovery_migration(device_payload):
         return device_payload
     _replace_all_abbreviations(device_payload)
-    DEVICE_DISCOVERY_SCHEMA(device_payload)
     return device_payload
 
 def _valid_origin_info(discovery_payload: MQTTDiscoveryPayload):
@@ -192,12 +192,15 @@ from .button import DISCOVERY_SCHEMA as BUTTON_SENSOR_DISCOVERY_SCHEMA
 from .camera import DISCOVERY_SCHEMA as CAMERA_DISCOVERY_SCHEMA
 from .climate import DISCOVERY_SCHEMA as CLIMATE_DISCOVERY_SCHEMA
 from .cover import DISCOVERY_SCHEMA as COVER_DISCOVERY_SCHEMA
+from .date import DISCOVERY_SCHEMA as DATE_DISCOVERY_SCHEMA
+from .datetime import DISCOVERY_SCHEMA as DATETIME_DISCOVERY_SCHEMA
 from .device_tracker import DISCOVERY_SCHEMA as DEVICE_TRACKER_DISCOVERY_SCHEMA
 from .device_trigger import TRIGGER_DISCOVERY_SCHEMA as DEVICE_TRIGGER_DISCOVERY_SCHEMA
 from .event import DISCOVERY_SCHEMA as EVENT_DISCOVERY_SCHEMA
 from .fan import DISCOVERY_SCHEMA as FAN_DISCOVERY_SCHEMA
 from .humidifier import DISCOVERY_SCHEMA as HUMIDIFIER_DISCOVERY_SCHEMA
 from .image import DISCOVERY_SCHEMA as IMAGE_DISCOVERY_SCHEMA
+from .infrared import DISCOVERY_SCHEMA as INFRARED_DISCOVERY_SCHEMA
 from .lawn_mower import DISCOVERY_SCHEMA as LAWN_MOWER_DISCOVERY_SCHEMA
 from .light import DISCOVERY_SCHEMA as LIGHT_DISCOVERY_SCHEMA
 from .lock import DISCOVERY_SCHEMA as LOCK_DISCOVERY_SCHEMA
@@ -210,12 +213,13 @@ from .siren import DISCOVERY_SCHEMA as SIREN_DISCOVERY_SCHEMA
 from .switch import DISCOVERY_SCHEMA as SWITCH_DISCOVERY_SCHEMA
 from .tag import DISCOVERY_SCHEMA as TAG_DISCOVERY_SCHEMA
 from .text import DISCOVERY_SCHEMA as TEXT_DISCOVERY_SCHEMA
+from .time import DISCOVERY_SCHEMA as TIME_DISCOVERY_SCHEMA
 from .update import DISCOVERY_SCHEMA as UPDATE_DISCOVERY_SCHEMA
 from .vacuum import DISCOVERY_SCHEMA as VACUUM_DISCOVERY_SCHEMA
 from .valve import DISCOVERY_SCHEMA as VALVE_DISCOVERY_SCHEMA
 from .water_heater import DISCOVERY_SCHEMA as WATER_HEATER_DISCOVERY_SCHEMA
 
-# This needs to be kept in sync with the Java AbstractComponent subclasses
+# Includes schemas for platforms that still need Java component implementations.
 _DISCOVERY_SCHEMAS = {
     'alarm_control_panel': ALARM_CONTROL_PANEL_DISCOVERY_SCHEMA,
     'binary_sensor': BINARY_SENSOR_DISCOVERY_SCHEMA,
@@ -223,12 +227,15 @@ _DISCOVERY_SCHEMAS = {
     'camera': CAMERA_DISCOVERY_SCHEMA,
     'climate': CLIMATE_DISCOVERY_SCHEMA,
     'cover': COVER_DISCOVERY_SCHEMA,
+    'date': DATE_DISCOVERY_SCHEMA,
+    'datetime': DATETIME_DISCOVERY_SCHEMA,
     'device_tracker': DEVICE_TRACKER_DISCOVERY_SCHEMA,
     'device_automation': DEVICE_TRIGGER_DISCOVERY_SCHEMA,
     'event': EVENT_DISCOVERY_SCHEMA,
     'fan': FAN_DISCOVERY_SCHEMA,
     'humidifier': HUMIDIFIER_DISCOVERY_SCHEMA,
     'image': IMAGE_DISCOVERY_SCHEMA,
+    'infrared': INFRARED_DISCOVERY_SCHEMA,
     'lawn_mower': LAWN_MOWER_DISCOVERY_SCHEMA,
     'light': LIGHT_DISCOVERY_SCHEMA,
     'lock': LOCK_DISCOVERY_SCHEMA,
@@ -241,6 +248,7 @@ _DISCOVERY_SCHEMAS = {
     'switch': SWITCH_DISCOVERY_SCHEMA,
     'tag': TAG_DISCOVERY_SCHEMA,
     'text': TEXT_DISCOVERY_SCHEMA,
+    'time': TIME_DISCOVERY_SCHEMA,
     'update': UPDATE_DISCOVERY_SCHEMA,
     'vacuum': VACUUM_DISCOVERY_SCHEMA,
     'valve': VALVE_DISCOVERY_SCHEMA,
@@ -248,9 +256,8 @@ _DISCOVERY_SCHEMAS = {
 }
 
 # This is partially based on async_discovery_message_received
-# Logging is not done; errors are simply raised so the logging
-# can occur in Java
-def process_discovery_config(topic, payload):
+# Report skipped components to Java so they can be logged without rejecting the device.
+def process_discovery_config(topic, payload, on_unsupported_component):
     if not (match := TOPIC_MATCHER.match(topic)):
         raise ValueError(f"Received message on illegal discovery topic '{topic}'. The topic"
                          " contains non allowed characters. For more information see "
@@ -274,16 +281,19 @@ def process_discovery_config(topic, payload):
             # based on the device config, because the device config will be used to trigger
             # the migration and will not contain the necessary component config data.
             return [MqttComponentConfig(component, object_id, node_id, device_discovery_payload)]
+        # Supported components still need the raw shared options for their own schema validation.
+        validated_device_payload = DEVICE_DISCOVERY_SCHEMA(device_discovery_payload)
         device_config: dict[str, Any]
         origin_config: dict[str, Any] | None
         component_configs: dict[str, dict[str, Any]]
         device_config = device_discovery_payload[CONF_DEVICE]
         origin_config = device_discovery_payload.get(CONF_ORIGIN)
         component_configs = device_discovery_payload[CONF_COMPONENTS]
-        if len(component_configs) == 0:
-            return [MqttComponentConfig(component, object_id, node_id, device_discovery_payload)]
         for component_id, config in component_configs.items():
             component = config.pop(CONF_PLATFORM)
+            if component not in _DISCOVERY_SCHEMAS:
+                on_unsupported_component(repr(component_id), repr(component))
+                continue
             # The object_id in the device discovery topic is the unique identifier.
             # It is used as node_id for the components it contains.
             component_node_id = object_id
@@ -317,8 +327,15 @@ def process_discovery_config(topic, payload):
                     discovery_payload,
                 )
             )
+        if not discovered_components:
+            validated_device_payload.setdefault(CONF_QOS, DEFAULT_QOS)
+            return [MqttComponentConfig(
+                CONF_DEVICE, object_id, node_id, MQTTDiscoveryPayload(validated_device_payload)
+            )]
     else:
         # Process component based discovery message
+        if component not in _DISCOVERY_SCHEMAS:
+            raise ValueError(f"Unsupported component type '{component}'")
         discovery_payload = MQTTDiscoveryPayload(json_loads_object(payload) if payload else {})
         if not _process_discovery_migration(discovery_payload):
             _replace_all_abbreviations(discovery_payload)

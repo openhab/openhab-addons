@@ -39,7 +39,7 @@ public enum CleanMode {
     PAUSE,
     @SerializedName("stop")
     STOP,
-    @SerializedName(value = "going", alternate = { "goCharging" })
+    @SerializedName(value = "going", alternate = { "goCharging", "goEmptying" })
     RETURNING,
     @SerializedName(value = "autoEmpty", alternate = { "emptying" })
     EMPTYING,
