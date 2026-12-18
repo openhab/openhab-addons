@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.lutron.internal.action.DimmerActions;
 import org.openhab.binding.lutron.internal.protocol.LutronDuration;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.thing.ThingStatus;
@@ -160,6 +161,58 @@ public class DimmerHandlerTest {
 
         assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, harness.status().getStatusDetail());
         assertTrue(harness.sent.isEmpty());
+    }
+
+    @Test
+    public void dimmerWithInvalidFadeTimesSendsNoCommands() {
+        start(Map.of("fadeInTime", new BigDecimal("-2")));
+
+        command(OnOffType.ON);
+        command(OnOffType.OFF);
+        command(new PercentType(40));
+        handler.setLightLevel(new BigDecimal(50), new LutronDuration(1), new LutronDuration(0));
+
+        assertTrue(harness.takeSent().isEmpty());
+    }
+
+    @Test
+    public void invalidFadeTimesInAConfigurationChangeStopCommands() {
+        startOnline(Map.of("fadeInTime", 2));
+        when(harness.thing.getConfiguration())
+                .thenReturn(new Configuration(Map.of("integrationId", 5, "fadeInTime", new BigDecimal("-2"))));
+
+        handler.thingUpdated(harness.thing);
+        command(OnOffType.ON);
+
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, harness.status().getStatusDetail());
+        assertTrue(harness.takeSent().isEmpty());
+    }
+
+    @Test
+    public void bridgeReconnectKeepsTheConfigurationError() {
+        start(Map.of("fadeInTime", new BigDecimal("-2")));
+
+        harness.setBridgeStatus(ThingStatus.OFFLINE);
+        handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        assertEquals(ThingStatusDetail.BRIDGE_OFFLINE, harness.status().getStatusDetail());
+
+        harness.setBridgeStatus(ThingStatus.ONLINE);
+        handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+        handler.handleUpdate(LutronCommandType.OUTPUT, "1", "50.00");
+
+        assertEquals(ThingStatus.OFFLINE, harness.status().getStatus());
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, harness.status().getStatusDetail());
+        assertTrue(harness.sent.isEmpty());
+    }
+
+    @Test
+    public void fadeTimesAreLimitedToFourHours() {
+        start(Map.of("fadeInTime", 18000));
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, harness.status().getStatusDetail());
+
+        startOnline(Map.of("fadeInTime", 14400));
+        command(OnOffType.ON);
+        assertEquals(List.of("#OUTPUT,5,1,100,4:00:00"), harness.takeSent());
     }
 
     @Test

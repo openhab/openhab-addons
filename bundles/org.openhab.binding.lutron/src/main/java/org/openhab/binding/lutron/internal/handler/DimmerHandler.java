@@ -44,6 +44,9 @@ import org.slf4j.LoggerFactory;
  * @author Bob Adair - Added initDeviceState method, and onLevel and onToLast parameters
  */
 public class DimmerHandler extends LutronHandler {
+    private static final String INVALID_FADE_TIMES = "Fade times must be between 0 and " + LutronDuration.MAX_SECONDS
+            + " seconds";
+
     private final Logger logger = LoggerFactory.getLogger(DimmerHandler.class);
     private DimmerConfig config;
     private LutronDuration fadeInTime;
@@ -79,8 +82,10 @@ public class DimmerHandler extends LutronHandler {
             fadeInTime = new LutronDuration(config.fadeInTime);
             fadeOutTime = new LutronDuration(config.fadeOutTime);
         } catch (IllegalArgumentException e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
-                    "Fade times must be between 0 and " + LutronDuration.MAX_SECONDS + " seconds");
+            // Cleared so that commands and a later bridge reconnect see the configuration as invalid
+            fadeInTime = null;
+            fadeOutTime = null;
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, INVALID_FADE_TIMES);
             return;
         }
         logger.debug("Initializing Dimmer handler for integration ID {}", getIntegrationId());
@@ -91,6 +96,10 @@ public class DimmerHandler extends LutronHandler {
     @Override
     protected void initDeviceState() {
         logger.debug("Initializing device state for Dimmer {}", getIntegrationId());
+        if (!hasValidFadeTimes()) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, INVALID_FADE_TIMES);
+            return;
+        }
         Bridge bridge = getBridge();
         if (bridge == null) {
             logger.debug("Bridge unavailable for Thing: {}", thing.getUID());
@@ -114,6 +123,10 @@ public class DimmerHandler extends LutronHandler {
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
+        if (!hasValidFadeTimes()) {
+            logger.debug("Ignoring command for dimmer {} with invalid fade times", getIntegrationId());
+            return;
+        }
         if (channelUID.getId().equals(CHANNEL_LIGHTLEVEL)) {
             if (command instanceof Number number) {
                 int level = number.intValue();
@@ -131,8 +144,16 @@ public class DimmerHandler extends LutronHandler {
     }
 
     public void setLightLevel(BigDecimal level, LutronDuration fade, LutronDuration delay) {
+        if (!hasValidFadeTimes()) {
+            logger.debug("Ignoring setLevel for dimmer {} with invalid fade times", getIntegrationId());
+            return;
+        }
         int intLevel = level.intValue();
         output(TargetType.DIMMER, OutputCommand.ACTION_ZONELEVEL, intLevel, fade, delay);
+    }
+
+    private boolean hasValidFadeTimes() {
+        return fadeInTime != null && fadeOutTime != null;
     }
 
     @Override
