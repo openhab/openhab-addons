@@ -19,6 +19,7 @@ import java.util.List;
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.mqtt.generic.IgnoreType;
 import org.openhab.core.library.CoreItemFactory;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
@@ -30,6 +31,7 @@ import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.StateDescriptionFragmentBuilder;
+import org.openhab.core.types.Type;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -56,13 +58,20 @@ public class PercentageValue extends Value {
     private final @Nullable String onValue;
     private final @Nullable String offValue;
     private final @Nullable String formatOverride;
+    private final boolean inverted;
 
     public PercentageValue(@Nullable BigDecimal min, @Nullable BigDecimal max, @Nullable BigDecimal step,
             @Nullable String onValue, @Nullable String offValue, @Nullable String formatOverride) {
+        this(min, max, step, onValue, offValue, formatOverride, false);
+    }
+
+    public PercentageValue(@Nullable BigDecimal min, @Nullable BigDecimal max, @Nullable BigDecimal step,
+            @Nullable String onValue, @Nullable String offValue, @Nullable String formatOverride, boolean inverted) {
         super(CoreItemFactory.DIMMER, List.of(DecimalType.class, QuantityType.class, IncreaseDecreaseType.class,
                 OnOffType.class, UpDownType.class, StringType.class));
         this.onValue = onValue;
         this.offValue = offValue;
+        this.inverted = inverted;
         this.min = min == null ? BigDecimal.ZERO : min;
         this.max = max == null ? HUNDRED : max;
         if (this.min.compareTo(this.max) >= 0) {
@@ -137,6 +146,22 @@ public class PercentageValue extends Value {
     }
 
     @Override
+    public @NonNull Type parseMessage(Command command) throws IllegalArgumentException {
+        if (command instanceof StringType string) {
+            if (string.toString().equals(ignoreValue)) {
+                return IgnoreType.SENTINEL;
+            } else if (string.toString().equals(nullValue) || string.toString().isEmpty()) {
+                return UnDefType.NULL;
+            }
+        }
+        Command parsed = parseCommand(command);
+        if (parsed instanceof PercentType percentType && inverted) {
+            return new PercentType(HUNDRED.subtract(percentType.toBigDecimal()));
+        }
+        return parsed == null ? IgnoreType.SENTINEL : parsed;
+    }
+
+    @Override
     public String getMQTTpublishValue(Command command, @Nullable String pattern) {
         String formatPattern = this.formatOverride;
         if (formatPattern == null) {
@@ -165,11 +190,16 @@ public class PercentageValue extends Value {
             return command.format(formatPattern);
         }
 
+        BigDecimal publishedPercent = ((PercentType) command).toBigDecimal();
+        if (inverted) {
+            publishedPercent = HUNDRED.subtract(publishedPercent);
+        }
+
         // Formula: From percentage to custom min/max: value*span/100+min
         // Calculation need to happen with big decimals to either return a straight integer or a decimal depending on
         // the value.
-        BigDecimal value = ((PercentType) command).toBigDecimal().multiply(span).divide(HUNDRED, MathContext.DECIMAL128)
-                .add(min).stripTrailingZeros();
+        BigDecimal value = publishedPercent.multiply(span).divide(HUNDRED, MathContext.DECIMAL128).add(min)
+                .stripTrailingZeros();
 
         return new DecimalType(value).format(formatPattern);
     }
