@@ -363,7 +363,7 @@ It is possible to connect to devices on a different network, but these must be a
 It is not possible to connect to devices on a different network using `deviceId` as configuration.
 
 Devices on [secured firmware](#devices-with-secured-firmware) are discovered too, on UDP port 20002.
-Their Inbox entry is labeled with the model and "(secured firmware)", and has the device's `ipAddress`.
+Their Inbox entry is labeled with the model and "(secured firmware)", or "(SMART protocol)" for the [newer hardware revisions](#newer-hardware-revisions-smart-protocol), and has the device's `ipAddress`.
 If there is exactly one `account` Thing, the entry also has that `account`; otherwise set it after adding the Thing.
 The device id is filled in once the Thing is online.
 If the Tapo Control binding is installed too, it may also offer some of these devices in the Inbox.
@@ -412,7 +412,7 @@ To use KLAP, add a TP-Link Account (`tplinksmarthome:account`) Thing with your a
 The account Thing is ONLINE when both are set.
 It doesn't contact the TP-Link cloud, so wrong credentials show up as errors on the device Things.
 
-A Thing with an `account` always uses KLAP, and a Thing without one uses the old protocol, so only set it once the device runs the secured firmware.
+A Thing with an `account` always uses a secured protocol, and a Thing without one uses the old protocol, so only set it once the device runs the secured firmware.
 The Thing UID and its item links stay the same when you set the parameter.
 
 The binding tries the account password first, then the key the Kasa app stores on some devices, and then the fixed credentials of devices that were never registered to an account.
@@ -421,9 +421,28 @@ If the device accepts none of them, or the account Thing doesn't exist or isn't 
 After the device rejected the credentials, the binding logs in again only once per refresh interval.
 Give such a device a fixed IP address in your router, or keep discovery running so the Thing follows the device to a new address.
 
-Newer hardware revisions of some Kasa models, such as the EP25 hardware 2.6, HS200 hardware 5.26 and HS220 hardware 3.26, no longer speak the Kasa protocol over KLAP but TP-Link's newer SMART protocol, which this binding doesn't support.
-Discovery leaves them out, and a Thing for such a device goes OFFLINE with a configuration error that says so.
-The [Tapo Control Binding](https://www.openhab.org/addons/bindings/tapocontrol/) speaks the SMART protocol and may support them.
+#### Newer Hardware Revisions (SMART Protocol)
+
+The EP25 hardware 2.6, the HS200 hardware 5.26 and the HS220 hardware 3.26 don't speak the Kasa protocol.
+They speak TP-Link's SMART protocol, which Tapo devices also use.
+Set up these devices with an `account`, as described above.
+
+Before the first login, the binding asks the device on UDP port 20002 which login it uses.
+Depending on the firmware, the login is KLAP, AES or TPAP.
+The binding asks again after the device rejects a login, because a firmware update can change the login.
+
+On these revisions:
+
+- The EP25 doesn't report a lifetime energy total, so the `energyUsage` channel is UNDEF.
+  On EP25 firmware 1.0.1 and 1.0.2, the `voltage` and `current` channels are UNDEF too.
+- After several failed TPAP logins, the device blocks all logins for some minutes, also from the Kasa app.
+  So over TPAP, the binding tries only the account password.
+  After the device rejects it, the binding waits 10 minutes before it tries again.
+  To try again sooner, for example after you correct the password, disable and enable the device Thing.
+
+The binding doesn't support other Kasa models on the SMART protocol, such as the KP125M.
+Discovery leaves them out, and a Thing for such a device goes OFFLINE with a configuration error.
+The [Tapo Control Binding](https://www.openhab.org/addons/bindings/tapocontrol/) may support them.
 
 ```java
 Bridge tplinksmarthome:account:home "TP-Link Account" [ username="user@example.com", password="secret" ]
