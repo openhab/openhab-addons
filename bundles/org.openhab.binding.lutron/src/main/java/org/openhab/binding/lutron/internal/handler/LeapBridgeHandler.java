@@ -668,8 +668,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             }
             deviceButtons.addAll(buttonList);
             for (Integer buttonId : buttonList) {
-                buttonToDevice.put(buttonId, parentDevice);
-                sendCommand(new LeapCommand(Request.subscribeButtonStatus(buttonId)));
+                if (buttonId > 0) {
+                    buttonToDevice.put(buttonId, parentDevice);
+                    sendCommand(new LeapCommand(Request.subscribeButtonStatus(buttonId)));
+                }
             }
         }
         synchronized (deviceButtonMapLock) {
@@ -736,6 +738,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         synchronized (zoneIdToNameLock) {
             zoneIdToName.clear();
             for (ZoneExpanded zone : expandedZones) {
+                if (zone.zone == null) {
+                    continue;
+                }
                 int zoneId = zone.zone.getZone();
                 if (zoneId > 0) {
                     zoneIdToName.put(zoneId, zone.zone.name);
@@ -775,7 +780,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     public void handleProjectDefinition(Project project) {
         isProcessor = project.productType != null && PROCESSOR_PROJECTS.contains(project.productType);
 
-        if (project.masterDeviceList.devices.length > 0 && project.masterDeviceList.devices[0].href != null) {
+        Project.MasterDeviceList masterDeviceList = project.masterDeviceList;
+        if (masterDeviceList != null && masterDeviceList.devices != null && masterDeviceList.devices.length > 0
+                && masterDeviceList.devices[0] != null && masterDeviceList.devices[0].href != null) {
             sendCommand(new LeapCommand(Request.getDevices(true)));
         }
 
@@ -797,6 +804,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     @Override
     public void handleButtonStatus(ButtonStatus buttonStatus) {
         int buttonId = buttonStatus.getButton();
+        if (buttonStatus.buttonEvent == null) {
+            logger.debug("Ignoring status for button {} without a button event", buttonId);
+            return;
+        }
         logger.trace("Button: {} eventType: {}", buttonId, buttonStatus.buttonEvent.eventType);
         Entry<Integer, Integer> entry = buttonToDeviceAndIndex(buttonId);
 
@@ -897,7 +908,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         synchronized (deviceButtonMapLock) {
             if (deviceButtonMap != null) {
                 List<Integer> buttonList = deviceButtonMap.get(integrationID);
-                if (buttonList != null && component <= buttonList.size()) {
+                if (buttonList != null && component > 0 && component <= buttonList.size()) {
                     return buttonList.get(component - 1);
                 } else {
                     logger.debug("Could not find button component {} for id {}", component, integrationID);

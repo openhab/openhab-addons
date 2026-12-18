@@ -61,9 +61,12 @@ public class ButtonGroup extends AbstractMessageBody {
 
     public List<Integer> getButtonList() {
         LinkedList<Integer> buttonNumList = new LinkedList<>();
+        if (buttons == null) {
+            return buttonNumList;
+        }
         for (Href button : buttons) {
-            int buttonNum = hrefNumber(BUTTON_HREF_PATTERN, button.href);
-            buttonNumList.add(buttonNum);
+            // A malformed entry keeps its slot as 0, so later buttons keep their component numbers
+            buttonNumList.add(button == null ? 0 : hrefNumber(BUTTON_HREF_PATTERN, button.href));
         }
         return buttonNumList;
     }

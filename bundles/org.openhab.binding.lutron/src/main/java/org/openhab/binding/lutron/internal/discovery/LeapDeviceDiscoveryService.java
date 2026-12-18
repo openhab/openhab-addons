@@ -25,6 +25,7 @@ import org.openhab.binding.lutron.internal.handler.LeapBridgeHandler;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup.AreaHref;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
@@ -184,16 +185,19 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                 int groupNum = oGroup.getOccupancyGroup();
                 // Only process occupancy groups with associated occupancy sensors
                 if (groupNum > 0 && oGroup.associatedSensors != null) {
+                    AreaHref[] areas = oGroup.associatedAreas;
+                    // If multiple associated areas are listed, use only the first
+                    @Nullable
+                    AreaHref firstArea = areas != null && areas.length > 0 ? areas[0] : null;
                     String areaName;
-                    if (oGroup.associatedAreas.length > 0) {
-                        // If multiple associated areas are listed, use only the first
-                        areaName = areaMap.get(oGroup.associatedAreas[0].getAreaNumber());
+                    if (firstArea != null) {
+                        areaName = areaMap.get(firstArea.getAreaNumber());
                     } else {
                         areaName = "Occupancy Group";
                     }
                     if (areaName != null) {
                         logger.debug("Discovered occupancy group: {} areas: {} area name: {}", groupNum,
-                                oGroup.associatedAreas.length, areaName);
+                                areas == null ? 0 : areas.length, areaName);
                         notifyDiscovery(THING_TYPE_OGROUP, groupNum, areaName);
                     }
                 }
