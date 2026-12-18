@@ -468,6 +468,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         closeSocket(socket);
         connectionInitialized = false;
         deviceDataLoaded = false;
+        // The next connection may reach another processor, so a zone status must wait for its device list
+        synchronized (zoneMapsLock) {
+            zoneToDevice.clear();
+            deviceToZone.clear();
+        }
         buttonDataLoaded = false;
         projectKnown = false;
         // The bridge sends all levels again on the next connection
