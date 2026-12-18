@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config-description:config-descriptions
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:config-description="https://openhab.org/schemas/config-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/config-description/v1.0.0 https://openhab.org/schemas/config-description-1.0.0.xsd">
+
+	<config-description uri="channel-type:net:channel-config">
+		<parameter name="stateTransformation" type="text" multiple="true">
+			<label>State Transformation</label>
+			<description>Transformation pattern applied to the incoming value (e.g. JSONPATH:$.value). Multiple transformations
+				can be chained with "∩" or on separate lines.</description>
+		</parameter>
+	</config-description>
+
+	<config-description uri="channel-type:net:channel-config-number">
+		<parameter name="stateTransformation" type="text" multiple="true">
+			<label>State Transformation</label>
+			<description>Transformation pattern applied to the incoming value (e.g. JSONPATH:$.temperature). Multiple
+				transformations can be chained with "∩" or on separate lines.</description>
+		</parameter>
+		<parameter name="unit" type="text">
+			<label>Unit</label>
+			<description>Optional unit of measurement (e.g. °C, W, kWh) for QuantityType conversion.</description>
+		</parameter>
+	</config-description>
+
+	<config-description uri="channel-type:net:channel-config-switch">
+		<parameter name="stateTransformation" type="text" multiple="true">
+			<label>State Transformation</label>
+			<description>Transformation pattern applied to the incoming value. Multiple transformations can be chained with "∩"
+				or on separate lines.</description>
+		</parameter>
+		<parameter name="onValue" type="text">
+			<label>On Value</label>
+			<description>The payload value that represents ON.</description>
+		</parameter>
+		<parameter name="offValue" type="text">
+			<label>Off Value</label>
+			<description>The payload value that represents OFF.</description>
+		</parameter>
+	</config-description>
+
+	<config-description uri="channel-type:net:channel-config-contact">
+		<parameter name="stateTransformation" type="text" multiple="true">
+			<label>State Transformation</label>
+			<description>Transformation pattern applied to the incoming value. Multiple transformations can be chained with "∩"
+				or on separate lines.</description>
+		</parameter>
+		<parameter name="openValue" type="text">
+			<label>Open Value</label>
+			<description>The payload value that represents OPEN.</description>
+		</parameter>
+		<parameter name="closedValue" type="text">
+			<label>Closed Value</label>
+			<description>The payload value that represents CLOSED.</description>
+		</parameter>
+	</config-description>
+
+	<config-description uri="channel-type:net:channel-config-dimmer">
+		<parameter name="stateTransformation" type="text" multiple="true">
+			<label>State Transformation</label>
+			<description>Transformation pattern applied to the incoming value. Multiple transformations can be chained with "∩"
+				or on separate lines.</description>
+		</parameter>
+		<parameter name="onValue" type="text">
+			<label>On Value</label>
+			<description>The payload value that represents ON.</description>
+		</parameter>
+		<parameter name="offValue" type="text">
+			<label>Off Value</label>
+			<description>The payload value that represents OFF.</description>
+		</parameter>
+	</config-description>
+
+	<config-description uri="channel-type:net:channel-config-color">
+		<parameter name="stateTransformation" type="text" multiple="true">
+			<label>State Transformation</label>
+			<description>Transformation pattern applied to the incoming value. Multiple transformations can be chained with "∩"
+				or on separate lines.</description>
+		</parameter>
+		<parameter name="colorMode" type="text">
+			<label>Color Mode</label>
+			<description>Color representation of incoming values.</description>
+			<options>
+				<option value="RGB">RGB</option>
+				<option value="HSB">HSB</option>
+			</options>
+			<limitToOptions>true</limitToOptions>
+			<default>RGB</default>
+		</parameter>
+		<parameter name="onValue" type="text">
+			<label>On Value</label>
+			<description>The payload value that represents ON.</description>
+		</parameter>
+		<parameter name="offValue" type="text">
+			<label>Off Value</label>
+			<description>The payload value that represents OFF.</description>
+		</parameter>
+	</config-description>
+
+	<config-description uri="channel-type:net:channel-config-player">
+		<parameter name="stateTransformation" type="text" multiple="true">
+			<label>State Transformation</label>
+			<description>Transformation pattern applied to the incoming value. Multiple transformations can be chained with "∩"
+				or on separate lines.</description>
+		</parameter>
+		<parameter name="playValue" type="text">
+			<label>Play Value</label>
+			<description>The payload value that represents PLAY.</description>
+		</parameter>
+		<parameter name="pauseValue" type="text">
+			<label>Pause Value</label>
+			<description>The payload value that represents PAUSE.</description>
+		</parameter>
+	</config-description>
+
+	<config-description uri="channel-type:net:channel-config-rollershutter">
+		<parameter name="stateTransformation" type="text" multiple="true">
+			<label>State Transformation</label>
+			<description>Transformation pattern applied to the incoming value. Multiple transformations can be chained with "∩"
+				or on separate lines.</description>
+		</parameter>
+		<parameter name="upValue" type="text">
+			<label>Up Value</label>
+			<description>The payload value that represents UP.</description>
+		</parameter>
+		<parameter name="downValue" type="text">
+			<label>Down Value</label>
+			<description>The payload value that represents DOWN.</description>
+		</parameter>
+		<parameter name="stopValue" type="text">
+			<label>Stop Value</label>
+			<description>The payload value that represents STOP.</description>
+		</parameter>
+		<parameter name="moveValue" type="text">
+			<label>Move Value</label>
+			<description>The payload value that represents MOVE.</description>
+		</parameter>
+	</config-description>
+
+</config-description:config-descriptions>
