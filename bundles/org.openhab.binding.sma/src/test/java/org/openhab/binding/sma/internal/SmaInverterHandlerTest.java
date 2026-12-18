@@ -73,6 +73,11 @@ import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 /**
  * Tests for {@link SmaInverterHandler} against a simulated device: the register contents are derived from the
@@ -292,6 +297,46 @@ class SmaInverterHandlerTest {
         assertEquals(75, s.thing().getChannels().size());
         device.tickAll();
         assertEquals(new QuantityType<>(53, Units.PERCENT), s.state("battery", "state-of-charge"));
+    }
+
+    @Test
+    void recheckWhileNotFeedingInReportsChannelsAsWaiting() {
+        ch.qos.logback.classic.Logger log = // NOPMD UseSLF4J: needs the logback appender API
+                (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(SmaInverterHandler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        Level previousLevel = log.getLevel();
+        log.setLevel(Level.INFO);
+        appender.start();
+        log.addAppender(appender);
+        try {
+            FakeDevice device = new FakeDevice(SmaProbeFixtures.STP_SE);
+            device.set(30217, 311); // grid relay open: DC C–F and the derating reason wait for the inverter
+            Setup s = setup("hybrid-inverter", device);
+            device.set(30217, 51);
+            device.tickAll(); // feeds in: the pending channels are removed and read again after slowRefresh
+            assertEquals(75, s.thing().getChannels().size());
+
+            device.set(30217, 311); // stops feeding in before they are read again, e.g. at dawn
+            device.tickAll();
+            device.scheduler.runDelayed();
+
+            List<String> messages = appender.list.stream().filter(e -> e.getLevel() == Level.INFO)
+                    .map(ILoggingEvent::getFormattedMessage).toList();
+            assertTrue(messages.stream().noneMatch(m -> m.contains("supported after reading them again")),
+                    messages.toString());
+            assertTrue(
+                    messages.stream().anyMatch(
+                            m -> m.contains("waiting for the inverter to feed in again") && m.contains("dc-c#power")),
+                    messages.toString());
+
+            device.set(30217, 51); // feeds in again: decided once more
+            device.tickAll();
+            assertEquals(75, s.thing().getChannels().size());
+        } finally {
+            log.detachAppender(appender);
+            log.setLevel(previousLevel);
+            appender.stop();
+        }
     }
 
     @Test
