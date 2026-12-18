@@ -85,8 +85,9 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
     private @Nullable FroniusBatteryConfiguration config;
 
     /**
-     * Guards replacing the battery control instance and storing data read through it, so that data read through a
-     * previous instance is dropped, even when the request completes after the replacement.
+     * Guards replacing the battery control instance as well as storing and publishing data read through it, so that
+     * data read through a previous instance is neither stored nor published after the replacement. Publishing while
+     * holding it is safe: {@link #updateState} only synchronizes on this handler, which never waits for this lock.
      */
     private final Object batteryControlLock = new Object();
     private @Nullable FroniusBatteryControl batteryControl;
@@ -152,6 +153,10 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
     @Override
     public void dispose() {
         cancelBatterySettingsRefreshJob();
+        // a refresh that is still running must not publish after the dispose
+        synchronized (batteryControlLock) {
+            batteryControl = null;
+        }
         super.dispose();
     }
 
@@ -181,8 +186,10 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
         int hyphenIndex = firmwareVersion.indexOf('-');
         String versionString = (hyphenIndex > 0) ? firmwareVersion.substring(0, hyphenIndex) : firmwareVersion;
         SemverVersion version = SemverVersion.fromString(versionString);
-        batteryControl = new FroniusBatteryControl(bridgeHandler.getConfigApiClient(), version, scheme, hostname,
-                username, password);
+        synchronized (batteryControlLock) {
+            batteryControl = new FroniusBatteryControl(bridgeHandler.getConfigApiClient(), version, scheme, hostname,
+                    username, password);
+        }
     }
 
     public @Nullable FroniusBatteryControl getBatteryControl() {
@@ -318,6 +325,13 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
         super.handleCommand(channelUID, command);
     }
 
+    @Override
+    protected void updateChannel(String channelId) {
+        synchronized (batteryControlLock) {
+            super.updateChannel(channelId);
+        }
+    }
+
     private void updateBatterySettingsChannels(FroniusBatteryControl control)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
         applyBatterySettings(control, control.getBatterySettings());
@@ -329,18 +343,18 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
                 return;
             }
             lastBatterySettings = settings;
+            updateState(FroniusBindingConstants.BATTERY_SOC_MIN_CHANNEL,
+                    new QuantityType<>(settings.minSoc(), Units.PERCENT));
+            updateState(FroniusBindingConstants.BATTERY_SOC_MAX_CHANNEL,
+                    new QuantityType<>(settings.maxSoc(), Units.PERCENT));
+            updateState(FroniusBindingConstants.BATTERY_BACKUP_RESERVED_CHANNEL,
+                    new QuantityType<>(settings.backupReservedCapacity(), Units.PERCENT));
+            updateState(FroniusBindingConstants.BATTERY_BACKUP_CRITICAL_SOC_CHANNEL,
+                    new QuantityType<>(settings.backupCriticalSoc(), Units.PERCENT));
+            updateState(FroniusBindingConstants.BATTERY_CHARGE_FROM_GRID_CHANNEL,
+                    OnOffType.from(settings.chargeFromGrid()));
+            updateState(FroniusBindingConstants.BATTERY_CALIBRATION_CHANNEL, OnOffType.from(settings.calibrating()));
         }
-        updateState(FroniusBindingConstants.BATTERY_SOC_MIN_CHANNEL,
-                new QuantityType<>(settings.minSoc(), Units.PERCENT));
-        updateState(FroniusBindingConstants.BATTERY_SOC_MAX_CHANNEL,
-                new QuantityType<>(settings.maxSoc(), Units.PERCENT));
-        updateState(FroniusBindingConstants.BATTERY_BACKUP_RESERVED_CHANNEL,
-                new QuantityType<>(settings.backupReservedCapacity(), Units.PERCENT));
-        updateState(FroniusBindingConstants.BATTERY_BACKUP_CRITICAL_SOC_CHANNEL,
-                new QuantityType<>(settings.backupCriticalSoc(), Units.PERCENT));
-        updateState(FroniusBindingConstants.BATTERY_CHARGE_FROM_GRID_CHANNEL,
-                OnOffType.from(settings.chargeFromGrid()));
-        updateState(FroniusBindingConstants.BATTERY_CALIBRATION_CHANNEL, OnOffType.from(settings.calibrating()));
     }
 
     /**
@@ -374,6 +388,14 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
                     return;
                 }
                 lastTimeOfUse = timeOfUse;
+                updateState(FroniusBindingConstants.BATTERY_MIN_CHARGE_POWER_CHANNEL,
+                        effectiveLimit(ScheduleType.CHARGE_MIN));
+                updateState(FroniusBindingConstants.BATTERY_MAX_CHARGE_POWER_CHANNEL,
+                        effectiveLimit(ScheduleType.CHARGE_MAX));
+                updateState(FroniusBindingConstants.BATTERY_MIN_DISCHARGE_POWER_CHANNEL,
+                        effectiveLimit(ScheduleType.DISCHARGE_MIN));
+                updateState(FroniusBindingConstants.BATTERY_MAX_DISCHARGE_POWER_CHANNEL,
+                        effectiveLimit(ScheduleType.DISCHARGE_MAX));
             }
         } catch (FroniusUnauthorizedException e) {
             logger.warn("Failed to read time of use settings: {}", e.getMessage());
@@ -383,12 +405,6 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
             logger.debug("Failed to read time of use settings: {}", e.getMessage());
             return;
         }
-        updateState(FroniusBindingConstants.BATTERY_MIN_CHARGE_POWER_CHANNEL, effectiveLimit(ScheduleType.CHARGE_MIN));
-        updateState(FroniusBindingConstants.BATTERY_MAX_CHARGE_POWER_CHANNEL, effectiveLimit(ScheduleType.CHARGE_MAX));
-        updateState(FroniusBindingConstants.BATTERY_MIN_DISCHARGE_POWER_CHANNEL,
-                effectiveLimit(ScheduleType.DISCHARGE_MIN));
-        updateState(FroniusBindingConstants.BATTERY_MAX_DISCHARGE_POWER_CHANNEL,
-                effectiveLimit(ScheduleType.DISCHARGE_MAX));
     }
 
     private State effectiveLimit(ScheduleType type) {
@@ -450,9 +466,9 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
                     return;
                 }
                 lastNightPreservationLimit = limit;
+                updateState(FroniusBindingConstants.BATTERY_NIGHT_PRESERVATION_LIMIT_CHANNEL,
+                        new QuantityType<>(limit, Units.PERCENT));
             }
-            updateState(FroniusBindingConstants.BATTERY_NIGHT_PRESERVATION_LIMIT_CHANNEL,
-                    new QuantityType<>(limit, Units.PERCENT));
         } catch (FroniusCommunicationException | FroniusUnauthorizedException e) {
             logger.debug("Failed to read night preservation limit: {}", e.getMessage());
         }
@@ -479,7 +495,9 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
                 return;
             }
             if (!timeOfUseLinked) {
-                lastTimeOfUse = null;
+                synchronized (batteryControlLock) {
+                    lastTimeOfUse = null;
+                }
             }
             if (!settingsLinked) {
                 refreshTimeOfUseChannels(control);
