@@ -89,6 +89,10 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     private final Map<String, Set<ChannelUID>> entityToChannelsMap = new ConcurrentHashMap<>();
 
     private final Object registeredBridgeHandlerLock = new Object();
+    // Serializes bridge registration and unregistration with dispose so a disposed handler cannot remain registered.
+    // Bridge calls must not hold registeredBridgeHandlerLock because reconciliation calls getRequiredEntityIds(),
+    // which acquires that lock.
+    private final Object deviceHandlerRegistrationLock = new Object();
     private @Nullable HassBridgeBridgeHandler registeredBridgeHandler;
     private final Set<String> requiredEntityIds = new HashSet<>();
 
@@ -124,15 +128,17 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
 
         HassBridgeBridgeHandler handlerToUnregister = null;
         try {
-            synchronized (this.registeredBridgeHandlerLock) {
-                handlerToUnregister = registeredBridgeHandler;
-                registeredBridgeHandler = null;
-                requiredEntityIds.clear();
-                entityToChannelsMap.clear();
-            }
+            synchronized (this.deviceHandlerRegistrationLock) {
+                synchronized (this.registeredBridgeHandlerLock) {
+                    handlerToUnregister = registeredBridgeHandler;
+                    registeredBridgeHandler = null;
+                    requiredEntityIds.clear();
+                    entityToChannelsMap.clear();
+                }
 
-            if (handlerToUnregister != null) {
-                handlerToUnregister.unregisterDeviceHandler(this);
+                if (handlerToUnregister != null) {
+                    handlerToUnregister.unregisterDeviceHandler(this);
+                }
             }
 
             stateDescriptionProvider.removeThing(getThing().getUID());
@@ -536,13 +542,19 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             }
         }
 
-        // Call bridge methods outside synchronized block to prevent lock inversion deadlock
-        if (bridgeChanged) {
-            if (oldBridgeHandler != null) {
+        synchronized (this.deviceHandlerRegistrationLock) {
+            if (bridgeChanged && oldBridgeHandler != null) {
                 oldBridgeHandler.unregisterDeviceHandler(this);
             }
+
+            synchronized (this.registeredBridgeHandlerLock) {
+                if (disposed || !Objects.equals(registeredBridgeHandler, bridgeHandler)) {
+                    return;
+                }
+            }
+
+            bridgeHandler.registerDeviceHandler(this, entitiesChanged);
         }
-        bridgeHandler.registerDeviceHandler(this, entitiesChanged);
     }
 
     /**
@@ -552,7 +564,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
      * @return set of required entity IDs
      */
     public Set<String> getRequiredEntityIds() {
-        synchronized (registeredBridgeHandlerLock) {
+        synchronized (this.registeredBridgeHandlerLock) {
             return Set.copyOf(requiredEntityIds);
         }
     }
