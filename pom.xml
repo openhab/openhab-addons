@@ -85,7 +85,7 @@
     <jetty.version>12.1.14</jetty.version>
     <jinjava.version>2.8.5</jinjava.version>
     <jna.version>5.19.1</jna.version>
-    <json.version>20251224</json.version>
+    <json.version>20261213</json.version>
     <jsoup.version>1.24.1</jsoup.version>
     <karaf.version>4.5.0</karaf.version>
     <mockito.version>5.25.0</mockito.version>
