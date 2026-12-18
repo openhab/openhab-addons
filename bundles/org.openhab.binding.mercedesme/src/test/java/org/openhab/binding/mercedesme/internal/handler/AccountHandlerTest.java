@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
@@ -38,6 +39,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -58,12 +60,19 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.internal.BridgeImpl;
+import org.slf4j.LoggerFactory;
 
 import com.daimler.mbcarkit.proto.Client.ClientMessage;
 import com.daimler.mbcarkit.proto.VehicleEvents.DoubleAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.PushMessage;
+import com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate;
 import com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate;
 import com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdates;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 /**
  * {@link AccountHandlerTest} regression tests for the typed-push acknowledgment semantics: an update must only
@@ -81,6 +90,8 @@ public class AccountHandlerTest {
      */
     private static class CountingWebsocketMock extends WebsocketMock {
         final AtomicInteger updateCount = new AtomicInteger();
+        final AtomicInteger forceUpdateCount = new AtomicInteger();
+        volatile @Nullable String forceUpdateVin;
 
         CountingWebsocketMock(AccountHandler atrl, HttpClient hc, AccountConfiguration ac, LocaleProvider l) {
             super(atrl, hc, ac, l, new VolatileStorageService().getStorage(""));
@@ -89,6 +100,12 @@ public class AccountHandlerTest {
         @Override
         public void websocketUpdate() {
             updateCount.incrementAndGet();
+        }
+
+        @Override
+        public void websocketForceUpdate(String vin) {
+            forceUpdateVin = vin;
+            forceUpdateCount.incrementAndGet();
         }
 
         @Override
@@ -104,6 +121,7 @@ public class AccountHandlerTest {
     private static class ConfigurableWebsocketMock extends WebsocketMock {
         final AtomicInteger loginCount = new AtomicInteger();
         final AtomicInteger updateCount = new AtomicInteger();
+        final AtomicInteger forceUpdateCount = new AtomicInteger();
         private final boolean loginSucceeds;
         private volatile boolean authenticated;
 
@@ -132,6 +150,11 @@ public class AccountHandlerTest {
         public void websocketUpdate() {
             updateCount.incrementAndGet();
         }
+
+        @Override
+        public void websocketForceUpdate(String vin) {
+            forceUpdateCount.incrementAndGet();
+        }
     }
 
     /**
@@ -140,6 +163,7 @@ public class AccountHandlerTest {
      */
     private static class TrackingWebsocketMock extends WebsocketMock {
         volatile int ackCount = 0;
+        final List<ClientMessage> acks = new CopyOnWriteArrayList<>();
         private final CountDownLatch processed;
 
         TrackingWebsocketMock(AccountHandler atrl, HttpClient hc, AccountConfiguration ac, LocaleProvider l,
@@ -151,6 +175,7 @@ public class AccountHandlerTest {
         @Override
         public void sendAcknowledgeMessage(ClientMessage message) {
             ackCount++;
+            acks.add(message);
             processed.countDown();
         }
     }
@@ -229,6 +254,76 @@ public class AccountHandlerTest {
         assertEquals(1, ws.ackCount, "an update successfully delivered to an active handler must be acknowledged");
     }
 
+    private static PushMessage buildRefreshAnswer(long sequenceNumber, int stateValue) {
+        return PushMessage
+                .newBuilder().setRefreshVehicleStatusUpdate(RefreshVehicleStatusUpdate.newBuilder()
+                        .setSequenceNumber(sequenceNumber).setSequenceNumberOfVepUpdate(3).setStateValue(stateValue))
+                .build();
+    }
+
+    @Test
+    void acknowledgeForEachKnownStateAndUnrecognisedStateAlsoWithoutSession() throws InterruptedException {
+        int[] states = { 0, 1, 2, 3, 9 };
+        LatchedAccountHandler ah = new LatchedAccountHandler(mock(Bridge.class), mock(MercedesMeDiscoveryService.class),
+                mock(HttpClient.class), mock(LocaleProvider.class));
+        CountDownLatch acknowledged = new CountDownLatch(states.length);
+        TrackingWebsocketMock ws = new TrackingWebsocketMock(ah, mock(HttpClient.class), ah.config,
+                mock(LocaleProvider.class), acknowledged);
+        ah.api = ws;
+        LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
+        Level originalLevel = loggerContext.getLogger(AccountHandler.class).getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        loggerContext.getLogger(AccountHandler.class).addAppender(appender);
+        loggerContext.getLogger(AccountHandler.class).setLevel(Level.DEBUG);
+        Level originalWebsocketLevel = loggerContext.getLogger(Websocket.class).getLevel();
+        loggerContext.getLogger(Websocket.class).addAppender(appender);
+        loggerContext.getLogger(Websocket.class).setLevel(Level.DEBUG);
+        try {
+            // no refresh request was sent by this instance: the answers are acknowledged all the same
+            for (int i = 0; i < states.length; i++) {
+                ah.enqueueMessage(buildRefreshAnswer(10 + i, states[i]));
+            }
+
+            assertTrue(acknowledged.await(10, TimeUnit.SECONDS), "answers were not acknowledged in time");
+            assertEquals(states.length, ws.acks.size());
+            for (int i = 0; i < states.length; i++) {
+                assertEquals(10 + i, ws.acks.get(i).getAcknowledgeRefreshVehicleStatusUpdates().getSequenceNumber());
+            }
+            String prefix = "Refresh answer state REFRESH_VEHICLE_STATUS_UPDATE_STATE_";
+            for (String state : List.of(prefix + "UNKNOWN (0)", prefix + "ACKED (1)", prefix + "SUCCESS (2)",
+                    prefix + "FAILURE (3)", "Refresh answer state UNRECOGNIZED (9)")) {
+                assertTrue(hasMessage(appender, state), "DEBUG line starting with " + state);
+            }
+
+            // without a session the acknowledge is dropped with a DEBUG line and nothing throws
+            ah.api = new WebsocketMock(ah, mock(HttpClient.class), ah.config, mock(LocaleProvider.class),
+                    new VolatileStorageService().getStorage(""));
+            ah.enqueueMessage(buildRefreshAnswer(99, 2));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (!hasMessage(appender, "Cannot send acknowledge ")) {
+                if (System.nanoTime() > deadline) {
+                    fail("the dropped acknowledge was not reported");
+                }
+                LockSupport.parkNanos(1_000_000L);
+            }
+            assertTrue(appender.list.stream().noneMatch(e -> e.getLevel().isGreaterOrEqual(Level.WARN)),
+                    "a refresh answer is no warning or error");
+        } finally {
+            loggerContext.getLogger(AccountHandler.class).detachAppender(appender);
+            loggerContext.getLogger(AccountHandler.class).setLevel(originalLevel);
+            loggerContext.getLogger(Websocket.class).detachAppender(appender);
+            loggerContext.getLogger(Websocket.class).setLevel(originalWebsocketLevel);
+        }
+    }
+
+    private static boolean hasMessage(ListAppender<ILoggingEvent> appender, String prefix) {
+        // AppenderBase appends while holding the appender monitor
+        synchronized (appender) {
+            return appender.list.stream().anyMatch(e -> e.getFormattedMessage().startsWith(prefix));
+        }
+    }
+
     /**
      * Installs the WebSocket mock through the initialization seam, so the refresh scheduled by
      * {@link AccountHandler#initialize()} already runs against the mock. The mock is handed over after construction
@@ -286,7 +381,8 @@ public class AccountHandlerTest {
                     "the first refresh must be scheduled shortly after initialization");
 
             ah.forceUpdate("WDB1230011ANONYMIZ");
-            assertEquals(1, ws.updateCount.get(), "forceUpdate must trigger an immediate update");
+            assertEquals(1, ws.forceUpdateCount.get(), "forceUpdate must trigger an immediate update");
+            assertEquals("WDB1230011ANONYMIZ", ws.forceUpdateVin, "forceUpdate must pass the VIN on");
 
             ScheduledFuture<?> rescheduledRefresh = ah.refreshScheduler;
             assertNotNull(rescheduledRefresh, "forceUpdate must leave a pending refresh");
@@ -299,6 +395,26 @@ public class AccountHandlerTest {
             // restarted instead of the old pending refresh being kept
             assertTrue(rescheduledRefresh.getDelay(TimeUnit.SECONDS) > 60,
                     "the next regular refresh must follow the configured interval, not the previous schedule");
+        } finally {
+            tearDown(ah);
+        }
+    }
+
+    @Test
+    void regularRefreshSendsNoRefreshRequest() {
+        Utils.initialize(Utils.timeZoneProvider, Utils.localeProvider);
+        ApiInjectedAccountHandler ah = buildAccountHandler();
+        ah.setCallback(new ThingCallbackListener());
+        try {
+            CountingWebsocketMock ws = new CountingWebsocketMock(ah, mock(HttpClient.class), ah.config,
+                    mock(LocaleProvider.class));
+            ah.setApiMock(ws);
+            ah.initialize();
+
+            ah.refresh();
+
+            assertEquals(1, ws.updateCount.get(), "the regular refresh runs the plain update");
+            assertEquals(0, ws.forceUpdateCount.get(), "the regular refresh must not request a full update");
         } finally {
             tearDown(ah);
         }
@@ -346,7 +462,7 @@ public class AccountHandlerTest {
             assertTrue(delay > 60 && delay <= 17 * 60,
                     "the surviving refresh must be the one restarted on the configured interval, but was " + delay
                             + " seconds away");
-            assertEquals(threads, ws.updateCount.get(), "every force update must request an immediate update");
+            assertEquals(threads, ws.forceUpdateCount.get(), "every force update must request an immediate update");
         } finally {
             tearDown(ah);
         }
@@ -369,7 +485,7 @@ public class AccountHandlerTest {
             assertEquals(1, ws.loginCount.get(), "an invalid token must be resumed with a login");
             assertTrue(ws.authTokenIsValid(), "a successful login must yield a valid token");
             // without the fix the login only stores the token and the vehicle data is requested one interval later
-            assertEquals(1, ws.updateCount.get(),
+            assertEquals(1, ws.forceUpdateCount.get(),
                     "a force update must request the vehicle data as soon as the login succeeded");
         } finally {
             tearDown(ah);
@@ -391,7 +507,8 @@ public class AccountHandlerTest {
             ah.forceUpdate("WDB1230011ANONYMIZ");
 
             assertEquals(1, ws.loginCount.get(), "an invalid token must be resumed with a login");
-            assertEquals(0, ws.updateCount.get(), "a failed login must not request vehicle data");
+            assertEquals(0, ws.updateCount.get() + ws.forceUpdateCount.get(),
+                    "a failed login must not request vehicle data");
             assertEquals(ThingStatus.OFFLINE, tcl.getThingStatus().getStatus(),
                     "a failed login must report the account offline");
             assertNotNull(ah.refreshScheduler, "a failed login must keep the regular refresh pending for a retry");

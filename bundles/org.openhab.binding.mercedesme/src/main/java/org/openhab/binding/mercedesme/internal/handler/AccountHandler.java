@@ -52,9 +52,11 @@ import org.slf4j.LoggerFactory;
 
 import com.daimler.mbcarkit.proto.Client.ClientMessage;
 import com.daimler.mbcarkit.proto.Protos.AcknowledgeAssignedVehicles;
+import com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates;
 import com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeVehicleStatusUpdates;
 import com.daimler.mbcarkit.proto.VehicleEvents.DoubleAttribute;
 import com.daimler.mbcarkit.proto.VehicleEvents.PushMessage;
+import com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate;
 import com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate;
 import com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdates;
 import com.daimler.mbcarkit.proto.Vehicleapi.AcknowledgeAppTwinCommandStatusUpdatesByVIN;
@@ -68,6 +70,7 @@ import com.daimler.mbcarkit.proto.Vehicleapi.AppTwinPendingCommandsResponse;
  *
  * @author Bernd Weymann - Initial contribution
  * @author Bernd Weymann - Added force update action
+ * @author Simon Spielmann - Force update by refresh request, acknowledge of refresh answers
  */
 @NonNullByDefault
 public class AccountHandler extends BaseBridgeHandler implements AccessTokenRefreshListener {
@@ -150,6 +153,10 @@ public class AccountHandler extends BaseBridgeHandler implements AccessTokenRefr
      * Refresh checking valid authorization and recovery plus selecting update strategy
      */
     public void refresh() {
+        refresh(null);
+    }
+
+    private void refresh(@Nullable String forceUpdateVin) {
         if (disposed) {
             logger.debug("AccountHandler is disposed, skipping refresh");
             return;
@@ -162,7 +169,11 @@ public class AccountHandler extends BaseBridgeHandler implements AccessTokenRefr
             // A refresh with an invalid token resumes the login above; requesting the update in the same pass keeps
             // a force update during startup or authentication recovery from being delayed by a whole interval. When
             // login failed the next regular refresh retries it.
-            api.websocketUpdate();
+            if (forceUpdateVin == null) {
+                api.websocketUpdate();
+            } else {
+                api.websocketForceUpdate(forceUpdateVin);
+            }
         }
         scheduleRefresh(nextRefreshSeconds());
     }
@@ -172,12 +183,13 @@ public class AccountHandler extends BaseBridgeHandler implements AccessTokenRefr
      * next regular update is again {@code refreshInterval} minutes away instead of following shortly after this
      * out-of-order update.
      *
-     * @param vin vehicle which requested the force update - used for logging only
+     * @param vin vehicle which requested the force update - on an open connection the service is asked for the full
+     *            vehicle data of this VIN
      */
     public void forceUpdate(String vin) {
         logger.trace("Force update requested by {} - refreshing immediately and restarting refresh interval",
                 Utils.maskVin(vin));
-        refresh();
+        refresh(vin);
     }
 
     private void scheduleRefresh(long delayInSeconds) {
@@ -192,7 +204,7 @@ public class AccountHandler extends BaseBridgeHandler implements AccessTokenRefr
             }
             Instant nextSchedule = Instant.now().plus(delayInSeconds, ChronoUnit.SECONDS);
             logger.trace("Next schedule at {}", nextSchedule);
-            refreshScheduler = scheduler.schedule(this::refresh, delayInSeconds, TimeUnit.SECONDS);
+            refreshScheduler = scheduler.schedule(() -> refresh(), delayInSeconds, TimeUnit.SECONDS);
         }
     }
 
@@ -384,11 +396,25 @@ public class AccountHandler extends BaseBridgeHandler implements AccessTokenRefr
             ClientMessage cm = ClientMessage.newBuilder().setApptwinPendingCommandsResponse(response).build();
             api.sendAcknowledgeMessage(cm);
             logger.debug("Answered AppTwinPendingCommandsRequest with an empty AppTwinPendingCommandsResponse");
+        } else if (pm.hasRefreshVehicleStatusUpdate()) {
+            handleRefreshVehicleStatusUpdate(pm.getRefreshVehicleStatusUpdate());
         } else if (pm.hasDebugMessage()) {
             logger.trace("MB Debug Message: {}", pm.getDebugMessage().getMessage());
         } else {
             logger.trace("MB Message: {} not handled", Utils.maskVinsIn(pm.getAllFields().toString()));
         }
+    }
+
+    /**
+     * The answer to a force update only reports progress; the vehicle data arrives as a regular update. It is
+     * acknowledged for every state, also when no request was sent by this instance.
+     */
+    private void handleRefreshVehicleStatusUpdate(RefreshVehicleStatusUpdate update) {
+        logger.debug("Refresh answer state {} ({}) seq {} vep seq {}", update.getState(), update.getStateValue(),
+                update.getSequenceNumber(), update.getSequenceNumberOfVepUpdate());
+        api.sendAcknowledgeMessage(ClientMessage.newBuilder().setAcknowledgeRefreshVehicleStatusUpdates(
+                AcknowledgeRefreshVehicleStatusUpdates.newBuilder().setSequenceNumber(update.getSequenceNumber()))
+                .build());
     }
 
     /**
