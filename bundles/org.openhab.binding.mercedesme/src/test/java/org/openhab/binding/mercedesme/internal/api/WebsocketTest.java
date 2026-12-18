@@ -19,8 +19,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
@@ -28,18 +33,25 @@ import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.api.StatusCode;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.mercedesme.internal.config.AccountConfiguration;
 import org.openhab.binding.mercedesme.internal.handler.AccountHandlerMock;
@@ -50,6 +62,11 @@ import org.slf4j.LoggerFactory;
 import com.daimler.mbcarkit.proto.Client.ClientMessage;
 import com.daimler.mbcarkit.proto.VehicleCommands.CommandRequest;
 import com.daimler.mbcarkit.proto.VehicleCommands.DoorsUnlock;
+import com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates;
+import com.daimler.mbcarkit.proto.VehicleEvents.PushMessage;
+import com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus;
+import com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate;
+import com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
@@ -205,6 +222,281 @@ public class WebsocketTest {
             loggerContext.getLogger(Websocket.class).detachAppender(appender);
             loggerContext.getLogger(Websocket.class).setLevel(originalLevel);
         }
+    }
+
+    /**
+     * Websocket that records how the force update reaches the command queue and the start of a connection. The start
+     * fails at the token, so no network is touched.
+     */
+    private static class RecordingWebsocket extends WebsocketMock {
+        final AtomicInteger addCommandCount = new AtomicInteger();
+        final AtomicInteger startAttempts = new AtomicInteger();
+
+        RecordingWebsocket() {
+            super(new AccountHandlerMock(), mock(HttpClient.class), new AccountConfiguration(),
+                    mock(LocaleProvider.class), new VolatileStorageService().getStorage(""));
+        }
+
+        @Override
+        public void websocketAddCommand(ClientMessage command) {
+            addCommandCount.incrementAndGet();
+            super.websocketAddCommand(command);
+        }
+
+        @Override
+        protected synchronized String getToken() {
+            startAttempts.incrementAndGet();
+            throw new IllegalStateException("no token in test");
+        }
+    }
+
+    /**
+     * Session mock that records every written message. While {@code gate} is closed, {@code sendPing} blocks, which
+     * holds the first refresh cycle that {@code onConnect} submits and with it the sequential scheduler.
+     */
+    private static Session recordingSession(List<ClientMessage> written, @Nullable CountDownLatch entered,
+            @Nullable CountDownLatch gate) {
+        Session session = mock(Session.class);
+        doAnswer(invocation -> {
+            ByteBuffer buffer = invocation.getArgument(0);
+            byte[] bytes = new byte[buffer.remaining()];
+            buffer.get(bytes);
+            written.add(ClientMessage.parseFrom(bytes));
+            Callback callback = invocation.getArgument(1);
+            callback.succeed();
+            return null;
+        }).when(session).sendBinary(any(ByteBuffer.class), any(Callback.class));
+        doAnswer(invocation -> {
+            if (entered != null) {
+                entered.countDown();
+            }
+            if (gate != null) {
+                gate.await(10, TimeUnit.SECONDS);
+            }
+            return null;
+        }).when(session).sendPing(any(ByteBuffer.class), any(Callback.class));
+        return session;
+    }
+
+    private static RecordingWebsocket newOpenRecordingWebsocket(Session session) {
+        RecordingWebsocket ws = new RecordingWebsocket();
+        ws.websocketDispose(false);
+        // no idle close while a test runs
+        ws.websocketKeepAlive(true);
+        ws.onConnect(session);
+        return ws;
+    }
+
+    private static void await(BooleanSupplier condition, String failure) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                fail(failure);
+            }
+            LockSupport.parkNanos(1_000_000L);
+        }
+    }
+
+    private static void awaitEntered(CountDownLatch entered) throws InterruptedException {
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the first refresh cycle must reach sendPing");
+    }
+
+    private static final String VIN = "WDB1230011ANONYMIZ";
+
+    @Test
+    void openConnectionRefreshRequestIsWritten() {
+        List<ClientMessage> written = new CopyOnWriteArrayList<>();
+        Session session = recordingSession(written, null, null);
+        RecordingWebsocket ws = newOpenRecordingWebsocket(session);
+        try {
+            // three calls give three requests, each written once, in call order (no deduplication)
+            ws.websocketForceUpdate(VIN);
+            ws.websocketForceUpdate(VIN);
+            ws.websocketForceUpdate(VIN);
+
+            await(() -> written.size() >= 3, "three refresh requests must be written");
+            assertEquals(3, written.size());
+            for (ClientMessage message : written) {
+                assertTrue(message.hasRefreshVehicleStatus(), "the request is a refresh_vehicle_status message");
+                assertEquals(VIN, message.getRefreshVehicleStatus().getFinOrVin());
+            }
+            verify(session, never()).close(anyInt(), anyString(), any(Callback.class));
+        } finally {
+            ws.websocketDispose(true);
+        }
+    }
+
+    @Test
+    void decisionRunsOnTheSchedulerAndKeepsTheQueueOrder() throws InterruptedException {
+        List<ClientMessage> written = new CopyOnWriteArrayList<>();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
+        RecordingWebsocket ws = newOpenRecordingWebsocket(recordingSession(written, entered, gate));
+        try {
+            awaitEntered(entered);
+            ws.websocketAddCommand(ClientMessage.newBuilder()
+                    .setCommandRequest(
+                            CommandRequest.newBuilder().setRequestId("C1").setDoorsUnlock(DoorsUnlock.newBuilder()))
+                    .build());
+            int commandsQueued = ws.addCommandCount.get();
+
+            ws.websocketForceUpdate(VIN);
+
+            // the call returned while the scheduler is held: no decision yet, nothing written
+            assertEquals(commandsQueued, ws.addCommandCount.get(), "the decision must not run on the caller thread");
+            assertTrue(written.isEmpty());
+
+            gate.countDown();
+            await(() -> written.size() >= 2, "the command and the request must be written");
+            assertTrue(written.get(0).hasCommandRequest(), "the earlier queued command is written first");
+            assertTrue(written.get(1).hasRefreshVehicleStatus(), "the request follows in queue order");
+            assertEquals(2, written.size());
+        } finally {
+            gate.countDown();
+            ws.websocketDispose(true);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "STOPPED,true", "DISCONNECTED,true", "STARTED,false" })
+    void stoppedClosedOrOpeningConnection(Websocket.WebsocketState state, boolean startsConnection) {
+        RecordingWebsocket ws = new RecordingWebsocket();
+        ws.websocketDispose(false);
+        ws.state = state;
+        if (state == Websocket.WebsocketState.STARTED) {
+            // an attempt is in progress, start() leaves it alone
+            ws.webSocketClient = mock(WebSocketClient.class);
+        }
+        LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
+        Level originalLevel = loggerContext.getLogger(Websocket.class).getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        loggerContext.getLogger(Websocket.class).addAppender(appender);
+        loggerContext.getLogger(Websocket.class).setLevel(Level.TRACE);
+        try {
+            ws.websocketForceUpdate(VIN);
+
+            // exactly the regular refresh: it reports that the connection needs to be started
+            awaitLogMessage(appender,
+                    message -> message.equals("Refresh: Websocket needs to be started - state " + state));
+            if (startsConnection) {
+                await(() -> ws.startAttempts.get() >= 1, "the connection start must be attempted");
+            }
+            assertEquals(0, ws.addCommandCount.get(), "no refresh request is queued when the connection is not open");
+        } finally {
+            ws.websocketDispose(true);
+            loggerContext.getLogger(Websocket.class).detachAppender(appender);
+            loggerContext.getLogger(Websocket.class).setLevel(originalLevel);
+        }
+    }
+
+    @Test
+    void bindingIsDisposed() throws InterruptedException {
+        List<ClientMessage> written = new CopyOnWriteArrayList<>();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
+        Session session = recordingSession(written, entered, gate);
+        RecordingWebsocket ws = newOpenRecordingWebsocket(session);
+        try {
+            awaitEntered(entered);
+            ws.websocketForceUpdate(VIN);
+            ws.websocketDispose(true);
+
+            gate.countDown();
+            // the stop task of the dispose runs after the decision
+            verify(session, timeout(10_000).atLeastOnce()).close(eq(StatusCode.NORMAL), anyString(),
+                    any(Callback.class));
+            assertEquals(0, ws.addCommandCount.get(), "a disposed binding must not queue a request");
+            assertEquals(0, ws.startAttempts.get(), "a disposed binding must not start a connection");
+            assertTrue(written.isEmpty());
+        } finally {
+            gate.countDown();
+            ws.websocketDispose(true);
+        }
+    }
+
+    @Test
+    void disposeBetweenTheDecisionAndTheWrite() throws InterruptedException {
+        List<ClientMessage> written = new CopyOnWriteArrayList<>();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
+        Session session = recordingSession(written, entered, gate);
+        RecordingWebsocket ws = newOpenRecordingWebsocket(session);
+        try {
+            awaitEntered(entered);
+            // the decision on the held scheduler: request queued, its refresh cycle submitted behind the held one
+            ws.doForceUpdate(VIN);
+            assertEquals(1, ws.addCommandCount.get());
+
+            ws.websocketDispose(true);
+            gate.countDown();
+
+            verify(session, timeout(10_000).atLeastOnce()).close(eq(StatusCode.NORMAL), anyString(),
+                    any(Callback.class));
+            assertTrue(written.isEmpty(), "nothing is written after the dispose");
+            assertEquals(0, ws.startAttempts.get(), "no connection attempt after the dispose");
+        } finally {
+            gate.countDown();
+            ws.websocketDispose(true);
+        }
+    }
+
+    @Test
+    void sessionClosesByErrorBeforeTheWrite() throws InterruptedException {
+        List<ClientMessage> written = new CopyOnWriteArrayList<>();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
+        RecordingWebsocket ws = newOpenRecordingWebsocket(recordingSession(written, entered, gate));
+        List<ClientMessage> writtenOnNextSession = new CopyOnWriteArrayList<>();
+        Session nextSession = recordingSession(writtenOnNextSession, null, null);
+        try {
+            awaitEntered(entered);
+            ws.doForceUpdate(VIN);
+            ws.onError(new IOException("closed in test"));
+
+            gate.countDown();
+            // the refresh cycle of the request sees the closed state and starts the connection, as for any refresh
+            await(() -> ws.startAttempts.get() >= 1, "the closed connection must be started again");
+            assertTrue(written.isEmpty(), "nothing is written on the closed session");
+
+            // the request stays queued like a command: written at most once, and no second one is queued
+            ws.onConnect(nextSession);
+            verify(nextSession, timeout(10_000).atLeastOnce()).sendPing(any(ByteBuffer.class), any(Callback.class));
+            assertTrue(writtenOnNextSession.size() <= 1, "the request is written at most once");
+            assertEquals(1, ws.addCommandCount.get(), "the binding queues no second request");
+        } finally {
+            gate.countDown();
+            ws.websocketDispose(true);
+        }
+    }
+
+    @Test
+    void roundTripOfTheMessages() throws IOException {
+        ClientMessage request = ClientMessage.newBuilder()
+                .setRefreshVehicleStatus(RefreshVehicleStatus.newBuilder().setFinOrVin(VIN)).build();
+        ClientMessage acknowledge = ClientMessage.newBuilder().setAcknowledgeRefreshVehicleStatusUpdates(
+                AcknowledgeRefreshVehicleStatusUpdates.newBuilder().setSequenceNumber(7)).build();
+
+        ClientMessage parsedRequest = ClientMessage.parseFrom(request.toByteArray());
+        ClientMessage parsedAcknowledge = ClientMessage.parseFrom(acknowledge.toByteArray());
+
+        assertEquals(ClientMessage.MsgCase.REFRESH_VEHICLE_STATUS, parsedRequest.getMsgCase());
+        assertEquals(VIN, parsedRequest.getRefreshVehicleStatus().getFinOrVin());
+        assertEquals(ClientMessage.MsgCase.ACKNOWLEDGE_REFRESH_VEHICLE_STATUS_UPDATES, parsedAcknowledge.getMsgCase());
+        assertEquals(7, parsedAcknowledge.getAcknowledgeRefreshVehicleStatusUpdates().getSequenceNumber());
+
+        PushMessage answer = PushMessage.newBuilder().setRefreshVehicleStatusUpdate(RefreshVehicleStatusUpdate
+                .newBuilder().setSequenceNumber(8).setSequenceNumberOfVepUpdate(5).setStateValue(9)).build();
+        PushMessage parsedAnswer = PushMessage.parseFrom(answer.toByteArray());
+        assertEquals(PushMessage.MsgCase.REFRESH_VEHICLE_STATUS_UPDATE, parsedAnswer.getMsgCase());
+        assertEquals(8, parsedAnswer.getRefreshVehicleStatusUpdate().getSequenceNumber());
+        assertEquals(5, parsedAnswer.getRefreshVehicleStatusUpdate().getSequenceNumberOfVepUpdate());
+        assertEquals(RefreshVehicleStatusUpdateState.UNRECOGNIZED,
+                parsedAnswer.getRefreshVehicleStatusUpdate().getState());
+        assertEquals(9, parsedAnswer.getRefreshVehicleStatusUpdate().getStateValue());
+        assertEquals(26, PushMessage.REFRESH_VEHICLE_STATUS_UPDATE_FIELD_NUMBER);
+        assertEquals(29, ClientMessage.REFRESH_VEHICLE_STATUS_FIELD_NUMBER);
+        assertEquals(31, ClientMessage.ACKNOWLEDGE_REFRESH_VEHICLE_STATUS_UPDATES_FIELD_NUMBER);
     }
 
     private static List<String> messages(ListAppender<ILoggingEvent> appender) {

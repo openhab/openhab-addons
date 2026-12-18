@@ -753,10 +753,16 @@ mercedesmeActions.sendPOI("Eiffel Tower",48.85957476434348,2.2939068084684853,"P
 
 ### `forceUpdate`
 
-Requests vehicle data immediately, outside the configured `refreshInterval`.
+Requests the complete vehicle data immediately, outside the configured `refreshInterval`.
+With an open connection, the binding asks the Mercedes service for the complete data of the vehicle without closing the connection.
+The complete update usually arrives within a second.
+Without an open connection, the binding opens one as before, and the complete data of the whole account arrives when the connection is established.
+
+The values are the current state known to the Mercedes service.
+The action does not wake the car, and the data is not newer than what the service last received from the car.
+The action does not wait for the update and returns no result.
+The state of the request is only visible in the log at `DEBUG` level.
 The refresh interval restarts afterwards, so the next regular update happens again `refreshInterval` minutes later.
-Vehicle data is requested for the whole account.
-A force update is logged with `TRACE` level.
 
 **Be careful using this action in rules.** Frequent use can force the server to reject updates with a HTTP 429 response and can lock the access for several hours!
 

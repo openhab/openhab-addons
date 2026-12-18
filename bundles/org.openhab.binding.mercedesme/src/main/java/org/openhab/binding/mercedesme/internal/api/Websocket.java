@@ -55,12 +55,14 @@ import org.slf4j.LoggerFactory;
 import com.daimler.mbcarkit.proto.Client.ClientMessage;
 import com.daimler.mbcarkit.proto.VehicleEvents;
 import com.daimler.mbcarkit.proto.VehicleEvents.PushMessage;
+import com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus;
 
 /**
  * {@link Websocket} as socket endpoint to communicate with Mercedes
  *
  * @author Bernd Weymann - Initial contribution
  * @author Bernd Weymann - Remove loop cpaturing scheduler thread
+ * @author Simon Spielmann - Added force update by refresh request
  */
 @WebSocket
 @NonNullByDefault
@@ -139,6 +141,28 @@ public class Websocket extends RestApi {
      */
     public void websocketUpdate() {
         scheduler.execute(this::doRefresh);
+    }
+
+    /**
+     * Force update call from AccountHandler. On an open connection the service is asked for the full vehicle data of
+     * the VIN, in any other state this is the regular refresh. The decision whether the connection is open runs as a
+     * task on the sequential scheduler, so it is ordered with start, stop and the refresh cycles.
+     *
+     * @param vin vehicle to request the full update for
+     */
+    public void websocketForceUpdate(String vin) {
+        scheduler.execute(() -> doForceUpdate(vin));
+    }
+
+    // package-private for WebsocketTest
+    void doForceUpdate(String vin) {
+        if (!disposed && state == WebsocketState.CONNECTED) {
+            websocketAddCommand(ClientMessage.newBuilder()
+                    .setRefreshVehicleStatus(RefreshVehicleStatus.newBuilder().setFinOrVin(vin)).build());
+        } else {
+            // not open: the full data arrives with the connection, so this is exactly the regular refresh
+            doRefresh();
+        }
     }
 
     /**
