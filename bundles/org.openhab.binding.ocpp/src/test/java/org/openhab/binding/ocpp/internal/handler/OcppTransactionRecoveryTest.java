@@ -14,9 +14,7 @@ package org.openhab.binding.ocpp.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
@@ -89,7 +87,7 @@ class OcppTransactionRecoveryTest {
 
         handler.onStartTransaction(start(1), 100);
 
-        verify(connector).onTransactionStarted(anyInt(), any(), org.mockito.ArgumentMatchers.eq(100));
+        verify(connector).onTransactionStarted(any(), org.mockito.ArgumentMatchers.eq(100));
         verify(server, org.mockito.Mockito.never()).rememberTransaction(org.mockito.ArgumentMatchers.anyInt(), any(),
                 org.mockito.ArgumentMatchers.anyInt(), any());
     }
@@ -102,29 +100,8 @@ class OcppTransactionRecoveryTest {
 
         handler.onStopTransaction(stop(100));
 
-        verify(connector).onTransactionStopped(anyInt(), any());
+        verify(connector).onTransactionStopped(any());
         verify(server).forgetTransaction(100);
-    }
-
-    @Test
-    void aThingMovedToAnotherConnectorGetsNoMessageForTheOldOne() {
-        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
-        when(connector.runServing(1)).thenReturn(OcppConnectorHandler.NOT_SERVING);
-        handler.registerConnector(1, connector);
-        when(server.transactionConnector(100, "charger")).thenReturn(1);
-
-        handler.onStatusNotification(new eu.chargetime.ocpp.model.core.StatusNotificationRequest(1,
-                eu.chargetime.ocpp.model.core.ChargePointErrorCode.NoError,
-                eu.chargetime.ocpp.model.core.ChargePointStatus.Available));
-        handler.onMeterValues(new eu.chargetime.ocpp.model.core.MeterValuesRequest(1));
-        handler.onStartTransaction(start(1), 100);
-        handler.onStopTransaction(stop(100));
-
-        verify(connector, never()).onStatusNotification(anyInt(), any());
-        verify(connector, never()).onMeterValues(anyInt(), any());
-        verify(connector, never()).onTransactionStarted(anyInt(), any(), anyInt());
-        verify(connector, never()).onTransactionStopped(anyInt(), any());
-        verify(server, never()).connectorDiscovered(any(), anyInt());
     }
 
     @Test
@@ -156,10 +133,9 @@ class OcppTransactionRecoveryTest {
         when(server.openTransactionFor("charger", 1)).thenReturn(55);
         OcppConnectorHandler connector = realConnector(1);
 
-        connector.onStatusNotification(1,
-                new eu.chargetime.ocpp.model.core.StatusNotificationRequest(1,
-                        eu.chargetime.ocpp.model.core.ChargePointErrorCode.NoError,
-                        eu.chargetime.ocpp.model.core.ChargePointStatus.Available));
+        connector.onStatusNotification(new eu.chargetime.ocpp.model.core.StatusNotificationRequest(1,
+                eu.chargetime.ocpp.model.core.ChargePointErrorCode.NoError,
+                eu.chargetime.ocpp.model.core.ChargePointStatus.Available));
 
         verify(server).forgetTransaction(55);
     }

@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -85,8 +84,8 @@ class OcppChargePointHandlerTest {
         handler.onStatusNotification(
                 new StatusNotificationRequest(2, ChargePointErrorCode.NoError, ChargePointStatus.Charging));
 
-        verify(connector2).onStatusNotification(anyInt(), any());
-        verify(connector1, never()).onStatusNotification(anyInt(), any());
+        verify(connector2).onStatusNotification(any());
+        verify(connector1, never()).onStatusNotification(any());
     }
 
     @Test
@@ -100,22 +99,7 @@ class OcppChargePointHandlerTest {
         handler.onStatusNotification(
                 new StatusNotificationRequest(2, ChargePointErrorCode.NoError, ChargePointStatus.Charging));
 
-        verify(second).onStatusNotification(anyInt(), any());
-    }
-
-    @Test
-    void aMessageNamesTheConnectorItWasRoutedFor() {
-        handler.onStatusNotification(
-                new StatusNotificationRequest(2, ChargePointErrorCode.NoError, ChargePointStatus.Charging));
-        handler.onMeterValues(new MeterValuesRequest(2));
-        handler.onStartTransaction(
-                new StartTransactionRequest(2, "tag", 0, ZonedDateTime.now(java.time.ZoneOffset.UTC)), 5);
-        handler.onStopTransaction(new StopTransactionRequest(0, ZonedDateTime.now(java.time.ZoneOffset.UTC), 5));
-
-        verify(connector2).onStatusNotification(eq(2), any());
-        verify(connector2).onMeterValues(eq(2), any());
-        verify(connector2).onTransactionStarted(eq(2), any(), eq(5));
-        verify(connector2).onTransactionStopped(eq(2), any());
+        verify(second).onStatusNotification(any());
     }
 
     @Test
@@ -125,9 +109,9 @@ class OcppChargePointHandlerTest {
                 new StatusNotificationRequest(0, ChargePointErrorCode.NoError, ChargePointStatus.Available));
         handler.onMeterValues(new MeterValuesRequest(0));
 
-        verify(connector1, never()).onStatusNotification(anyInt(), any());
-        verify(connector1, never()).onMeterValues(anyInt(), any());
-        verify(connector2, never()).onStatusNotification(anyInt(), any());
+        verify(connector1, never()).onStatusNotification(any());
+        verify(connector1, never()).onMeterValues(any());
+        verify(connector2, never()).onStatusNotification(any());
     }
 
     @Test
@@ -137,8 +121,8 @@ class OcppChargePointHandlerTest {
 
         handler.onStopTransaction(stop(200));
 
-        verify(connector2).onTransactionStopped(anyInt(), any());
-        verify(connector1, never()).onTransactionStopped(anyInt(), any());
+        verify(connector2).onTransactionStopped(any());
+        verify(connector1, never()).onTransactionStopped(any());
     }
 
     @Test
@@ -150,10 +134,10 @@ class OcppChargePointHandlerTest {
 
         handler.onStopTransaction(stop(100));
 
-        verify(connector1, never()).onTransactionStopped(anyInt(), any());
+        verify(connector1, never()).onTransactionStopped(any());
 
         handler.onStopTransaction(stop(101));
-        verify(connector1).onTransactionStopped(anyInt(), any());
+        verify(connector1).onTransactionStopped(any());
     }
 
     @Test
@@ -163,23 +147,23 @@ class OcppChargePointHandlerTest {
 
         handler.onStopTransaction(stop(100));
 
-        verify(connector1).onTransactionStopped(anyInt(), any());
+        verify(connector1).onTransactionStopped(any());
     }
 
     @Test
     void anUnknownTransactionIdIsIgnored() {
         handler.onStopTransaction(stop(999));
 
-        verify(connector1, never()).onTransactionStopped(anyInt(), any());
-        verify(connector2, never()).onTransactionStopped(anyInt(), any());
+        verify(connector1, never()).onTransactionStopped(any());
+        verify(connector2, never()).onTransactionStopped(any());
     }
 
     @Test
     void aTransactionOnAConnectorThatHasNoThingIsIgnored() {
         handler.onStartTransaction(start(7), 300);
 
-        verify(connector1, never()).onTransactionStarted(anyInt(), any(), anyInt());
-        verify(connector2, never()).onTransactionStarted(anyInt(), any(), anyInt());
+        verify(connector1, never()).onTransactionStarted(any(), anyInt());
+        verify(connector2, never()).onTransactionStarted(any(), anyInt());
     }
 
     private void awaitReady() throws InterruptedException {
