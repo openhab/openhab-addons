@@ -29,6 +29,7 @@ import java.util.Hashtable;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -98,7 +99,7 @@ public class PlayStreamServlet extends HttpServlet {
 
     private final BundleContext bundleContext;
     private final DahuaDoorHandlerFactory handlerFactory;
-    private final AuthFilter authFilter;
+    private final Supplier<@Nullable AuthFilter> authFilter;
     private @Nullable ServiceRegistration<Servlet> registration;
 
     /**
@@ -125,7 +126,7 @@ public class PlayStreamServlet extends HttpServlet {
     private volatile int registrationCount = 0;
 
     public PlayStreamServlet(BundleContext bundleContext, DahuaDoorHandlerFactory handlerFactory,
-            AuthFilter authFilter) {
+            Supplier<@Nullable AuthFilter> authFilter) {
         this.bundleContext = bundleContext;
         this.handlerFactory = handlerFactory;
         this.authFilter = authFilter;
@@ -198,11 +199,9 @@ public class PlayStreamServlet extends HttpServlet {
         if (req == null || resp == null) {
             return;
         }
-        if (!MediaRequestAuthorization.authorize(authFilter, req, resp)) {
+        if (!MediaRequestAuthorization.authorize(authFilter.get(), req, resp)) {
             return;
         }
-        addCorsHeaders(resp);
-
         // Path info is /{streamName}
         String pathInfo = req.getPathInfo();
         if (pathInfo == null || pathInfo.length() <= 1) {
@@ -400,17 +399,6 @@ public class PlayStreamServlet extends HttpServlet {
         }
     }
 
-    @Override
-    @NonNullByDefault({})
-    protected void doOptions(@Nullable HttpServletRequest req, @Nullable HttpServletResponse resp)
-            throws ServletException, IOException {
-        if (resp == null) {
-            return;
-        }
-        addCorsHeaders(resp);
-        resp.setStatus(HttpServletResponse.SC_OK);
-    }
-
     // -------------------------------------------------------------------------
     // Lifecycle
     // -------------------------------------------------------------------------
@@ -446,11 +434,6 @@ public class PlayStreamServlet extends HttpServlet {
     // -------------------------------------------------------------------------
     // Helper
     // -------------------------------------------------------------------------
-
-    private static void addCorsHeaders(HttpServletResponse resp) {
-        resp.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        resp.setHeader("Access-Control-Allow-Headers", "Content-Type");
-    }
 
     private static void sendEncodedAnswer(HttpServletResponse resp, byte[] encodedAnswer) throws IOException {
         resp.setStatus(HttpServletResponse.SC_OK);

@@ -17,13 +17,17 @@ import java.net.URI;
 import java.net.URISyntaxException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.auth.AuthenticationException;
 import org.openhab.core.auth.Role;
 import org.openhab.core.io.rest.auth.AnonymousUserSecurityContext;
 import org.openhab.core.io.rest.auth.AuthFilter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
@@ -33,19 +37,27 @@ import jakarta.ws.rs.core.SecurityContext;
  */
 @NonNullByDefault
 final class MediaRequestAuthorization {
+    private static final Logger LOGGER = LoggerFactory.getLogger(MediaRequestAuthorization.class);
+    private static final String OPENHAB_TOKEN_HEADER = "X-OPENHAB-TOKEN";
+    private static final String HTTPS_REQUIRED = "HTTPS is required";
+    private static final String AUTHENTICATION_UNAVAILABLE = "Authentication service is unavailable";
+
     private MediaRequestAuthorization() {
     }
 
-    static boolean authorize(AuthFilter authFilter, HttpServletRequest request, HttpServletResponse response)
+    static boolean authorize(@Nullable AuthFilter authFilter, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        response.setHeader("Cache-Control", "no-store");
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        if (authFilter == null) {
+            return reject(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, AUTHENTICATION_UNAVAILABLE);
+        }
+
         boolean secure = request.isSecure();
-        String authorization = request.getHeader("Authorization");
-        boolean tokenHeaderPresent = request.getHeader("X-OPENHAB-TOKEN") != null;
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        boolean tokenHeaderPresent = request.getHeader(OPENHAB_TOKEN_HEADER) != null;
         boolean credentialsPresented = authorization != null || tokenHeaderPresent;
         if (!secure && credentialsPresented) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            return false;
+            return reject(response, HttpServletResponse.SC_FORBIDDEN, HTTPS_REQUIRED);
         }
 
         SecurityContext context;
@@ -53,27 +65,40 @@ final class MediaRequestAuthorization {
             context = authFilter.getSecurityContext(request, false);
         } catch (AuthenticationException | IllegalArgumentException e) {
             context = null;
+        } catch (IOException e) {
+            return reject(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, AUTHENTICATION_UNAVAILABLE);
         }
         boolean anonymous = context instanceof AnonymousUserSecurityContext;
         if (context == null || (anonymous && credentialsPresented)) {
-            if (secure) {
-                response.setHeader("WWW-Authenticate", "Basic realm=\"openHAB\", charset=\"UTF-8\"");
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            } else {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            if (!secure) {
+                return reject(response, HttpServletResponse.SC_FORBIDDEN, HTTPS_REQUIRED);
             }
-            return false;
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"openHAB\", charset=\"UTF-8\"");
+            return reject(response, HttpServletResponse.SC_UNAUTHORIZED, "Authentication is required");
+        }
+        if (!anonymous) {
+            if (!secure) {
+                return reject(response, HttpServletResponse.SC_FORBIDDEN, HTTPS_REQUIRED);
+            }
+            if (!context.isUserInRole(Role.USER) && !context.isUserInRole(Role.ADMIN)) {
+                return reject(response, HttpServletResponse.SC_FORBIDDEN,
+                        "An openHAB user or administrator role is required");
+            }
         }
 
-        boolean allowedRole = anonymous
-                || (secure && (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN)));
         boolean explicitToken = tokenHeaderPresent
                 || (authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, "Bearer ".length()));
-        if (allowedRole && hasTrustedOrigin(request, explicitToken)) {
-            return true;
+        if (!hasTrustedOrigin(request, explicitToken)) {
+            return reject(response, HttpServletResponse.SC_FORBIDDEN, "The request origin is not allowed");
         }
+        return true;
+    }
 
-        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+    private static boolean reject(HttpServletResponse response, int status, String reason) throws IOException {
+        LOGGER.debug("Dahua Door media request rejected ({}): {}", status, reason);
+        response.setStatus(status);
+        response.setContentType("text/plain;charset=UTF-8");
+        response.getWriter().write(reason);
         return false;
     }
 

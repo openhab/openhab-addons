@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Dictionary;
 import java.util.Hashtable;
+import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -31,7 +32,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.Servlet;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -56,11 +56,11 @@ public class SipCallControlServlet extends HttpServlet {
 
     private final BundleContext bundleContext;
     private final DahuaDoorHandlerFactory handlerFactory;
-    private final AuthFilter authFilter;
+    private final Supplier<@Nullable AuthFilter> authFilter;
     private @Nullable ServiceRegistration<Servlet> registration;
 
     public SipCallControlServlet(BundleContext bundleContext, DahuaDoorHandlerFactory handlerFactory,
-            AuthFilter authFilter) {
+            Supplier<@Nullable AuthFilter> authFilter) {
         this.bundleContext = bundleContext;
         this.handlerFactory = handlerFactory;
         this.authFilter = authFilter;
@@ -98,11 +98,9 @@ public class SipCallControlServlet extends HttpServlet {
         if (req == null || resp == null) {
             return;
         }
-        if (!MediaRequestAuthorization.authorize(authFilter, req, resp)) {
+        if (!MediaRequestAuthorization.authorize(authFilter.get(), req, resp)) {
             return;
         }
-        addCorsHeaders(resp);
-
         String action = getAction(req);
         DahuaDoorBaseHandler handler = resolveHandler(req, resp);
         if (handler == null) {
@@ -177,11 +175,9 @@ public class SipCallControlServlet extends HttpServlet {
         if (req == null || resp == null) {
             return;
         }
-        if (!MediaRequestAuthorization.authorize(authFilter, req, resp)) {
+        if (!MediaRequestAuthorization.authorize(authFilter.get(), req, resp)) {
             return;
         }
-        addCorsHeaders(resp);
-
         String action = getAction(req);
         DahuaDoorBaseHandler handler = resolveHandler(req, resp);
         if (handler == null) {
@@ -246,17 +242,6 @@ public class SipCallControlServlet extends HttpServlet {
         }
 
         resp.sendError(HttpServletResponse.SC_NOT_FOUND, "Unknown SIP control endpoint");
-    }
-
-    @Override
-    @NonNullByDefault({})
-    protected void doOptions(@Nullable HttpServletRequest req, @Nullable HttpServletResponse resp)
-            throws ServletException, IOException {
-        if (resp == null) {
-            return;
-        }
-        addCorsHeaders(resp);
-        resp.setStatus(HttpServletResponse.SC_OK);
     }
 
     private static String getAction(HttpServletRequest req) {
@@ -332,10 +317,5 @@ public class SipCallControlServlet extends HttpServlet {
             }
         }
         return escaped.toString();
-    }
-
-    private static void addCorsHeaders(HttpServletResponse resp) {
-        resp.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        resp.setHeader("Access-Control-Allow-Headers", "Content-Type");
     }
 }

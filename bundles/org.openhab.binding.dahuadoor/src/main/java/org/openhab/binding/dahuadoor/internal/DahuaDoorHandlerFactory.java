@@ -34,12 +34,15 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
+import org.osgi.service.component.annotations.ReferenceCardinality;
+import org.osgi.service.component.annotations.ReferencePolicy;
 
 /**
  * The {@link DahuaDoorHandlerFactory} is responsible for creating things and thing
  * handlers.
  *
  * @author Sven Schad - Initial contribution
+ * @author Leo Siepel - Bind media authentication dynamically
  */
 @NonNullByDefault
 @Component(configurationPid = "binding.dahuadoor", service = ThingHandlerFactory.class)
@@ -50,10 +53,13 @@ public class DahuaDoorHandlerFactory extends BaseThingHandlerFactory {
     private final SipCallControlServlet sipCallControlServlet;
     private final Map<ThingUID, DahuaDoorBaseHandler> handlersByThingUid = new ConcurrentHashMap<>();
 
+    @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC)
+    private volatile @Nullable AuthFilter authFilter;
+
     @Activate
-    public DahuaDoorHandlerFactory(BundleContext bundleContext, @Reference AuthFilter authFilter) {
-        this.playStreamServlet = new PlayStreamServlet(bundleContext, this, authFilter);
-        this.sipCallControlServlet = new SipCallControlServlet(bundleContext, this, authFilter);
+    public DahuaDoorHandlerFactory(BundleContext bundleContext) {
+        this.playStreamServlet = new PlayStreamServlet(bundleContext, this, () -> authFilter);
+        this.sipCallControlServlet = new SipCallControlServlet(bundleContext, this, () -> authFilter);
         this.sipCallControlServlet.activate();
     }
 

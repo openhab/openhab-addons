@@ -262,12 +262,17 @@ Intercom operation is implemented with WebRTC via the `go2rtc` binary.
 It converts the Dahua RTP audio/video stream into browser-compatible WebRTC. The audio stream is transcoded using `ffmpeg`. Hence both tools are needed.
 When `enableWebRTC=true`, the binding starts go2rtc (and the ffmpeg backchannel pipeline) during thing initialization. Furthermore, when `enableSip=true` the binding registers itself at the VTO similar to a VTH device. Create one or more SIP terminals in the VTO menu (type `public`) for the number of parallel connections you expect (for example `9901#2`, `9901#3`, `9901#4`), then list those accounts in `sipExtension` as a comma-separated list. Use the matching `sipPassword` (single password for all accounts).
 You can try Dahua's default password for initial testing, but do not use it in production. Consult your VTO manual for setup details.
-Note that you need to run openHAB behind an HTTPS reverse proxy; otherwise browsers will refuse WebRTC connections. See the [openHAB reverse proxy guide](/docs/installation/security.html#running-openhab-behind-a-reverse-proxy).
+Use HTTPS for the MainUI intercom widget.
+If a reverse proxy terminates TLS and forwards requests over HTTP to openHAB, follow the [openHAB reverse proxy guide](/docs/installation/reverse-proxy.html) and have the proxy set `X-Forwarded-Proto: https` for HTTPS requests.
 
 WebRTC signaling and SIP controls follow openHAB API Security, including Implicit User Role and Trusted Networks.
-When credentials are required, access the widget over HTTPS and use an openHAB API token if the browser prompts for credentials.
-Use these endpoints from the same origin as openHAB when calling them in a browser.
-Other clients that do not send browser origin headers can authenticate over HTTPS with an explicit Bearer token or `X-OPENHAB-TOKEN` header.
+When credentials are required, access the widget over HTTPS.
+If the browser prompts for credentials, enter an [openHAB API token](https://www.openhab.org/docs/configuration/apitokens.html) as the username and leave the password empty.
+Browser requests must come from the same origin as openHAB.
+
+Scripts and other clients that send none of `Origin`, `Referer`, or `Sec-Fetch-Site` must use HTTPS and an explicit Bearer token or `X-OPENHAB-TOKEN` header.
+Requests without those headers receive HTTP 403 even when Implicit User Role or Trusted Networks would otherwise allow anonymous access.
+The media endpoints refuse credentials sent over plain HTTP.
 
 ### Intercom notes
 
