@@ -610,7 +610,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         }
         Route route = route(connectorId);
         if (route != null) {
-            route.connector().onStatusNotification(route.run(), request);
+            route.connector().onStatusNotification(route.connectorId(), request);
         } else if (!connectors.containsKey(connectorId)) {
             OcppServerBridgeHandler serverHandler = server;
             if (serverHandler != null) {
@@ -627,16 +627,16 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         }
         Route route = route(connectorId);
         if (route != null) {
-            route.connector().onMeterValues(route.run(), request);
+            route.connector().onMeterValues(route.connectorId(), request);
         } else {
             logger.debug("MeterValues for {} connector {} with no matching thing", chargePointId, connectorId);
         }
     }
 
-    private record Route(OcppConnectorHandler connector, long run) {
+    private record Route(OcppConnectorHandler connector, int connectorId) {
     }
 
-    /** The run is taken with the lookup, so a thing moved to another connector meanwhile gets nothing. */
+    /** The handler applies the message only if it still serves the connector when it arrives. */
     private @Nullable Route route(int connectorId) {
         OcppConnectorHandler connector = connectors.get(connectorId);
         if (connector == null) {
@@ -648,7 +648,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
                     connectorId);
             return null;
         }
-        return new Route(connector, run);
+        return new Route(connector, connectorId);
     }
 
     public void onHeartbeat() {
@@ -670,7 +670,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         if (route != null) {
             transactions.values().remove(connectorId);
             transactions.put(transactionId, connectorId);
-            route.connector().onTransactionStarted(route.run(), request, transactionId);
+            route.connector().onTransactionStarted(route.connectorId(), request, transactionId);
         }
     }
 
@@ -689,7 +689,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         boolean ownsTransaction = connectorId != null;
         Route route = connectorId != null ? route(connectorId) : null;
         if (route != null) {
-            route.connector().onTransactionStopped(route.run(), request);
+            route.connector().onTransactionStopped(route.connectorId(), request);
         }
         if (ownsTransaction && serverHandler != null) {
             serverHandler.forgetTransaction(transactionId);
