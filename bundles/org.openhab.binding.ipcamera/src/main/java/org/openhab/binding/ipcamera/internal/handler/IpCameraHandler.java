@@ -42,6 +42,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -131,6 +132,7 @@ import io.netty.util.concurrent.GlobalEventExecutor;
  * sent to one of the channels.
  *
  * @author Matthew Skinner - Initial contribution
+ * @author Simmon Yau - Reolink login retry handling and guards for a disposed handler
  */
 @NonNullByDefault
 public class IpCameraHandler extends BaseThingHandler {
@@ -197,6 +199,9 @@ public class IpCameraHandler extends BaseThingHandler {
     public boolean audioAlarmUpdateSnapshot = false;
     private boolean motionAlarmUpdateSnapshot = false;
     private volatile long lastReolinkRelogin = 0;
+    private static final int REOLINK_LOGIN_RETRIES = 3;
+    private static final long REOLINK_LOGIN_RETRY_DELAY_MS = 60_000;
+    private final AtomicInteger reolinkLoginFailures = new AtomicInteger();
     private AtomicBoolean isOnline = new AtomicBoolean(); // Used so only 1 error is logged when a network issue occurs.
     private boolean firstAudioAlarm = false;
     private boolean firstMotionAlarm = false;
@@ -560,6 +565,12 @@ public class IpCameraHandler extends BaseThingHandler {
     // The authHandler will generate a digest string and re-send using this same function when needed.
     @SuppressWarnings("null")
     public void sendHttpRequest(String httpMethod, String httpRequestURLFull, @Nullable String digestString) {
+        if (disposing) {
+            // A disposed handler has its event loop group and thread pool shut down, so the request must not touch
+            // them; commands arriving after disposal are dropped instead of failing with a rejected task.
+            logger.debug("Dropping {} request because the handler was disposed.", httpMethod);
+            return;
+        }
         int port = getPortFromShortenedUrl(httpRequestURLFull);
         String httpRequestURL = getTinyUrl(httpRequestURLFull);
         logger.trace("Sending camera: {}: http://{}:{}{}", httpMethod, cameraConfig.getIp(), port, httpRequestURL);
@@ -650,6 +661,15 @@ public class IpCameraHandler extends BaseThingHandler {
                         if (future == null) {
                             return;
                         }
+                        if (disposing) {
+                            // The handler was disposed while the connection was being established, so drop the
+                            // request instead of opening channels on a shutting down event loop group.
+                            Channel ch = future.channel();
+                            if (ch != null) {
+                                ch.close();
+                            }
+                            return;
+                        }
                         if (future.isDone() && future.isSuccess()) {
                             Channel ch = future.channel();
                             openChannels.add(ch);
@@ -730,7 +750,7 @@ public class IpCameraHandler extends BaseThingHandler {
         }
         closeChannel(getTinyUrl(mjpegUri));
         // Dahua cameras crash if you refresh (close and open) the stream without this delay.
-        mainEventLoopGroup.schedule(this::openMjpegStream, 300, TimeUnit.MILLISECONDS);
+        scheduleOnEventLoop(this::openMjpegStream, 300);
     }
 
     private void openMjpegStream() {
@@ -1124,6 +1144,35 @@ public class IpCameraHandler extends BaseThingHandler {
         scheduleTask(this::getReolinkToken, 5000);
     }
 
+    /**
+     * Called when the camera answered a login request with a response that did not contain a valid token. A camera
+     * that is still rebooting can answer this way, so the login is retried a limited number of times before the
+     * failure is reported as a configuration error.
+     */
+    public void reolinkLoginFailed() {
+        if (disposing) {
+            return;
+        }
+        if (reolinkLoginFailures.incrementAndGet() <= REOLINK_LOGIN_RETRIES) {
+            logger.debug(
+                    "The Reolink camera did not provide a token in its login response, retrying the login in {} seconds.",
+                    REOLINK_LOGIN_RETRY_DELAY_MS / 1000);
+            scheduleTask(this::getReolinkToken, REOLINK_LOGIN_RETRY_DELAY_MS);
+        } else {
+            reolinkLoginFailures.set(0);
+            cameraConfigError(
+                    "Check your user and password are correct as the Reolink camera gave a bad login response");
+        }
+    }
+
+    /**
+     * Called when the camera answered a login request with a valid token, which resets the retry counter used by
+     * {@link #reolinkLoginFailed()}.
+     */
+    public void reolinkLoginSucceeded() {
+        reolinkLoginFailures.set(0);
+    }
+
     public String returnValueFromString(String rawString, String searchedString) {
         String result = "";
         int index = rawString.indexOf(searchedString);
@@ -1212,6 +1261,19 @@ public class IpCameraHandler extends BaseThingHandler {
         } catch (RejectedExecutionException e) {
             // the handler is being disposed
             return null;
+        }
+    }
+
+    /**
+     * Schedules a task on the camera event loop, dropping it when the event loop has already been terminated because
+     * the handler was disposed. A command that reaches a disposed handler would otherwise fail with a rejected task
+     * from netty instead of being ignored.
+     */
+    private void scheduleOnEventLoop(Runnable task, long delayMs) {
+        try {
+            mainEventLoopGroup.schedule(task, delayMs, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            // the handler is being disposed
         }
     }
 
@@ -1370,7 +1432,7 @@ public class IpCameraHandler extends BaseThingHandler {
                             return;
                         }
                         onvifCamera.setAbsolutePan(Float.valueOf(command.toString()));
-                        mainEventLoopGroup.schedule(this::sendPTZRequest, 500, TimeUnit.MILLISECONDS);
+                        scheduleOnEventLoop(this::sendPTZRequest, 500);
                     }
                     return;
                 case CHANNEL_TILT:
@@ -1395,7 +1457,7 @@ public class IpCameraHandler extends BaseThingHandler {
                             return;
                         }
                         onvifCamera.setAbsoluteTilt(Float.valueOf(command.toString()));
-                        mainEventLoopGroup.schedule(this::sendPTZRequest, 500, TimeUnit.MILLISECONDS);
+                        scheduleOnEventLoop(this::sendPTZRequest, 500);
                     }
                     return;
                 case CHANNEL_ZOOM:
@@ -1420,7 +1482,7 @@ public class IpCameraHandler extends BaseThingHandler {
                             return;
                         }
                         onvifCamera.setAbsoluteZoom(Float.valueOf(command.toString()));
-                        mainEventLoopGroup.schedule(this::sendPTZRequest, 500, TimeUnit.MILLISECONDS);
+                        scheduleOnEventLoop(this::sendPTZRequest, 500);
                     }
                     return;
             }
@@ -1633,7 +1695,7 @@ public class IpCameraHandler extends BaseThingHandler {
 
     private void updateSnapshot() {
         lastSnapshotRequest = Instant.now();
-        mainEventLoopGroup.schedule(this::takeSnapshot, 0, TimeUnit.MILLISECONDS);
+        scheduleOnEventLoop(this::takeSnapshot, 0);
     }
 
     public byte[] getSnapshot() {
@@ -1788,6 +1850,7 @@ public class IpCameraHandler extends BaseThingHandler {
     @Override
     public void initialize() {
         disposing = false;
+        reolinkLoginFailures.set(0);
         cameraConfig = getConfigAs(CameraConfig.class);
         threadPool = Executors.newScheduledThreadPool(2);
         mainEventLoopGroup = new NioEventLoopGroup(3);
@@ -2011,7 +2074,6 @@ public class IpCameraHandler extends BaseThingHandler {
 
     @Override
     public void dispose() {
-        disposing = true;
         // first, a movement is stopped with the token that is released below
         reolinkPtz.dispose();
         if (REOLINK_THING.equals(thing.getThingTypeUID().getId()) && cameraConfig.useToken) {
@@ -2026,6 +2088,9 @@ public class IpCameraHandler extends BaseThingHandler {
             localServlet.dispose();
             servlet = null;
         }
+        // The logout request above is the one exception that must still reach the camera, so the handler is only
+        // marked as disposed once it has been sent and before the event loop and the thread pool are shut down.
+        disposing = true;
         threadPool.shutdown();
         // inform all group handlers that this camera has gone offline
         groupTracker.listOfOnlineCameraHandlers.remove(this);
