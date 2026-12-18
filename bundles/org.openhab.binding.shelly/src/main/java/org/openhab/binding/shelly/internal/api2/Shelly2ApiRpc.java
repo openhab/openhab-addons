@@ -690,7 +690,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
             return;
         }
         for (Shelly2NotifyEvent e : events) {
-            String event = getString(e.event);
+            String event = getComponentEvent(e);
             int id = getInteger(e.id);
             switch (event) {
                 case SHELLY2_EVENT_BTNUP:
@@ -766,6 +766,18 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                     logger.debug("{}: Flood sensor cable unplugged", thingName);
                     getThing().postEvent(ALARM_TYPE_SENSOR_ERROR, true);
                     break;
+                case SHELLY2_EVENT_SMOKE_ALARM:
+                    logger.debug("{}: Smoke alarm triggered", thingName);
+                    getThing().postEvent(ALARM_TYPE_ALARM, false);
+                    break;
+                case SHELLY2_EVENT_SMOKE_ALARM_TEST:
+                    logger.debug("{}: Smoke alarm test", thingName);
+                    getThing().postEvent(ALARM_TYPE_ALARM_TEST, false);
+                    break;
+                case SHELLY2_EVENT_SMOKE_ALARM_OFF:
+                    logger.debug("{}: Smoke alarm cleared", thingName);
+                    getThing().postEvent(ALARM_TYPE_NONE, true);
+                    break;
                 case SHELLY2_EVENT_BLE_SCAN_RESULT:
                     logger.trace("{}: Ignoring {} event from non-BLU BLE scanner", thingName, event);
                     break;
@@ -823,6 +835,23 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                     logger.debug("{}: Event {} was not handled", thingName, e.event);
             }
         }
+    }
+
+    /**
+     * NotifyEvent carries the bare event name together with the component (e.g. "alarm_test" from "smoke:0"),
+     * while the documentation lists the qualified webhook name ("smoke.alarm_test"). Qualify the bare name so both
+     * forms match.
+     */
+    static String getComponentEvent(Shelly2NotifyEvent e) {
+        String event = getString(e.event);
+        String component = getString(e.component);
+        int idx = component.indexOf(':');
+        String type = idx >= 0 ? component.substring(0, idx) : component;
+        if (!event.isEmpty() && !event.contains(".")
+                && (SHELLY2_COMPONENT_SMOKE.equals(type) || SHELLY2_COMPONENT_FLOOD.equals(type))) {
+            return type + "." + event;
+        }
+        return event;
     }
 
     /** Zones other than the configured main zone must not overwrite the channels of the main zone. */
