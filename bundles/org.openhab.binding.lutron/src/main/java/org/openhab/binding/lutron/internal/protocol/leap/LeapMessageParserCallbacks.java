@@ -55,6 +55,12 @@ public interface LeapMessageParserCallbacks {
 
     void handleMultipleDeviceDefinition(List<Device> deviceList);
 
+    /**
+     * Receives the answer to the read of the bridge's own device. Unlike the list given to
+     * {@link #handleMultipleDeviceDefinition(List)}, it is not the full device list.
+     */
+    void handleThisDeviceDefinition(List<Device> deviceList);
+
     void handleMultipleAreaDefinition(List<Area> areaList);
 
     void handleMultipleOccupancyGroupDefinition(List<OccupancyGroup> oGroupList);

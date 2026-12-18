@@ -373,8 +373,27 @@ class LeapBridgeHandlerTest {
             {"CommuniqueType":"ReadResponse","Header":{"Url":"/buttongroup","StatusCode":"204 NoContent"}}
             """ + CASETA_DEVICES;
 
-    @Test
-    void casetaBridgeGoesOnlineOnlyOnceItKnowsTheZonesOfItsDevices() throws Exception {
+    // An empty answer to the read of the bridge's own device must not count as the full device list
+    private static final String CASETA_EMPTY_SELF_STARTUP_RESPONSES = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+            "StatusCode":"200 OK","Url":"/device?where=IsThisDevice:true"},"Body":{"Devices":[]}}
+            {"CommuniqueType":"ReadResponse","Header":{"Url":"/buttongroup","StatusCode":"204 NoContent"}}
+            """ + CASETA_DEVICES;
+
+    // A bridge with no paired devices lists only itself, in its own read and in the full device list
+    private static final String HUB_ONLY_STARTUP_RESPONSES = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+            "StatusCode":"200 OK","Url":"/device?where=IsThisDevice:true"},"Body":{"Devices":[\
+            {"href":"/device/1","Name":"Smart Bridge 2","DeviceType":"SmartBridge","IsThisDevice":true}]}}
+            {"CommuniqueType":"ReadResponse","Header":{"Url":"/buttongroup","StatusCode":"204 NoContent"}}
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+            "StatusCode":"200 OK","Url":"/device"},"Body":{"Devices":[\
+            {"href":"/device/1","Name":"Smart Bridge 2","DeviceType":"SmartBridge","IsThisDevice":true}]}}
+            """;
+
+    @ParameterizedTest
+    @ValueSource(strings = { CASETA_STARTUP_RESPONSES, CASETA_EMPTY_SELF_STARTUP_RESPONSES })
+    void casetaBridgeGoesOnlineOnlyOnceItKnowsTheZonesOfItsDevices(String startupResponses) throws Exception {
         BlockingQueue<String> requests = new LinkedBlockingQueue<>();
         PipedOutputStream hub = addConnection(false, recordRequests(requests));
         // A dimmer queries its level as soon as the bridge goes online
@@ -397,9 +416,24 @@ class LeapBridgeHandlerTest {
         assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
         awaitRequest(requests, Request.getProject());
 
-        hub.write(CASETA_STARTUP_RESPONSES.getBytes(StandardCharsets.UTF_8));
+        hub.write(startupResponses.getBytes(StandardCharsets.UTF_8));
 
         awaitRequest(requests, Request.getZoneStatus(2));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    void bridgeWithoutPairedDevicesGoesOnline() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+
+        hub.write(HUB_ONLY_STARTUP_RESPONSES.getBytes(StandardCharsets.UTF_8));
+
         assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
     }
 

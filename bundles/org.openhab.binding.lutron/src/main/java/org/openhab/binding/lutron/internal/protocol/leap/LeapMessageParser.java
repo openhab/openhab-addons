@@ -257,6 +257,11 @@ public class LeapMessageParser {
                 logger.debug("Response for {} holds only the first page; further pages are not requested",
                         headerObj.url);
             }
+            if ("MultipleDeviceDefinition".equals(messageBodyType) && Request.THIS_DEVICE_URL.equals(headerObj.url)) {
+                // The bridge echoes the request URL, the only thing that tells this list from the full device list
+                callback.handleThisDeviceDefinition(parseBodyMultiple(body, "Devices", Device.class));
+                return;
+            }
             dispatchBody(messageBodyType, body);
         } catch (JsonParseException | IllegalStateException | UnsupportedOperationException e) {
             logger.debug("Error parsing message: {}", e.getMessage());
