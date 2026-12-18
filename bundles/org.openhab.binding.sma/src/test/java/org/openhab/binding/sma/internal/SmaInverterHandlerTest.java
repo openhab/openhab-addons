@@ -53,6 +53,7 @@ import org.openhab.core.io.transport.modbus.PollTask;
 import org.openhab.core.io.transport.modbus.endpoint.ModbusSlaveEndpoint;
 import org.openhab.core.io.transport.modbus.endpoint.ModbusTCPSlaveEndpoint;
 import org.openhab.core.io.transport.modbus.exception.ModbusSlaveErrorResponseException;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
@@ -147,12 +148,12 @@ class SmaInverterHandlerTest {
         device.set(30217, 311); // grid relay open
         Setup s = setup("inverter", device);
 
-        assertEquals(56, s.thing().getChannels().size(), "44 active + 12 pending (DC C–F)");
+        assertEquals(57, s.thing().getChannels().size(), "44 active + 13 pending (DC C–F, run status)");
         assertTrue(hasChannel(s, "dc-c", "voltage"));
         assertFalse(hasChannel(s, "meter", "grid-draw-power"), "permanent channels are decided at once");
 
         device.tickAll();
-        assertEquals(56, s.thing().getChannels().size(), "still not in operation");
+        assertEquals(57, s.thing().getChannels().size(), "still not in operation");
 
         device.set(30217, 51); // grid relay closed
         device.tickAll();
@@ -160,6 +161,27 @@ class SmaInverterHandlerTest {
         assertEquals(44, s.thing().getChannels().size(), "pending channels decided");
         assertFalse(hasChannel(s, "dc-c", "voltage"));
         assertTrue(hasChannel(s, "dc-b", "voltage"));
+    }
+
+    @Test
+    void runStatusIsDecidedWhenFeedingIn() {
+        // hybrid inverter initialized before it feeds in, battery empty: no run status yet
+        Map<Integer, ProbeResult> probes = new HashMap<>(SmaProbeFixtures.STP_SE);
+        probes.put(33003, ProbeResult.NAN);
+        FakeDevice device = new FakeDevice(probes);
+        device.set(30217, 311); // grid relay open
+        Setup s = setup("hybrid-inverter", device);
+        device.scheduler.runDelayed(); // channels without a definite answer are read again, still before feeding in
+
+        assertTrue(hasChannel(s, "status", "run-status"), "waits for the inverter to feed in");
+
+        device.set(30217, 51); // grid relay closed
+        device.set(33003, 235); // parallel grid operation
+        device.tickAll();
+        device.tickAll();
+
+        assertEquals(75, s.thing().getChannels().size(), "pending channels decided");
+        assertEquals(new DecimalType(235), s.state("status", "run-status"));
     }
 
     @Test

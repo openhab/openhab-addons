@@ -92,11 +92,12 @@ class SmaChannelDetectorTest {
     void notInOperationKeepsOperationChannelsPending() {
         Decision d = decide("inverter", SmaProbeFixtures.STP_3AV, false, 0);
 
+        Set<SmaChannel> expectedPending = EnumSet.copyOf(DC_C_TO_F);
+        expectedPending.add(STATUS_RUN_STATUS); // only valid while feeding in, like the operating status
         assertEquals(44, d.active().size());
-        assertEquals(DC_C_TO_F, d.pending());
-        assertEquals(21, d.removed().size(), "5 + 16 new meter channels (group removed)");
-        assertTrue(d.removed().contains(STATUS_RUN_STATUS), "permanent channels are decided at once");
-        assertEquals(56, d.selected().size(), "pending channels are created and read");
+        assertEquals(expectedPending, d.pending());
+        assertEquals(20, d.removed().size(), "the meter group: 4 + 16 new channels (group removed)");
+        assertEquals(57, d.selected().size(), "pending channels are created and read");
 
         Decision hybrid = decide("hybrid-inverter", SmaProbeFixtures.STP_SE, false, 0);
         assertEquals(13, hybrid.pending().size());
@@ -110,7 +111,22 @@ class SmaChannelDetectorTest {
         Decision day = SmaChannelDetector.decide(night.pending(), SmaProbeFixtures.STP_3AV, true, 0);
 
         assertTrue(day.selected().isEmpty());
-        assertEquals(DC_C_TO_F, day.removed());
+        Set<SmaChannel> expectedRemoved = EnumSet.copyOf(DC_C_TO_F);
+        expectedRemoved.add(STATUS_RUN_STATUS);
+        assertEquals(expectedRemoved, day.removed());
+    }
+
+    @Test
+    void runStatusWaitsForOperation() {
+        Map<Integer, ProbeResult> beforeFeedIn = new HashMap<>(SmaProbeFixtures.STP_SE);
+        beforeFeedIn.put(33003, ProbeResult.NAN); // hybrid inverter not running yet, battery empty
+        Decision start = decide("hybrid-inverter", beforeFeedIn, false, 0);
+
+        assertTrue(start.pending().contains(STATUS_RUN_STATUS));
+        assertFalse(start.removed().contains(STATUS_RUN_STATUS));
+
+        Decision feedingIn = SmaChannelDetector.decide(start.pending(), SmaProbeFixtures.STP_SE, true, 0);
+        assertTrue(feedingIn.selected().containsKey(STATUS_RUN_STATUS));
     }
 
     @Test

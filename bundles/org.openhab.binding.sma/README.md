@@ -62,8 +62,8 @@ All parameters are advanced; the defaults fit the SMA devices.
 An SMA device returns "not a number" (NaN) for registers it does not support, but it does the same for many registers at night.
 Therefore the binding decides at initialization which channels to create:
 
-- Values that are valid around the clock if supported (status, counters, battery) are decided immediately.
-- Values that are only valid while the inverter feeds in (AC and DC values, insulation, residual current) are decided while the inverter feeds in.
+- Values that are valid around the clock if supported (device health, events, counters, battery) are decided immediately.
+- Values that are only valid while the inverter feeds in (AC and DC values, grid relay, operating and run status, insulation, residual current) are decided while the inverter feeds in.
   If the thing is initialized at night, these channels are created and decided at the first poll in operation; unsupported ones are removed then.
 - The groups `battery` and `meter` are removed completely if the device has no battery or no energy meter data.
 - If a register has an old and a new address (e.g. reactive power 31497 / 30805), the one returning a value is used.
