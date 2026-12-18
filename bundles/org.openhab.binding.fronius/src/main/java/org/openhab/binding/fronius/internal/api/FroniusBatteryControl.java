@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.measure.quantity.Power;
@@ -46,6 +47,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonSyntaxException;
 
 /**
@@ -139,8 +141,15 @@ public class FroniusBatteryControl {
         String responseString = configApiClient.executeRequest(endpoint, HttpMethod.POST, uri, gson.toJson(payload));
         logger.trace("Config write response: {}", responseString);
         @Nullable
-        PostConfigResponse response = gson.fromJson(responseString, PostConfigResponse.class);
-        if (response == null || !response.writeSuccess().containsAll(List.of(expectedWriteSuccess))) {
+        PostConfigResponse response;
+        try {
+            response = gson.fromJson(responseString, PostConfigResponse.class);
+        } catch (JsonParseException e) {
+            logger.debug("{}", responseString);
+            throw new FroniusCommunicationException("Failed to parse the config write response", e);
+        }
+        if (response == null || response.writeSuccess() == null
+                || !response.writeSuccess().containsAll(List.of(expectedWriteSuccess))) {
             logger.debug("{}", responseString);
             throw new FroniusCommunicationException("Failed to write configuration to inverter");
         }
@@ -161,15 +170,23 @@ public class FroniusBatteryControl {
         TimeOfUseRecords records;
         try {
             records = gson.fromJson(response, TimeOfUseRecords.class);
-        } catch (JsonSyntaxException jse) {
+        } catch (JsonParseException e) {
+            // also thrown by Gson for a JSON null in a primitive field, which is not a JsonSyntaxException
             logger.debug("{}", response);
-            throw new FroniusCommunicationException("Failed to parse Time of Use settings", jse);
+            throw new FroniusCommunicationException("Failed to parse Time of Use settings", e);
         }
-        if (records == null) {
+        // Gson leaves missing values null, and an unknown schedule type could not be written back unchanged
+        if (records == null || Objects.isNull(records.records())
+                || Arrays.stream(records.records()).anyMatch(FroniusBatteryControl::isIncomplete)) {
             logger.debug("{}", response);
             throw new FroniusCommunicationException("Failed to parse Time of Use settings");
         }
         return records;
+    }
+
+    private static boolean isIncomplete(@Nullable TimeOfUseRecord record) {
+        return record == null || Objects.isNull(record.scheduleType()) || Objects.isNull(record.timeTable())
+                || Objects.isNull(record.weekdays());
     }
 
     /**

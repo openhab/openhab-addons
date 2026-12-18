@@ -150,6 +150,40 @@ class FroniusBatteryControlTest {
     }
 
     @Test
+    void incompleteTimeOfUseResponsesAreRejected() {
+        String weekdays = "\"Weekdays\":{\"Mon\":true,\"Tue\":true,\"Wed\":true,\"Thu\":true,\"Fri\":true,\"Sat\":true,\"Sun\":true}";
+        String timeTable = "\"TimeTable\":{\"Start\":\"00:00\",\"End\":\"23:59\"}";
+        for (String response : List.of("{}", "{\"timeofuse\":null}", "{\"timeofuse\":[null]}",
+                "{\"timeofuse\":[{\"Active\":true,\"Power\":500,\"ScheduleType\":\"CHARGE_MAX\"," + timeTable + "}]}",
+                "{\"timeofuse\":[{\"Active\":true,\"Power\":500,\"ScheduleType\":\"CHARGE_MAX\"," + weekdays + "}]}",
+                "{\"timeofuse\":[{\"Active\":true,\"Power\":500,\"ScheduleType\":\"FUTURE_TYPE\"," + timeTable + ","
+                        + weekdays + "}]}",
+                "{\"timeofuse\":[{\"Active\":true,\"Power\":null,\"ScheduleType\":\"CHARGE_MAX\"," + timeTable + ","
+                        + weekdays + "}]}")) {
+            FroniusBatteryControl control = new FroniusBatteryControl(new FakeInverter(response, false),
+                    SemverVersion.fromString("1.41.10"), "http", "fronius", "customer", "secret");
+
+            assertThrows(FroniusCommunicationException.class, control::getTimeOfUse);
+        }
+    }
+
+    @Test
+    void incompleteWriteResponsesAreRejected() {
+        for (String writeResponse : List.of("{}", "<html></html>")) {
+            FroniusBatteryControl control = new FroniusBatteryControl(
+                    new FroniusConfigApiClient(new FroniusHttpUtil(), new HttpClient()) {
+                        @Override
+                        public String executeRequest(FroniusConfigApiEndpoint endpoint, HttpMethod method, URI uri,
+                                @Nullable String body) {
+                            return writeResponse;
+                        }
+                    }, SemverVersion.fromString("1.41.10"), "http", "fronius", "customer", "secret");
+
+            assertThrows(FroniusCommunicationException.class, control::reset);
+        }
+    }
+
+    @Test
     void powerIsValidatedBeforeItIsNarrowedToWholeWatts() throws Exception {
         FakeInverter inverter = new FakeInverter("{\"timeofuse\":[]}", false);
         FroniusBatteryControl control = new FroniusBatteryControl(inverter, SemverVersion.fromString("1.41.10"), "http",
