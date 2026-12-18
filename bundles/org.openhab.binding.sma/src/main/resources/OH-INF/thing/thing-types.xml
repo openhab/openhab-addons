@@ -209,6 +209,8 @@
 			<channel id="usage-area" typeId="battery-usage-area"/>
 			<channel id="charged-energy" typeId="battery-charged-energy"/>
 			<channel id="discharged-energy" typeId="battery-discharged-energy"/>
+			<channel id="bms-charged-energy" typeId="battery-bms-charged-energy"/>
+			<channel id="bms-discharged-energy" typeId="battery-bms-discharged-energy"/>
 		</channels>
 	</channel-group-type>
 
@@ -981,6 +983,8 @@
 	<channel-type id="battery-charged-energy">
 		<item-type>Number:Energy</item-type>
 		<label>Battery Charged Energy</label>
+		<description>Energy charged into the battery as counted by the inverter. Differs from BMS Charged Energy, e.g. by the
+			conversion losses between inverter and battery.</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>
@@ -991,6 +995,29 @@
 	<channel-type id="battery-discharged-energy">
 		<item-type>Number:Energy</item-type>
 		<label>Battery Discharged Energy</label>
+		<description>Energy discharged from the battery as counted by the inverter.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Energy</property>
+		</tags>
+		<state readOnly="true" pattern="%.1f kWh"/>
+	</channel-type>
+
+	<channel-type id="battery-bms-charged-energy">
+		<item-type>Number:Energy</item-type>
+		<label>BMS Charged Energy</label>
+		<description>Energy charged into the currently connected battery as counted by its battery management system.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Energy</property>
+		</tags>
+		<state readOnly="true" pattern="%.1f kWh"/>
+	</channel-type>
+
+	<channel-type id="battery-bms-discharged-energy">
+		<item-type>Number:Energy</item-type>
+		<label>BMS Discharged Energy</label>
+		<description>Energy discharged from the currently connected battery as counted by its battery management system.</description>
 		<tags>
 			<point>Measurement</point>
 			<property>Energy</property>
