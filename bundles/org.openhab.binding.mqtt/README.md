@@ -221,6 +221,7 @@ You can connect this channel to a Number item.
 - **min**: A required minimum value.
 - **max**: A required maximum value.
 - **step**: For decrease, increase commands the step needs to be known
+- **invert**: When `true`, values are inverted before publishing to MQTT and incoming MQTT values are inverted before updating the channel. The MQTT and openHAB values are related by `MQTT value = 100 - openHAB value`. Default is `false`.
 
 If **on** or **off** are not defined, an explicit 0 or 100 will be sent (after being scaled by **min** and **max** as appropriate).
 Note that **formatBeforePublish** will be ignored for these values, in case your device uses a vastly different format for these special commands than it does for number values.

@@ -442,6 +442,19 @@ public class ValueTests {
     }
 
     @Test
+    public void percentInvert() {
+        PercentageValue v = new PercentageValue(BigDecimal.ZERO, BigDecimal.valueOf(100), BigDecimal.ONE, null, null,
+                null, true);
+
+        assertThat(v.parseMessage(new DecimalType("0")), is(PercentType.HUNDRED));
+        assertThat(v.parseMessage(new DecimalType("25")), is(new PercentType(75)));
+        assertThat(v.parseMessage(new DecimalType("100")), is(PercentType.ZERO));
+        assertThat(v.getMQTTpublishValue(PercentType.ZERO, null), is("100"));
+        assertThat(v.getMQTTpublishValue(new PercentType(25), null), is("75"));
+        assertThat(v.getMQTTpublishValue(PercentType.HUNDRED, null), is("0"));
+    }
+
+    @Test
     public void decimalCalc() {
         PercentageValue v = new PercentageValue(new BigDecimal("0.1"), new BigDecimal("1.0"), new BigDecimal("0.1"),
                 null, null, null);
