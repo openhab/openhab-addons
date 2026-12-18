@@ -27,6 +27,7 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public class Request {
     public static final String BUTTON_GROUP_URL = "/buttongroup";
+    public static final String THIS_DEVICE_URL = "/device?where=IsThisDevice:true";
 
     public static String goToLevel(int zone, int value) {
         String request = """
@@ -136,9 +137,8 @@ public class Request {
     }
 
     public static String getDevices(boolean thisDevice) {
-        String url = String.format("where=IsThisDevice:%s", (thisDevice) ? "true" : "false");
-
-        return getDevices(url);
+        return thisDevice ? request(CommuniqueType.READREQUEST, THIS_DEVICE_URL)
+                : getDevices("where=IsThisDevice:false");
     }
 
     public static String getDevices(String predicate) {

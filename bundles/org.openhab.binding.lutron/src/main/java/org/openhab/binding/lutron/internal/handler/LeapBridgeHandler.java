@@ -189,9 +189,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
         SSLContext sslContext;
 
-        childHandlerMap.clear();
-        groupHandlerMap.clear();
-
+        // Children stay registered: editing the bridge Thing initializes this handler again but not its children, so
+        // they would not register again. childHandlerDisposed() removes them.
         config = getConfigAs(LeapBridgeConfig.class);
         String keystorePassword = (config.keystorePassword == null) ? "" : config.keystorePassword;
 
@@ -441,6 +440,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         closeSocket(socket);
         connectionInitialized = false;
         deviceDataLoaded = false;
+        // The next connection may reach another processor, so a zone status must wait for its device list
+        synchronized (zoneMapsLock) {
+            zoneToDevice.clear();
+            deviceToZone.clear();
+        }
         buttonDataLoaded = false;
     }
 
@@ -701,6 +705,21 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         LeapDeviceDiscoveryService discoveryService = this.discoveryService;
         if (discoveryService != null) {
             discoveryService.processDeviceDefinitions(Arrays.asList(device), zoneIdToName, areaIdToName);
+        }
+    }
+
+    /**
+     * The read of the bridge's own device answers before the full device list. Going online on it would let children
+     * query their zones before the zone maps are filled, so it only sets the bridge properties.
+     */
+    @Override
+    public void handleThisDeviceDefinition(List<Device> deviceList) {
+        synchronized (zoneMapsLock) {
+            deviceList.forEach(this::setBridgeProperties);
+        }
+        LeapDeviceDiscoveryService discoveryService = this.discoveryService;
+        if (discoveryService != null) {
+            discoveryService.processDeviceDefinitions(deviceList, zoneIdToName, areaIdToName);
         }
     }
 
