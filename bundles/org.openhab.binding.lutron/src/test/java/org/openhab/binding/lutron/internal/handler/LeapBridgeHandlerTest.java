@@ -438,6 +438,25 @@ class LeapBridgeHandlerTest {
     }
 
     @Test
+    void zoneMapsOfAnEarlierConnectionReachNoChild() {
+        LutronHandler dimmer = mock(LutronHandler.class);
+        when(dimmer.getIntegrationId()).thenReturn(4);
+        handler.childHandlerInitialized(dimmer, mock(Thing.class));
+        handler.initialize();
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(CASETA_DEVICES);
+
+        // After an edit that points the bridge to another processor, zone 2 can belong to a different device
+        handler.dispose();
+        handler.initialize();
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/2/status","Level":30,"Zone":{"href":"/zone/2"}}}}""");
+
+        verify(dimmer, never()).handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(), "30");
+    }
+
+    @Test
     void childrenStayRegisteredWhenTheBridgeAloneIsInitializedAgain() {
         LutronHandler dimmer = mock(LutronHandler.class);
         when(dimmer.getIntegrationId()).thenReturn(4);
