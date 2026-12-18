@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.lutron.internal.radiora.protocol;
 
+import java.util.Locale;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
@@ -30,5 +32,21 @@ public class RadioRAFeedback {
         }
 
         return params;
+    }
+
+    /**
+     * Parses the optional system suffix of a bridged installation.
+     *
+     * @return 1 or 2, or 0 if the suffix is blank
+     * @throws IllegalArgumentException if the suffix is anything other than S1 or S2, because treating it as absent
+     *             would apply the feedback to system 1
+     */
+    protected int parseSystem(String param) {
+        return switch (param.trim().toUpperCase(Locale.ROOT)) {
+            case "" -> 0;
+            case "S1" -> 1;
+            case "S2" -> 2;
+            default -> throw new IllegalArgumentException("System is not S1 or S2: " + param);
+        };
     }
 }

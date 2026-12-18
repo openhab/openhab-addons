@@ -12,9 +12,9 @@
  */
 package org.openhab.binding.lutron.internal.radiora.protocol;
 
+import java.util.regex.Pattern;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Feedback that gives the state of all zones
@@ -42,7 +42,7 @@ import org.slf4j.LoggerFactory;
  */
 @NonNullByDefault
 public class ZoneMapFeedback extends RadioRAFeedback {
-    private final Logger logger = LoggerFactory.getLogger(ZoneMapFeedback.class);
+    private static final Pattern ZONE_STATES_PATTERN = Pattern.compile("[01X]{32}");
 
     private String zoneStates; // 32 bit String of (0,1,X)
     private int system; // 1 or 2, or 0 for none
@@ -50,19 +50,13 @@ public class ZoneMapFeedback extends RadioRAFeedback {
     public ZoneMapFeedback(String msg) {
         String[] params = parse(msg, 1);
 
-        zoneStates = params[1];
-
-        system = 0;
-        if (params.length > 2) {
-            String sysParam = params[2].trim().toUpperCase();
-            if ("S1".equals(sysParam)) {
-                system = 1;
-            } else if ("S2".equals(sysParam)) {
-                system = 2;
-            } else {
-                logger.debug("Invalid 2nd parameter {} in ZMP message. Should be S1 or S2.", sysParam);
-            }
+        zoneStates = params[1].trim();
+        // A map with a dropped character would give every later zone its neighbor's state
+        if (!ZONE_STATES_PATTERN.matcher(zoneStates).matches()) {
+            throw new IllegalArgumentException("Zone map is not 32 characters of 0, 1 or X: " + zoneStates);
         }
+
+        system = params.length > 2 ? parseSystem(params[2]) : 0;
     }
 
     public String getZoneStates() {

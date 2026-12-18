@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.lutron.internal.radiora.protocol;
 
+import java.util.regex.Pattern;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
@@ -39,12 +41,18 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public class LEDMapFeedback extends RadioRAFeedback {
 
+    private static final Pattern BITMAP_PATTERN = Pattern.compile("[01]{15}");
+
     private String bitmap; // 15 bit String of (0,1). 1 is ON, 0 is OFF
 
     public LEDMapFeedback(String msg) {
         String[] params = parse(msg, 1);
 
-        bitmap = params[1];
+        bitmap = params[1].trim();
+        // A shorter map would report the missing phantom buttons as OFF
+        if (!BITMAP_PATTERN.matcher(bitmap).matches()) {
+            throw new IllegalArgumentException("LED map is not 15 digits of 0 or 1: " + bitmap);
+        }
     }
 
     public String getBitmap() {

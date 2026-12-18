@@ -113,15 +113,18 @@ public class RS232Connection implements RadioRAConnection, SerialPortEventListen
         switch (ev.getEventType()) {
             case SerialPortEvent.DATA_AVAILABLE:
                 BufferedReader inputReader = this.inputReader;
+                @Nullable
+                String message = null;
                 try {
                     if (inputReader == null || !inputReader.ready()) {
                         logger.debug("Serial Data Available but input reader not ready");
                         return;
                     }
 
-                    String message = inputReader.readLine();
-                    logger.debug("Msg Received: {}", message);
-                    RadioRAFeedback feedback = parser.parse(message);
+                    String line = inputReader.readLine();
+                    message = line;
+                    logger.debug("Msg Received: {}", line);
+                    RadioRAFeedback feedback = parser.parse(line);
 
                     if (feedback != null) {
                         logger.debug("Msg Parsed as {}", feedback.getClass().getName());
@@ -135,6 +138,10 @@ public class RS232Connection implements RadioRAConnection, SerialPortEventListen
                     logger.debug("Finished handling feedback");
                 } catch (IOException e) {
                     logger.debug("IOException occurred", e);
+                } catch (RuntimeException e) {
+                    // Keeps the serial driver's event thread running. Malformed input is dropped by the parser, so
+                    // reaching this means a bug in a handler.
+                    logger.warn("Error while handling RS232 message [{}]", message, e);
                 }
                 break;
             default:

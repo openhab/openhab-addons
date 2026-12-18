@@ -125,6 +125,24 @@ public class RS232ConnectionTest {
     }
 
     @Test
+    public void handlerErrorDoesNotReachTheSerialThread() throws Exception {
+        connection.setListener(received -> {
+            if (feedback.isEmpty()) {
+                feedback.add(received);
+                throw new IllegalArgumentException("handler bug");
+            }
+            feedback.add(received);
+        });
+        openWithInput("LZC,4,CHG\rLZC,5,ON\r");
+
+        assertDoesNotThrow(() -> connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE)));
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+
+        assertEquals(2, feedback.size());
+        assertEquals(5, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(1)).getZoneNumber());
+    }
+
+    @Test
     public void ignoredMessagesAndOtherEventsDeliverNothing() throws Exception {
         openWithInput("!\rHELLO\r");
 

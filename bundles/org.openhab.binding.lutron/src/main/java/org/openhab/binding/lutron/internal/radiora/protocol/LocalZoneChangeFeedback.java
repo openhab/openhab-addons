@@ -13,8 +13,6 @@
 package org.openhab.binding.lutron.internal.radiora.protocol;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Feedback for when a device was changed locally (not through Master Control)
@@ -52,8 +50,6 @@ import org.slf4j.LoggerFactory;
  */
 @NonNullByDefault
 public class LocalZoneChangeFeedback extends RadioRAFeedback {
-    private final Logger logger = LoggerFactory.getLogger(LocalZoneChangeFeedback.class);
-
     private int zoneNumber; // 1 to 32
     private State state; // ON, OFF, CHG
     private int system; // 1 or 2, or 0 for none
@@ -68,19 +64,12 @@ public class LocalZoneChangeFeedback extends RadioRAFeedback {
         String[] params = parse(msg, 2);
 
         zoneNumber = Integer.parseInt(params[1].trim());
+        if (zoneNumber < 1 || zoneNumber > 32) {
+            throw new IllegalArgumentException("Zone number is not between 1 and 32: " + zoneNumber);
+        }
         state = State.valueOf(params[2].trim().toUpperCase());
 
-        system = 0;
-        if (params.length > 3) {
-            String sysParam = params[3].trim().toUpperCase();
-            if ("S1".equals(sysParam)) {
-                system = 1;
-            } else if ("S2".equals(sysParam)) {
-                system = 2;
-            } else {
-                logger.debug("Invalid 3rd parameter {} in LZC message. Should be S1 or S2.", sysParam);
-            }
-        }
+        system = params.length > 3 ? parseSystem(params[3]) : 0;
     }
 
     public State getState() {
