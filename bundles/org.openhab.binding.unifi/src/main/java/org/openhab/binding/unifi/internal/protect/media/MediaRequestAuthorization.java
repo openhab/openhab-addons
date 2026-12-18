@@ -22,6 +22,7 @@ import org.openhab.core.io.rest.auth.AuthFilter;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
@@ -31,18 +32,19 @@ import jakarta.ws.rs.core.SecurityContext;
  */
 @NonNullByDefault
 final class MediaRequestAuthorization {
+    private static final String OPENHAB_TOKEN_HEADER = "X-OPENHAB-TOKEN";
+
     private MediaRequestAuthorization() {
     }
 
     static boolean authorize(AuthFilter authFilter, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        response.setHeader("Cache-Control", "no-store");
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         boolean secure = request.isSecure();
-        boolean credentialsPresented = request.getHeader("Authorization") != null
-                || request.getHeader("X-OPENHAB-TOKEN") != null;
+        boolean credentialsPresented = request.getHeader(HttpHeaders.AUTHORIZATION) != null
+                || request.getHeader(OPENHAB_TOKEN_HEADER) != null;
         if (!secure && credentialsPresented) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            return false;
+            return rejectInsecure(response);
         }
 
         SecurityContext context;
@@ -55,20 +57,26 @@ final class MediaRequestAuthorization {
         if (anonymous && !credentialsPresented) {
             return true;
         }
+        if (!secure) {
+            return rejectInsecure(response);
+        }
         if (context != null && !anonymous) {
-            if (secure && (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN))) {
+            if (context.isUserInRole(Role.USER) || context.isUserInRole(Role.ADMIN)) {
                 return true;
             }
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return false;
         }
 
-        if (secure) {
-            response.setHeader("WWW-Authenticate", "Basic realm=\"openHAB\", charset=\"UTF-8\"");
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        } else {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-        }
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"openHAB\", charset=\"UTF-8\"");
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        return false;
+    }
+
+    private static boolean rejectInsecure(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("text/plain;charset=UTF-8");
+        response.getWriter().write("HTTPS is required");
         return false;
     }
 }

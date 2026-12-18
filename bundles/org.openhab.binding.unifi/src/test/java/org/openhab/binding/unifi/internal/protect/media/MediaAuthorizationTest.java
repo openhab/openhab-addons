@@ -13,8 +13,11 @@
 package org.openhab.binding.unifi.internal.protect.media;
 
 import static java.util.Objects.requireNonNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -22,6 +25,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.core.auth.Role;
 import org.openhab.core.io.net.http.HttpClientFactory;
@@ -30,6 +34,7 @@ import org.openhab.core.io.rest.auth.AuthFilter;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
@@ -59,8 +64,9 @@ class MediaAuthorizationTest {
         ImageServlet image = new ImageServlet(mediaService, authFilter);
         HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
         when(request.isSecure()).thenReturn(true);
+        when(request.getPathInfo()).thenReturn("/unifi:camera:home:frontdoor");
         if (context != null) {
-            when(request.getHeader("Authorization")).thenReturn("Bearer test-token");
+            when(request.getHeader(HttpHeaders.AUTHORIZATION)).thenReturn("Bearer test-token");
             when(authFilter.getSecurityContext(request, false)).thenReturn(context);
         }
         HttpServletResponse playResponse = requireNonNull(mock(HttpServletResponse.class));
@@ -75,6 +81,47 @@ class MediaAuthorizationTest {
     }
 
     @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = { HttpHeaders.AUTHORIZATION, "X-OPENHAB-TOKEN" })
+    void rejectsHttpRequestsThatRequireHttps(@Nullable String credentialHeader) throws Exception {
+        AuthFilter authFilter = requireNonNull(mock(AuthFilter.class));
+        HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
+        HttpServletResponse response = requireNonNull(mock(HttpServletResponse.class));
+        StringWriter body = new StringWriter();
+        when(response.getWriter()).thenReturn(new PrintWriter(body));
+        when(request.isSecure()).thenReturn(false);
+        if (credentialHeader != null) {
+            when(request.getHeader(credentialHeader)).thenReturn("test-credentials");
+        }
+
+        assertFalse(MediaRequestAuthorization.authorize(authFilter, request, response));
+
+        verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+        verify(response, never()).setHeader(eq(HttpHeaders.WWW_AUTHENTICATE), anyString());
+        assertEquals("HTTPS is required", body.toString());
+        if (credentialHeader == null) {
+            verify(authFilter).getSecurityContext(request, false);
+        } else {
+            verifyNoInteractions(authFilter);
+        }
+    }
+
+    @Test
+    void challengesMalformedBasicCredentialsOverHttps() throws Exception {
+        AuthFilter authFilter = requireNonNull(mock(AuthFilter.class));
+        HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
+        HttpServletResponse response = requireNonNull(mock(HttpServletResponse.class));
+        when(request.isSecure()).thenReturn(true);
+        when(request.getHeader(HttpHeaders.AUTHORIZATION)).thenReturn("Basic %");
+        when(authFilter.getSecurityContext(request, false)).thenThrow(new IllegalArgumentException());
+
+        assertFalse(MediaRequestAuthorization.authorize(authFilter, request, response));
+
+        verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        verify(response).setHeader(eq(HttpHeaders.WWW_AUTHENTICATE), startsWith("Basic "));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = { Role.USER, Role.ADMIN })
     void acceptsAuthorizedRolesOverHttps(String role) throws Exception {
         AuthFilter authFilter = requireNonNull(mock(AuthFilter.class));
@@ -83,17 +130,18 @@ class MediaAuthorizationTest {
         SecurityContext context = requireNonNull(mock(SecurityContext.class));
         when(context.isUserInRole(role)).thenReturn(true);
         when(request.isSecure()).thenReturn(true);
-        when(request.getHeader("Authorization")).thenReturn("Bearer test-token");
+        when(request.getHeader(HttpHeaders.AUTHORIZATION)).thenReturn("Bearer test-token");
         when(authFilter.getSecurityContext(request, false)).thenReturn(context);
 
         assertTrue(MediaRequestAuthorization.authorize(authFilter, request, response));
     }
 
     @Test
-    void keepsAnonymousMediaAccessWhenCoreAllowsIt() throws Exception {
+    void keepsAnonymousMediaAccessOverHttpWhenCoreAllowsIt() throws Exception {
         AuthFilter authFilter = requireNonNull(mock(AuthFilter.class));
         HttpServletRequest request = requireNonNull(mock(HttpServletRequest.class));
         HttpServletResponse response = requireNonNull(mock(HttpServletResponse.class));
+        when(request.isSecure()).thenReturn(false);
         when(authFilter.getSecurityContext(request, false)).thenReturn(new AnonymousUserSecurityContext());
 
         assertTrue(MediaRequestAuthorization.authorize(authFilter, request, response));
