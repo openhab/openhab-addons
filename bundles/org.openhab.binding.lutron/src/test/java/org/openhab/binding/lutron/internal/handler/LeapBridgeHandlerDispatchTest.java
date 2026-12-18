@@ -392,10 +392,32 @@ public class LeapBridgeHandlerDispatchTest {
                 {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},\
                 "Body":{"Project":{"MasterDeviceList":{"Devices":[null]}}}}"""));
 
-        assertEquals(101, handler.getButton(3, 1));
+        // The null entry keeps its slot, so button 101 is still the second component
+        assertEquals(0, handler.getButton(3, 1));
+        assertEquals(101, handler.getButton(3, 2));
         assertTrue(pico.updates.isEmpty());
         parser.handleMessage(buttonEvent(101, "Press"));
-        assertEquals(List.of(List.of("DEVICE", "1", "3")), List.copyOf(pico.updates));
+        assertEquals(List.of(List.of("DEVICE", "2", "3")), List.copyOf(pico.updates));
+    }
+
+    @Test
+    public void buttonsWithoutANumberAreNotMapped() {
+        RecordingChild pico = register(3);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupDefinition"},\
+                "Body":{"ButtonGroups":[{"href":"/buttongroup/2","Parent":{"href":"/device/3"},\
+                "Buttons":[{"href":"/button/x"},{},{"href":"/button/101"}]}]}}""");
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneButtonStatusEvent"},\
+                "Body":{"ButtonStatus":{"Button":{"href":"/button/x"},"ButtonEvent":{"EventType":"Press"}}}}""");
+
+        assertTrue(pico.updates.isEmpty());
+        assertEquals(0, handler.getButton(3, 1));
+        assertEquals(0, handler.getButton(3, 2));
+        assertEquals(101, handler.getButton(3, 3));
+        parser.handleMessage(buttonEvent(101, "Press"));
+        assertEquals(List.of(List.of("DEVICE", "3", "3")), List.copyOf(pico.updates));
     }
 
     @Test

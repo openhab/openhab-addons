@@ -87,7 +87,8 @@ public class HrefParsingTest {
     @Test
     public void buttonGroupWithoutButtonsHasNone() {
         assertEquals(List.of(), parse("{\"href\":\"/buttongroup/2\"}", ButtonGroup.class).getButtonList());
-        assertEquals(List.of(4),
+        // A null entry keeps its slot, so the button after it keeps its component number
+        assertEquals(List.of(0, 4),
                 parse("{\"Buttons\":[null,{\"href\":\"/button/4\"}]}", ButtonGroup.class).getButtonList());
     }
 
