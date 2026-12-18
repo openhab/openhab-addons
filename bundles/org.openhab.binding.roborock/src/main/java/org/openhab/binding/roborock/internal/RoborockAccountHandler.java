@@ -707,12 +707,13 @@ public class RoborockAccountHandler extends BaseBridgeHandler implements MqttCal
         payloadMap.put("dps", dps);
         String payload = gson.toJson(payloadMap);
 
-        logger.trace("MQTT payload = {}", payload);
         byte[] messageBytes = build(localKey, protocol, timestamp, payload.getBytes(StandardCharsets.UTF_8));
 
         String topic = "rr/m/i/" + localRriot.u + "/" + mqttUser + "/" + thingID;
         if (localMqttClient != null && localMqttClient.isConnected()) {
             logger.debug("Publishing {} message to {}", method, topic);
+            logger.trace("Publishing MQTT RPC {} to device {} with request ID {} ({} bytes)", method, thingID, id,
+                    messageBytes.length);
             try {
                 MqttMessage message = new MqttMessage(messageBytes);
                 message.setQos(1);
