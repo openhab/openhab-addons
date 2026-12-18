@@ -64,6 +64,10 @@ public class RequestCorrelationTracker {
         requests.values().removeIf(request -> methodName.equals(request.methodName()));
     }
 
+    public void removeAllExceptMethod(String methodName) {
+        requests.values().removeIf(request -> !methodName.equals(request.methodName()));
+    }
+
     public void removeByRequestId(int requestId) {
         requests.remove(requestId);
     }

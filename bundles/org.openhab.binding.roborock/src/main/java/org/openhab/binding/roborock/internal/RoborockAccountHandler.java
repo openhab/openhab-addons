@@ -712,6 +712,8 @@ public class RoborockAccountHandler extends BaseBridgeHandler implements MqttCal
         String topic = "rr/m/i/" + localRriot.u + "/" + mqttUser + "/" + thingID;
         if (localMqttClient != null && localMqttClient.isConnected()) {
             logger.debug("Publishing {} message to {}", method, topic);
+            logger.trace("Publishing MQTT RPC {} to device {} with request ID {} ({} bytes)", method, thingID, id,
+                    messageBytes.length);
             try {
                 MqttMessage message = new MqttMessage(messageBytes);
                 message.setQos(1);

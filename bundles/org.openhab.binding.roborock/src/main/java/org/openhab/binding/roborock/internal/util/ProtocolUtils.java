@@ -469,41 +469,6 @@ public final class ProtocolUtils {
         }
     }
 
-    /**
-     * Handles an incoming Roborock message, parses its header, validates CRC32,
-     * and processes the payload based on the protocol.
-     *
-     * @param message The full message byte array received from the device.
-     * @param localKey The local key associated with the device for decryption.
-     * @param nonce The nonce used for certain decryption operations (e.g., CBC).
-     * @return The decoded string content of the message, or an empty string if parsing/decryption fails
-     *         or the protocol is not handled.
-     */
-    public static String handleMessage(byte[] message, String localKey, byte[] nonce) {
-        DecodedMessage decoded = decodeMessage(message, localKey, nonce, "");
-        if (decoded instanceof JsonPayloadResponse jsonPayloadResponse) {
-            return jsonPayloadResponse.payload();
-        }
-        return "";
-    }
-
-    public static DecodedMessage decodeMessage(byte[] message, String localKey, byte[] nonce, String endpointPrefix) {
-        return decodeMessage(message, localKey, nonce, endpointPrefix, -1, -1, false);
-    }
-
-    public static DecodedMessage decodeMessage(byte[] message, String localKey, byte[] nonce, String endpointPrefix,
-            int connectNonce, int ackNonce) {
-        boolean handshakeContextAvailable = !(connectNonce == -1 && ackNonce == -1);
-        return decodeMessage(message, localKey, nonce, endpointPrefix, connectNonce, ackNonce,
-                handshakeContextAvailable);
-    }
-
-    public static DecodedMessage decodeMessage(byte[] message, String localKey, byte[] nonce, String endpointPrefix,
-            int connectNonce, int ackNonce, boolean handshakeContextAvailable) {
-        return decodeMessage(message, localKey, endpointPrefix, connectNonce, ackNonce, handshakeContextAvailable,
-                ignored -> nonce);
-    }
-
     public static DecodedMessage decodeMessage(byte[] message, String localKey, String endpointPrefix, int connectNonce,
             int ackNonce, IntFunction<byte @Nullable []> mapKeyByRequestId) {
         boolean handshakeContextAvailable = !(connectNonce == -1 && ackNonce == -1);
