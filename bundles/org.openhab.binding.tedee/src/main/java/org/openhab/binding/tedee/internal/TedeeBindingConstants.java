@@ -46,9 +46,8 @@ public final class TedeeBindingConstants {
     public static final String C_JAMMED = "jammed";
     public static final String C_CONNECTED = "connected";
     public static final String C_ACTION = "action";
-    public static final String C_KEYPAD_BATTERY = "keypad-battery";
     public static final String C_KEYPAD_CONNECTED = "keypad-connected";
-    public static final String C_KEYPAD_CONNECTED_LOCK = "keypad-connected-lock";
+    public static final String C_CONNECTED_LOCK = "connected-lock";
 
     public static final String C_PIN_COMMAND = "pin-command";
     public static final String C_PIN = "pin";

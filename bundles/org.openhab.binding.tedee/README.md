@@ -87,11 +87,11 @@ When the Tedee lock has automatic pull spring enabled, normal `UNLOCK` can also 
 The Cloud API exposes these read-only keypad channels. The Local Bridge API
 does not expose a separate keypad device endpoint.
 
-| Channel ID             | Item Type | Description                              |
-|------------------------|-----------|------------------------------------------|
-| `keypad-battery`       | Number    | Keypad battery level in percent          |
-| `keypad-connected`     | Switch    | Whether the keypad is connected          |
-| `keypad-connected-lock` | String    | Name of the connected lock              |
+| Channel ID         | Item Type | Description                     |
+|--------------------|-----------|---------------------------------|
+| `battery`          | Number    | Keypad battery level in percent |
+| `keypad-connected` | Switch    | Whether the keypad is connected |
+| `connected-lock`   | String    | Name of the paired Tedee lock   |
 
 A keypad is configured below the Cloud Bridge using its numeric Tedee ID:
 
@@ -642,9 +642,9 @@ String TedeeFrontDoorPinCommand "Front Door PIN Command" (gTedee) {channel="tede
 String TedeeFrontDoorPinResult "Front Door PIN Result [%s]" (gTedee) {channel="tedee:lock:home:frontdoor:pin-result"}
 Switch TedeeCloudFrontDoorLock "Front Door Lock (Cloud)" {channel="tedee:lock:account:frontdoor-cloud:lock"}
 String TedeeCloudFrontDoorState "Front Door State (Cloud) [%s]" {channel="tedee:lock:account:frontdoor-cloud:state"}
-Number TedeeFrontDoorKeypadBattery "Front Door Keypad Battery [%d %%]" {channel="tedee:keypad:account:frontdoor-keypad:keypad-battery"}
+Number TedeeFrontDoorKeypadBattery "Front Door Keypad Battery [%d %%]" {channel="tedee:keypad:account:frontdoor-keypad:battery"}
 Switch TedeeFrontDoorKeypadConnected "Front Door Keypad Connected" {channel="tedee:keypad:account:frontdoor-keypad:keypad-connected"}
-String TedeeFrontDoorKeypadLock "Front Door Keypad Lock [%s]" {channel="tedee:keypad:account:frontdoor-keypad:keypad-connected-lock"}
+String TedeeFrontDoorKeypadLock "Front Door Keypad Lock [%s]" {channel="tedee:keypad:account:frontdoor-keypad:connected-lock"}
 ```
 
 The `lock` channel accepts `ON` and `OFF` commands. Use the `action` channel to send the string commands `LOCK`, `UNLOCK`, `UNLOCK_NO_PULL`, `UNLOCK_OR_PULL`, or `PULL`.

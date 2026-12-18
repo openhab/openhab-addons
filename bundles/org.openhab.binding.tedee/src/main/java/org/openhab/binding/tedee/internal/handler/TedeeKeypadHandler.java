@@ -91,9 +91,9 @@ public class TedeeKeypadHandler extends BaseThingHandler {
                 connected == null ? UnDefType.UNDEF : OnOffType.from(connected.booleanValue()));
         // The cloud reports no battery level once the last reading is older than 30 days.
         Integer batteryLevel = keypad.batteryLevel;
-        updateState(TedeeBindingConstants.C_KEYPAD_BATTERY,
+        updateState(TedeeBindingConstants.C_BATTERY,
                 batteryLevel == null ? UnDefType.UNDEF : new DecimalType(batteryLevel.intValue()));
-        updateState(TedeeBindingConstants.C_KEYPAD_CONNECTED_LOCK,
+        updateState(TedeeBindingConstants.C_CONNECTED_LOCK,
                 connectedLockName == null ? UnDefType.UNDEF : new StringType(connectedLockName));
         if (connected == null) {
             updateStatus(ThingStatus.UNKNOWN);

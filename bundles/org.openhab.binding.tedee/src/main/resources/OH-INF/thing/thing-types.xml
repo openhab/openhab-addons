@@ -124,9 +124,9 @@
 		<label>Tedee Keypad</label>
 		<description>State of a Tedee keypad reported by the Tedee Cloud API.</description>
 		<channels>
-			<channel id="keypad-battery" typeId="system.battery-level"/>
+			<channel id="battery" typeId="system.battery-level"/>
 			<channel id="keypad-connected" typeId="keypad-connected"/>
-			<channel id="keypad-connected-lock" typeId="keypad-connected-lock"/>
+			<channel id="connected-lock" typeId="connected-lock"/>
 		</channels>
 		<config-description>
 			<parameter name="keypadId" type="integer" min="1" required="true">
@@ -301,10 +301,10 @@
 		<state readOnly="true"/>
 	</channel-type>
 
-	<channel-type id="keypad-connected-lock">
+	<channel-type id="connected-lock">
 		<item-type>String</item-type>
 		<label>Connected Lock</label>
-		<description>Name of the lock connected to the keypad.</description>
+		<description>Name of the lock the accessory is paired with.</description>
 		<tags>
 			<point>Status</point>
 		</tags>

@@ -110,9 +110,9 @@ class TedeeKeypadHandlerTest {
         protected void updateState(String channelId, State state) {
             if (TedeeBindingConstants.C_KEYPAD_CONNECTED.equals(channelId)) {
                 connectedState = state;
-            } else if (TedeeBindingConstants.C_KEYPAD_CONNECTED_LOCK.equals(channelId)) {
+            } else if (TedeeBindingConstants.C_CONNECTED_LOCK.equals(channelId)) {
                 connectedLockState = state;
-            } else if (TedeeBindingConstants.C_KEYPAD_BATTERY.equals(channelId)) {
+            } else if (TedeeBindingConstants.C_BATTERY.equals(channelId)) {
                 batteryState = state;
             }
         }
