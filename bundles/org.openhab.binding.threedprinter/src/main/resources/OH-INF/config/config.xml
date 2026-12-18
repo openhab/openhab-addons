@@ -31,26 +31,103 @@
 
 	<!-- Klipper / Moonraker -->
 	<config-description uri="thing-type:threedprinter:klipper">
-		<parameter name="hostname" type="text" required="true">
+		<parameter-group name="connection">
+			<label>Connection</label>
+		</parameter-group>
+		<parameter-group name="apiKeyAuth">
+			<label>API Key Authentication</label>
+		</parameter-group>
+		<parameter-group name="jwtAuth">
+			<label>JWT Authentication</label>
+		</parameter-group>
+		<parameter-group name="credentialsAuth">
+			<label>Username and Password Authentication</label>
+		</parameter-group>
+		<parameter-group name="synchronization">
+			<label>Synchronization</label>
+		</parameter-group>
+		<parameter-group name="commands">
+			<label>Commands</label>
+		</parameter-group>
+		<parameter-group name="camera">
+			<label>Camera</label>
+		</parameter-group>
+		<parameter name="hostname" type="text" groupName="connection">
 			<label>Hostname / IP</label>
-			<description>Hostname or IP address of the Moonraker server.</description>
+			<description>Hostname or IP address of the Moonraker server when URL is empty.</description>
 			<context>network-address</context>
 		</parameter>
-		<parameter name="port" type="integer" min="1" max="65535">
+		<parameter name="port" type="integer" min="1" max="65535" groupName="connection">
 			<label>Port</label>
-			<description>Moonraker API port (default 7125).</description>
+			<description>Moonraker HTTP port when URL is empty.</description>
 			<default>7125</default>
 		</parameter>
-		<parameter name="apiKey" type="text">
+		<parameter name="url" type="text" groupName="connection">
+			<label>Moonraker URL</label>
+			<description>Base HTTP or HTTPS URL, including any reverse proxy path prefix.</description>
+		</parameter>
+		<parameter name="timeout" type="integer" min="1" groupName="connection">
+			<label>Request Timeout</label>
+			<description>Maximum time to wait for a request or subscription in seconds.</description>
+			<advanced>true</advanced>
+			<default>10</default>
+		</parameter>
+		<parameter name="apiKey" type="text" groupName="apiKeyAuth">
 			<label>API Key</label>
-			<description>Moonraker API key. Leave empty if no authentication is required (typical for local networks).</description>
+			<description>API key issued by Moonraker.</description>
 			<context>password</context>
 		</parameter>
-		<parameter name="refreshInterval" type="integer" min="5" max="3600" unit="s">
+		<parameter name="jwt" type="text" groupName="jwtAuth">
+			<label>Access Token</label>
+			<description>Moonraker JWT access token.</description>
+			<context>password</context>
+		</parameter>
+		<parameter name="refreshToken" type="text" groupName="jwtAuth">
+			<label>Refresh Token</label>
+			<description>Optional token used to renew the JWT access token.</description>
+			<context>password</context>
+		</parameter>
+		<parameter name="username" type="text" groupName="credentialsAuth">
+			<label>Username</label>
+			<description>Moonraker user account.</description>
+		</parameter>
+		<parameter name="password" type="text" groupName="credentialsAuth">
+			<label>Password</label>
+			<description>Password for the Moonraker user account.</description>
+			<context>password</context>
+		</parameter>
+		<parameter name="refreshInterval" type="integer" min="1" groupName="synchronization">
 			<label>Refresh Interval</label>
-			<description>How often to poll the printer for status updates.</description>
+			<description>Delay between REST synchronizations in seconds.</description>
 			<default>30</default>
-			<unitLabel>s</unitLabel>
+		</parameter>
+		<parameter name="reconnectInterval" type="integer" min="1" groupName="synchronization">
+			<label>Reconnect Interval</label>
+			<description>Initial delay before retrying a connection in seconds.</description>
+			<advanced>true</advanced>
+			<default>10</default>
+		</parameter>
+		<parameter name="reconnectMaxInterval" type="integer" min="1" groupName="synchronization">
+			<label>Maximum Reconnect Interval</label>
+			<description>Maximum retry delay in seconds.</description>
+			<advanced>true</advanced>
+			<default>300</default>
+		</parameter>
+		<parameter name="cameraSnapshotUrl" type="text" groupName="camera">
+			<label>Camera Snapshot URL</label>
+			<description>Optional HTTP or HTTPS still-image URL. Leave empty to discover a snapshot URL via Moonraker.</description>
+		</parameter>
+		<parameter name="cameraRefreshInterval" type="integer" min="1" groupName="camera">
+			<label>Camera Refresh Interval</label>
+			<description>Milliseconds to wait between camera snapshot requests.</description>
+			<default>1000</default>
+			<unitLabel>ms</unitLabel>
+		</parameter>
+		<parameter name="maxPendingCommands" type="integer" min="1" groupName="commands">
+			<label>Maximum Pending Commands</label>
+			<description>Maximum number of commands waiting to run.</description>
+			<advanced>true</advanced>
+			<default>32</default>
 		</parameter>
 	</config-description>
 

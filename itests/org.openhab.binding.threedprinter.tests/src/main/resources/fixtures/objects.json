@@ -1,0 +1,145 @@
+{
+  "print_stats": {
+    "filename": "",
+    "state": "standby",
+    "message": "",
+    "print_duration": 0,
+    "total_duration": 0,
+    "filament_used": 0,
+    "info": {
+      "current_layer": null,
+      "total_layer": null
+    }
+  },
+  "virtual_sdcard": {
+    "progress": 0
+  },
+  "gcode_macro OPENHAB_MOTION": {"guard_version": 1},
+  "pause_resume": {
+    "is_paused": false
+  },
+  "extruder": {
+    "temperature": 22,
+    "target": 0,
+    "power": 0
+  },
+  "extruder1": {
+    "temperature": 24,
+    "target": 0,
+    "power": 0
+  },
+  "heater_bed": {
+    "temperature": 23,
+    "target": 0,
+    "power": 0
+  },
+  "heater_generic chamber": {
+    "temperature": 23,
+    "target": 0,
+    "power": 0
+  },
+  "temperature_sensor enclosure": {
+    "temperature": 23,
+    "measured_min_temp": 21,
+    "measured_max_temp": 25
+  },
+  "fan": {
+    "speed": 0,
+    "rpm": 0
+  },
+  "fan_generic filter": {
+    "speed": 0,
+    "rpm": null
+  },
+  "heater_fan hotend": {
+    "speed": 0,
+    "rpm": null
+  },
+  "filament_switch_sensor runout": {
+    "filament_detected": true,
+    "enabled": true
+  },
+  "filament_motion_sensor spool": {
+    "filament_detected": true,
+    "enabled": true
+  },
+  "toolhead": {
+    "position": [
+      25,
+      30,
+      5,
+      0
+    ],
+    "homed_axes": "xyz",
+    "extruder": "extruder",
+    "axis_minimum": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "axis_maximum": [
+      220,
+      220,
+      250,
+      0
+    ],
+    "max_velocity": 300
+  },
+  "gcode_move": {
+    "position": [
+      25,
+      30,
+      5,
+      0
+    ],
+    "gcode_position": [
+      25,
+      30,
+      5,
+      0
+    ],
+    "absolute_coordinates": true,
+    "speed": 30,
+    "speed_factor": 1,
+    "extrude_factor": 1
+  },
+  "configfile": {
+    "settings": {
+      "printer": {
+        "max_velocity": 300,
+        "max_z_velocity": 12
+      },
+      "extruder": {
+        "min_temp": 0,
+        "max_temp": 280
+      },
+      "extruder1": {
+        "min_temp": 0,
+        "max_temp": 275
+      },
+      "heater_bed": {
+        "min_temp": 0,
+        "max_temp": 120
+      },
+      "heater_generic chamber": {
+        "min_temp": 0,
+        "max_temp": 70
+      }
+    }
+  },
+  "idle_timeout": {
+    "state": "Idle"
+  },
+  "display_status": {
+    "message": "Ready",
+    "progress": 0
+  },
+  "motion_report": {
+    "live_velocity": 0
+  },
+  "mcu": {
+    "mcu_version": "v0.13-test",
+    "mcu_build_versions": "gcc: test"
+  }
+}

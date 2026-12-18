@@ -1,0 +1,13 @@
+{
+  "cpu_temp": 45.25,
+  "system_cpu_usage": {
+    "cpu": 14.5,
+    "cpu0": 14
+  },
+  "system_memory": {
+    "total": 896900,
+    "available": 445553,
+    "used": 451347
+  },
+  "system_uptime": 43645.2
+}
