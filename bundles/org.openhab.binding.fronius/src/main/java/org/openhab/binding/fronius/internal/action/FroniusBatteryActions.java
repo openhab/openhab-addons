@@ -273,7 +273,7 @@ public class FroniusBatteryActions implements ThingActions {
             try {
                 return batteryControl.getTimeOfUse().records();
             } catch (FroniusCommunicationException e) {
-                logger.warn("Failed to read time of use schedules", e);
+                logger.warn("Failed to read time of use schedules: {}", e.getMessage());
             } catch (FroniusUnauthorizedException e) {
                 logger.warn("Failed to read time of use schedules: Invalid username or password");
             }
@@ -641,6 +641,8 @@ public class FroniusBatteryActions implements ThingActions {
             logger.warn("Failed to execute battery control action", e);
         } catch (FroniusUnauthorizedException e) {
             logger.warn("Failed to execute battery control action: Invalid username or password");
+        } catch (IllegalArgumentException e) {
+            logger.warn("Failed to execute battery control action: {}", e.getMessage());
         }
         return false;
     }

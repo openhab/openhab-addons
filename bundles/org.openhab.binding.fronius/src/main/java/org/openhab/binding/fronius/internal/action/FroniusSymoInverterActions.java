@@ -480,6 +480,8 @@ public class FroniusSymoInverterActions implements ThingActions {
             logger.warn("Failed to execute battery control action", e);
         } catch (FroniusUnauthorizedException e) {
             logger.warn("Failed to execute battery control action: Invalid username or password");
+        } catch (IllegalArgumentException e) {
+            logger.warn("Failed to execute battery control action: {}", e.getMessage());
         }
         return false;
     }
