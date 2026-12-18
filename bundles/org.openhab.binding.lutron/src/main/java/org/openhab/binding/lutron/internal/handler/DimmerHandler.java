@@ -44,8 +44,8 @@ import org.slf4j.LoggerFactory;
  * @author Bob Adair - Added initDeviceState method, and onLevel and onToLast parameters
  */
 public class DimmerHandler extends LutronHandler {
-    private static final String INVALID_FADE_TIMES = "Fade times must be between 0 and " + LutronDuration.MAX_SECONDS
-            + " seconds";
+    private static final String INVALID_FADE_TIMES = "@text/offline.config-error-invalid-fade-times [\""
+            + LutronDuration.MAX_SECONDS + "\"]";
 
     private final Logger logger = LoggerFactory.getLogger(DimmerHandler.class);
     private DimmerConfig config;

@@ -17,10 +17,15 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.lutron.internal.LutronBindingConstants.CHANNEL_LIGHTLEVEL;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
+import java.text.MessageFormat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Properties;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -161,6 +166,20 @@ public class DimmerHandlerTest {
 
         assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, harness.status().getStatusDetail());
         assertTrue(harness.sent.isEmpty());
+    }
+
+    @Test
+    public void invalidFadeTimeStatusIsTranslatable() throws IOException {
+        start(Map.of("fadeInTime", new BigDecimal("-2")));
+
+        assertEquals("@text/offline.config-error-invalid-fade-times [\"14400\"]", harness.status().getDescription());
+        Properties english = new Properties();
+        try (InputStream in = Objects
+                .requireNonNull(getClass().getResourceAsStream("/OH-INF/i18n/lutron.properties"))) {
+            english.load(in);
+        }
+        assertEquals("Fade times must be between 0 and 14400 seconds", MessageFormat
+                .format(String.valueOf(english.getProperty("offline.config-error-invalid-fade-times")), "14400"));
     }
 
     @Test
