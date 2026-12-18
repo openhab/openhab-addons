@@ -15,6 +15,7 @@ package org.openhab.binding.lutron.internal.grxprg;
 import java.io.IOException;
 import java.util.Calendar;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -116,9 +117,10 @@ class PrgProtocolHandler {
     private static final Map<String, Integer> SHADE_INTENSITY_MAP = new HashMap<>();
 
     /**
-     * Cache of current zone intensities, indexed by zone number minus one
+     * Cache of current zone intensities, indexed by control unit and zone number, each minus one. One handler serves
+     * every control unit on the bridge, so the cache must keep them apart.
      */
-    private final int[] zoneIntensities = new int[8];
+    private final int[][] zoneIntensities = new int[8][8];
 
     /**
      * Static method to setup the intensity lookup maps
@@ -456,7 +458,7 @@ class PrgProtocolHandler {
                 logger.warn("Unknown zone intensity ({})", intensity);
                 return Integer.parseInt(intensity, 16);
             }
-            zoneIntensities[zone - 1] = intNbr;
+            zoneIntensities[controlUnit - 1][zone - 1] = intNbr;
             return intNbr;
         }
     }
@@ -574,13 +576,9 @@ class PrgProtocolHandler {
         validateControlUnit(controlUnit);
         validateZone(zone);
 
-        int newInt = zoneIntensities[zone - 1] += (increase ? 1 : -1);
-        if (newInt < 0) {
-            newInt = 0;
-        }
-        if (newInt > 100) {
-            newInt = 100;
-        }
+        final int[] unitIntensities = zoneIntensities[controlUnit - 1];
+        final int newInt = Math.max(0, Math.min(100, unitIntensities[zone - 1] + (increase ? 1 : -1)));
+        unitIntensities[zone - 1] = newInt;
 
         setZoneIntensity(controlUnit, zone, fade, newInt);
     }
@@ -632,7 +630,8 @@ class PrgProtocolHandler {
         if (calendar == null) {
             throw new IllegalArgumentException("calendar cannot be null");
         }
-        final String cmd = String.format("%1$s %2$tk %2$tM %2$tm %2$te %2$ty %3$d", CMD_SETTIME, calendar,
+        // The controller only understands ASCII digits, whatever the host locale
+        final String cmd = String.format(Locale.ROOT, "%1$s %2$tk %2$tM %2$tm %2$te %2$ty %3$d", CMD_SETTIME, calendar,
                 calendar.get(Calendar.DAY_OF_WEEK));
         sendCommand(cmd);
     }

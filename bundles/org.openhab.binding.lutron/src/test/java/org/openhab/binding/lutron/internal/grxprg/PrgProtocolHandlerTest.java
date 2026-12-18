@@ -23,6 +23,7 @@ import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -253,6 +254,35 @@ public class PrgProtocolHandlerTest {
     }
 
     @Test
+    public void controlUnitsStepFromTheirOwnZoneIntensity() throws Exception {
+        loggedIn();
+
+        // Unit 1 zone 8 reports 20% (1A), then unit 2 zone 8 reports 80% (67)
+        respond("~:zi 1 0 1 2 3 4 5 6 1A 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 8, new PercentType(20));
+        respond("~:zi 2 0 1 2 3 4 5 6 67 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(2, PrgConstants.CHANNEL_ZONEINTENSITY + 8, new PercentType(80));
+
+        handler.setZoneIntensity(1, 8, 0, true);
+        handler.setZoneIntensity(2, 8, 0, true);
+
+        assertEquals("szi 1 0 * * * * * * * 1B", nextCommand());
+        assertEquals("szi 2 0 * * * * * * * 68", nextCommand());
+    }
+
+    @Test
+    public void steppingBelowZeroDoesNotDelayTheNextRaise() throws Exception {
+        loggedIn();
+
+        handler.setZoneIntensity(1, 3, 0, false);
+        handler.setZoneIntensity(1, 3, 0, true);
+
+        assertEquals("szi 1 0 * * 0 * * * * *", nextCommand());
+        // 1% is sent as 2
+        assertEquals("szi 1 0 * * 2 * * * * *", nextCommand());
+    }
+
+    @Test
     public void reportedTimeUsesTheCalendarDate() throws Exception {
         loggedIn();
 
@@ -304,6 +334,23 @@ public class PrgProtocolHandlerTest {
         Calendar monday = new GregorianCalendar(2026, Calendar.NOVEMBER, 23, 7, 5, 30);
 
         handler.setTime(monday);
+
+        assertEquals("ST 7 05 11 23 26 2", nextCommand());
+    }
+
+    @Test
+    @SuppressWarnings("PMD.SetDefaultLocale") // The regression only shows under a default locale with non-ASCII digits
+    public void setTimeSendsAsciiDigitsInAnyLocale() throws Exception {
+        loggedIn();
+        Calendar monday = new GregorianCalendar(2026, Calendar.NOVEMBER, 23, 7, 5, 30);
+        Locale formatLocale = Locale.getDefault(Locale.Category.FORMAT);
+        // Arabic (Egypt) formats numbers with Arabic-Indic digits by default
+        Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG"));
+        try {
+            handler.setTime(monday);
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, formatLocale);
+        }
 
         assertEquals("ST 7 05 11 23 26 2", nextCommand());
     }
