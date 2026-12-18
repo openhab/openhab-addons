@@ -19,6 +19,7 @@ import static org.mockito.Mockito.*;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -28,7 +29,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.lutron.internal.handler.LeapBridgeHandler;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.core.config.discovery.DiscoveryListener;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.thing.Bridge;
@@ -79,6 +82,26 @@ class LeapDeviceDiscoveryServiceTest {
 
         // Results are delivered in order, so the Pico result arriving alone shows the sensor was skipped
         assertEquals("pico", discover("Pico3Button").getThingTypeUID().getId());
+    }
+
+    @Test
+    void occupancyGroupWithoutAreasKeepsTheDefaultLabel() {
+        Gson gson = new Gson();
+        service.setAreas(List.of(Objects.requireNonNull(gson.fromJson("""
+                {"href":"/area/5","Name":"Kitchen"}""", Area.class))));
+        service.setOccupancyGroups(List.of(Objects.requireNonNull(gson.fromJson("""
+                [{"href":"/occupancygroup/1","AssociatedSensors":[]},\
+                {"href":"/occupancygroup/2","AssociatedSensors":[],"AssociatedAreas":[null]},\
+                {"href":"/occupancygroup/3","AssociatedSensors":[],"AssociatedAreas":[{}]},\
+                {"href":"/occupancygroup/4","AssociatedSensors":[],"AssociatedAreas":[{"Area":{"href":"/area/5"}}]}]""",
+                OccupancyGroup[].class))));
+
+        ArgumentCaptor<DiscoveryResult> results = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(5_000).times(3)).thingDiscovered(any(), results.capture());
+        Map<String, String> labels = results.getAllValues().stream()
+                .collect(Collectors.toMap(r -> r.getThingUID().getId(), DiscoveryResult::getLabel));
+        // Group 3's area entry has no area, so it has no known name and is not proposed
+        assertEquals(Map.of("1", "Occupancy Group", "2", "Occupancy Group", "4", "Kitchen"), labels);
     }
 
     private DiscoveryResult discover(String deviceType) {

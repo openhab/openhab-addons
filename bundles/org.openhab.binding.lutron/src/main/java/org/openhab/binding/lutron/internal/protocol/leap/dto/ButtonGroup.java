@@ -65,9 +65,8 @@ public class ButtonGroup extends AbstractMessageBody {
             return buttonNumList;
         }
         for (Href button : buttons) {
-            if (button != null) {
-                buttonNumList.add(hrefNumber(BUTTON_HREF_PATTERN, button.href));
-            }
+            // A malformed entry keeps its slot as 0, so later buttons keep their component numbers
+            buttonNumList.add(button == null ? 0 : hrefNumber(BUTTON_HREF_PATTERN, button.href));
         }
         return buttonNumList;
     }

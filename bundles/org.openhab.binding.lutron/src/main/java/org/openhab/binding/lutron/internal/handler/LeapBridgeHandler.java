@@ -668,8 +668,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             }
             deviceButtons.addAll(buttonList);
             for (Integer buttonId : buttonList) {
-                buttonToDevice.put(buttonId, parentDevice);
-                sendCommand(new LeapCommand(Request.subscribeButtonStatus(buttonId)));
+                if (buttonId > 0) {
+                    buttonToDevice.put(buttonId, parentDevice);
+                    sendCommand(new LeapCommand(Request.subscribeButtonStatus(buttonId)));
+                }
             }
         }
         synchronized (deviceButtonMapLock) {
