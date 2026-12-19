@@ -84,6 +84,12 @@
 				<default>5</default>
 				<unitLabel>s</unitLabel>
 			</parameter>
+			<parameter name="macAddress" type="text" required="false">
+				<context>mac-address</context>
+				<label>MAC Address</label>
+				<description>MAC Address of the player</description>
+				<advanced>true</advanced>
+			</parameter>
 			<parameter name="playerKey" type="text" required="false">
 				<label>Player Key</label>
 				<description>To enable authentication of control commands, a key for the player must be specified</description>

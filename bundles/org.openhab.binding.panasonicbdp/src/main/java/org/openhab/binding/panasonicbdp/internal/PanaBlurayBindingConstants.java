@@ -34,6 +34,7 @@ public class PanaBlurayBindingConstants {
     public static final String BINDING_ID = "panasonicbdp";
     public static final String PROPERTY_UUID = "uuid";
     public static final String PROPERTY_HOST_NAME = "hostName";
+    public static final String PROPERTY_MAC_ADDRESS = "macAddress";
 
     // List of all Thing Type UIDs
     public static final ThingTypeUID THING_TYPE_BD_PLAYER = new ThingTypeUID(BINDING_ID, "bd-player");
@@ -98,6 +99,12 @@ public class PanaBlurayBindingConstants {
     static {
         GET_STATUS_POST_CMD.add("cCMD_GET_STATUS.x", "100");
         GET_STATUS_POST_CMD.add("cCMD_GET_STATUS.y", "100");
+    }
+
+    public static final Fields POWER_ON_CMD = new Fields();
+    static {
+        POWER_ON_CMD.add("cCMD_RC_POWERON.x", "100");
+        POWER_ON_CMD.add("cCMD_RC_POWERON.y", "100");
     }
 
     public static final Fields GET_NONCE_CMD = new Fields();
