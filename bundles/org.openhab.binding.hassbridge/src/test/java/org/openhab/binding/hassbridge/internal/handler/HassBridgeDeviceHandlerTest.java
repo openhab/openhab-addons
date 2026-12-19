@@ -13,6 +13,7 @@
 package org.openhab.binding.hassbridge.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -27,8 +28,10 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -101,8 +104,36 @@ class HassBridgeDeviceHandlerTest {
 
         fixture.handler.channelLinked(fixture.channelUID);
 
-        verify(fixture.bridgeHandler).replayCachedEntityState(ENTITY_ID);
+        verify(fixture.bridgeHandler).getCachedEntityState(ENTITY_ID);
         verify(fixture.bridgeHandler, never()).requestEntityRefresh(ENTITY_ID);
+    }
+
+    @Test
+    void replaysCachedStateUnderChannelStateLock() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        List<Boolean> readUnderLock = new ArrayList<>();
+        when(fixture.bridgeHandler.getCachedEntityState(ENTITY_ID)).thenAnswer(invocation -> {
+            readUnderLock.add(Thread.holdsLock(fixture.channelStateLock));
+            return fixture.entityState;
+        });
+
+        fixture.handler.channelLinked(fixture.channelUID);
+
+        // the first read is the replay itself, later ones derive the Thing status
+        assertTrue(readUnderLock.get(0));
+    }
+
+    @Test
+    void publishesLiveUpdatesUnderChannelStateLock() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.TRIGGER);
+        fixture.cache(fixture.entityState);
+        List<Boolean> publishedUnderLock = new ArrayList<>();
+        doAnswer(invocation -> publishedUnderLock.add(Thread.holdsLock(fixture.channelStateLock)))
+                .when(fixture.callback).channelTriggered(any(Thing.class), any(ChannelUID.class), any(String.class));
+
+        fixture.handler.onEntityStateUpdate(fixture.entityState);
+
+        assertEquals(List.of(true), publishedUnderLock);
     }
 
     @Test
@@ -112,7 +143,6 @@ class HassBridgeDeviceHandlerTest {
         fixture.handler.handleCommand(fixture.channelUID, RefreshType.REFRESH);
 
         verify(fixture.bridgeHandler).requestEntityRefresh(ENTITY_ID);
-        verify(fixture.bridgeHandler, never()).replayCachedEntityState(ENTITY_ID);
     }
 
     @Test
@@ -752,7 +782,8 @@ class HassBridgeDeviceHandlerTest {
         HandlerFixture fixture = new HandlerFixture(ChannelKind.TRIGGER);
         fixture.cache(fixture.entityState);
         fixture.handler.dispose();
-        fixture.mappings.put(ENTITY_ID, Set.of(fixture.channelUID));
+        // keep the entity mapped, so only the dispose guard can stop the event
+        fixture.restoreMappings();
 
         fixture.handler.onEntityStateUpdate(fixture.entityState);
 
@@ -769,7 +800,9 @@ class HassBridgeDeviceHandlerTest {
         private final HassBridgeBridgeHandler bridgeHandler = mock(HassBridgeBridgeHandler.class);
         private final Bridge bridge;
         private final HassBridgeDeviceHandler handler;
-        private final Map<String, Set<ChannelUID>> mappings;
+        private final Map<String, Set<ChannelUID>> mappings = new HashMap<>();
+        private final Field mappingsField;
+        private final Object channelStateLock;
 
         HandlerFixture(ChannelKind channelKind) throws ReflectiveOperationException {
             ThingUID thingUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_DEVICE, "test_device");
@@ -798,12 +831,18 @@ class HassBridgeDeviceHandlerTest {
             channelsInitialized.setAccessible(true);
             channelsInitialized.setBoolean(handler, true);
 
-            Field entityToChannelsMap = HassBridgeDeviceHandler.class.getDeclaredField("entityToChannelsMap");
-            entityToChannelsMap.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            Map<String, Set<ChannelUID>> mappings = (Map<String, Set<ChannelUID>>) entityToChannelsMap.get(handler);
             mappings.put(ENTITY_ID, Set.of(channelUID));
-            this.mappings = mappings;
+            mappingsField = HassBridgeDeviceHandler.class.getDeclaredField("entityToChannelsMap");
+            mappingsField.setAccessible(true);
+            restoreMappings();
+
+            Field lockField = HassBridgeDeviceHandler.class.getDeclaredField("channelStateLock");
+            lockField.setAccessible(true);
+            channelStateLock = Objects.requireNonNull(lockField.get(handler));
+        }
+
+        void restoreMappings() throws ReflectiveOperationException {
+            mappingsField.set(handler, mappings);
         }
 
         EntityState cache(EntityState state) {
