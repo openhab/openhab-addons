@@ -30,22 +30,30 @@ The following table shows the Thing configuration parameters for `bridge` and `a
 
 | Name              | Type    | Description                                          | Default   | Required | Advanced |
 |-------------------|---------|------------------------------------------------------|-----------|----------|----------|
-| `ipAddress`       | text    | IP v4 address of the HomeKit accessory.              | see below | yes      | no       |
+| `uniqueId`        | text    | Unique accessory identifier as discovered by mDNS.   | see below | yes      | no       |
+| `ipAddress`       | text    | IP v4 address of the HomeKit accessory.              | see below | no       | yes      |
 | `httpHostHeader`  | text    | The server (host) name as discovered by mDNS.        | see below | no       | yes      |
-| `uniqueId`        | text    | Unique accessory identifier as discovered by mDNS.   | see below | yes      | yes      |
 | `refreshInterval` | integer | Interval at which the accessory is polled in sec.    | 60        | no       | yes      |
 
 NOTE: as a general rule, if you create the Things via the Inbox from the mDNS discovery result, then all of the above configuration parameters will have their proper values already preset.
 
-`ipAddress` must match the format `123.123.123.123:4567` representing its IP v4 address and port.
+If `ipAddress` is configured, the binding connects to that address first.
+If no `ipAddress` is configured, or if connecting to it fails, the binding finds the accessory by its `uniqueId` among the accessories that announce themselves via mDNS, and it connects to the address and port announced there.
+While it uses an announced address, it also notices when the accessory announces a new address or port, which many accessories do when they restart, and reconnects.
+So normally only `uniqueId` is required.
 
+`ipAddress` must match the format `123.123.123.123:4567` representing its IP v4 address and port.
+Things created from the Inbox have it preset, and the Inbox keeps it up to date when the accessory announces a new address.
+In a `.things` file it is best left out, unless the accessory cannot be found via mDNS (for example when it is on another subnet), because many accessories change their port when they restart.
+
+`httpHostHeader` belongs to the configured `ipAddress`; when an announced address is used, the announced server name is used instead.
 Some `accessory` or `bridge` devices specifically require a `httpHostHeader` for the 'Host:' header in HTTP requests.
 If you have a device that fails to work due to a missing or wrong 'Host:' header then you may need to enter or edit this manually.
 In general it must be a server name (e.g. `foobar.local` or, if the port is not 0 or 80, `foobar.local:1234`) as found manually via (say) an mDNS discovery app.
 And spaces in the server name like `foo bar.local` have to be escaped as `foo\032bar.local`.
 
-`uniqueId` must be the unique accessory identifier as found manually via (say) an mDNS discovery app.
-Typically it takes the form `00:1A:2B:3C:4D:5E` which is similar to (or the same as) a MAC address.
+`uniqueId` must be the unique accessory identifier as found manually via (say) an mDNS discovery app (the `id` field of its `_hap._tcp` service).
+Typically it takes the form `00:1A:2B:3C:4D:5E` which looks like a MAC address, but it is usually not the accessory's network MAC address.
 
 ### Configuration for `bridged-accessory` Things
 
@@ -142,6 +150,10 @@ Some HomeKit accessories have separate characteristics for 'target' and 'current
 The two characteristics may have different values (e.g. for a thermostat).
 In all such cases the Thing has a Channel for each characteristic so that both values can be accessed.
 
+If an accessory has several services of the same type, for example a presence sensor with several detection zones, the labels of their Channels start with the name of the service, for example `Presence Sensor 2 Occupancy Detected`.
+Channels of services whose type occurs only once keep their plain label.
+Existing Things pick up these labels automatically; the Channel IDs and the Item links are unchanged.
+
 Some HomeKit characteristics represent fixed information e.g. model number, firmware version, etc.
 Such values appear in openHAB as properties of the respective Thing.
 
@@ -211,11 +223,18 @@ If you want to integrate such an accessory with both this binding and with the A
 
 ### Thing Configuration
 
-Things are automatically configured when they are discovered.
-So for this reason it is difficult to create Things via a '.things' file, and therefore not recommended.
+Things can be defined in a '.things' file by their `uniqueId`; the binding finds their address via mDNS (see above).
+Pair them with the Thing Action as for Things created from the Inbox.
+The channels are created automatically when the Thing connects, so they are not listed in the file.
+Look up the channel IDs in the UI before linking Items to them.
+
+If an `accessory` turns out to contain other accessories, a Thing created from the Inbox is converted to a `bridge` automatically.
+A Thing defined in a file cannot be converted; define it as a `bridge` with `bridged-accessory` Things instead.
 
 ```java
-Bridge homekit:bridge:velux "VELUX Gateway" [ ipAddress="192.168.0.235:5001", uniqueId="XX:XX:XX:XX:XX:XX", refreshInterval=60 ] {
+Thing homekit:accessory:sensor "Presence Sensor" @ "Living Room" [ uniqueId="XX:XX:XX:XX:XX:XX" ]
+
+Bridge homekit:bridge:velux "VELUX Gateway" [ uniqueId="XX:XX:XX:XX:XX:XX", refreshInterval=60 ] {
     Thing bridged-accessory sensor "VELUX Sensor" @ "Hallway" [ accessoryID=2 ]
     Thing bridged-accessory skylight_hallway "VELUX Window" @ "Hallway" [ accessoryID=3 ]
     Thing bridged-accessory skylight_bathroom "VELUX Window" @ "Bathroom" [ accessoryID=4 ]

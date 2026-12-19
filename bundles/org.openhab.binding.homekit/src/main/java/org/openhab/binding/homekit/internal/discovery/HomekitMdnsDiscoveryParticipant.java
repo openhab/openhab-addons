@@ -15,15 +15,22 @@ package org.openhab.binding.homekit.internal.discovery;
 import static org.openhab.binding.homekit.internal.HomekitBindingConstants.*;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import javax.jmdns.ServiceInfo;
 
@@ -36,6 +43,7 @@ import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.config.discovery.DiscoveryService;
 import org.openhab.core.config.discovery.mdns.MDNSDiscoveryParticipant;
 import org.openhab.core.io.net.mac.MacResolver;
+import org.openhab.core.io.transport.mdns.MDNSClient;
 import org.openhab.core.storage.Storage;
 import org.openhab.core.storage.StorageService;
 import org.openhab.core.thing.Thing;
@@ -73,8 +81,14 @@ import org.slf4j.LoggerFactory;
  * discover things whose MAC address is not yet known, and persist those things in a pending
  * list until the MAC is resolved by a {@link MacResolver}, and when that happens it can
  * asynchronously notify the discovery of the Thing later.
+ * <p>
+ * HomeKit accessories may change their IP address and port when they restart, so the participant also keeps the
+ * latest announced {@link HomekitEndpoint} of each accessory, keyed by its unique id. Thing handlers use it to find
+ * their accessory when no address is configured, or when the configured one fails. Only managed Things get that
+ * configuration updated from discovery results, so without this Things defined in files would keep a stale address.
  *
  * @author Andrew Fiddian-Green - Initial contribution
+ * @author Arne Seime - Track accessory endpoints announced via mDNS
  */
 @NonNullByDefault
 @Component(service = { MDNSDiscoveryParticipant.class, DiscoveryService.class }, immediate = true, property = {
@@ -82,13 +96,18 @@ import org.slf4j.LoggerFactory;
 public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService implements MDNSDiscoveryParticipant {
 
     private static final String SERVICE_TYPE = "_hap._tcp.local.";
+    private static final Duration LOOKUP_TIMEOUT = Duration.ofSeconds(3);
 
     private final Logger logger = LoggerFactory.getLogger(HomekitMdnsDiscoveryParticipant.class);
     private final Storage<String> mappedThingIdStore;
     private final Map<String, String> mappedThingIdCache = new ConcurrentHashMap<>();
     private final Map<String, DiscoveryInfo> pendingDiscoveryResults = new ConcurrentHashMap<>();
 
+    private final Map<String, HomekitEndpoint> endpoints = new ConcurrentHashMap<>();
+    private final Map<String, Set<Consumer<HomekitEndpoint>>> endpointListeners = new ConcurrentHashMap<>();
+
     private final MacResolver macResolver;
+    private final MDNSClient mdnsClient;
 
     /**
      * Internal DTO holding all pre-parsed information needed for discovery. Used both for immediate
@@ -155,7 +174,8 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
      * finally registers itself as a listener for MAC address resolution.
      */
     @Activate
-    public HomekitMdnsDiscoveryParticipant(@Reference StorageService service, @Reference MacResolver resolver) {
+    public HomekitMdnsDiscoveryParticipant(@Reference StorageService service, @Reference MacResolver resolver,
+            @Reference MDNSClient mdnsClient) {
         super(Collections.emptySet(), 0, false); // set up passive AbstractDiscoveryService
         mappedThingIdStore = service.getStorage(getClass().getName(), getClass().getClassLoader());
         for (String k : mappedThingIdStore.getKeys()) {
@@ -165,12 +185,15 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
             }
         }
         macResolver = resolver;
+        this.mdnsClient = mdnsClient;
     }
 
     @Deactivate
     protected void deactivate() {
         pendingDiscoveryResults.clear();
         mappedThingIdCache.clear();
+        endpoints.clear();
+        endpointListeners.clear();
     }
 
     @Override
@@ -196,6 +219,7 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
         if (info == null) {
             return null;
         }
+        updateEndpoint(info, service);
 
         // if we already have a pending entry, don't start another pipeline
         DiscoveryInfo existing = pendingDiscoveryResults.putIfAbsent(info.ip, info);
@@ -229,6 +253,114 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
         });
 
         return null; // no immediate result
+    }
+
+    /**
+     * Returns the endpoint at which the accessory with the given unique id was last announced via mDNS.
+     *
+     * @param uniqueId the accessory's unique id
+     * @return the last announced endpoint, or null if the accessory has not been seen yet
+     */
+    public @Nullable HomekitEndpoint getEndpoint(String uniqueId) {
+        return endpoints.get(endpointKey(uniqueId));
+    }
+
+    /**
+     * Actively queries mDNS for HomeKit accessories, updates the known endpoints, and returns the endpoint of the
+     * accessory with the given unique id. This blocks for up to a few seconds. It is needed because the mDNS
+     * discovery service only forwards announcements while background discovery is enabled.
+     *
+     * @param uniqueId the accessory's unique id
+     * @param failed an endpoint of the accessory that could not be connected to, or null; if the accessory announces
+     *            other addresses, one of those is returned instead
+     * @return the endpoint of the accessory, or null if this query did not find it
+     */
+    public @Nullable HomekitEndpoint lookupEndpoint(String uniqueId, @Nullable HomekitEndpoint failed) {
+        // an accessory may be listed once per network interface, each time with other addresses
+        Map<String, List<HomekitEndpoint>> found = new LinkedHashMap<>();
+        for (ServiceInfo service : mdnsClient.list(SERVICE_TYPE, LOOKUP_TIMEOUT)) {
+            DiscoveryInfo info = createDiscoveryInfo(service);
+            if (info != null && info.port > 0) {
+                List<HomekitEndpoint> candidates = found.computeIfAbsent(endpointKey(info.uniqueId),
+                        k -> new ArrayList<>());
+                getEndpoints(info, service).filter(e -> !candidates.contains(e)).forEach(candidates::add);
+            }
+        }
+        String key = endpointKey(uniqueId);
+        found.forEach((k, candidates) -> updateEndpoint(k, candidates, k.equals(key) ? failed : null));
+        if (!found.containsKey(key)) {
+            endpoints.remove(key); // no longer reachable via mDNS
+            return null;
+        }
+        return endpoints.get(key);
+    }
+
+    /**
+     * Registers a listener that is called with the new endpoint whenever the accessory with the given unique id is
+     * announced at a different endpoint than before. The listener is called on the mDNS thread and must return
+     * quickly.
+     *
+     * @param uniqueId the accessory's unique id
+     * @param listener the listener
+     */
+    public void addEndpointListener(String uniqueId, Consumer<HomekitEndpoint> listener) {
+        // add within compute(), so that a concurrent removal of the last listener cannot drop the set meanwhile
+        endpointListeners.compute(endpointKey(uniqueId), (k, listeners) -> {
+            Set<Consumer<HomekitEndpoint>> set = listeners != null ? listeners : new CopyOnWriteArraySet<>();
+            set.add(listener);
+            return set;
+        });
+    }
+
+    /**
+     * Removes a listener registered with {@link #addEndpointListener(String, Consumer)}.
+     *
+     * @param uniqueId the accessory's unique id
+     * @param listener the listener
+     */
+    public void removeEndpointListener(String uniqueId, Consumer<HomekitEndpoint> listener) {
+        endpointListeners.computeIfPresent(endpointKey(uniqueId), (k, listeners) -> {
+            listeners.remove(listener);
+            return listeners.isEmpty() ? null : listeners;
+        });
+    }
+
+    private void updateEndpoint(DiscoveryInfo info, ServiceInfo service) {
+        if (info.port <= 0) {
+            return; // the accessory protocol always runs on an announced port; ignore incomplete records
+        }
+        updateEndpoint(endpointKey(info.uniqueId), getEndpoints(info, service).toList(), null);
+    }
+
+    private Stream<HomekitEndpoint> getEndpoints(DiscoveryInfo info, ServiceInfo service) {
+        String hostName = getHostName(info.server, info.port);
+        return getIps(service).map(ip -> new HomekitEndpoint(ip + ":" + info.port, hostName));
+    }
+
+    /**
+     * Selects one of the announced endpoints of an accessory and notifies the listeners if it changed. An accessory
+     * with several addresses may announce them in any order, so the known endpoint is kept while it is announced,
+     * unless it failed.
+     */
+    private void updateEndpoint(String key, List<HomekitEndpoint> candidates, @Nullable HomekitEndpoint failed) {
+        if (candidates.isEmpty()) {
+            return;
+        }
+        HomekitEndpoint known = endpoints.get(key);
+        HomekitEndpoint endpoint = known != null && !known.equals(failed) && candidates.contains(known) ? known
+                : candidates.stream().filter(e -> !e.equals(failed)).findFirst().orElse(candidates.getFirst());
+        if (endpoint.equals(endpoints.put(key, endpoint))) {
+            return;
+        }
+        logger.debug("Accessory {} announced at {} ({})", key, endpoint.ipAddress(), endpoint.hostName());
+        Set<Consumer<HomekitEndpoint>> listeners = endpointListeners.get(key);
+        if (listeners != null) {
+            listeners.forEach(listener -> listener.accept(endpoint));
+        }
+    }
+
+    private static String endpointKey(String uniqueId) {
+        return uniqueId.trim().toUpperCase(Locale.ROOT);
     }
 
     /**
@@ -380,8 +512,11 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
      * Helper method to get the first IPv4 address from a ServiceInfo, or null if none found.
      */
     private @Nullable String getIp(ServiceInfo service) {
-        return Arrays.stream(service.getInet4Addresses()).filter(Objects::nonNull).map(ipv4 -> ipv4.getHostAddress())
-                .findFirst().orElse(null);
+        return getIps(service).findFirst().orElse(null);
+    }
+
+    private Stream<String> getIps(ServiceInfo service) {
+        return Arrays.stream(service.getInet4Addresses()).filter(Objects::nonNull).map(ipv4 -> ipv4.getHostAddress());
     }
 
     /**

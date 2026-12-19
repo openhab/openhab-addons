@@ -38,6 +38,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
+import java.util.stream.Collectors;
 
 import javax.measure.Unit;
 import javax.measure.format.MeasurementParseException;
@@ -107,6 +108,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.thing.type.ChannelGroupDefinition;
 import org.openhab.core.thing.type.ChannelGroupType;
 import org.openhab.core.thing.type.ChannelGroupTypeRegistry;
 import org.openhab.core.thing.type.ChannelType;
@@ -415,6 +417,15 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
+     * Returns the name the accessory gave to the service of a channel group, or null if it has none, in which case
+     * the group label is just the service type.
+     */
+    private static @Nullable String getServiceName(ChannelGroupDefinition groupDef, ChannelGroupType channelGroupType) {
+        String label = groupDef.getLabel();
+        return label == null || label.isBlank() || label.equals(channelGroupType.getLabel()) ? null : label;
+    }
+
+    /**
      * Creates channels for the accessory based on its services and characteristics.
      * Only parses the one relevant accessory in the list, as each handler is for a single accessory.
      * Iterates through that accessory's services and characteristics to create appropriate channels.
@@ -442,7 +453,13 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
 
         // create the channels
         Map<String, Channel> uniqueChannelsMap = new HashMap<>(); // use map to prevent duplicate Channel ID
-        accessory.getChannelGroupDefinitions(thing.getUID(), typeProvider, i18nProvider, bundle).forEach(groupDef -> {
+        List<ChannelGroupDefinition> groupDefs = accessory.getChannelGroupDefinitions(thing.getUID(), typeProvider,
+                i18nProvider, bundle);
+        // services of the same type (e.g. the zones of a presence sensor) end up in the same channel group,
+        // so their channels can only be told apart by the name of their service
+        Map<String, Long> groupIdCounts = groupDefs.stream()
+                .collect(Collectors.groupingBy(ChannelGroupDefinition::getId, Collectors.counting()));
+        groupDefs.forEach(groupDef -> {
             logger.trace("{} ChannelGroupDefinition id:{}, typeUID:{}, label:{}, description:{}", thing.getUID(),
                     groupDef.getId(), groupDef.getTypeUID(), groupDef.getLabel(), groupDef.getDescription());
 
@@ -483,7 +500,12 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
                                     .withAutoUpdatePolicy(channelType.getAutoUpdatePolicy())
                                     .withDefaultTags(channelType.getTags()).withKind(channelType.getKind())
                                     .withProperties(chanDef.getProperties()).withType(channelType.getUID());
-                            Optional.ofNullable(chanDef.getLabel()).ifPresent(builder::withLabel);
+                            String serviceName = groupIdCounts.getOrDefault(groupDef.getId(), 1L) > 1
+                                    ? getServiceName(groupDef, channelGroupType)
+                                    : null;
+                            Optional.ofNullable(chanDef.getLabel())
+                                    .map(label -> serviceName == null ? label : serviceName + " " + label)
+                                    .ifPresent(builder::withLabel);
                             Optional.ofNullable(chanDef.getDescription()).ifPresent(builder::withDescription);
                             Channel channel = builder.build();
                             uniqueChannelsMap.put(channelId, channel);
