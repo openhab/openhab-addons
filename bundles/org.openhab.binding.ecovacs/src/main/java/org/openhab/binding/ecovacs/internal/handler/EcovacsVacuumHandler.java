@@ -30,7 +30,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.ecovacs.internal.EcovacsDynamicStateDescriptionProvider;
 import org.openhab.binding.ecovacs.internal.action.EcovacsVacuumActions;
-import org.openhab.binding.ecovacs.internal.api.EcovacsApi;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
 import org.openhab.binding.ecovacs.internal.api.commands.AbstractNoResponseCommand;
@@ -79,11 +78,8 @@ import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
 import org.openhab.binding.ecovacs.internal.api.model.MoppingWaterAmount;
 import org.openhab.binding.ecovacs.internal.api.model.NetworkInfo;
 import org.openhab.binding.ecovacs.internal.api.model.SuctionPower;
-import org.openhab.binding.ecovacs.internal.api.util.SchedulerTask;
-import org.openhab.binding.ecovacs.internal.config.EcovacsVacuumConfiguration;
 import org.openhab.binding.ecovacs.internal.util.StateOptionEntry;
 import org.openhab.binding.ecovacs.internal.util.StateOptionMapping;
-import org.openhab.core.i18n.ConfigurationException;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.DateTimeType;
@@ -95,24 +91,16 @@ import org.openhab.core.library.types.RawType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
-import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
-import org.openhab.core.thing.ThingStatusDetail;
-import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
-import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
 import org.openhab.core.types.StateOption;
 import org.openhab.core.types.UnDefType;
-import org.osgi.framework.Bundle;
-import org.osgi.framework.FrameworkUtil;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * The {@link EcovacsVacuumHandler} is responsible for handling data and commands from/to vacuum cleaners.
@@ -120,40 +108,19 @@ import org.slf4j.LoggerFactory;
  * @author Danny Baumann - Initial contribution
  */
 @NonNullByDefault
-public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDevice.EventListener {
+public class EcovacsVacuumHandler extends AbstractEcovacsDeviceHandler implements EcovacsDevice.EventListener {
 
-    private final Logger logger = LoggerFactory.getLogger(EcovacsVacuumHandler.class);
-
-    private final TranslationProvider i18Provider;
-    private final LocaleProvider localeProvider;
     private final EcovacsDynamicStateDescriptionProvider stateDescriptionProvider;
-    private final Bundle bundle;
 
-    private final SchedulerTask initTask;
-    private final SchedulerTask reconnectTask;
-    private final SchedulerTask pollTask;
-    private @Nullable EcovacsDevice device;
-
-    private @Nullable Boolean lastWasCharging;
-    private @Nullable CleanMode lastCleanMode;
     private @Nullable CleanMode lastActiveCleanMode;
     private Optional<String> lastDownloadedCleanMapUrl = Optional.empty();
     private final CurrentMap currentMap = new CurrentMap();
-    private long lastSuccessfulPollTimestamp;
     private int lastDefaultCleaningPasses = 1;
-    private String serialNumber = "<unset>";
 
     public EcovacsVacuumHandler(Thing thing, TranslationProvider i18Provider, LocaleProvider localeProvider,
             EcovacsDynamicStateDescriptionProvider stateDescriptionProvider) {
-        super(thing);
-        this.i18Provider = i18Provider;
-        this.localeProvider = localeProvider;
+        super(thing, i18Provider, localeProvider);
         this.stateDescriptionProvider = stateDescriptionProvider;
-        bundle = FrameworkUtil.getBundle(getClass());
-
-        initTask = new SchedulerTask(scheduler, logger, "Init", this::initDevice);
-        reconnectTask = new SchedulerTask(scheduler, logger, "Connection", this::connectToDevice);
-        pollTask = new SchedulerTask(scheduler, logger, "Poll", this::pollData);
     }
 
     @Override
@@ -225,39 +192,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     }
 
     @Override
-    public void initialize() {
-        Bridge bridge = getBridge();
-        if (bridge == null) {
-            logger.debug("Bridge unavailable while initializing Thing: {}", thing.getUID());
-            return;
-        }
-        serialNumber = getConfigAs(EcovacsVacuumConfiguration.class).serialNumber;
-        if (serialNumber.isEmpty()) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.config-error-no-serial");
-        } else {
-            logger.debug("{}: Initializing handler", serialNumber);
-            if (bridge.getStatus() == ThingStatus.OFFLINE) {
-                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            } else {
-                updateStatus(ThingStatus.UNKNOWN);
-            }
-            initTask.setNamePrefix(serialNumber);
-            reconnectTask.setNamePrefix(serialNumber);
-            pollTask.setNamePrefix(serialNumber);
-
-            if (bridge.getStatus() == ThingStatus.ONLINE) {
-                initTask.submit();
-            }
-        }
-    }
-
-    @Override
-    public void dispose() {
-        logger.debug("{}: Disposing handler", serialNumber);
-        teardown(false);
-    }
-
-    @Override
     public void channelLinked(ChannelUID channelUID) {
         EcovacsDevice device = this.device;
         if (device == null) {
@@ -289,24 +223,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         } catch (EcovacsApiException e) {
             logger.debug("{}: Fetching initial data for channel {} failed", serialNumber, channelUID.getId(), e);
         }
-    }
-
-    @Override
-    public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
-        logger.debug("{}: Bridge status changed to {}", serialNumber, bridgeStatusInfo);
-        if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
-            initTask.submit();
-        } else if (bridgeStatusInfo.getStatus() == ThingStatus.OFFLINE) {
-            teardown(false);
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-        }
-    }
-
-    @Override
-    public void onBatteryLevelUpdated(EcovacsDevice device, int newLevelPercent) {
-        // Some devices report weird values (> 100%), so better clamp to supported range
-        int actualPercent = Math.max(0, Math.min(newLevelPercent, 100));
-        updateState(CHANNEL_ID_BATTERY_LEVEL, new DecimalType(actualPercent));
     }
 
     @Override
@@ -382,17 +298,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     public void onMapTraceUpdated(EcovacsDevice device, MapTrace trace) {
         // the device reports its position as often as the trace, so the image is only updated with the position
         currentMap.addTrace(trace);
-    }
-
-    @Override
-    public void onEventStreamFailure(final EcovacsDevice device, Throwable error) {
-        logger.debug("{}: Device connection failed, reconnecting", serialNumber, error);
-        teardownAndScheduleReconnection();
-    }
-
-    @Override
-    public void onFirmwareVersionChanged(EcovacsDevice device, String fwVersion) {
-        updateProperty(Thing.PROPERTY_FIRMWARE_VERSION, fwVersion);
     }
 
     public void playSound(PlaySoundCommand command) {
@@ -495,16 +400,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         }
     }
 
-    private boolean removeUnsupportedChannel(ThingBuilder builder, String channelId) {
-        ChannelUID channelUID = new ChannelUID(getThing().getUID(), channelId);
-        if (getThing().getChannel(channelUID) == null) {
-            return false;
-        }
-        logger.debug("{}: Removing unsupported channel {}", serialNumber, channelId);
-        builder.withoutChannel(channelUID);
-        return true;
-    }
-
     private void updateStateOptions(EcovacsDevice device) {
         List<StateOption> modeChannelOptions = createChannelOptions(device, CleanMode.values(), CLEAN_MODE_MAPPING,
                 m -> m.enumValue.isActive());
@@ -533,91 +428,14 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 .map(mv -> new StateOption(mv.value, mv.value)).collect(Collectors.toList());
     }
 
-    private synchronized void scheduleNextPoll(long initialDelaySeconds) {
-        final EcovacsVacuumConfiguration config = getConfigAs(EcovacsVacuumConfiguration.class);
-        final long delayUntilNextPoll;
-        if (initialDelaySeconds < 0) {
-            long intervalSeconds = config.refresh * 60;
-            long secondsSinceLastPoll = (System.currentTimeMillis() - lastSuccessfulPollTimestamp) / 1000;
-            long deltaRemaining = intervalSeconds - secondsSinceLastPoll;
-            delayUntilNextPoll = Math.max(0, deltaRemaining);
-        } else {
-            delayUntilNextPoll = initialDelaySeconds;
-        }
-        logger.debug("{}: Scheduling next poll in {}s, refresh interval {}min", serialNumber, delayUntilNextPoll,
-                config.refresh);
-        pollTask.cancel();
-        pollTask.schedule(delayUntilNextPoll);
+    @Override
+    protected void afterDeviceFound(EcovacsDevice device) {
+        updateStateOptions(device);
+        removeUnsupportedChannels(device);
     }
 
-    private void initDevice() {
-        Bridge bridge = getBridge();
-        if (bridge == null) {
-            logger.debug("Bridge unavailable for Thing: {}", thing.getUID());
-            return;
-        }
-        if (bridge.getStatus() != ThingStatus.ONLINE) {
-            if (bridge.getStatus() == ThingStatus.OFFLINE) {
-                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            } else {
-                updateStatus(ThingStatus.UNKNOWN);
-            }
-            return;
-        }
-        final EcovacsApiHandler handler = (EcovacsApiHandler) bridge.getHandler();
-        if (handler == null) {
-            updateStatus(ThingStatus.UNKNOWN);
-            return;
-        }
-
-        try {
-            final EcovacsApi api = handler.getApi();
-            Optional<EcovacsDevice> deviceOpt = api.getDevices().stream()
-                    .filter(d -> serialNumber.equals(d.getSerialNumber())).findFirst();
-            if (deviceOpt.isPresent()) {
-                EcovacsDevice device = deviceOpt.get();
-                this.device = device;
-                updateProperty(Thing.PROPERTY_MODEL_ID, device.getModelName());
-                updateProperty(Thing.PROPERTY_SERIAL_NUMBER, device.getSerialNumber());
-                updateStateOptions(device);
-                removeUnsupportedChannels(device);
-                connectToDevice();
-            } else {
-                logger.info("{}: Device not found in device list, setting offline", serialNumber);
-                updateStatus(ThingStatus.OFFLINE);
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (ConfigurationException e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getRawMessage());
-        } catch (EcovacsApiException e) {
-            logger.debug("API Exception: {}", e.getMessage(), e);
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-        }
-    }
-
-    private void teardownAndScheduleReconnection() {
-        teardown(true);
-    }
-
-    private synchronized void teardown(boolean scheduleReconnection) {
-        EcovacsDevice device = this.device;
-        if (device != null) {
-            device.disconnect(scheduler);
-        }
-
-        pollTask.cancel();
-
-        reconnectTask.cancel();
-        initTask.cancel();
-
-        if (scheduleReconnection) {
-            SchedulerTask connectTask = device != null ? reconnectTask : initTask;
-            connectTask.schedule(5);
-        }
-    }
-
-    private void connectToDevice() {
+    @Override
+    protected void connectToDevice() {
         doWithDevice(device -> {
             device.connect(this, scheduler);
             fetchInitialBatteryStatus(device);
@@ -630,7 +448,8 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         });
     }
 
-    private void pollData() {
+    @Override
+    protected void pollData() {
         logger.debug("{}: Polling data", serialNumber);
         doWithDevice(device -> {
             TotalStats totalStats = device.sendCommand(new GetTotalStatsCommand());
@@ -887,39 +706,5 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         }
 
         return null;
-    }
-
-    private interface WithDeviceAction {
-        void run(EcovacsDevice device) throws EcovacsApiException, InterruptedException;
-    }
-
-    private void doWithDevice(WithDeviceAction action) {
-        EcovacsDevice device = this.device;
-        if (device == null) {
-            return;
-        }
-        try {
-            action.run(device);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (EcovacsApiException e) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-            if (e.isAuthFailure) {
-                EcovacsApiHandler apiHandler = getApiHandler();
-                if (apiHandler != null) {
-                    apiHandler.onLoginExpired();
-                }
-                // Drop our device instance to make sure we run a full init cycle on reconnection
-                teardown(false);
-            } else {
-                logger.debug("{}: Failed communicating to device, reconnecting", serialNumber, e);
-                teardownAndScheduleReconnection();
-            }
-        }
-    }
-
-    private @Nullable EcovacsApiHandler getApiHandler() {
-        final Bridge bridge = getBridge();
-        return bridge != null ? (EcovacsApiHandler) bridge.getHandler() : null;
     }
 }
