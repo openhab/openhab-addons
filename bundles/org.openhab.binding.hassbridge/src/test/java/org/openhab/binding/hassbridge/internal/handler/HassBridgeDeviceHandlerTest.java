@@ -28,6 +28,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -59,6 +60,8 @@ import org.openhab.core.thing.type.ChannelKind;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 
 /**
@@ -145,6 +148,11 @@ class HassBridgeDeviceHandlerTest {
         when(callback.getBridge(bridgeUID)).thenReturn(bridge);
         when(bridge.getHandler()).thenReturn(bridgeHandler);
 
+        bridgeHandler.onDeviceRegistrySnapshot(List.of());
+        bridgeHandler.onEntityRegistrySnapshot(List
+                .of(JsonParser.parseString("{\"entity_id\":\"event.test_button\",\"labels\":[],\"disabled_by\":null}")
+                        .getAsJsonObject()));
+
         HassBridgeDeviceHandler handler = new HassBridgeDeviceHandler(thing,
                 mock(HassBridgeDynamicStateDescriptionProvider.class),
                 mock(HassBridgeDynamicCommandDescriptionProvider.class));
@@ -153,6 +161,10 @@ class HassBridgeDeviceHandlerTest {
         handler.initialize();
         bridgeHandler.dispose();
         bridgeHandler.initialize();
+        bridgeHandler.onDeviceRegistrySnapshot(List.of());
+        bridgeHandler.onEntityRegistrySnapshot(List
+                .of(JsonParser.parseString("{\"entity_id\":\"event.test_button\",\"labels\":[],\"disabled_by\":null}")
+                        .getAsJsonObject()));
         handler.onRegistryUpdated();
 
         CompressedEntityState compressedState = new CompressedEntityState();
@@ -181,7 +193,15 @@ class HassBridgeDeviceHandlerTest {
         HassBridgeBridgeHandler bridgeHandler = mock(HassBridgeBridgeHandler.class);
         when(callback.getBridge(bridgeUID)).thenReturn(bridge);
         when(bridge.getHandler()).thenReturn(bridgeHandler);
-        when(bridgeHandler.getRegistry()).thenReturn(new HomeAssistantRegistry());
+        HomeAssistantRegistry registry = new HomeAssistantRegistry();
+        registry.updateDeviceSnapshot(List.of());
+        registry.updateEntitySnapshot(List.of(
+                JsonParser.parseString("{\"entity_id\":\"event.test_button\",\"labels\":[],\"disabled_by\":null}")
+                        .getAsJsonObject(),
+                JsonParser.parseString("{\"entity_id\":\"event.second_button\",\"labels\":[],\"disabled_by\":null}")
+                        .getAsJsonObject()));
+        when(bridgeHandler.getRegistry()).thenReturn(registry);
+        when(bridgeHandler.isRegistryLoaded()).thenReturn(true);
         when(bridgeHandler.getEntityType(any(EntityState.class))).thenReturn(new EventEntity());
         doAnswer(invocation -> {
             thingRef.set(invocation.getArgument(0));
@@ -213,6 +233,143 @@ class HassBridgeDeviceHandlerTest {
     }
 
     @Test
+    void waitsForAllEntitySnapshotsBeforeCreatingChannels() {
+        String secondEntityId = "event.second_button";
+        ThingUID thingUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_DEVICE, "test_device");
+        ThingUID bridgeUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_BRIDGE, "test_server");
+        Configuration thingConfiguration = new Configuration(Map.of("entityIds", List.of(ENTITY_ID, secondEntityId)));
+        AtomicReference<Thing> thingRef = new AtomicReference<>(
+                ThingBuilder.create(HassBridgeBindingConstants.THING_TYPE_DEVICE, thingUID).withBridge(bridgeUID)
+                        .withConfiguration(thingConfiguration).build());
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        Bridge bridge = mock(Bridge.class);
+        HassBridgeBridgeHandler bridgeHandler = mock(HassBridgeBridgeHandler.class);
+        when(callback.getBridge(bridgeUID)).thenReturn(bridge);
+        when(bridge.getHandler()).thenReturn(bridgeHandler);
+        HomeAssistantRegistry registry = new HomeAssistantRegistry();
+        registry.updateDeviceSnapshot(List.of());
+        registry.updateEntitySnapshot(List.of(
+                JsonParser.parseString("{\"entity_id\":\"event.test_button\",\"labels\":[],\"disabled_by\":null}")
+                        .getAsJsonObject(),
+                JsonParser.parseString("{\"entity_id\":\"event.second_button\",\"labels\":[],\"disabled_by\":null}")
+                        .getAsJsonObject()));
+        when(bridgeHandler.getRegistry()).thenReturn(registry);
+        when(bridgeHandler.isRegistryLoaded()).thenReturn(true);
+        when(bridgeHandler.getEntityType(any(EntityState.class))).thenReturn(new EventEntity());
+        doAnswer(invocation -> {
+            thingRef.set(invocation.getArgument(0));
+            return null;
+        }).when(callback).thingUpdated(any(Thing.class));
+
+        Map<String, EntityState> cachedStates = new ConcurrentHashMap<>();
+        when(bridgeHandler.getCachedEntityState(any(String.class)))
+                .thenAnswer(invocation -> cachedStates.get(invocation.getArgument(0)));
+
+        HassBridgeDeviceHandler handler = new HassBridgeDeviceHandler(thingRef.get(),
+                mock(HassBridgeDynamicStateDescriptionProvider.class),
+                mock(HassBridgeDynamicCommandDescriptionProvider.class));
+        handler.setCallback(callback);
+
+        handler.initialize();
+        Assertions.assertTrue(thingRef.get().getChannels().isEmpty());
+
+        EntityState firstSnapshot = new EntityState(ENTITY_ID, "button_pressed",
+                Map.of("event_type", new JsonPrimitive("button_pressed")));
+        cachedStates.put(ENTITY_ID, firstSnapshot);
+        handler.onEntityStateSnapshot(firstSnapshot);
+        Assertions.assertTrue(thingRef.get().getChannels().isEmpty());
+
+        EntityState secondSnapshot = new EntityState(secondEntityId, "button_pressed",
+                Map.of("event_type", new JsonPrimitive("button_pressed")));
+        cachedStates.put(secondEntityId, secondSnapshot);
+        handler.onEntityStateSnapshot(secondSnapshot);
+
+        Assertions.assertEquals(2, thingRef.get().getChannels().size());
+        handler.dispose();
+    }
+
+    @Test
+    void invalidConfiguredEntityDoesNotBlockValidChannels() {
+        String invalidEntityId = "event.invalid_button";
+        ThingUID thingUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_DEVICE, "test_device");
+        ThingUID bridgeUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_BRIDGE, "test_server");
+        Configuration thingConfiguration = new Configuration(Map.of("entityIds", List.of(ENTITY_ID, invalidEntityId)));
+        AtomicReference<Thing> thingRef = new AtomicReference<>(
+                ThingBuilder.create(HassBridgeBindingConstants.THING_TYPE_DEVICE, thingUID).withBridge(bridgeUID)
+                        .withConfiguration(thingConfiguration).build());
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        Bridge bridge = mock(Bridge.class);
+        HassBridgeBridgeHandler bridgeHandler = mock(HassBridgeBridgeHandler.class);
+        when(callback.getBridge(bridgeUID)).thenReturn(bridge);
+        when(bridge.getHandler()).thenReturn(bridgeHandler);
+
+        HomeAssistantRegistry registry = new HomeAssistantRegistry();
+        registry.updateDeviceSnapshot(List.of());
+        JsonObject entityRegistryEntry = JsonParser
+                .parseString("{\"entity_id\":\"event.test_button\",\"labels\":[],\"disabled_by\":null}")
+                .getAsJsonObject();
+        registry.updateEntitySnapshot(List.of(entityRegistryEntry));
+        when(bridgeHandler.getRegistry()).thenReturn(registry);
+        when(bridgeHandler.isRegistryLoaded()).thenReturn(true);
+        when(bridgeHandler.getEntityType(any(EntityState.class))).thenReturn(new EventEntity());
+
+        EntityState validSnapshot = new EntityState(ENTITY_ID, "button_pressed",
+                Map.of("event_type", new JsonPrimitive("button_pressed")));
+        when(bridgeHandler.getCachedEntityState(ENTITY_ID)).thenReturn(validSnapshot);
+        when(bridgeHandler.getCachedEntityState(invalidEntityId)).thenReturn(null);
+
+        doAnswer(invocation -> {
+            thingRef.set(invocation.getArgument(0));
+            return null;
+        }).when(callback).thingUpdated(any(Thing.class));
+
+        HassBridgeDeviceHandler handler = new HassBridgeDeviceHandler(thingRef.get(),
+                mock(HassBridgeDynamicStateDescriptionProvider.class),
+                mock(HassBridgeDynamicCommandDescriptionProvider.class));
+        handler.setCallback(callback);
+
+        handler.initialize();
+
+        Assertions.assertEquals(1, thingRef.get().getChannels().size());
+        Assertions.assertEquals(ENTITY_ID,
+                thingRef.get().getChannels().get(0).getConfiguration().get(HassBridgeDeviceHandler.CONFIG_ENTITY_ID));
+        handler.dispose();
+    }
+
+    @Test
+    void waitsForEntityRegistryBeforeBuildingExplicitEntityChannels() {
+        ThingUID thingUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_DEVICE, "test_device");
+        ThingUID bridgeUID = new ThingUID(HassBridgeBindingConstants.THING_TYPE_BRIDGE, "test_server");
+        Configuration thingConfiguration = new Configuration(Map.of("entityIds", List.of(ENTITY_ID)));
+        AtomicReference<Thing> thingRef = new AtomicReference<>(
+                ThingBuilder.create(HassBridgeBindingConstants.THING_TYPE_DEVICE, thingUID).withBridge(bridgeUID)
+                        .withConfiguration(thingConfiguration).build());
+
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        Bridge bridge = mock(Bridge.class);
+        HassBridgeBridgeHandler bridgeHandler = mock(HassBridgeBridgeHandler.class);
+        when(callback.getBridge(bridgeUID)).thenReturn(bridge);
+        when(bridge.getHandler()).thenReturn(bridgeHandler);
+        when(bridgeHandler.isRegistryLoaded()).thenReturn(false);
+        when(bridgeHandler.getRegistry()).thenReturn(new HomeAssistantRegistry());
+
+        HassBridgeDeviceHandler handler = new HassBridgeDeviceHandler(thingRef.get(),
+                mock(HassBridgeDynamicStateDescriptionProvider.class),
+                mock(HassBridgeDynamicCommandDescriptionProvider.class));
+        handler.setCallback(callback);
+
+        handler.initialize();
+
+        Assertions.assertTrue(thingRef.get().getChannels().isEmpty());
+        verify(callback).statusUpdated(any(Thing.class),
+                argThat(statusInfo -> statusInfo.getStatus() == ThingStatus.OFFLINE
+                        && statusInfo.getStatusDetail() == ThingStatusDetail.CONFIGURATION_PENDING));
+        handler.dispose();
+    }
+
+    @Test
     void createsChannelsFromSnapshotAfterChangingEntityIds() {
         String oldEntityId = "event.old_button";
         String newEntityId = "event.new_button";
@@ -228,6 +385,12 @@ class HassBridgeDeviceHandlerTest {
         HassBridgeBridgeHandler bridgeHandler = new HassBridgeBridgeHandler(bridge, mock(WebSocketFactory.class));
         when(callback.getBridge(bridgeUID)).thenReturn(bridge);
         when(bridge.getHandler()).thenReturn(bridgeHandler);
+        bridgeHandler.onDeviceRegistrySnapshot(List.of());
+        bridgeHandler.onEntityRegistrySnapshot(List.of(
+                JsonParser.parseString("{\"entity_id\":\"event.old_button\",\"labels\":[],\"disabled_by\":null}")
+                        .getAsJsonObject(),
+                JsonParser.parseString("{\"entity_id\":\"event.new_button\",\"labels\":[],\"disabled_by\":null}")
+                        .getAsJsonObject()));
         doAnswer(invocation -> {
             thingRef.set(invocation.getArgument(0));
             return null;
