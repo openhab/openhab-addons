@@ -61,7 +61,7 @@ public class LocalZoneChangeFeedback extends RadioRAFeedback {
     }
 
     public LocalZoneChangeFeedback(String msg) {
-        String[] params = parse(msg, 2);
+        String[] params = parse(msg, 2, 3);
 
         zoneNumber = Integer.parseInt(params[1].trim());
         if (zoneNumber < 1 || zoneNumber > 32) {

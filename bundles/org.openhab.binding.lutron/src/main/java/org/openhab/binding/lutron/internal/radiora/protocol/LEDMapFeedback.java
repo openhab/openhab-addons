@@ -46,7 +46,7 @@ public class LEDMapFeedback extends RadioRAFeedback {
     private String bitmap; // 15 bit String of (0,1). 1 is ON, 0 is OFF
 
     public LEDMapFeedback(String msg) {
-        String[] params = parse(msg, 1);
+        String[] params = parse(msg, 1, 1);
 
         bitmap = params[1].trim();
         // A shorter map would report the missing phantom buttons as OFF

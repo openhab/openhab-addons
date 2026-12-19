@@ -48,7 +48,7 @@ public class ZoneMapFeedback extends RadioRAFeedback {
     private int system; // 1 or 2, or 0 for none
 
     public ZoneMapFeedback(String msg) {
-        String[] params = parse(msg, 1);
+        String[] params = parse(msg, 1, 2);
 
         zoneStates = params[1].trim();
         // A map with a dropped character would give every later zone its neighbor's state

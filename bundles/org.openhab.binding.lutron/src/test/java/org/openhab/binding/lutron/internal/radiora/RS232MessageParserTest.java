@@ -112,7 +112,16 @@ public class RS232MessageParserTest {
     @ValueSource(strings = { "LZC", "LZC,4", "LZC,abc,ON", "LZC,,ON", "LZC,4,DIM", "LZC,99999999999,ON", "LMP", "ZMP",
             "LZC,4,ON,S1,extra,," })
     public void malformedFeedbackIsIgnored(String message) {
-        assertDoesNotThrow(() -> parser.parse(message));
+        assertNull(assertDoesNotThrow(() -> parser.parse(message)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "LZC,04,ON,", "LZC,04,ON,  ", "LZC,04,ON,S2,", "LZC,04,ON,S2,S1",
+            "ZMP,01000000000000000000000000000000,", "ZMP,01000000000000000000000000000000, ",
+            "ZMP,01000000000000000000000000000000,S1,", "LMP,100010000000000,", "LMP,100010000000000,S1" })
+    public void blankOrExtraFieldsAreIgnored(String message) {
+        // A suffix damaged down to nothing would otherwise match system 1, and the LED map has no suffix at all
+        assertNull(parser.parse(message));
     }
 
     @Test

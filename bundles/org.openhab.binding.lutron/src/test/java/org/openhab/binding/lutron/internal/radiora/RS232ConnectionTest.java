@@ -20,6 +20,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +29,7 @@ import java.util.List;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.openhab.binding.lutron.internal.radiora.protocol.LocalZoneChangeFeedback;
 import org.openhab.binding.lutron.internal.radiora.protocol.RadioRAFeedback;
 import org.openhab.binding.lutron.internal.radiora.protocol.ZoneMapFeedback;
@@ -99,10 +102,9 @@ public class RS232ConnectionTest {
     }
 
     @Test
-    public void eachDataEventDeliversOneMessage() throws Exception {
+    public void oneDataEventDeliversEveryBufferedMessage() throws Exception {
         openWithInput("LZC,4,ON\rZMP,1000000000000000000000000000000X\r");
 
-        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
         connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
 
         assertEquals(2, feedback.size());
@@ -117,8 +119,6 @@ public class RS232ConnectionTest {
         openWithInput("LZC,abc,ON\rLZC\rLZC,4,ON\r");
 
         assertDoesNotThrow(() -> connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE)));
-        assertDoesNotThrow(() -> connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE)));
-        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
 
         assertEquals(1, feedback.size());
         assertEquals(4, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(0)).getZoneNumber());
@@ -136,6 +136,23 @@ public class RS232ConnectionTest {
         openWithInput("LZC,4,CHG\rLZC,5,ON\r");
 
         assertDoesNotThrow(() -> connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE)));
+
+        assertEquals(2, feedback.size());
+        assertEquals(5, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(1)).getZoneNumber());
+    }
+
+    @Test
+    @Timeout(10)
+    public void dataArrivingAfterAnEventIsDeliveredOnTheNextEvent() throws Exception {
+        PipedOutputStream device = new PipedOutputStream();
+        when(port.getInputStream()).thenReturn(new PipedInputStream(device));
+        connection.open(PORT, 9600);
+
+        device.write("LZC,4,ON\r".getBytes(StandardCharsets.US_ASCII));
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+        assertEquals(1, feedback.size());
+
+        device.write("LZC,abc,ON\rLZC,5,OFF\r".getBytes(StandardCharsets.US_ASCII));
         connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
 
         assertEquals(2, feedback.size());

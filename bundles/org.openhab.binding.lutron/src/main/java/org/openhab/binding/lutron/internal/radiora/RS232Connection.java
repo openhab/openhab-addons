@@ -108,40 +108,49 @@ public class RS232Connection implements RadioRAConnection, SerialPortEventListen
         }
     }
 
+    private void handleMessage(String message) {
+        try {
+            logger.debug("Msg Received: {}", message);
+            RadioRAFeedback feedback = parser.parse(message);
+
+            if (feedback != null) {
+                logger.debug("Msg Parsed as {}", feedback.getClass().getName());
+                RadioRAFeedbackListener listener = this.listener;
+                if (listener != null) {
+                    listener.handleRadioRAFeedback(feedback);
+                } else {
+                    logger.debug("Cannot handle feedback message. Listener is null.");
+                }
+            }
+            logger.debug("Finished handling feedback");
+        } catch (RuntimeException e) {
+            // Keeps the serial driver's event thread running and the rest of the burst handled. Malformed input is
+            // dropped by the parser, so reaching this means a bug in a handler.
+            logger.warn("Error while handling RS232 message [{}]", message, e);
+        }
+    }
+
     @Override
     public void serialEvent(SerialPortEvent ev) {
         switch (ev.getEventType()) {
             case SerialPortEvent.DATA_AVAILABLE:
                 BufferedReader inputReader = this.inputReader;
-                @Nullable
-                String message = null;
                 try {
                     if (inputReader == null || !inputReader.ready()) {
                         logger.debug("Serial Data Available but input reader not ready");
                         return;
                     }
 
-                    String line = inputReader.readLine();
-                    message = line;
-                    logger.debug("Msg Received: {}", line);
-                    RadioRAFeedback feedback = parser.parse(line);
-
-                    if (feedback != null) {
-                        logger.debug("Msg Parsed as {}", feedback.getClass().getName());
-                        RadioRAFeedbackListener listener = this.listener;
-                        if (listener != null) {
-                            listener.handleRadioRAFeedback(feedback);
-                        } else {
-                            logger.debug("Cannot handle feedback message. Listener is null.");
+                    // readLine() buffers the whole burst, and no further event comes for lines already buffered
+                    while (inputReader.ready()) {
+                        String line = inputReader.readLine();
+                        if (line == null) {
+                            break;
                         }
+                        handleMessage(line);
                     }
-                    logger.debug("Finished handling feedback");
                 } catch (IOException e) {
                     logger.debug("IOException occurred", e);
-                } catch (RuntimeException e) {
-                    // Keeps the serial driver's event thread running. Malformed input is dropped by the parser, so
-                    // reaching this means a bug in a handler.
-                    logger.warn("Error while handling RS232 message [{}]", message, e);
                 }
                 break;
             default:
