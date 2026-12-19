@@ -166,8 +166,11 @@ public class PanaBlurayHandler extends BaseThingHandler {
                         // the Thing is in standby mode when it comes online from WakeOnLan, now send ON command
                         if (isWakeOnLan) {
                             logger.debug("WakeOnLan was succesful, sending ON command");
-                            isWakeOnLan = false;
-                            sendCommand(POWER_ON_CMD, urlStr, true);
+                            final String response = sendCommand(new Fields(POWER_ON_CMD), urlStr, true);
+                            if (!response.isBlank()) {
+                                isWakeOnLan = false;
+                                debounce = false;
+                            }
                         }
                     }
 
@@ -266,6 +269,11 @@ public class PanaBlurayHandler extends BaseThingHandler {
                 logger.debug("Unsupported refresh command: {}", command);
             } else if (POWER.equals(channelUID.getId()) || CONTROL.equals(channelUID.getId())
                     || BUTTON.equals(channelUID.getId())) {
+
+                if (command == OnOffType.OFF || "POWEROFF".equals(command.toString())) {
+                    isWakeOnLan = false;
+                }
+
                 final String commandStr;
                 if (command instanceof OnOffType) {
                     // if UHD thing and offline, attempt WakeOnLan to try to wake it up
