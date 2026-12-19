@@ -147,6 +147,15 @@ public class PrgProtocolHandlerTest {
         prg.send(response + "\r\n");
     }
 
+    /**
+     * Sends a schedule report and waits for it. Responses are dispatched in order, so every response sent before it
+     * has been handled once it arrives.
+     */
+    private void awaitSchedule(int schedule) throws Exception {
+        respond("~:rs " + schedule + " 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(PrgConstants.CHANNEL_SCHEDULE, new DecimalType(schedule));
+    }
+
     @Test
     public void loginGoesOnline() throws Exception {
         BlockingQueue<Object> outcome = loginInBackground();
@@ -329,6 +338,100 @@ public class PrgProtocolHandlerTest {
     }
 
     @Test
+    public void controlUnitInformationWithTheReplyTrailerSetsTheLocks() throws Exception {
+        loggedIn();
+
+        // Every reply ends in "N OK" (guide p. 6)
+        respond("~:mu 2 35 4 51 6 1 1 8 0 1 OK");
+
+        verify(callback, timeout(WAIT_MS)).stateChanged(2, PrgConstants.CHANNEL_SCENELOCK, OnOffType.ON);
+        verify(callback).stateChanged(2, PrgConstants.CHANNEL_ZONELOCK, OnOffType.OFF);
+        verify(callback).stateChanged(2, PrgConstants.CHANNEL_SCENESEQ, OnOffType.OFF);
+    }
+
+    @Test
+    public void controlUnitInformationForAnUnknownControlUnitIsIgnored() throws Exception {
+        loggedIn();
+
+        respond("~:mu 0 35 4 51 6 1 1 8 0 1 OK");
+        respond("~:mu 9 35 4 51 6 1 1 8 0 1 OK");
+        awaitSchedule(1);
+
+        verify(callback, never()).stateChanged(anyInt(), anyString(), any());
+    }
+
+    @Test
+    @SuppressWarnings("PMD.SetDefaultLocale") // The regression only shows under a default locale with another calendar
+    public void reportedTimeIsGregorianInAnyLocale() throws Exception {
+        loggedIn();
+        Locale formatLocale = Locale.getDefault(Locale.Category.FORMAT);
+        // Thai (Thailand) uses the Buddhist calendar by default, where 2026 is 1483 AD
+        Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("th-TH"));
+        ArgumentCaptor<State> captor = ArgumentCaptor.forClass(State.class);
+        try {
+            respond("~:rt 7 5 11 23 26 2 1 OK");
+            verify(callback, timeout(WAIT_MS)).stateChanged(eq(PrgConstants.CHANNEL_TIMECLOCK), captor.capture());
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, formatLocale);
+        }
+
+        ZonedDateTime time = ((DateTimeType) captor.getValue()).getInstant().atZone(ZoneId.systemDefault());
+        assertEquals(ZonedDateTime.of(2026, 11, 23, 7, 5, 0, 0, ZoneId.systemDefault()), time);
+    }
+
+    @Test
+    public void outOfRangeTimeIsIgnored() throws Exception {
+        loggedIn();
+
+        // Hour 0-23, minute 0-59, month 1-12, day 1-31 and valid for the month, day of week 1-7 (guide p. 13)
+        for (String time : List.of("24 0 1 1 26 5", "7 60 1 1 26 5", "7 5 0 1 26 5", "7 5 13 1 26 5", "7 5 1 0 26 5",
+                "7 5 1 32 26 5", "7 5 2 30 26 2", "7 5 1 1 26 0", "7 5 1 1 26 8")) {
+            respond("~:rt " + time + " 1 OK");
+        }
+        awaitSchedule(1);
+
+        verify(callback, never()).stateChanged(eq(PrgConstants.CHANNEL_TIMECLOCK), any());
+    }
+
+    @Test
+    public void outOfRangeSunriseSunsetIsIgnored() throws Exception {
+        loggedIn();
+
+        // Hours are 0 to 24 and minutes 0 to 59 (guide p. 14)
+        respond("~:ra 25 0 19 45 1 OK");
+        respond("~:ra 6 60 19 45 1 OK");
+        respond("~:ra 6 30 19 60 1 OK");
+        respond("~:ra 6 30 24 0 1 OK");
+
+        verify(callback, timeout(WAIT_MS)).stateChanged(eq(PrgConstants.CHANNEL_SUNSET), any());
+        verify(callback, times(1)).stateChanged(eq(PrgConstants.CHANNEL_SUNRISE), any());
+    }
+
+    @Test
+    public void responsesWithMissingExtraOrNonNumericFieldsChangeNothing() throws Exception {
+        loggedIn();
+
+        List<String> missingFields = List.of("~", "~:zi", "~:zi 1", "~:zi 1 40 27 B 1 OK", "~:zi 1 40 27 B 3 2 9 0 7",
+                "~:rt", "~:rt 7 5 11 23 1 OK", "~:ra 6 30 1 OK", "~:s? R 3 1 OK", "~:rs", "~:rs OK", "~:ss",
+                "~:ss 1A 1 OK", "~:mu 1 35 4", "~ERROR #", "~:Reseting Device...");
+        List<String> extraFields = List.of("~:zi 1 40 27 B 3 2 9 0 7 9 1 OK", "~:rt 7 5 11 23 26 2 3 1 OK",
+                "~:ra 6 30 19 45 0 1 OK", "~:s? R 3 12 30 9 1 OK", "~:rs 1 2 1 OK", "~:ss 1AMMMMMMM 1 OK",
+                "~:mu 2 35 4 51 6 1 1 8 0 9 1 OK");
+        List<String> nonNumericFields = List.of("~:zi x 40 27 B 3 2 9 0 7 1 OK", "~:rt 7 aa 11 23 26 2 1 OK",
+                "~:ra 6 xx 19 45 1 OK", "~:s? R x 12 30 1 OK", "~:rs x 1 OK", "~:mu x 35 4 51 6 1 1 8 0 1 OK");
+        for (List<String> responses : List.of(missingFields, extraFields, nonNumericFields)) {
+            for (String response : responses) {
+                respond(response);
+            }
+        }
+        awaitSchedule(2);
+
+        verify(callback, times(1)).stateChanged(anyString(), any());
+        verify(callback, never()).stateChanged(anyInt(), anyString(), any());
+        verify(callback, never()).statusChanged(any(), any(), any());
+    }
+
+    @Test
     public void setTimeSendsTheTimeclockFormat() throws Exception {
         loggedIn();
         Calendar monday = new GregorianCalendar(2026, Calendar.NOVEMBER, 23, 7, 5, 30);
@@ -366,14 +469,100 @@ public class PrgProtocolHandlerTest {
     }
 
     @Test
-    public void unparsableZoneIntensityIsDropped() throws Exception {
+    public void unparsableZoneIntensitySkipsOnlyThatZone() throws Exception {
         loggedIn();
 
-        respond("~:zi 1 ZZ 1 2 3 4 5 6 7 1 OK");
-        respond("~:rs 1 1 OK");
+        respond("~:zi 1 ZZ 40 2 3 4 5 6 7 1 OK");
+        awaitSchedule(1);
 
-        verify(callback, timeout(WAIT_MS)).stateChanged(PrgConstants.CHANNEL_SCHEDULE, new DecimalType(1));
-        verify(callback, never()).stateChanged(anyInt(), startsWith(PrgConstants.CHANNEL_ZONEINTENSITY), any());
+        verify(callback).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 2, new PercentType(50));
+        verify(callback, times(1)).stateChanged(anyInt(), startsWith(PrgConstants.CHANNEL_ZONEINTENSITY), any());
+    }
+
+    @Test
+    public void zoneOneTurningOffIsReported() throws Exception {
+        loggedIn();
+
+        // Zone 1's placeholder for "not present" is 0, but every control unit has zones 1 and 2
+        respond("~:zi 1 0 1 2 3 4 5 6 7 1 OK");
+
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 1, new PercentType(0));
+        verify(callback).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 2, new PercentType(1));
+    }
+
+    @Test
+    public void missingZonesAreNotReported() throws Exception {
+        loggedIn();
+
+        respond("~:zi 1 40 27 2 3 4 5 6 7 1 OK");
+        awaitSchedule(1);
+
+        verify(callback, times(2)).stateChanged(eq(1), startsWith(PrgConstants.CHANNEL_ZONEINTENSITY), any());
+    }
+
+    @Test
+    public void aZoneThatReportedALevelReadsItsPlaceholderValueAsALevel() throws Exception {
+        loggedIn();
+
+        // 7h is both zone 8's "not present" placeholder and 5%
+        respond("~:zi 1 0 1 2 3 4 5 6 40 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 8, new PercentType(50));
+        respond("~:zi 1 0 1 2 3 4 5 6 7 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 8, new PercentType(5));
+
+        handler.setZoneIntensity(1, 8, 0, true);
+        // 6% is sent as 8
+        assertEquals("szi 1 0 * * * * * * * 8", nextCommand());
+    }
+
+    @Test
+    public void rawIntensitiesBetweenTableEntriesAreDecoded() throws Exception {
+        loggedIn();
+
+        // 7Ch lies between 96% (7Bh) and 97% (7Dh), and 5h between 3% (4h) and 4% (6h)
+        respond("~:zi 1 7C 1 5 3 4 5 6 7 1 OK");
+
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 3, new PercentType(4));
+        verify(callback).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 1, new PercentType(97));
+        verify(callback).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 2, new PercentType(1));
+
+        handler.setZoneIntensity(1, 1, 0, true);
+        assertEquals("szi 1 0 7E * * * * * * *", nextCommand());
+    }
+
+    @Test
+    public void zoneIntensitiesOutsideTheProtocolRangeSkipOnlyThatZone() throws Exception {
+        loggedIn();
+
+        // 80h is above the 7Fh maximum, and D0h ("unaffected") is only valid in commands
+        respond("~:zi 1 80 40 D0 3 4 5 6 7 1 OK");
+        awaitSchedule(1);
+
+        verify(callback).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 2, new PercentType(50));
+        verify(callback, times(1)).stateChanged(anyInt(), startsWith(PrgConstants.CHANNEL_ZONEINTENSITY), any());
+    }
+
+    @Test
+    public void unknownShadeIntensitySkipsOnlyThatZone() throws Exception {
+        when(callback.isShade(1, 1)).thenReturn(true);
+        loggedIn();
+
+        respond("~:zi 1 7F 40 2 3 4 5 6 7 1 OK");
+        awaitSchedule(1);
+
+        verify(callback).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 2, new PercentType(50));
+        verify(callback, times(1)).stateChanged(anyInt(), startsWith(PrgConstants.CHANNEL_ZONEINTENSITY), any());
+    }
+
+    @Test
+    public void zoneIntensitiesForAnUnknownControlUnitAreIgnored() throws Exception {
+        loggedIn();
+
+        respond("~:zi 0 40 40 2 3 4 5 6 7 1 OK");
+        respond("~:zi 9 40 40 2 3 4 5 6 7 1 OK");
+        awaitSchedule(1);
+
+        verify(callback, never()).stateChanged(anyInt(), anyString(), any());
     }
 
     @Test
@@ -518,6 +707,18 @@ public class PrgProtocolHandlerTest {
     }
 
     @Test
+    public void fadesUpToAnHourAreSentInMinutes() throws Exception {
+        loggedIn();
+
+        // The fade time goes up to 60 minutes (guide p. 11), as the zonefade channel and fade setting allow
+        handler.setZoneIntensity(1, 1, 121, 50);
+        handler.setZoneIntensity(1, 1, 3600, 50);
+
+        assertEquals("szi 1 3D 40 * * * * * * *", nextCommand());
+        assertEquals("szi 1 77 40 * * * * * * *", nextCommand());
+    }
+
+    @Test
     public void shadeIntensityCommand() throws Exception {
         when(callback.isShade(1, 2)).thenReturn(true);
         loggedIn();
@@ -539,7 +740,7 @@ public class PrgProtocolHandlerTest {
         assertThrows(IllegalArgumentException.class, () -> handler.setZoneLower(1, 0));
         assertThrows(IllegalArgumentException.class, () -> handler.setZoneRaise(1, 9));
         assertThrows(IllegalArgumentException.class, () -> handler.setZoneIntensity(1, 1, -1, 50));
-        assertThrows(IllegalArgumentException.class, () -> handler.setZoneIntensity(1, 1, 121, 50));
+        assertThrows(IllegalArgumentException.class, () -> handler.setZoneIntensity(1, 1, 3601, 50));
         assertThrows(IllegalArgumentException.class, () -> handler.setZoneIntensity(1, 1, 0, -1));
         assertThrows(IllegalArgumentException.class, () -> handler.setZoneIntensity(1, 1, 0, 101));
         assertThrows(IllegalArgumentException.class, () -> handler.selectSchedule(3));
