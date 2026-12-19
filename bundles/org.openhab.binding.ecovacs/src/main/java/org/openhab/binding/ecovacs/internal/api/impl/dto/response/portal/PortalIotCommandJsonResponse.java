@@ -59,6 +59,33 @@ public class PortalIotCommandJsonResponse extends AbstractPortalIotCommandRespon
         }
     }
 
+    /**
+     * Checks the device-level acknowledgement when the portal includes one.
+     */
+    public void validateDeviceResult() throws DataParsingException {
+        if (response == null || !response.isJsonObject()) {
+            return;
+        }
+        JsonElement body = response.getAsJsonObject().get("body");
+        if (body == null || !body.isJsonObject()) {
+            return;
+        }
+        JsonElement code = body.getAsJsonObject().get("code");
+        if (code != null && !code.isJsonNull()) {
+            if (!code.isJsonPrimitive()) {
+                throw new DataParsingException("Invalid device response code");
+            }
+            try {
+                int result = Integer.parseInt(code.getAsString());
+                if (result != 0) {
+                    throw new DataParsingException("Device rejected command with code " + result);
+                }
+            } catch (NumberFormatException e) {
+                throw new DataParsingException("Invalid device response code");
+            }
+        }
+    }
+
     public static class JsonPayloadHeader {
         @SerializedName("pri")
         public int pri;

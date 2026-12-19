@@ -18,9 +18,11 @@ import java.util.concurrent.ScheduledExecutorService;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.ecovacs.internal.api.commands.IotDeviceCommand;
+import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.ProtectStateReport.Flags;
 import org.openhab.binding.ecovacs.internal.api.model.CleanLogRecord;
 import org.openhab.binding.ecovacs.internal.api.model.CleanMode;
 import org.openhab.binding.ecovacs.internal.api.model.DeviceCapability;
+import org.openhab.binding.ecovacs.internal.api.model.DeviceType;
 import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
 import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
 
@@ -36,9 +38,21 @@ public interface EcovacsDevice {
 
         void onChargingStateUpdated(EcovacsDevice device, boolean charging);
 
+        default void onReturningToDockUpdated(EcovacsDevice device, boolean returning) {
+        }
+
         void onCleaningModeUpdated(EcovacsDevice device, CleanMode newMode, Optional<String> areaDefinition);
 
+        default void onMowerStateUpdated(EcovacsDevice device, CleanMode mode, Optional<String> taskType) {
+        }
+
         void onCleaningStatsUpdated(EcovacsDevice device, int cleanedArea, int cleaningTimeSeconds);
+
+        default void onMowingStatsUpdated(EcovacsDevice device, int mowedAreaSqCm, int timeSeconds) {
+        }
+
+        default void onProtectStateUpdated(EcovacsDevice device, Flags flags) {
+        }
 
         void onWaterSystemPresentUpdated(EcovacsDevice device, boolean present);
 
@@ -54,12 +68,18 @@ public interface EcovacsDevice {
          */
         void onMapTraceUpdated(EcovacsDevice device, MapTrace trace);
 
+        default void onMowingSessionFinished(EcovacsDevice device, long startTimestamp, int durationSeconds,
+                int areaSqCm) {
+        }
+
         void onEventStreamFailure(EcovacsDevice device, Throwable error);
     }
 
     String getSerialNumber();
 
     String getModelName();
+
+    DeviceType getDeviceType();
 
     boolean hasCapability(DeviceCapability cap);
 

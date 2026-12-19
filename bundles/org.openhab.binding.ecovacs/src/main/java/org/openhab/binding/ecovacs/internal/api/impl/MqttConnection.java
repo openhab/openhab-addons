@@ -15,6 +15,7 @@ package org.openhab.binding.ecovacs.internal.api.impl;
 import java.security.KeyStore;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
@@ -92,9 +93,10 @@ public class MqttConnection implements MqttClientDisconnectedListener {
         }
     }
 
+    @SuppressWarnings("PMD.CompareObjectsWithEquals") // Each subscription owns its exact receiver instance.
     void subscribeDevice(Device device, MqttEventReceiver listener) throws EcovacsApiException, InterruptedException {
         final Consumer<@Nullable Mqtt3Publish> eventCallback = publish -> {
-            if (publish == null) {
+            if (publish == null || listeners.get(device.getName()) != listener) {
                 return;
             }
             String receivedTopic = publish.getTopic().toString();
@@ -104,44 +106,69 @@ public class MqttConnection implements MqttClientDisconnectedListener {
             listener.onEvent(eventName, payload);
         };
 
-        String topic = String.format("iot/atr/+/%s/%s/%s/+", device.getDid(), device.getDeviceClass(),
-                device.getResource());
-        final Mqtt3AsyncClient client;
+        CompletableFuture<?> subscription;
         synchronized (this) {
-            client = this.client;
-        }
-        if (client == null) {
-            throw new IllegalStateException("Can not subscribe while not connected");
+            Mqtt3AsyncClient client = this.client;
+            if (client == null) {
+                throw new EcovacsApiException("MQTT connection closed before subscribing");
+            }
+            listeners.put(device.getName(), listener);
+            subscription = client.subscribeWith().topicFilter(deviceTopic(device)).qos(MqttQos.AT_LEAST_ONCE)
+                    .callback(eventCallback).send();
         }
 
         try {
-            client.subscribeWith().topicFilter(topic).qos(MqttQos.AT_LEAST_ONCE).callback(eventCallback).send().get();
-            logger.debug("{}: Subscribed to MQTT topic {}", device.getName(), topic);
-            synchronized (this) {
-                listeners.put(device.getName(), listener);
+            subscription.get();
+            logger.debug("{}: Subscribed to MQTT events", device.getName());
+        } catch (InterruptedException e) {
+            discardFailedSubscription(device, listener, e);
+            throw e;
+        } catch (ExecutionException e) {
+            discardFailedSubscription(device, listener, e);
+            throw new EcovacsApiException(e);
+        }
+    }
+
+    private void discardFailedSubscription(Device device, MqttEventReceiver listener, Exception failure) {
+        try {
+            unsubscribe(device, listener);
+        } catch (InterruptedException e) {
+            failure.addSuppressed(e);
+            Thread.currentThread().interrupt();
+        } catch (EcovacsApiException e) {
+            failure.addSuppressed(e);
+        }
+    }
+
+    void unsubscribe(Device device, MqttEventReceiver listener) throws EcovacsApiException, InterruptedException {
+        CompletableFuture<?> unsubscribed;
+        synchronized (this) {
+            // Cleanup for an old connection can run after a new listener has subscribed for the same device.
+            if (!listeners.remove(device.getName(), listener)) {
+                return;
             }
+            Mqtt3AsyncClient client = this.client;
+            if (client == null) {
+                return;
+            }
+            if (listeners.isEmpty()) {
+                this.client = null;
+                logger.debug("No more listeners, disconnecting MQTT connection");
+                unsubscribed = client.disconnect();
+            } else {
+                logger.debug("{}: Unsubscribing from MQTT events", device.getName());
+                unsubscribed = client.unsubscribeWith().topicFilter(deviceTopic(device)).send();
+            }
+        }
+        try {
+            unsubscribed.get();
         } catch (ExecutionException e) {
             throw new EcovacsApiException(e);
         }
     }
 
-    void unsubscribe(Device device) throws EcovacsApiException, InterruptedException {
-        Mqtt3AsyncClient client = null;
-        synchronized (this) {
-            logger.debug("{}: Unsubscribing from MQTT events", device.getName());
-            if (listeners.remove(device.getName()) != null && listeners.isEmpty()) {
-                client = this.client;
-                this.client = null;
-            }
-        }
-        if (client != null) {
-            try {
-                logger.debug("No more listeners, disconnecting MQTT connection");
-                client.disconnect().get();
-            } catch (ExecutionException e) {
-                throw new EcovacsApiException(e);
-            }
-        }
+    private String deviceTopic(Device device) {
+        return String.format("iot/atr/+/%s/%s/%s/+", device.getDid(), device.getDeviceClass(), device.getResource());
     }
 
     @Override
