@@ -186,6 +186,44 @@ public class RefreshServiceTest {
     }
 
     @Test
+    public void stopWhileTheConnectionIsStillConnectingDisconnectsIt() {
+        start();
+        Connection connection = connections.get(0);
+        // signalr4j 2.0.4 fails like this while the connection is still negotiating its transport
+        doThrow(new NullPointerException()).when(connection).stop();
+
+        refreshService.stop();
+
+        verify(connection).disconnect();
+    }
+
+    @Test
+    public void startAfterAFailedStopStartsANewConnection() throws Exception {
+        start();
+        doThrow(new NullPointerException()).when(connections.get(0)).stop();
+        refreshService.stop();
+
+        start();
+        completeGroupContentsRequest(1);
+
+        verify(connections.get(1)).start();
+    }
+
+    @Test
+    public void restartWhileThePreviousConnectionIsStillConnectingInitializesTheNewRun() throws Exception {
+        start();
+        Connection previous = connections.get(0);
+        doThrow(new NullPointerException()).when(previous).stop();
+
+        start();
+
+        verify(previous).disconnect();
+        completeGroupContentsRequest(1);
+        verify(initializationDone).accept(any(), any());
+        verify(connections.get(1)).start();
+    }
+
+    @Test
     public void failedGroupContentsRequestIsReportedAsLost() {
         start();
 
