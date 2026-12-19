@@ -629,6 +629,134 @@ class MapDbPersistenceServiceTest {
         fail("Item '" + itemName + "' did not reach expected state '" + expectedState + "' within " + timeoutMs + "ms");
     }
 
+    private void waitForCommits(long minCommits, long timeoutMs) throws InterruptedException {
+        long startTime = System.currentTimeMillis();
+        while (System.currentTimeMillis() - startTime < timeoutMs) {
+            if (service.getCommitCount() >= minCommits) {
+                return;
+            }
+            Thread.sleep(50);
+        }
+        fail("Expected at least " + minCommits + " commit(s), but got " + service.getCommitCount() + " within "
+                + timeoutMs + "ms");
+    }
+
+    @Test
+    void coalescesRapidUpdatesIntoSingleCommitWhenCommitIntervalPositive() throws Exception {
+        service.deactivate();
+        service = new MapDbPersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        String itemName = "TestCoalesceItem";
+        for (int i = 1; i <= 100; i++) {
+            Item item = mock(Item.class);
+            when(item.getName()).thenReturn(itemName);
+            when(item.getState()).thenReturn(new DecimalType(i));
+            service.store(item);
+        }
+
+        // No disk commit should have occurred yet because commitInterval is 60s
+        assertEquals(0, service.getCommitCount());
+
+        // Reads must immediately reflect the latest buffered value even before commit
+        PersistedItem buffered = service.persistedItem(itemName, null);
+        assertNotNull(buffered);
+        assertEquals(new DecimalType(100), buffered.getState());
+
+        FilterCriteria criteria = new FilterCriteria();
+        criteria.setItemName(itemName);
+        Iterable<HistoricItem> queryResults = service.query(criteria);
+        assertTrue(queryResults.iterator().hasNext());
+        assertEquals(new DecimalType(100), queryResults.iterator().next().getState());
+
+        Set<PersistenceItemInfo> infos = service.getItemInfo();
+        assertTrue(infos.stream().anyMatch(info -> itemName.equals(info.getName())));
+
+        // Deactivate flushes all 100 coalesced updates in a single commit
+        service.deactivate();
+        assertEquals(1, service.getCommitCount());
+
+        // Reload and verify latest value survived
+        service.activate(Map.of("commitInterval", 60));
+        PersistedItem persisted = service.persistedItem(itemName, null);
+        assertNotNull(persisted);
+        assertEquals(new DecimalType(100), persisted.getState());
+    }
+
+    @Test
+    void batchesMultipleItemsIntoSinglePeriodicCommit() throws Exception {
+        service.deactivate();
+        service = new MapDbPersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 1));
+
+        int itemCount = 20;
+        for (int i = 0; i < itemCount; i++) {
+            Item item = mock(Item.class);
+            when(item.getName()).thenReturn("BatchItem_" + i);
+            when(item.getState()).thenReturn(new DecimalType(i));
+            service.store(item);
+        }
+
+        waitForCommits(1, 5000);
+        assertEquals(1, service.getCommitCount(), "All 20 items should be flushed in a single batched commit");
+
+        // Reload and verify all 20 items are persisted on disk
+        service.deactivate();
+        service.activate(Map.of("commitInterval", 1));
+        for (int i = 0; i < itemCount; i++) {
+            PersistedItem persisted = service.persistedItem("BatchItem_" + i, null);
+            assertNotNull(persisted, "Missing persisted BatchItem_" + i);
+            assertEquals(new DecimalType(i), persisted.getState());
+        }
+    }
+
+    @Test
+    void periodicFlushDoesNotCommitWhenNoItemsChanged() throws Exception {
+        service.deactivate();
+        service = new MapDbPersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 1));
+
+        Thread.sleep(1300);
+        assertEquals(0, service.getCommitCount(), "Idle service must not perform any commits");
+    }
+
+    @Test
+    void modifiedToZeroCommitIntervalFlushesPendingWritesImmediately() throws Exception {
+        service.deactivate();
+        service = new MapDbPersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        String itemName = "TestModifiedFlush";
+        when(stringItem.getName()).thenReturn(itemName);
+        when(stringItem.getState()).thenReturn(new StringType("PendingBeforeModify"));
+        service.store(stringItem);
+
+        assertEquals(0, service.getCommitCount());
+
+        service.modified(Map.of("commitInterval", "0"));
+        waitForCommits(1, 5000);
+        assertEquals(1, service.getCommitCount());
+    }
+
+    @Test
+    void invalidAndNegativeCommitIntervalConfigFallsBackSafely() throws Exception {
+        service.deactivate();
+        service = new MapDbPersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", "not-a-number"));
+
+        when(stringItem.getName()).thenReturn("TestInvalidConfig");
+        when(stringItem.getState()).thenReturn(new StringType("Works"));
+        service.store(stringItem);
+        waitForCommits(1, 5000);
+        assertEquals(1, service.getCommitCount());
+
+        service.modified(Map.of("commitInterval", -10));
+        when(stringItem.getState()).thenReturn(new StringType("StillWorks"));
+        service.store(stringItem);
+        waitForCommits(2, 5000);
+        assertEquals(2, service.getCommitCount());
+    }
+
     @Test
     void queryWithNullItemNameReturnsEmptyIterable() {
         FilterCriteria criteria = new FilterCriteria();
@@ -672,6 +800,36 @@ class MapDbPersistenceServiceTest {
         Set<PersistenceItemInfo> infos = service.getItemInfo();
         assertNotNull(infos);
         assertTrue(infos.stream().noneMatch(info -> "CorruptedItem".equals(info.getName())));
+    }
+
+    @Test
+    void serializationFailureForOneItemDoesNotBlockOtherItemsInBatch() throws Exception {
+        service.deactivate();
+        service = new MapDbPersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        // Poison item whose State.toFullString() throws during serialization
+        State throwingState = mock(State.class);
+        when(throwingState.toFullString()).thenThrow(new IllegalStateException("Simulated serialization failure"));
+        Item poisonItem = mock(Item.class);
+        when(poisonItem.getName()).thenReturn("PoisonItem");
+        when(poisonItem.getState()).thenReturn(throwingState);
+
+        when(stringItem.getName()).thenReturn("HealthyItem");
+        when(stringItem.getState()).thenReturn(new StringType("StillPersisted"));
+
+        service.store(poisonItem);
+        service.store(stringItem);
+
+        // Deactivate flushes batch: poison item must be dropped, healthy item must commit
+        service.deactivate();
+        assertEquals(1, service.getCommitCount());
+
+        service.activate();
+        assertNull(service.persistedItem("PoisonItem", null));
+        PersistedItem healthy = service.persistedItem("HealthyItem", null);
+        assertNotNull(healthy);
+        assertEquals(new StringType("StillPersisted"), healthy.getState());
     }
 
     @Test
