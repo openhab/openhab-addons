@@ -28,7 +28,8 @@ import org.slf4j.LoggerFactory;
  *
  * Newer devices reject queries they don't support, older ones don't answer them at all. So a query without an answer
  * only counts as unsupported if the device answers a query every device supports right afterwards; otherwise the
- * device is assumed to be temporarily unreachable.
+ * device is assumed to be temporarily unreachable. As a device may also miss a single query, the result is only used
+ * until the next check.
  *
  * @author Andreas Rothstein - Initial contribution
  */
@@ -39,27 +40,32 @@ final class SettingSupportCheck {
     private SettingSupportCheck() {
     }
 
-    static boolean isUnsupported(EcovacsDevice device, IotDeviceCommand<? extends Optional<?>> query)
+    enum Result {
+        SUPPORTED,
+        UNSUPPORTED,
+        /** the device couldn't be reached, so support is unknown */
+        UNKNOWN
+    }
+
+    static Result check(EcovacsDevice device, IotDeviceCommand<? extends Optional<?>> query)
             throws InterruptedException {
         String name = device.getSerialNumber();
+        String queryName = query.getClass().getSimpleName();
         try {
-            return device.sendCommand(query).isEmpty();
+            return device.sendCommand(query).isPresent() ? Result.SUPPORTED : Result.UNSUPPORTED;
         } catch (EcovacsApiException e) {
             if (!(e.getCause() instanceof TimeoutException)) {
-                LOGGER.debug("{}: Checking support for {} failed: {}", name, query.getClass().getSimpleName(),
-                        e.getMessage());
-                return false;
+                LOGGER.debug("{}: Checking support for {} failed: {}", name, queryName, e.getMessage());
+                return Result.UNKNOWN;
             }
         }
         try {
             device.sendCommand(new GetBatteryInfoCommand());
-            LOGGER.debug("{}: Device doesn't answer {}, considering it unsupported", name,
-                    query.getClass().getSimpleName());
-            return true;
+            LOGGER.debug("{}: Device doesn't answer {}, considering it unsupported", name, queryName);
+            return Result.UNSUPPORTED;
         } catch (EcovacsApiException e) {
-            LOGGER.debug("{}: Device is not reachable, keeping support for {}: {}", name,
-                    query.getClass().getSimpleName(), e.getMessage());
-            return false;
+            LOGGER.debug("{}: Device is not reachable, support for {} is unknown: {}", name, queryName, e.getMessage());
+            return Result.UNKNOWN;
         }
     }
 }
