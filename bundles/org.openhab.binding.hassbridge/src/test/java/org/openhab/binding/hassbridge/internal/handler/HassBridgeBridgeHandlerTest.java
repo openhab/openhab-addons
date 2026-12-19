@@ -40,6 +40,7 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
  * Tests for {@link HassBridgeBridgeHandler}.
  *
  * @author Jimmy Tanagra - Initial contribution
+ * @author Arne Seime - Tests for Thing availability status
  */
 class HassBridgeBridgeHandlerTest {
 

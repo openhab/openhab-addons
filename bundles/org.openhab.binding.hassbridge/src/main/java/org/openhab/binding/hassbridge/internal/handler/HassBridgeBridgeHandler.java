@@ -81,6 +81,7 @@ import com.google.gson.JsonObject;
  * performs periodic 15-minute background registry polling, and dispatches updates.
  *
  * @author Jimmy Tanagra - Initial contribution
+ * @author Arne Seime - Order entity snapshots and removals for Thing status
  */
 @NonNullByDefault
 public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAssistantConnectionListener {
