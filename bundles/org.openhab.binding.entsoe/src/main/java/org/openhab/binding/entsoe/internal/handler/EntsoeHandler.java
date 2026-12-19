@@ -140,7 +140,9 @@ public class EntsoeHandler extends BaseThingHandler {
 
     private void refreshPrices() {
         if (shouldFetchNewPrices()) {
-            boolean forceUpdate = priceMap.isEmpty();
+            // without prices for the current time, e.g. after the day-ahead prices could not be fetched on the
+            // previous day, deliver whatever the query returns, even if the next day is still missing
+            boolean forceUpdate = !hasCurrentPrices();
             fetchNewPrices();
             if (!dayAheadCheck()) {
                 retryJob = scheduler.schedule(this::refreshPrices, 1, TimeUnit.MINUTES);
@@ -153,10 +155,15 @@ public class EntsoeHandler extends BaseThingHandler {
     }
 
     private boolean shouldFetchNewPrices() {
-        logger.debug("Fetch new prices? Empty={} Hour{}<={}", priceMap.isEmpty(), config.spotPricesAvailableCetHour,
+        logger.debug("Fetch new prices? Current={} Hour{}<={}", hasCurrentPrices(), config.spotPricesAvailableCetHour,
                 Instant.now().atZone(timeZoneProvider.getTimeZone()).getHour());
-        return priceMap.isEmpty()
+        // keep retrying after midnight if the cached prices do not cover the current time anymore
+        return !hasCurrentPrices()
                 || config.spotPricesAvailableCetHour <= Instant.now().atZone(timeZoneProvider.getTimeZone()).getHour();
+    }
+
+    private boolean hasCurrentPrices() {
+        return priceMap.higherKey(Instant.now()) != null;
     }
 
     private void updateChannels() {
