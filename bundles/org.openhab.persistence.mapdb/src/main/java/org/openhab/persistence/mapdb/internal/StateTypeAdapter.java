@@ -15,6 +15,8 @@ package org.openhab.persistence.mapdb.internal;
 import java.io.IOException;
 import java.util.List;
 
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.types.State;
 import org.openhab.core.types.TypeParser;
 import org.slf4j.Logger;
@@ -30,13 +32,14 @@ import com.google.gson.stream.JsonWriter;
  *
  * @author Martin Kühl - Initial contribution
  */
+@NonNullByDefault
 public class StateTypeAdapter extends TypeAdapter<State> {
     private static final String TYPE_SEPARATOR = "@@@";
 
     private final Logger logger = LoggerFactory.getLogger(StateTypeAdapter.class);
 
     @Override
-    public State read(JsonReader reader) throws IOException {
+    public @Nullable State read(JsonReader reader) throws IOException {
         JsonToken token = reader.peek();
         if (token != JsonToken.STRING) {
             logger.debug("Couldn't deserialize state: expected a string but was '{}'", token);
@@ -54,8 +57,13 @@ public class StateTypeAdapter extends TypeAdapter<State> {
             valueTypeName = value.substring(0, index);
             String valueAsString = value.substring(index + TYPE_SEPARATOR.length());
 
+            Class<?> clazz = Class.forName(valueTypeName);
+            if (!State.class.isAssignableFrom(clazz)) {
+                logger.debug("Couldn't deserialize state '{}': persisted type '{}' not a State", value, valueTypeName);
+                return null;
+            }
             @SuppressWarnings("unchecked")
-            Class<? extends State> valueType = (Class<? extends State>) Class.forName(valueTypeName);
+            Class<? extends State> valueType = (Class<? extends State>) clazz;
             State state = TypeParser.parseState(List.of(valueType), valueAsString);
             if (state == null) {
                 logger.debug("Couldn't deserialize state '{}': persisted type '{}' not a State", value, valueTypeName);
@@ -69,7 +77,7 @@ public class StateTypeAdapter extends TypeAdapter<State> {
     }
 
     @Override
-    public void write(JsonWriter writer, State state) throws IOException {
+    public void write(JsonWriter writer, @Nullable State state) throws IOException {
         if (state == null) {
             writer.nullValue();
             return;
