@@ -29,7 +29,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -57,6 +56,7 @@ import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonSyntaxException;
 
 /**
  * This is the implementation of the MapDB {@link PersistenceService}. To learn more about MapDB please visit their
@@ -72,12 +72,13 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
 
     private static final String SERVICE_ID = "mapdb";
     private static final String SERVICE_LABEL = "MapDB";
-    private static final Path DB_DIR = new File(OpenHAB.getUserDataFolder(), "persistence").toPath().resolve("mapdb");
-    private static final Path BACKUP_DIR = DB_DIR.resolve("backup");
     private static final String DB_FILE_NAME = "storage.mapdb";
     private static final long DEACTIVATE_TIMEOUT_MS = 30000; // 30 seconds
 
     private final Logger logger = LoggerFactory.getLogger(MapDbPersistenceService.class);
+
+    private final Path dbDir;
+    private final Path backupDir;
 
     private final ExecutorService threadPool = ThreadPoolManager.getPool(getClass().getSimpleName());
     private final AtomicInteger pendingTasks = new AtomicInteger(0);
@@ -86,30 +87,43 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
     /**
      * holds the local instance of the MapDB database
      */
+    private volatile @Nullable DB db;
+    private volatile @Nullable Map<String, String> map;
 
-    private @NonNullByDefault({}) DB db;
-    private @NonNullByDefault({}) Map<String, String> map;
-
-    private transient Gson mapper = new GsonBuilder().setDateFormat(DateTimeType.DATE_PATTERN_JSON_COMPAT)
+    private final Gson mapper = new GsonBuilder().setDateFormat(DateTimeType.DATE_PATTERN_JSON_COMPAT)
             .registerTypeHierarchyAdapter(State.class, new StateTypeAdapter()).create();
+
+    public MapDbPersistenceService() {
+        this(Path.of(OpenHAB.getUserDataFolder(), "persistence", "mapdb"));
+    }
+
+    /**
+     * Constructor allowing a custom database directory (intended for testing).
+     */
+    public MapDbPersistenceService(Path dbDir) {
+        this.dbDir = dbDir;
+        this.backupDir = dbDir.resolve("backup");
+    }
 
     @Activate
     public void activate() {
         logger.debug("MapDB persistence service is being activated");
-        active = true;
+        active = false;
 
         try {
-            Files.createDirectories(DB_DIR);
+            Files.createDirectories(dbDir);
         } catch (IOException e) {
-            logger.warn("Failed to create one or more directories in the path '{}'", DB_DIR);
+            logger.warn("Failed to create one or more directories in the path '{}'", dbDir);
             logger.warn("MapDB persistence service activation has failed.");
             return;
         }
 
-        File dbFile = DB_DIR.resolve(DB_FILE_NAME).toFile();
+        File dbFile = dbDir.resolve(DB_FILE_NAME).toFile();
+        DB openedDb = null;
+        Map<String, String> openedMap = null;
         try {
-            db = DBMaker.newFileDB(dbFile).closeOnJvmShutdown().make();
-            map = db.createTreeMap("itemStore").makeOrGet();
+            openedDb = DBMaker.newFileDB(dbFile).closeOnJvmShutdown().make();
+            openedMap = openedDb.createTreeMap("itemStore").makeOrGet();
         } catch (RuntimeException re) {
             Throwable cause = re.getCause();
             if (cause instanceof ClassNotFoundException cnf) {
@@ -118,35 +132,46 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
                         dbFile, OpenHAB.getVersion(), cnf.getMessage());
 
                 try {
-                    Files.createDirectories(BACKUP_DIR);
+                    Files.createDirectories(backupDir);
                 } catch (IOException ioe) {
-                    logger.warn("Failed to create one or more directories in the path '{}'", BACKUP_DIR);
+                    logger.warn("Failed to create one or more directories in the path '{}'", backupDir);
                     logger.warn("MapDB persistence service activation has failed.");
                     return;
                 }
 
-                try (DirectoryStream<Path> stream = Files.newDirectoryStream(DB_DIR)) {
+                try (DirectoryStream<Path> stream = Files.newDirectoryStream(dbDir)) {
                     long epochMilli = Instant.now().toEpochMilli();
                     for (Path path : stream) {
                         if (!Files.isDirectory(path)) {
-                            Path newPath = BACKUP_DIR.resolve(epochMilli + "--" + path.getFileName());
+                            Path newPath = backupDir.resolve(epochMilli + "--" + path.getFileName());
                             Files.move(path, newPath);
                             logger.info("Moved incompatible MapDB file '{}' to '{}'", path, newPath);
                         }
                     }
                 } catch (IOException ioe) {
-                    logger.warn("Failed to read files from '{}': {}", DB_DIR, ioe.getMessage());
+                    logger.warn("Failed to read files from '{}': {}", dbDir, ioe.getMessage());
                     logger.warn("MapDB persistence service activation has failed.");
                     return;
                 }
 
-                db = DBMaker.newFileDB(dbFile).closeOnJvmShutdown().make();
-                map = db.createTreeMap("itemStore").makeOrGet();
+                try {
+                    openedDb = DBMaker.newFileDB(dbFile).closeOnJvmShutdown().make();
+                    openedMap = openedDb.createTreeMap("itemStore").makeOrGet();
+                } catch (RuntimeException retryEx) {
+                    logger.warn("Failed to create a new MapDB after backup: {}", retryEx.getMessage());
+                    logger.warn("MapDB persistence service activation has failed.");
+                    return;
+                }
             } else {
                 logger.warn("Failed to create or open the MapDB: {}", re.getMessage());
                 logger.warn("MapDB persistence service activation has failed.");
+                return;
             }
         }
+
+        db = openedDb;
+        map = openedMap;
+        active = true;
         logger.debug("MapDB persistence service is now activated");
     }
 
@@ -167,8 +192,11 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         if (pendingTasks.get() > 0) {
             logger.warn("Timed out waiting for MapDB persistence tasks; {} tasks still pending.", pendingTasks.get());
         }
-        if (db != null) {
-            db.close();
+        DB localDb = db;
+        if (localDb != null) {
+            localDb.close();
+            db = null;
+            map = null;
         }
     }
 
@@ -184,7 +212,11 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
 
     @Override
     public Set<PersistenceItemInfo> getItemInfo() {
-        return map.values().stream().map(this::deserialize).flatMap(MapDbPersistenceService::streamOptional)
+        Map<String, String> localMap = map;
+        if (localMap == null) {
+            return Set.of();
+        }
+        return localMap.values().stream().map(this::deserialize).flatMap(Optional::stream)
                 .collect(Collectors.<PersistenceItemInfo> toUnmodifiableSet());
     }
 
@@ -220,9 +252,14 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         try {
             threadPool.submit(() -> {
                 try {
+                    DB localDb = db;
+                    Map<String, String> localMap = map;
+                    if (localDb == null || localMap == null) {
+                        return;
+                    }
                     String json = serialize(mItem);
-                    map.put(localAlias, json);
-                    db.commit();
+                    localMap.put(localAlias, json);
+                    localDb.commit();
                     logger.debug("Stored '{}' with state '{}' as '{}' in MapDB database", localAlias, state, json);
                 } finally {
                     pendingTasks.decrementAndGet();
@@ -237,7 +274,15 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
 
     @Override
     public Iterable<HistoricItem> query(FilterCriteria filter) {
-        String json = map.get(filter.getItemName());
+        String itemName = filter.getItemName();
+        if (itemName == null) {
+            return List.of();
+        }
+        Map<String, String> localMap = map;
+        if (localMap == null) {
+            return List.of();
+        }
+        String json = localMap.get(itemName);
         if (json == null) {
             return List.of();
         }
@@ -247,7 +292,11 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
 
     @Override
     public @Nullable PersistedItem persistedItem(String itemName, @Nullable String alias) {
-        String json = map.get(alias != null ? alias : itemName);
+        Map<String, String> localMap = map;
+        if (localMap == null) {
+            return null;
+        }
+        String json = localMap.get(alias != null ? alias : itemName);
         if (json == null) {
             return null;
         }
@@ -263,9 +312,14 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         return mapper.toJson(item);
     }
 
-    @SuppressWarnings("null")
     private Optional<MapDbItem> deserialize(String json) {
-        MapDbItem item = mapper.fromJson(json, MapDbItem.class);
+        MapDbItem item;
+        try {
+            item = mapper.fromJson(json, MapDbItem.class);
+        } catch (JsonSyntaxException e) {
+            logger.warn("Unable to deserialize item from malformed JSON '{}': {}", json, e.getMessage());
+            return Optional.empty();
+        }
         State state = item != null ? item.getState() : null;
         if (item == null) {
             logger.warn("Unable to deserialize item: {}", json);
@@ -280,10 +334,6 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         }
 
         return Optional.of(item);
-    }
-
-    private static <T> Stream<T> streamOptional(Optional<T> opt) {
-        return opt.isPresent() ? Stream.of(opt.get()) : Stream.empty();
     }
 
     @Override
