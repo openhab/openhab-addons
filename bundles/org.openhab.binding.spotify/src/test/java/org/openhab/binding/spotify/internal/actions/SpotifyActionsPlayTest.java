@@ -31,7 +31,8 @@ public class SpotifyActionsPlayTest {
     private static final String CONTEXT_URI = "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M";
 
     private final SpotifyApi api = mock(SpotifyApi.class);
-    private final SpotifyActions actions = new SpotifyActions();
+    // Created as a mock calling real methods so the test does not depend on the constructor signature
+    private final SpotifyActions actions = mock(SpotifyActions.class, CALLS_REAL_METHODS);
 
     @BeforeEach
     public void setUp() {
