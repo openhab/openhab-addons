@@ -31,6 +31,7 @@ To allow the binding to control the player while it is off (HTTP interface activ
 For the UHD models (`uhd-player`), Wake-on-LAN may be be used to turn on the player if Quick Start mode is not desired.
 When the player's MAC address is specified in the Thing configuration the binding will send a WOL packet when the `power` channel is commanded ON while the Thing is OFFLINE.
 After the WOL packet is sent, allow 30 seconds for the player to fully wake before sending additional commands.
+When the player is commanded OFF, it must fully shutdown before it can be turned on again even though the Thing still indicates ONLINE status for a short time.
 To enable Wake-on-LAN in the player, set Networked Standby to On:
 
 - **Player Settings/Network/Remote Device Settings/Networked Standby: On**
