@@ -165,6 +165,28 @@ class OcppConnectorHandlerTest {
     }
 
     @Test
+    void aStopDuringRecoveryIsNotUndoneByIt() {
+        ThingUID chargePointUID = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "charger");
+        when(thing.getBridgeUID()).thenReturn(chargePointUID);
+        OcppChargePointHandler chargePoint = mock(OcppChargePointHandler.class);
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(1)).thenReturn(7);
+        when(chargePoint.recoverMeterStart(7)).thenAnswer(invocation -> {
+            handler.onTransactionStopped(new StopTransactionRequest(1600, ZonedDateTime.now(ZoneOffset.UTC), 7));
+            return 1000;
+        });
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(chargePoint);
+        when(callback.getBridge(chargePointUID)).thenReturn(bridge);
+        handler.initialize();
+
+        clearInvocations(callback);
+        handler.handleCommand(new ChannelUID(THING_UID, CHANNEL_TRANSACTION_ID), RefreshType.REFRESH);
+
+        assertChannel(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
+    }
+
+    @Test
     void sessionEnergyIsPublishedAtStopAsMeterStopMinusMeterStart() {
         handler.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 100,
                 java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), 7);

@@ -265,7 +265,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 updateState(CHANNEL_METER_START, new QuantityType<>(start, Units.WATT_HOUR));
             }
             externalStartWh = parent.recoverExternalStart(open);
-            publishTransactionId(open);
+            refreshTransactionId();
             logger.debug("Recovered open transaction {} on connector {} after restart", open, connectorId);
         }
     }
