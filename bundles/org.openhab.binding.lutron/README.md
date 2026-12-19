@@ -194,7 +194,8 @@ Dimmers can optionally be configured to specify a default fade in and fade out t
 These are used for ON and OFF commands, respectively, and default to 1 second if not set.
 Commands using a specific percent value will use a default fade time of 0.25 seconds.
 Fade times can be from 0 to 14400 seconds (4 hours), the longest fade the Lutron systems accept.
-A dimmer with a fade time outside that range goes OFFLINE with a configuration error and ignores commands until the configuration is fixed.
+Main UI rejects a fade time outside that range when the configuration is saved.
+A dimmer defined in a `.things` file with a fade time outside that range stays UNINITIALIZED (HANDLER_CONFIGURATION_PENDING), with a message naming the parameter, and ignores commands until the configuration is fixed.
 
 Dimmers also support the optional advanced parameters `onLevel` and `onToLast`.
 The `onLevel` parameter specifies the level to which the dimmer will go when sent an ON command.

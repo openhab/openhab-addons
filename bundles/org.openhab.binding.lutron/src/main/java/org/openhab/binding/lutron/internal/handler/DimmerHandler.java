@@ -82,6 +82,8 @@ public class DimmerHandler extends LutronHandler {
             fadeInTime = new LutronDuration(config.fadeInTime);
             fadeOutTime = new LutronDuration(config.fadeOutTime);
         } catch (IllegalArgumentException e) {
+            // Core rejects these values before initialize() using the bounds in thing-types.xml; this handles any
+            // that get past that check, since LutronDuration throws for them.
             // Cleared so that commands and a later bridge reconnect see the configuration as invalid
             fadeInTime = null;
             fadeOutTime = null;
