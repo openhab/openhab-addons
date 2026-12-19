@@ -122,6 +122,11 @@ public class InfluxDB1RepositoryImplTest {
         assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.TOO_LARGE));
         server.setWriteResponse(413, "<html><head><title>413 Request Entity Too Large</title></head></html>");
         assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.TOO_LARGE));
+        // a proxy can answer with other wording or without a body, only the status counts
+        server.setWriteResponse(413, "Payload Too Large");
+        assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.TOO_LARGE));
+        server.setWriteResponse(413, "");
+        assertThat(repository.write(POINTS).outcome(), is(WriteResult.Outcome.TOO_LARGE));
     }
 
     @Test
