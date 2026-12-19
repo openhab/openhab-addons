@@ -136,8 +136,7 @@ public class InfluxDB2RepositoryImpl implements InfluxDBRepository {
         Ready ready = client.ready();
         boolean isUp = ready != null && ready.getStatus() == Ready.StatusEnum.READY;
         if (!isUp) {
-            logger.debug(
-                    "Failure resolving database readiness. Falling back to ping check. This is normal when using InfluxDB Cloud Serverless.");
+            logger.debug("Readiness check failed, trying a ping. InfluxDB Cloud Serverless only supports the ping.");
             isUp = client.ping();
         }
 

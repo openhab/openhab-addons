@@ -30,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -121,6 +122,8 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
     // storage
     private final @Nullable ScheduledFuture<?> storeJob;
     private final BlockingDeque<InfluxPoint> pointsQueue = new LinkedBlockingDeque<>();
+    // the last commit in deactivate() waits for a running one
+    private final ReentrantLock commitLock = new ReentrantLock();
     private volatile long nextWriteNanos = System.nanoTime();
 
     // conversion
@@ -317,6 +320,15 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
 
     // Visible for testing
     void commit() {
+        commitLock.lock();
+        try {
+            writeQueue();
+        } finally {
+            commitLock.unlock();
+        }
+    }
+
+    private void writeQueue() {
         // the last commit in deactivate() does not wait for an overloaded server
         if (serviceActivated && System.nanoTime() - nextWriteNanos < 0) {
             return;

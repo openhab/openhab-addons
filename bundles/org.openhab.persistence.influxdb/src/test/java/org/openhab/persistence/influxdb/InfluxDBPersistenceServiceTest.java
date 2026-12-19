@@ -33,15 +33,19 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -187,6 +191,41 @@ public class InfluxDBPersistenceServiceTest {
         InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
         instance.deactivate();
         verify(influxDBRepositoryMock).disconnect();
+    }
+
+    @Test
+    @Timeout(10)
+    public void deactivateWaitsForRunningCommit() throws Exception {
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch finishWrite = new CountDownLatch(1);
+        when(influxDBRepositoryMock.write(any())).thenAnswer(invocation -> {
+            writing.countDown();
+            finishWrite.await();
+            return WriteResult.retryAfter("overloaded", Duration.ofMinutes(1));
+        }).thenReturn(WriteResult.SUCCESS);
+        InfluxDBPersistenceService instance = getServiceWithManualCommit();
+        storeNumbers(instance, 1);
+
+        Thread commit = new Thread(instance::commit);
+        Thread deactivate = new Thread(instance::deactivate);
+        try {
+            commit.start();
+            assertTrue(writing.await(5, TimeUnit.SECONDS));
+            deactivate.start();
+            while (deactivate.isAlive() && deactivate.getState() != Thread.State.WAITING) {
+                Thread.onSpinWait();
+            }
+            verify(influxDBRepositoryMock, never()).disconnect();
+        } finally {
+            finishWrite.countDown();
+        }
+        commit.join();
+        deactivate.join();
+
+        // the last commit writes the point that the running one put back
+        InOrder inOrder = inOrder(influxDBRepositoryMock);
+        inOrder.verify(influxDBRepositoryMock, times(2)).write(argThat(points -> points.size() == 1));
+        inOrder.verify(influxDBRepositoryMock).disconnect();
     }
 
     @Test
