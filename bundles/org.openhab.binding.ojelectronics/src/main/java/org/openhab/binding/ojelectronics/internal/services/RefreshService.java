@@ -127,7 +127,7 @@ public final class RefreshService implements AutoCloseable {
         }
         // outside the lock: the library calls back into this service while holding its own locks
         if (previousRun != null) {
-            previousRun.connection.stop();
+            stopConnection(previousRun.connection);
         }
         initializeGroups(run, true);
     }
@@ -142,7 +142,19 @@ public final class RefreshService implements AutoCloseable {
             currentRun = null;
         }
         if (run != null) {
-            run.connection.stop();
+            stopConnection(run.connection);
+        }
+    }
+
+    private void stopConnection(Connection connection) {
+        try {
+            connection.stop();
+        } catch (NullPointerException e) {
+            // signalr4j 2.0.4 dereferences the abort future of its AutomaticTransport, which is null while the
+            // connection is still negotiating; the library then also ignores every further stop(), so the connection
+            // is dropped without aborting a transport
+            logger.trace("Stopping a connection that is still connecting failed, disconnecting it", e);
+            connection.disconnect();
         }
     }
 
@@ -256,7 +268,7 @@ public final class RefreshService implements AutoCloseable {
         // a concurrent start() or stop() replaces the run first and then stops its connection; if that stop came
         // before this start, the connection is stopped here
         if (!isCurrent(run)) {
-            run.connection.stop();
+            stopConnection(run.connection);
         }
     }
 
