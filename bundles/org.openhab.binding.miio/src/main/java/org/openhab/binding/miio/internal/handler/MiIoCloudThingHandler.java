@@ -114,7 +114,12 @@ public class MiIoCloudThingHandler extends BaseThingHandler implements CloudLogi
     }
 
     private void connectorLogin() {
-        cloudConnector.isConnected(true);
+        // isConnected(true) returns immediately when the shared cloud connector already holds a login token
+        // (e.g. after the thing was re-initialized). No login state is reported to listeners in that case.
+        if (cloudConnector.isConnected(true) && getThing().getStatus() != ThingStatus.ONLINE) {
+            updateStatus(ThingStatus.ONLINE);
+            updateState(CHANNEL_LOGIN_IMAGE, HAPPY_IMAGE);
+        }
     }
 
     private void validateAndGenerateClientId() {
