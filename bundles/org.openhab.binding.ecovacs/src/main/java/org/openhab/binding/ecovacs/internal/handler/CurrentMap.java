@@ -45,6 +45,7 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 class CurrentMap {
     private List<SavedMap> savedMaps = List.of();
+    private String mapId = "";
     private @Nullable MapRenderer renderer;
     private List<MapRoom> rooms = List.of();
     private List<List<MapPoint>> virtualWalls = List.of();
@@ -59,38 +60,66 @@ class CurrentMap {
 
     /**
      * Fetches the outlines, rooms and virtual walls of the active map from the device. Without an active map, the data
-     * of the previous one is dropped.
+     * of the previous one is dropped. If the device switched to another map whose data can't be fetched, the data of
+     * the previous map is dropped as well, so that its rooms can't be mistaken for those of the new one.
      *
      * @return whether the device has an active map
+     * @throws EcovacsApiException if the device rejects the query of its saved maps, which keeps the known data
      */
     boolean refreshLayout(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
-        List<SavedMap> savedMaps = Objects
-                .requireNonNull(device.sendCommand(new GetSavedMapsCommand()).orElse(List.of()));
-        synchronized (this) {
-            this.savedMaps = savedMaps;
-        }
+        List<SavedMap> savedMaps = Objects.requireNonNull(device.sendCommand(new GetSavedMapsCommand())
+                .orElseThrow(() -> new EcovacsApiException("Saved maps query was rejected")));
         SavedMap activeMap = savedMaps.stream().filter(SavedMap::active).findFirst().orElse(null);
         if (activeMap == null) {
             synchronized (this) {
-                renderer = null;
-                rooms = List.of();
-                virtualWalls = List.of();
-                positions = new MapPositions(null, null);
-                traceId = "";
-                trace.clear();
+                this.savedMaps = savedMaps;
+                clearMapData();
             }
             return false;
         }
         String mapId = activeMap.id();
-        MapRenderer renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)), activeMap.angle());
-        List<MapRoom> rooms = device.sendCommand(new GetMapRoomsCommand(mapId));
-        List<List<MapPoint>> virtualWalls = device.sendCommand(new GetVirtualWallsCommand(mapId));
+        final MapRenderer renderer;
+        final List<MapRoom> rooms;
+        final List<List<MapPoint>> virtualWalls;
+        try {
+            renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)), activeMap.angle());
+            rooms = device.sendCommand(new GetMapRoomsCommand(mapId));
+            virtualWalls = device.sendCommand(new GetVirtualWallsCommand(mapId));
+        } catch (EcovacsApiException e) {
+            synchronized (this) {
+                this.savedMaps = savedMaps;
+                if (!mapId.equals(this.mapId)) {
+                    clearMapData();
+                }
+            }
+            throw e;
+        }
         synchronized (this) {
+            if (!mapId.equals(this.mapId)) {
+                // positions and trace belong to the previous map
+                clearMapData();
+            }
+            this.savedMaps = savedMaps;
+            this.mapId = mapId;
             this.renderer = renderer;
             this.rooms = rooms;
             this.virtualWalls = virtualWalls;
         }
         return true;
+    }
+
+    private synchronized void clearMapData() {
+        mapId = "";
+        renderer = null;
+        rooms = List.of();
+        virtualWalls = List.of();
+        positions = new MapPositions(null, null);
+        traceId = "";
+        trace.clear();
+    }
+
+    synchronized boolean hasLayout() {
+        return renderer != null;
     }
 
     /**

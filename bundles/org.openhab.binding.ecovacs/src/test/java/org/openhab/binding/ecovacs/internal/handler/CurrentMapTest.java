@@ -96,6 +96,66 @@ class CurrentMapTest {
     }
 
     @Test
+    void keepsMapIfSavedMapsAreRejected() throws Exception {
+        EcovacsDevice device = deviceWithMap();
+        when(device.sendCommand(any(GetSavedMapsCommand.class)))
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", true, 0))))
+                .thenReturn(Optional.empty());
+        CurrentMap map = new CurrentMap();
+        assertTrue(map.refreshLayout(device));
+
+        assertThrows(EcovacsApiException.class, () -> map.refreshLayout(device));
+
+        assertNotNull(map.describeRooms());
+        assertEquals(List.of(new SavedMap("1", "Ground floor", true, 0)), map.savedMaps());
+    }
+
+    @Test
+    void dropsPreviousMapIfNewOneCantBeFetched() throws Exception {
+        EcovacsDevice device = deviceWithMap();
+        List<SavedMap> secondFloor = List.of(new SavedMap("1", "Ground floor", false, 0),
+                new SavedMap("2", "First floor", true, 0));
+        when(device.sendCommand(any(GetSavedMapsCommand.class)))
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", true, 0))))
+                .thenReturn(Optional.of(secondFloor));
+        CurrentMap map = new CurrentMap();
+        assertTrue(map.refreshLayout(device));
+        when(device.sendCommand(any(GetMapRoomsCommand.class))).thenThrow(new EcovacsApiException("timeout"));
+
+        assertThrows(EcovacsApiException.class, () -> map.refreshLayout(device));
+
+        assertFalse(map.hasLayout());
+        assertNull(map.describeRooms());
+        assertEquals(secondFloor, map.savedMaps());
+    }
+
+    @Test
+    void keepsMapIfItCantBeFetchedAgain() throws Exception {
+        EcovacsDevice device = deviceWithMap();
+        when(device.sendCommand(any(GetSavedMapsCommand.class)))
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", true, 0))));
+        CurrentMap map = new CurrentMap();
+        assertTrue(map.refreshLayout(device));
+        when(device.sendCommand(any(GetMapRoomsCommand.class))).thenThrow(new EcovacsApiException("timeout"));
+
+        assertThrows(EcovacsApiException.class, () -> map.refreshLayout(device));
+
+        assertNotNull(map.describeRooms());
+    }
+
+    private static EcovacsDevice deviceWithMap() throws Exception {
+        List<MapPoint> outline = List.of(new MapPoint(0, 0), new MapPoint(2000, 0), new MapPoint(2000, 1000),
+                new MapPoint(0, 1000));
+        EcovacsDevice device = mock(EcovacsDevice.class);
+        when(device.sendCommand(any(GetMapLayoutCommand.class)))
+                .thenReturn(new MapLayout(List.of(new MapLayout.Area("0", outline)), List.of(), List.of(outline)));
+        when(device.sendCommand(any(GetMapRoomsCommand.class)))
+                .thenReturn(List.of(new MapRoom("0", "Kitchen", new MapPoint(1000, 500))));
+        when(device.sendCommand(any(GetVirtualWallsCommand.class))).thenReturn(List.of());
+        return device;
+    }
+
+    @Test
     void appendsAndReplacesTraceParts() {
         CurrentMap map = new CurrentMap();
 

@@ -38,7 +38,7 @@ class SettingSupportCheckTest {
         EcovacsDevice device = mock(EcovacsDevice.class);
         when(device.sendCommand(any(GetWorkModeCommand.class))).thenReturn(Optional.of(WorkMode.VACUUM));
 
-        assertFalse(SettingSupportCheck.isUnsupported(device, new GetWorkModeCommand()));
+        assertEquals(SettingSupportCheck.Result.SUPPORTED, SettingSupportCheck.check(device, new GetWorkModeCommand()));
     }
 
     @Test
@@ -46,7 +46,8 @@ class SettingSupportCheckTest {
         EcovacsDevice device = mock(EcovacsDevice.class);
         when(device.sendCommand(any(GetWorkModeCommand.class))).thenReturn(Optional.empty());
 
-        assertTrue(SettingSupportCheck.isUnsupported(device, new GetWorkModeCommand()));
+        assertEquals(SettingSupportCheck.Result.UNSUPPORTED,
+                SettingSupportCheck.check(device, new GetWorkModeCommand()));
     }
 
     @Test
@@ -55,24 +56,25 @@ class SettingSupportCheckTest {
         when(device.sendCommand(any(GetWorkModeCommand.class))).thenThrow(timeout());
         when(device.sendCommand(any(GetBatteryInfoCommand.class))).thenReturn(80);
 
-        assertTrue(SettingSupportCheck.isUnsupported(device, new GetWorkModeCommand()));
+        assertEquals(SettingSupportCheck.Result.UNSUPPORTED,
+                SettingSupportCheck.check(device, new GetWorkModeCommand()));
     }
 
     @Test
-    void supportKeptIfDeviceIsUnreachable() throws Exception {
+    void unknownIfDeviceIsUnreachable() throws Exception {
         EcovacsDevice device = mock(EcovacsDevice.class);
         when(device.sendCommand(any(GetWorkModeCommand.class))).thenThrow(timeout());
         when(device.sendCommand(any(GetBatteryInfoCommand.class))).thenThrow(timeout());
 
-        assertFalse(SettingSupportCheck.isUnsupported(device, new GetWorkModeCommand()));
+        assertEquals(SettingSupportCheck.Result.UNKNOWN, SettingSupportCheck.check(device, new GetWorkModeCommand()));
     }
 
     @Test
-    void supportKeptOnOtherFailures() throws Exception {
+    void unknownOnOtherFailures() throws Exception {
         EcovacsDevice device = mock(EcovacsDevice.class);
         when(device.sendCommand(any(GetWorkModeCommand.class))).thenThrow(new EcovacsApiException("HTTP status 500"));
 
-        assertFalse(SettingSupportCheck.isUnsupported(device, new GetWorkModeCommand()));
+        assertEquals(SettingSupportCheck.Result.UNKNOWN, SettingSupportCheck.check(device, new GetWorkModeCommand()));
         verify(device, never()).sendCommand(any(GetBatteryInfoCommand.class));
     }
 
