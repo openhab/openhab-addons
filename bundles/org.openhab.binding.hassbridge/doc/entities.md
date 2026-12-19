@@ -32,6 +32,11 @@ If your Home Assistant alarm panel requires a PIN code to arm or disarm, append 
 - `disarm:1234` — Disarms the panel using code `1234`
 - `arm_home:5678` — Arms in Home mode using code `5678`
 
+You can also use the named parameter syntax:
+
+- `disarm(code=1234)`
+- `arm_home(code=5678)`
+
 ---
 
 ## Binary Sensor Entity (`binary_sensor`)
@@ -336,7 +341,7 @@ Lock entities represent physical door locks, keypads, and access control hardwar
 ### Commands & Security PIN Codes
 
 - **Supported Commands:** Primary channel accepts `lock` (or `locked`), `unlock` (or `unlocked`), and `open`.
-- **Inline Security Code / PIN:** If the lock requires a PIN or key code, append the code to the command separated by a colon (`:`), e.g., `unlock:1234` or `lock:5678`.
+- **Inline Security Code / PIN:** If the lock requires a PIN or key code, append the code to the command separated by a colon (`:`), e.g., `unlock:1234` or `lock:5678`. The named form `unlock(code=1234)` is also supported.
 
 ---
 
@@ -567,6 +572,16 @@ To clean specific rooms or mapped segments, pass segment IDs separated by a colo
 
 - `clean_segments:2` — Cleans segment ID `2`
 - `clean_segments:2,3,5` — Cleans segments `2`, `3`, and `5`
+
+Named parameter syntax is also supported:
+
+- `clean_segments(segments=[2,3,5])` — Cleans segment IDs `2`, `3`, and `5`
+- `clean_segments(segments=["2","3","5"])` — Uses string segment IDs
+
+Commands not listed in the table above can be sent with optional parameter syntax, if supported by the Home Assistant integration, for example:
+
+- `custom_command(param=value)` - sends `custom_command` with the given `param` and value
+- `custom_command(param=[value1,value2])` - sends `custom_command` with the given `param` and an array of value1 and value2
 
 ---
 

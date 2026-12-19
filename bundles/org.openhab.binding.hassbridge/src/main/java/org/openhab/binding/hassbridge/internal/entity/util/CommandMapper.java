@@ -12,8 +12,10 @@
  */
 package org.openhab.binding.hassbridge.internal.entity.util;
 
+import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -39,6 +41,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
 
@@ -231,7 +238,8 @@ public final class CommandMapper {
     }
 
     /**
-     * Maps a {@link StringType} command formatted as {@code "action:arg"} or {@code "action"} to a target service call.
+     * Maps a {@link StringType} command formatted as {@code "action:arg"}, {@code "action(param=value,...)"} or
+     * {@code "action"} to a target service call.
      *
      * @param command the incoming openHAB command
      * @param domain the target Home Assistant domain
@@ -242,12 +250,38 @@ public final class CommandMapper {
     public static Optional<ServiceCall> onParameterizedStringMapped(Command command, String domain, String entityId,
             MappedServiceFunction mapper) {
         if (command instanceof StringType stringType) {
-            String raw = stringType.toString();
-            String[] parts = raw.split(":", 2);
-            String action = parts[0].trim().toLowerCase();
-            String arg = parts.length > 1 && !parts[1].isBlank() ? parts[1].trim() : null;
-
+            String raw = stringType.toString().trim();
             ServiceCallParams params = new ServiceCallParams();
+            String action;
+            String arg = null;
+            int parameterStart = raw.indexOf('(');
+
+            if (parameterStart > 0 && raw.endsWith(")")) {
+                action = raw.substring(0, parameterStart).trim().toLowerCase();
+                String parameterText = raw.substring(parameterStart + 1, raw.length() - 1);
+                for (String parameter : splitTopLevel(parameterText, ',')) {
+                    int equals = parameter.indexOf('=');
+                    if (equals <= 0) {
+                        LOGGER.debug(
+                                "Parameter '{}' is supplied without a value. Ignored. Specify the value as 'name=value'.",
+                                parameter);
+                        continue;
+                    }
+
+                    String name = parameter.substring(0, equals).trim();
+                    String value = parameter.substring(equals + 1).trim();
+                    if (!name.isEmpty() && !value.isEmpty()) {
+                        params.put(name, parseParameterValue(value));
+                    } else {
+                        LOGGER.debug("Parameter '{}' has an empty name or value. Ignored.", parameter);
+                    }
+                }
+            } else {
+                String[] parts = raw.split(":", 2);
+                action = parts[0].trim().toLowerCase();
+                arg = parts.length > 1 && !parts[1].isBlank() ? parts[1].trim() : null;
+            }
+
             String service = mapper.map(action, arg, params);
 
             if (service != null && !service.isBlank()) {
@@ -260,6 +294,129 @@ public final class CommandMapper {
             }
         }
         return Optional.empty();
+    }
+
+    private static List<String> splitTopLevel(String value, char delimiter) {
+        List<String> parts = new ArrayList<>();
+        int start = 0;
+        int squareDepth = 0;
+        int braceDepth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+
+        for (int i = 0; i < value.length(); i++) {
+            char current = value.charAt(i);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (current == '\\') {
+                    escaped = true;
+                } else if (current == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+
+            if (current == '"') {
+                inString = true;
+            } else if (current == '[') {
+                squareDepth++;
+            } else if (current == ']') {
+                squareDepth--;
+            } else if (current == '{') {
+                braceDepth++;
+            } else if (current == '}') {
+                braceDepth--;
+            } else if (current == delimiter && squareDepth == 0 && braceDepth == 0) {
+                parts.add(value.substring(start, i).trim());
+                start = i + 1;
+            }
+        }
+        parts.add(value.substring(start).trim());
+        return parts;
+    }
+
+    private static Object parseParameterValue(String value) {
+        String trimmed = value.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            try {
+                JsonElement element = JsonParser.parseString(trimmed);
+                if (element.isJsonArray()) {
+                    return convertJsonElement(element);
+                }
+            } catch (JsonSyntaxException | IllegalStateException e) {
+                // Bare array items are supported by converting the contents to strings.
+            }
+
+            String content = trimmed.substring(1, trimmed.length() - 1).trim();
+            if (content.isEmpty()) {
+                return List.of();
+            }
+
+            List<Object> result = new ArrayList<>();
+            for (String item : splitTopLevel(content, ',')) {
+                if (!item.isBlank()) {
+                    result.add(parseParameterValue(item));
+                }
+            }
+            return result;
+        }
+
+        if (trimmed.startsWith("{") || trimmed.startsWith("\"")
+                || trimmed.matches("[-+]?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][-+]?\\d+)?") || "true".equals(trimmed)
+                || "false".equals(trimmed) || "null".equals(trimmed)) {
+            try {
+                return convertJsonElement(JsonParser.parseString(trimmed));
+            } catch (JsonSyntaxException | IllegalStateException e) {
+                // Fall through to a plain string for malformed or non-JSON values.
+            }
+        }
+        return trimmed;
+    }
+
+    private static Object convertJsonElement(JsonElement element) {
+        if (element.isJsonNull()) {
+            return "";
+        }
+        if (element.isJsonPrimitive()) {
+            JsonPrimitive primitive = element.getAsJsonPrimitive();
+            if (primitive.isBoolean()) {
+                return primitive.getAsBoolean();
+            }
+            if (primitive.isNumber()) {
+                BigDecimal number = primitive.getAsBigDecimal();
+                if (number.stripTrailingZeros().scale() <= 0) {
+                    try {
+                        return number.intValueExact();
+                    } catch (ArithmeticException ignored) {
+                        try {
+                            return number.longValueExact();
+                        } catch (ArithmeticException ignoredToo) {
+                            return number.toPlainString();
+                        }
+                    }
+                }
+                return number.doubleValue();
+            }
+            if (primitive.isString()) {
+                return primitive.getAsString();
+            }
+        }
+        if (element.isJsonArray()) {
+            JsonArray array = element.getAsJsonArray();
+            List<Object> result = new ArrayList<>(array.size());
+            for (JsonElement item : array) {
+                result.add(convertJsonElement(item));
+            }
+            return result;
+        }
+        if (element.isJsonObject()) {
+            JsonObject object = element.getAsJsonObject();
+            Map<String, Object> result = new HashMap<>();
+            object.entrySet().forEach(entry -> result.put(entry.getKey(), convertJsonElement(entry.getValue())));
+            return result;
+        }
+        return "";
     }
 
     /**
