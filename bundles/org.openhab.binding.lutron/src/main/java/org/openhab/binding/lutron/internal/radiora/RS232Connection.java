@@ -108,6 +108,28 @@ public class RS232Connection implements RadioRAConnection, SerialPortEventListen
         }
     }
 
+    private void handleMessage(String message) {
+        try {
+            logger.debug("Msg Received: {}", message);
+            RadioRAFeedback feedback = parser.parse(message);
+
+            if (feedback != null) {
+                logger.debug("Msg Parsed as {}", feedback.getClass().getName());
+                RadioRAFeedbackListener listener = this.listener;
+                if (listener != null) {
+                    listener.handleRadioRAFeedback(feedback);
+                } else {
+                    logger.debug("Cannot handle feedback message. Listener is null.");
+                }
+            }
+            logger.debug("Finished handling feedback");
+        } catch (RuntimeException e) {
+            // Keeps the serial driver's event thread running and the rest of the burst handled. Malformed input is
+            // dropped by the parser, so reaching this means a bug in a handler.
+            logger.warn("Error while handling RS232 message [{}]", message, e);
+        }
+    }
+
     @Override
     public void serialEvent(SerialPortEvent ev) {
         switch (ev.getEventType()) {
@@ -119,20 +141,14 @@ public class RS232Connection implements RadioRAConnection, SerialPortEventListen
                         return;
                     }
 
-                    String message = inputReader.readLine();
-                    logger.debug("Msg Received: {}", message);
-                    RadioRAFeedback feedback = parser.parse(message);
-
-                    if (feedback != null) {
-                        logger.debug("Msg Parsed as {}", feedback.getClass().getName());
-                        RadioRAFeedbackListener listener = this.listener;
-                        if (listener != null) {
-                            listener.handleRadioRAFeedback(feedback);
-                        } else {
-                            logger.debug("Cannot handle feedback message. Listener is null.");
+                    // readLine() buffers the whole burst, and no further event comes for lines already buffered
+                    while (inputReader.ready()) {
+                        String line = inputReader.readLine();
+                        if (line == null) {
+                            break;
                         }
+                        handleMessage(line);
                     }
-                    logger.debug("Finished handling feedback");
                 } catch (IOException e) {
                     logger.debug("IOException occurred", e);
                 }
