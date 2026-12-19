@@ -19,6 +19,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -35,6 +36,8 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.thing.type.ChannelTypeUID;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.TimeSeries;
 import org.openhab.core.types.UnDefType;
@@ -56,6 +59,8 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
 
     private final Logger logger = LoggerFactory.getLogger(EvccForecastHandler.class);
     private final String subType;
+    private JsonArray cachedSolarTimeseries = new JsonArray();
+    private @Nullable Float solarScale;
 
     public EvccForecastHandler(Thing thing, ChannelTypeRegistry channelTypeRegistry) {
         super(thing, channelTypeRegistry);
@@ -70,8 +75,15 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
             endpoint = handler.getBaseURL();
             handler.register(this);
             MessageRouter router = handler.getMessageRouter();
-            router.registerRoute(new HandlerRoute(JSON_KEY_FORECAST, new JsonPathExtraction("$." + subType), this,
-                    JSON_KEY_FORECAST));
+            if (JSON_KEY_SOLAR.equals(subType)) {
+                router.registerRoute(
+                        new HandlerRoute(JSON_KEY_FORECAST, new JsonPathExtraction("$.solar"), this, JSON_KEY_SOLAR));
+                router.registerRoute(new HandlerRoute(JSON_KEY_FORECAST, new JsonPathExtraction("$.solarDetails"), this,
+                        "solarDetails"));
+            } else {
+                router.registerRoute(
+                        new HandlerRoute(JSON_KEY_FORECAST, new JsonPathExtraction("$." + subType), this, subType));
+            }
         });
     }
 
@@ -105,13 +117,13 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
             }
             case JSON_KEY_SOLAR -> {
                 forecastArray = extractCorrespondingForecast(state);
-                JsonObject solar = state.getAsJsonObject(JSON_KEY_FORECAST).getAsJsonObject(subType);
-                modifyJSON(solar);
-                createChannelsAndSetStatesFromApiResponse(solar);
-                createForecastChannel(getThingKey(subType));
-                float scale = solar.get(JSON_KEY_SCALE).getAsFloat();
-                propagate(forecastArray, getThingKey("scaled"),
-                        obj -> parseScaledForecast(obj, getThingKey(subType), scale), scale);
+                cachedSolarTimeseries = forecastArray.deepCopy();
+                solarScale = null;
+                JsonObject forecast = state.getAsJsonObject(JSON_KEY_FORECAST);
+                JsonObject normalizedDetails = normalizeSolarDetails(forecast);
+                createChannelsAndSetStatesFromApiResponse(normalizedDetails);
+                createForecastChannel(getThingKey(subType), getThingKey("scaled"));
+                propagateScaledForecast();
             }
             default -> {
                 logger.warn("Unknown forecast type: {}", subType);
@@ -123,16 +135,23 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
         updateStatus(ThingStatus.ONLINE);
     }
 
-    private void createForecastChannel(String thingKey) {
-        ChannelUID channelUID = new ChannelUID(thing.getUID(), thingKey);
-        if (thing.getChannel(channelUID) == null) {
+    private void createForecastChannel(String... thingKeys) {
+        List<Channel> channels = new ArrayList<>(thing.getChannels());
+        boolean changed = false;
+        for (String thingKey : thingKeys) {
+            ChannelUID channelUID = new ChannelUID(thing.getUID(), thingKey);
+            if (channels.stream().anyMatch(channel -> channel.getUID().equals(channelUID))) {
+                continue;
+            }
             ChannelTypeUID channelTypeUID = new ChannelTypeUID(BINDING_ID, thingKey);
             String acceptedItemType = getAcceptedItemType(thingKey);
             String label = getChannelLabel(thingKey);
             Channel channel = ChannelBuilder.create(channelUID).withLabel(label).withType(channelTypeUID)
                     .withAcceptedItemType(acceptedItemType).build();
-            List<Channel> channels = new ArrayList<>(thing.getChannels());
             channels.add(channel);
+            changed = true;
+        }
+        if (changed) {
             updateThing(editThing().withChannels(channels).build());
         }
     }
@@ -154,23 +173,124 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
             return new JsonArray();
         }
         if (JSON_KEY_SOLAR.equals(subType)) {
-            JsonObject solarObject = state.getAsJsonObject(JSON_KEY_FORECAST).getAsJsonObject(subType);
-            return solarObject.has("timeseries") ? solarObject.getAsJsonArray("timeseries") : new JsonArray();
+            JsonElement solar = state.getAsJsonObject(JSON_KEY_FORECAST).get(subType);
+            if (solar.isJsonArray()) {
+                return solar.getAsJsonArray();
+            }
+            if (solar.isJsonObject()) {
+                JsonObject solarObject = solar.getAsJsonObject();
+                return solarObject.has("timeseries") && solarObject.get("timeseries").isJsonArray()
+                        ? solarObject.getAsJsonArray("timeseries")
+                        : new JsonArray();
+            }
+            return new JsonArray();
         } else {
             return state.getAsJsonObject(JSON_KEY_FORECAST).getAsJsonArray(subType);
         }
     }
 
-    private void modifyJSON(JsonObject state) {
+    private JsonObject normalizeSolarDetails(JsonObject forecast) {
+        if (forecast.has("solarDetails") && forecast.get("solarDetails").isJsonObject()) {
+            return normalizeSolarDetailsObject(forecast.getAsJsonObject("solarDetails"));
+        }
+        if (forecast.has(JSON_KEY_SOLAR) && forecast.get(JSON_KEY_SOLAR).isJsonObject()) {
+            return normalizeLegacySolarDetails(forecast.getAsJsonObject(JSON_KEY_SOLAR));
+        }
+        return new JsonObject();
+    }
+
+    private JsonObject normalizeLegacySolarDetails(JsonObject solar) {
+        JsonObject normalized = new JsonObject();
+        if (solar.has(JSON_KEY_SCALE) && solar.get(JSON_KEY_SCALE).isJsonPrimitive()) {
+            solarScale = solar.get(JSON_KEY_SCALE).getAsFloat();
+            normalized.addProperty(JSON_KEY_SCALE, solarScale);
+        }
         for (String key : List.of(JSON_KEY_TODAY, JSON_KEY_TOMORROW, JSON_KEY_DAY_AFTER_TOMORROW)) {
-            if (state.has(key) && state.get(key) instanceof JsonObject obj) {
-                JsonElement completeEl = obj.get("complete");
-                // If "complete" is false, drop the accumulated energy data for that day since it is incomplete
-                if (completeEl instanceof JsonPrimitive primitive && primitive.isBoolean()
-                        && primitive.getAsBoolean()) {
-                    state.add(key, obj.get(JSON_KEY_ENERGY));
+            if (!solar.has(key) || !solar.get(key).isJsonObject()) {
+                continue;
+            }
+            JsonObject day = solar.getAsJsonObject(key);
+            JsonElement complete = day.get("complete");
+            if (complete != null && complete.isJsonPrimitive() && complete.getAsBoolean() && day.has(JSON_KEY_ENERGY)) {
+                normalized.add(key, day.get(JSON_KEY_ENERGY).deepCopy());
+            }
+        }
+        return normalized;
+    }
+
+    private JsonObject normalizeSolarDetailsObject(JsonObject details) {
+        JsonObject normalized = normalizeLegacySolarDetails(details);
+        if (!details.has("days") || !details.get("days").isJsonArray()) {
+            return normalized;
+        }
+
+        JsonArray days = details.getAsJsonArray("days");
+        JsonObject today = solarDay(days, 0);
+        if (today != null) {
+            if (today.has("remaining") && today.get("remaining").isJsonPrimitive()) {
+                normalized.add(JSON_KEY_TODAY, today.get("remaining").deepCopy());
+            } else if (today.has(JSON_KEY_ENERGY) && today.get(JSON_KEY_ENERGY).isJsonPrimitive()) {
+                normalized.add(JSON_KEY_TODAY, today.get(JSON_KEY_ENERGY).deepCopy());
+            }
+        }
+        JsonObject tomorrow = solarDay(days, 1);
+        if (tomorrow != null && isCompleteDay(tomorrow) && tomorrow.has(JSON_KEY_ENERGY)
+                && tomorrow.get(JSON_KEY_ENERGY).isJsonPrimitive()) {
+            normalized.add(JSON_KEY_TOMORROW, tomorrow.get(JSON_KEY_ENERGY).deepCopy());
+        }
+        JsonObject dayAfterTomorrow = solarDay(days, 2);
+        if (dayAfterTomorrow != null && isCompleteDay(dayAfterTomorrow) && dayAfterTomorrow.has(JSON_KEY_ENERGY)
+                && dayAfterTomorrow.get(JSON_KEY_ENERGY).isJsonPrimitive()) {
+            normalized.add(JSON_KEY_DAY_AFTER_TOMORROW, dayAfterTomorrow.get(JSON_KEY_ENERGY).deepCopy());
+        }
+        return normalized;
+    }
+
+    private boolean isCompleteDay(JsonObject day) {
+        return day.has("complete") && day.get("complete").isJsonPrimitive() && day.get("complete").getAsBoolean();
+    }
+
+    private @Nullable JsonObject solarDay(JsonArray days, int offset) {
+        // evcc publishes consecutive days starting with its own local today; timestamps do not carry a timezone.
+        return offset < days.size() && days.get(offset).isJsonObject() ? days.get(offset).getAsJsonObject() : null;
+    }
+
+    private void propagateScaledForecast() {
+        Float scale = solarScale;
+        if (scale != null && !cachedSolarTimeseries.isEmpty()) {
+            propagate(cachedSolarTimeseries, getThingKey("scaled"),
+                    obj -> parseScaledForecast(obj, getThingKey(subType), scale), scale);
+        }
+    }
+
+    private void updateSolarDetails(JsonObject details) {
+        JsonObject normalized = normalizeSolarDetailsObject(details);
+        updateOnlyPresentChannels(normalized);
+        for (String key : List.of(JSON_KEY_TODAY, JSON_KEY_TOMORROW, JSON_KEY_DAY_AFTER_TOMORROW)) {
+            if (!normalized.has(key)) {
+                ChannelUID uid = new ChannelUID(thing.getUID(), getThingKey(key));
+                if (isLinked(uid)) {
+                    updateStateIfChanged(uid, UnDefType.UNDEF);
                 }
             }
+        }
+        if (solarScale == null) {
+            for (String key : List.of(JSON_KEY_SCALE, "scaled")) {
+                ChannelUID uid = new ChannelUID(thing.getUID(), getThingKey(key));
+                if (isLinked(uid)) {
+                    updateStateIfChanged(uid, UnDefType.UNDEF);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void handleCommand(ChannelUID channelUID, Command command) {
+        if (JSON_KEY_SOLAR.equals(subType) && command instanceof RefreshType) {
+            Optional.ofNullable(bridgeHandler)
+                    .ifPresent(handler -> initializeThingFromLatestState(handler.getCachedEvccState()));
+        } else {
+            super.handleCommand(channelUID, command);
         }
     }
 
@@ -195,15 +315,28 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
     public void handleUpdate(String key, JsonElement value) {
         logger.trace("Forecast handler {} received update for key '{}'", subType, key);
         JsonArray forecastArray;
-        if ("solar".equals(subType) && value instanceof JsonObject solar) {
-            forecastArray = solar.has("timeseries") ? solar.getAsJsonArray("timeseries") : new JsonArray();
-            modifyJSON(solar);
-            // Republish the scalar/aggregate channels (scale, today, tomorrow, dayAfterTomorrow) so
-            // that partial updates keep them in sync, not just the initial full-state snapshot.
-            createChannelsAndSetStatesFromApiResponse(solar);
-            float scale = solar.get(JSON_KEY_SCALE).getAsFloat();
-            propagate(forecastArray, getThingKey("scaled"),
-                    obj -> parseScaledForecast(obj, getThingKey(subType), scale), scale);
+        if ("solar".equals(subType) && "solarDetails".equals(key) && (value.isJsonObject() || value.isJsonNull())) {
+            Float previousScale = solarScale;
+            solarScale = null;
+            updateSolarDetails(value.isJsonObject() ? value.getAsJsonObject() : new JsonObject());
+            if (!Objects.equals(previousScale, solarScale)) {
+                propagateScaledForecast();
+            }
+            logger.trace("Forecast handler {} updated successfully", subType);
+            updateStatus(ThingStatus.ONLINE);
+            return;
+        } else if ("solar".equals(subType) && "solar".equals(key) && value.isJsonArray()) {
+            cachedSolarTimeseries = value.getAsJsonArray().deepCopy();
+            forecastArray = cachedSolarTimeseries;
+            propagateScaledForecast();
+        } else if ("solar".equals(subType) && value instanceof JsonObject solar) {
+            forecastArray = solar.has("timeseries") && solar.get("timeseries").isJsonArray()
+                    ? solar.getAsJsonArray("timeseries")
+                    : new JsonArray();
+            cachedSolarTimeseries = forecastArray.deepCopy();
+            solarScale = null;
+            updateSolarDetails(solar);
+            propagateScaledForecast();
         } else if (value instanceof JsonArray forecast) {
             forecastArray = forecast;
         } else {

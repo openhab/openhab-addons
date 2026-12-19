@@ -14,20 +14,32 @@ package org.openhab.binding.evcc.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.evcc.internal.EvccBindingConstants;
 import org.openhab.binding.evcc.internal.handler.routing.FixedValueExtraction;
 import org.openhab.binding.evcc.internal.handler.routing.HandlerRoute;
 import org.openhab.binding.evcc.internal.handler.routing.JsonPathExtraction;
 import org.openhab.binding.evcc.internal.handler.routing.LoadpointStateTransformer;
+import org.openhab.binding.evcc.internal.handler.routing.PlanExtraction;
 import org.openhab.binding.evcc.internal.handler.routing.StateTransformer;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
@@ -119,6 +131,67 @@ class EvccBridgeHandlerTest {
     @BeforeEach
     void setUp() {
         bridgeHandler = newBridgeHandler();
+    }
+
+    @Test
+    void periodicRefreshRequestsFilteredStateAndKeepsExpectedShape() throws Exception {
+        ContentResponse response = mock(ContentResponse.class);
+        when(response.getStatus()).thenReturn(200);
+        when(response.getContentAsString()).thenReturn("""
+                {"vehicles":{"car":{"plan":{"soc":80},"repeatingPlans":[{"active":true}]}},
+                 "statistics":{"total":{"chargedKWh":42}}}
+                """);
+        HttpClient client = mock(HttpClient.class);
+        Request request = mock(Request.class, RETURNS_SELF);
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        HttpClientFactory factory = mock(HttpClientFactory.class);
+        when(factory.getCommonHttpClient()).thenReturn(client);
+        EvccBridgeHandler bridge = new EvccBridgeHandler(mock(Bridge.class), factory, mock(TranslationProvider.class),
+                mock(LocaleProvider.class));
+        bridge.requestQueue.start();
+        try {
+            JsonObject snapshot = bridge.fetchStateSnapshot();
+            ArgumentCaptor<String> url = ArgumentCaptor.forClass(String.class);
+            verify(client).newRequest(url.capture());
+            String query = URI.create("http://localhost" + url.getValue()).getRawQuery();
+            assertEquals("jq=with_entries(select(.key == \"vehicles\" or .key == \"statistics\"))",
+                    URLDecoder.decode(query, StandardCharsets.UTF_8));
+            assertEquals(42,
+                    snapshot.getAsJsonObject("statistics").getAsJsonObject("total").get("chargedKWh").getAsInt());
+            assertEquals(80, Objects.requireNonNull(new PlanExtraction("car", 0).extract(snapshot)).getAsJsonObject()
+                    .get("soc").getAsInt());
+            assertEquals(true, Objects.requireNonNull(new PlanExtraction("car", 1).extract(snapshot)).getAsJsonObject()
+                    .get("active").getAsBoolean());
+        } finally {
+            bridge.requestQueue.stop();
+        }
+    }
+
+    @Test
+    void failedFilteredRequestFallsBackToWebsocketCache() throws Exception {
+        ContentResponse response = mock(ContentResponse.class);
+        when(response.getStatus()).thenReturn(400);
+        when(response.getContentAsString()).thenReturn("{\"error\":\"invalid filter\"}");
+        HttpClient client = mock(HttpClient.class);
+        Request request = mock(Request.class, RETURNS_SELF);
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        HttpClientFactory factory = mock(HttpClientFactory.class);
+        when(factory.getCommonHttpClient()).thenReturn(client);
+        EvccBridgeHandler bridge = new EvccBridgeHandler(mock(Bridge.class), factory, mock(TranslationProvider.class),
+                mock(LocaleProvider.class));
+        JsonObject statistics = new JsonObject();
+        statistics.addProperty("value", 42);
+        JsonObject delta = new JsonObject();
+        delta.add("statistics", statistics);
+        bridge.onPartialUpdate(delta);
+        bridge.requestQueue.start();
+        try {
+            assertEquals(statistics, bridge.fetchStateSnapshot().getAsJsonObject("statistics"));
+        } finally {
+            bridge.requestQueue.stop();
+        }
     }
 
     private void partialUpdate(String key, JsonElement value) {
