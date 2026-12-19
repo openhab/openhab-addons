@@ -103,6 +103,12 @@ public class RefreshServiceTest {
         return captor.getValue();
     }
 
+    private Runnable connectedCallbackOf(Connection connection) {
+        ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
+        verify(connection).connected(captor.capture());
+        return captor.getValue();
+    }
+
     private void completeGroupContentsRequest(int index) throws Exception {
         BufferingResponseListener listener = (BufferingResponseListener) groupContentRequests.get(index);
         Response response = mock(Response.class);
@@ -186,41 +192,53 @@ public class RefreshServiceTest {
     }
 
     @Test
-    public void stopWhileTheConnectionIsStillConnectingDisconnectsIt() {
+    public void connectionIsStoppedOnceItIsConnectedIfStoppedWhileStillConnecting() {
         start();
         Connection connection = connections.get(0);
-        // signalr4j 2.0.4 fails like this while the connection is still negotiating its transport
-        doThrow(new NullPointerException()).when(connection).stop();
+        when(connection.getState()).thenReturn(ConnectionState.Connecting);
 
         refreshService.stop();
 
-        verify(connection).disconnect();
+        // signalr4j 2.0.4 can neither stop nor disconnect a connection that is still connecting
+        verify(connection, never()).stop();
+        verify(connection, never()).disconnect();
+
+        connectedCallbackOf(connection).run();
+
+        verify(connection).stop();
+        verify(connection, never()).send(anyString());
     }
 
     @Test
-    public void startAfterAFailedStopStartsANewConnection() throws Exception {
-        start();
-        doThrow(new NullPointerException()).when(connections.get(0)).stop();
-        refreshService.stop();
-
-        start();
-        completeGroupContentsRequest(1);
-
-        verify(connections.get(1)).start();
-    }
-
-    @Test
-    public void restartWhileThePreviousConnectionIsStillConnectingInitializesTheNewRun() throws Exception {
+    public void restartWhileThePreviousConnectionIsStillConnectingStartsTheNewConnection() throws Exception {
         start();
         Connection previous = connections.get(0);
-        doThrow(new NullPointerException()).when(previous).stop();
+        when(previous.getState()).thenReturn(ConnectionState.Connecting);
 
         start();
-
-        verify(previous).disconnect();
         completeGroupContentsRequest(1);
+
+        verify(previous, never()).stop();
+        verify(previous, never()).disconnect();
         verify(initializationDone).accept(any(), any());
         verify(connections.get(1)).start();
+
+        connectedCallbackOf(previous).run();
+
+        verify(previous).stop();
+        verify(previous, never()).send(anyString());
+    }
+
+    @Test
+    public void connectionOfTheCurrentRunSendsTheSessionOnceConnected() throws Exception {
+        start();
+        completeGroupContentsRequest(0);
+        Connection connection = connections.get(0);
+
+        connectedCallbackOf(connection).run();
+
+        verify(connection).send("session");
+        verify(connection, never()).stop();
     }
 
     @Test

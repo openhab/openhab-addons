@@ -146,15 +146,15 @@ public final class RefreshService implements AutoCloseable {
         }
     }
 
+    /**
+     * Stops a connection whose run is no longer current.
+     */
     private void stopConnection(Connection connection) {
-        try {
+        // signalr4j 2.0.4 cannot stop or disconnect a connection that is still connecting: stop() fails with a
+        // NullPointerException until a transport has been chosen, and disconnect() makes the transport selection try
+        // the next transport. Such a connection is stopped by its connected callback, or ends in Disconnected.
+        if (connection.getState() != ConnectionState.Connecting) {
             connection.stop();
-        } catch (NullPointerException e) {
-            // signalr4j 2.0.4 dereferences the abort future of its AutomaticTransport, which is null while the
-            // connection is still negotiating; the library then also ignores every further stop(), so the connection
-            // is dropped without aborting a transport
-            logger.trace("Stopping a connection that is still connecting failed, disconnecting it", e);
-            connection.disconnect();
         }
     }
 
@@ -200,6 +200,9 @@ public final class RefreshService implements AutoCloseable {
         signalRConnection.connected(() -> {
             if (isCurrent(run)) {
                 signalRConnection.send(run.sessionId);
+            } else {
+                // the run was replaced or stopped while the connection was still connecting, see stopConnection
+                signalRConnection.stop();
             }
         });
         signalRConnection.error(error -> logger.debug("SignalR error {}", error.getLocalizedMessage()));
