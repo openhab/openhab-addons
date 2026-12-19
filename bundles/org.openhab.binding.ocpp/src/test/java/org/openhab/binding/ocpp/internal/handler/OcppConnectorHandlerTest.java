@@ -187,6 +187,23 @@ class OcppConnectorHandlerTest {
     }
 
     @Test
+    void aLimitSentWhileDisposingIsNoDefaultProfile() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        startTransaction(7);
+        doAnswer(invocation -> {
+            command(CHANNEL_CHARGE_LIMIT, new QuantityType<>(10, Units.AMPERE));
+            return null;
+        }).when(chargePoint).unregisterConnector(1, handler);
+        clearInvocations(chargePoint);
+
+        handler.dispose();
+
+        verify(chargePoint, never()).send(argThat(
+                request -> request instanceof SetChargingProfileRequest profile && profile.getCsChargingProfiles()
+                        .getChargingProfilePurpose() == ChargingProfilePurposeType.TxDefaultProfile));
+    }
+
+    @Test
     void sessionEnergyIsPublishedAtStopAsMeterStopMinusMeterStart() {
         handler.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 100,
                 java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), 7);

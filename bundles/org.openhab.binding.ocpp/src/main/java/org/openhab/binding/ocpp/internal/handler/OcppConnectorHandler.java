@@ -317,6 +317,13 @@ public class OcppConnectorHandler extends BaseThingHandler {
             poll.cancel(false);
         }
         pendingPoll = null;
+        // Detached before the transaction is cleared, so a profile send still running cannot turn the session's
+        // limit into a persistent default.
+        OcppChargePointHandler parent = chargePoint;
+        chargePoint = null;
+        if (parent != null) {
+            parent.unregisterConnector(connectorId, this);
+        }
         synchronized (lock) {
             cancel(stuckTask);
             cancel(pendingFlush);
@@ -327,11 +334,6 @@ public class OcppConnectorHandler extends BaseThingHandler {
             // The next run recovers a still open transaction from the store.
             transactionId = null;
         }
-        OcppChargePointHandler parent = chargePoint;
-        if (parent != null) {
-            parent.unregisterConnector(connectorId, this);
-        }
-        chargePoint = null;
     }
 
     private @Nullable OcppChargePointHandler chargePointHandler() {
