@@ -14,6 +14,7 @@ package org.openhab.persistence.influxdb.internal.influx1;
 
 import static org.openhab.persistence.influxdb.internal.InfluxDBConstants.*;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.influxdb.exceptions.InfluxException;
+
+import okhttp3.Interceptor;
+import okhttp3.OkHttpClient;
+import okhttp3.Response;
 
 /**
  * Implementation of {@link InfluxDBRepository} for InfluxDB 1.0
@@ -73,7 +78,7 @@ public class InfluxDB1RepositoryImpl implements InfluxDBRepository {
     public boolean connect() {
         try {
             final InfluxDB createdClient = InfluxDBFactory.connect(configuration.getUrl(), configuration.getUser(),
-                    configuration.getPassword());
+                    configuration.getPassword(), new OkHttpClient.Builder().addInterceptor(this::detectTooLarge));
             createdClient.setDatabase(configuration.getDatabaseName());
             createdClient.setRetentionPolicy(configuration.getRetentionPolicy());
             createdClient.enableBatch(200, 100, TimeUnit.MILLISECONDS);
@@ -132,13 +137,38 @@ public class InfluxDB1RepositoryImpl implements InfluxDBRepository {
             currentClient.write(batchPoints);
         } catch (InfluxDBException e) {
             logger.debug("Writing to database failed", e);
-            return isRejectedPoints(e) ? WriteResult.rejected(String.valueOf(e.getMessage()))
-                    : WriteResult.retry(String.valueOf(e.getMessage()));
+            String message = String.valueOf(e.getMessage());
+            if (e.getCause() instanceof RequestTooLargeException) {
+                return WriteResult.tooLarge(message);
+            }
+            return isRejectedPoints(e) ? WriteResult.rejected(message) : WriteResult.retry(message);
         } catch (InfluxException e) {
             logger.debug("Writing to database failed", e);
             return WriteResult.retry(String.valueOf(e.getMessage()));
         }
         return WriteResult.SUCCESS;
+    }
+
+    /**
+     * influxdb-java does not expose the HTTP status, so a 413 answer to a write is turned into a
+     * {@link RequestTooLargeException}, which influxdb-java wraps in an {@link InfluxDBException}.
+     */
+    private Response detectTooLarge(Interceptor.Chain chain) throws IOException {
+        Response response = chain.proceed(chain.request());
+        if (response.code() == 413 && chain.request().url().encodedPath().endsWith("/write")) {
+            String body = response.peekBody(200).string();
+            response.close();
+            throw new RequestTooLargeException("HTTP 413 " + body);
+        }
+        return response;
+    }
+
+    private static class RequestTooLargeException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        RequestTooLargeException(String message) {
+            super(message);
+        }
     }
 
     /**
@@ -150,7 +180,9 @@ public class InfluxDB1RepositoryImpl implements InfluxDBRepository {
     private boolean isRejectedPoints(InfluxDBException e) {
         return e instanceof InfluxDBException.FieldTypeConflictException
                 || e instanceof InfluxDBException.UnableToParseException
-                || e instanceof InfluxDBException.PointsBeyondRetentionPolicyException;
+                || e instanceof InfluxDBException.PointsBeyondRetentionPolicyException
+                // a series or tag value limit was hit, the points of existing series have been written
+                || String.valueOf(e.getMessage()).contains("partial write: max-");
     }
 
     @Override
