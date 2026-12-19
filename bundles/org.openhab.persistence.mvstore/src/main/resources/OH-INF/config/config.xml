@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config-description:config-descriptions
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:config-description="https://openhab.org/schemas/config-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/config-description/v1.0.0
+		https://openhab.org/schemas/config-description-1.0.0.xsd">
+	<config-description uri="persistence:mvstore">
+		<parameter name="commitInterval" type="integer" unit="s" min="0" required="false">
+			<label>Commit Interval</label>
+			<description>Interval in seconds between batched commits to disk. Set to 0 to commit immediately on every store.
+				Positive values coalesce repeated item updates in memory and significantly reduce disk writes.</description>
+			<default>5</default>
+		</parameter>
+		<parameter name="compression" type="text" required="false">
+			<label>Compression</label>
+			<description>Chunk compression algorithm used by MVStore.</description>
+			<default>LZF</default>
+			<options>
+				<option value="NONE">None</option>
+				<option value="LZF">LZF (Fast)</option>
+				<option value="DEFLATE">Deflate (Smallest)</option>
+			</options>
+		</parameter>
+	</config-description>
+</config-description:config-descriptions>
