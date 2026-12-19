@@ -74,6 +74,7 @@ public class IPBridgeThingHandler extends KNXBridgeBaseThingHandler {
         // KNX secure is adding serious delay
         updateStatus(ThingStatus.UNKNOWN);
         applyMonitorBufferSize(getConfigAs(IPBridgeConfiguration.class).getMonitorBufferSize());
+        warnIfGroupActionsEnabled();
         synchronized (lifecycleLock) {
             long current = generation;
             initJob = scheduler.submit(() -> initializeLater(current));

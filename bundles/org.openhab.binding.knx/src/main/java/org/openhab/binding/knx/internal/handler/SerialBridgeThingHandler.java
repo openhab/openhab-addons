@@ -65,6 +65,7 @@ public class SerialBridgeThingHandler extends KNXBridgeBaseThingHandler {
                 this);
 
         updateStatus(ThingStatus.UNKNOWN);
+        warnIfGroupActionsEnabled();
         // delay actual initialization, allow for longer runtime of actual initialization
         initJob = scheduler.submit(this::initializeLater);
     }

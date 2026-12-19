@@ -35,6 +35,7 @@ The following configuration options are available:
 | apiToken        | The API Token which you configured during [Initial Bridge setup](https://nuki.io/en/support/bridge/bridge-setup/initial-bridge-setup/).                                                            | Required     |
 | manageCallbacks | Let the Nuki Binding manage the callbacks on the Nuki Bridge. It will add the required callback on the Nuki Bridge. If there are already 3 callbacks, it **will delete** the callback with ID `0`. | Default true |
 | secureToken     | Whether hashed token should be used when communicating with Nuki Bridge. If disabled, API token will be sent in plaintext with each request.                                                       | Default true |
+| timeout         | Maximum time in seconds to wait for a response to a single request to the Nuki Bridge. Lock actions are answered only after the lock has finished moving, so do not set this too low.              | Default 30   |
 
 ### Bridge discovery
 

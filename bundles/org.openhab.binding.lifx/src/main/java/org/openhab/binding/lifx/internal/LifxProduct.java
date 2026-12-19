@@ -86,30 +86,42 @@ public enum LifxProduct {
             new Upgrade(2, 80, new Features(TR_1500_9000))),
     PRODUCT_46(46, "LIFX BR30 Night Vision", new Features(TR_2500_9000, COLOR, INFRARED), //
             new Upgrade(2, 80, new Features(TR_1500_9000))),
-    PRODUCT_49(49, "LIFX Mini Color", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_50(50, "LIFX Mini White to Warm", new Features(TR_2500_9000), //
+    PRODUCT_49(49, "LIFX Mini Color", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_50(50, "LIFX Mini White to Warm", new Features(TR_1500_4000), //
+            new Upgrade(3, 42, new Features(TR_1500_6500)), //
             new Upgrade(3, 70, new Features(TR_1500_9000))),
     PRODUCT_51(51, "LIFX Mini White", new Features(TR_2700_2700)),
-    PRODUCT_52(52, "LIFX GU10", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_53(53, "LIFX GU10", new Features(TR_1500_9000, COLOR)),
+    PRODUCT_52(52, "LIFX GU10", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_53(53, "LIFX GU10", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
     PRODUCT_54(54, "LIFX GU10 White", new Features(TR_2700_2700)),
     PRODUCT_55(55, "LIFX Tile", new Features(TR_2500_9000, CHAIN, COLOR, MATRIX, TILE_EFFECT)),
     PRODUCT_56(56, "LIFX Beam", new Features(TR_2500_9000, COLOR, EXTENDED_MULTIZONE, MULTIZONE)),
-    PRODUCT_57(57, "LIFX Candle", new Features(TR_1500_9000, COLOR, MATRIX)),
-    PRODUCT_59(59, "LIFX Mini Color", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_60(60, "LIFX Mini White to Warm", new Features(TR_2500_9000), //
+    PRODUCT_57(57, "LIFX Candle", new Features(TR_2500_9000, COLOR, MATRIX), //
+            new Upgrade(3, 50, new Features(TR_1500_9000))),
+    PRODUCT_59(59, "LIFX Mini Color", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_60(60, "LIFX Mini White to Warm", new Features(TR_1500_4000), //
+            new Upgrade(3, 42, new Features(TR_1500_6500)), //
             new Upgrade(3, 70, new Features(TR_1500_9000))),
     PRODUCT_61(61, "LIFX Mini White", new Features(TR_2700_2700)),
-    PRODUCT_62(62, "LIFX A19", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_63(63, "LIFX BR30", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_64(64, "LIFX A19 Night Vision", new Features(TR_1500_9000, COLOR, INFRARED)),
-    PRODUCT_65(65, "LIFX BR30 Night Vision", new Features(TR_1500_9000, COLOR, INFRARED)),
+    PRODUCT_62(62, "LIFX A19", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 50, new Features(TR_1500_9000))),
+    PRODUCT_63(63, "LIFX BR30", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 50, new Features(TR_1500_9000))),
+    PRODUCT_64(64, "LIFX A19 Night Vision", new Features(TR_2500_9000, COLOR, INFRARED), //
+            new Upgrade(3, 50, new Features(TR_1500_9000))),
+    PRODUCT_65(65, "LIFX BR30 Night Vision", new Features(TR_2500_9000, COLOR, INFRARED), //
+            new Upgrade(3, 50, new Features(TR_1500_9000))),
     PRODUCT_66(66, "LIFX Mini White", new Features(TR_2700_2700)),
     PRODUCT_67(67, "LIFX Candle White to Warm", new Features(TR_2200_6500)),
-    PRODUCT_68(68, "LIFX Candle", new Features(TR_1500_9000, COLOR, MATRIX)),
+    PRODUCT_68(68, "LIFX Candle", new Features(TR_2500_9000, COLOR, MATRIX), //
+            new Upgrade(3, 50, new Features(TR_1500_9000))),
     PRODUCT_70(70, "LIFX Switch", new Features(BUTTONS, RELAYS)),
     PRODUCT_71(71, "LIFX Switch", new Features(BUTTONS, RELAYS)),
-    PRODUCT_72(72, "LIFX A19", new Features(TR_1500_9000, COLOR, EXTENDED_MULTIZONE)),
+    PRODUCT_72(72, "LIFX A19", new Features(TR_1500_9000, COLOR)),
     PRODUCT_81(81, "LIFX Candle White to Warm", new Features(TR_2200_6500)),
     PRODUCT_82(82, "LIFX Filament Clear", new Features(TR_2200_2200)),
     PRODUCT_84(84, "LIFX Switch", new Features(BUTTONS, RELAYS)),
@@ -118,24 +130,40 @@ public enum LifxProduct {
     PRODUCT_87(87, "LIFX Mini White", new Features(TR_2700_2700)),
     PRODUCT_88(88, "LIFX Mini White", new Features(TR_2700_2700)),
     PRODUCT_89(89, "LIFX Switch", new Features(BUTTONS, RELAYS)),
-    PRODUCT_90(90, "LIFX Clean", new Features(TR_1500_9000, COLOR, HEV)),
-    PRODUCT_91(91, "LIFX Color", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_92(92, "LIFX Color", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_93(93, "LIFX A19", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_94(94, "LIFX BR30", new Features(TR_1500_9000, COLOR)),
+    PRODUCT_90(90, "LIFX Clean", new Features(TR_2500_9000, COLOR, HEV), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_91(91, "LIFX Color", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_92(92, "LIFX Color", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_93(93, "LIFX A19", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_94(94, "LIFX BR30", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
     PRODUCT_96(96, "LIFX Candle White to Warm", new Features(TR_2200_6500)),
-    PRODUCT_97(97, "LIFX A19", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_98(98, "LIFX BR30", new Features(TR_1500_9000, COLOR)),
-    PRODUCT_99(99, "LIFX Clean", new Features(TR_1500_9000, COLOR, HEV)),
+    PRODUCT_97(97, "LIFX A19", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_98(98, "LIFX BR30", new Features(TR_2500_9000, COLOR), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_99(99, "LIFX Clean", new Features(TR_2500_9000, COLOR, HEV), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
     PRODUCT_100(100, "LIFX Filament Clear", new Features(TR_2200_2200)),
     PRODUCT_101(101, "LIFX Filament Amber", new Features(TR_2000_2000)),
     PRODUCT_102(102, "LIFX Filament Smokey", new Features(TR_2200_2200)),
-    PRODUCT_109(109, "LIFX A19 Night Vision", new Features(TR_1500_9000, COLOR, INFRARED)),
-    PRODUCT_110(110, "LIFX BR30 Night Vision", new Features(TR_1500_9000, COLOR, INFRARED)),
-    PRODUCT_111(111, "LIFX A19 Night Vision", new Features(TR_1500_9000, COLOR, INFRARED)),
-    PRODUCT_112(112, "LIFX BR30 Night Vision", new Features(TR_1500_9000, COLOR, INFRARED)),
-    PRODUCT_113(113, "LIFX Mini White to Warm", new Features(TR_1500_9000)),
-    PRODUCT_114(114, "LIFX Mini White to Warm", new Features(TR_1500_9000)),
+    PRODUCT_109(109, "LIFX A19 Night Vision", new Features(TR_2500_9000, COLOR, INFRARED), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_110(110, "LIFX BR30 Night Vision", new Features(TR_2500_9000, COLOR, INFRARED), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_111(111, "LIFX A19 Night Vision", new Features(TR_2500_9000, COLOR, INFRARED), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_112(112, "LIFX BR30 Night Vision", new Features(TR_2500_9000, COLOR, INFRARED), //
+            new Upgrade(3, 42, new Features(TR_1500_9000))),
+    PRODUCT_113(113, "LIFX Mini White to Warm", new Features(TR_1500_4000), //
+            new Upgrade(3, 42, new Features(TR_1500_6500)), //
+            new Upgrade(3, 70, new Features(TR_1500_9000))),
+    PRODUCT_114(114, "LIFX Mini White to Warm", new Features(TR_1500_4000), //
+            new Upgrade(3, 42, new Features(TR_1500_6500)), //
+            new Upgrade(3, 70, new Features(TR_1500_9000))),
     PRODUCT_115(115, "LIFX Switch", new Features(BUTTONS, RELAYS)),
     PRODUCT_116(116, "LIFX Switch", new Features(BUTTONS, RELAYS)),
     PRODUCT_117(117, "LIFX Z", new Features(TR_1500_9000, COLOR, EXTENDED_MULTIZONE, MULTIZONE), //
@@ -244,9 +272,9 @@ public enum LifxProduct {
     PRODUCT_206(206, "LIFX Neon", new Features(TR_1500_9000, COLOR, EXTENDED_MULTIZONE, MULTIZONE), //
             new Upgrade(4, 148, new Features(TR_1000_10000))),
     PRODUCT_207(207, "LIFX Everyday Lightstrip",
-            new Features(TR_2700_6500, BUTTONS, COLOR, EXTENDED_MULTIZONE, MULTIZONE)),
+            new Features(TR_2500_6500, BUTTONS, COLOR, EXTENDED_MULTIZONE, MULTIZONE)),
     PRODUCT_208(208, "LIFX Everyday Lightstrip",
-            new Features(TR_2700_6500, BUTTONS, COLOR, EXTENDED_MULTIZONE, MULTIZONE)),
+            new Features(TR_2500_6500, BUTTONS, COLOR, EXTENDED_MULTIZONE, MULTIZONE)),
     PRODUCT_211(211, "LIFX Everyday Outdoor Permanent",
             new Features(TR_2700_6500, COLOR, EXTENDED_MULTIZONE, MULTIZONE)),
     PRODUCT_213(213, "LIFX Outdoor Permanent", new Features(TR_1500_9000, COLOR, EXTENDED_MULTIZONE, MULTIZONE), //
@@ -277,6 +305,18 @@ public enum LifxProduct {
             new Upgrade(4, 148, new Features(TR_1000_10000))),
     PRODUCT_226(226, "LIFX Dimmer Switch", new Features(BUTTONS, RELAYS)),
     PRODUCT_229(229, "LIFX Round Path", new Features(TR_1000_10000, COLOR, MATRIX)),
+    PRODUCT_259(259, "LIFX Round Path", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_260(260, "LIFX Round Path", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_261(261, "LIFX Round Spot", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_262(262, "LIFX Round Spot", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_263(263, "LIFX Ultra Trio Floor Lamp", new Features(TR_1500_9000, BUTTONS, COLOR, MATRIX), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_264(264, "LIFX Ultra Trio Floor Lamp", new Features(TR_1500_9000, BUTTONS, COLOR, MATRIX), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
     PRODUCT_265(265, "LIFX Ceiling 13\"", new Features(TR_1500_9000, COLOR, MATRIX), //
             new Upgrade(4, 148, new Features(TR_1000_10000))),
     PRODUCT_266(266, "LIFX Ceiling 13\"", new Features(TR_1500_9000, COLOR, MATRIX), //
@@ -285,7 +325,36 @@ public enum LifxProduct {
             new Upgrade(4, 200, new Features(TR_1000_10000))),
     PRODUCT_268(268, "LIFX Mirror", new Features(TR_1500_9000, BUTTONS, COLOR, MATRIX), //
             new Upgrade(4, 148, new Features(TR_1000_10000))),
-    PRODUCT_300(300, "LIFX Everyday Outdoor Permanent", new Features(TR_2700_6500, COLOR, MULTIZONE));
+    PRODUCT_269(269, "LIFX Color", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_270(270, "LIFX Color", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_271(271, "LIFX Color", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_272(272, "LIFX Color", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_273(273, "LIFX Color", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_274(274, "LIFX Color", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_275(275, "LIFX Luna", new Features(TR_1500_9000, BUTTONS, COLOR, MATRIX), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_276(276, "LIFX Luna", new Features(TR_1500_9000, BUTTONS, COLOR, MATRIX), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_279(279, "LIFX Outdoor Permanent", new Features(TR_1500_9000, COLOR, EXTENDED_MULTIZONE, MULTIZONE), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_280(280, "LIFX A21 1600lm", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_281(281, "LIFX A21 1600lm", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_282(282, "LIFX PAR38", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_283(283, "LIFX PAR38", new Features(TR_1500_9000, COLOR), //
+            new Upgrade(4, 148, new Features(TR_1000_10000))),
+    PRODUCT_300(300, "LIFX Everyday Outdoor Permanent",
+            new Features(TR_2700_6500, COLOR, EXTENDED_MULTIZONE, MULTIZONE)),
+    PRODUCT_317(317, "LIFX Ultra Color", new Features(TR_1000_10000, COLOR)),
+    PRODUCT_318(318, "LIFX Ultra Color", new Features(TR_1000_10000, COLOR));
 
     /**
      * Enumerates the product features.
@@ -375,6 +444,11 @@ public enum LifxProduct {
          * 2200-6500K
          */
         TR_2200_6500(2200, 6500),
+
+        /**
+         * 2500-6500K
+         */
+        TR_2500_6500(2500, 6500),
 
         /**
          * 2500-9000K

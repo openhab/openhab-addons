@@ -19,6 +19,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 
@@ -37,6 +38,8 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -75,12 +78,14 @@ public class LocationHandler extends BaseThingHandler implements HandlerUtils {
     private void getConcentrations() {
         AirParifBridgeHandler apiHandler = getBridgeHandler(AirParifBridgeHandler.class);
         LocationConfiguration local = config;
-        long delay = 3600;
+        long delay = 10;
         if (apiHandler != null && local != null) {
             Route route = apiHandler.getConcentrations(local.location);
             if (route != null) {
-                int maxAlert = route.concentrations().stream().filter(conc -> conc.pollutant().hasUnit())
-                        .map(Concentration::getAlertLevel).max(Comparator.comparing(Integer::valueOf)).get();
+                State maxAlert = route.concentrations().stream().filter(conc -> conc.pollutant().hasUnit())
+                        .map(Concentration::getAlertLevel).filter(Objects::nonNull)
+                        .max(Comparator.comparing(Integer::valueOf)).map(ma -> (State) new DecimalType(ma))
+                        .orElse(UnDefType.NULL);
 
                 route.concentrations().stream().forEach(concentration -> {
                     Pollutant pollutant = concentration.pollutant();
@@ -89,17 +94,16 @@ public class LocationHandler extends BaseThingHandler implements HandlerUtils {
                     updateState(new ChannelUID(groupUID, CHANNEL_MESSAGE), concentration.getMessage());
                     if (!pollutant.hasUnit()) {
                         updateState(new ChannelUID(groupUID, CHANNEL_TIMESTAMP), concentration.getDate());
-                        updateState(new ChannelUID(groupUID, CHANNEL_ALERT), new DecimalType(maxAlert));
+                        updateState(new ChannelUID(groupUID, CHANNEL_ALERT),
+                                maxAlert != null ? maxAlert : UnDefType.NULL);
                     } else {
                         updateState(new ChannelUID(groupUID, CHANNEL_VALUE), concentration.getQuantity());
-                        updateState(new ChannelUID(groupUID, CHANNEL_ALERT),
-                                new DecimalType(concentration.getAlertLevel()));
+                        updateState(new ChannelUID(groupUID, CHANNEL_ALERT), concentration.getAlertState());
                     }
                 });
                 updateStatus(ThingStatus.ONLINE);
+                delay = 3600;
             }
-        } else {
-            delay = 10;
         }
         schedule(AQ_JOB, this::getConcentrations, Duration.ofSeconds(delay));
     }

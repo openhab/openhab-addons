@@ -89,8 +89,11 @@ public class KNXActions implements ThingActions {
             @ActionInput(name = "dpt", label = "@text/actionInputDptLabel", required = true) String dpt,
             @ActionInput(name = "value", label = "@text/actionInputValueLabel", required = true) String value) {
         KNXClient client = connectedClient();
+        if (client == null) {
+            return false;
+        }
         GroupAddress ga = parseGroupAddress(groupAddress);
-        if (client == null || ga == null) {
+        if (ga == null) {
             return false;
         }
         Type type = parseValue(dpt, value);
@@ -112,8 +115,11 @@ public class KNXActions implements ThingActions {
             @ActionInput(name = "groupAddress", label = "@text/actionInputGroupAddressLabel", required = true) String groupAddress,
             @ActionInput(name = "dpt", label = "@text/actionInputDptLabel", required = true) String dpt) {
         KNXClient client = connectedClient();
+        if (client == null) {
+            return false;
+        }
         GroupAddress ga = parseGroupAddress(groupAddress);
-        if (client == null || ga == null) {
+        if (ga == null) {
             return false;
         }
         if (DPTUtil.getAllowedTypes(dpt).isEmpty() || !hasTranslator(dpt)) {
@@ -132,8 +138,14 @@ public class KNXActions implements ThingActions {
         return ((KNXActions) actions).readGroup(groupAddress, dpt);
     }
 
+    // called first by both actions, so nothing is parsed or sent while they are disabled
     private @Nullable KNXClient connectedClient() {
         KNXBridgeBaseThingHandler handler = this.handler;
+        if (handler != null && !handler.isGroupActionsEnabled()) {
+            logger.warn(
+                    "KNX group actions are disabled, action skipped. They can be enabled with 'enableGroupActions' in the advanced bridge settings; read the security warning in the binding documentation first.");
+            return null;
+        }
         if (handler == null || !handler.getClient().isConnected()) {
             logger.warn("KNX bridge is not connected, action skipped");
             return null;

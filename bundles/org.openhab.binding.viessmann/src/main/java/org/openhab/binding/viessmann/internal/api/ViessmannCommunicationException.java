@@ -13,6 +13,7 @@
 package org.openhab.binding.viessmann.internal.api;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 /**
  * The {@link ViessmannCommunicationException} is thrown during GET or POST requests.
@@ -31,5 +32,9 @@ public class ViessmannCommunicationException extends Exception {
      */
     public ViessmannCommunicationException(String message) {
         super(message);
+    }
+
+    ViessmannCommunicationException(String message, @Nullable Throwable cause) {
+        super(message, cause);
     }
 }

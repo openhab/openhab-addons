@@ -15,8 +15,6 @@ package org.openhab.binding.nikohomecontrol.internal.handler;
 import static org.openhab.binding.nikohomecontrol.internal.NikoHomeControlBindingConstants.THREAD_NAME_PREFIX;
 
 import java.net.InetAddress;
-import java.util.HashMap;
-import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.nikohomecontrol.internal.protocol.nhc1.NikoHomeControlCommunication1;
@@ -65,22 +63,19 @@ public class NikoHomeControlBridgeHandler1 extends NikoHomeControlBridgeHandler 
 
     @Override
     protected void updateProperties() {
-        Map<String, String> properties = new HashMap<>(thing.getProperties());
-
         NikoHomeControlCommunication1 comm = (NikoHomeControlCommunication1) nhcComm;
-        if (comm != null) {
-            properties.put("softwareVersion", comm.getSystemInfo().getSwVersion());
-            properties.put("apiVersion", comm.getSystemInfo().getApi());
-            properties.put("language", comm.getSystemInfo().getLanguage());
-            properties.put("currency", comm.getSystemInfo().getCurrency());
-            properties.put("units", comm.getSystemInfo().getUnits());
-            properties.put("tzOffset", comm.getSystemInfo().getTz());
-            properties.put("dstOffset", comm.getSystemInfo().getDst());
-            properties.put("configDate", comm.getSystemInfo().getLastConfig());
-            properties.put("energyEraseDate", comm.getSystemInfo().getLastEnergyErase());
-            properties.put("connectionStartDate", comm.getSystemInfo().getTime());
-
-            thing.setProperties(properties);
+        if (comm == null) {
+            return;
         }
+        updateProperty("softwareVersion", comm.getSystemInfo().getSwVersion());
+        updateProperty("apiVersion", comm.getSystemInfo().getApi());
+        updateProperty("language", comm.getSystemInfo().getLanguage());
+        updateProperty("currency", comm.getSystemInfo().getCurrency());
+        updateProperty("units", comm.getSystemInfo().getUnits());
+        updateProperty("tzOffset", comm.getSystemInfo().getTz());
+        updateProperty("dstOffset", comm.getSystemInfo().getDst());
+        updateProperty("configDate", comm.getSystemInfo().getLastConfig());
+        updateProperty("energyEraseDate", comm.getSystemInfo().getLastEnergyErase());
+        updateProperty("connectionStartDate", comm.getSystemInfo().getTime());
     }
 }

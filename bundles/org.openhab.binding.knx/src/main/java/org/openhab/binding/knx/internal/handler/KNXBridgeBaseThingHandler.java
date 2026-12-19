@@ -34,6 +34,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.knx.internal.client.KNXClient;
 import org.openhab.binding.knx.internal.client.StatusUpdateCallback;
+import org.openhab.binding.knx.internal.config.BridgeConfiguration;
 import org.openhab.binding.knx.internal.monitor.TelegramMonitor;
 import org.openhab.binding.knx.internal.security.KeyringFacts;
 import org.openhab.binding.knx.internal.security.SecureSetupException;
@@ -179,6 +180,22 @@ public abstract class KNXBridgeBaseThingHandler extends BaseBridgeHandler implem
     /** {@return what the loaded keyring says about interfaces and secured group addresses, null without a keyring} */
     public @Nullable KeyringFacts getKeyringFacts() {
         return keyringFacts;
+    }
+
+    /**
+     * Whether the rule actions writeGroup and readGroup may run. Off by default: thing actions can also be executed
+     * through the REST API with user rights, which would bypass the group addresses the admin configured.
+     */
+    public boolean isGroupActionsEnabled() {
+        return getConfigAs(BridgeConfiguration.class).isEnableGroupActions();
+    }
+
+    protected void warnIfGroupActionsEnabled() {
+        if (isGroupActionsEnabled()) {
+            logger.warn(
+                    "Group actions are enabled on bridge {}. Any client with user access to the REST API can now write to and read from any group address. This is not recommended for daily use, disable 'enableGroupActions' when done.",
+                    thing.getUID());
+        }
     }
 
     /***

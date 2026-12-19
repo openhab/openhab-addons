@@ -31,6 +31,7 @@ public class BridgeConfiguration {
     private String keyringPassword = "";
     private int monitorBufferSize = TelegramMonitor.DEFAULT_BUFFER_SIZE;
     private boolean groupMonitorSend = false;
+    private boolean enableGroupActions = false;
 
     public int getAutoReconnectPeriod() {
         return autoReconnectPeriod;
@@ -68,5 +69,9 @@ public class BridgeConfiguration {
     /** {@return whether an administrator may send group telegrams from the add-on's page} */
     public boolean isGroupMonitorSend() {
         return groupMonitorSend;
+    }
+
+    public boolean isEnableGroupActions() {
+        return enableGroupActions;
     }
 }

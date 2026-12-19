@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
+import java.util.Locale;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -34,7 +35,7 @@ public class Rotation {
 
     public @Nullable DirectionType getDirection() {
         String direction = this.direction;
-        return Objects.nonNull(direction) ? DirectionType.valueOf(direction.toUpperCase()) : null;
+        return Objects.nonNull(direction) ? DirectionType.valueOf(direction.toUpperCase(Locale.ROOT)) : null;
     }
 
     public int getDuration() {

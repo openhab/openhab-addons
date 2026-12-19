@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -89,12 +90,18 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     private final Map<String, Set<ChannelUID>> entityToChannelsMap = new ConcurrentHashMap<>();
 
     private final Object registeredBridgeHandlerLock = new Object();
+    // Serializes bridge registration and unregistration with dispose so a disposed handler cannot remain registered.
+    // Bridge calls must not hold registeredBridgeHandlerLock because reconciliation calls getRequiredEntityIds(),
+    // which acquires that lock.
+    private final Object deviceHandlerRegistrationLock = new Object();
     private @Nullable HassBridgeBridgeHandler registeredBridgeHandler;
     private final Set<String> requiredEntityIds = new HashSet<>();
 
     private Set<String> lastLoggedMissingEntities = Set.of();
 
     private final AtomicBoolean isBuildingChannels = new AtomicBoolean(false);
+    private final AtomicReference<ChannelBuildRequest> pendingChannelBuild = new AtomicReference<>(
+            ChannelBuildRequest.NONE);
     private volatile boolean channelsInitialized = false;
     private volatile boolean disposed = false;
 
@@ -120,18 +127,21 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     @Override
     public void dispose() {
         this.disposed = true;
+        this.channelsInitialized = false;
 
         HassBridgeBridgeHandler handlerToUnregister = null;
         try {
-            synchronized (this.registeredBridgeHandlerLock) {
-                handlerToUnregister = registeredBridgeHandler;
-                registeredBridgeHandler = null;
-                requiredEntityIds.clear();
-                entityToChannelsMap.clear();
-            }
+            synchronized (this.deviceHandlerRegistrationLock) {
+                synchronized (this.registeredBridgeHandlerLock) {
+                    handlerToUnregister = registeredBridgeHandler;
+                    registeredBridgeHandler = null;
+                    requiredEntityIds.clear();
+                    entityToChannelsMap.clear();
+                }
 
-            if (handlerToUnregister != null) {
-                handlerToUnregister.unregisterDeviceHandler(this);
+                if (handlerToUnregister != null) {
+                    handlerToUnregister.unregisterDeviceHandler(this);
+                }
             }
 
             stateDescriptionProvider.removeThing(getThing().getUID());
@@ -283,7 +293,11 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
      * @param forceRebuild whether to force a rebuild of channels
      */
     private void buildChannels(boolean forceRebuild) {
-        if (disposed || getCallback() == null || !isBuildingChannels.compareAndSet(false, true)) {
+        if (disposed || getCallback() == null) {
+            return;
+        }
+        if (!isBuildingChannels.compareAndSet(false, true)) {
+            requestChannelBuild(forceRebuild);
             return;
         }
 
@@ -438,7 +452,33 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             }
         } finally {
             isBuildingChannels.set(false);
+            runPendingChannelBuild();
         }
+    }
+
+    private void requestChannelBuild(boolean forceRebuild) {
+        ChannelBuildRequest requested = forceRebuild ? ChannelBuildRequest.FORCE : ChannelBuildRequest.NORMAL;
+        pendingChannelBuild.accumulateAndGet(requested,
+                (pending, next) -> pending == ChannelBuildRequest.FORCE || next == ChannelBuildRequest.FORCE
+                        ? ChannelBuildRequest.FORCE
+                        : ChannelBuildRequest.NORMAL);
+
+        if (!isBuildingChannels.get()) {
+            runPendingChannelBuild();
+        }
+    }
+
+    private void runPendingChannelBuild() {
+        ChannelBuildRequest requested = pendingChannelBuild.getAndSet(ChannelBuildRequest.NONE);
+        if (requested != ChannelBuildRequest.NONE && !disposed && getCallback() != null) {
+            buildChannels(requested == ChannelBuildRequest.FORCE);
+        }
+    }
+
+    private enum ChannelBuildRequest {
+        NONE,
+        NORMAL,
+        FORCE
     }
 
     /**
@@ -535,14 +575,18 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             }
         }
 
-        // Call bridge methods outside synchronized block to prevent lock inversion deadlock
-        if (bridgeChanged) {
-            if (oldBridgeHandler != null) {
+        synchronized (this.deviceHandlerRegistrationLock) {
+            if (bridgeChanged && oldBridgeHandler != null) {
                 oldBridgeHandler.unregisterDeviceHandler(this);
             }
-            bridgeHandler.registerDeviceHandler(this);
-        } else if (entitiesChanged) {
-            bridgeHandler.notifyEntityMappingsChanged();
+
+            synchronized (this.registeredBridgeHandlerLock) {
+                if (disposed || !Objects.equals(registeredBridgeHandler, bridgeHandler)) {
+                    return;
+                }
+            }
+
+            bridgeHandler.registerDeviceHandler(this, entitiesChanged);
         }
     }
 
@@ -553,7 +597,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
      * @return set of required entity IDs
      */
     public Set<String> getRequiredEntityIds() {
-        synchronized (registeredBridgeHandlerLock) {
+        synchronized (this.registeredBridgeHandlerLock) {
             return Set.copyOf(requiredEntityIds);
         }
     }

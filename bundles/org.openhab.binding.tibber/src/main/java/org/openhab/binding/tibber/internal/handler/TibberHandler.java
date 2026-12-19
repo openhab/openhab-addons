@@ -108,6 +108,7 @@ import com.google.gson.JsonSyntaxException;
  * @author Bernd Weymann - Add history support
  * @author Bernd Weymann - Add history channel group
  * @author Bernd Weymann - Add stale history refresh and live history values
+ * @author Leo Siepel - Preserve live connection and history update status
  */
 @NonNullByDefault
 public class TibberHandler extends BaseThingHandler implements TibberHistoryListener {
@@ -135,12 +136,14 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
     private @Nullable ScheduledFuture<?> watchdog;
     private @Nullable ScheduledCompletableFuture<?> cronDaily;
     private @Nullable ScheduledCompletableFuture<?> cronHistory;
-    private @Nullable TibberWebsocket webSocket;
+    private volatile @Nullable TibberWebsocket webSocket;
+    private @Nullable String priceUpdateError;
+    private @Nullable String historyUpdateStatus;
     private @Nullable Boolean realtimeEnabled;
     private @Nullable String currencyUnit;
     private Object calculatorLock = new Object();
     private int retryCounter = 0;
-    private boolean isDisposed = true;
+    private volatile boolean isDisposed = true;
     private boolean historyStarted;
     protected @Nullable TibberHistory history;
 
@@ -248,7 +251,11 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
 
     @Override
     public void initialize() {
-        isDisposed = false;
+        synchronized (this) {
+            priceUpdateError = null;
+            historyUpdateStatus = null;
+            isDisposed = false;
+        }
         tibberConfig = getConfigAs(TibberConfiguration.class);
         if (tibberConfig.homeid.isBlank() || tibberConfig.token.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/status.configuration-error");
@@ -286,7 +293,9 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
 
     @Override
     public void dispose() {
-        isDisposed = true;
+        synchronized (this) {
+            isDisposed = true;
+        }
 
         ScheduledCompletableFuture<?> cronDaily = this.cronDaily;
         if (cronDaily != null) {
@@ -307,10 +316,10 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
         this.watchdog = null;
 
         TibberWebsocket webSocket = this.webSocket;
-        if (webSocket != null) {
-            webSocket.stop();
-        }
         this.webSocket = null;
+        if (webSocket != null) {
+            webSocket.close();
+        }
 
         TibberHistory history = this.history;
         if (history != null) {
@@ -381,7 +390,6 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
 
     private void initializeTibberCustomer(JsonObject initalJson) {
         managePriceChannels(true);
-        updateStatus(ThingStatus.ONLINE);
 
         // check if currency is supported
         String currencyCode = initalJson.get("currency").getAsString();
@@ -395,6 +403,7 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
 
         // create websocket and watchdog
         webSocket = new TibberWebsocket(this, tibberConfig, httpClient);
+        updateConnectionStatus();
         watchdog = scheduler.scheduleWithFixedDelay(this::watchdog, 0, 1, TimeUnit.MINUTES);
 
         // start cron update for new spot prices
@@ -410,9 +419,9 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
 
     private void initializePulseUser() {
         managePriceChannels(false);
-        updateStatus(ThingStatus.ONLINE);
         // create websocket and watchdog
         webSocket = new TibberWebsocket(this, tibberConfig, httpClient);
+        updateConnectionStatus();
         watchdog = scheduler.scheduleWithFixedDelay(this::watchdog, 0, 1, TimeUnit.MINUTES);
 
         // An existing channel link is not replayed to a handler which is initialized after the link
@@ -457,25 +466,61 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
 
     private void watchdog() {
         TibberWebsocket webSocket = this.webSocket;
+        if (isDisposed || webSocket == null) {
+            return;
+        }
         if (realtimeChannelsLinked() && isRealtimeEnabled()) {
-            if (webSocket != null) {
-                if (!webSocket.isConnected()) {
-                    webSocket.start();
-                } else {
-                    webSocket.ping();
-                }
+            if (webSocket.isConnected()) {
+                webSocket.ping();
             } else {
-                this.webSocket = webSocket = new TibberWebsocket(this, tibberConfig, httpClient);
                 webSocket.start();
             }
         } else {
-            if (webSocket != null) {
-                if (webSocket.isConnected()) {
-                    webSocket.stop();
-                }
-            } else {
-                logger.trace("Websocket is kept offline - either feature disabled ({}) or channel not linked ({})",
-                        isRealtimeEnabled(), realtimeChannelsLinked());
+            webSocket.stop();
+        }
+    }
+
+    public synchronized void liveConnectionStatusChanged(TibberWebsocket source) {
+        if (source.equals(webSocket)) {
+            updateConnectionStatus();
+        }
+    }
+
+    private synchronized void setPriceUpdateError(@Nullable String failure) {
+        if (!isDisposed) {
+            priceUpdateError = failure;
+            updateConnectionStatus();
+        }
+    }
+
+    private synchronized void updateConnectionStatus() {
+        TibberWebsocket current = webSocket;
+        if (isDisposed || current == null) {
+            return;
+        }
+        String priceError = priceUpdateError;
+        if (priceError != null) {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, priceError);
+        } else if (current.hasConnectionLoss()) {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/status.live-connection-lost");
+        } else {
+            updateStatus(ThingStatus.ONLINE, historyUpdateStatus);
+        }
+    }
+
+    private synchronized void setHistoryUpdateStatus(@Nullable String description) {
+        if (isDisposed) {
+            return;
+        }
+        historyUpdateStatus = description;
+        if (webSocket != null) {
+            updateConnectionStatus();
+        } else {
+            ThingStatusInfo statusInfo = thing.getStatusInfo();
+            ThingStatus status = statusInfo.getStatus();
+            if (statusInfo.getStatusDetail() == ThingStatusDetail.NONE && (status == ThingStatus.ONLINE
+                    || status == ThingStatus.OFFLINE || status == ThingStatus.UNKNOWN)) {
+                updateStatus(status, description);
             }
         }
     }
@@ -568,28 +613,23 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
                             triggerChannel(new ChannelUID(thing.getUID(), CHANNEL_GROUP_PRICE, CHANNEL_EVENT),
                                     EVENT_DAY_AHEAD_AVAILABLE);
                         }
-                        updateStatus(ThingStatus.ONLINE);
+                        setPriceUpdateError(null);
                     } catch (JsonSyntaxException | DateTimeParseException e) {
-                        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                                "@text/status.price-update-failed  [\"" + e.getMessage() + "\"]");
+                        setPriceUpdateError("@text/status.price-update-failed  [\"" + e.getMessage() + "\"]");
                     }
                 }
             } else if (jsonResponse.contains("error")) {
                 updatePriceInfoRetry();
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                        "@text/status.price-update-failed  [\"" + responseStatus + "\"]");
+                setPriceUpdateError("@text/status.price-update-failed  [\"" + responseStatus + "\"]");
             } else {
                 updatePriceInfoRetry();
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                        "@text/status.price-update-failed  [\"" + jsonResponse + "\"]");
+                setPriceUpdateError("@text/status.price-update-failed  [\"" + jsonResponse + "\"]");
             }
         } catch (TimeoutException | ExecutionException e) {
             updatePriceInfoRetry();
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                    "@text/status.price-update-failed  [\"" + e.getMessage() + "\"]");
+            setPriceUpdateError("@text/status.price-update-failed  [\"" + e.getMessage() + "\"]");
         } catch (InterruptedException e1) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                    "@text/status.price-update-failed  [\"" + e1.getMessage() + "\"]");
+            setPriceUpdateError("@text/status.price-update-failed  [\"" + e1.getMessage() + "\"]");
             Thread.currentThread().interrupt();
         }
     }
@@ -680,7 +720,7 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
 
     public void newMessage(String message) {
         if (message.contains("error") || message.contains("terminate")) {
-            logger.debug("Error/terminate received from server: {}", message);
+            logger.debug("Tibber live WebSocket received an error or termination");
         } else if (message.contains("liveMeasurement")) {
             messageQueue.add(message);
             scheduler.schedule(this::handleNewMessage, 0, TimeUnit.SECONDS);
@@ -981,18 +1021,7 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
     public void historyUpdated(TibberHistory.HistoryRequest request, @Nullable TibberHistorySeries series) {
         TibberHistory.TimeWindow window = request.window();
         if (series == null) {
-            // Fetch started — update status to show which window is loading
-            String description = "@text/status.history-update [\"" + window.name() + "\"]";
-            ThingStatusInfo statusInfo = thing.getStatusInfo();
-            ThingStatus status = statusInfo.getStatus();
-            if (status == ThingStatus.ONLINE || status == ThingStatus.OFFLINE || status == ThingStatus.UNKNOWN) {
-                ThingStatusDetail detail = statusInfo.getStatusDetail();
-                if (detail == ThingStatusDetail.NONE) {
-                    updateStatus(status, description);
-                } else {
-                    updateStatus(detail, description);
-                }
-            }
+            setHistoryUpdateStatus("@text/status.history-update [\"" + window.name() + "\"]");
             return;
         }
 
@@ -1014,12 +1043,7 @@ public class TibberHandler extends BaseThingHandler implements TibberHistoryList
         // completed period and then corrected afterwards.
         enrichCurrentPeriods(localHistory);
 
-        // Restore status (clear the "loading" message)
-        ThingStatusInfo statusInfo = thing.getStatusInfo();
-        ThingStatus status = statusInfo.getStatus();
-        if (status == ThingStatus.ONLINE || status == ThingStatus.OFFLINE || status == ThingStatus.UNKNOWN) {
-            updateStatus(status, statusInfo.getStatusDetail());
-        }
+        setHistoryUpdateStatus(null);
         logger.info("History update for {} completed", window.name());
     }
 

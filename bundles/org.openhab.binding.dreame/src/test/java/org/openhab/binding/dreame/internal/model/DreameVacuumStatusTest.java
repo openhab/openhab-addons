@@ -246,6 +246,20 @@ class DreameVacuumStatusTest {
     }
 
     @Test
+    void mapsIntensiveAndDeepCleaningRoutes() {
+        assertEquals(new StringType("INTENSIVE"),
+                DreameVacuumStatus
+                        .channelUpdates(
+                                new DreameVacuumProperties(Map.of(), Map.of("4/50", "{\"k\":\"CleanRoute\",\"v\":2}")))
+                        .get("cleaning-route"));
+        assertEquals(new StringType("DEEP"),
+                DreameVacuumStatus
+                        .channelUpdates(
+                                new DreameVacuumProperties(Map.of(), Map.of("4/50", "{\"k\":\"CleanRoute\",\"v\":3}")))
+                        .get("cleaning-route"));
+    }
+
+    @Test
     void ignoresMalformedAutoSwitchWithoutDiscardingNumericProperties() {
         var updates = DreameVacuumStatus
                 .channelUpdates(new DreameVacuumProperties(Map.of("4/40", 4), Map.of("4/50", "invalid")));

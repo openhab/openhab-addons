@@ -1747,7 +1747,8 @@ public class ThermostatCluster extends BaseCluster {
         return new ClusterCommand("removeThermostatSuggestion", map);
     }
 
-    public static ClusterCommand atomicRequest(Integer requestType, List<Long> attributeRequests, Integer timeout) {
+    public static ClusterCommand atomicRequest(AtomicRequestTypeEnum requestType, List<Long> attributeRequests,
+            Integer timeout) {
         Map<String, Object> map = new LinkedHashMap<>();
         if (requestType != null) {
             map.put("requestType", requestType);

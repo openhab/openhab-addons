@@ -77,6 +77,7 @@ public class LeapMessageParser {
     private final Clock clock;
 
     static final String PAGE_TAG_PREFIX = "openhab-page-";
+    private static final String MAX_RESULT_COUNT = "MaxResultCount";
 
     // Pages collected so far, keyed by the ClientTag of the request for the next page
     private final Map<String, PagedBody> pagedBodies = new HashMap<>();
@@ -205,6 +206,13 @@ public class LeapMessageParser {
             JsonObject header = message.get("Header").getAsJsonObject();
             Header headerObj = gson.fromJson(header, Header.class);
 
+            // 102 Processing is not final: the response follows later with the same ClientTag
+            String statusCode = headerObj.statusCode;
+            if (statusCode != null && statusCode.startsWith(Header.STATUS_PROCESSING_CODE)) {
+                logger.trace("Bridge is still processing the request for {}", headerObj.url);
+                return;
+            }
+
             // A request sent on the command channel may carry a ClientTag of its own, so only the binding's tags count
             String clientTag = headerObj.clientTag;
             if (clientTag != null && clientTag.startsWith(PAGE_TAG_PREFIX)) {
@@ -330,6 +338,7 @@ public class LeapMessageParser {
         }
 
         JsonArray items = list.getValue().getAsJsonArray();
+        int pageSize = Math.max(items.size(), earlier == null ? 0 : earlier.pageSize());
         if (earlier != null) {
             earlier.items().addAll(items);
             items = earlier.items();
@@ -348,9 +357,14 @@ public class LeapMessageParser {
 
         String nextTag = PAGE_TAG_PREFIX + UUID.randomUUID();
         pagedBodies.put(nextTag,
-                new PagedBody(messageBodyType, list.getKey(), items, clock.instant().plus(PAGE_TIMEOUT)));
+                new PagedBody(messageBodyType, list.getKey(), items, pageSize, clock.instant().plus(PAGE_TIMEOUT)));
         logger.trace("Requesting next page of {} after {} objects", url, items.size());
-        callback.sendRequest(Request.nextPage(url, paging.getAsJsonObject(), nextTag));
+        JsonObject nextPaging = paging.getAsJsonObject().deepCopy();
+        // Clients in captured traffic always send a page size beside the token
+        if (!nextPaging.has(MAX_RESULT_COUNT) && pageSize > 0) {
+            nextPaging.addProperty(MAX_RESULT_COUNT, pageSize);
+        }
+        callback.sendRequest(Request.nextPage(url, nextPaging, nextTag));
         return null;
     }
 
@@ -374,7 +388,7 @@ public class LeapMessageParser {
         dispatchBody(pages.messageBodyType(), body);
     }
 
-    private record PagedBody(String messageBodyType, String member, JsonArray items, Instant deadline) {
+    private record PagedBody(String messageBodyType, String member, JsonArray items, int pageSize, Instant deadline) {
     }
 
     private @Nullable <T extends AbstractMessageBody> T parseBodySingle(JsonObject messageBody, String memberName,

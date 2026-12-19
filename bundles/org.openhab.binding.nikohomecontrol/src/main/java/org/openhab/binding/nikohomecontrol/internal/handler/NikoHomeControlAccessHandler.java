@@ -15,9 +15,6 @@ package org.openhab.binding.nikohomecontrol.internal.handler;
 import static org.openhab.binding.nikohomecontrol.internal.NikoHomeControlBindingConstants.*;
 import static org.openhab.core.types.RefreshType.REFRESH;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nikohomecontrol.internal.protocol.NhcAccess;
@@ -217,37 +214,25 @@ public class NikoHomeControlAccessHandler extends NikoHomeControlBaseHandler imp
     }
 
     private void updateProperties(NhcAccess nhcAccess) {
-        Map<String, String> properties = new HashMap<>();
-
         if (nhcAccess instanceof NhcAccess2 access) {
-            properties.put(PROPERTY_DEVICE_TYPE, access.getDeviceType());
-            properties.put(PROPERTY_DEVICE_TECHNOLOGY, access.getDeviceTechnology());
-            properties.put(PROPERTY_DEVICE_MODEL, access.getDeviceModel());
+            updateProperty(PROPERTY_DEVICE_TYPE, access.getDeviceType());
+            updateProperty(PROPERTY_DEVICE_TECHNOLOGY, access.getDeviceTechnology());
+            updateProperty(PROPERTY_DEVICE_MODEL, access.getDeviceModel());
         }
-
-        String buttonId = nhcAccess.getButtonId();
-        if (buttonId != null) {
-            properties.put("buttonId", buttonId);
-        }
-
+        updateProperty("buttonId", nhcAccess.getButtonId());
         if (nhcAccess.supportsVideoStream()) {
-            properties.put("username", "admin");
-            properties.put("password", "123qwe");
-            String ipAddress = nhcAccess.getIpAddress();
-            if (ipAddress != null) {
-                properties.put("ipAddress", ipAddress);
-            }
-            String mjpegUri = nhcAccess.getMjpegUri();
-            if (mjpegUri != null) {
-                properties.put("mjpegUri", mjpegUri);
-            }
-            String tnUri = nhcAccess.getTnUri();
-            if (tnUri != null) {
-                properties.put("tnUri", tnUri);
-            }
+            updateProperty("username", "admin");
+            updateProperty("password", "123qwe");
+            updateProperty("ipAddress", nhcAccess.getIpAddress());
+            updateProperty("mjpegUri", nhcAccess.getMjpegUri());
+            updateProperty("tnUri", nhcAccess.getTnUri());
+        } else {
+            updateProperty("username", null);
+            updateProperty("password", null);
+            updateProperty("ipAddress", null);
+            updateProperty("mjpegUri", null);
+            updateProperty("tnUri", null);
         }
-
-        thing.setProperties(properties);
     }
 
     @Override

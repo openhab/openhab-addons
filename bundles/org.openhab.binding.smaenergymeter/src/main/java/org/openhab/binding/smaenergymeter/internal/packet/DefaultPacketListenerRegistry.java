@@ -64,9 +64,6 @@ public class DefaultPacketListenerRegistry implements PacketListenerRegistry {
                 logger.warn("Multicast socket {} failed to terminate", entry.getKey(), e);
             }
         }
-        if (!scheduler.isShutdown()) {
-            scheduler.shutdownNow();
-        }
     }
 
     public ScheduledFuture<?> addTask(ReceivingTask runnable) {

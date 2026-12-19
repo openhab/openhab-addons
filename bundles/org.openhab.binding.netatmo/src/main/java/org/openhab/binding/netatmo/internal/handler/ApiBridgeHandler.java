@@ -595,12 +595,14 @@ public class ApiBridgeHandler extends BaseBridgeHandler implements NetatmoHandle
         WebhookServlet servlet = null;
         if (configuration.useCloudWebhook) {
             if (webhookService instanceof WebhookService service) {
-                servlet = new CloudWebhookServlet(this, httpService, deserializer, webhookApi, service, scheduler);
+                servlet = new CloudWebhookServlet(this, httpService, deserializer, webhookApi,
+                        configuration.clientSecret, service, scheduler);
             } else {
                 logger.info("Netatmo webhook will be set once openHAB Cloud WebhookService is available");
             }
         } else if (configuration.getWebhookUrlPattern() instanceof String urlPattern) {
-            servlet = new LocalWebhookServlet(this, httpService, deserializer, webhookApi, urlPattern);
+            servlet = new LocalWebhookServlet(this, httpService, deserializer, webhookApi, configuration.clientSecret,
+                    urlPattern);
         }
 
         if (servlet != null) {

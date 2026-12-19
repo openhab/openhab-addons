@@ -78,6 +78,47 @@ class LeapMessageParserTest {
     }
 
     @Test
+    void processingReplyToAPageRequestKeepsWaitingForThePage() {
+        parser.handleMessage(areas(null, TOKEN, 1));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"StatusCode":"102 Processing","Url":"/area",\
+                "ClientTag":"%s"}}""".formatted(tag));
+        verify(callback, never()).handleMultipleAreaDefinition(any());
+
+        parser.handleMessage(areas(tag, null, 2));
+        assertEquals(List.of("/area/1", "/area/2"), dispatchedAreas());
+    }
+
+    @Test
+    void pageRequestSendsThePageSizeBesideTheToken() {
+        parser.handleMessage(areas(null, TOKEN, 1, 2));
+        JsonObject paging = nextPageRequestHeader().getAsJsonObject("Paging");
+        assertEquals(TOKEN, paging.get("ContinuationToken").getAsString());
+        assertEquals(2, paging.get("MaxResultCount").getAsInt());
+    }
+
+    @Test
+    void shortPageDoesNotShrinkThePageSize() {
+        parser.handleMessage(areas(null, TOKEN, 1, 2));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        parser.handleMessage(areas(tag, TOKEN, 3));
+        assertEquals(2, nextPageRequestHeader().getAsJsonObject("Paging").get("MaxResultCount").getAsInt());
+    }
+
+    @Test
+    void pageSizeFromTheBridgeIsSentBack() {
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaDefinition",\
+                "StatusCode":"200 OK","Url":"/area","Paging":{"MaxResultCount":5,"ContinuationToken":"%s"}},\
+                "Body":{"Areas":[{"href":"/area/1","Name":"Area 1"}]}}""".formatted(TOKEN));
+
+        assertEquals(5, nextPageRequestHeader().getAsJsonObject("Paging").get("MaxResultCount").getAsInt());
+    }
+
+    @Test
     void everyPageIsRequestedUntilTheLast() {
         parser.handleMessage(areas(null, TOKEN, 1));
         parser.handleMessage(areas(nextPageRequestHeader().get("ClientTag").getAsString(), TOKEN, 2));

@@ -68,7 +68,14 @@ class MyVaillantApiTest {
         assertEquals("{ \"message\": \"Out of call volume quota.\" }",
                 MyVaillantApi.abbreviate("{\n  \"message\":   \"Out of call volume quota.\"\n}\n"));
         String abbreviated = MyVaillantApi.abbreviate("x".repeat(500));
-        assertEquals(203, abbreviated.length());
+        assertEquals(200, abbreviated.length());
         assertTrue(abbreviated.endsWith("..."));
+    }
+
+    @Test
+    void energyDataHasItsOwnQuota() {
+        assertTrue(MyVaillantApi.isEnergyData("/emf/v2/system-id/devices/device-uuid/buckets"));
+        assertFalse(MyVaillantApi.isEnergyData("/systems/system-id/tli"));
+        assertFalse(MyVaillantApi.isEnergyData("/emf/v2/system-id/currentSystem"));
     }
 }
