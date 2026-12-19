@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.jdt.annotation.Nullable;
@@ -52,6 +53,8 @@ import org.openhab.core.types.Command;
 import org.openhab.core.types.TypeParser;
 import org.openhab.core.util.StringUtils;
 import org.openhab.io.openhabcloud.NotificationAction;
+import org.openhab.io.openhabcloud.internal.history.NotificationHistoryService;
+import org.openhab.io.openhabcloud.internal.history.NotificationRecord;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.Constants;
 import org.osgi.service.component.annotations.Activate;
@@ -59,6 +62,8 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
+import org.osgi.service.component.annotations.ReferenceCardinality;
+import org.osgi.service.component.annotations.ReferencePolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -99,6 +104,11 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
     private boolean remoteAccessEnabled = true;
     private Set<String> exposedItems = null;
     private int localPort;
+    private @Nullable String connectionSettings;
+
+    // optional and dynamic: a change to the history must not restart the cloud connection
+    @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC)
+    private volatile @Nullable NotificationHistoryService history;
 
     @Activate
     public CloudService(final @Reference HttpClientFactory httpClientFactory,
@@ -132,6 +142,11 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
             @Nullable String mediaAttachmentUrl, @Nullable String actionButton1, @Nullable String actionButton2,
             @Nullable String actionButton3) {
         logger.debug("Sending message '{}' to user id {}", message, userId);
+        NotificationHistoryService h = history;
+        if (h != null) {
+            h.recordSent(NotificationRecord.KIND_USER, userId, message, icon, tag, title, referenceId, onClickAction,
+                    mediaAttachmentUrl, actionButton1, actionButton2, actionButton3, isCloudConnected());
+        }
         cloudClient.sendNotification(userId, message, icon, tag, title, referenceId, onClickAction, mediaAttachmentUrl,
                 actionButton1, actionButton2, actionButton3);
     }
@@ -146,6 +161,11 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
      */
     public void sendLogNotification(String message, @Nullable String icon, @Nullable String severity) {
         logger.debug("Sending log message '{}'", message);
+        NotificationHistoryService h = history;
+        if (h != null) {
+            h.recordSent(NotificationRecord.KIND_LOG, null, message, icon, severity, null, null, null, null, null, null,
+                    null, isCloudConnected());
+        }
         cloudClient.sendLogNotification(message, icon, severity);
     }
 
@@ -169,6 +189,11 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
             @Nullable String mediaAttachmentUrl, @Nullable String actionButton1, @Nullable String actionButton2,
             @Nullable String actionButton3) {
         logger.debug("Sending broadcast message '{}' to all users", message);
+        NotificationHistoryService h = history;
+        if (h != null) {
+            h.recordSent(NotificationRecord.KIND_BROADCAST, null, message, icon, tag, title, referenceId, onClickAction,
+                    mediaAttachmentUrl, actionButton1, actionButton2, actionButton3, isCloudConnected());
+        }
         cloudClient.sendBroadcastNotification(message, icon, tag, title, referenceId, onClickAction, mediaAttachmentUrl,
                 actionButton1, actionButton2, actionButton3);
     }
@@ -194,6 +219,10 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
      */
     public void hideBroadcastNotificationByTag(String tag) {
         logger.debug("hiding broadcast with tag '{}'", tag);
+        NotificationHistoryService h = history;
+        if (h != null) {
+            h.recordHiddenByTag(tag);
+        }
         cloudClient.hideBroadcastNotificationByTag(tag);
     }
 
@@ -218,7 +247,16 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
      */
     public void hideBroadcastNotificationByReferenceId(String referenceId) {
         logger.debug("hiding broadcast with referenceId '{}'", referenceId);
+        NotificationHistoryService h = history;
+        if (h != null) {
+            h.recordHiddenByReferenceId(referenceId);
+        }
         cloudClient.hideBroadcastNotificationByReferenceId(referenceId);
+    }
+
+    private boolean isCloudConnected() {
+        CloudClient client = cloudClient;
+        return client != null && client.isConnected();
     }
 
     private String substringBefore(String str, String separator) {
@@ -302,6 +340,13 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
                 exposedItems.add(entry.toString());
             }
         }
+
+        // the same PID carries the notification history settings, which must not cost a reconnect
+        String settings = remoteAccessEnabled + "|" + cloudBaseUrl + "|" + new TreeSet<>(exposedItems);
+        if (cloudClient != null && settings.equals(connectionSettings)) {
+            return;
+        }
+        connectionSettings = settings;
 
         logger.debug("UUID = {}, secret = {}", censored(InstanceUUID.get()), censored(getSecret()));
 

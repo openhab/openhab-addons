@@ -27,5 +27,36 @@
 			<default>https://myopenhab.org/</default>
 			<advanced>true</advanced>
 		</parameter>
+		<parameter name="notificationHistory" type="boolean">
+			<label>Keep Notification History</label>
+			<description>Keeps a copy of every notification sent through the openHAB Cloud, including its attachment, so past
+				notifications can be browsed in the Main UI.</description>
+			<default>true</default>
+		</parameter>
+		<parameter name="notificationHistoryDays" type="integer" min="1" unit="d">
+			<label>Notification History Days</label>
+			<description>Number of days notifications are kept in the history.</description>
+			<default>90</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="notificationHistoryMaxEntries" type="integer" min="1">
+			<label>Notification History Size</label>
+			<description>Maximum number of notifications kept in the history; the oldest are removed first.</description>
+			<default>5000</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="notificationHistoryMediaDays" type="integer" min="1" unit="d">
+			<label>Attachment Days</label>
+			<description>Number of days the attachments of notifications (for example camera pictures) are kept. The notification
+				itself stays in the history.</description>
+			<default>30</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="notificationHistoryMediaMaxSize" type="integer" min="1">
+			<label>Attachment Storage Limit (MB)</label>
+			<description>Maximum disk space used by the attachments in megabytes; the oldest are removed first.</description>
+			<default>1024</default>
+			<advanced>true</advanced>
+		</parameter>
 	</config-description>
 </config-description:config-descriptions>
