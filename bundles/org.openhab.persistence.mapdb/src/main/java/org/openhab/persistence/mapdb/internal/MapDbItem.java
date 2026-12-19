@@ -88,6 +88,16 @@ class MapDbItem implements PersistedItem, PersistenceItemInfo {
         this.lastStateChange = lastStateChange;
     }
 
+    MapDbItem copy() {
+        MapDbItem copy = new MapDbItem();
+        copy.name = this.name;
+        copy.state = this.state;
+        copy.timestamp = this.timestamp;
+        copy.lastState = this.lastState;
+        copy.lastStateChange = this.lastStateChange;
+        return copy;
+    }
+
     @Override
     public String toString() {
         return DateFormat.getDateTimeInstance().format(timestamp) + ": " + name + " -> " + state.toString();
