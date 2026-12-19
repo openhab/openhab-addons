@@ -136,6 +136,12 @@ public class VacuumEntity implements EntityType {
                                 }
                                 yield "clean_segments";
                             }
+                            case "clean_area" -> {
+                                if (arg != null) {
+                                    params.put("cleaning_area_id", CommandMapper.csvToList(arg));
+                                }
+                                yield "clean_area";
+                            }
                             default -> action;
                         });
             }
