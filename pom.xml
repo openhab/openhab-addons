@@ -87,7 +87,7 @@
     <jna.version>5.19.1</jna.version>
     <json.version>20261213</json.version>
     <jsoup.version>1.24.1</jsoup.version>
-    <karaf.version>4.5.0</karaf.version>
+    <karaf.version>4.5.1</karaf.version>
     <mockito.version>5.25.0</mockito.version>
     <netty.version>4.1.139.Final</netty.version>
     <graalvm.version>25.0.2</graalvm.version>
@@ -177,6 +177,36 @@ Import-Package: \
       </dependency>
     </dependencies>
   </dependencyManagement>
+
+  <repositories>
+    <!-- Required for Karaf ${karaf.version} while the release vote is running. Remove once it is released. -->
+    <repository>
+      <releases>
+        <enabled>true</enabled>
+      </releases>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+      <id>apache-karaf-staging-1225</id>
+      <name>Apache Karaf Staging Repository</name>
+      <url>https://repository.apache.org/content/repositories/orgapachekaraf-1225/</url>
+    </repository>
+  </repositories>
+
+  <pluginRepositories>
+    <!-- Required for karaf-maven-plugin ${karaf.version}, see the repository comment above. -->
+    <pluginRepository>
+      <releases>
+        <enabled>true</enabled>
+      </releases>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+      <id>apache-karaf-staging-1225</id>
+      <name>Apache Karaf Staging Repository</name>
+      <url>https://repository.apache.org/content/repositories/orgapachekaraf-1225/</url>
+    </pluginRepository>
+  </pluginRepositories>
 
   <build>
     <pluginManagement>
