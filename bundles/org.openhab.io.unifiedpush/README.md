@@ -57,8 +57,43 @@ All endpoints except `GET /vapid` require an authenticated openHAB user, e.g. vi
 `since` is an ISO 8601 time like `2026-12-10T08:00:00.000Z`; only notifications created after it are returned.
 The endpoint is meant for catching up, e.g. when the app starts, not for polling: the notifications themselves arrive by push.
 
-Apps can call `GET /vapid` to find out whether the add-on is available: it needs no authentication and returns 404 if the add-on is not installed or not running.
-In that case, and on 401 or 403, apps should not retry periodically, but check again on the next occasion such as an app start or a change of the server connection.
+### Integrating an App
+
+An app receives the notifications through a UnifiedPush distributor on the phone, e.g. [ntfy](https://ntfy.sh), and talks to openHAB as follows:
+
+1. Call `GET /vapid` to find out whether the add-on is available.
+   It needs no authentication and returns 404 if the add-on is not installed or not running.
+1. Subscribe at the distributor with the VAPID public key and get an endpoint URL.
+   For the message encryption ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)) the app needs a P-256 key pair and 16 random bytes as authentication secret; UnifiedPush connector libraries usually provide them.
+1. Register with `POST /devices`, using a `deviceId` that the app generates once and keeps.
+   Register again on every app start and whenever the distributor issues a new endpoint or `GET /vapid` returns a different key; the same `deviceId` replaces the old registration, and devices that do not register for `deviceExpiryDays` are removed.
+1. Decrypt incoming push messages; each one is a single entry in the format of `GET /notifications`.
+   If it contains `"truncated": true`, fetch the complete entry with `GET /notifications/{id}`.
+1. On app start, fetch missed notifications with `GET /notifications?since=<created of the newest known entry>` and skip entries whose `_id` is already known.
+
+On 404 from `GET /vapid`, 401 or 403, apps should not retry periodically, but check again on the next occasion such as an app start or a change of the server connection.
+
+For trying it out without an app, the calls look like this; the `p256dh` and `auth` values are the public key (65 bytes, uncompressed) and the authentication secret, both base64url-encoded (the example uses the test values from RFC 8291, Appendix A):
+
+```shell
+OH=http://openhab:8080/rest/unifiedpush
+TOKEN=oh.mytoken.xxxxxxxx
+
+curl "$OH/vapid"
+
+curl -X POST "$OH/devices" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{
+  "deviceId": "test-1", "endpoint": "https://ntfy.sh/upAbCdEf123456",
+  "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+  "auth": "BTBZMqHH6r4Tts7J_aSIgg", "deviceName": "Test device", "platform": "curl" }'
+
+curl -X POST "$OH/devices/test-1/test" -H "Authorization: Bearer $TOKEN"
+
+curl "$OH/notifications?limit=5" -H "Authorization: Bearer $TOKEN"
+
+curl -X DELETE "$OH/devices/test-1" -H "Authorization: Bearer $TOKEN"
+```
+
+The test notification is visible as an encrypted message at the ntfy topic; the response of the test call contains the HTTP status of the push service.
 
 ## Rule Actions
 
