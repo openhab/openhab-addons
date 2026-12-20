@@ -25,6 +25,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -68,6 +69,7 @@ import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
 import org.openhab.voice.glinerhli.internal.item.ItemSupport;
 import org.openhab.voice.glinerhli.internal.item.ValueParser.NumberWithUnit;
 import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
+import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
 
 /**
  * Deterministic Stage 3 command mapper and localized state formatter.
@@ -83,6 +85,7 @@ public class CommandMapper {
     private static final int DIMMER_STEP_PERCENT = 10;
     // Linear time RegEx
     private static final Pattern INTEGER_CONVERSION_PATTERN = Pattern.compile("%(?:\\d+\\$)?[-#+ 0,(]*\\d*d");
+    private static final Pattern SEPARATE_NUMBER = Pattern.compile("\\b\\d");
 
     private final I18nSupport i18n;
 
@@ -136,11 +139,28 @@ public class CommandMapper {
     }
 
     private Command mapOnOff(Item targetItem, OnOffType command, Locale locale) throws InterpretationException {
-        if (!supports(Intent.TURN_ON, targetItem)) {
+        if (supports(Intent.TURN_ON, targetItem)) {
+            return command;
+        }
+        Command optionCommand = matchOnOffOption(targetItem, command, locale);
+        if (optionCommand == null) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.on_off_unsupported",
                     "{0} does not support switching on or off.", displayName(targetItem)));
         }
-        return command;
+        return optionCommand;
+    }
+
+    /**
+     * Returns the item's "On" or "Off" option, e.g. the "Off" mode of a thermostat, or {@code null}.
+     */
+    public static @Nullable Command matchOnOffOption(Item item, OnOffType state, Locale locale) {
+        for (String word : LanguageRegistry.forLocale(locale).onOffWords(state)) {
+            Command command = matchDescriptionOption(word, item, locale);
+            if (command != null) {
+                return command;
+            }
+        }
+        return null;
     }
 
     private Command mapSetValue(@Nullable String rawValue, Item targetItem, Item effectiveItem, String baseType,
@@ -209,7 +229,7 @@ public class CommandMapper {
             throws InterpretationException {
         NumberWithUnit spoken = parseNumber(normalized);
         BigDecimal numeric = spoken != null ? spoken.decimal() : null;
-        if (spoken == null || numeric == null) {
+        if (spoken == null || numeric == null || hasExtraNumber(normalized, locale)) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.invalid_percentage",
                     "Could not parse percentage from: {0}", rawValue));
         }
@@ -226,7 +246,7 @@ public class CommandMapper {
     private Command mapNumberCommand(String normalized, String rawValue, Item effectiveItem, Locale locale)
             throws InterpretationException {
         NumberWithUnit spoken = parseNumber(normalized);
-        if (spoken == null) {
+        if (spoken == null || hasExtraNumber(normalized, locale)) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.invalid_number",
                     "Could not parse numeric value from: {0}", rawValue));
         }
@@ -263,7 +283,7 @@ public class CommandMapper {
             Locale locale) throws InterpretationException {
         String normalized = rawValue != null ? normalizeLocalizedValue(locale, rawValue.trim()) : "";
         BigDecimal amount = extractNumber(normalized);
-        if (amount != null && amount.signum() < 0) {
+        if ((amount != null && amount.signum() < 0) || hasExtraNumber(normalized, locale)) {
             throw invalidAmount(targetItem, Objects.requireNonNull(rawValue), locale);
         }
         switch (baseType) {
@@ -469,6 +489,20 @@ public class CommandMapper {
 
     static String normalizeLocalizedValue(Locale locale, String rawValue) {
         return LanguageRegistry.forLocale(locale).normalizeValue(rawValue);
+    }
+
+    /**
+     * Returns {@code true} if the value has a second number or a number word that is not part of a number, e.g. "21 5"
+     * or "21 point" when speech recognition stopped early, or "21 and a half". Such a value is rejected rather than cut
+     * short.
+     */
+    private static boolean hasExtraNumber(String normalized, Locale locale) {
+        NumberWithUnit spoken = parseNumber(normalized);
+        if (spoken != null && SEPARATE_NUMBER.matcher(spoken.unit()).find()) {
+            return true;
+        }
+        LanguageSupport language = LanguageRegistry.forLocale(locale);
+        return Arrays.stream(normalized.split("[^\\p{L}]+")).anyMatch(language::isNumberWord);
     }
 
     /**

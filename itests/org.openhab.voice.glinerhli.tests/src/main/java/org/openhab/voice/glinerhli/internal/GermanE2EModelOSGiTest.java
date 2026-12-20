@@ -184,8 +184,29 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 commandIn("gLivingRoom", "Schalte die Klimaanlage ein", "LivingRoom_HVAC_AC", OnOffType.ON), //
                 commandIn("gLivingRoom", "Pausiere die Musik", "LivingRoom_Receiver_Playback", PlayPauseType.PAUSE), //
                 commandIn("gLivingRoom", "Nächster Titel", "LivingRoom_Receiver_Playback", NextPreviousType.NEXT), //
-                commandIn("gLivingRoom", "Mach es heller", "LivingRoom_CeilingLight", IncreaseDecreaseType.INCREASE), //
-                commandIn("gOffice", "Schalte die Heizung hier aus", "Office_HVAC_Heating", OnOffType.OFF));
+                commandIn("gOffice", "Schalte die Heizung hier aus", "Office_HVAC_Heating", OnOffType.OFF), //
+                // Short commands
+                commandIn("gBedroom", "Licht", "Bedroom_Light", OnOffType.ON), //
+                commandIn("gBathroom", "Licht an", "Bathroom_Light", OnOffType.ON), //
+                commandIn("gCellar", "Licht aus", "Cellar_Light", OnOffType.OFF), //
+                // The shelf light is a switch
+                commandIn("gKitchen", "Mach es heller", "Kitchen_CeilingLight", IncreaseDecreaseType.INCREASE), //
+                commandIn("gKitchen", "Heller", "Kitchen_CeilingLight", IncreaseDecreaseType.INCREASE), //
+                commandIn("gKitchen", "Dunkler", "Kitchen_CeilingLight", IncreaseDecreaseType.DECREASE), //
+                commandIn("gKitchen", "Mach das Licht dunkler", "Kitchen_CeilingLight", IncreaseDecreaseType.DECREASE), //
+                commandIn("gKitchen", "Licht dimmen", "Kitchen_CeilingLight", IncreaseDecreaseType.DECREASE), //
+                commandIn("gKitchen", "Licht 30 Prozent", "Kitchen_CeilingLight", new PercentType(30)), //
+                commandIn("gKitchen", "Licht auf dreißig Prozent", "Kitchen_CeilingLight", new PercentType(30)), //
+                commandIn("gKitchen", "Lautstärke 50 Prozent", "Kitchen_Speaker_Volume", QuantityType.valueOf("50 %")), //
+                commandIn("gLivingRoom", "Stopp", "LivingRoom_Receiver_Playback", PlayPauseType.PAUSE), //
+                commandIn("gKitchen", "Pause", "Kitchen_Speaker_Playback", PlayPauseType.PAUSE), //
+                commandIn("gOffice", "Weiter", "Office_Speaker_Playback", PlayPauseType.PLAY), //
+                commandIn("gLivingRoom", "Nächster", "LivingRoom_Receiver_Playback", NextPreviousType.NEXT), //
+                commandIn("gOffice", "Zurück", "Office_Speaker_Playback", NextPreviousType.PREVIOUS), //
+                commandIn("gKitchen", "Lauter", "Kitchen_Speaker_Volume", QuantityType.valueOf("26 %")), //
+                commandIn("gLivingRoom", "Leiser", "LivingRoom_Receiver_Volume", QuantityType.valueOf("24 %")), //
+                commandIn("gBedroom", "Mach es wärmer", "Bedroom_HVAC_TemperatureSet", QuantityType.valueOf("21.5 °C")), //
+                commandIn("gCellar", "Kälter", "Cellar_HVAC_TemperatureSet", QuantityType.valueOf("19.5 °C")));
     }
 
     @Override
@@ -366,14 +387,14 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 // Missing targets
                 reject("Hallo"), //
                 reject("Danke"), //
-                reject("Licht"), //
+                rejectWithoutLocation("Licht"), //
                 reject("Schalte es aus"), //
                 reject("Erhöhe die Helligkeit"), //
                 reject("Schalte ein"), //
                 reject("Öffnen"), //
                 reject("Stell es auf 50 Prozent"), //
                 rejectWithoutLocation("Mach es heller"), //
-                reject("Lauter"), //
+                rejectWithoutLocation("Lauter"), //
                 rejectWithoutLocation("Nächster Titel"), //
                 // Ambiguous targets
                 reject("Mach das Licht in der Küche an"), //
@@ -385,6 +406,20 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 rejectWithoutLocation("Öffne den Rollladen"), //
                 rejectWithoutLocation("Schalte die Klimaanlage ein"), //
                 rejectWithoutLocation("Pausiere die Musik"), //
-                reject("Schalte die Heizung im Flur ein"));
+                reject("Schalte die Heizung im Flur ein"), //
+                // Short commands need the speaker's location
+                rejectWithoutLocation("Licht an"), //
+                rejectWithoutLocation("Licht aus"), //
+                rejectWithoutLocation("Stopp"), //
+                rejectWithoutLocation("Pause"), //
+                rejectWithoutLocation("Weiter"), //
+                rejectWithoutLocation("Nächster"), //
+                rejectWithoutLocation("Zurück"), //
+                rejectWithoutLocation("Leiser"), //
+                rejectWithoutLocation("Heller"), //
+                rejectWithoutLocation("Licht dimmen"), //
+                rejectWithoutLocation("Licht 30 Prozent"), //
+                rejectWithoutLocation("Mach es wärmer"), //
+                rejectWithoutLocation("Kälter"));
     }
 }

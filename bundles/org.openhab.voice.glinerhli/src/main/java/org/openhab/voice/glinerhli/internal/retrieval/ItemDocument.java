@@ -48,9 +48,11 @@ record ItemDocument(String itemName, List<String> locations, List<String> equipm
      * @param location words of the Location groups
      * @param target words naming what the item is, see {@link ItemDocument#targetTokens()}
      * @param grounding target words that are not location words
+     * @param naming words of the point label and semantic tags that are not location words
      * @param label words of the point label that are not location words
      */
-    record Tokens(Set<String> location, Set<String> target, Set<String> grounding, Set<String> label) {
+    record Tokens(Set<String> location, Set<String> target, Set<String> grounding, Set<String> naming,
+            Set<String> label) {
     }
 
     /**
@@ -112,7 +114,10 @@ record ItemDocument(String itemName, List<String> locations, List<String> equipm
         Set<String> targetTokens = targetTokens();
         Set<String> labelTokens = new HashSet<>();
         TextTokens.tokenizeInto(null, point, labelTokens);
+        Set<String> namingTokens = new HashSet<>(labelTokens);
+        tags.forEach(tag -> TextTokens.tokenizeInto(null, tag, namingTokens));
         return new Tokens(locationTokens, targetTokens, Set.copyOf(TextTokens.without(targetTokens, locationTokens)),
+                Set.copyOf(TextTokens.without(namingTokens, locationTokens)),
                 Set.copyOf(TextTokens.without(labelTokens, locationTokens)));
     }
 

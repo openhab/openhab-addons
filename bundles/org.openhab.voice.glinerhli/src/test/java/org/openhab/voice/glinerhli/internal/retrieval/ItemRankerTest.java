@@ -33,9 +33,13 @@ import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.library.items.NumberItem;
+import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.semantics.Equipment;
 import org.openhab.core.semantics.Location;
 import org.openhab.core.semantics.SemanticTagRegistry;
+import org.openhab.core.types.CommandDescriptionBuilder;
+import org.openhab.core.types.CommandOption;
 import org.openhab.voice.glinerhli.internal.Intent;
 import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
 import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
@@ -61,6 +65,7 @@ class ItemRankerTest {
         when(itemRegistry.get(anyString())).thenAnswer(invocation -> items.get(invocation.<String> getArgument(0)));
         SemanticTagRegistry tagRegistry = mock(SemanticTagRegistry.class);
         doReturn(Location.class).when(tagRegistry).getTagClassById("Room");
+        doReturn(Equipment.class).when(tagRegistry).getTagClassById("Lightbulb");
         hierarchy = new SemanticHierarchy(itemRegistry, tagRegistry);
         Predicate<Item> accessible = item -> !inaccessible.contains(item.getName());
         ranker = new ItemRanker(itemRegistry, hierarchy, accessible);
@@ -158,5 +163,24 @@ class ItemRankerTest {
         ParsedUtterance unknown = new ParsedUtterance(Intent.QUERY_STATE, 0.9f, "oven temperature", "kitchen", null,
                 false);
         assertEquals(List.of(), rank(unknown, "what is the kitchen oven temperature", null));
+    }
+
+    @Test
+    void prefersTheSwitchOfAnEquipmentOverAnOptionItDoesNotName() {
+        add(new GroupItem("DeskLight"), "Desk Light", "LivingRoom", "Lightbulb");
+        add(new SwitchItem("DeskLight_Power"), "Power", "DeskLight", "Switch");
+        StringItem effect = spy(new StringItem("DeskLight_Effect"));
+        doReturn(CommandDescriptionBuilder.create().withCommandOption(new CommandOption("off", "Off"))
+                .withCommandOption(new CommandOption("colorloop", "Colorloop")).build()).when(effect)
+                .getCommandDescription(Locale.ENGLISH);
+        add(effect, "Desk Light Effect", "DeskLight", "Control");
+        ParsedUtterance turnOffLight = new ParsedUtterance(Intent.TURN_OFF, 0.9f, "desk light", null, null, false);
+        ParsedUtterance turnOffEffect = new ParsedUtterance(Intent.TURN_OFF, 0.9f, "desk light effect", null, null,
+                false);
+
+        // The effect's label repeats the light's name, but does not name the effect
+        assertEquals("DeskLight_Power", rank(turnOffLight, "turn off the desk light", "LivingRoom").getFirst());
+        assertEquals("DeskLight_Effect",
+                rank(turnOffEffect, "turn off the desk light effect", "LivingRoom").getFirst());
     }
 }

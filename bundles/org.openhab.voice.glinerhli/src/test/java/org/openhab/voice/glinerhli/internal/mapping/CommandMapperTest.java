@@ -111,6 +111,28 @@ class CommandMapperTest {
     }
 
     @Test
+    void switchesThroughAnOnOrOffOption() throws InterpretationException {
+        StringItem mode = spy(new StringItem("ThermostatMode"));
+        var modeDesc = CommandDescriptionBuilder.create().withCommandOption(new CommandOption("off", "Off"))
+                .withCommandOption(new CommandOption("heat", "Heat")).build();
+        doReturn(modeDesc).when(mode).getCommandDescription(Locale.ENGLISH);
+        ParsedUtterance turnOff = new ParsedUtterance(Intent.TURN_OFF, 0.9f, "thermostat", null, null, false);
+        ParsedUtterance turnOn = new ParsedUtterance(Intent.TURN_ON, 0.9f, "thermostat", null, null, false);
+
+        assertEquals(new StringType("off"), mapper.mapCommand(turnOff, mode, Locale.ENGLISH));
+        assertThrows(InterpretationException.class, () -> mapper.mapCommand(turnOn, mode, Locale.ENGLISH));
+
+        // By the localized label of the option
+        NumberItem systemMode = spy(new NumberItem("SystemMode"));
+        var systemModeDesc = StateDescriptionFragmentBuilder.create()
+                .withOptions(List.of(new StateOption("0", "Aus"), new StateOption("4", "Heizen"))).build()
+                .toStateDescription();
+        doReturn(systemModeDesc).when(systemMode).getStateDescription(Locale.GERMAN);
+
+        assertEquals(new DecimalType(0), mapper.mapCommand(turnOff, systemMode, Locale.GERMAN));
+    }
+
+    @Test
     void mapsDimmerPercentWithGermanUnitAndRejectsInvalidPercentages() throws InterpretationException {
         DimmerItem dimmer = new DimmerItem("LivingRoomLight");
 
@@ -281,12 +303,60 @@ class CommandMapperTest {
         assertEquals(QuantityType.valueOf("22.5 °C"),
                 mapper.mapCommand(new ParsedUtterance(Intent.INCREASE, 0.9f, "heating", null, "a bit", false),
                         thermostat, Locale.ENGLISH));
-        for (String invalid : List.of("5 kWh", "-2 °C")) {
+        assertEquals(QuantityType.valueOf("23 °C"),
+                mapper.mapCommand(
+                        new ParsedUtterance(Intent.INCREASE, 0.9f, "heating", null, "one point five degrees", false),
+                        thermostat, Locale.ENGLISH));
+        for (String invalid : List.of("5 kWh", "-2 °C", "one point", "2 5 degrees", "half a degree")) {
             assertThrows(InterpretationException.class,
                     () -> mapper.mapCommand(new ParsedUtterance(Intent.INCREASE, 0.9f, "heating", null, invalid, false),
                             thermostat, Locale.ENGLISH),
                     invalid);
         }
+        // Rejected rather than changed by the default step
+        for (String invalid : List.of("ein halbes Grad", "einen halben Grad")) {
+            assertThrows(InterpretationException.class,
+                    () -> mapper.mapCommand(new ParsedUtterance(Intent.INCREASE, 0.9f, "Heizung", null, invalid, false),
+                            thermostat, Locale.GERMAN),
+                    invalid);
+        }
+    }
+
+    @Test
+    void readsSpokenNumbersAndRejectsThoseItCannotRead() throws InterpretationException {
+        NumberItem thermostat = new NumberItem("Number:Temperature", "LivingRoomTemp", unitProvider);
+        thermostat.setLabel("Living Room Temperature");
+        NumberItem counter = new NumberItem("Counter");
+
+        assertEquals(QuantityType.valueOf("21.5 °C"), mapper.mapCommand(new ParsedUtterance(Intent.SET_VALUE, 0.9f,
+                "thermostat", null, "twenty one point five degrees celsius", false), thermostat, Locale.ENGLISH));
+        assertEquals(QuantityType.valueOf("21.5 °C"), mapper.mapCommand(
+                new ParsedUtterance(Intent.SET_VALUE, 0.9f, "Heizung", null, "einundzwanzig komma fünf Grad", false),
+                thermostat, Locale.GERMAN));
+        assertEquals(new DecimalType(350),
+                mapper.mapCommand(
+                        new ParsedUtterance(Intent.SET_VALUE, 0.9f, "counter", null, "three hundred fifty", false),
+                        counter, Locale.ENGLISH));
+        // Rejected rather than set to the first number
+        for (String invalid : List.of("twenty one point", "twenty thirty", "21 5", "21 point 5 degrees",
+                "twenty two and a half degrees", "twenty and a quarter", "twenty and a third degrees")) {
+            assertThrows(InterpretationException.class,
+                    () -> mapper.mapCommand(
+                            new ParsedUtterance(Intent.SET_VALUE, 0.9f, "thermostat", null, invalid, false), thermostat,
+                            Locale.ENGLISH),
+                    invalid);
+        }
+        assertThrows(InterpretationException.class,
+                () -> mapper.mapCommand(
+                        new ParsedUtterance(Intent.SET_VALUE, 0.9f, "Heizung", null, "einundzwanzig komma", false),
+                        thermostat, Locale.GERMAN));
+        assertThrows(InterpretationException.class,
+                () -> mapper.mapCommand(
+                        new ParsedUtterance(Intent.SET_VALUE, 0.9f, "Heizung", null, "zwanzig einhalb Grad", false),
+                        thermostat, Locale.GERMAN));
+        assertThrows(InterpretationException.class,
+                () -> mapper.mapCommand(new ParsedUtterance(Intent.SET_VALUE, 0.9f, "light", null, "50 5 %", false),
+                        new DimmerItem("LivingRoomLight"), Locale.ENGLISH));
     }
 
     @Test

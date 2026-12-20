@@ -117,6 +117,15 @@ public final class ItemCapabilities {
     }
 
     /**
+     * @return whether the item takes a number, e.g. a percentage or a temperature
+     */
+    public static boolean acceptsNumber(Item item) {
+        Item effective = ItemSupport.effectiveItem(item);
+        return effective != null && effective.getAcceptedCommandTypes().stream()
+                .anyMatch(type -> type == PercentType.class || type == DecimalType.class || type == QuantityType.class);
+    }
+
+    /**
      * Free-text String items (e.g. a weather warning description) are informational; only String items offering
      * selectable options such as an input source are treated as settable by voice.
      */

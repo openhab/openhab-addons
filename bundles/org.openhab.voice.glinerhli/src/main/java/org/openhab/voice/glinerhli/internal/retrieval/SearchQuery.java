@@ -38,6 +38,9 @@ import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
  * @param queryTerms utterance words that may name the item, its location, or its property
  * @param locationTerms words of the spoken location
  * @param deviceTerms query terms other than the value words, which an item in the speaker's location must explain
+ * @param language language of the utterance
+ * @param temperatureByRelatedWord whether a word such as "thermostat" names a temperature, while no word is a
+ *            temperature itself. Such a request is not about the color temperature of a light.
  * @param colorValue whether the value is a color
  * @param valueQuantity the value with its unit, which the item must accept, or {@code null} if it has no unit
  *
@@ -47,8 +50,8 @@ import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
 record SearchQuery(Intent intent, boolean allScope, @Nullable String rawUtterance, String queryText,
         @Nullable String requiredLocation, @Nullable String preferredLocation, Set<String> locationTokens,
         Set<String> targetTokens, Set<String> utteranceTieTokens, List<QueryTerm> queryTerms,
-        List<QueryTerm> locationTerms, List<QueryTerm> deviceTerms, boolean colorValue,
-        @Nullable QuantityType<?> valueQuantity) {
+        List<QueryTerm> locationTerms, List<QueryTerm> deviceTerms, LanguageSupport language,
+        boolean temperatureByRelatedWord, boolean colorValue, @Nullable QuantityType<?> valueQuantity) {
 
     /**
      * Derives the query from the extraction result.
@@ -114,6 +117,10 @@ record SearchQuery(Intent intent, boolean allScope, @Nullable String rawUtteranc
         List<QueryTerm> locationTerms = rawLocation != null
                 ? QueryTerm.extract(language, intent, null, rawLocation, null)
                 : List.of();
+        boolean temperatureByRelatedWord = queryTerms.stream()
+                .noneMatch(term -> language.namesTemperature(term.token()))
+                && queryTerms.stream().filter(term -> !term.actionWord()).flatMap(term -> term.alternatives().stream())
+                        .flatMap(List::stream).anyMatch(language::namesTemperature);
         String rawValue = parsed.value();
         boolean colorValue = rawValue != null && !rawValue.isBlank() && language.parseColor(rawValue) != null;
         // The value of a relative change is the amount, which must fit the item's unit just as an absolute value
@@ -133,6 +140,6 @@ record SearchQuery(Intent intent, boolean allScope, @Nullable String rawUtteranc
         }
         return new SearchQuery(intent, parsed.isAllScope(), rawUtterance, queryText, requiredLocation,
                 preferredLocation, locationTokens, targetTokens, utteranceTieTokens, queryTerms, locationTerms,
-                deviceTerms, colorValue, valueQuantity);
+                deviceTerms, language, temperatureByRelatedWord, colorValue, valueQuantity);
     }
 }
