@@ -64,8 +64,9 @@ public class MatterWebsocketService {
     private static final int STARTUP_DELAY_SECONDS = 5;
     // Timeout for shutting down the node process
     private static final int SHUTDOWN_TIMEOUT_SECONDS = 3;
-    // Delay before retrying to start the node process if it fails
+    // Delay before retrying to start the node process if it fails. It doubles after each failure up to the max.
     private static final int STARTUP_RETRY_DELAY_SECONDS = 30;
+    private static final int STARTUP_RETRY_MAX_DELAY_SECONDS = 1800;
     private final List<NodeProcessListener> processListeners = new CopyOnWriteArrayList<>();
     private final ExecutorService executorService = Executors.newFixedThreadPool(3,
             new NamedThreadFactory("matter.MatterWebsocketService-executor"));
@@ -83,6 +84,7 @@ public class MatterWebsocketService {
     private AtomicBoolean restarting = new AtomicBoolean(false);
     // Changes on every stop. A start that sees a different value than when it was scheduled has been cancelled.
     private long generation;
+    private int retryDelaySeconds = STARTUP_RETRY_DELAY_SECONDS;
 
     @Activate
     public MatterWebsocketService(final @Reference HttpClientFactory httpClientFactory) throws IOException {
@@ -118,6 +120,7 @@ public class MatterWebsocketService {
         synchronized (this) {
             state = ServiceState.SHUTTING_DOWN;
             generation++;
+            retryDelaySeconds = STARTUP_RETRY_DELAY_SECONDS;
             cancelFutures();
             nodeProcess = this.nodeProcess;
             this.nodeProcess = null;
@@ -171,14 +174,21 @@ public class MatterWebsocketService {
         restartFuture = scheduler.schedule(() -> {
             try {
                 runNodeWithResource(startGeneration, MATTER_JS_PATH);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 synchronized (this) {
                     if (startGeneration == generation) {
                         restarting.set(false);
-                        logger.warn("Failed to start the Matter Node process: {}, retrying in {} seconds",
-                                e.getMessage(), STARTUP_RETRY_DELAY_SECONDS);
+                        // Only the first failure in a row is a warning
+                        if (retryDelaySeconds == STARTUP_RETRY_DELAY_SECONDS) {
+                            logger.warn("Failed to start the Matter Node process: {}, retrying in {} seconds",
+                                    e.getMessage(), retryDelaySeconds);
+                        } else {
+                            logger.debug("Failed to start the Matter Node process: {}, retrying in {} seconds",
+                                    e.getMessage(), retryDelaySeconds);
+                        }
                         logger.debug("Matter Node process start failure", e);
-                        scheduledStart(STARTUP_RETRY_DELAY_SECONDS);
+                        scheduledStart(retryDelaySeconds);
+                        retryDelaySeconds = Math.min(retryDelaySeconds * 2, STARTUP_RETRY_MAX_DELAY_SECONDS);
                     }
                 }
             }
@@ -188,7 +198,7 @@ public class MatterWebsocketService {
     private void runNodeWithResource(long startGeneration, String resourcePath, String... additionalArgs)
             throws IOException {
         state = ServiceState.STARTING;
-        // This can take a while to download Node.js and does not stop when the start is cancelled
+        // This can take a while to download Node.js
         String nodePath = nodeManager.getNodePath();
         Path scriptPath = extractResourceToTempFile(resourcePath);
         Process process;
@@ -200,6 +210,7 @@ public class MatterWebsocketService {
             }
             process = startNodeProcess(nodePath, scriptPath, additionalArgs);
             restarting.set(false);
+            retryDelaySeconds = STARTUP_RETRY_DELAY_SECONDS;
         }
 
         // Start output and error stream readers, bound to this specific process so a stale reader
