@@ -200,6 +200,15 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     }
 
     /**
+     * Reconciles channels after the initial Home Assistant entity-state snapshot is complete.
+     */
+    public void onEntityStateSnapshotComplete() {
+        if (getCallback() != null) {
+            buildChannels(false);
+        }
+    }
+
+    /**
      * Applies a forecast update without modifying the cached entity state or dispatching current conditions.
      */
     public void onWeatherForecast(String entityId, String forecastType, List<Map<String, Object>> forecast) {
@@ -368,7 +377,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
                         .filter(entityId -> bridgeHandler.getCachedEntityState(entityId) == null)
                         .filter(entityId -> bridgeHandler.getRegistry().getEntity(entityId).isPresent())
                         .collect(Collectors.toSet());
-                if (!missingEntityStates.isEmpty()) {
+                if (!bridgeHandler.isEntityStateSnapshotComplete() && !missingEntityStates.isEmpty()) {
                     if (modified) {
                         updateThing(builder.build());
                     }
