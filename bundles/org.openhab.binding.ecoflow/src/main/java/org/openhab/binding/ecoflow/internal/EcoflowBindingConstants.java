@@ -147,7 +147,7 @@ public class EcoflowBindingConstants {
         public static final String CHANNEL_ID_OPERATING_MODE = "status#operating-mode";
         public static final String CHANNEL_ID_GRID_FEED_ENABLED = "grid#feed-enabled";
         public static final String CHANNEL_ID_GRID_POWER = "grid#power";
-        public static final String CHANNEL_ID_PV_IN_POWER = "solar-input#power";
+        public static final String CHANNEL_ID_PV_IN_POWER = "pv-input#power";
         public static final String CHANNEL_ID_BATTERY_SOC = "battery#battery-level";
         public static final String CHANNEL_ID_BATTERY_CHARGE_LIMIT = "battery#charge-limit";
         public static final String CHANNEL_ID_BATTERY_DISCHARGE_LIMIT = "battery#discharge-limit";
