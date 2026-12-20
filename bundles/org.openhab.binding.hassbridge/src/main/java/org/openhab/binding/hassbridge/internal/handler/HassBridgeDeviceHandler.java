@@ -238,8 +238,8 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         if (getCallback() == null) {
             return;
         }
-        // Fallback: If init was deferred due to missing initial state, attempt build once
-        if (!channelsInitialized) {
+        // Rebuild if initialization was deferred or this required entity is not mapped yet.
+        if (!channelsInitialized || !entityToChannelsMap.containsKey(entityState.entityId())) {
             buildChannels(false);
         }
 
