@@ -63,8 +63,6 @@ For full installation options, see the official [Home Assistant Installation Gui
 If running in Docker, a basic setup requires `network_mode: host` to allow mDNS discovery and local API connectivity:
 
 ```yaml
-version: '3.8'
-
 services:
   homeassistant:
     container_name: homeassistant
