@@ -40,7 +40,9 @@ If the device class reported by the device does not match the thing type, a warn
 
 1. Enable the Modbus server of the inverter: in the inverter's web interface (installer login) under _Device Parameters_ → _External Communication_ → _Modbus_ → _TCP Server_ set _Activated_ to _Yes_.
    The menu names may differ with the firmware version; the default port is 502.
-1. Create a Modbus TCP bridge (`modbus:tcp`) with the IP address of the inverter, port 502 and **id 3** (the SMA unit ID; unit ID 126 is SunSpec and does not work with this binding).
+1. Create a Modbus TCP bridge (`modbus:tcp`) with the IP address of the inverter, port 502 and **id 3**, the unit ID of the SMA specific registers.
+   The inverter also offers SunSpec at unit ID 126 (SMA unit ID + 123), e.g. for the SunSpec binding, but this binding does not use it.
+   Both can be used side by side, each with its own bridge.
 1. Add one of the SMA things to the bridge.
 
 An SMA inverter accepts at most 4 Modbus TCP connections.
