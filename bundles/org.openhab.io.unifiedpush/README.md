@@ -41,7 +41,7 @@ openhab:unifiedpush devices removeall <user>
 ## REST API
 
 Apps use the REST API under `/rest/unifiedpush` to register their devices and to fetch missed notifications.
-All endpoints except `GET /vapid` require an authenticated openHAB user, e.g. via an API token.
+All endpoints except `GET /vapid` require an authenticated openHAB user, e.g. via an API token or OAuth.
 
 | Endpoint                        | Description                                                                                  |
 |---------------------------------|----------------------------------------------------------------------------------------------|
@@ -64,7 +64,7 @@ The recipient is an **openHAB user name**, not the e-mail address of an openHAB 
 
 All actions return immediately; the notifications are sent in the background.
 Every notification is also stored in the history, also for users without a registered device.
-Notifications for unknown users are dropped.
+Notifications without a user or for unknown users are dropped; they are never sent to all users instead.
 
 | Action                                                                     | Description                                                                 |
 |----------------------------------------------------------------------------|-----------------------------------------------------------------------------|

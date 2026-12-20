@@ -116,7 +116,8 @@ public class UnifiedPushResource {
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = DeviceDTO.class))),
             @ApiResponse(responseCode = "400", description = "Invalid registration"),
             @ApiResponse(responseCode = "401", description = "No authenticated user"),
-            @ApiResponse(responseCode = "409", description = "Maximum number of devices reached") })
+            @ApiResponse(responseCode = "409", description = "Maximum number of devices reached"),
+            @ApiResponse(responseCode = "503", description = "Endpoint cannot be checked right now, try again later") })
     public Response registerDevice(@Context SecurityContext securityContext, @Nullable RegistrationDTO registration) {
         String user = userName(securityContext);
         if (user == null) {
@@ -133,6 +134,7 @@ public class UnifiedPushResource {
             Status status = switch (e.getReason()) {
                 case INVALID -> Status.BAD_REQUEST;
                 case LIMIT_EXCEEDED -> Status.CONFLICT;
+                case UNAVAILABLE -> Status.SERVICE_UNAVAILABLE;
             };
             return JSONResponse.createErrorResponse(status, String.valueOf(e.getMessage()));
         }
