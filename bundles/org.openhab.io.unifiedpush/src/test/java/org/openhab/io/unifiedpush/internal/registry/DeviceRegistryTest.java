@@ -18,6 +18,7 @@ import static org.mockito.Mockito.*;
 import java.security.GeneralSecurityException;
 import java.security.interfaces.ECPublicKey;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -314,6 +315,22 @@ class DeviceRegistryTest {
         registry.pushFailed(device, "failed");
 
         assertNull(registry.getDevice("alice", "a"));
+    }
+
+    @Test
+    void devicesNotSeenForTooLongAreRemoved() throws RegistrationException {
+        registry.register("alice", registration("old", "https://push.example.org/old"));
+        when(clock.instant()).thenReturn(T0.plus(Duration.ofDays(100)));
+        Device recent = registry.register("alice", registration("recent", "https://push.example.org/recent"));
+        // a successful push does not count as seen
+        when(clock.instant()).thenReturn(T0.plus(Duration.ofDays(179)));
+        registry.pushSucceeded(requireNonNull(registry.getDevice("alice", "old")));
+
+        when(clock.instant()).thenReturn(T0.plus(Duration.ofDays(181)));
+        List<Device> removed = registry.removeNotSeenFor(Duration.ofDays(180));
+
+        assertEquals(List.of("old"), removed.stream().map(Device::deviceId).toList());
+        assertEquals(List.of(recent.deviceId()), registry.getDevices("alice").stream().map(Device::deviceId).toList());
     }
 
     @Test

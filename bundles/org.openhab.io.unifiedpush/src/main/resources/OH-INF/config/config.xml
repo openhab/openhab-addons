@@ -22,6 +22,12 @@
 			<default>20</default>
 			<advanced>true</advanced>
 		</parameter>
+		<parameter name="deviceExpiryDays" type="integer" min="0" max="3650" unit="d">
+			<label>Device Expiry</label>
+			<description>Devices that have not registered again for this many days are removed. 0 keeps them forever.</description>
+			<default>180</default>
+			<advanced>true</advanced>
+		</parameter>
 		<parameter name="historySize" type="integer" min="0" max="1000">
 			<label>History Size</label>
 			<description>Number of notifications kept per user and for broadcasts (in memory only).</description>

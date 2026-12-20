@@ -16,6 +16,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -183,6 +184,24 @@ public class DeviceRegistry implements RegistryChangeListener<User> {
             logger.debug("Removed {} device(s) of user '{}'", devices.size(), user);
         }
         return devices.size();
+    }
+
+    /**
+     * Removes the devices that have not registered again for longer than the given time. Clients register on every
+     * start, so the time of the last registration tells when a device was last seen. Successful pushes do not count:
+     * some push services accept messages for abandoned subscriptions forever.
+     *
+     * @return the removed devices
+     */
+    public synchronized List<Device> removeNotSeenFor(Duration maxAge) {
+        Instant cutoff = clock.instant().minus(maxAge);
+        List<Device> expired = getAllDevices().stream().filter(device -> device.lastUpdated().isBefore(cutoff))
+                .toList();
+        expired.forEach(device -> {
+            storage.remove(key(device.user(), device.deviceId()));
+            logger.debug("Removed {}, not seen since {}", device, device.lastUpdated());
+        });
+        return expired;
     }
 
     /**

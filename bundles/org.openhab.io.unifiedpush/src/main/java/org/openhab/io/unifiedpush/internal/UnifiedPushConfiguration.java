@@ -28,12 +28,13 @@ public class UnifiedPushConfiguration {
     public int historyMaxAgeDays = 30;
     public boolean allowHttpEndpoints = false;
     public boolean allowPrivateEndpoints = false;
+    public int deviceExpiryDays = 180;
 
     @Override
     public String toString() {
         return "UnifiedPushConfiguration [vapidSubject=" + vapidSubject + ", ttl=" + ttl + ", maxDevicesPerUser="
                 + maxDevicesPerUser + ", historySize=" + historySize + ", historyMaxAgeDays=" + historyMaxAgeDays
                 + ", allowHttpEndpoints=" + allowHttpEndpoints + ", allowPrivateEndpoints=" + allowPrivateEndpoints
-                + "]";
+                + ", deviceExpiryDays=" + deviceExpiryDays + "]";
     }
 }

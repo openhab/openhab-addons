@@ -26,11 +26,15 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.openhab.core.auth.User;
 import org.openhab.core.auth.UserRegistry;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.storage.StorageService;
 import org.openhab.core.test.storage.VolatileStorageService;
+import org.openhab.io.unifiedpush.UnifiedPushAction;
 import org.openhab.io.unifiedpush.internal.crypto.EcKeys;
+import org.openhab.io.unifiedpush.internal.notification.Notification;
+import org.openhab.io.unifiedpush.internal.push.PushMessage.Urgency;
 import org.openhab.io.unifiedpush.internal.registry.Device;
 import org.openhab.io.unifiedpush.internal.registry.DeviceRegistration;
 import org.openhab.io.unifiedpush.internal.registry.RegistrationException;
@@ -133,6 +137,87 @@ class UnifiedPushServiceTest {
         this.service = null;
 
         verify(userRegistry).removeRegistryChangeListener(service.getDeviceRegistry());
+    }
+
+    @Test
+    void expiryKeepsRecentDevicesAndCanBeDisabled() throws Exception {
+        UnifiedPushService service = createService(new HashMap<>(Map.of("deviceExpiryDays", 0)));
+        service.registerDevice("alice", registration("https://203.0.113.10/up/1"));
+
+        service.removeExpiredDevices();
+        service.modified(new HashMap<>(Map.of("deviceExpiryDays", 1)));
+        service.removeExpiredDevices();
+
+        assertEquals(1, service.getDeviceRegistry().getDevices("alice").size(), "registered just now");
+    }
+
+    @Test
+    void notificationsForUnknownUsersAreDropped() {
+        UnifiedPushService service = createService(new HashMap<>());
+
+        service.dispatch(notification("ghost", null, null));
+
+        assertTrue(service.getHistory().get("ghost", null, 0, 20).isEmpty());
+    }
+
+    @Test
+    void notificationsWithoutDevicesAreKeptInHistory() {
+        UnifiedPushService service = createService(new HashMap<>());
+        when(userRegistry.get("alice")).thenReturn(mock(User.class));
+
+        service.dispatch(notification("alice", null, null));
+        service.dispatch(Notification.log(Instant.now(), "Backup done", null, null));
+
+        assertEquals(2, service.getHistory().get("alice", null, 0, 20).size());
+        assertEquals(1, service.getHistory().get("bob", null, 0, 20).size(), "log notifications are for all users");
+    }
+
+    @Test
+    void hideWithoutReferenceIdAndTagIsDropped() {
+        UnifiedPushService service = createService(new HashMap<>());
+
+        service.dispatch(Notification.hide(Instant.now(), null, "", null));
+
+        assertTrue(service.getHistory().get("alice", null, 0, 20).isEmpty());
+    }
+
+    @Test
+    void urgencyFromTag() {
+        assertEquals(Urgency.HIGH, UnifiedPushService.urgency(notification("alice", "Alarm", null)));
+        assertEquals(Urgency.HIGH, UnifiedPushService.urgency(notification("alice", "critical", null)));
+        assertEquals(Urgency.NORMAL, UnifiedPushService.urgency(notification("alice", "warning", null)));
+        assertEquals(Urgency.NORMAL, UnifiedPushService.urgency(notification("alice", null, null)));
+        assertEquals(Urgency.NORMAL, UnifiedPushService.urgency(Notification.hide(Instant.now(), null, null, "alarm")));
+    }
+
+    @Test
+    void topicFromReferenceId() {
+        String topic = UnifiedPushService.topic("garage-door");
+
+        assertNotNull(topic);
+        assertTrue(topic.matches("[A-Za-z0-9_-]{32}"), topic);
+        assertEquals(topic, UnifiedPushService.topic("garage-door"));
+        assertNotEquals(topic, UnifiedPushService.topic("front-door"));
+        assertNull(UnifiedPushService.topic(null));
+    }
+
+    @Test
+    void actionServiceIsRegisteredWhileActive() {
+        UnifiedPushService service = createService(new HashMap<>());
+        when(userRegistry.get("alice")).thenReturn(mock(User.class));
+        assertEquals(UnifiedPushAction.class, service.getActionClass());
+
+        UnifiedPushAction.sendUnifiedPushNotification("alice", "Hello");
+        assertEquals(1, service.getHistory().get("alice", null, 0, 20).size());
+
+        service.deactivate();
+        this.service = null;
+        UnifiedPushAction.sendUnifiedPushNotification("alice", "Hello again");
+        assertEquals(1, service.getHistory().get("alice", null, 0, 20).size());
+    }
+
+    private static Notification notification(String user, @Nullable String tag, @Nullable String referenceId) {
+        return Notification.notification(Instant.now(), user, "Hello", null, tag, null, referenceId, null, null);
     }
 
     @Test
