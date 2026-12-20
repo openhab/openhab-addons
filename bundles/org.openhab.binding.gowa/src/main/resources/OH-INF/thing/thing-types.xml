@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="gowa"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<thing-type id="gateway">
+		<label>GoWA Gateway</label>
+		<description>A WhatsApp device on a GoWA gateway, used to send messages.</description>
+		<semantic-equipment-tag>WebService</semantic-equipment-tag>
+
+		<config-description>
+			<parameter name="baseUrl" type="text" required="true">
+				<context>url</context>
+				<label>Gateway URL</label>
+				<description>Base URL of the GoWA REST API, e.g. https://gowa.example.org.</description>
+			</parameter>
+			<parameter name="username" type="text" required="true">
+				<label>User Name</label>
+				<description>User name of the Basic Auth pair configured on the gateway for this client.</description>
+			</parameter>
+			<parameter name="password" type="text" required="true">
+				<context>password</context>
+				<label>Password</label>
+				<description>Password of the Basic Auth pair.</description>
+			</parameter>
+			<parameter name="deviceId" type="text" required="true">
+				<label>Device Id</label>
+				<description>Id of the gateway device (sent as the X-Device-Id header) that sends the messages.</description>
+			</parameter>
+			<parameter name="defaultRecipient" type="text">
+				<label>Default Recipient</label>
+				<description>Phone number with country code (or full WhatsApp JID) used when a rule action gives no recipient.</description>
+			</parameter>
+			<parameter name="refreshInterval" type="integer" unit="s" min="10">
+				<label>Refresh Interval</label>
+				<description>Interval in seconds at which the connection state of the device is checked.</description>
+				<default>60</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="minSendInterval" type="integer" unit="s" min="0" max="60">
+				<label>Minimum Send Interval</label>
+				<description>Minimum time in seconds between two outgoing messages. Rule actions wait for it, so bursts do not look
+					like automated spam to WhatsApp. 0 disables the delay.</description>
+				<default>3</default>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</thing-type>
+</thing:thing-descriptions>
