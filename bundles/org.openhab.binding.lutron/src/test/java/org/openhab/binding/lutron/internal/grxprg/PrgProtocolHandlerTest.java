@@ -252,6 +252,8 @@ public class PrgProtocolHandlerTest {
     @Test
     public void zoneEightCanBeSteppedUpAndDown() throws Exception {
         loggedIn();
+        respond("~:zi 1 0 1 2 3 4 5 6 0 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 8, new PercentType(0));
 
         handler.setZoneIntensity(1, 8, 0, true);
         handler.setZoneIntensity(1, 8, 0, true);
@@ -282,6 +284,8 @@ public class PrgProtocolHandlerTest {
     @Test
     public void steppingBelowZeroDoesNotDelayTheNextRaise() throws Exception {
         loggedIn();
+        respond("~:zi 1 0 1 0 3 4 5 6 7 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 3, new PercentType(0));
 
         handler.setZoneIntensity(1, 3, 0, false);
         handler.setZoneIntensity(1, 3, 0, true);
@@ -548,6 +552,38 @@ public class PrgProtocolHandlerTest {
         awaitSchedule(1);
 
         verify(callback, never()).stateChanged(eq(1), eq(PrgConstants.CHANNEL_ZONEINTENSITY + 8), any());
+    }
+
+    @Test
+    public void aStepBeforeAnyReportedLevelRequestsTheLevelsInstead() throws Exception {
+        loggedIn();
+
+        handler.setZoneIntensity(1, 8, 0, true);
+        assertEquals("rzi 1", nextCommand());
+
+        respond("~:zi 1 0 1 2 3 4 5 6 40 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 8, new PercentType(50));
+        handler.setZoneIntensity(1, 8, 0, true);
+        // 51% is sent as 42
+        assertEquals("szi 1 0 * * * * * * * 42", nextCommand());
+    }
+
+    @Test
+    public void aStepAfterAReconnectDoesNotUseTheOldLevel() throws Exception {
+        loggedIn();
+        respond("~:zi 1 0 1 2 3 4 5 6 40 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 8, new PercentType(50));
+
+        session.disconnect();
+        session.connect();
+        prg = server.accept();
+        loggedIn();
+        // 7 is zone 8's "not present" value as well as 5%, so it does not tell the level
+        respond("~:zi 1 0 1 2 3 4 5 6 7 1 OK");
+        awaitSchedule(1);
+
+        handler.setZoneIntensity(1, 8, 0, true);
+        assertEquals("rzi 1", nextCommand());
     }
 
     @Test

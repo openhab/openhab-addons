@@ -137,11 +137,12 @@ class PrgProtocolHandler {
     private final int[][] zoneIntensities = new int[8][8];
 
     /**
-     * Zones known to exist, indexed like {@link #zoneIntensities}. A missing zone reports its own number minus one,
-     * which is also a valid intensity for zones 3 to 8, so that value is only read as an intensity once the zone has
-     * reported anything else. Every control unit has at least two zones.
+     * Zones that have reported a level since the last login, indexed like {@link #zoneIntensities}. Only these zones
+     * are known to exist and to have a current cached level, so only these can be stepped up or down. A missing zone
+     * reports its own number minus one, which is also a valid intensity for zones 3 to 8, so that value is only read
+     * as an intensity once the zone has reported anything else. Every control unit has at least two zones.
      */
-    private final boolean[][] zonesPresent = new boolean[8][8];
+    private final boolean[][] zonesReported = new boolean[8][8];
 
     /**
      * Static method to setup the intensity lookup maps
@@ -313,8 +314,9 @@ class PrgProtocolHandler {
      */
     String login(String username) throws Exception {
         logger.info("Logging into the PRG interface");
-        // The bridge reuses this handler across connections, and a different unit may answer after a reconnect
-        for (boolean[] unitZones : zonesPresent) {
+        // The bridge reuses this handler across connections, so a different unit may answer and cached levels may be
+        // stale
+        for (boolean[] unitZones : zonesReported) {
             Arrays.fill(unitZones, false);
         }
         final NoDispatchingCallback callback = new NoDispatchingCallback();
@@ -598,7 +600,8 @@ class PrgProtocolHandler {
 
     /**
      * Sets the zone intensity up/down by 1 with the corresponding fade time on the specific zone/control unit. Does
-     * nothing if already at floor or ceiling. If the specified zone is a shade, does nothing.
+     * nothing if already at floor or ceiling. If the specified zone is a shade, does nothing. If the zone has not
+     * reported its level since the last login, sends nothing and requests the zone intensities instead.
      *
      * @param controlUnit the control unit
      * @param zone the zone
@@ -613,6 +616,13 @@ class PrgProtocolHandler {
 
         validateControlUnit(controlUnit);
         validateZone(zone);
+        convertFade(fade); // rejects an invalid fade even when the step is not sent
+
+        if (!zonesReported[controlUnit - 1][zone - 1]) {
+            logger.debug("Ignoring step for control unit {} zone {}: no level reported since login", controlUnit, zone);
+            refreshZoneIntensity(controlUnit);
+            return;
+        }
 
         final int[] unitIntensities = zoneIntensities[controlUnit - 1];
         final int current = unitIntensities[zone - 1];
@@ -1060,7 +1070,7 @@ class PrgProtocolHandler {
                 logger.debug("Ignoring zone intensities for unknown control unit: '{}'", resp);
                 return;
             }
-            final boolean[] unitZones = zonesPresent[controlUnit - 1];
+            final boolean[] unitZones = zonesReported[controlUnit - 1];
             for (int z = 1; z <= 8; z++) {
                 final String zi = m.group(z + 1);
                 if ("*".equals(zi)) {
