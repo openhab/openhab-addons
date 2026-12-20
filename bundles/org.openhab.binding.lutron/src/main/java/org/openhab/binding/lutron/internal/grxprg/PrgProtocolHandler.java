@@ -13,6 +13,7 @@
 package org.openhab.binding.lutron.internal.grxprg;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.HashMap;
 import java.util.Locale;
@@ -312,6 +313,10 @@ class PrgProtocolHandler {
      */
     String login(String username) throws Exception {
         logger.info("Logging into the PRG interface");
+        // The bridge reuses this handler across connections, and a different unit may answer after a reconnect
+        for (boolean[] unitZones : zonesPresent) {
+            Arrays.fill(unitZones, false);
+        }
         final NoDispatchingCallback callback = new NoDispatchingCallback();
         session.setCallback(callback);
 
@@ -610,7 +615,15 @@ class PrgProtocolHandler {
         validateZone(zone);
 
         final int[] unitIntensities = zoneIntensities[controlUnit - 1];
-        final int newInt = Math.max(0, Math.min(100, unitIntensities[zone - 1] + (increase ? 1 : -1)));
+        final int current = unitIntensities[zone - 1];
+        final String currentHex = INTENSITY_MAP.get(current);
+        final int step = increase ? 1 : -1;
+        int next = current + step;
+        // 99% and 100% share 7Fh, so step past a percentage that would send the same code again
+        while (next >= 0 && next <= 100 && Objects.equals(INTENSITY_MAP.get(next), currentHex)) {
+            next += step;
+        }
+        final int newInt = Math.max(0, Math.min(100, next));
         unitIntensities[zone - 1] = newInt;
 
         setZoneIntensity(controlUnit, zone, fade, newInt);
@@ -657,11 +670,16 @@ class PrgProtocolHandler {
      * Sets the time on the PRG interface
      *
      * @param calendar a non-null calendar to set the time to
-     * @throws IllegalArgumentException if calendar is null
+     * @throws IllegalArgumentException if calendar is null or its year is outside 1951 to 2049
      */
     void setTime(Calendar calendar) {
         if (calendar == null) {
             throw new IllegalArgumentException("calendar cannot be null");
+        }
+        // The controller reads a two-digit year above 50 as 19xx and below 50 as 20xx, and does not define 50
+        final int year = calendar.get(Calendar.YEAR);
+        if (year < 1951 || year > 2049) {
+            throw new IllegalArgumentException("Year cannot be sent to the timeclock (must be 1951 to 2049): " + year);
         }
         // The controller only understands ASCII digits, whatever the host locale
         final String cmd = String.format(Locale.ROOT, "%1$s %2$tk %2$tM %2$tm %2$te %2$ty %3$d", CMD_SETTIME, calendar,

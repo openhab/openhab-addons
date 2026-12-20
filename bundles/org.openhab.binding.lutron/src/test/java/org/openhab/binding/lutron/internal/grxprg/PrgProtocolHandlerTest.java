@@ -459,6 +459,24 @@ public class PrgProtocolHandlerTest {
     }
 
     @Test
+    public void setTimeRejectsYearsTheTwoDigitYearCannotCarry() throws Exception {
+        loggedIn();
+
+        handler.setTime(new GregorianCalendar(1951, Calendar.JANUARY, 1, 0, 0));
+        assertEquals("ST 0 00 01 1 51 2", nextCommand());
+        handler.setTime(new GregorianCalendar(2049, Calendar.DECEMBER, 31, 23, 59));
+        assertEquals("ST 23 59 12 31 49 6", nextCommand());
+
+        // The controller reads 51 as 1951 and does not define 50
+        for (int year : List.of(1950, 2050, 2051)) {
+            Calendar time = new GregorianCalendar(year, Calendar.NOVEMBER, 23, 7, 5);
+            assertThrows(IllegalArgumentException.class, () -> handler.setTime(time), Integer.toString(year));
+        }
+        handler.refreshTime();
+        assertEquals("RT", nextCommand());
+    }
+
+    @Test
     public void shadeZoneIntensityUsesTheShadeTable() throws Exception {
         when(callback.isShade(2, 1)).thenReturn(true);
         loggedIn();
@@ -513,6 +531,45 @@ public class PrgProtocolHandlerTest {
         handler.setZoneIntensity(1, 8, 0, true);
         // 6% is sent as 8
         assertEquals("szi 1 0 * * * * * * * 8", nextCommand());
+    }
+
+    @Test
+    public void zonePresenceIsForgottenOnReconnect() throws Exception {
+        loggedIn();
+        respond("~:zi 1 0 1 2 3 4 5 6 40 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 8, new PercentType(50));
+
+        // A unit without zone 8 answers at the same address after the reconnect
+        session.disconnect();
+        session.connect();
+        prg = server.accept();
+        loggedIn();
+        respond("~:zi 1 0 1 2 3 4 5 6 7 1 OK");
+        awaitSchedule(1);
+
+        verify(callback, never()).stateChanged(eq(1), eq(PrgConstants.CHANNEL_ZONEINTENSITY + 8), any());
+    }
+
+    @Test
+    public void loweringFromFullBrightnessSendsALowerLevel() throws Exception {
+        loggedIn();
+
+        // 99% and 100% are both sent as 7Fh, so a step from 100% that sent 99% would leave the zone at full
+        respond("~:zi 1 7F 1 2 3 4 5 6 7 1 OK");
+        verify(callback, timeout(WAIT_MS)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 1,
+                new PercentType(100));
+        handler.setZoneIntensity(1, 1, 0, false);
+        assertEquals("szi 1 0 7E * * * * * * *", nextCommand());
+
+        // The unit reports its unchanged level before acting on the command
+        respond("~:zi 1 7F 1 2 3 4 5 6 7 1 OK");
+        verify(callback, timeout(WAIT_MS).times(2)).stateChanged(1, PrgConstants.CHANNEL_ZONEINTENSITY + 1,
+                new PercentType(100));
+        handler.setZoneIntensity(1, 1, 0, false);
+        assertEquals("szi 1 0 7E * * * * * * *", nextCommand());
+
+        handler.setZoneIntensity(1, 1, 0, true);
+        assertEquals("szi 1 0 7F * * * * * * *", nextCommand());
     }
 
     @Test
