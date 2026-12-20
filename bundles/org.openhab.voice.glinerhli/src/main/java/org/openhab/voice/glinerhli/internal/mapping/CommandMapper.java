@@ -665,8 +665,9 @@ public class CommandMapper {
 
     /**
      * Formats a concise spoken confirmation after dispatching one or more commands.
+     * A new value is said the same way as the state of the first Item, e.g. "30%".
      */
-    public String formatCommandConfirmation(List<Item> items, Command command, Locale locale) {
+    public String formatCommandConfirmation(List<Item> items, Command command, Locale locale, ZoneId zoneId) {
         String names = items.stream().map(ItemSupport::displayName).reduce((a, b) -> a + ", " + b).orElse("");
         return switch (command) {
             case OnOffType onOff ->
@@ -682,7 +683,28 @@ public class CommandMapper {
             case NextPreviousType nextPrev -> nextPrev == NextPreviousType.NEXT
                     ? i18n.getText(locale, "glinerhli.confirm.next", "Skipped to next on {0}.", names)
                     : i18n.getText(locale, "glinerhli.confirm.previous", "Skipped to previous on {0}.", names);
+            case IncreaseDecreaseType increaseDecrease -> increaseDecrease == IncreaseDecreaseType.INCREASE
+                    ? i18n.getText(locale, "glinerhli.confirm.turned_up", "Turned up {0}.", names)
+                    : i18n.getText(locale, "glinerhli.confirm.turned_down", "Turned down {0}.", names);
+            // HSBType is a PercentType. Its value would be spoken as the brightness.
+            case HSBType color -> i18n.getText(locale, "glinerhli.confirm.color", "Changed the color of {0}.", names);
+            case State state -> i18n.getText(locale, "glinerhli.confirm.set", "Set {0} to {1}.", names,
+                    formatLocalizedStateValue(items.getFirst(), state, locale, zoneId, i18n));
             default -> i18n.getText(locale, "glinerhli.confirm.set", "Set {0} to {1}.", names, command.toFullString());
         };
+    }
+
+    /**
+     * Returns true if you can see or hear the result of the command right away. Then the short response is enough.
+     * This is the case for switching, opening, closing, stopping, turning up or down, media control, colors and
+     * percentages such as brightness or volume. For other values, e.g. modes or temperatures, the answer says the new
+     * value.
+     */
+    public static boolean isNoticeable(Command command) {
+        // HSBType is a PercentType
+        return command instanceof OnOffType || command instanceof UpDownType || command instanceof StopMoveType
+                || command instanceof PlayPauseType || command instanceof NextPreviousType
+                || command instanceof IncreaseDecreaseType || command instanceof PercentType
+                || (command instanceof QuantityType<?> quantity && Units.PERCENT.equals(quantity.getUnit()));
     }
 }

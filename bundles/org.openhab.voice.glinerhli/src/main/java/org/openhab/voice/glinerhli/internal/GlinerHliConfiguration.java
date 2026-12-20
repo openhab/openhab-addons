@@ -30,6 +30,9 @@ public class GlinerHliConfiguration {
     public double confidenceThreshold = 0.45;
     public double similarityThreshold = 0.55;
 
+    // Response
+    public String shortResponse = "";
+
     // Model storage
     public boolean autoDownloadModels = true;
     public String modelBasePath = "${openhab.userdata}/gliner-hli";

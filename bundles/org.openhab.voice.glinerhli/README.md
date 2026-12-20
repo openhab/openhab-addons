@@ -67,6 +67,7 @@ Some examples:
 | Ask about media          | "What song is playing in the kitchen?"        | "Wer ist der Interpret im Büro?"                   |
 
 Questions are answered with the current state of the Item, e.g. "Office Window is open", and never change anything.
+With `shortResponse` set, e.g. to "OK.", simple commands such as switching a light or closing the blinds are answered with this response instead of a full sentence.
 Numbers can also be written out, e.g. "twenty one point five degrees" or "thirty percent", as speech-to-text services often do.
 
 ### When a Request Is Not Executed
@@ -171,6 +172,7 @@ Its settings are available in _Settings → Add-on Settings → GLiNER Semantic 
 | ----------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `confidenceThreshold`   | `0.45`                                               | How sure the interpreter must be about what you want to do. Raise it to decline more uncertain requests, lower it to accept more phrasings. |
 | `similarityThreshold`   | `0.55`                                               | How well an Item must match the request. Raise it if wrong Items are controlled, lower it if Items are not found.                           |
+| `shortResponse`         |                                                      | Answer for simple commands instead of a full sentence, e.g. "OK.". See [Usage](#usage).                                                     |
 | `autoDownloadModels`    | `true`                                               | Download missing models automatically. Disable it to provide the model files yourself.                                                      |
 | `modelBasePath`         | `${openhab.userdata}/gliner-hli`                     | _Advanced:_ Folder in which the models are stored.                                                                                          |
 | `glinerRepoId`          | `florian-h05/gliner2.5-multi-v1-onnx-int4`           | _Advanced:_ Hugging Face repository of the language understanding model.                                                                    |
