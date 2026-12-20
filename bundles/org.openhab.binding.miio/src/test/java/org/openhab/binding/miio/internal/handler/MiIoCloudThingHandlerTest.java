@@ -72,11 +72,24 @@ public class MiIoCloudThingHandlerTest {
     public void goesOnlineWhenConnectorIsAlreadyLoggedIn() {
         // The shared connector already holds a token: isConnected(true) returns true without notifying listeners
         when(cloudConnector.isConnected(true)).thenReturn(true);
+        when(cloudConnector.hasLoginToken()).thenReturn(true);
 
         handler.initialize();
 
         verify(callback, timeout(5000)).statusUpdated(eq(thing),
                 argThat(status -> status.getStatus() == ThingStatus.ONLINE));
+    }
+
+    @Test
+    public void staysOfflineWhenTokenWasRejectedAfterLogin() {
+        // Login succeeded, but the cloud rejected the token afterwards (ACCESS_DENIED cleared it)
+        when(cloudConnector.isConnected(true)).thenReturn(true);
+        when(cloudConnector.hasLoginToken()).thenReturn(false);
+
+        handler.initialize();
+
+        verify(cloudConnector, timeout(5000)).isConnected(true);
+        verify(callback, never()).statusUpdated(eq(thing), argThat(status -> status.getStatus() == ThingStatus.ONLINE));
     }
 
     @Test

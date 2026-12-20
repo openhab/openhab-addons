@@ -351,6 +351,12 @@ public class CloudConnector {
                 this.userId = cl.getUserId();
                 this.ssecurity = cl.getSsecurity();
                 getDevicesList();
+                if (!cl.hasLoginToken()) {
+                    // The cloud rejected the token while fetching the device list (listeners got ACCESS_DENIED)
+                    logger.debug("Xiaomi cloud rejected the token after login");
+                    connected = false;
+                    this.serviceToken = "";
+                }
             } else {
                 deviceListState = CloudListState.FAILED;
                 // Clear stale token so next login() attempt doesn't reuse it
