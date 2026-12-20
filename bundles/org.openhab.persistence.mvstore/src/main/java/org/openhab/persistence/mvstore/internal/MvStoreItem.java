@@ -96,6 +96,11 @@ class MvStoreItem implements PersistedItem, PersistenceItemInfo {
         return copy;
     }
 
+    @SuppressWarnings("null")
+    boolean isValid() {
+        return name != null && !name.isBlank() && state != null && !(state instanceof UnDefType) && timestamp != null;
+    }
+
     @Override
     public String toString() {
         return DateFormat.getDateTimeInstance().format(timestamp) + ": " + name + " -> " + state.toString();

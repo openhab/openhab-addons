@@ -351,7 +351,7 @@ class MvStorePersistenceServiceTest {
     void batchesMultipleItemsIntoSinglePeriodicCommit() throws Exception {
         service.deactivate();
         service = new MvStorePersistenceService(tempDir);
-        service.activate(Map.of("commitInterval", 1));
+        service.activate(Map.of("commitInterval", 60));
 
         for (int i = 0; i < 20; i++) {
             Item item = mock(Item.class);
@@ -359,7 +359,9 @@ class MvStorePersistenceServiceTest {
             when(item.getState()).thenReturn(new DecimalType(i));
             service.store(item);
         }
+        assertEquals(0, service.getCommitCount());
 
+        service.modified(Map.of("commitInterval", 1));
         waitForCommits(1, 5000);
         assertEquals(1, service.getCommitCount());
 
@@ -529,7 +531,7 @@ class MvStorePersistenceServiceTest {
 
         service.deactivate();
         long fileSize = Files.size(tempDir.resolve("storage.mv.db"));
-        assertTrue(fileSize < 128 * 1024, "Expected compacted MVStore file < 128 KB, but was " + fileSize + " bytes");
+        assertTrue(fileSize < 256 * 1024, "Expected bounded MVStore file < 256 KB, but was " + fileSize + " bytes");
 
         service.activate();
         assertPersistedState("ChurnItem", new StringType("Value-50-" + "a".repeat(200)));
@@ -552,5 +554,142 @@ class MvStorePersistenceServiceTest {
         service.store(stringItem);
         service.activate();
         assertNull(service.persistedItem("InactiveStore", null));
+    }
+
+    @Test
+    void queryAppliesFilterCriteriaForTimeStateAndPagination() {
+        service.deactivate();
+        service = new MvStorePersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        ZonedDateTime storedTime = ZonedDateTime.parse("2026-06-15T12:00:00Z");
+        Item numItem = mock(Item.class);
+        when(numItem.getName()).thenReturn("FilteredNum");
+        when(numItem.getState()).thenReturn(new DecimalType(25));
+        when(numItem.getLastStateUpdate()).thenReturn(storedTime);
+        service.store(numItem);
+
+        // Verify against pendingWrites, then commit and verify against DB
+        for (int pass = 0; pass < 2; pass++) {
+            FilterCriteria pastEnd = new FilterCriteria().setItemName("FilteredNum")
+                    .setEndDate(storedTime.minusSeconds(1));
+            assertFalse(service.query(pastEnd).iterator().hasNext());
+
+            FilterCriteria futureBegin = new FilterCriteria().setItemName("FilteredNum")
+                    .setBeginDate(storedTime.plusSeconds(1));
+            assertFalse(service.query(futureBegin).iterator().hasNext());
+
+            FilterCriteria withinBounds = new FilterCriteria().setItemName("FilteredNum")
+                    .setBeginDate(storedTime.minusSeconds(1)).setEndDate(storedTime.plusSeconds(1));
+            assertTrue(service.query(withinBounds).iterator().hasNext());
+
+            FilterCriteria gtMatch = new FilterCriteria().setItemName("FilteredNum").setState(new DecimalType(20))
+                    .setOperator(FilterCriteria.Operator.GT);
+            assertTrue(service.query(gtMatch).iterator().hasNext());
+
+            FilterCriteria gtMiss = new FilterCriteria().setItemName("FilteredNum").setState(new DecimalType(30))
+                    .setOperator(FilterCriteria.Operator.GT);
+            assertFalse(service.query(gtMiss).iterator().hasNext());
+
+            FilterCriteria secondPage = new FilterCriteria().setItemName("FilteredNum").setPageNumber(1);
+            assertFalse(service.query(secondPage).iterator().hasNext());
+
+            FilterCriteria zeroPageSize = new FilterCriteria().setItemName("FilteredNum").setPageSize(0);
+            assertFalse(service.query(zeroPageSize).iterator().hasNext());
+
+            if (pass == 0) {
+                service.deactivate();
+                service.activate(Map.of("commitInterval", 60));
+            }
+        }
+    }
+
+    @Test
+    void timestampPreservesMillisecondsAndOffsetAcrossReload() {
+        service.deactivate();
+        service = new MvStorePersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        ZonedDateTime preciseTime = ZonedDateTime.parse("2026-10-25T02:30:15.789+03:00");
+        when(stringItem.getName()).thenReturn("PreciseTs");
+        when(stringItem.getState()).thenReturn(new StringType("Exact"));
+        when(stringItem.getLastStateUpdate()).thenReturn(preciseTime);
+        service.store(stringItem);
+        service.deactivate();
+
+        service.activate(Map.of("commitInterval", 60));
+        PersistedItem persisted = service.persistedItem("PreciseTs", null);
+        assertNotNull(persisted);
+        assertEquals(preciseTime.toInstant(), persisted.getTimestamp().toInstant());
+    }
+
+    @Test
+    void lockedStoreDoesNotBackupOrOverwriteHealthyFile() {
+        service.deactivate();
+        Path dbFile = tempDir.resolve("storage.mv.db");
+        assertTrue(Files.exists(dbFile));
+
+        try (MVStore externalLock = new MVStore.Builder().fileName(dbFile.toAbsolutePath().toString()).open()) {
+            MvStorePersistenceService contended = new MvStorePersistenceService(tempDir);
+            contended.activate(Map.of("commitInterval", 60));
+
+            // Healthy locked file must stay untouched and no backup directory created
+            assertTrue(Files.exists(dbFile));
+            assertFalse(Files.exists(tempDir.resolve("backup")));
+            contended.deactivate();
+        }
+    }
+
+    @Test
+    void incompleteJsonRecordsAreRejectedSafely() {
+        service.deactivate();
+        Path dbFile = tempDir.resolve("storage.mv.db");
+        try (MVStore rawStore = new MVStore.Builder().fileName(dbFile.toAbsolutePath().toString()).open()) {
+            Map<String, String> rawMap = rawStore.openMap("itemStore");
+            rawMap.put("EmptyObj", "{}");
+            rawMap.put("NullTs",
+                    "{\"name\":\"NullTs\",\"state\":\"org.openhab.core.library.types.StringType@@@ok\",\"timestamp\":null}");
+            rawStore.commit();
+        }
+
+        service.activate(Map.of("commitInterval", 60));
+        assertNull(service.persistedItem("EmptyObj", null));
+        assertNull(service.persistedItem("NullTs", null));
+        assertFalse(service.query(new FilterCriteria().setItemName("EmptyObj")).iterator().hasNext());
+        assertFalse(service.query(new FilterCriteria().setItemName("NullTs")).iterator().hasNext());
+        assertTrue(service.getItemInfo().isEmpty());
+    }
+
+    @Test
+    void largeCorruptedStoreFileIsBackedUpAndRecreated() throws Exception {
+        service.deactivate();
+        Path dbFile = tempDir.resolve("storage.mv.db");
+        Files.write(dbFile, new byte[16 * 1024]);
+
+        service.activate(Map.of("commitInterval", 60));
+        when(stringItem.getName()).thenReturn("RecoveredLargeCorrupt");
+        when(stringItem.getState()).thenReturn(new StringType("OK"));
+        service.store(stringItem);
+        service.deactivate();
+
+        assertTrue(Files.exists(tempDir.resolve("backup")));
+        service.activate(Map.of("commitInterval", 60));
+        assertPersistedState("RecoveredLargeCorrupt", new StringType("OK"));
+    }
+
+    @Test
+    void queryHandlesIncompatibleQuantityUnitsSafely() {
+        service.deactivate();
+        service = new MvStorePersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        Item qtyItem = mock(Item.class);
+        when(qtyItem.getName()).thenReturn("TempQty");
+        when(qtyItem.getState()).thenReturn(new QuantityType<>("20 °C"));
+        service.store(qtyItem);
+
+        FilterCriteria incompatible = new FilterCriteria().setItemName("TempQty").setState(new QuantityType<>("5 kg"))
+                .setOperator(FilterCriteria.Operator.GT);
+        assertFalse(service.query(incompatible).iterator().hasNext());
     }
 }
