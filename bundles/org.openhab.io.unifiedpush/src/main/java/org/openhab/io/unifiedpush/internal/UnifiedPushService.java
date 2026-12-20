@@ -17,11 +17,15 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.config.core.ConfigParser;
 import org.openhab.core.config.core.ConfigurableService;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.storage.StorageService;
 import org.openhab.io.unifiedpush.internal.crypto.VapidAuthorization;
 import org.openhab.io.unifiedpush.internal.crypto.VapidKeyStorage;
+import org.openhab.io.unifiedpush.internal.push.JettyPushTransport;
+import org.openhab.io.unifiedpush.internal.push.WebPushSender;
 import org.osgi.framework.Constants;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -46,35 +50,49 @@ public class UnifiedPushService {
     static final String CONFIG_PID = "org.openhab.unifiedpush";
     static final String CONFIG_URI = "io:unifiedpush";
     private static final String VAPID_STORAGE_NAME = "org.openhab.io.unifiedpush.vapid";
+    private static final String THREAD_POOL_NAME = "unifiedpush";
 
     private final Logger logger = LoggerFactory.getLogger(UnifiedPushService.class);
 
     private final VapidAuthorization vapidAuthorization;
-    private volatile UnifiedPushConfiguration config = new UnifiedPushConfiguration();
+    private final WebPushSender webPushSender;
+    private volatile UnifiedPushConfiguration config;
 
     @Activate
     public UnifiedPushService(final @Reference StorageService storageService,
-            Map<String, @Nullable Object> configuration) {
+            final @Reference HttpClientFactory httpClientFactory, Map<String, @Nullable Object> configuration) {
+        config = parseConfiguration(configuration);
         try {
             vapidAuthorization = new VapidAuthorization(
                     new VapidKeyStorage(storageService.getStorage(VAPID_STORAGE_NAME)).getOrCreateKeyPair());
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Cannot load or create the VAPID key pair", e);
         }
-        modified(configuration);
+        webPushSender = new WebPushSender(new JettyPushTransport(httpClientFactory.getCommonHttpClient()),
+                vapidAuthorization, ThreadPoolManager.getScheduledPool(THREAD_POOL_NAME), senderSettings(config));
         logger.debug("UnifiedPush service activated, VAPID public key: {}", vapidAuthorization.getPublicKey());
     }
 
     @Modified
     protected void modified(Map<String, @Nullable Object> configuration) {
-        UnifiedPushConfiguration newConfig = ConfigParser.configurationAs(configuration,
-                UnifiedPushConfiguration.class);
-        config = newConfig != null ? newConfig : new UnifiedPushConfiguration();
-        logger.debug("Configuration: {}", config);
+        config = parseConfiguration(configuration);
+        webPushSender.updateSettings(senderSettings(config));
     }
 
     @Deactivate
     protected void deactivate() {
+        webPushSender.dispose();
         logger.debug("UnifiedPush service deactivated");
+    }
+
+    private UnifiedPushConfiguration parseConfiguration(Map<String, @Nullable Object> configuration) {
+        UnifiedPushConfiguration parsed = ConfigParser.configurationAs(configuration, UnifiedPushConfiguration.class);
+        UnifiedPushConfiguration result = parsed != null ? parsed : new UnifiedPushConfiguration();
+        logger.debug("Configuration: {}", result);
+        return result;
+    }
+
+    private static WebPushSender.Settings senderSettings(UnifiedPushConfiguration config) {
+        return new WebPushSender.Settings(config.vapidSubject, config.allowHttpEndpoints, config.allowPrivateEndpoints);
     }
 }
