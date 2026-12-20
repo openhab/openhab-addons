@@ -20,11 +20,14 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECFieldFp;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECParameterSpec;
 import java.security.spec.ECPoint;
 import java.security.spec.ECPrivateKeySpec;
 import java.security.spec.ECPublicKeySpec;
+import java.security.spec.EllipticCurve;
+import java.security.spec.InvalidKeySpecException;
 import java.util.Arrays;
 import java.util.Base64;
 
@@ -70,7 +73,7 @@ public final class EcKeys {
      * Decodes an uncompressed P-256 point (65 bytes) into a public key.
      *
      * @throws IllegalArgumentException if the bytes are not an uncompressed point of the expected length
-     * @throws GeneralSecurityException if the key cannot be created
+     * @throws GeneralSecurityException if the point is not on the curve or the key cannot be created
      */
     public static ECPublicKey decodePublicKey(byte[] encoded) throws GeneralSecurityException {
         if (encoded.length != PUBLIC_KEY_LENGTH || encoded[0] != UNCOMPRESSED_POINT) {
@@ -78,6 +81,10 @@ public final class EcKeys {
         }
         BigInteger x = new BigInteger(1, Arrays.copyOfRange(encoded, 1, 1 + COORDINATE_LENGTH));
         BigInteger y = new BigInteger(1, Arrays.copyOfRange(encoded, 1 + COORDINATE_LENGTH, PUBLIC_KEY_LENGTH));
+        // KeyFactory accepts any coordinates; refuse points off the curve already when a device registers
+        if (!isOnCurve(x, y)) {
+            throw new InvalidKeySpecException("Public key is not a point on the P-256 curve");
+        }
         return (ECPublicKey) KeyFactory.getInstance("EC").generatePublic(new ECPublicKeySpec(new ECPoint(x, y), P256));
     }
 
@@ -107,6 +114,17 @@ public final class EcKeys {
         // toByteArray() is two's complement: strip a leading sign byte, left-pad short values with zeros
         int length = Math.min(bytes.length, COORDINATE_LENGTH);
         System.arraycopy(bytes, bytes.length - length, target, offset + COORDINATE_LENGTH - length, length);
+    }
+
+    private static boolean isOnCurve(BigInteger x, BigInteger y) {
+        EllipticCurve curve = P256.getCurve();
+        BigInteger p = ((ECFieldFp) curve.getField()).getP();
+        if (x.compareTo(p) >= 0 || y.compareTo(p) >= 0) {
+            return false;
+        }
+        BigInteger left = y.multiply(y).mod(p);
+        BigInteger right = x.pow(3).add(curve.getA().multiply(x)).add(curve.getB()).mod(p);
+        return left.equals(right);
     }
 
     private static ECParameterSpec createP256Spec() {

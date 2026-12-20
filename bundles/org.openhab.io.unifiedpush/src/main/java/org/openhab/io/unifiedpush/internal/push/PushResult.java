@@ -31,7 +31,7 @@ public record PushResult(Outcome outcome, int status, String detail) {
     public enum Outcome {
         /** The push service accepted the message. */
         DELIVERED,
-        /** The subscription no longer exists (HTTP 404/410); the device must be removed (R-9). */
+        /** The subscription no longer exists (HTTP 404/410); the device must be removed. */
         SUBSCRIPTION_GONE,
         /** The push service rejected the payload as too large (HTTP 413); the caller may shrink it and retry. */
         PAYLOAD_TOO_LARGE,

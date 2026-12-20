@@ -26,7 +26,7 @@ import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 
 /**
- * {@link PushTransport} using openHAB's shared Jetty {@link HttpClient} (P-8).
+ * {@link PushTransport} using openHAB's shared Jetty {@link HttpClient}.
  *
  * @author Dominik Heidinger - Initial contribution
  */

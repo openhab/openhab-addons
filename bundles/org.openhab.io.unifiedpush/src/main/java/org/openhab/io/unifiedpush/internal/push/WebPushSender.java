@@ -42,7 +42,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Sends encrypted WebPush messages (RFC 8030) to push services and interprets their answers (P-7):
+ * Sends encrypted WebPush messages (RFC 8030) to push services and interprets their answers:
  * <ul>
  * <li>2xx: delivered</li>
  * <li>404/410: the subscription is gone</li>
@@ -115,7 +115,7 @@ public class WebPushSender {
      */
     public CompletableFuture<PushResult> send(PushTarget target, PushMessage message) {
         CompletableFuture<PushResult> result = new CompletableFuture<>();
-        // endpoint check (DNS) and encryption run on the scheduler, not on the caller's thread (A-5)
+        // endpoint check (DNS) and encryption run on the scheduler, not on the caller's thread
         schedule(() -> prepare(target, message, result), Duration.ZERO, result);
         return result;
     }

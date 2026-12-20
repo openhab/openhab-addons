@@ -22,7 +22,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
  * Decides whether the server may send requests to a push endpoint. Endpoints are supplied by clients, so without
- * this check any user could make openHAB send requests into its local network (SSRF, R-11).
+ * this check any user could make openHAB send requests into its local network (SSRF).
  * <p>
  * The address check resolves the host right before sending. Jetty resolves it again when connecting, so a DNS
  * server that answers differently within that short window is not covered.

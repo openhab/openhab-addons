@@ -28,7 +28,7 @@ public record PushTarget(String endpoint, String p256dh, String auth) {
 
     @Override
     public String toString() {
-        // never expose the endpoint URL or keys (NF-4)
+        // never expose the endpoint URL or keys
         return "PushTarget[***]";
     }
 }
