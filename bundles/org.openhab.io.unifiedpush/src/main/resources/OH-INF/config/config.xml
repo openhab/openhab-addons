@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config-description:config-descriptions
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:config-description="https://openhab.org/schemas/config-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/config-description/v1.0.0
+		https://openhab.org/schemas/config-description-1.0.0.xsd">
+	<config-description uri="io:unifiedpush">
+		<parameter name="vapidSubject" type="text" required="true">
+			<label>VAPID Subject</label>
+			<description>Contact for push service operators, sent as VAPID "sub" claim. Must be a "mailto:" or "https:" URL.</description>
+			<default>https://www.openhab.org</default>
+		</parameter>
+		<parameter name="ttl" type="integer" min="0" max="2419200" unit="s">
+			<label>Time to Live</label>
+			<description>How long the push service keeps an undelivered notification.</description>
+			<default>86400</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="maxDevicesPerUser" type="integer" min="1" max="100">
+			<label>Max. Devices per User</label>
+			<description>Maximum number of devices a single user can register.</description>
+			<default>20</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="historySize" type="integer" min="0" max="1000">
+			<label>History Size</label>
+			<description>Number of notifications kept per user and for broadcasts (in memory only).</description>
+			<default>100</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="historyMaxAgeDays" type="integer" min="1" max="365" unit="d">
+			<label>History Max. Age</label>
+			<description>Notifications older than this are removed from the history.</description>
+			<default>30</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="allowHttpEndpoints" type="boolean">
+			<label>Allow HTTP Endpoints</label>
+			<description>Allow push endpoints without TLS. Only for local test push servers.</description>
+			<default>false</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="allowPrivateEndpoints" type="boolean">
+			<label>Allow Private Endpoints</label>
+			<description>Allow push endpoints in private or loopback networks, e.g. a local ntfy server.</description>
+			<default>false</default>
+			<advanced>true</advanced>
+		</parameter>
+	</config-description>
+</config-description:config-descriptions>
