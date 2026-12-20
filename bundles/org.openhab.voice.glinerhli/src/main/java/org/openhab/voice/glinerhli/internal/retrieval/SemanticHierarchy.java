@@ -105,6 +105,19 @@ final class SemanticHierarchy {
         return false;
     }
 
+    /**
+     * Returns the name of the equipment the item is a point of, or the item's own name if it is none.
+     */
+    String equipmentOf(Item item) {
+        for (String groupName : item.getGroupNames()) {
+            Item group = itemRegistry.get(groupName);
+            if (group != null && isEquipment(group)) {
+                return groupName;
+            }
+        }
+        return item.getName();
+    }
+
     private void traverseParentGroups(List<String> groupNames, int depth, Set<String> locations, Set<String> equipment,
             Set<String> visited) {
         if (depth > MAX_GROUP_DEPTH || groupNames.isEmpty()) {

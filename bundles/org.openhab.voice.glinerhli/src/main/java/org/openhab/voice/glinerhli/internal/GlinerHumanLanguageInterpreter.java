@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -42,9 +43,11 @@ import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.events.ItemEventFactory;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.semantics.SemanticTagRegistry;
 import org.openhab.core.types.Command;
 import org.openhab.core.voice.security.ItemPermission;
@@ -89,6 +92,7 @@ import org.slf4j.LoggerFactory;
 public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter {
 
     private static final int SEARCH_TOP_K = 5;
+    private static final Set<Intent> ROOM_MEDIA_INTENTS = Set.of(Intent.PAUSE, Intent.NEXT, Intent.PREVIOUS);
 
     private enum LifecycleState {
         INITIALIZING,
@@ -272,7 +276,9 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     /**
      * {@inheritDoc}
      *
-     * Prefers items in the location of the dialog, if known. See {@link SemanticItemIndex#search}.
+     * Prefers items in the location of the dialog, if known. See {@link SemanticItemIndex#search}. Short commands
+     * such as "lights off", opening or closing such as "close the blinds", and pausing or skipping media without
+     * naming a device apply to all matching items in that location. See {@link SemanticItemIndex#findInLocation}.
      */
     @Override
     public String interpret(Locale locale, InterpreterContext interpreterContext) throws InterpretationException {
@@ -311,16 +317,11 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
 
     private String interpretSupported(Locale locale, String text, @Nullable String speakerLocation)
             throws InterpretationException {
-        GlinerHliConfiguration currentConfig = this.config;
-        float similarityThreshold = (float) currentConfig.similarityThreshold;
         // Only inference and retrieval need the engines; mapping and posting run without holding the lock, so that
         // reconfiguration and deactivation do not wait for framework calls
-        Retrieval retrieval = retrieve(locale, text, speakerLocation, currentConfig);
+        Retrieval retrieval = retrieve(locale, text, speakerLocation, this.config);
         ParsedUtterance parsed = retrieval.parsed();
-        List<ScoredItem> matches = retrieval.matches();
-        List<Item> targetItems = parsed.isAllScope()
-                ? matches.stream().filter(m -> m.score() >= similarityThreshold).map(ScoredItem::item).toList()
-                : List.of(matches.getFirst().item());
+        List<Item> targetItems = retrieval.targetItems();
 
         // Stage 3a: State Query
         if (parsed.intent() == Intent.QUERY_STATE) {
@@ -355,13 +356,15 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                 .collect(Collectors.joining(" "));
     }
 
-    private record Retrieval(ParsedUtterance parsed, List<ScoredItem> matches) {
+    private record Retrieval(ParsedUtterance parsed, List<Item> targetItems) {
     }
 
     /**
-     * Runs Stage 1 (intent and slot extraction) and Stage 2 (item retrieval) on the active engines.
+     * Runs Stage 1 (intent and slot extraction) and Stage 2 (item retrieval) on the active engines. A short command
+     * in a known location skips both. So does opening or closing something in that location, unless nothing there
+     * matches. If Stage 2 finds no match, pausing or skipping media applies to the players in that location.
      *
-     * @return the parsed utterance and at least one match above the similarity threshold
+     * @return the parsed utterance and at least one item to apply it to
      */
     private Retrieval retrieve(Locale locale, String text, @Nullable String speakerLocation,
             GlinerHliConfiguration currentConfig) throws InterpretationException {
@@ -383,6 +386,17 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                         "Models are still initializing, please try again shortly."));
             }
 
+            if (speakerLocation != null) {
+                ShortCommand shortCommand = LanguageRegistry.forLocale(locale).shortCommand(text);
+                if (shortCommand != null) {
+                    return retrieveInLocation(locale, text, shortCommand, speakerLocation, engines);
+                }
+                Retrieval openClose = retrieveOpenCloseInLocation(locale, text, speakerLocation, engines);
+                if (openClose != null) {
+                    return openClose;
+                }
+            }
+
             // Stage 1: Intent & Slot Extraction
             float confidenceThreshold = (float) currentConfig.confidenceThreshold;
             ParsedUtterance parsed = engines.intentExtractor().parse(locale, text, confidenceThreshold);
@@ -400,14 +414,120 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                         matches.stream().map(m -> String.format(Locale.ROOT, "%s=%.3f", m.item().getName(), m.score()))
                                 .toList());
             }
-            if (matches.isEmpty() || matches.getFirst().score() < (float) currentConfig.similarityThreshold) {
+            float similarityThreshold = (float) currentConfig.similarityThreshold;
+            if (matches.isEmpty() || matches.getFirst().score() < similarityThreshold) {
+                Retrieval inRoom = speakerLocation != null
+                        ? retrieveMediaInLocation(locale, text, parsed, speakerLocation, engines)
+                        : null;
+                if (inRoom != null) {
+                    return inRoom;
+                }
                 throw new InterpretationException(i18n.getText(locale, "glinerhli.error.no_matching_item",
                         "I could not find a matching device or sensor."));
             }
-            return new Retrieval(parsed, matches);
+            List<Item> targetItems = parsed.isAllScope()
+                    ? matches.stream().filter(m -> m.score() >= similarityThreshold).map(ScoredItem::item).toList()
+                    : List.of(matches.getFirst().item());
+            return new Retrieval(parsed, targetItems);
         } finally {
             engineLock.readLock().unlock();
         }
+    }
+
+    /**
+     * Finds all items in the location that a short command applies to. A toggle turns them off if any is on, otherwise
+     * on. A relative change leaves out the items that are switched off, see {@link #withoutSwitchedOff}.
+     *
+     * @throws InterpretationException if no item matches. A short command names no location or device precisely
+     *             enough to search elsewhere.
+     */
+    private Retrieval retrieveInLocation(Locale locale, String text, ShortCommand shortCommand, String location,
+            EngineBundle engines) throws InterpretationException {
+        Intent intent = shortCommand.intent();
+        // A toggle is sent as on or off
+        Intent lookupIntent = intent == Intent.TOGGLE ? Intent.TURN_ON : intent;
+        List<Item> items = engines.itemIndex().findInLocation(lookupIntent, shortCommand.device(), locale, location);
+        if (intent == Intent.INCREASE || intent == Intent.DECREASE) {
+            items = withoutSwitchedOff(items, intent == Intent.INCREASE);
+        }
+        if (logger.isDebugEnabled()) {
+            logger.debug("Short command '{}' in {}: {}", text, location, items.stream().map(Item::getName).toList());
+        }
+        if (items.isEmpty()) {
+            throw new InterpretationException(i18n.getText(locale, "glinerhli.error.no_matching_item",
+                    "I could not find a matching device or sensor."));
+        }
+        if (intent == Intent.TOGGLE) {
+            intent = isAnyOn(items) ? Intent.TURN_OFF : Intent.TURN_ON;
+        }
+        return new Retrieval(new ParsedUtterance(intent, 1.0f, shortCommand.device(), null, shortCommand.value(), true),
+                items);
+    }
+
+    /**
+     * Finds the players in the speaker's location for pause, next or previous when the utterance names no device or
+     * location, e.g. "Skip this one". Play is left out, as the utterance may name something to play.
+     *
+     * @return the players to command, or {@code null} if the utterance does not qualify or there is no player
+     */
+    private @Nullable Retrieval retrieveMediaInLocation(Locale locale, String text, ParsedUtterance parsed,
+            String location, EngineBundle engines) {
+        Intent intent = parsed.intent();
+        if (intent == null || !ROOM_MEDIA_INTENTS.contains(intent) || parsed.device() != null
+                || parsed.location() != null) {
+            return null;
+        }
+        List<Item> items = engines.itemIndex().findInLocation(intent, null, locale, location);
+        if (logger.isDebugEnabled()) {
+            logger.debug("Media command '{}' in {}: {}", text, location, items.stream().map(Item::getName).toList());
+        }
+        return items.isEmpty() ? null
+                : new Retrieval(new ParsedUtterance(intent, parsed.intentScore(), null, null, null, true), items);
+    }
+
+    /**
+     * Finds the items in the location to open or close, e.g. for "close the blinds".
+     *
+     * @return the items to command, or {@code null} if the utterance is not an open or close command or no item
+     *         matches
+     */
+    private @Nullable Retrieval retrieveOpenCloseInLocation(Locale locale, String text, String location,
+            EngineBundle engines) {
+        ShortCommand command = LanguageRegistry.forLocale(locale).openCloseCommand(text);
+        if (command == null) {
+            return null;
+        }
+        List<Item> items = engines.itemIndex().findInLocation(command.intent(), command.device(), locale, location);
+        if (logger.isDebugEnabled()) {
+            logger.debug("Open/close command '{}' in {}: {}", text, location,
+                    items.stream().map(Item::getName).toList());
+        }
+        return items.isEmpty() ? null
+                : new Retrieval(new ParsedUtterance(command.intent(), 1.0f, command.device(), null, null, true), items);
+    }
+
+    /**
+     * Leaves out the items that are switched off, e.g. the lights that are off for "brighter". If none is on, an
+     * increase applies to all of them. Items that cannot be switched, such as setpoints, are kept.
+     */
+    private static List<Item> withoutSwitchedOff(List<Item> items, boolean increase) {
+        List<Item> switchable = items.stream().filter(item -> item.getAcceptedCommandTypes().contains(OnOffType.class))
+                .toList();
+        if (increase && !isAnyOn(switchable)) {
+            return items;
+        }
+        return items.stream().filter(item -> !switchable.contains(item) || isAnyOn(List.of(item))).toList();
+    }
+
+    /**
+     * Returns {@code true} if any of the items, or for a group any of its members, is on.
+     */
+    private static boolean isAnyOn(List<Item> items) {
+        return items.stream()
+                .flatMap(item -> item instanceof GroupItem group
+                        ? Stream.concat(Stream.of(item), group.getAllMembers().stream())
+                        : Stream.of(item))
+                .anyMatch(item -> item.getStateAs(OnOffType.class) == OnOffType.ON);
     }
 
     private void validateWritePermission(Item item, Locale locale) throws InterpretationException {

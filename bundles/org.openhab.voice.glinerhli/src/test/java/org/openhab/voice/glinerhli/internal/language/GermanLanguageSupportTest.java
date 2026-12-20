@@ -14,11 +14,14 @@ package org.openhab.voice.glinerhli.internal.language;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.voice.glinerhli.internal.Intent;
+import org.openhab.voice.glinerhli.internal.ShortCommand;
 
 /**
  * Tests for the {@link GermanLanguageSupport} rules used to distrust statements and to ground utterances on item
@@ -83,5 +86,92 @@ class GermanLanguageSupportTest {
     void resolvesPropertyAdjectivesOnlyForStateQueries() {
         assertTrue(german.synonyms("kalt", false).isEmpty());
         assertTrue(german.synonyms("kalt", true).contains(List.of("temperature")));
+    }
+
+    @Test
+    void countsLampsAsLights() {
+        assertTrue(german.synonyms("licht", false).contains(List.of("lampe")));
+    }
+
+    @Test
+    void ignoresFillerWordsAtTheStartOfShortCommands() {
+        assertEquals(new ShortCommand(Intent.NEXT, null), german.shortCommand("Also, nächster"));
+    }
+
+    @Test
+    void recognizesShortCommandsOnlyAsTheWholeUtterance() {
+        assertEquals(new ShortCommand(Intent.TURN_ON, "licht"), german.shortCommand("Licht an"));
+        assertEquals(new ShortCommand(Intent.NEXT, null), german.shortCommand("Nächster, bitte"));
+        assertEquals(new ShortCommand(Intent.NEXT, null), german.shortCommand("Naechster"));
+        assertEquals(new ShortCommand(Intent.DECREASE, "lautstärke"), german.shortCommand("Leiser"));
+        assertEquals(new ShortCommand(Intent.INCREASE, "lautstärke"), german.shortCommand("Lautstärke hoch"));
+        assertEquals(new ShortCommand(Intent.DECREASE, "lautstärke"), german.shortCommand("Mach leiser, bitte"));
+        assertEquals(new ShortCommand(Intent.INCREASE, "licht"), german.shortCommand("Mach das Licht heller"));
+        assertEquals(new ShortCommand(Intent.DECREASE, "licht"), german.shortCommand("Licht dimmen"));
+        assertNull(german.shortCommand("Licht im Bad an"));
+        assertNull(german.shortCommand("Licht 1 aus"));
+        // Questions never change anything
+        assertNull(german.shortCommand("Licht an?"));
+
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "licht", "30 %"), german.shortCommand("Licht 30 Prozent"));
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "licht", "35 %"),
+                german.shortCommand("Licht auf fünfunddreißig Prozent"));
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "lautstärke", "50%"),
+                german.shortCommand("Stell die Lautstärke auf 50%"));
+    }
+
+    @Test
+    void recognizesOpeningAndClosingWhatTheUtteranceNames() {
+        assertEquals(new ShortCommand(Intent.CLOSE, "rollläden"), german.openCloseCommand("Rollläden runter"));
+        assertEquals(new ShortCommand(Intent.OPEN, "jalousien"), german.openCloseCommand("Mach die Jalousien auf"));
+        assertEquals(new ShortCommand(Intent.OPEN, "rollläden im wohnzimmer"),
+                german.openCloseCommand("Fahr die Rollläden im Wohnzimmer hoch"));
+        assertEquals(new ShortCommand(Intent.CLOSE, "garagentor"), german.openCloseCommand("Schließe das Garagentor"));
+        assertEquals(new ShortCommand(Intent.CLOSE, "rollos"), german.openCloseCommand("Macht die Rollos zu"));
+        assertEquals(new ShortCommand(Intent.CLOSE, "rollläden"), german.openCloseCommand("Rollläden runterfahren"));
+        assertEquals(new ShortCommand(Intent.OPEN, "jalousien"), german.openCloseCommand("Öffnet die Jalousien"));
+        assertNull(german.openCloseCommand("Sind die Rollläden zu"));
+        assertNull(german.openCloseCommand("Alle Rollläden runter"));
+        assertNull(german.openCloseCommand("Rollladen 2 hoch"));
+        assertNull(german.openCloseCommand("Schließ das Garagentor auf"));
+        assertNull(german.openCloseCommand("Das Garagentor ist auf"));
+        assertNull(german.openCloseCommand("Die Rollläden sind noch auf"));
+    }
+
+    @Test
+    void readsSpelledOutNumbers() {
+        assertEquals("1", german.normalizeValue("eins"));
+        assertEquals("12 %", german.normalizeValue("zwölf Prozent"));
+        assertEquals("21 °C", german.normalizeValue("einundzwanzig Grad Celsius"));
+        assertEquals("30", german.normalizeValue("dreissig"));
+        assertEquals("100 %", german.normalizeValue("einhundert Prozent"));
+        assertEquals("21.5 °C", german.normalizeValue("einundzwanzig komma fünf Grad Celsius"));
+        assertEquals("350", german.normalizeValue("dreihundertfünfzig"));
+        assertEquals("350", german.normalizeValue("drei hundert fünfzig"));
+        assertEquals("2700 Kelvin", german.normalizeValue("zweitausendsiebenhundert Kelvin"));
+        // Words that do not spell one number are kept, so the value is rejected
+        assertEquals("zwanzig dreißig", german.normalizeValue("zwanzig dreißig"));
+        assertEquals("21 komma", german.normalizeValue("einundzwanzig komma"));
+        assertTrue(german.isNumberWord("Komma"));
+        assertTrue(german.isNumberWord("dreihundert"));
+        assertTrue(german.isNumberWord("einhalb"));
+        assertTrue(german.isNumberWord("halbes"));
+        // "ein" alone is an article
+        assertEquals("ein", german.normalizeValue("ein"));
+        assertFalse(german.isNumberWord("ein"));
+    }
+
+    @Test
+    void readsLongValues() {
+        String words = "achtzehn ".repeat(10000) + "x";
+        assertEquals(words, assertTimeoutPreemptively(Duration.ofSeconds(10), () -> german.normalizeValue(words)));
+    }
+
+    @Test
+    void recognizesColorTemperatureLabels() {
+        assertTrue(german.namesColorTemperature("Farbtemperatur"));
+        assertTrue(german.namesColorTemperature("Color Temperature"));
+        assertFalse(german.namesColorTemperature("Solltemperatur"));
+        assertTrue(german.namesTemperature("Solltemperatur"));
     }
 }

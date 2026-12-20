@@ -17,6 +17,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -26,9 +27,12 @@ import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.ItemUtil;
 import org.openhab.core.library.CoreItemFactory;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.voice.glinerhli.internal.Intent;
 import org.openhab.voice.glinerhli.internal.item.ItemCapabilities;
 import org.openhab.voice.glinerhli.internal.item.ItemSupport;
+import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
+import org.openhab.voice.glinerhli.internal.mapping.CommandMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -115,10 +119,15 @@ final class ItemRanker {
                     TextTokens.union(indexed.tokens().location(), indexed.tokens().target())) == 0.0f) {
                 continue;
             }
-            if (!accessible.test(item) || !ItemCapabilities.supports(intent, item) || targetEvidence == 0.0f
+            // Reading the options is slow. Only do it for the items the request names.
+            boolean throughOption = targetEvidence > 0.0f
+                    && switchesThroughOption(intent, item, query.language().locale());
+            if (!accessible.test(item) || !(ItemCapabilities.supports(intent, item) || throughOption)
+                    || targetEvidence == 0.0f
                     || (query.colorValue() && intent == Intent.SET_VALUE
                             && !CoreItemFactory.COLOR.equals(ItemUtil.getMainItemType(item.getType())))
                     || !ItemCapabilities.acceptsUnit(query.valueQuantity(), item)
+                    || (query.temperatureByRelatedWord() && isColorTemperature(item, query.language()))
                     || (requiredLocation != null && !hierarchy.isBelow(item, requiredLocation, Integer.MAX_VALUE))) {
                 continue;
             }
@@ -157,8 +166,22 @@ final class ItemRanker {
             score += POINT_PREFERENCE_BOOST * pointPreference;
             candidates.add(new Candidate(new ScoredItem(item, score, indexed.documentText()), itemTokens,
                     targetEvidence, locationEvidence(query.queryTerms(), indexed.tokens().location()),
-                    coverage(query.queryTerms(), indexed.tokens().label()), fitsSpeakerLocation, pointPreference));
+                    coverage(query.queryTerms(), indexed.tokens().label()), fitsSpeakerLocation, pointPreference,
+                    throughOption));
         }
+        // Skip options of equipment that has its own on/off switch, e.g. a speaker's repeat mode or a light's effect.
+        // Keep the option if the request names it, i.e. has a word the switch does not explain, e.g. "repeat". A label
+        // repeating the equipment's name, e.g. "Ceiling Light Effect", does not name the option.
+        List<Candidate> switches = candidates.stream().filter(candidate -> !candidate.throughOption()).toList();
+        candidates.removeIf(candidate -> {
+            if (!candidate.throughOption()) {
+                return false;
+            }
+            String equipment = hierarchy.equipmentOf(candidate.scored().item());
+            Set<String> unexplainedByOption = Set.copyOf(unexplainedTerms(query.queryTerms(), candidate.itemTokens()));
+            return switches.stream().anyMatch(other -> equipment.equals(hierarchy.equipmentOf(other.scored().item()))
+                    && unexplainedByOption.containsAll(unexplainedTerms(query.queryTerms(), other.itemTokens())));
+        });
 
         candidates.sort(Comparator.comparingDouble((Candidate c) -> c.scored().score()).reversed());
         if (candidates.isEmpty()) {
@@ -231,9 +254,10 @@ final class ItemRanker {
     /**
      * @param itemTokens target and location tokens of the item
      * @param fitsSpeakerLocation whether the item is in the speaker's location and explains every device word
+     * @param throughOption whether the item is switched on or off through one of its options
      */
     record Candidate(ScoredItem scored, Set<String> itemTokens, float targetEvidence, float locationEvidence,
-            float labelCoverage, boolean fitsSpeakerLocation, int pointPreference) {
+            float labelCoverage, boolean fitsSpeakerLocation, int pointPreference, boolean throughOption) {
 
         /**
          * Compares the lexical evidence. Ties are broken by the speaker's location, then by the point type.
@@ -281,7 +305,7 @@ final class ItemRanker {
      * Returns the utterance words, other than action words, that the item does not explain. The plural and singular
      * forms the tokenizer emits for a word count as one: "temperatures" is explained by a "Temperature" item.
      */
-    private static List<String> unexplainedTerms(List<QueryTerm> queryTerms, Set<String> itemTokens) {
+    static List<String> unexplainedTerms(List<QueryTerm> queryTerms, Set<String> itemTokens) {
         Set<String> explained = new HashSet<>();
         for (QueryTerm term : queryTerms) {
             if (term.actionWord() || term.hitsAny(itemTokens)) {
@@ -296,7 +320,7 @@ final class ItemRanker {
     /**
      * Sums how well the utterance words that may name a device or property match the given item tokens.
      */
-    private static float targetEvidence(List<QueryTerm> queryTerms, Set<String> itemTokens) {
+    static float targetEvidence(List<QueryTerm> queryTerms, Set<String> itemTokens) {
         float evidence = 0.0f;
         for (QueryTerm term : queryTerms) {
             if (term.names()) {
@@ -317,13 +341,34 @@ final class ItemRanker {
     /**
      * Returns the fraction of the item's (non-location) label words mentioned in the utterance.
      */
-    private static float coverage(List<QueryTerm> queryTerms, Set<String> labelTokens) {
+    static float coverage(List<QueryTerm> queryTerms, Set<String> labelTokens) {
         if (labelTokens.isEmpty()) {
             return 0.0f;
         }
         long covered = labelTokens.stream()
                 .filter(token -> queryTerms.stream().anyMatch(term -> term.hitsAny(Set.of(token)))).count();
         return (float) covered / labelTokens.size();
+    }
+
+    /**
+     * Returns {@code true} if the item does not take ON or OFF but has an "Off" option, e.g. a thermostat. To be
+     * turned on, it needs an "On" option too. A fan mode of "Auto" or "On" is not switched on and off. A status such as
+     * "Running State" with an "Off" option is not switched either.
+     */
+    private static boolean switchesThroughOption(Intent intent, Item item, Locale locale) {
+        if ((intent != Intent.TURN_ON && intent != Intent.TURN_OFF) || ItemCapabilities.supports(intent, item)
+                || item.getTags().contains("Status") || item.getTags().contains("Measurement")) {
+            return false;
+        }
+        Item effective = ItemSupport.effectiveItem(item);
+        return effective != null && !ItemCapabilities.isReadOnly(effective)
+                && CommandMapper.matchOnOffOption(item, OnOffType.OFF, locale) != null
+                && (intent == Intent.TURN_OFF || CommandMapper.matchOnOffOption(item, OnOffType.ON, locale) != null);
+    }
+
+    static boolean isColorTemperature(Item item, LanguageSupport language) {
+        String label = item.getLabel();
+        return item.getTags().contains("ColorTemperature") || (label != null && language.namesColorTemperature(label));
     }
 
     private static int pointPreference(Intent intent, Item item) {
@@ -363,7 +408,7 @@ final class ItemRanker {
      * Returns the words of the locations the given location is in, e.g. "ground floor" for a living room. Such words
      * name other rooms too. Words of the location's own label are left out.
      */
-    private Set<String> outerLocationTokens(String location) {
+    Set<String> outerLocationTokens(String location) {
         Item group = itemRegistry.get(location);
         if (group == null) {
             return Set.of();

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -27,6 +28,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -39,10 +41,15 @@ import org.openhab.core.items.Metadata;
 import org.openhab.core.items.MetadataKey;
 import org.openhab.core.library.items.DimmerItem;
 import org.openhab.core.library.items.NumberItem;
+import org.openhab.core.library.items.PlayerItem;
 import org.openhab.core.library.items.RollershutterItem;
+import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.types.CommandDescriptionBuilder;
 import org.openhab.core.types.CommandOption;
+import org.openhab.core.types.StateDescriptionFragment;
 import org.openhab.core.types.StateDescriptionFragmentBuilder;
 import org.openhab.core.types.StateOption;
 import org.openhab.core.voice.security.ItemPermissionResolver;
@@ -522,9 +529,12 @@ public class SemanticItemIndexOSGiTest extends AbstractGlinerHliOSGiTest {
 
         assertTopMatch(index, new ParsedUtterance(Intent.CLOSE, 0.9f, "shade", null, null, false), "Close the shade",
                 "SII_Office", "SII_Shade_A");
+        assertEquals(Set.of("SII_Shade_A"),
+                names(index.findInLocation(Intent.CLOSE, "office shades", Locale.ENGLISH, "SII_Office")));
         // The ground floor has more shades than the one in the office
         assertTrue(index.search(new ParsedUtterance(Intent.CLOSE, 0.9f, "ground floor shade", null, null, false),
                 "Close the ground floor shade", Locale.ENGLISH, 5, "SII_Office").isEmpty());
+        assertTrue(index.findInLocation(Intent.CLOSE, "ground floor shades", Locale.ENGLISH, "SII_Office").isEmpty());
         assertTrue(index.search(new ParsedUtterance(Intent.CLOSE, 0.9f, "shade", "ground floor", null, false),
                 "Close the shade on the ground floor", Locale.ENGLISH, 5, "SII_Office").isEmpty());
     }
@@ -665,6 +675,279 @@ public class SemanticItemIndexOSGiTest extends AbstractGlinerHliOSGiTest {
         locale.set(Locale.GERMAN);
         index.search(parsed, "Turn on the light in the kitchen", Locale.ENGLISH, 5, null);
         assertEquals(2 * indexed, embeddings.get());
+    }
+
+    @Test
+    public void findsAllMatchingItemsInALocation() {
+        GroupItem study = new GroupItem("SII_Study");
+        study.setLabel("Study");
+        study.addTag("Room");
+
+        GroupItem studyLights = new GroupItem("SII_Study_Lights", new SwitchItem("SII_Study_Lights_base"),
+                new GroupFunction.Equality());
+        studyLights.setLabel("Study Lights");
+        studyLights.addTag("Light");
+        studyLights.addGroupName("SII_Study");
+
+        SwitchItem deskLight = new SwitchItem("SII_Study_Desk_Light");
+        deskLight.setLabel("Desk Light");
+        deskLight.addTag("Light");
+        deskLight.addGroupName("SII_Study_Lights");
+
+        DimmerItem floorLamp = new DimmerItem("SII_Study_Floor_Lamp");
+        floorLamp.setLabel("Floor Lamp");
+        floorLamp.addTag("Control");
+        floorLamp.addTag("Light");
+        floorLamp.addGroupName("SII_Study");
+        floorLamp.setState(PercentType.ZERO);
+
+        DimmerItem ceilingLight = new DimmerItem("SII_Study_Ceiling_Light");
+        ceilingLight.setLabel("Ceiling Light");
+        ceilingLight.addTag("Light");
+        ceilingLight.addGroupName("SII_Study");
+        ceilingLight.setState(new PercentType(40));
+
+        SwitchItem readingLamp = new SwitchItem("SII_Study_Reading_Lamp");
+        readingLamp.setLabel("Reading Lamp");
+        readingLamp.addTag("Lightbulb");
+        readingLamp.addGroupName("SII_Study");
+
+        SwitchItem deskLamp = new SwitchItem("SII_Study_Desk_Lamp");
+        deskLamp.setLabel("Desk Lamp");
+        deskLamp.addGroupName("SII_Study");
+
+        GroupItem shelfLights = new GroupItem("SII_Study_Shelf_Lights", new SwitchItem("SII_Study_Shelf_Lights_base"));
+        shelfLights.setLabel("Shelf Lights");
+        shelfLights.addTag("Light");
+        shelfLights.addGroupName("SII_Study");
+
+        SwitchItem shelfLight = new SwitchItem("SII_Study_Shelf_Light_1");
+        shelfLight.addGroupName("SII_Study_Shelf_Lights");
+
+        GroupItem wallSwitch = new GroupItem("SII_Study_Wall_Switch");
+        wallSwitch.setLabel("Wall Light");
+        wallSwitch.addTag("Lightbulb");
+        wallSwitch.addGroupName("SII_Study");
+
+        SwitchItem childLock = new SwitchItem("SII_Study_Child_Lock");
+        childLock.setLabel("Child Lock");
+        childLock.addTag("Switch");
+        childLock.addGroupName("SII_Study_Wall_Switch");
+
+        DimmerItem barLevel = new DimmerItem("SII_Study_Light_Bar_Level");
+        barLevel.setLabel("Color Level Control");
+        barLevel.addTag("Point");
+        barLevel.addGroupName("SII_Study");
+
+        DimmerItem lampTemperature = new DimmerItem("SII_Study_Lamp_Temp");
+        lampTemperature.setLabel("Lamp Temp");
+        lampTemperature.addTag("Light");
+        lampTemperature.addGroupName("SII_Study");
+
+        DimmerItem ceilingColorTemperature = new DimmerItem("SII_Study_Ceiling_Color_Temperature");
+        ceilingColorTemperature.setLabel("Ceiling Light Color");
+        ceilingColorTemperature.addTag("Control");
+        ceilingColorTemperature.addTag("ColorTemperature");
+        ceilingColorTemperature.addGroupName("SII_Study");
+
+        DimmerItem barColorTemperature = new DimmerItem("SII_Study_Bar_Color_Temperature");
+        barColorTemperature.setLabel("Color Temperature");
+        barColorTemperature.addTag("Point");
+        barColorTemperature.addGroupName("SII_Study");
+
+        NumberItem temperature = new NumberItem("Number:Temperature", "SII_Study_Temperature", unitProvider);
+        temperature.setLabel("Temperature");
+        temperature.addTag("Measurement");
+        temperature.addTag("Temperature");
+        temperature.addGroupName("SII_Study");
+
+        NumberItem heatSetpoint = new NumberItem("Number:Temperature", "SII_Study_Heat_Setpoint", unitProvider);
+        heatSetpoint.setLabel("Heat Setpoint");
+        heatSetpoint.addTag("Setpoint");
+        heatSetpoint.addTag("Temperature");
+        heatSetpoint.addGroupName("SII_Study");
+        heatSetpoint.setState(new QuantityType<>("20 °C"));
+
+        NumberItem coolSetpoint = new NumberItem("Number:Temperature", "SII_Study_Cool_Setpoint", unitProvider);
+        coolSetpoint.setLabel("Cool Setpoint");
+        coolSetpoint.addTag("Setpoint");
+        coolSetpoint.addTag("Temperature");
+        coolSetpoint.addGroupName("SII_Study");
+        coolSetpoint.setState(new QuantityType<>("24 °C"));
+
+        NumberItem floorSetpoint = new NumberItem("Number:Temperature", "SII_Study_Floor_Setpoint", unitProvider);
+        floorSetpoint.setLabel("Floor Heating Setpoint");
+        floorSetpoint.addTag("Setpoint");
+        floorSetpoint.addTag("Temperature");
+        floorSetpoint.addGroupName("SII_Study");
+
+        NumberItem calibration = new NumberItem("Number:Temperature", "SII_Study_Calibration", unitProvider);
+        calibration.setLabel("Temperature Calibration");
+        calibration.addGroupName("SII_Study");
+        calibration.setState(new QuantityType<>("0 °C"));
+
+        NumberItem colorTemperature = new NumberItem("Number:Temperature", "SII_Study_Floor_Lamp_ColorTemperature",
+                unitProvider);
+        colorTemperature.setLabel("Floor Lamp");
+        colorTemperature.addGroupName("SII_Study");
+
+        GroupItem receiver = new GroupItem("SII_Study_Receiver");
+        receiver.setLabel("Receiver");
+        receiver.addTag("Receiver");
+        receiver.addGroupName("SII_Study");
+
+        DimmerItem volume = new DimmerItem("SII_Study_Volume");
+        volume.setLabel("Volume");
+        volume.addTag("Point");
+        volume.addGroupName("SII_Study_Receiver");
+        volume.setState(new PercentType(20));
+
+        DimmerItem slaveVolume = new DimmerItem("SII_Study_Slave_Volume");
+        slaveVolume.setLabel("Slave Volume");
+        slaveVolume.addTag("Point");
+        slaveVolume.addGroupName("SII_Study_Receiver");
+        slaveVolume.setState(new PercentType(20));
+
+        PlayerItem player = new PlayerItem("SII_Study_Player");
+        player.setLabel("Speaker");
+        player.addTag("Control");
+        player.addTag("MediaControl");
+        player.addGroupName("SII_Study");
+
+        SwitchItem hallLight = new SwitchItem("SII_Hall_Light");
+        hallLight.setLabel("Hall Light");
+        hallLight.addTag("Light");
+
+        registerItems(new TestItemProvider().add(study).add(studyLights).add(deskLight).add(floorLamp).add(ceilingLight)
+                .add(readingLamp).add(deskLamp).add(shelfLights).add(shelfLight).add(wallSwitch).add(childLock)
+                .add(barLevel).add(lampTemperature).add(ceilingColorTemperature).add(barColorTemperature)
+                .add(temperature).add(heatSetpoint).add(coolSetpoint).add(floorSetpoint).add(calibration)
+                .add(colorTemperature).add(receiver).add(volume).add(slaveVolume).add(player).add(hallLight));
+        SemanticItemIndex index = new SemanticItemIndex(itemRegistry, semanticTagRegistry, permissionResolver,
+                uniformEmbedder(), null, () -> Locale.ENGLISH);
+        index.rebuildIndex();
+
+        // The desk light is switched rather than its group. The shelf lights have no label, so their group is
+        // switched. The desk lamp has no tag, but its label names a lamp. Left out are color temperatures, the child
+        // lock of the wall light, and an item with "light" only in its name.
+        Set<String> lights = Set.of("SII_Study_Desk_Light", "SII_Study_Floor_Lamp", "SII_Study_Ceiling_Light",
+                "SII_Study_Reading_Lamp", "SII_Study_Desk_Lamp", "SII_Study_Shelf_Lights");
+        assertEquals(lights, names(index.findInLocation(Intent.TURN_ON, "light", Locale.ENGLISH, "SII_Study")));
+        assertEquals(lights, names(index.findInLocation(Intent.TURN_ON, "licht", Locale.GERMAN, "SII_Study")));
+        // Only dimmers can be made brighter. Only the ceiling light's label names a light. The floor lamp is another
+        // device and is kept too. The lamp temperature is left out.
+        assertEquals(Set.of("SII_Study_Floor_Lamp", "SII_Study_Ceiling_Light"),
+                names(index.findInLocation(Intent.INCREASE, "light", Locale.ENGLISH, "SII_Study")));
+        // Left out are the thermometer, the color temperatures, the calibration, which is no setpoint, and the floor
+        // heating setpoint, whose state is unknown
+        assertEquals(Set.of("SII_Study_Heat_Setpoint", "SII_Study_Cool_Setpoint"),
+                names(index.findInLocation(Intent.INCREASE, "temperature", Locale.ENGLISH, "SII_Study")));
+        assertEquals(Set.of("SII_Study_Volume"),
+                names(index.findInLocation(Intent.INCREASE, "volume", Locale.ENGLISH, "SII_Study")));
+        assertEquals(Set.of("SII_Study_Player"),
+                names(index.findInLocation(Intent.PAUSE, null, Locale.ENGLISH, "SII_Study")));
+        assertTrue(index.findInLocation(Intent.TURN_ON, "light", Locale.ENGLISH, "SII_Unknown").isEmpty());
+    }
+
+    @Test
+    public void switchesThroughOnOrOffOptions() {
+        GroupItem office = new GroupItem("SII_Office");
+        office.setLabel("Office");
+        office.addTag("Office");
+
+        GroupItem thermostat = new GroupItem("SII_Office_Thermostat");
+        thermostat.setLabel("Office Thermostat");
+        thermostat.addTag("Thermostat");
+        thermostat.addGroupName("SII_Office");
+
+        StringItem mode = new StringItem("SII_Office_Thermostat_Mode");
+        mode.setLabel("Mode");
+        mode.addTag("Control");
+        mode.addGroupName("SII_Office_Thermostat");
+
+        StringItem fanMode = new StringItem("SII_Office_Thermostat_Fan_Mode");
+        fanMode.setLabel("Fan Mode");
+        fanMode.addTag("Control");
+        fanMode.addGroupName("SII_Office_Thermostat");
+
+        NumberItem setpoint = new NumberItem("Number:Temperature", "SII_Office_Thermostat_Setpoint", unitProvider);
+        setpoint.setLabel("Heat Setpoint");
+        setpoint.addTag("Setpoint");
+        setpoint.addTag("Temperature");
+        setpoint.addGroupName("SII_Office_Thermostat");
+
+        GroupItem ledBar = new GroupItem("SII_Office_LedBar");
+        ledBar.setLabel("LED Bar");
+        ledBar.addTag("Lightbulb");
+        ledBar.addGroupName("SII_Office");
+
+        DimmerItem colorTemperature = new DimmerItem("SII_Office_LedBar_ColorTemperature");
+        colorTemperature.setLabel("Color Temperature");
+        colorTemperature.addTag("Point");
+        colorTemperature.addGroupName("SII_Office_LedBar");
+
+        GroupItem speaker = new GroupItem("SII_Office_Speaker");
+        speaker.setLabel("Speaker");
+        speaker.addTag("Speaker");
+        speaker.addGroupName("SII_Office");
+
+        SwitchItem power = new SwitchItem("SII_Office_Speaker_Power");
+        power.setLabel("Power");
+        power.addTag("Switch");
+        power.addGroupName("SII_Office_Speaker");
+
+        // Not marked read-only
+        StringItem runningState = new StringItem("SII_Office_Thermostat_Running_State");
+        runningState.setLabel("Thermostat Running State");
+        runningState.addTag("Status");
+        runningState.addGroupName("SII_Office_Thermostat");
+
+        StringItem repeat = new StringItem("SII_Office_Speaker_Repeat");
+        repeat.setLabel("Repeat");
+        repeat.addTag("Point");
+        repeat.addGroupName("SII_Office_Speaker");
+
+        StateDescriptionFragment runningStates = StateDescriptionFragmentBuilder.create()
+                .withOptions(List.of(new StateOption("off", "Off"), new StateOption("heating", "Heating"))).build();
+        registerItems(new TestItemProvider().add(office).add(thermostat).add(mode).add(fanMode).add(setpoint)
+                .add(ledBar).add(colorTemperature).add(speaker).add(power).add(repeat)
+                .withCommandDescription("SII_Office_Thermostat_Mode",
+                        CommandDescriptionBuilder.create().withCommandOption(new CommandOption("off", "Off"))
+                                .withCommandOption(new CommandOption("heat", "Heat")).build())
+                .withCommandDescription("SII_Office_Thermostat_Fan_Mode",
+                        CommandDescriptionBuilder.create().withCommandOption(new CommandOption("auto", "Auto"))
+                                .withCommandOption(new CommandOption("on", "On")).build())
+                .withStateDescription("SII_Office_Speaker_Repeat", StateDescriptionFragmentBuilder.create()
+                        .withOptions(List.of(new StateOption("off", "Off"), new StateOption("all", "All"))).build())
+                .add(runningState).withStateDescription("SII_Office_Thermostat_Running_State", runningStates));
+        SemanticItemIndex index = new SemanticItemIndex(itemRegistry, semanticTagRegistry, permissionResolver,
+                uniformEmbedder(), null, () -> Locale.ENGLISH);
+        index.rebuildIndex();
+
+        assertTopMatch(index, new ParsedUtterance(Intent.TURN_OFF, 0.9f, "thermostat", null, null, false),
+                "Turn the thermostat off", "SII_Office", "SII_Office_Thermostat_Mode");
+        // A status is not switched, even when it is named
+        assertTrue(index
+                .search(new ParsedUtterance(Intent.TURN_OFF, 0.9f, "thermostat running state", null, null, false),
+                        "Turn off the thermostat running state", Locale.ENGLISH, 5, "SII_Office")
+                .stream().noneMatch(match -> "SII_Office_Thermostat_Running_State".equals(match.item().getName())));
+        // The mode has no "On" option. The fan mode has no "Off" option. "Thermostat" is not a color temperature.
+        assertTrue(index.search(new ParsedUtterance(Intent.TURN_ON, 0.9f, "thermostat", null, null, false),
+                "Turn the thermostat on", Locale.ENGLISH, 5, "SII_Office").isEmpty());
+        // "Colder" changes the color temperature. It does not name a temperature.
+        assertTopMatch(index, new ParsedUtterance(Intent.DECREASE, 0.9f, "led bar", null, null, false),
+                "Make the LED bar colder", "SII_Office", "SII_Office_LedBar_ColorTemperature");
+        // The speaker has its own power switch. Its repeat mode can still be turned off by name
+        assertTopMatch(index, new ParsedUtterance(Intent.TURN_OFF, 0.9f, "speaker", null, null, false),
+                "Turn off the speaker", "SII_Office", "SII_Office_Speaker_Power");
+        assertTopMatch(index, new ParsedUtterance(Intent.TURN_OFF, 0.9f, "repeat", null, null, false),
+                "Turn off repeat", "SII_Office", "SII_Office_Speaker_Repeat");
+        assertTopMatch(index, new ParsedUtterance(Intent.TURN_OFF, 0.9f, "speaker repeat", null, null, false),
+                "Turn off the speaker repeat", "SII_Office", "SII_Office_Speaker_Repeat");
+    }
+
+    private static Set<String> names(List<Item> items) {
+        return items.stream().map(Item::getName).collect(Collectors.toSet());
     }
 
     private static TextEmbedder uniformEmbedder() {

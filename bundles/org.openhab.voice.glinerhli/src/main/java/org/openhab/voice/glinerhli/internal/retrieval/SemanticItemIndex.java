@@ -13,14 +13,19 @@
 package org.openhab.voice.glinerhli.internal.retrieval;
 
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -29,12 +34,18 @@ import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.ItemRegistryChangeListener;
+import org.openhab.core.items.ItemUtil;
 import org.openhab.core.library.CoreItemFactory;
 import org.openhab.core.semantics.SemanticTagRegistry;
+import org.openhab.core.types.UnDefType;
+import org.openhab.core.voice.security.ItemPermission;
 import org.openhab.core.voice.security.ItemPermissionResolver;
+import org.openhab.voice.glinerhli.internal.Intent;
 import org.openhab.voice.glinerhli.internal.embedding.TextEmbedder;
 import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
+import org.openhab.voice.glinerhli.internal.item.ItemCapabilities;
 import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
+import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -201,6 +212,93 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
             embedderLock.readLock().unlock();
         }
         return ranker.rank(query, queryVector, index.values(), topK);
+    }
+
+    /**
+     * Returns all items in the location that accept the intent and whose own label or tags name the device. Their
+     * equipment, name and type do not count. Other device words must name its location. Words of the floor around the
+     * location name other rooms too and do not count. Measurements, status and color temperature points are left out.
+     * So are items that voice control may not change.
+     * <p>
+     * A relative change or a new value applies to the setpoints among the matches if there are any. Of the points of
+     * one equipment, it applies to the ones whose labels the device word covers best, e.g. "Volume" rather than "Slave
+     * Volume" of a speaker. A new value only applies to items that take a number. A relative change leaves out items
+     * with an unknown state. There is nothing to change them relative to.
+     * <p>
+     * As for "all" requests, the matched items are commanded rather than a group containing them. Such a group may
+     * contain other items too. A group is only returned if none of its members matches, e.g. because they have no
+     * label.
+     *
+     * @param device word naming the items, or {@code null} to select them by the intent alone
+     * @param location location group item
+     */
+    public List<Item> findInLocation(Intent intent, @Nullable String device, Locale locale, String location) {
+        checkLocale();
+        LanguageSupport language = LanguageRegistry.forLocale(locale);
+        List<QueryTerm> deviceTerms = device != null ? QueryTerm.extract(language, intent, device, null, null)
+                : List.of();
+        boolean temperature = device != null && language.namesTemperature(device);
+        boolean relative = intent == Intent.INCREASE || intent == Intent.DECREASE;
+        Set<String> outerLocationTokens = ranker.outerLocationTokens(location);
+        Map<Item, Float> coverageByItem = new LinkedHashMap<>();
+        for (IndexedItem indexed : index.values()) {
+            Item item = itemRegistry.get(indexed.itemName());
+            if (item == null || !hierarchy.isBelow(item, location, Integer.MAX_VALUE)
+                    || !ItemCapabilities.supports(intent, item)
+                    || itemPermissionResolver.getPermission(item) != ItemPermission.READ_WRITE
+                    || item.getTags().contains("Measurement") || item.getTags().contains("Status")
+                    || ItemRanker.isColorTemperature(item, language)
+                    || (!temperature && isLabeledTemperature(item, language))
+                    || (relative && item.getState() instanceof UnDefType)
+                    || (intent == Intent.SET_VALUE && !ItemCapabilities.acceptsNumber(item))
+                    || (device != null
+                            && (ItemRanker.targetEvidence(deviceTerms, indexed.tokens().naming()) == 0.0f || !ItemRanker
+                                    .unexplainedTerms(deviceTerms,
+                                            TextTokens.union(indexed.tokens().naming(), TextTokens
+                                                    .without(indexed.tokens().location(), outerLocationTokens)))
+                                    .isEmpty()))) {
+                continue;
+            }
+            coverageByItem.put(item, ItemRanker.coverage(deviceTerms, indexed.tokens().label()));
+        }
+        if (relative || intent == Intent.SET_VALUE) {
+            // E.g. "Heat Setpoint" rather than "Temperature Calibration"
+            if (coverageByItem.keySet().stream().anyMatch(SemanticItemIndex::isSetpoint)) {
+                coverageByItem.keySet().removeIf(item -> !isSetpoint(item));
+            }
+            Map<String, Float> bestByEquipment = new HashMap<>();
+            coverageByItem.forEach(
+                    (item, coverage) -> bestByEquipment.merge(hierarchy.equipmentOf(item), coverage, Math::max));
+            coverageByItem.entrySet().removeIf(
+                    entry -> !entry.getValue().equals(bestByEquipment.get(hierarchy.equipmentOf(entry.getKey()))));
+        }
+        if (relative) {
+            // A color light's Color and Dimmer points both change its brightness. Change it once.
+            Set<String> dimmed = coverageByItem.keySet().stream()
+                    .filter(item -> CoreItemFactory.DIMMER.equals(ItemUtil.getMainItemType(item.getType())))
+                    .map(hierarchy::equipmentOf).collect(Collectors.toSet());
+            coverageByItem.keySet()
+                    .removeIf(item -> CoreItemFactory.COLOR.equals(ItemUtil.getMainItemType(item.getType()))
+                            && dimmed.contains(hierarchy.equipmentOf(item)));
+        }
+        Set<Item> matches = coverageByItem.keySet();
+        return matches.stream()
+                .filter(item -> !(item instanceof GroupItem group) || matches.stream().noneMatch(
+                        member -> hierarchy.isBelow(member, group.getName(), SemanticHierarchy.MAX_GROUP_DEPTH)))
+                .toList();
+    }
+
+    private static boolean isSetpoint(Item item) {
+        return item.getTags().contains("Setpoint");
+    }
+
+    /**
+     * The color temperature of a light is often labeled with an abbreviation only, e.g. "Hue Lamp 1 Temp". Setpoints
+     * have such labels too. This check therefore does not apply when the device is a temperature.
+     */
+    private static boolean isLabeledTemperature(Item item, LanguageSupport language) {
+        String label = item.getLabel();
+        return label != null && language.namesTemperature(label);
     }
 
     /**
