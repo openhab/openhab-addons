@@ -10,6 +10,10 @@
 			<label>Interpretation</label>
 			<description>Thresholds deciding when an utterance is rejected instead of being interpreted.</description>
 		</parameter-group>
+		<parameter-group name="response">
+			<label>Response</label>
+			<description>What the interpreter says after a command.</description>
+		</parameter-group>
 		<parameter-group name="models">
 			<label>Model Storage</label>
 			<description>Download and storage of the model files.</description>
@@ -38,6 +42,12 @@
 			<description>Minimum retrieval score required to match an openHAB Item: embedding cosine similarity plus bonuses for
 				matching names and locations, so scores may exceed 1.</description>
 			<default>0.55</default>
+		</parameter>
+
+		<parameter name="shortResponse" type="text" groupName="response">
+			<label>Short Response</label>
+			<description>Answer simple commands, e.g. switching a light, with this text instead of a full sentence, e.g. "OK.".
+				Leave empty for full sentences.</description>
 		</parameter>
 
 		<parameter name="autoDownloadModels" type="boolean" groupName="models">

@@ -524,7 +524,7 @@ class CommandMapperTest {
         assertEquals(StopMoveType.STOP, mapper.mapCommand(
                 new ParsedUtterance(Intent.STOP, 0.9f, "blinds", "living room", null, false), blinds, Locale.ENGLISH));
         assertEquals("Stopped Living Room Blinds.",
-                mapper.formatCommandConfirmation(List.of(blinds), StopMoveType.STOP, Locale.ENGLISH));
+                mapper.formatCommandConfirmation(List.of(blinds), StopMoveType.STOP, Locale.ENGLISH, ZoneId.of("UTC")));
 
         PlayerItem speaker = playingSpeaker();
         assertEquals(PlayPauseType.PAUSE, mapper.mapCommand(
@@ -557,10 +557,10 @@ class CommandMapperTest {
                 new ParsedUtterance(Intent.PLAY, 0.9f, "speaker", "kitchen", null, false), speaker, Locale.ENGLISH));
         assertEquals(PlayPauseType.PAUSE, mapper.mapCommand(
                 new ParsedUtterance(Intent.PAUSE, 0.9f, "speaker", "kitchen", null, false), speaker, Locale.ENGLISH));
-        assertEquals("Started playback on Kitchen Speaker.",
-                mapper.formatCommandConfirmation(List.of(speaker), PlayPauseType.PLAY, Locale.ENGLISH));
-        assertEquals("Paused Kitchen Speaker.",
-                mapper.formatCommandConfirmation(List.of(speaker), PlayPauseType.PAUSE, Locale.ENGLISH));
+        assertEquals("Started playback on Kitchen Speaker.", mapper.formatCommandConfirmation(List.of(speaker),
+                PlayPauseType.PLAY, Locale.ENGLISH, ZoneId.of("UTC")));
+        assertEquals("Paused Kitchen Speaker.", mapper.formatCommandConfirmation(List.of(speaker), PlayPauseType.PAUSE,
+                Locale.ENGLISH, ZoneId.of("UTC")));
     }
 
     @Test
@@ -571,8 +571,71 @@ class CommandMapperTest {
         assertEquals(NextPreviousType.PREVIOUS,
                 mapper.mapCommand(new ParsedUtterance(Intent.PREVIOUS, 0.9f, "speaker", "kitchen", null, false),
                         speaker, Locale.ENGLISH));
-        assertEquals("Skipped to next on Kitchen Speaker.",
-                mapper.formatCommandConfirmation(List.of(speaker), NextPreviousType.NEXT, Locale.ENGLISH));
+        assertEquals("Skipped to next on Kitchen Speaker.", mapper.formatCommandConfirmation(List.of(speaker),
+                NextPreviousType.NEXT, Locale.ENGLISH, ZoneId.of("UTC")));
+    }
+
+    @Test
+    void confirmsNewValuesLikeStates() {
+        ZoneId utc = ZoneId.of("UTC");
+        DimmerItem ceiling = new DimmerItem("CeilingLight");
+        ceiling.setLabel("Ceiling Light");
+        ColorItem lamp = new ColorItem("Lamp");
+        lamp.setLabel("Lamp");
+        assertEquals("Set Ceiling Light, Lamp to 30%.",
+                mapper.formatCommandConfirmation(List.of(ceiling, lamp), new PercentType(30), Locale.ENGLISH, utc));
+
+        NumberItem volume = new NumberItem("Number:Dimensionless", "Volume", unitProvider);
+        volume.setLabel("Volume");
+        assertEquals("Set Volume to 50 %.",
+                mapper.formatCommandConfirmation(List.of(volume), QuantityType.valueOf("50 %"), Locale.ENGLISH, utc));
+
+        NumberItem setpoint = spy(new NumberItem("Number:Temperature", "Setpoint", unitProvider));
+        setpoint.setLabel("Setpoint");
+        var setpointDesc = StateDescriptionFragmentBuilder.create().withPattern("%.1f %unit%").build()
+                .toStateDescription();
+        doReturn(setpointDesc).when(setpoint).getStateDescription(Locale.GERMAN);
+        assertEquals("Set Setpoint to 21,5 °C.", mapper.formatCommandConfirmation(List.of(setpoint),
+                QuantityType.valueOf("21.5 °C"), Locale.GERMAN, utc));
+
+        StringItem mode = spy(new StringItem("ThermostatMode"));
+        mode.setLabel("Thermostat Mode");
+        var modeDesc = StateDescriptionFragmentBuilder.create()
+                .withOptions(List.of(new StateOption("HEAT", "Heat"), new StateOption("COOL", "Cool"))).build()
+                .toStateDescription();
+        doReturn(modeDesc).when(mode).getStateDescription(Locale.ENGLISH);
+        assertEquals("Set Thermostat Mode to Heat.",
+                mapper.formatCommandConfirmation(List.of(mode), new StringType("HEAT"), Locale.ENGLISH, utc));
+    }
+
+    @Test
+    void confirmsAColorWithoutItsBrightness() {
+        ColorItem lamp = new ColorItem("Lamp");
+        lamp.setLabel("Lamp");
+        assertEquals("Changed the color of Lamp.",
+                mapper.formatCommandConfirmation(List.of(lamp), HSBType.BLUE, Locale.ENGLISH, ZoneId.of("UTC")));
+    }
+
+    @Test
+    void confirmsTurningUpAndDown() {
+        DimmerItem volume = new DimmerItem("Volume");
+        volume.setLabel("Volume");
+        assertEquals("Turned up Volume.", mapper.formatCommandConfirmation(List.of(volume),
+                IncreaseDecreaseType.INCREASE, Locale.ENGLISH, ZoneId.of("UTC")));
+        assertEquals("Turned down Volume.", mapper.formatCommandConfirmation(List.of(volume),
+                IncreaseDecreaseType.DECREASE, Locale.ENGLISH, ZoneId.of("UTC")));
+    }
+
+    @Test
+    void tellsWhichCommandsAreNoticeable() {
+        for (Command command : List.of(OnOffType.ON, UpDownType.UP, StopMoveType.STOP, PlayPauseType.PAUSE,
+                NextPreviousType.NEXT, IncreaseDecreaseType.INCREASE, new PercentType(30), HSBType.BLUE,
+                QuantityType.valueOf("50 %"))) {
+            assertTrue(CommandMapper.isNoticeable(command), command.toFullString());
+        }
+        for (Command command : List.of(new StringType("HEAT"), new DecimalType(3), QuantityType.valueOf("21 °C"))) {
+            assertFalse(CommandMapper.isNoticeable(command), command.toFullString());
+        }
     }
 
     @Test
@@ -599,7 +662,7 @@ class CommandMapperTest {
         RollershutterItem blinds = new RollershutterItem("LivingRoomBlinds");
         blinds.setLabel("Living Room Blinds");
 
-        assertEquals("Living Room Blinds gestoppt.",
-                localizedMapper.formatCommandConfirmation(List.of(blinds), StopMoveType.STOP, Locale.GERMAN));
+        assertEquals("Living Room Blinds gestoppt.", localizedMapper.formatCommandConfirmation(List.of(blinds),
+                StopMoveType.STOP, Locale.GERMAN, ZoneId.of("UTC")));
     }
 }

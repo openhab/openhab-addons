@@ -203,8 +203,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             logger.info("GLiNER HLI model configuration changed, reloading models asynchronously");
             startAsyncInitialization(nextConfig);
         } else {
-            logger.debug("GLiNER HLI thresholds updated in-place (confidence={}, similarity={})",
-                    nextConfig.confidenceThreshold, nextConfig.similarityThreshold);
+            logger.debug("GLiNER HLI settings updated in-place (confidence={}, similarity={}, shortResponse='{}')",
+                    nextConfig.confidenceThreshold, nextConfig.similarityThreshold, nextConfig.shortResponse);
         }
     }
 
@@ -319,13 +319,14 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             throws InterpretationException {
         // Only inference and retrieval need the engines; mapping and posting run without holding the lock, so that
         // reconfiguration and deactivation do not wait for framework calls
-        Retrieval retrieval = retrieve(locale, text, speakerLocation, this.config);
+        GlinerHliConfiguration currentConfig = this.config;
+        Retrieval retrieval = retrieve(locale, text, speakerLocation, currentConfig);
         ParsedUtterance parsed = retrieval.parsed();
         List<Item> targetItems = retrieval.targetItems();
+        ZoneId zoneId = timeZoneProvider.getTimeZone();
 
         // Stage 3a: State Query
         if (parsed.intent() == Intent.QUERY_STATE) {
-            ZoneId zoneId = timeZoneProvider.getTimeZone();
             return targetItems.stream().map(item -> commandMapper.formatStateResponse(item, locale, zoneId))
                     .collect(Collectors.joining(" "));
         }
@@ -351,8 +352,12 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         }
         commands.forEach((item, command) -> eventPublisher
                 .post(ItemEventFactory.createCommandEvent(item.getName(), command, VOICE_SOURCE)));
+        String shortResponse = currentConfig.shortResponse.trim();
+        if (!shortResponse.isEmpty() && itemsByCommand.keySet().stream().allMatch(CommandMapper::isNoticeable)) {
+            return shortResponse;
+        }
         return itemsByCommand.entrySet().stream()
-                .map(entry -> commandMapper.formatCommandConfirmation(entry.getValue(), entry.getKey(), locale))
+                .map(entry -> commandMapper.formatCommandConfirmation(entry.getValue(), entry.getKey(), locale, zoneId))
                 .collect(Collectors.joining(" "));
     }
 

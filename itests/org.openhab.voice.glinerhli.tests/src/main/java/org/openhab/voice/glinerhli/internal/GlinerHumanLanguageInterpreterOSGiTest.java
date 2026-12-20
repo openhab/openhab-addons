@@ -37,6 +37,7 @@ import org.openhab.core.library.items.DimmerItem;
 import org.openhab.core.library.items.NumberItem;
 import org.openhab.core.library.items.PlayerItem;
 import org.openhab.core.library.items.RollershutterItem;
+import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
@@ -44,6 +45,7 @@ import org.openhab.core.library.types.NextPreviousType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.CommandDescriptionBuilder;
@@ -290,6 +292,76 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
     }
 
     @Test
+    public void answersSimpleCommandsWithTheShortResponse() throws InterpretationException {
+        GlinerHliConfiguration config = new GlinerHliConfiguration();
+        config.shortResponse = "OK.";
+
+        GlinerHumanLanguageInterpreter switching = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.TURN_ON, 0.95f, "ceiling light", "kitchen", null, false)),
+                createSemanticStubEmbedder(), config);
+        assertEquals("OK.", switching.interpret(Locale.ENGLISH, "Turn on the ceiling light in the kitchen"));
+        assertEquals(OnOffType.ON, singleCommandEvent().getItemCommand());
+
+        eventPublisher.clear();
+        GlinerHumanLanguageInterpreter temperature = createInterpreter(
+                stubExtractor(
+                        new ParsedUtterance(Intent.SET_VALUE, 0.90f, "temperature", "living room", "22 °C", false)),
+                createSemanticStubEmbedder(), config);
+        assertEquals("Set Living Room Temperature to 22.0 °C.",
+                temperature.interpret(Locale.ENGLISH, "Set the living room temperature to 22 °C"));
+        assertEquals(QuantityType.valueOf("22 °C"), singleCommandEvent().getItemCommand());
+
+        GlinerHumanLanguageInterpreter query = createInterpreter(
+                stubExtractor(
+                        new ParsedUtterance(Intent.QUERY_STATE, 0.93f, "temperature", "living room", null, false)),
+                createSemanticStubEmbedder(), config);
+        assertEquals("Living Room Temperature is 21.5 °C",
+                query.interpret(Locale.ENGLISH, "What is the living room temperature?"));
+    }
+
+    @Test
+    public void namesTheValuesUnlessAllCommandsAreNoticeable() throws InterpretationException {
+        GroupItem patio = new GroupItem("IT_Patio");
+        patio.setLabel("Patio");
+        patio.addTag("Room");
+
+        DimmerItem light = new DimmerItem("IT_Patio_Light");
+        light.setLabel("Patio Light");
+        light.addTag("Control");
+        light.addTag("Light");
+        light.addGroupName("IT_Patio");
+
+        StringItem mode = new StringItem("IT_Patio_Light_Mode");
+        mode.setLabel("Patio Light Mode");
+        mode.addTag("Control");
+        mode.addTag("Light");
+        mode.addGroupName("IT_Patio");
+
+        registerItems(new TestItemProvider().add(patio).add(light).add(mode)
+                .withCommandDescription("IT_Patio_Light",
+                        CommandDescriptionBuilder.create().withCommandOption(new CommandOption("30", "Cozy")).build())
+                .withCommandDescription("IT_Patio_Light_Mode", CommandDescriptionBuilder.create()
+                        .withCommandOption(new CommandOption("COZY", "Cozy")).build()));
+        GlinerHliConfiguration config = new GlinerHliConfiguration();
+        config.shortResponse = " Done. ";
+
+        // You do not see a mode change right away. The answer says both values.
+        GlinerHumanLanguageInterpreter setAll = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.SET_VALUE, 0.95f, "lights", "patio", "cozy", true)),
+                uniformEmbedder(), config);
+        String response = setAll.interpret(Locale.ENGLISH, "Set all patio lights to cozy");
+        assertCommands(Map.of("IT_Patio_Light", new PercentType(30), "IT_Patio_Light_Mode", new StringType("COZY")));
+        assertTrue(response.contains("Set Patio Light to 30%."), response);
+        assertTrue(response.contains("Set Patio Light Mode to "), response);
+
+        GlinerHumanLanguageInterpreter turnUp = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.INCREASE, 0.95f, "light", "patio", null, false)),
+                uniformEmbedder(), config);
+        assertEquals("Done.", turnUp.interpret(Locale.ENGLISH, "Turn up the patio light"));
+        assertCommands(Map.of("IT_Patio_Light", IncreaseDecreaseType.INCREASE));
+    }
+
+    @Test
     public void prefersItemsInTheDialogLocation() throws InterpretationException, ConversationException {
         GroupItem bedroom = new GroupItem("IT_Bedroom");
         bedroom.setLabel("Bedroom");
@@ -469,7 +541,7 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
                 new GlinerHliConfiguration());
 
         // The floor lamp is off. The lamp temperature and the switch are left out.
-        interpretIn(interpreter, "Brighter", "IT_Study");
+        assertEquals("Turned up Ceiling Light.", interpretIn(interpreter, "Brighter", "IT_Study"));
         assertCommands(Map.of("IT_Study_Ceiling_Light", IncreaseDecreaseType.INCREASE));
         interpretIn(interpreter, "Dim the lights", "IT_Study");
         assertCommands(Map.of("IT_Study_Ceiling_Light", IncreaseDecreaseType.DECREASE));
@@ -572,7 +644,7 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         // Lights that are off are set too. The lamp temperature and the switch are left out.
         interpretIn(interpreter, "Lights 30%", "IT_Lounge");
         assertCommands(Map.of("IT_Lounge_Ceiling_Light", new PercentType(30), "IT_Lounge_Lamp", new PercentType(30)));
-        interpretIn(interpreter, "Volume fifty percent", "IT_Lounge");
+        assertEquals("Set Volume to 50%.", interpretIn(interpreter, "Volume fifty percent", "IT_Lounge"));
         assertCommands(Map.of("IT_Lounge_Receiver_Volume", new PercentType(50)));
 
         InterpretationException e = assertThrows(InterpretationException.class,
