@@ -6,7 +6,6 @@ The openHAB server sends the encrypted notification directly to the push service
 It is based on the open standards [RFC 8030](https://www.rfc-editor.org/rfc/rfc8030) (Web Push), [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) (message encryption) and [RFC 8292](https://www.rfc-editor.org/rfc/rfc8292) (VAPID).
 
 > **Note:** This add-on is under development.
-> The endpoint to fetch the notification history is not available yet.
 
 ## Configuration
 
@@ -38,6 +37,25 @@ openhab:unifiedpush devices list [<user>]
 openhab:unifiedpush devices remove <user> <deviceId>
 openhab:unifiedpush devices removeall <user>
 ```
+
+## REST API
+
+Apps use the REST API under `/rest/unifiedpush` to register their devices and to fetch missed notifications.
+All endpoints except `GET /vapid` require an authenticated openHAB user, e.g. via an API token.
+
+| Endpoint                        | Description                                                                                  |
+|---------------------------------|----------------------------------------------------------------------------------------------|
+| `GET /vapid`                    | The VAPID public key the app subscribes with at its push service.                            |
+| `POST /devices`                 | Registers a device of the current user or updates its registration.                          |
+| `GET /devices`                  | The devices of the current user; administrators get the devices of all users.                |
+| `DELETE /devices/{deviceId}`    | Removes a device of the current user; administrators can remove other devices with `?user=`. |
+| `POST /devices/{deviceId}/test` | Sends a test notification to a device of the current user.                                   |
+| `GET /notifications`            | The recent notifications of the current user and the broadcasts, newest first.               |
+| `GET /notifications/{id}`       | A single notification, e.g. the complete version of a shortened one.                         |
+
+`GET /notifications` returns the same list format as openHAB Cloud and takes the optional parameters `limit` (default 20, at most 100), `skip` and `since`.
+`since` is an ISO 8601 time like `2026-12-10T08:00:00.000Z`; only notifications created after it are returned.
+The endpoint is meant for catching up, e.g. when the app starts, not for polling: the notifications themselves arrive by push.
 
 ## Rule Actions
 

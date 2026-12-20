@@ -13,6 +13,8 @@
 package org.openhab.io.unifiedpush.internal.rest;
 
 import java.security.Principal;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -23,6 +25,8 @@ import org.openhab.core.auth.Role;
 import org.openhab.core.io.rest.JSONResponse;
 import org.openhab.core.io.rest.RESTConstants;
 import org.openhab.io.unifiedpush.internal.UnifiedPushService;
+import org.openhab.io.unifiedpush.internal.notification.Notification;
+import org.openhab.io.unifiedpush.internal.notification.NotificationJson;
 import org.openhab.io.unifiedpush.internal.registry.Device;
 import org.openhab.io.unifiedpush.internal.registry.DeviceRegistry;
 import org.openhab.io.unifiedpush.internal.registry.RegistrationException;
@@ -36,6 +40,8 @@ import org.osgi.service.jakartars.whiteboard.propertytypes.JakartarsResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.gson.JsonArray;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -47,6 +53,7 @@ import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -64,7 +71,7 @@ import jakarta.ws.rs.core.SecurityContext;
  * <p>
  * Authentication and roles are handled by openHAB core. Because core grants the user role to anonymous requests
  * when the implicit user role is enabled, every endpoint except {@code GET /vapid} additionally requires an
- * authenticated user principal: devices always belong to a real user.
+ * authenticated user principal: devices and notifications always belong to a real user.
  *
  * @author Dominik Heidinger - Initial contribution
  */
@@ -79,6 +86,8 @@ import jakarta.ws.rs.core.SecurityContext;
 public class UnifiedPushResource {
 
     static final String PATH = "unifiedpush";
+    static final int DEFAULT_LIMIT = 20;
+    static final int MAX_LIMIT = 100;
 
     private final Logger logger = LoggerFactory.getLogger(UnifiedPushResource.class);
 
@@ -189,6 +198,57 @@ public class UnifiedPushResource {
                     .completedFuture(JSONResponse.createErrorResponse(Status.NOT_FOUND, "unknown device"));
         }
         return service.sendTestNotification(device).thenApply(result -> Response.ok(new TestResultDTO(result)).build());
+    }
+
+    @GET
+    @Path("/notifications")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(operationId = "getUnifiedPushNotifications", summary = "Gets the recent notifications of the current user and the broadcasts, newest first, in the format of openHAB Cloud. Meant for catching up, not for polling.", responses = {
+            @ApiResponse(responseCode = "200", description = "OK"),
+            @ApiResponse(responseCode = "400", description = "Invalid parameter"),
+            @ApiResponse(responseCode = "401", description = "No authenticated user") })
+    public Response getNotifications(@Context SecurityContext securityContext, @QueryParam("limit") @DefaultValue(""
+            + DEFAULT_LIMIT) @Parameter(description = "maximum number of entries, at most " + MAX_LIMIT) int limit,
+            @QueryParam("skip") @DefaultValue("0") @Parameter(description = "number of entries to skip") int skip,
+            @QueryParam("since") @Parameter(description = "only entries created after this ISO 8601 time, e.g. 2026-12-10T08:00:00.000Z") @Nullable String since) {
+        String user = userName(securityContext);
+        if (user == null) {
+            return unauthorized();
+        }
+        if (limit < 1 || skip < 0) {
+            return JSONResponse.createErrorResponse(Status.BAD_REQUEST, "limit must be positive and skip not negative");
+        }
+        Instant after = null;
+        if (since != null && !since.isEmpty()) {
+            try {
+                after = Instant.parse(since);
+            } catch (DateTimeParseException e) {
+                return JSONResponse.createErrorResponse(Status.BAD_REQUEST, "since is not an ISO 8601 time");
+            }
+        }
+        JsonArray entries = new JsonArray();
+        service.getHistory().get(user, after, skip, Math.min(limit, MAX_LIMIT))
+                .forEach(n -> entries.add(NotificationJson.toJson(n)));
+        return Response.ok(entries).build();
+    }
+
+    @GET
+    @Path("/notifications/{id}")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(operationId = "getUnifiedPushNotification", summary = "Gets a single notification of the current user or a broadcast, e.g. the complete version of a shortened push.", responses = {
+            @ApiResponse(responseCode = "200", description = "OK"),
+            @ApiResponse(responseCode = "401", description = "No authenticated user"),
+            @ApiResponse(responseCode = "404", description = "Unknown or expired notification") })
+    public Response getNotification(@Context SecurityContext securityContext, @PathParam("id") String id) {
+        String user = userName(securityContext);
+        if (user == null) {
+            return unauthorized();
+        }
+        Notification notification = service.getHistory().get(user, id);
+        if (notification == null) {
+            return JSONResponse.createErrorResponse(Status.NOT_FOUND, "unknown notification");
+        }
+        return Response.ok(NotificationJson.toJson(notification)).build();
     }
 
     private static @Nullable String userName(SecurityContext securityContext) {

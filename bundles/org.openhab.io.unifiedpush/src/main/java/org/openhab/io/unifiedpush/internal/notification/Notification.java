@@ -13,6 +13,7 @@
 package org.openhab.io.unifiedpush.internal.notification;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,7 +24,7 @@ import org.eclipse.jdt.annotation.Nullable;
  * A notification, a hide command or a log entry, with the same fields as an openHAB Cloud notification.
  *
  * @param id unique id in MongoDB ObjectId format
- * @param created creation time
+ * @param created creation time, truncated to milliseconds
  * @param type kind of the entry
  * @param user recipient, {@code null} for broadcasts and log notifications
  * @param message the text, empty for hide commands
@@ -41,6 +42,14 @@ import org.eclipse.jdt.annotation.Nullable;
 public record Notification(String id, Instant created, Type type, @Nullable String user, String message,
         @Nullable String icon, @Nullable String tag, @Nullable String title, @Nullable String referenceId,
         @Nullable String onClickAction, @Nullable String mediaAttachmentUrl, List<Action> actions) {
+
+    /**
+     * Clients send the {@code created} value they received, which has millisecond precision, back as {@code since};
+     * a finer stored time would make the newest entry match its own {@code since} again.
+     */
+    public Notification {
+        created = created.truncatedTo(ChronoUnit.MILLIS);
+    }
 
     public enum Type {
         /** A notification shown on the devices. */

@@ -18,7 +18,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import java.security.Principal;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -28,6 +30,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.auth.Role;
 import org.openhab.io.unifiedpush.internal.UnifiedPushService;
+import org.openhab.io.unifiedpush.internal.notification.Notification;
+import org.openhab.io.unifiedpush.internal.notification.NotificationHistory;
+import org.openhab.io.unifiedpush.internal.notification.NotificationIds;
 import org.openhab.io.unifiedpush.internal.push.PushResult;
 import org.openhab.io.unifiedpush.internal.push.PushResult.Outcome;
 import org.openhab.io.unifiedpush.internal.registry.Device;
@@ -36,6 +41,9 @@ import org.openhab.io.unifiedpush.internal.registry.RegistrationException;
 import org.openhab.io.unifiedpush.internal.registry.RegistrationException.Reason;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
@@ -52,12 +60,16 @@ class UnifiedPushResourceTest {
 
     private final UnifiedPushService service = mock(UnifiedPushService.class);
     private final DeviceRegistry registry = mock(DeviceRegistry.class);
+    private final NotificationHistory history = new NotificationHistory(
+            new NotificationHistory.Settings(100, Duration.ofDays(30)));
     private final UnifiedPushResource resource = new UnifiedPushResource(service);
+    private final Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
     @BeforeEach
     void setUp() {
         when(service.getDeviceRegistry()).thenReturn(registry);
         when(service.getVapidPublicKey()).thenReturn("vapid-key");
+        when(service.getHistory()).thenReturn(history);
     }
 
     private static SecurityContext user(String name, boolean admin) {
@@ -106,6 +118,8 @@ class UnifiedPushResourceTest {
         assertEquals(401, resource.getDevices(anonymous).getStatus());
         assertEquals(401, resource.deleteDevice(anonymous, "phone", null).getStatus());
         assertEquals(401, resource.testDevice(anonymous, "phone").toCompletableFuture().get().getStatus());
+        assertEquals(401, resource.getNotifications(anonymous, 20, 0, null).getStatus());
+        assertEquals(401, resource.getNotification(anonymous, "id").getStatus());
         verify(service, never()).registerDevice(any(), any());
         verifyNoInteractions(registry);
     }
@@ -209,5 +223,107 @@ class UnifiedPushResourceTest {
     @Test
     void blankPrincipalIsRejected() {
         assertEquals(401, resource.getDevices(user(" ", false)).getStatus());
+    }
+
+    private Notification addNotification(String user, String message, long minutesAgo) {
+        Notification notification = Notification.notification(now.minus(Duration.ofMinutes(minutesAgo)), user, message,
+                null, null, null, null, null, null);
+        history.add(notification);
+        return notification;
+    }
+
+    private static JsonArray entries(Response response) {
+        assertEquals(200, response.getStatus());
+        return (JsonArray) response.getEntity();
+    }
+
+    private static List<String> messages(Response response) {
+        return entries(response).asList().stream().map(e -> e.getAsJsonObject().get("message").getAsString()).toList();
+    }
+
+    @Test
+    void notificationsOfUserAndBroadcastsNewestFirst() {
+        addNotification("alice", "old", 30);
+        addNotification("bob", "not for alice", 20);
+        history.add(Notification.log(now.minus(Duration.ofMinutes(10)), "log entry", null, null));
+        addNotification("alice", "new", 5);
+
+        assertEquals(List.of("new", "log entry", "old"),
+                messages(resource.getNotifications(user("alice", false), 20, 0, null)));
+    }
+
+    @Test
+    void notificationsAreInCloudFormat() {
+        Notification notification = addNotification("alice", "Garage door open", 1);
+
+        JsonObject entry = entries(resource.getNotifications(user("alice", false), 20, 0, null)).get(0)
+                .getAsJsonObject();
+
+        assertEquals(notification.id(), entry.get("_id").getAsString());
+        assertEquals(NotificationIds.formatCreated(notification.created()), entry.get("created").getAsString());
+        assertEquals("notification", entry.getAsJsonObject("payload").get("type").getAsString());
+    }
+
+    @Test
+    void notificationsArePaged() {
+        for (int i = 1; i <= 5; i++) {
+            addNotification("alice", "n" + i, 10 - i);
+        }
+
+        assertEquals(List.of("n5", "n4"), messages(resource.getNotifications(user("alice", false), 2, 0, null)));
+        assertEquals(List.of("n3", "n2"), messages(resource.getNotifications(user("alice", false), 2, 2, null)));
+        assertEquals(List.of("n1"), messages(resource.getNotifications(user("alice", false), 2, 4, null)));
+    }
+
+    @Test
+    void limitIsCapped() {
+        for (int i = 0; i < UnifiedPushResource.MAX_LIMIT + 5; i++) {
+            addNotification("alice", "n" + i, 0);
+        }
+
+        assertEquals(UnifiedPushResource.MAX_LIMIT,
+                entries(resource.getNotifications(user("alice", false), 1000, 0, null)).size());
+    }
+
+    @Test
+    void sinceIsExclusive() {
+        Notification older = addNotification("alice", "older", 10);
+        addNotification("alice", "newer", 5);
+
+        String olderCreated = NotificationIds.formatCreated(older.created());
+
+        assertEquals(List.of("newer"), messages(resource.getNotifications(user("alice", false), 20, 0, olderCreated)));
+        assertEquals(List.of("newer", "older"),
+                messages(resource.getNotifications(user("alice", false), 20, 0, "2000-01-01T00:00:00+01:00")));
+    }
+
+    @Test
+    void sinceOfNewestEntryReturnsNothing() {
+        Notification notification = Notification.notification(now.plusNanos(400_000), "alice", "sub-millisecond", null,
+                null, null, null, null, null);
+        history.add(notification);
+        String created = entries(resource.getNotifications(user("alice", false), 20, 0, null)).get(0).getAsJsonObject()
+                .get("created").getAsString();
+
+        assertEquals(List.of(), messages(resource.getNotifications(user("alice", false), 20, 0, created)));
+    }
+
+    @Test
+    void invalidParametersAreRejected() {
+        assertEquals(400, resource.getNotifications(user("alice", false), 0, 0, null).getStatus());
+        assertEquals(400, resource.getNotifications(user("alice", false), 20, -1, null).getStatus());
+        assertEquals(400, resource.getNotifications(user("alice", false), 20, 0, "yesterday").getStatus());
+    }
+
+    @Test
+    void singleNotificationOnlyIfVisible() {
+        Notification own = addNotification("alice", "own", 1);
+        Notification other = addNotification("bob", "other", 1);
+
+        Response response = resource.getNotification(user("alice", false), own.id());
+        assertEquals(200, response.getStatus());
+        assertEquals("own", ((JsonElement) response.getEntity()).getAsJsonObject().get("message").getAsString());
+        assertEquals(404, resource.getNotification(user("alice", false), other.id()).getStatus());
+        assertEquals(404, resource.getNotification(user("alice", false), "unknown").getStatus());
     }
 }
