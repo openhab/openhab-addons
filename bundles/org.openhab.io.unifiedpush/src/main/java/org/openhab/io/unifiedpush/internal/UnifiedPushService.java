@@ -12,8 +12,14 @@
  */
 package org.openhab.io.unifiedpush.internal;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -26,12 +32,19 @@ import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.storage.StorageService;
 import org.openhab.io.unifiedpush.internal.crypto.VapidAuthorization;
 import org.openhab.io.unifiedpush.internal.crypto.VapidKeyStorage;
+import org.openhab.io.unifiedpush.internal.notification.NotificationIds;
+import org.openhab.io.unifiedpush.internal.push.EndpointPolicy;
+import org.openhab.io.unifiedpush.internal.push.EndpointPolicy.EndpointNotAllowedException;
 import org.openhab.io.unifiedpush.internal.push.JettyPushTransport;
 import org.openhab.io.unifiedpush.internal.push.PushMessage;
+import org.openhab.io.unifiedpush.internal.push.PushMessage.Urgency;
 import org.openhab.io.unifiedpush.internal.push.PushResult;
 import org.openhab.io.unifiedpush.internal.push.WebPushSender;
 import org.openhab.io.unifiedpush.internal.registry.Device;
+import org.openhab.io.unifiedpush.internal.registry.DeviceRegistration;
 import org.openhab.io.unifiedpush.internal.registry.DeviceRegistry;
+import org.openhab.io.unifiedpush.internal.registry.RegistrationException;
+import org.openhab.io.unifiedpush.internal.registry.RegistrationException.Reason;
 import org.osgi.framework.Constants;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -40,6 +53,8 @@ import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import com.google.gson.JsonObject;
 
 /**
  * The {@link UnifiedPushService} is the central component of the UnifiedPush add-on. It holds the add-on
@@ -58,6 +73,7 @@ public class UnifiedPushService {
     private static final String VAPID_STORAGE_NAME = "org.openhab.io.unifiedpush.vapid";
     private static final String DEVICE_STORAGE_NAME = "org.openhab.io.unifiedpush.devices";
     private static final String THREAD_POOL_NAME = "unifiedpush";
+    private static final String TEST_MESSAGE = "Test notification from openHAB";
 
     private final Logger logger = LoggerFactory.getLogger(UnifiedPushService.class);
 
@@ -65,6 +81,7 @@ public class UnifiedPushService {
     private final WebPushSender webPushSender;
     private final DeviceRegistry deviceRegistry;
     private final UserRegistry userRegistry;
+    private final EndpointPolicy endpointPolicy = new EndpointPolicy();
     private volatile UnifiedPushConfiguration config;
 
     @Activate
@@ -104,6 +121,58 @@ public class UnifiedPushService {
 
     public DeviceRegistry getDeviceRegistry() {
         return deviceRegistry;
+    }
+
+    public String getVapidPublicKey() {
+        return vapidAuthorization.getPublicKey();
+    }
+
+    /**
+     * Registers a device of a user or updates its registration. Unless private endpoints are allowed, the endpoint
+     * host is resolved and refused if it points into a local network, so that clients learn about a refused
+     * endpoint at registration and not only when the first push fails. This blocks on DNS resolution.
+     *
+     * @throws RegistrationException if the registration is refused
+     */
+    public Device registerDevice(String user, DeviceRegistration registration) throws RegistrationException {
+        UnifiedPushConfiguration current = config;
+        String endpoint = registration.endpoint();
+        if (endpoint != null && endpoint.length() <= DeviceRegistry.MAX_ENDPOINT_LENGTH) {
+            try {
+                endpointPolicy.check(new URI(endpoint), current.allowHttpEndpoints, current.allowPrivateEndpoints);
+            } catch (URISyntaxException e) {
+                // reported by the registry's validation
+            } catch (EndpointNotAllowedException e) {
+                throw new RegistrationException(Reason.INVALID,
+                        Objects.requireNonNullElse(e.getMessage(), "endpoint is not allowed"));
+            } catch (UnknownHostException e) {
+                throw new RegistrationException(Reason.INVALID, "endpoint host cannot be resolved");
+            }
+        }
+        return deviceRegistry.register(user, registration);
+    }
+
+    /**
+     * Sends a test notification to a device.
+     *
+     * @return the result; the future never completes exceptionally
+     */
+    public CompletableFuture<PushResult> sendTestNotification(Device device) {
+        byte[] body = testNotification(Instant.now()).getBytes(StandardCharsets.UTF_8);
+        return send(device, new PushMessage(body, config.ttl, Urgency.NORMAL, null));
+    }
+
+    static String testNotification(Instant now) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("type", "notification");
+        payload.addProperty("message", TEST_MESSAGE);
+        payload.addProperty("title", "openHAB");
+        JsonObject notification = new JsonObject();
+        notification.addProperty("_id", NotificationIds.newId(now));
+        notification.addProperty("created", NotificationIds.formatCreated(now));
+        notification.addProperty("message", TEST_MESSAGE);
+        notification.add("payload", payload);
+        return notification.toString();
     }
 
     /**

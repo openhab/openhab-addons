@@ -49,7 +49,7 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public class DeviceRegistry implements RegistryChangeListener<User> {
 
-    static final int MAX_ENDPOINT_LENGTH = 2048;
+    public static final int MAX_ENDPOINT_LENGTH = 2048;
     static final int MAX_KEY_LENGTH = 128;
     static final int MAX_DEVICE_NAME_LENGTH = 100;
     static final int MAX_PLATFORM_LENGTH = 50;
