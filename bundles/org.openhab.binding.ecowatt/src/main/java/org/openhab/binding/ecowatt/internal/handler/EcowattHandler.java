@@ -141,14 +141,16 @@ public class EcowattHandler extends BaseThingHandler {
                 // Schedule a new update just after the API is reachable again
                 logger.debug("retryDelay {}", retryDelay);
                 delayNextUpdate = retryDelay;
+                // Add 3s of additional delay for security...
+                delayNextUpdate += 3;
             } else {
                 // Schedule a new update at the beginning of the following hour
                 final LocalDateTime now = LocalDateTime.now();
                 final LocalDateTime beginningNextHour = now.plusHours(1).truncatedTo(ChronoUnit.HOURS);
                 delayNextUpdate = ChronoUnit.SECONDS.between(now, beginningNextHour);
+                // Add 1 minute of additional delay to not request the API just at the beginning of a new hour
+                delayNextUpdate += 60;
             }
-            // Add 3s of additional delay for security...
-            delayNextUpdate += 3;
             scheduleNextUpdate(delayNextUpdate, retryDelay == 0);
         }, delayInSeconds, TimeUnit.SECONDS);
     }
@@ -196,7 +198,6 @@ public class EcowattHandler extends BaseThingHandler {
         EcowattApiResponse response = cachedApiResponse.getValue();
         if (response == null || !response.succeeded()) {
             CommunicationException exception = response == null ? null : response.getException();
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, exception == null ? null : exception.getRawMessage());
 
             // Invalidate the cache to be sure the next request will trigger the API
             cachedApiResponse.invalidateValue();
@@ -205,7 +206,17 @@ public class EcowattHandler extends BaseThingHandler {
                     && limitException.getRetryAfter() > 0) {
                 // Will retry when the API is available again (just after the limit expired)
                 retryDelay = limitException.getRetryAfter();
+
+                // Change thing status only if not ONLINE
+                if (!ThingStatus.ONLINE.equals(getThing().getStatus())) {
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, limitException.getRawMessage());
+                }
+
+                // Return without updating channels state, wait for retry
+                return retryDelay;
             }
+
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, exception == null ? null : exception.getRawMessage());
         } else {
             updateStatus(ThingStatus.ONLINE);
         }

@@ -111,7 +111,8 @@ public class EcowattRestApi {
                 }
             }
         } else if (statusCode == HttpStatus.INTERNAL_SERVER_ERROR_500) {
-            int retryAfter = 60;
+            // Retry only after 15 minutes to avoid reaching API limit
+            int retryAfter = 900;
             throw new EcowattApiLimitException(retryAfter, "@text/exception.server-error", retryAfter);
         } else if (statusCode != HttpStatus.OK_200) {
             throw new CommunicationException("@text/exception.api-request-failed-params", statusCode,
