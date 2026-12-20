@@ -71,6 +71,7 @@ services:
     image: ghcr.io/home-assistant/home-assistant:stable
     volumes:
       - /opt/homeassistant/config:/config
+      - /opt/homeassistant/media:/media
       - /etc/localtime:/etc/localtime:ro
     restart: unless-stopped
     network_mode: host
