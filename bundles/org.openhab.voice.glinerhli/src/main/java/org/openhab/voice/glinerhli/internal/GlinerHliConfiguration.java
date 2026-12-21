@@ -39,11 +39,13 @@ public class GlinerHliConfiguration {
 
     // Intent extraction
     public String glinerRepoId = "florian-h05/gliner2.5-multi-v1-onnx-int4";
+    public String glinerRepoRevision = "53a68d3d001e1de6a4812300d951fb32986a8d9d";
     public String glinerVariant = "int4";
     public GlinerMode glinerMode = GlinerMode.GLINER2_DUAL_HEAD;
 
     // Item retrieval
     public String embeddingRepoId = "yuiseki/granite-embedding-97m-multilingual-r2-ONNX";
+    public String embeddingRepoRevision = "9639449beea46c2d70bc73c31458f71ad7eed838";
     public String embeddingModelRelPath = "onnx/model_quantized.onnx";
     public EmbeddingPooling embeddingPooling = EmbeddingPooling.CLS;
     public int embeddingDimension = 384;

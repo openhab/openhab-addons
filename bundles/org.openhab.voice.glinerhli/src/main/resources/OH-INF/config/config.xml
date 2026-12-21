@@ -65,9 +65,16 @@
 
 		<parameter name="glinerRepoId" type="text" groupName="gliner">
 			<label>GLiNER Hugging Face Repository</label>
-			<description>Hugging Face repository ID providing the GLiNER 2.5 ONNX model bundle, e.g.
-				DanKau/gliner2.5-multi-v1-onnx for the full-precision model.</description>
+			<description>Hugging Face repository ID providing the GLiNER ONNX model bundle, e.g.
+				DanKau/gliner2.5-multi-v1-onnx
+				for the full-precision model.</description>
 			<default>florian-h05/gliner2.5-multi-v1-onnx-int4</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="glinerRepoRevision" type="text" groupName="gliner">
+			<label>GLiNER Hugging Face Repository Revision</label>
+			<description>VCS revision of the Hugging Face GLiNER ONNX model bundle, e.g. main</description>
+			<default>53a68d3d001e1de6a4812300d951fb32986a8d9d</default>
 			<advanced>true</advanced>
 		</parameter>
 		<parameter name="glinerVariant" type="text" groupName="gliner">
@@ -92,6 +99,12 @@
 			<label>Embedding Model Hugging Face Repository</label>
 			<description>Hugging Face repository ID providing the ONNX text embedding model.</description>
 			<default>yuiseki/granite-embedding-97m-multilingual-r2-ONNX</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="embeddingRepoRevision" type="text" groupName="embedding">
+			<label>Embedding Model Hugging Face Repository Revision</label>
+			<description>VCS revision of the Hugging Face ONNX text embedding model, e.g. main</description>
+			<default>9639449beea46c2d70bc73c31458f71ad7eed838</default>
 			<advanced>true</advanced>
 		</parameter>
 		<parameter name="embeddingModelRelPath" type="text" groupName="embedding">

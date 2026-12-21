@@ -181,9 +181,11 @@ Its settings are available in _Settings → Add-on Settings → GLiNER Semantic 
 | `autoDownloadModels`    | `true`                                               | Download missing models automatically. Disable it to provide the model files yourself.                                                      |
 | `modelBasePath`         | `${openhab.userdata}/gliner-hli`                     | _Advanced:_ Folder in which the models are stored.                                                                                          |
 | `glinerRepoId`          | `florian-h05/gliner2.5-multi-v1-onnx-int4`           | _Advanced:_ Hugging Face repository of the language understanding model.                                                                    |
+| `glinerRepoRevision`    | `53a68d3d001e1de6a4812300d951fb32986a8d9d`           | _Advanced:_ Commit hash or branch of that repository to download, e.g. `main`.                                                              |
 | `glinerVariant`         | `int4`                                               | _Advanced:_ Precision of the language understanding model, e.g. `int4` or `fp32`.                                                           |
 | `glinerMode`            | `GLINER2_DUAL_HEAD`                                  | _Advanced:_ `GLINER2_DUAL_HEAD` lets the model recognize the action; `GLINER_NER_ONLY` recognizes it by keywords instead.                   |
 | `embeddingRepoId`       | `yuiseki/granite-embedding-97m-multilingual-r2-ONNX` | _Advanced:_ Hugging Face repository of the model used to find Items.                                                                        |
+| `embeddingRepoRevision` | `9639449beea46c2d70bc73c31458f71ad7eed838`           | _Advanced:_ Commit hash or branch of that repository to download, e.g. `main`.                                                              |
 | `embeddingModelRelPath` | `onnx/model_quantized.onnx`                          | _Advanced:_ Path of the model file within that repository.                                                                                  |
 | `embeddingPooling`      | `CLS`                                                | _Advanced:_ How the model output is combined: `CLS` or `MEAN`, as required by the model.                                                    |
 | `embeddingDimension`    | `384`                                                | _Advanced:_ Size of the model output, at most the size supported by the model.                                                              |
@@ -192,6 +194,10 @@ Its settings are available in _Settings → Add-on Settings → GLiNER Semantic 
 
 The defaults have been tuned together and work well for most homes.
 If you change the advanced model settings, the models are reloaded and your Items are indexed again, which takes a moment.
+
+The default models are pinned to a specific commit of their repository, so later changes to the repository do not affect your installation.
+If you use another repository, also set the matching revision, as the default commit does not exist there.
+Files that are already present are not downloaded again: to switch to another revision of the same repository, delete its folder in `modelBasePath` and restart the add-on.
 
 In a file-based setup, create `services/glinerhli.cfg`:
 
@@ -206,6 +212,7 @@ By default, a compressed version of the language understanding model is used, wh
 If you have enough resources and want to use the full-precision model, set:
 
 - `glinerRepoId`: `DanKau/gliner2.5-multi-v1-onnx`
+- `glinerRepoRevision`: `main`, or a specific commit hash
 - `glinerVariant`: `fp32`
 
 ### Using EmbeddingGemma 2 to Find Items
@@ -213,6 +220,7 @@ If you have enough resources and want to use the full-precision model, set:
 Instead of the default Granite Embedding model, Google's EmbeddingGemma 2 can be used to find Items:
 
 - `embeddingRepoId`: `onnx-community/embeddinggemma-2-ONNX`
+- `embeddingRepoRevision`: `main`, or a specific commit hash
 - `embeddingModelRelPath`: `onnx/model_q4.onnx`
 - `embeddingPooling`: `MEAN`
 - `embeddingDimension`: `256`

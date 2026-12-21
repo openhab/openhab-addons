@@ -69,14 +69,14 @@ class ModelManagerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        files.put("/test/gliner/resolve/main/gliner2_config.json", GLINER_CONFIG);
+        files.put("/test/gliner/resolve/gliner-revision/gliner2_config.json", GLINER_CONFIG);
         for (String file : new String[] { "config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder.onnx",
                 "onnx/boundary.onnx", "onnx/classifier.onnx" }) {
-            files.putIfAbsent("/test/gliner/resolve/main/" + file, "gliner " + file);
+            files.putIfAbsent("/test/gliner/resolve/gliner-revision/" + file, "gliner " + file);
         }
         for (String file : new String[] { "config.json", "tokenizer.json", "tokenizer_config.json",
                 "onnx/model.onnx" }) {
-            files.put("/test/embedding/resolve/main/" + file, "embedding " + file);
+            files.put("/test/embedding/resolve/embedding-revision/" + file, "embedding " + file);
         }
 
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -127,7 +127,9 @@ class ModelManagerTest {
         GlinerHliConfiguration config = new GlinerHliConfiguration();
         config.modelBasePath = modelDir.toString();
         config.glinerRepoId = "test/gliner";
+        config.glinerRepoRevision = "gliner-revision";
         config.embeddingRepoId = "test/embedding";
+        config.embeddingRepoRevision = "embedding-revision";
         config.embeddingModelRelPath = "onnx/model.onnx";
         config.glinerVariant = "fp32";
         config.autoDownloadModels = autoDownload;
@@ -152,7 +154,7 @@ class ModelManagerTest {
 
     @Test
     void abortsStalledDownloadAfterIdleTimeout() throws Exception {
-        files.put("/test/gliner/resolve/main/onnx/encoder.onnx", "STALL partial content");
+        files.put("/test/gliner/resolve/gliner-revision/onnx/encoder.onnx", "STALL partial content");
 
         IOException e = assertTimeoutPreemptively(Duration.ofSeconds(20),
                 () -> assertThrows(IOException.class, () -> modelManager.ensureModelsAvailable(config(true))));
@@ -172,14 +174,14 @@ class ModelManagerTest {
 
         // With auto-download, only the optional external data shard is probed again
         assertEquals(first, modelManager.ensureModelsAvailable(config(true)));
-        assertEquals(List.of("HEAD /test/embedding/resolve/main/onnx/model.onnx_data"), requests);
+        assertEquals(List.of("HEAD /test/embedding/resolve/embedding-revision/onnx/model.onnx_data"), requests);
     }
 
     @Test
     void downloadsExternalDataDeclaredInModelConfig() throws Exception {
-        files.put("/test/embedding/resolve/main/config.json",
+        files.put("/test/embedding/resolve/embedding-revision/config.json",
                 "{\"transformers.js_config\": {\"use_external_data_format\": {\"model.onnx\": true}}}");
-        files.put("/test/embedding/resolve/main/onnx/model.onnx_data", "embedding data");
+        files.put("/test/embedding/resolve/embedding-revision/onnx/model.onnx_data", "embedding data");
 
         ModelManager.ModelPaths paths = modelManager.ensureModelsAvailable(config(true));
 
@@ -189,21 +191,22 @@ class ModelManagerTest {
 
     @Test
     void downloadsExternalDataFoundByProbe() throws Exception {
-        files.put("/test/embedding/resolve/main/onnx/model.onnx_data", "embedding data");
+        files.put("/test/embedding/resolve/embedding-revision/onnx/model.onnx_data", "embedding data");
 
         ModelManager.ModelPaths paths = modelManager.ensureModelsAvailable(config(true));
 
         assertEquals("embedding data", Files.readString(paths.embeddingDir().resolve("onnx/model.onnx_data")));
-        assertTrue(requests.contains("HEAD /test/embedding/resolve/main/onnx/model.onnx_data"), requests.toString());
+        assertTrue(requests.contains("HEAD /test/embedding/resolve/embedding-revision/onnx/model.onnx_data"),
+                requests.toString());
     }
 
     @Test
     void keepsFilesOfRepositoriesApart() throws Exception {
         ModelManager.ModelPaths first = modelManager.ensureModelsAvailable(config(true));
-        files.put("/test/other/resolve/main/gliner2_config.json", GLINER_CONFIG);
+        files.put("/test/other/resolve/gliner-revision/gliner2_config.json", GLINER_CONFIG);
         for (String file : new String[] { "config.json", "tokenizer.json", "tokenizer_config.json", "onnx/encoder.onnx",
                 "onnx/boundary.onnx", "onnx/classifier.onnx" }) {
-            files.put("/test/other/resolve/main/" + file, "other " + file);
+            files.put("/test/other/resolve/gliner-revision/" + file, "other " + file);
         }
         GlinerHliConfiguration otherConfig = config(true);
         otherConfig.glinerRepoId = "test/other";
@@ -218,8 +221,24 @@ class ModelManagerTest {
     }
 
     @Test
+    void usesMainBranchForBlankRevision() throws Exception {
+        for (Map.Entry<String, String> file : Map.copyOf(files).entrySet()) {
+            files.remove(file.getKey());
+            files.put(file.getKey().replaceFirst("/resolve/[^/]+/", "/resolve/main/"), file.getValue());
+        }
+        GlinerHliConfiguration config = config(true);
+        config.glinerRepoRevision = "";
+        config.embeddingRepoRevision = " ";
+
+        ModelManager.ModelPaths paths = modelManager.ensureModelsAvailable(config);
+
+        assertEquals("gliner tokenizer.json", Files.readString(paths.glinerDir().resolve("tokenizer.json")));
+        assertEquals("embedding onnx/model.onnx", Files.readString(paths.embeddingModelFile()));
+    }
+
+    @Test
     void failsOnHttpError() {
-        files.remove("/test/gliner/resolve/main/tokenizer.json");
+        files.remove("/test/gliner/resolve/gliner-revision/tokenizer.json");
 
         IOException e = assertThrows(IOException.class, () -> modelManager.ensureModelsAvailable(config(true)));
         assertTrue(String.valueOf(e.getMessage()).contains("HTTP 404"), e.getMessage());
