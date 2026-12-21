@@ -38,11 +38,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +76,7 @@ import org.openhab.core.types.RefreshType;
  * Tests for {@link TailwindHandler}.
  *
  * @author Christopher Smith - Initial contribution
+ * @author Leo Siepel - Cover late notification registration after reinitialization
  */
 @NonNullByDefault
 public class TailwindHandlerTest {
@@ -576,6 +579,55 @@ public class TailwindHandlerTest {
                 argThat(info -> info.getStatus() == ThingStatus.REMOVED));
         verify(callback, after(500).atLeastOnce()).statusUpdated(any(), any());
         assertEquals(1, controller.requestsNamed("notify_url").size());
+    }
+
+    @Test
+    public void lateRegistrationDoesNotOverwriteNewNotificationAddress() throws Exception {
+        controller.answerAllWith(500, "{}");
+        handler.initialize();
+        verifyStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+
+        CountDownLatch oldRequestReceived = new CountDownLatch(1);
+        CountDownLatch releaseOldResponse = new CountDownLatch(1);
+        controller.answerWith(received -> {
+            if ("notify_url".equals(received.name())) {
+                oldRequestReceived.countDown();
+                try {
+                    assertTrue(releaseOldResponse.await(2L * WAIT_MS, TimeUnit.MILLISECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+            }
+            return new Answer(200, "dev_st".equals(received.name()) ? FakeController.STATUS : FakeController.OK);
+        });
+        FutureTask<@Nullable Void> oldPoll = new FutureTask<>(handler::poll, null);
+        Thread.startVirtualThread(oldPoll);
+        try {
+            assertTrue(oldRequestReceived.await(WAIT_MS, TimeUnit.MILLISECONDS));
+            handler.dispose();
+            clearInvocations(callback);
+            controller.answerAllWith(500, "{}");
+            handler.initialize();
+            verifyStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+
+            when(networkAddressService.getPrimaryIpv4HostAddress()).thenReturn("127.0.0.2");
+            controller.answerWith(received -> new Answer(200,
+                    "dev_st".equals(received.name()) ? FakeController.STATUS : FakeController.OK));
+            handler.poll();
+        } finally {
+            releaseOldResponse.countDown();
+        }
+        oldPoll.get(WAIT_MS, TimeUnit.MILLISECONDS);
+        awaitRequests("notify_url", 2);
+        String currentAddress = controller.requestsNamed("notify_url").get(1).value().get("url").getAsString();
+
+        handler.handleRemoval();
+
+        awaitRequests("notify_url", 3);
+        Received disable = controller.requestsNamed("notify_url").get(2);
+        assertEquals(0, disable.value().get("enable").getAsInt());
+        assertEquals(currentAddress, disable.value().get("url").getAsString());
     }
 
     @Test
