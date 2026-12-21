@@ -106,7 +106,7 @@ class HassBridgeBridgeHandlerTest {
         snapshot.put("sensor.second", unavailable());
         EntityStateCompressedEvent event = new EntityStateCompressedEvent();
         event.a = snapshot;
-        handler.onCompressedEvent(event);
+        handler.onInitialEntityStates(Set.of("sensor.first", "sensor.second"), event);
 
         assertEquals(List.of(true, true), allCachedAtDispatch);
     }
@@ -119,7 +119,7 @@ class HassBridgeBridgeHandlerTest {
         handler.registerDeviceHandler(deviceHandler, true);
         EntityStateCompressedEvent snapshot = new EntityStateCompressedEvent();
         snapshot.a = Map.of("sensor.first", state("21.5"), "sensor.second", unavailable());
-        handler.onCompressedEvent(snapshot);
+        handler.onInitialEntityStates(Set.of("sensor.first", "sensor.second"), snapshot);
 
         EntityStateCompressedEvent removal = new EntityStateCompressedEvent();
         removal.r = List.of("sensor.first", "sensor.second");
@@ -132,18 +132,64 @@ class HassBridgeBridgeHandlerTest {
     @Test
     void marksSnapshotIncompleteWhenConnectionIsLost() {
         HassBridgeBridgeHandler handler = createHandler();
+        registerDeviceHandler(handler, Set.of("sensor.first"));
         EntityStateCompressedEvent snapshot = new EntityStateCompressedEvent();
         snapshot.a = Map.of("sensor.first", state("on"));
 
-        handler.onCompressedEvent(snapshot);
+        handler.onInitialEntityStates(Set.of("sensor.first"), snapshot);
         assertTrue(handler.isEntityStateSnapshotComplete());
         handler.onConnectionClosed("closed");
         assertFalse(handler.isEntityStateSnapshotComplete());
         assertNotNull(handler.getCachedEntityState("sensor.first"));
 
-        handler.onCompressedEvent(snapshot);
+        handler.onInitialEntityStates(Set.of("sensor.first"), snapshot);
         handler.onConnectionError("error");
         assertFalse(handler.isEntityStateSnapshotComplete());
+    }
+
+    @Test
+    void ignoresSnapshotOfReplacedSubscription() {
+        HassBridgeBridgeHandler handler = createHandler();
+        registerDeviceHandler(handler, Set.of("sensor.first", "sensor.second"));
+        EntityStateCompressedEvent oldSnapshot = new EntityStateCompressedEvent();
+        oldSnapshot.a = Map.of("sensor.first", state("on"));
+
+        // the subscription for sensor.first alone has been replaced by one for both entities
+        handler.onInitialEntityStates(Set.of("sensor.first"), oldSnapshot);
+
+        assertFalse(handler.isEntityStateSnapshotComplete());
+        assertNull(handler.getCachedEntityState("sensor.first"));
+    }
+
+    @Test
+    void initialSnapshotEvictsRequestedEntitiesItOmits() {
+        HassBridgeBridgeHandler handler = createHandler();
+        HassBridgeDeviceHandler deviceHandler = registerDeviceHandler(handler, Set.of("sensor.first", "sensor.second"));
+        EntityStateCompressedEvent snapshot = new EntityStateCompressedEvent();
+        snapshot.a = Map.of("sensor.first", unavailable(), "sensor.second", state("on"));
+        handler.onInitialEntityStates(Set.of("sensor.first", "sensor.second"), snapshot);
+        assertNotNull(handler.getCachedEntityState("sensor.second"));
+
+        // sensor.second is unsubscribed, removed in Home Assistant meanwhile, and subscribed again
+        when(deviceHandler.getRequiredEntityIds()).thenReturn(Set.of("sensor.first"));
+        handler.registerDeviceHandler(deviceHandler, true);
+        when(deviceHandler.getRequiredEntityIds()).thenReturn(Set.of("sensor.first", "sensor.second"));
+        handler.registerDeviceHandler(deviceHandler, true);
+        EntityStateCompressedEvent newSnapshot = new EntityStateCompressedEvent();
+        newSnapshot.a = Map.of("sensor.first", unavailable());
+        handler.onInitialEntityStates(Set.of("sensor.first", "sensor.second"), newSnapshot);
+
+        assertTrue(handler.isEntityStateSnapshotComplete());
+        assertNull(handler.getCachedEntityState("sensor.second"));
+        assertNotNull(handler.getCachedEntityState("sensor.first"));
+    }
+
+    private static HassBridgeDeviceHandler registerDeviceHandler(HassBridgeBridgeHandler handler,
+            Set<String> entityIds) {
+        HassBridgeDeviceHandler deviceHandler = mock(HassBridgeDeviceHandler.class);
+        when(deviceHandler.getRequiredEntityIds()).thenReturn(entityIds);
+        handler.registerDeviceHandler(deviceHandler, true);
+        return deviceHandler;
     }
 
     private static HassBridgeBridgeHandler createHandler() {

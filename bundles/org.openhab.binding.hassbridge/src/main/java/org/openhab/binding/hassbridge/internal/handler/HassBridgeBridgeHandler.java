@@ -98,7 +98,12 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
     private final Set<HassBridgeDeviceHandler> registeredDeviceHandlers = ConcurrentHashMap.newKeySet();
     private final Map<String, Set<HassBridgeDeviceHandler>> entityHandlers = new ConcurrentHashMap<>();
     private final Map<String, EntityState> lastKnownStates = new ConcurrentHashMap<>();
+    // Guards subscribedEntityIds and entityStateGeneration, and orders completing the snapshot with invalidating it
+    private final Object entityStateLock = new Object();
     private Set<String> subscribedEntityIds = Set.of();
+    // Changes whenever the cached entity states stop matching the subscription: a new set of entity IDs, or a lost or
+    // new connection.
+    private long entityStateGeneration;
     private volatile boolean entityStateSnapshotComplete;
 
     private final HomeAssistantRegistry registry = new HomeAssistantRegistry();
@@ -214,10 +219,9 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
         stopRegistryPolling();
         // Mark the snapshot incomplete before clearing the cache, so the device handlers never treat the empty cache
         // as a complete snapshot.
-        entityStateSnapshotComplete = false;
+        invalidateEntityStates(true);
         registry.clear();
         lastKnownStates.clear();
-        subscribedEntityIds = Set.of();
         imageCache.clear();
         haConfig = null;
         rawHaConfig = null;
@@ -309,9 +313,12 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
 
     public void syncEntitySubscriptions() {
         Set<String> desiredEntityIds = Set.copyOf(entityHandlers.keySet());
-        if (!subscribedEntityIds.equals(desiredEntityIds)) {
-            subscribedEntityIds = desiredEntityIds;
-            entityStateSnapshotComplete = false;
+        synchronized (entityStateLock) {
+            if (!subscribedEntityIds.equals(desiredEntityIds)) {
+                subscribedEntityIds = desiredEntityIds;
+                entityStateGeneration++;
+                entityStateSnapshotComplete = false;
+            }
         }
         HomeAssistantWebSocketClient localClient = this.client;
         if (localClient != null && localClient.isConnected()) {
@@ -557,12 +564,21 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
         return entityStateSnapshotComplete;
     }
 
+    private void invalidateEntityStates(boolean resetSubscription) {
+        synchronized (entityStateLock) {
+            if (resetSubscription) {
+                subscribedEntityIds = Set.of();
+            }
+            entityStateGeneration++;
+            entityStateSnapshotComplete = false;
+        }
+    }
+
     @Override
     public void onAuthenticated(String haVersion) {
-        entityStateSnapshotComplete = false;
+        invalidateEntityStates(true);
         lastKnownStates.clear();
         registry.clear();
-        subscribedEntityIds = Set.of();
         haConfig = null;
 
         Map<String, String> properties = editProperties();
@@ -608,7 +624,7 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
     public void onConnectionClosed(String reason) {
         // Before the bridge goes offline: the cache keeps the last states until the next snapshot, and device
         // handlers must not derive their status from them meanwhile.
-        entityStateSnapshotComplete = false;
+        invalidateEntityStates(false);
         stopRegistryPolling();
         updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, reason);
     }
@@ -617,7 +633,7 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
     public void onConnectionError(String message) {
         // Before the bridge goes offline: the cache keeps the last states until the next snapshot, and device
         // handlers must not derive their status from them meanwhile.
-        entityStateSnapshotComplete = false;
+        invalidateEntityStates(false);
         stopRegistryPolling();
         updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, message);
     }
@@ -676,30 +692,66 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
     }
 
     @Override
-    public void onCompressedEvent(EntityStateCompressedEvent compressedEvent) {
+    public void onInitialEntityStates(Set<String> requestedEntityIds, EntityStateCompressedEvent snapshot) {
+        List<EntityState> states = toEntityStates(snapshot.a);
+        long generation;
+        synchronized (entityStateLock) {
+            // The snapshot of a subscription that has been replaced since does not cover the entities requested now.
+            if (!requestedEntityIds.equals(subscribedEntityIds)) {
+                logger.debug("Ignoring entity state snapshot of a replaced subscription");
+                return;
+            }
+            generation = entityStateGeneration;
+            // Replace the cached states of all requested entities: one missing from the snapshot no longer exists,
+            // even if its removal happened while it was not subscribed. Cache the whole snapshot before dispatching
+            // it, so device handlers that derive their Thing status from all of their entities never see it partly.
+            Set<String> snapshotEntityIds = new HashSet<>();
+            states.forEach(state -> snapshotEntityIds.add(state.entityId()));
+            requestedEntityIds.stream().filter(entityId -> !snapshotEntityIds.contains(entityId))
+                    .forEach(lastKnownStates::remove);
+            states.forEach(state -> lastKnownStates.put(state.entityId(), state));
+        }
         // Initial subscription states are snapshots, not live transitions; don't fire stateless trigger channels.
+        syncWeatherForecastSubscriptions();
+        states.forEach(this::dispatchSnapshot);
+        synchronized (entityStateLock) {
+            if (generation != entityStateGeneration) {
+                return;
+            }
+            entityStateSnapshotComplete = true;
+        }
+        registeredDeviceHandlers.forEach(HassBridgeDeviceHandler::onEntityStateSnapshotComplete);
+    }
+
+    private List<EntityState> toEntityStates(@Nullable Map<String, CompressedEntityState> compressedStates) {
+        if (compressedStates == null) {
+            return List.of();
+        }
+        List<EntityState> states = new ArrayList<>(compressedStates.size());
+        for (Map.Entry<String, CompressedEntityState> entry : compressedStates.entrySet()) {
+            String entityId = entry.getKey();
+            CompressedEntityState compState = entry.getValue();
+
+            if (!EntityUtils.isValidEntityId(entityId)) {
+                continue;
+            }
+            String newState = Objects.requireNonNullElse(compState.state, "");
+            Map<String, JsonElement> newAttributes = Objects.requireNonNullElse(compState.attributes, Map.of());
+            states.add(new EntityState(entityId, newState, newAttributes));
+        }
+        return states;
+    }
+
+    @Override
+    public void onCompressedEvent(EntityStateCompressedEvent compressedEvent) {
+        // Entities added after the initial snapshot. Their states are snapshots too, not live transitions; don't fire
+        // stateless trigger channels.
         Map<String, CompressedEntityState> addedEntities = compressedEvent.a;
         if (addedEntities != null) {
-            List<EntityState> snapshot = new ArrayList<>(addedEntities.size());
-            for (Map.Entry<String, CompressedEntityState> entry : addedEntities.entrySet()) {
-                String entityId = entry.getKey();
-                CompressedEntityState compState = entry.getValue();
-
-                if (!EntityUtils.isValidEntityId(entityId)) {
-                    continue;
-                }
-                String newState = Objects.requireNonNullElse(compState.state, "");
-                Map<String, JsonElement> newAttributes = Objects.requireNonNullElse(compState.attributes, Map.of());
-                EntityState state = new EntityState(entityId, newState, newAttributes);
-                lastKnownStates.put(entityId, state);
-                snapshot.add(state);
-            }
-            // Cache the whole snapshot before dispatching it, so device handlers that derive their Thing status from
-            // all of their entities never see a partially filled cache after a reconnect.
+            List<EntityState> added = toEntityStates(addedEntities);
+            added.forEach(state -> lastKnownStates.put(state.entityId(), state));
             syncWeatherForecastSubscriptions();
-            snapshot.forEach(this::dispatchSnapshot);
-            entityStateSnapshotComplete = true;
-            registeredDeviceHandlers.forEach(HassBridgeDeviceHandler::onEntityStateSnapshotComplete);
+            added.forEach(this::dispatchSnapshot);
         }
 
         // Diffs represent live state changes and should use the normal update path, including trigger dispatch.

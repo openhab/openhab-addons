@@ -14,6 +14,7 @@ package org.openhab.binding.hassbridge.internal.api;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.hassbridge.internal.api.dto.EntityStateCompressedEvent;
@@ -86,10 +87,20 @@ public interface HomeAssistantConnectionListener {
     void onEntityRegistrySnapshot(List<JsonObject> entities);
 
     /**
-     * Called when a compressed entity event is received from Home Assistant via the WebSocket
-     * {@code subscribe_entities} stream. Initial entity states are snapshots; subsequent state changes are diffs.
+     * Called with the initial snapshot of a {@code subscribe_entities} subscription: the current states of all
+     * requested entities that exist in Home Assistant.
      *
-     * @param compressedEvent the payload containing initial snapshots, state diffs, or removals
+     * @param requestedEntityIds the entity IDs the subscription requested; requested entities missing from the
+     *            snapshot do not exist
+     * @param snapshot the payload with the initial entity states
+     */
+    void onInitialEntityStates(Set<String> requestedEntityIds, EntityStateCompressedEvent snapshot);
+
+    /**
+     * Called when a compressed entity event is received from Home Assistant via the WebSocket
+     * {@code subscribe_entities} stream after the initial snapshot: added entities, state diffs, or removals.
+     *
+     * @param compressedEvent the payload containing added entities, state diffs, or removals
      */
     void onCompressedEvent(EntityStateCompressedEvent compressedEvent);
 

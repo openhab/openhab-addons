@@ -19,7 +19,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
@@ -92,6 +94,10 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     // Orders the publication of channel states: a replay of a cached state reads the cache under this lock, and the
     // bridge caches every state before it dispatches it, so a replay cannot publish a state older than a live update
     private final Object channelStateLock = new Object();
+    // Entity ID -> sequence number of its latest state update; asynchronous results such as fetched images are only
+    // published for the latest one
+    private final Map<String, Long> latestStateUpdates = new ConcurrentHashMap<>();
+    private final AtomicLong stateUpdateSequence = new AtomicLong();
 
     private final Object registeredBridgeHandlerLock = new Object();
     // Serializes bridge registration and unregistration with dispose so a disposed handler cannot remain registered.
@@ -790,15 +796,6 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         }
     }
 
-    private void dispatchToAttributeChannels(List<Channel> channels, String attribute, ParsedData data,
-            BiConsumer<Channel, ParsedData> channelDataDispatcher) {
-        for (Channel channel : channels) {
-            if (attribute.equals(getAttribute(channel))) {
-                channelDataDispatcher.accept(channel, data);
-            }
-        }
-    }
-
     private boolean shouldDispatchChannel(Channel channel) {
         return channel.getKind() == ChannelKind.TRIGGER || isLinked(channel.getUID());
     }
@@ -880,16 +877,35 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         Predicate<String> shouldProcessAttribute = attr -> channels.stream().filter(c -> attr.equals(getAttribute(c)))
                 .anyMatch(this::shouldDispatchChannel);
         // Asynchronous results such as fetched images complete later on another thread. Publish them in the same
-        // order as all other channel states, and only while the state that started them is still the cached one: a
-        // different newer state starts its own fetch, so an older fetch finishing last must not overwrite its result.
+        // order as all other channel states, and only for the latest state update of the entity: a newer update,
+        // even one with an equal state, publishes its own result, so an older fetch finishing last must not overwrite
+        // it.
+        String entityId = entityState.entityId();
+        long sequence = stateUpdateSequence.incrementAndGet();
+        latestStateUpdates.put(entityId, sequence);
         return new EntityContext(bridgeHandler, shouldProcessAttribute, (attribute, data) -> {
             synchronized (channelStateLock) {
-                if (!disposed && entityToChannelsMap.containsKey(entityState.entityId())
-                        && entityState.equals(bridgeHandler.getCachedEntityState(entityState.entityId()))) {
-                    dispatchToAttributeChannels(channels, attribute, data, channelDataDispatcher);
+                if (!disposed && Objects.equals(latestStateUpdates.get(entityId), sequence)) {
+                    dispatchToCurrentAttributeChannels(entityId, channels, attribute, data, channelDataDispatcher);
                 }
             }
         });
+    }
+
+    /**
+     * Dispatches an asynchronous result to those of the channels that still belong to the entity and attribute: the
+     * channels may have been remapped since the result was requested.
+     */
+    private void dispatchToCurrentAttributeChannels(String entityId, List<Channel> channels, String attribute,
+            ParsedData data, BiConsumer<Channel, ParsedData> channelDataDispatcher) {
+        Set<ChannelUID> entityChannels = entityToChannelsMap.getOrDefault(entityId, Set.of());
+        for (Channel channel : channels) {
+            Channel currentChannel = getThing().getChannel(channel.getUID());
+            if (currentChannel != null && entityChannels.contains(currentChannel.getUID())
+                    && attribute.equals(getAttribute(currentChannel))) {
+                channelDataDispatcher.accept(currentChannel, data);
+            }
+        }
     }
 
     /**

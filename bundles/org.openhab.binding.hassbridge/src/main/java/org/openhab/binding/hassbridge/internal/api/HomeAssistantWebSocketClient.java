@@ -27,6 +27,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
@@ -118,6 +119,14 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
 
     private final Set<String> subscribedEntityIds = ConcurrentHashMap.newKeySet();
     private volatile int activeSubscriptionId = -1;
+    private volatile @Nullable EntitySubscription entitySubscription;
+
+    /**
+     * The active {@code subscribe_entities} subscription: its message ID, the entity IDs it requested, and whether its
+     * initial snapshot is still outstanding.
+     */
+    private record EntitySubscription(int id, Set<String> entityIds, AtomicBoolean initialStatesPending) {
+    }
 
     private record ForecastSubscription(String entityId, String forecastType) {
     }
@@ -287,6 +296,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
                     int subscriptionId = activeSubscriptionId;
                     sendCommandWithId(id -> new UnsubscribeEventsCommand(id, subscriptionId));
                     activeSubscriptionId = -1;
+                    entitySubscription = null;
                 }
                 pendingSubscribeId = -1;
                 subscribedEntityIds.clear();
@@ -301,11 +311,13 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
                 int subscriptionId = activeSubscriptionId;
                 sendCommandWithId(id -> new UnsubscribeEventsCommand(id, subscriptionId));
                 activeSubscriptionId = -1;
+                entitySubscription = null;
             }
 
             sendCommandWithId(id -> new SubscribeEntitiesCommand(id, entityIds), id -> {
                 pendingSubscribeId = id;
                 activeSubscriptionId = id;
+                entitySubscription = new EntitySubscription(id, Set.copyOf(entityIds), new AtomicBoolean(true));
                 subscribedEntityIds.clear();
                 subscribedEntityIds.addAll(entityIds);
             });
@@ -461,9 +473,21 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
 
         // Check for subscribe_entities compressed diff payload ("c", "a", or "r" keys)
         if (eventObj.has("c") || eventObj.has("a") || eventObj.has("r")) {
+            // Home Assistant keeps sending events of a replaced subscription until it has processed the unsubscribe,
+            // and they do not cover the entities requested now: only the active subscription's events are used.
+            EntitySubscription subscription = entitySubscription;
+            if (subscription == null || messageIdElement == null || !messageIdElement.isJsonPrimitive()
+                    || messageIdElement.getAsInt() != subscription.id()) {
+                logger.trace("Ignoring entity event of an inactive subscription");
+                return;
+            }
             EntityStateCompressedEvent compressedEvent = gson.fromJson(eventObj, EntityStateCompressedEvent.class);
             if (compressedEvent != null) {
-                listener.onCompressedEvent(compressedEvent);
+                if (compressedEvent.a != null && subscription.initialStatesPending().compareAndSet(true, false)) {
+                    listener.onInitialEntityStates(subscription.entityIds(), compressedEvent);
+                } else {
+                    listener.onCompressedEvent(compressedEvent);
+                }
             }
             return;
         }
@@ -488,6 +512,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
 
         synchronized (lifecycleLock) {
             activeSubscriptionId = -1;
+            entitySubscription = null;
             pendingSubscribeId = -1;
             subscribedEntityIds.clear();
         }
@@ -550,6 +575,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
                     }
                     if (!result.success && currentSubscription) {
                         activeSubscriptionId = -1;
+                        entitySubscription = null;
                         if (unsupportedVersion) {
                             subscribedEntityIds.clear();
                         }

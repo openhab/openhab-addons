@@ -219,7 +219,7 @@ class HassBridgeDeviceHandlerTest {
         compressedState.attributes = Map.of("event_type", new JsonPrimitive("button_pressed"));
         EntityStateCompressedEvent event = new EntityStateCompressedEvent();
         event.a = Map.of(ENTITY_ID, compressedState);
-        bridgeHandler.onCompressedEvent(event);
+        sendInitialEntityStates(bridgeHandler, event);
 
         verify(callback, atLeastOnce()).statusUpdated(any(Thing.class),
                 argThat(statusInfo -> statusInfo.getStatus() == ThingStatus.ONLINE));
@@ -487,7 +487,7 @@ class HassBridgeDeviceHandlerTest {
         availableState.attributes = Map.of("event_type", new JsonPrimitive("button_pressed"));
         EntityStateCompressedEvent snapshot = new EntityStateCompressedEvent();
         snapshot.a = Map.of(ENTITY_ID, availableState);
-        bridgeHandler.onCompressedEvent(snapshot);
+        sendInitialEntityStates(bridgeHandler, snapshot);
 
         Assertions.assertEquals(1, thingRef.get().getChannels().size());
         Assertions.assertEquals(ENTITY_ID,
@@ -623,11 +623,11 @@ class HassBridgeDeviceHandlerTest {
         oldState.attributes = Map.of("event_type", new JsonPrimitive("button_pressed"));
         EntityStateCompressedEvent oldSnapshot = new EntityStateCompressedEvent();
         oldSnapshot.a = Map.of(oldEntityId, oldState);
-        bridgeHandler.onCompressedEvent(oldSnapshot);
+        sendInitialEntityStates(bridgeHandler, oldSnapshot);
 
         handler.initialize();
         // registering the entities changes the subscription, and Home Assistant answers it with a new snapshot
-        bridgeHandler.onCompressedEvent(oldSnapshot);
+        sendInitialEntityStates(bridgeHandler, oldSnapshot);
 
         verify(callback, atLeastOnce()).statusUpdated(any(Thing.class),
                 argThat(statusInfo -> statusInfo.getStatus() == ThingStatus.ONLINE));
@@ -649,7 +649,7 @@ class HassBridgeDeviceHandlerTest {
         newState.attributes = Map.of("event_type", new JsonPrimitive("button_pressed"));
         EntityStateCompressedEvent newSnapshot = new EntityStateCompressedEvent();
         newSnapshot.a = Map.of(newEntityId, newState);
-        bridgeHandler.onCompressedEvent(newSnapshot);
+        sendInitialEntityStates(bridgeHandler, newSnapshot);
 
         verify(callback, atLeastOnce()).statusUpdated(any(Thing.class),
                 argThat(statusInfo -> statusInfo.getStatus() == ThingStatus.ONLINE));
@@ -845,6 +845,63 @@ class HassBridgeDeviceHandlerTest {
 
         verify(fixture.callback).stateUpdated(fixture.channelUID, newerImage);
         verify(fixture.callback, never()).stateUpdated(fixture.channelUID, olderImage);
+    }
+
+    @Test
+    void dropsImageOfOlderEqualStateThatCompletesLast() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        when(fixture.callback.isChannelLinked(fixture.channelUID)).thenReturn(true);
+        when(fixture.bridgeHandler.getEntityType(any(EntityState.class))).thenReturn(new ImageEntity());
+        List<Consumer<RawType>> pendingFetches = new ArrayList<>();
+        doAnswer(invocation -> pendingFetches.add(invocation.getArgument(2))).when(fixture.bridgeHandler)
+                .fetchImage(any(String.class), any(), any());
+        RawType olderImage = new RawType(new byte[] { 1 }, "image/png");
+        RawType newerImage = new RawType(new byte[] { 2 }, "image/png");
+
+        // a camera serving a new frame at the same URL, with unchanged state and attributes
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "/api/camera_proxy/1", Map.of())));
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "/api/camera_proxy/1", Map.of())));
+        pendingFetches.get(1).accept(newerImage);
+        pendingFetches.get(0).accept(olderImage);
+
+        verify(fixture.callback).stateUpdated(fixture.channelUID, newerImage);
+        verify(fixture.callback, never()).stateUpdated(fixture.channelUID, olderImage);
+    }
+
+    @Test
+    void dropsImageForChannelRemappedToAnotherEntity() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        when(fixture.callback.isChannelLinked(fixture.channelUID)).thenReturn(true);
+        when(fixture.bridgeHandler.getEntityType(any(EntityState.class))).thenReturn(new ImageEntity());
+        List<Consumer<RawType>> pendingFetches = new ArrayList<>();
+        doAnswer(invocation -> pendingFetches.add(invocation.getArgument(2))).when(fixture.bridgeHandler)
+                .fetchImage(any(String.class), any(), any());
+        RawType image = new RawType(new byte[] { 1 }, "image/png");
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "/api/image_proxy/1", Map.of())));
+
+        // the channel now belongs to another entity, while the entity remains mapped to another channel
+        fixture.mappings.put(ENTITY_ID, Set.of(new ChannelUID(fixture.channelUID.getThingUID(), "other")));
+        fixture.mappings.put("image.other", Set.of(fixture.channelUID));
+        fixture.restoreMappings();
+        pendingFetches.getFirst().accept(image);
+
+        verify(fixture.callback, never()).stateUpdated(fixture.channelUID, image);
+    }
+
+    /**
+     * Delivers a snapshot like Home Assistant does: as the initial states of the bridge's current subscription.
+     */
+    @SuppressWarnings("unchecked")
+    private static void sendInitialEntityStates(HassBridgeBridgeHandler bridgeHandler,
+            EntityStateCompressedEvent snapshot) {
+        try {
+            Field field = HassBridgeBridgeHandler.class.getDeclaredField("subscribedEntityIds");
+            field.setAccessible(true);
+            bridgeHandler.onInitialEntityStates((Set<String>) Objects.requireNonNull(field.get(bridgeHandler)),
+                    snapshot);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static final class HandlerFixture {
