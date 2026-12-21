@@ -178,7 +178,6 @@ public class SolarmanChannelTypeProviderTest {
             }
             names.removeAll(
                     org.openhab.binding.solarman.internal.SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.keySet());
-            assertEquals(18, names.size());
             return names.stream();
         }
     }

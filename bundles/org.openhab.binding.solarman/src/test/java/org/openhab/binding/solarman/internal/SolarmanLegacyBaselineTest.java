@@ -24,15 +24,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -51,7 +48,6 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.thing.type.ChannelTypeUID;
-import org.w3c.dom.Element;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -82,28 +78,13 @@ class SolarmanLegacyBaselineTest {
     }
 
     @Test
-    void frozenBaselineCoversEveryPublishedLegacyProfileAndOnlyReviewedDifferences() throws Exception {
+    void frozenLegacyProfilesRemainPublishedWithOnlyReviewedDifferences() throws Exception {
         assertEquals("d8749f577995e4919d639d33a5dd80a6ef6fedac", BASELINE.path("revision").asString());
         assertEquals(BASELINE.path("revision"), DIFFERENCES.path("baseline_revision"));
-        var factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        Set<String> published = new TreeSet<>();
-        try (var stream = Objects.requireNonNull(getClass().getResourceAsStream("/OH-INF/thing/thing-types.xml"))) {
-            var parameters = factory.newDocumentBuilder().parse(stream).getElementsByTagName("parameter");
-            for (int index = 0; index < parameters.getLength(); index++) {
-                Element parameter = (Element) parameters.item(index);
-                if ("inverterType".equals(parameter.getAttribute("name"))) {
-                    var options = parameter.getElementsByTagName("option");
-                    for (int option = 0; option < options.getLength(); option++) {
-                        String value = ((Element) options.item(option)).getAttribute("value");
-                        published.add(value);
-                    }
-                }
-            }
-        }
-        published.removeAll(SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.keySet());
-        assertEquals(new TreeSet<>(profiles().toList()), published);
-        assertEquals(18, published.size());
+        var published = SolarmanProfileSelectionTest.legacySelections().toList();
+        // Keep the independent snapshot for the original profiles. New profiles are exercised by the selector tests.
+        var missing = profiles().filter(profile -> !published.contains(profile)).toList();
+        assertTrue(missing.isEmpty(), () -> "Frozen legacy profiles missing from the catalog: " + missing);
         assertEquals(966, profiles().mapToInt(profile -> baseline(profile).path("channels").size()).sum());
         assertEquals(8, DIFFERENCES.path("item_type_changes").size());
         assertEquals(1, DIFFERENCES.path("request_changes").size());

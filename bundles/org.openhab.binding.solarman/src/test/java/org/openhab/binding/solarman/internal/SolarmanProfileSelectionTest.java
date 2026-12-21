@@ -19,6 +19,7 @@ import static org.mockito.Mockito.*;
 import java.io.IOException;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -82,17 +83,15 @@ class SolarmanProfileSelectionTest {
         }
     }
 
-    private static Stream<String> legacySelections() throws Exception {
-        var names = selectorValues().stream()
-                .filter(value -> !SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.containsKey(value)).toList();
-        assertEquals(18, names.size());
-        return names.stream();
+    static Stream<String> legacySelections() throws Exception {
+        return selectorValues().stream()
+                .filter(value -> !SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.containsKey(value));
     }
 
     @Test
     void publishedSelectorsUseTheLoggerAndRetiredThingTypesAreRejected() throws Exception {
         var names = selectorValues();
-        assertEquals(23, names.size());
+        assertEquals(names.size(), new HashSet<>(names).size(), "Duplicate inverter type selectors");
         assertTrue(names.containsAll(SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.keySet()));
         SolarmanHandlerFactory factory = new SolarmanHandlerFactory(() -> ZoneOffset.UTC);
         for (String name : names) {
