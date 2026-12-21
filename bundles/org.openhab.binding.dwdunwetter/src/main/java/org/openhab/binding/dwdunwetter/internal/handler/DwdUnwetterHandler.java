@@ -56,6 +56,7 @@ public class DwdUnwetterHandler extends BaseThingHandler {
     private @Nullable DwdWarningsData data;
 
     private boolean inRefresh;
+    private volatile long nextRefreshNanos;
 
     public DwdUnwetterHandler(Thing thing) {
         super(thing);
@@ -65,6 +66,18 @@ public class DwdUnwetterHandler extends BaseThingHandler {
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
             scheduler.submit(this::refresh);
+        }
+    }
+
+    /**
+     * Refreshes the Warning Data if the refresh interval has passed since the last successful refresh.
+     *
+     * This runs every minute to repeat a failed refresh soon. {@link DwdWarningsData} also caches failures, so the
+     * server gets at most one request every five minutes, which is the shortest interval DWD asks for.
+     */
+    private void refreshIfDue() {
+        if (System.nanoTime() - nextRefreshNanos >= 0) {
+            refresh();
         }
     }
 
@@ -100,6 +113,8 @@ public class DwdUnwetterHandler extends BaseThingHandler {
             return;
         }
 
+        nextRefreshNanos = System.nanoTime()
+                + TimeUnit.MINUTES.toNanos(getConfigAs(DwdUnwetterConfiguration.class).refresh);
         updateStatus(ThingStatus.ONLINE);
 
         updateState(getChannelUuid(CHANNEL_LAST_UPDATED), new DateTimeType());
@@ -164,7 +179,8 @@ public class DwdUnwetterHandler extends BaseThingHandler {
 
         data = new DwdWarningsData(config.cellId);
 
-        refreshJob = scheduler.scheduleWithFixedDelay(this::refresh, 0, config.refresh, TimeUnit.MINUTES);
+        nextRefreshNanos = System.nanoTime();
+        refreshJob = scheduler.scheduleWithFixedDelay(this::refreshIfDue, 0, 1, TimeUnit.MINUTES);
 
         logger.debug("Finished initializing!");
     }

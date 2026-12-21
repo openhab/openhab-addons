@@ -18,8 +18,11 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -30,10 +33,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.openhab.binding.dwdunwetter.internal.DwdUnwetterBindingConstants;
+import org.openhab.binding.dwdunwetter.internal.dto.DwdWarningsData;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.test.java.JavaTest;
 import org.openhab.core.thing.Channel;
@@ -42,6 +47,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
@@ -118,6 +124,34 @@ public class DwdUnwetterHandlerTest extends JavaTest {
             String label = getLabel(nodeList, channel.getChannelTypeUID());
             assertThat(channel.getLabel(), CoreMatchers.startsWith(label));
         }
+    }
+
+    @Test
+    public void testRefreshIsRepeatedUntilItSucceeds() throws Exception {
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        Field field = BaseThingHandler.class.getDeclaredField("scheduler");
+        field.setAccessible(true);
+        field.set(handler, scheduler);
+        Configuration configuration = thing.getConfiguration();
+        configuration.put("refresh", 30);
+        configuration.put("warningCount", 0);
+        when(thing.getStatus()).thenReturn(ThingStatus.UNKNOWN);
+
+        DwdWarningsData warningsData;
+        try (MockedConstruction<DwdWarningsData> construction = mockConstruction(DwdWarningsData.class)) {
+            handler.initialize();
+            warningsData = construction.constructed().getFirst();
+        }
+        when(warningsData.refresh()).thenReturn(false, false, true);
+        ArgumentCaptor<Runnable> job = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).scheduleWithFixedDelay(job.capture(), eq(0L), eq(1L), eq(TimeUnit.MINUTES));
+
+        for (int i = 0; i < 5; i++) {
+            job.getValue().run();
+        }
+
+        // two failures and one success, then no refresh until the interval has passed
+        verify(warningsData, times(3)).refresh();
     }
 
     private String getLabel(NodeList nodeList, ChannelTypeUID uuid) {
