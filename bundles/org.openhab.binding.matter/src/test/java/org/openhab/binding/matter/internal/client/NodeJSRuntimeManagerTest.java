@@ -35,6 +35,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -135,40 +138,33 @@ class NodeJSRuntimeManagerTest {
     }
 
     @Test
-    void incompleteInstallIsIgnored() throws IOException {
-        Path versionDir = tempDir.resolve("v24.21.0");
-        Path node = createNode(versionDir, "v24.21.0", null);
-
-        assertNull(manager.findInstalled(versionDir, "v24.21.0"));
-
-        Files.createFile(versionDir.resolve(NodeJSRuntimeManager.INSTALLED_MARKER));
-        assertEquals(node, manager.findInstalled(versionDir, "v24.21.0"));
-    }
-
-    @Test
-    void olderInstallIsKeptWhenItRuns() throws IOException {
+    void installThatRunsIsUsed() throws IOException {
         Path versionDir = tempDir.resolve("v24.21.0");
         Path node = createNode(versionDir, "v24.21.0", "v24.21.0");
 
         assertEquals(node, manager.findInstalled(versionDir, "v24.21.0"));
-        assertTrue(Files.exists(versionDir.resolve(NodeJSRuntimeManager.INSTALLED_MARKER)));
     }
 
     @Test
-    void olderInstallReportingAnotherVersionIsIgnored() throws IOException {
+    void installThatDoesNotRunIsIgnored() throws IOException {
+        Path versionDir = tempDir.resolve("v24.21.0");
+        createNode(versionDir, "v24.21.0", null);
+
+        assertNull(manager.findInstalled(versionDir, "v24.21.0"));
+    }
+
+    @Test
+    void installReportingAnotherVersionIsIgnored() throws IOException {
         Path versionDir = tempDir.resolve("v24.21.0");
         createNode(versionDir, "v24.21.0", "v24.20.0");
 
         assertNull(manager.findInstalled(versionDir, "v24.21.0"));
-        assertFalse(Files.exists(versionDir.resolve(NodeJSRuntimeManager.INSTALLED_MARKER)));
     }
 
     @Test
     void newestSupportedInstallIsUsed() throws IOException {
-        createNode(tempDir.resolve("v22.9.0"), "v22.9.0", null);
-        Files.createFile(tempDir.resolve("v22.9.0").resolve(NodeJSRuntimeManager.INSTALLED_MARKER));
-        Path expected = createNode(tempDir.resolve("v24.21.0"), "v24.21.0", null);
-        Files.createFile(tempDir.resolve("v24.21.0").resolve(NodeJSRuntimeManager.INSTALLED_MARKER));
+        createNode(tempDir.resolve("v22.9.0"), "v22.9.0", "v22.9.0");
+        Path expected = createNode(tempDir.resolve("v24.21.0"), "v24.21.0", "v24.21.0");
         createNode(tempDir.resolve("v24.24.0"), "v24.24.0", null);
         Files.createDirectories(tempDir.resolve("v24.30.0-old"));
         Files.createDirectories(tempDir.resolve(".download-123"));
@@ -215,9 +211,18 @@ class NodeJSRuntimeManagerTest {
         assertThrows(IOException.class, () -> manager.getNodePath(platformDir, "20.18.3"));
         assertThrows(IOException.class, () -> manager.getNodePath(platformDir, null));
 
-        Path installed = createNode(platformDir.resolve("v24.20.0"), "v24.20.0", null);
-        Files.createFile(platformDir.resolve("v24.20.0").resolve(NodeJSRuntimeManager.INSTALLED_MARKER));
+        Path installed = createNode(platformDir.resolve("v24.20.0"), "v24.20.0", "v24.20.0");
         assertEquals(installed.toString(), manager.getNodePath(platformDir, "20.19.2"));
+    }
+
+    @Test
+    void cachedInstallThatDoesNotRunIsNotUsed() throws IOException {
+        served.put("/index.json", INDEX.getBytes(StandardCharsets.UTF_8));
+        Path platformDir = tempDir.resolve("cache");
+        // For example a cache copied from another system
+        createNode(platformDir.resolve(RELEASE), RELEASE, null);
+
+        assertEquals("node", manager.getNodePath(platformDir, "20.19.2"));
     }
 
     @Test
@@ -229,7 +234,6 @@ class NodeJSRuntimeManagerTest {
 
         Path versionDir = platformDir.resolve(RELEASE);
         assertTrue(node.startsWith(versionDir));
-        assertTrue(Files.exists(versionDir.resolve(NodeJSRuntimeManager.INSTALLED_MARKER)));
         assertEquals(node, manager.findInstalled(versionDir, RELEASE));
         assertEquals(1, countEntries(platformDir));
     }
@@ -249,12 +253,11 @@ class NodeJSRuntimeManagerTest {
         serveRelease(RELEASE, null, true);
         Path platformDir = tempDir.resolve("cache");
         Path versionDir = platformDir.resolve(RELEASE);
-        Path existing = createNode(versionDir, RELEASE, null);
-        Files.createFile(versionDir.resolve(NodeJSRuntimeManager.INSTALLED_MARKER));
+        Path existing = createNode(versionDir, RELEASE, RELEASE);
+        Path kept = Files.createFile(versionDir.resolve("kept"));
 
         assertEquals(existing, manager.install(platformDir, RELEASE));
-        // The downloaded node is a script, the existing one is empty
-        assertEquals("", Files.readString(existing));
+        assertTrue(Files.exists(kept));
         assertEquals(1, countEntries(platformDir));
     }
 
@@ -289,13 +292,41 @@ class NodeJSRuntimeManagerTest {
     }
 
     @Test
+    void cancelledVersionCheckDoesNotBlockTheRelease() throws Exception {
+        served.put("/index.json", INDEX.getBytes(StandardCharsets.UTF_8));
+        Path started = tempDir.resolve("started");
+        // A node that hangs until the check is cancelled
+        serveRelease(RELEASE, null, "touch '" + started + "'\nexec sleep 60");
+        Path platformDir = tempDir.resolve("cache");
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Path> install = executor.submit(() -> manager.install(platformDir, RELEASE));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            while (!Files.exists(started)) {
+                assertFalse(install.isDone(), "The install finished before the version check");
+                assertTrue(System.nanoTime() < deadline, "The version check did not start");
+                Thread.sleep(50);
+            }
+            install.cancel(true);
+            executor.shutdown();
+            assertTrue(executor.awaitTermination(30, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+
+        serveRelease(RELEASE, null, true);
+        serveRelease("v22.99.0", null, true);
+        assertTrue(Path.of(manager.getNodePath(platformDir, null)).startsWith(platformDir));
+    }
+
+    @Test
     void failedDownloadFallsBackToNewestInstall() throws Exception {
         // Nothing is served, as without internet access
         Path platformDir = tempDir.resolve("cache");
         assertThrows(IOException.class, () -> manager.getDownloadedNode(platformDir));
 
-        Path installed = createNode(platformDir.resolve("v24.20.0"), "v24.20.0", null);
-        Files.createFile(platformDir.resolve("v24.20.0").resolve(NodeJSRuntimeManager.INSTALLED_MARKER));
+        Path installed = createNode(platformDir.resolve("v24.20.0"), "v24.20.0", "v24.20.0");
         assertEquals(installed, manager.getDownloadedNode(platformDir));
     }
 
@@ -318,21 +349,29 @@ class NodeJSRuntimeManagerTest {
      * prints that version, otherwise an empty file that does not run.
      */
     private Path createNode(Path versionDir, String version, @Nullable String reportedVersion) throws IOException {
+        return writeNode(versionDir, version, reportedVersion == null ? null : "echo " + reportedVersion);
+    }
+
+    private Path writeNode(Path versionDir, String version, @Nullable String script) throws IOException {
         Path node = versionDir.resolve("node-" + version + "-test").resolve("bin").resolve("node");
         Files.createDirectories(node.getParent());
-        Files.writeString(node, reportedVersion == null ? "" : "#!/bin/sh\necho " + reportedVersion + "\n");
-        if (reportedVersion != null) {
+        Files.writeString(node, script == null ? "" : "#!/bin/sh\n" + script + "\n");
+        if (script != null) {
             Files.setPosixFilePermissions(node, PosixFilePermissions.fromString("rwxr-xr-x"));
         }
         return node;
     }
 
+    private void serveRelease(String version, @Nullable String checksum, boolean runs) throws Exception {
+        serveRelease(version, checksum, runs ? "echo " + version : null);
+    }
+
     /**
      * Serves a Node.js archive and its SHASUMS256.txt, with the given checksum or the right one.
      */
-    private void serveRelease(String version, @Nullable String checksum, boolean runs) throws Exception {
+    private void serveRelease(String version, @Nullable String checksum, @Nullable String script) throws Exception {
         Path source = tempDir.resolve("source");
-        createNode(source, version, runs ? version : null);
+        writeNode(source, version, script);
         Path archive = tempDir.resolve("node.tar.gz");
         Process tar = new ProcessBuilder("tar", "-czf", archive.toString(), "-C", source.toString(),
                 "node-" + version + "-test").redirectErrorStream(true).redirectOutput(Redirect.DISCARD).start();

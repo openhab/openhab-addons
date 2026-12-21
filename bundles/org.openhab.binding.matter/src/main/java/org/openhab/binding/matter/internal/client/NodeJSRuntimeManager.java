@@ -91,10 +91,9 @@ class NodeJSRuntimeManager {
     // A download that receives no data for this long is cancelled
     private static final int DOWNLOAD_IDLE_TIMEOUT_SECONDS = 60;
     private static final int VERSION_TIMEOUT_SECONDS = 30;
+    private static final int EXTRACT_TIMEOUT_MINUTES = 10;
     private static final String CACHE_DIR = Paths
             .get(OpenHAB.getUserDataFolder(), "cache", "org.openhab.binding.matter", "node_cache").toString();
-    // Added once an install is complete. Older binding versions did not add it and could leave partial installs.
-    static final String INSTALLED_MARKER = ".installed";
     private static final String TEMP_DIR_PREFIX = ".download-";
     private static final Duration TEMP_DIR_MAX_AGE = Duration.ofHours(1);
     private static final int MOVE_ATTEMPTS = 10;
@@ -150,7 +149,7 @@ class NodeJSRuntimeManager {
     }
 
     /**
-     * Returns the latest release, downloading it if needed, or else the newest complete install.
+     * Returns the latest release, downloading it if needed, or else the newest install that runs.
      */
     Path getDownloadedNode(Path platformDir) throws IOException {
         String version = getLatestVersion();
@@ -263,28 +262,17 @@ class NodeJSRuntimeManager {
     }
 
     /**
-     * Returns the Node.js executable of a complete install, or null.
+     * Returns the Node.js executable of an install, or null if it does not run here.
+     * The cache may have been copied from another system or be on a disk that does not allow running programs.
      */
     @Nullable
     Path findInstalled(Path versionDir, String version) throws IOException {
         Path nodePath = findExecutable(versionDir, version, nodeExecutable);
-        if (nodePath == null || Files.isRegularFile(versionDir.resolve(INSTALLED_MARKER))) {
-            return nodePath;
-        }
-        // Older binding versions did not add the marker. Keep their install if it runs.
-        if (reportsVersion(nodePath, version)) {
-            try {
-                Files.write(versionDir.resolve(INSTALLED_MARKER), new byte[0]);
-            } catch (IOException e) {
-                logger.debug("Could not mark {} as complete: {}", versionDir, e.getMessage());
-            }
-            return nodePath;
-        }
-        return null;
+        return reportsVersion(nodePath, version) ? nodePath : null;
     }
 
     /**
-     * Returns the Node.js executable of the newest complete install that matter.js supports, or null.
+     * Returns the Node.js executable of the newest install that runs and that matter.js supports, or null.
      */
     @Nullable
     Path findNewestInstalled(Path platformDir) throws IOException {
@@ -358,10 +346,13 @@ class NodeJSRuntimeManager {
             Files.delete(archive);
             // For example a glibc build on Alpine, or a userdata folder that does not allow running programs
             if (!reportsVersion(findExecutable(tempDir, version, nodeExecutable), version)) {
+                // The check also fails when the start is cancelled
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedIOException("Interrupted while checking the Node.js version");
+                }
                 unusableVersion = version;
                 throw new IOException("Node.js " + version + " does not run on this system");
             }
-            Files.write(tempDir.resolve(INSTALLED_MARKER), new byte[0]);
 
             if (Files.exists(versionDir)) {
                 // Another start of the binding may have finished the same install meanwhile
@@ -369,7 +360,7 @@ class NodeJSRuntimeManager {
                 if (installed != null) {
                     return installed;
                 }
-                logger.debug("Replacing incomplete Node.js install in {}", versionDir);
+                logger.debug("Replacing Node.js install that does not run in {}", versionDir);
                 deleteRecursively(versionDir);
             }
             moveIntoPlace(tempDir, versionDir);
@@ -524,20 +515,28 @@ class NodeJSRuntimeManager {
     }
 
     private void untar(Path tarFile, Path destDir, String version) throws IOException {
+        // Reading tar's output directly would block until tar exits, even when the start is cancelled
+        Path log = tarFile.resolveSibling(tarFile.getFileName() + ".log");
         Process process = new ProcessBuilder("tar", "-xzf", tarFile.toString(), "-C", destDir.toString())
-                .redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-        // tar can print a line for each of the thousands of files
-        if (output.length() > MAX_TAR_OUTPUT) {
-            output = output.substring(0, MAX_TAR_OUTPUT) + "...";
-        }
-        int exitCode;
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
-            exitCode = process.waitFor();
+            if (!process.waitFor(EXTRACT_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+                throw new IOException(
+                        "Extracting Node.js did not finish within " + EXTRACT_TIMEOUT_MINUTES + " minutes");
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while extracting tar file", e);
+            throw new InterruptedIOException("Interrupted while extracting Node.js");
+        } finally {
+            process.destroyForcibly();
         }
+        String output;
+        // tar can print a line for each of the thousands of files
+        try (InputStream in = Files.newInputStream(log)) {
+            output = new String(in.readNBytes(MAX_TAR_OUTPUT), StandardCharsets.UTF_8).trim();
+        }
+        Files.delete(log);
+        int exitCode = process.exitValue();
         if (exitCode != 0) {
             // tar also fails when it cannot create the npm symlinks or set file owners. Node.js may still be fine.
             if (!reportsVersion(findExecutable(destDir, version, nodeExecutable), version)) {
