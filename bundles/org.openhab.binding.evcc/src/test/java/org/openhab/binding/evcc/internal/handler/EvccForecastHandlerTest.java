@@ -199,9 +199,9 @@ public class EvccForecastHandlerTest {
         JsonObject details = new JsonObject();
         details.addProperty("scale", 2.0);
         JsonArray days = new JsonArray();
-        days.add(solarDay(0, 1000.0, 600.0, true));
-        days.add(solarDay(1, 2000.0, null, true));
-        days.add(solarDay(2, 3000.0, null, false));
+        days.add(solarDay(0, 1000.0, true));
+        days.add(solarDay(1, 2000.0, true));
+        days.add(solarDay(2, 3000.0, false));
         details.add("days", days);
 
         Objects.requireNonNull(handler).handleUpdate("solarDetails", details);
@@ -209,7 +209,7 @@ public class EvccForecastHandlerTest {
         assertTrue(sentTimeSeries.containsKey("forecast-solar"));
         assertTrue(sentTimeSeries.containsKey("forecast-scaled"));
         assertEquals(200.0, extractSingleValue(Objects.requireNonNull(sentTimeSeries.get("forecast-scaled"))), 0.0001);
-        assertEquals(600.0, Objects.requireNonNull(extractLastQuantity("forecast-today")).doubleValue(), 0.0001);
+        assertEquals(1000.0, Objects.requireNonNull(extractLastQuantity("forecast-today")).doubleValue(), 0.0001);
         assertEquals(2000.0, Objects.requireNonNull(extractLastQuantity("forecast-tomorrow")).doubleValue(), 0.0001);
         assertEquals(UnDefType.UNDEF, lastState("forecast-day-after-tomorrow"));
     }
@@ -254,10 +254,9 @@ public class EvccForecastHandlerTest {
         JsonObject details = new JsonObject();
         details.addProperty("scale", 1);
         JsonArray days = new JsonArray();
-        JsonObject today = solarDay(0, 1000, null, true);
-        today.addProperty("ts", 1);
+        JsonObject today = solarDay(0, 1000, true);
         days.add(today);
-        days.add(solarDay(1, 2000, null, true));
+        days.add(solarDay(1, 2000, true));
         details.add("days", days);
 
         Objects.requireNonNull(handler).handleUpdate("solarDetails", details);
@@ -364,6 +363,60 @@ public class EvccForecastHandlerTest {
     }
 
     @Test
+    public void withdrawnOrEmptySolarSeriesClearCachedAndPublishedChannels() {
+        JsonArray point = new JsonArray();
+        point.add(Instant.parse("2026-01-01T10:00:00Z").getEpochSecond());
+        point.add(100);
+        JsonArray series = new JsonArray();
+        series.add(point);
+        EvccForecastHandler localHandler = Objects.requireNonNull(handler);
+        localHandler.handleUpdate("solar", series);
+
+        localHandler.handleUpdate("solar", JsonNull.INSTANCE);
+        assertEquals(UnDefType.UNDEF, lastState("forecast-solar"));
+        assertEquals(UnDefType.UNDEF, lastState("forecast-scaled"));
+
+        localHandler.handleUpdate("solar", series);
+        localHandler.handleUpdate("solar", new JsonArray());
+        assertEquals(UnDefType.UNDEF, lastState("forecast-solar"));
+        assertEquals(UnDefType.UNDEF, lastState("forecast-scaled"));
+    }
+
+    @Test
+    public void mergedSolarUpdatePublishesSeriesWithItsNewScale() {
+        JsonArray point = new JsonArray();
+        point.add(Instant.parse("2026-01-01T10:00:00Z").getEpochSecond());
+        point.add(100);
+        JsonArray series = new JsonArray();
+        series.add(point);
+        JsonObject details = new JsonObject();
+        details.addProperty("scale", 2.5);
+        JsonObject forecast = new JsonObject();
+        forecast.add("solar", series);
+        forecast.add("solarDetails", details);
+
+        Objects.requireNonNull(handler).handleUpdate("solarMerged", forecast);
+
+        assertEquals(250.0, extractSingleValue(Objects.requireNonNull(sentTimeSeries.get("forecast-scaled"))), 0.0001);
+    }
+
+    @Test
+    public void omittedDayDoesNotShiftLaterTimestampedDays() {
+        JsonArray days = new JsonArray();
+        days.add(solarDay(0, 1000, true));
+        days.add(solarDay(2, 3000, true));
+        JsonObject details = new JsonObject();
+        details.add("days", days);
+
+        Objects.requireNonNull(handler).handleUpdate("solarDetails", details);
+
+        assertEquals(1000, Objects.requireNonNull(extractLastQuantity("forecast-today")).doubleValue(), 0.0001);
+        assertEquals(UnDefType.UNDEF, lastState("forecast-tomorrow"));
+        assertEquals(3000, Objects.requireNonNull(extractLastQuantity("forecast-day-after-tomorrow")).doubleValue(),
+                0.0001);
+    }
+
+    @Test
     public void nullDetailsClearPreviousValues() {
         JsonObject details = new JsonObject();
         details.addProperty("scale", 2);
@@ -388,15 +441,11 @@ public class EvccForecastHandlerTest {
         return states.get(states.size() - 1);
     }
 
-    private com.google.gson.JsonObject solarDay(int offset, double energy, @Nullable Double remaining,
-            boolean complete) {
+    private com.google.gson.JsonObject solarDay(int offset, double energy, boolean complete) {
         long midnight = Instant.parse("2026-01-01T10:00:00Z").getEpochSecond() + offset * 86400L;
         com.google.gson.JsonObject day = new com.google.gson.JsonObject();
         day.addProperty("ts", midnight);
         day.addProperty("energy", energy);
-        if (remaining != null) {
-            day.addProperty("remaining", remaining);
-        }
         day.addProperty("complete", complete);
         return day;
     }

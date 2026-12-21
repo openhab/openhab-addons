@@ -66,6 +66,8 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public class EvccBridgeHandler extends BaseBridgeHandler {
     private static final long PERIODIC_STATE_REFRESH_INTERVAL_MINUTES = 5;
+    // Every root key read by an EvccPeriodicRefreshable handler must be retained by this filter.
+    // Periodic handlers may silently miss updates if their required keys are omitted here.
     private static final String PERIODIC_STATE_FILTER = "with_entries(select(.key == \"vehicles\" or .key == \"statistics\"))";
     // "<root>.<index>.<field>", e.g. "loadpoints.0.chargePower": group 1 is the element key, group 2 the field
     private static final Pattern INDEXED_KEY_PATTERN = Pattern.compile("([^.]+\\.\\d+)\\.(.+)");
@@ -258,17 +260,37 @@ public class EvccBridgeHandler extends BaseBridgeHandler {
         if (disposed) {
             return;
         }
+        @Nullable
+        String solarChangedSegment = null;
         for (Map.Entry<String, JsonElement> entry : delta.entrySet()) {
             logger.trace("Received partial update: {}", entry.getKey());
             cachedState.updatePartial(entry.getKey(), entry.getValue());
+            if (entry.getKey().equals("forecast.solar") || (entry.getKey().startsWith("forecast.solar.")
+                    && !entry.getKey().startsWith("forecast.solarDetails"))) {
+                solarChangedSegment = "solar";
+            } else if (entry.getKey().equals("forecast.solarDetails")
+                    || entry.getKey().startsWith("forecast.solarDetails.")) {
+                solarChangedSegment = "solarDetails";
+            }
         }
         processPendingHandlers();
+
+        if (solarChangedSegment != null) {
+            JsonElement forecast = cachedState.get("forecast");
+            if (forecast != null) {
+                messageRouter.route("forecast", forecast, solarChangedSegment);
+            }
+        }
 
         // evcc reports every changed field of an array element as its own key (e.g. "loadpoints.0.chargePower").
         // Collect them per element so each affected handler receives one update containing only the changed fields.
         Map<String, JsonObject> elementDeltas = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry : delta.entrySet()) {
             String key = entry.getKey();
+            if ("forecast.solar".equals(key) || key.startsWith("forecast.solar.") || "forecast.solarDetails".equals(key)
+                    || key.startsWith("forecast.solarDetails.")) {
+                continue;
+            }
             Matcher matcher = INDEXED_KEY_PATTERN.matcher(key);
             if (matcher.matches()) {
                 String elementKey = matcher.group(1);

@@ -293,6 +293,7 @@
 		<item-type unitHint="W">Number:Power</item-type>
 		<label>Site Grid Power 1</label>
 		<description>Current power from grid phase 1 (negative means feed-in)</description>
+		<state pattern="%.1f %unit%" readOnly="true"/>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
@@ -300,6 +301,7 @@
 		<item-type unitHint="W">Number:Power</item-type>
 		<label>Site Grid Power 2</label>
 		<description>Current power from grid phase 2 (negative means feed-in)</description>
+		<state pattern="%.1f %unit%" readOnly="true"/>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
@@ -307,6 +309,7 @@
 		<item-type unitHint="W">Number:Power</item-type>
 		<label>Site Grid Power 3</label>
 		<description>Current power from grid phase 3 (negative means feed-in)</description>
+		<state pattern="%.1f %unit%" readOnly="true"/>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 

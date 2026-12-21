@@ -77,9 +77,7 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
             MessageRouter router = handler.getMessageRouter();
             if (JSON_KEY_SOLAR.equals(subType)) {
                 router.registerRoute(
-                        new HandlerRoute(JSON_KEY_FORECAST, new JsonPathExtraction("$.solar"), this, JSON_KEY_SOLAR));
-                router.registerRoute(new HandlerRoute(JSON_KEY_FORECAST, new JsonPathExtraction("$.solarDetails"), this,
-                        "solarDetails"));
+                        new HandlerRoute(JSON_KEY_FORECAST, new JsonPathExtraction("$"), this, "solarMerged"));
             } else {
                 router.registerRoute(
                         new HandlerRoute(JSON_KEY_FORECAST, new JsonPathExtraction("$." + subType), this, subType));
@@ -130,7 +128,11 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
                 return;
             }
         }
-        propagate(forecastArray, getThingKey(subType), obj -> parseForecast(obj, getThingKey(subType)));
+        if (JSON_KEY_SOLAR.equals(subType) && forecastArray.isEmpty()) {
+            clearSolarSeries();
+        } else {
+            propagate(forecastArray, getThingKey(subType), obj -> parseForecast(obj, getThingKey(subType)));
+        }
         logger.trace("Forecast handler {} initialized successfully", subType);
         updateStatus(ThingStatus.ONLINE);
     }
@@ -227,9 +229,7 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
         JsonArray days = details.getAsJsonArray("days");
         JsonObject today = solarDay(days, 0);
         if (today != null) {
-            if (today.has("remaining") && today.get("remaining").isJsonPrimitive()) {
-                normalized.add(JSON_KEY_TODAY, today.get("remaining").deepCopy());
-            } else if (today.has(JSON_KEY_ENERGY) && today.get(JSON_KEY_ENERGY).isJsonPrimitive()) {
+            if (today.has(JSON_KEY_ENERGY) && today.get(JSON_KEY_ENERGY).isJsonPrimitive()) {
                 normalized.add(JSON_KEY_TODAY, today.get(JSON_KEY_ENERGY).deepCopy());
             }
         }
@@ -251,7 +251,48 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
     }
 
     private @Nullable JsonObject solarDay(JsonArray days, int offset) {
-        // evcc publishes consecutive days starting with its own local today; timestamps do not carry a timezone.
+        long baseline = -1;
+        for (JsonElement element : days) {
+            if (!element.isJsonObject()) {
+                continue;
+            }
+            JsonObject day = element.getAsJsonObject();
+            JsonElement timestamp = day.get("ts");
+            if (timestamp == null) {
+                timestamp = day.get("timestamp");
+            }
+            if (timestamp != null && timestamp.isJsonPrimitive()) {
+                try {
+                    long value = timestamp.getAsLong();
+                    baseline = baseline < 0 ? value : Math.min(baseline, value);
+                } catch (Exception ignored) {
+                    // Invalid timestamps fall back to the legacy positional format below.
+                }
+            }
+        }
+        if (baseline >= 0) {
+            long target = baseline + offset * 86400L;
+            for (JsonElement element : days) {
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                JsonObject day = element.getAsJsonObject();
+                JsonElement timestamp = day.get("ts");
+                if (timestamp == null) {
+                    timestamp = day.get("timestamp");
+                }
+                if (timestamp != null && timestamp.isJsonPrimitive()) {
+                    try {
+                        if (timestamp.getAsLong() == target) {
+                            return day;
+                        }
+                    } catch (Exception ignored) {
+                        // Continue checking the remaining entries.
+                    }
+                }
+            }
+            return null;
+        }
         return offset < days.size() && days.get(offset).isJsonObject() ? days.get(offset).getAsJsonObject() : null;
     }
 
@@ -260,6 +301,25 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
         if (scale != null && !cachedSolarTimeseries.isEmpty()) {
             propagate(cachedSolarTimeseries, getThingKey("scaled"),
                     obj -> parseScaledForecast(obj, getThingKey(subType), scale), scale);
+        }
+    }
+
+    private void propagateSolarSeries() {
+        if (cachedSolarTimeseries.isEmpty()) {
+            clearSolarSeries();
+            return;
+        }
+        propagate(cachedSolarTimeseries, getThingKey(subType), obj -> parseForecast(obj, getThingKey(subType)));
+        propagateScaledForecast();
+    }
+
+    private void clearSolarSeries() {
+        cachedSolarTimeseries = new JsonArray();
+        for (String key : List.of(getThingKey(subType), getThingKey("scaled"))) {
+            ChannelUID uid = new ChannelUID(thing.getUID(), key);
+            if (isLinked(uid)) {
+                updateStateIfChanged(uid, UnDefType.UNDEF);
+            }
         }
     }
 
@@ -284,11 +344,36 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
         }
     }
 
+    private void refreshSolarChannel(ChannelUID channelUID, JsonObject normalizedDetails) {
+        String channelId = channelUID.getId();
+        String thingKey = channelId.substring(channelId.lastIndexOf(':') + 1);
+        if (!isLinked(channelUID)) {
+            return;
+        }
+        String normalizedKey = thingKey.startsWith("forecast-") ? thingKey.substring("forecast-".length()) : thingKey;
+        if (normalizedDetails.has(normalizedKey) && normalizedDetails.get(normalizedKey).isJsonPrimitive()) {
+            JsonObject requestedChannel = new JsonObject();
+            requestedChannel.add(normalizedKey, normalizedDetails.get(normalizedKey));
+            updateOnlyPresentChannels(requestedChannel);
+        } else {
+            updateStateIfChanged(channelUID, UnDefType.UNDEF);
+        }
+    }
+
     @Override
-    public void handleCommand(ChannelUID channelUID, Command command) {
+    public synchronized void handleCommand(ChannelUID channelUID, Command command) {
+        if (isDisposed()) {
+            return;
+        }
         if (JSON_KEY_SOLAR.equals(subType) && command instanceof RefreshType) {
-            Optional.ofNullable(bridgeHandler)
-                    .ifPresent(handler -> initializeThingFromLatestState(handler.getCachedEvccState()));
+            forgetLastState(channelUID);
+            Optional.ofNullable(bridgeHandler).ifPresent(handler -> {
+                JsonObject state = handler.getCachedEvccState();
+                JsonObject forecast = state.has(JSON_KEY_FORECAST) && state.get(JSON_KEY_FORECAST).isJsonObject()
+                        ? state.getAsJsonObject(JSON_KEY_FORECAST)
+                        : new JsonObject();
+                refreshSolarChannel(channelUID, normalizeSolarDetails(forecast));
+            });
         } else {
             super.handleCommand(channelUID, command);
         }
@@ -315,7 +400,31 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
     public void handleUpdate(String key, JsonElement value) {
         logger.trace("Forecast handler {} received update for key '{}'", subType, key);
         JsonArray forecastArray;
-        if ("solar".equals(subType) && "solarDetails".equals(key) && (value.isJsonObject() || value.isJsonNull())) {
+        if ("solar".equals(subType) && "solarMerged".equals(key) && value.isJsonObject()) {
+            JsonObject forecast = value.getAsJsonObject();
+            if (forecast.has("solar") && forecast.get("solar").isJsonArray()
+                    && !forecast.getAsJsonArray("solar").isEmpty()) {
+                cachedSolarTimeseries = forecast.getAsJsonArray("solar").deepCopy();
+            } else {
+                clearSolarSeries();
+            }
+
+            if (forecast.has("solarDetails") && forecast.get("solarDetails").isJsonObject()) {
+                solarScale = null;
+                updateSolarDetails(forecast.getAsJsonObject("solarDetails"));
+            } else if (forecast.has("solar") && forecast.get("solar").isJsonObject()) {
+                solarScale = null;
+                updateSolarDetails(forecast.getAsJsonObject("solar"));
+            } else {
+                solarScale = null;
+                updateSolarDetails(new JsonObject());
+            }
+            propagateSolarSeries();
+            logger.trace("Forecast handler {} updated successfully", subType);
+            updateStatus(ThingStatus.ONLINE);
+            return;
+        } else if ("solar".equals(subType) && "solarDetails".equals(key)
+                && (value.isJsonObject() || value.isJsonNull())) {
             Float previousScale = solarScale;
             solarScale = null;
             updateSolarDetails(value.isJsonObject() ? value.getAsJsonObject() : new JsonObject());
@@ -326,9 +435,20 @@ public class EvccForecastHandler extends EvccBaseThingHandler {
             updateStatus(ThingStatus.ONLINE);
             return;
         } else if ("solar".equals(subType) && "solar".equals(key) && value.isJsonArray()) {
+            if (value.getAsJsonArray().isEmpty()) {
+                clearSolarSeries();
+                logger.trace("Forecast handler {} updated successfully", subType);
+                updateStatus(ThingStatus.ONLINE);
+                return;
+            }
             cachedSolarTimeseries = value.getAsJsonArray().deepCopy();
             forecastArray = cachedSolarTimeseries;
             propagateScaledForecast();
+        } else if ("solar".equals(subType) && "solar".equals(key) && value.isJsonNull()) {
+            clearSolarSeries();
+            logger.trace("Forecast handler {} updated successfully", subType);
+            updateStatus(ThingStatus.ONLINE);
+            return;
         } else if ("solar".equals(subType) && value instanceof JsonObject solar) {
             forecastArray = solar.has("timeseries") && solar.get("timeseries").isJsonArray()
                     ? solar.getAsJsonArray("timeseries")
