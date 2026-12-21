@@ -144,6 +144,17 @@ class UtteranceResolverTest {
                 "Pause the living room speaker"));
         assertEquals(Intent.PAUSE,
                 UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "pausieren", null, "Lautsprecher pausieren"));
+        assertEquals(Intent.PLAY,
+                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "unpause", null, "Unpause the music"));
+        assertEquals(Intent.PLAY, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "continue", null,
+                "Continue the music in the kitchen"));
+        assertEquals(Intent.PLAY,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "spiel", null, "Spiel Musik in der Küche"));
+        assertNotEquals(Intent.PLAY, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "set", "continuous",
+                "Set the dehumidifier to continuous"));
+        // "Hör auf zu spielen" means stop playing
+        assertNotEquals(Intent.PLAY,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Hör auf zu spielen"));
     }
 
     @Test

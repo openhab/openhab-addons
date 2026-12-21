@@ -42,6 +42,7 @@ The interpreter finds Items by their labels and their place in the semantic mode
 - Labels can be in English or in the system language.
   For Items with a fixed set of values, such as the input of a receiver, the option labels of the Item (e.g. "Radio" or "Media Server") can be used in requests.
   An option labeled "On" or "Off" is also used to switch the Item, e.g. "Turn off the thermostat" selects its "Off" mode.
+  A play request can name an option of the player's equipment, e.g. "Play Morning Jazz in the kitchen" selects the "Morning Jazz" favorite of the kitchen speaker.
 
 Items that are hidden from voice control by openHAB's voice permission settings are not used.
 Changes to your Items are picked up automatically; there is no need to restart anything.
@@ -63,6 +64,7 @@ Some examples:
 | Control media            | "Pause the music in the kitchen"              | "Nächster Titel im Büro"                           |
 | Change the volume        | "Turn up the volume in the kitchen"           | "Stell die Lautstärke in der Küche auf 40 Prozent" |
 | Select an option         | "Set the office speaker input to Radio"       | "Stell den Eingang des Receivers auf TV"           |
+| Play a favorite          | "Play Morning Jazz in the kitchen"            | "Spiel Morning Jazz in der Küche"                  |
 | Control several Items    | "Close all shutters"                          | "Schalte alle Lichter aus"                         |
 | Ask for a state          | "Is the office window open?"                  | "Ist die Haustür abgeschlossen?"                   |
 | Ask for a value          | "How warm is it in the living room?"          | "Wie hoch ist die Luftfeuchtigkeit?"               |
@@ -83,6 +85,7 @@ A request is not executed when:
 - the named room or device does not exist, e.g. "Turn on the lights in the attic" when you have no attic;
 - several Items match equally well, e.g. "Turn off the heating" with heating in several rooms;
 - it is not about your home, e.g. "How warm is the sun?" or "Tell me a joke";
+- it names something to play that is not an option of the player's equipment, e.g. "Play Taylor Swift in the kitchen";
 - the value does not fit the Item, e.g. "150 %";
 - the value is not one number, e.g. "twenty one point" when speech-to-text stopped early, or "twenty two and a half".
 

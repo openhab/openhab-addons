@@ -85,7 +85,7 @@ record ItemDocument(String itemName, List<String> locations, List<String> locati
     /**
      * Returns the labels of the state and command options, or their values if they have no label.
      */
-    private static Set<String> optionLabels(Item item, @Nullable Locale locale) {
+    static Set<String> optionLabels(Item item, @Nullable Locale locale) {
         LinkedHashSet<String> labels = new LinkedHashSet<>();
         StateDescription stateDesc = item.getStateDescription(locale);
         if (stateDesc != null) {

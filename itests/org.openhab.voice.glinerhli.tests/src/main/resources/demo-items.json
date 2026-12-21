@@ -2753,6 +2753,56 @@
     }
   },
   {
+    "name": "Kitchen_Speaker_Favorite",
+    "type": "String",
+    "label": "Favorite",
+    "tags": [
+      "Control",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gKitchen_Speaker"
+    ],
+    "state": "NULL",
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "fav1",
+          "label": "Top Hits"
+        },
+        {
+          "command": "fav2",
+          "label": "Morning Jazz"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Office_Speaker_Favorite",
+    "type": "String",
+    "label": "Favorite",
+    "tags": [
+      "Control",
+      "MediaControl"
+    ],
+    "groupNames": [
+      "gOffice_Speaker"
+    ],
+    "state": "NULL",
+    "commandDescription": {
+      "commandOptions": [
+        {
+          "command": "fav1",
+          "label": "Top Hits"
+        },
+        {
+          "command": "fav3",
+          "label": "BBC Radio Four"
+        }
+      ]
+    }
+  },
+  {
     "name": "EMS_SelfConsumption_Month",
     "type": "Number:Energy",
     "label": "Monthly Self-Consumption",

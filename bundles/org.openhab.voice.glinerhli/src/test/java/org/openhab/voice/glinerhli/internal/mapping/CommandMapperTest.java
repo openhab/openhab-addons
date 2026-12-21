@@ -639,6 +639,28 @@ class CommandMapperTest {
     }
 
     @Test
+    void confirmsAnOptionByItsLabel() {
+        StringItem favorite = spy(new StringItem("KitchenSpeakerFavorite"));
+        favorite.setLabel("Favorite");
+        var favoriteDesc = CommandDescriptionBuilder.create().withCommandOption(new CommandOption("fav1", "Top Hits"))
+                .build();
+        doReturn(favoriteDesc).when(favorite).getCommandDescription(Locale.ENGLISH);
+
+        assertEquals("Set Favorite to Top Hits.", mapper.formatCommandConfirmation(List.of(favorite),
+                new StringType("fav1"), Locale.ENGLISH, ZoneId.of("UTC")));
+        assertEquals("Set Favorite to fav2.", mapper.formatCommandConfirmation(List.of(favorite),
+                new StringType("fav2"), Locale.ENGLISH, ZoneId.of("UTC")));
+
+        NumberItem preset = spy(new NumberItem("KitchenSpeakerPreset"));
+        preset.setLabel("Preset");
+        var presetDesc = StateDescriptionFragmentBuilder.create()
+                .withOptions(List.of(new StateOption("1", "Chillwave Radio"))).build().toStateDescription();
+        doReturn(presetDesc).when(preset).getStateDescription(Locale.ENGLISH);
+        assertEquals("Set Preset to Chillwave Radio.", mapper.formatCommandConfirmation(List.of(preset),
+                new DecimalType(1), Locale.ENGLISH, ZoneId.of("UTC")));
+    }
+
+    @Test
     void formatsPlayerStateResponse() {
         assertEquals("Kitchen Speaker is playing",
                 mapper.formatStateResponse(playingSpeaker(), Locale.ENGLISH, ZoneId.of("UTC")));

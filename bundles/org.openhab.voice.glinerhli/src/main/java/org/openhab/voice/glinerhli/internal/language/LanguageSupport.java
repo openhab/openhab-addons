@@ -69,6 +69,11 @@ public interface LanguageSupport {
     boolean namesSpeakerRoom(String location, String utterance);
 
     /**
+     * Returns {@code true} if the utterance has a phrase that means the room the speaker is in, e.g. "here".
+     */
+    boolean mentionsSpeakerRoom(String utterance);
+
+    /**
      * Returns {@code true} if the {@code action_phrase} or full utterance contains a preposition indicating an
      * absolute target value (e.g. {@code to}).
      */

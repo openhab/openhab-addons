@@ -208,6 +208,12 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
                 .anyMatch(phrase -> containsWords(phrase, slot) && containsWords(text, phrase));
     }
 
+    @Override
+    public boolean mentionsSpeakerRoom(String utterance) {
+        String text = utterance.trim().toLowerCase(locale).replaceAll("\\s+", " ");
+        return speakerRoomPhrases().stream().anyMatch(phrase -> containsWords(text, phrase));
+    }
+
     private static boolean containsWords(String text, String words) {
         return Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(words) + "(?![\\p{L}\\p{N}])").matcher(text)
                 .find();

@@ -54,6 +54,7 @@ import org.openhab.core.types.CommandOption;
 import org.openhab.core.types.StateDescriptionFragment;
 import org.openhab.core.types.StateDescriptionFragmentBuilder;
 import org.openhab.core.types.StateOption;
+import org.openhab.core.voice.security.ItemPermission;
 import org.openhab.core.voice.security.ItemPermissionResolver;
 import org.openhab.voice.glinerhli.internal.AbstractGlinerHliOSGiTest;
 import org.openhab.voice.glinerhli.internal.Intent;
@@ -382,6 +383,237 @@ public class SemanticItemIndexOSGiTest extends AbstractGlinerHliOSGiTest {
                 "Tell me all the temperatures", Locale.ENGLISH, 5, null);
         assertEquals(List.of("SII_LivingRoom_Thermostat_Temp"),
                 matches.stream().map(match -> match.item().getName()).toList());
+    }
+
+    @Test
+    public void playRequestMustBeExplainedByThePlayer() {
+        GroupItem kitchen = new GroupItem("SII_Kitchen");
+        kitchen.setLabel("Kitchen");
+        kitchen.addTag("Kitchen");
+
+        GroupItem office = new GroupItem("SII_Office");
+        office.setLabel("Office");
+        office.addTag("Office");
+
+        PlayerItem kitchenSpeaker = new PlayerItem("SII_Kitchen_Speaker");
+        kitchenSpeaker.setLabel("Speaker");
+        kitchenSpeaker.addTag("MediaControl");
+        kitchenSpeaker.addGroupName("SII_Kitchen");
+
+        PlayerItem officeSpeaker = new PlayerItem("SII_Office_Speaker");
+        officeSpeaker.setLabel("Speaker");
+        officeSpeaker.addTag("MediaControl");
+        officeSpeaker.addGroupName("SII_Office");
+
+        registerItems(new TestItemProvider().add(kitchen).add(office).add(kitchenSpeaker).add(officeSpeaker));
+        SemanticItemIndex index = new SemanticItemIndex(itemRegistry, semanticTagRegistry, metadataRegistry,
+                semanticsService, permissionResolver, uniformEmbedder(), null, () -> Locale.ENGLISH);
+        index.rebuildIndex();
+
+        assertTopMatch(index, new ParsedUtterance(Intent.PLAY, 0.9f, "music", "kitchen", null, false),
+                "Play some music in the kitchen", "SII_Kitchen_Speaker");
+        assertTopMatch(index, new ParsedUtterance(Intent.PLAY, 0.9f, "music", null, null, false), "Play us some music",
+                "SII_Office", "SII_Office_Speaker");
+        assertTopMatch(index, new ParsedUtterance(Intent.PLAY, 0.9f, "music", "kitchen", null, false),
+                "Continue the music in the kitchen", "SII_Kitchen_Speaker");
+        // Playing the speaker would drop what to play
+        assertNull(topMatch(index, new ParsedUtterance(Intent.PLAY, 0.9f, "speaker", "kitchen", null, false),
+                "Play Taylor Swift on the kitchen speaker"));
+        ParsedUtterance allSpeakers = new ParsedUtterance(Intent.PLAY, 0.9f, "speakers", null, null, true);
+        assertEquals(List.of("SII_Kitchen_Speaker", "SII_Office_Speaker"),
+                index.search(allSpeakers, "Play music on all speakers", Locale.ENGLISH, 5, null).stream()
+                        .map(match -> match.item().getName()).sorted().toList());
+        assertTrue(index.search(allSpeakers, "Play Taylor Swift on all speakers", Locale.ENGLISH, 5, null).isEmpty());
+
+        SemanticItemIndex germanIndex = new SemanticItemIndex(itemRegistry, semanticTagRegistry, metadataRegistry,
+                semanticsService, permissionResolver, uniformEmbedder(), null, () -> Locale.GERMAN);
+        germanIndex.rebuildIndex();
+        ParsedUtterance kitchenMusic = new ParsedUtterance(Intent.PLAY, 0.9f, "Musik", "Küche", null, false);
+        for (String utterance : List.of("Spiel etwas Musik in der Küche",
+                "Kannst du meine Musik in der Küche wieder abspielen")) {
+            List<ScoredItem> matches = germanIndex.search(kitchenMusic, utterance, Locale.GERMAN, 5, null);
+            assertFalse(matches.isEmpty(), utterance);
+            assertEquals("SII_Kitchen_Speaker", matches.getFirst().item().getName(), utterance);
+        }
+        assertTrue(
+                germanIndex
+                        .search(new ParsedUtterance(Intent.PLAY, 0.9f, "Lautsprecher", "Küche", null, false),
+                                "Spiel Taylor Swift auf dem Lautsprecher in der Küche", Locale.GERMAN, 5, null)
+                        .isEmpty());
+    }
+
+    @Test
+    public void findsTheOptionAPlayRequestNames() {
+        GroupItem kitchen = new GroupItem("SII_Kitchen");
+        kitchen.setLabel("Kitchen");
+        kitchen.addTag("Kitchen");
+
+        GroupItem office = new GroupItem("SII_Office");
+        office.setLabel("Office");
+        office.addTag("Office");
+
+        GroupItem livingRoom = new GroupItem("SII_LivingRoom");
+        livingRoom.setLabel("Living Room");
+        livingRoom.addTag("LivingRoom");
+
+        TestItemProvider provider = new TestItemProvider().add(kitchen).add(office).add(livingRoom);
+        for (GroupItem location : List.of(kitchen, office, livingRoom)) {
+            GroupItem speaker = new GroupItem(location.getName() + "_Speaker");
+            speaker.setLabel(location.getLabel() + " Speaker");
+            speaker.addTag("Speaker");
+            speaker.addGroupName(location.getName());
+
+            PlayerItem player = new PlayerItem(speaker.getName() + "_Playback");
+            player.setLabel("Playback");
+            player.addTag("MediaControl");
+            player.addGroupName(speaker.getName());
+
+            StringItem favorite = new StringItem(speaker.getName() + "_Favorite");
+            favorite.setLabel("Favorite");
+            favorite.addTag("MediaControl");
+            favorite.addGroupName(speaker.getName());
+            provider.add(speaker).add(player).add(favorite);
+        }
+        provider.withCommandDescription("SII_Kitchen_Speaker_Favorite",
+                CommandDescriptionBuilder.create().withCommandOption(new CommandOption("fav1", "Top Hits"))
+                        .withCommandOption(new CommandOption("fav2", "Morning Jazz"))
+                        .withCommandOption(new CommandOption("fav4", "Music"))
+                        .withCommandOption(new CommandOption("fav6", "Chillwave Radio")).build());
+        provider.withCommandDescription("SII_Office_Speaker_Favorite",
+                CommandDescriptionBuilder.create().withCommandOption(new CommandOption("fav1", "Top Hits"))
+                        .withCommandOption(new CommandOption("fav3", "BBC Radio Four")).build());
+        provider.withCommandDescription("SII_LivingRoom_Speaker_Favorite",
+                CommandDescriptionBuilder.create().withCommandOption(new CommandOption("fav1", "Top Hits"))
+                        .withCommandOption(new CommandOption("fav5", "Classic Rock")).build());
+
+        StringItem preset = new StringItem("SII_LivingRoom_Speaker_Preset");
+        preset.setLabel("Preset");
+        preset.addTag("MediaControl");
+        preset.addGroupName("SII_LivingRoom_Speaker");
+        provider.add(preset).withCommandDescription(preset.getName(),
+                CommandDescriptionBuilder.create().withCommandOption(new CommandOption("p1", "Classic Rock")).build());
+
+        NumberItem officePreset = new NumberItem("SII_Office_Speaker_Preset");
+        officePreset.setLabel("Preset");
+        officePreset.addTag("MediaControl");
+        officePreset.addGroupName("SII_Office_Speaker");
+        provider.add(officePreset).withStateDescription(officePreset.getName(), StateDescriptionFragmentBuilder.create()
+                .withOptions(List.of(new StateOption("1", "Coffee House Radio"))).build());
+
+        GroupItem television = new GroupItem("SII_LivingRoom_TV");
+        television.setLabel("Living Room TV");
+        television.addTag("Television");
+        television.addGroupName("SII_LivingRoom");
+
+        PlayerItem remote = new PlayerItem("SII_LivingRoom_TV_Remote");
+        remote.setLabel("Remote");
+        remote.addTag("MediaControl");
+        remote.addGroupName(television.getName());
+
+        StringItem app = new StringItem("SII_LivingRoom_TV_App");
+        app.setLabel("App");
+        app.addTag("Control");
+        app.addGroupName(television.getName());
+        provider.add(television).add(remote).add(app).withCommandDescription(app.getName(),
+                CommandDescriptionBuilder.create().withCommandOption(new CommandOption("music", "Music")).build());
+
+        StringItem input = new StringItem("SII_Office_Speaker_Input");
+        input.setLabel("Input");
+        input.addTag("MediaControl");
+        input.addGroupName("SII_Office_Speaker");
+
+        GroupItem thermostat = new GroupItem("SII_Office_Thermostat");
+        thermostat.setLabel("Thermostat");
+        thermostat.addTag("HVAC");
+        thermostat.addGroupName("SII_Office");
+
+        StringItem mode = new StringItem("SII_Office_Thermostat_Mode");
+        mode.setLabel("Mode");
+        mode.addTag("Control");
+        mode.addGroupName("SII_Office_Thermostat");
+
+        registerItems(provider.add(input).add(thermostat).add(mode)
+                .withCommandDescription("SII_Office_Speaker_Input",
+                        CommandDescriptionBuilder.create().withCommandOption(new CommandOption("FM", "Radio")).build())
+                .withCommandDescription("SII_Office_Thermostat_Mode",
+                        CommandDescriptionBuilder.create().withCommandOption(new CommandOption("eco", "Eco")).build()));
+        SemanticItemIndex index = new SemanticItemIndex(itemRegistry, semanticTagRegistry, metadataRegistry,
+                semanticsService, permissionResolver, uniformEmbedder(), null, () -> Locale.ENGLISH);
+        index.rebuildIndex();
+
+        assertEquals("SII_Kitchen_Speaker_Favorite=Top Hits", playOption(index, "Play Top Hits in the kitchen", null));
+        assertEquals("SII_Kitchen_Speaker_Favorite=Morning Jazz",
+                playOption(index, "Play Morning Jazz on the kitchen speaker", null));
+        assertEquals("SII_Kitchen_Speaker_Favorite=Chillwave Radio",
+                playOption(index, "Play chill wave radio in the kitchen", null));
+        assertNull(playOption(index, "Play chill waves radio in the kitchen", null));
+        // "Radio" of the input leaves "BBC" and "Four" unexplained
+        assertEquals("SII_Office_Speaker_Favorite=BBC Radio Four",
+                playOption(index, "Play BBC Radio Four in the office", null));
+        assertEquals("SII_Office_Speaker_Input=Radio", playOption(index, "Play the radio in the office", null));
+        // Word matching skips the "2"
+        assertNull(playOption(index, "Play Radio 2 in the office", null));
+        assertEquals("SII_Office_Speaker_Preset=Coffee House Radio",
+                playOption(index, "Play Coffee House Radio in the office", null));
+        assertNull(playOption(index, "Stop playing Top Hits in the kitchen", null));
+        // Only the kitchen has Morning Jazz. "Here" still means the speaker's room.
+        assertEquals("SII_Kitchen_Speaker_Favorite=Morning Jazz",
+                playOption(index, "Play Morning Jazz here", "SII_Kitchen"));
+        assertNull(playOption(index, "Play Morning Jazz here", "SII_Office"));
+        assertNull(playOption(index, "Play Morning Jazz here", null));
+        // All speakers have Top Hits. The speaker's location decides.
+        assertNull(playOption(index, "Play Top Hits", null));
+        assertEquals("SII_Office_Speaker_Favorite=Top Hits", playOption(index, "Play Top Hits", "SII_Office"));
+        ParsedUtterance thisRoom = new ParsedUtterance(Intent.PLAY, 0.9f, null, "this room", null, false);
+        assertEquals("SII_Kitchen_Speaker_Favorite=Top Hits",
+                playOption(index, thisRoom, "Play Top Hits in this room", "SII_Kitchen"));
+        assertNull(playOption(index, thisRoom, "Play Top Hits in this room", null));
+        ParsedUtterance allSpeakers = new ParsedUtterance(Intent.PLAY, 0.9f, null, null, null, true);
+        assertNull(playOption(index, allSpeakers, "Play Top Hits on all speakers", "SII_Office"));
+        assertNull(playOption(index, "Play Morning Jazz in the office", null));
+        assertNull(playOption(index, "Play Top Hits and Taylor Swift in the kitchen", null));
+        // The thermostat has no player
+        assertNull(playOption(index, "Play Eco in the office", null));
+        // "Music" names the speaker itself
+        assertNull(playOption(index, "Play music in the kitchen", null));
+        // "Music" names the TV's player too
+        assertNull(playOption(index, "Play music in the living room", null));
+        // The favorite and the preset both have it
+        assertNull(playOption(index, "Play Classic Rock in the living room", null));
+
+        ManagedMetadataProvider metadataProvider = Objects.requireNonNull(getService(ManagedMetadataProvider.class));
+        MetadataKey presetAccess = new MetadataKey(ItemPermissionResolver.VOICE_SYSTEM_NAMESPACE, preset.getName());
+        try {
+            metadataProvider.add(
+                    new Metadata(presetAccess, "", Map.of(ItemPermissionResolver.PERMISSION_PROPERTY, "READ_ONLY")));
+            waitForAssert(() -> assertEquals(ItemPermission.READ_ONLY,
+                    permissionResolver.getPermission(Objects.requireNonNull(itemRegistry.get(preset.getName())))));
+            assertEquals("SII_LivingRoom_Speaker_Favorite=Classic Rock",
+                    playOption(index, "Play Classic Rock in the living room", null));
+        } finally {
+            metadataProvider.remove(presetAccess);
+        }
+
+        SemanticItemIndex germanIndex = new SemanticItemIndex(itemRegistry, semanticTagRegistry, metadataRegistry,
+                semanticsService, permissionResolver, uniformEmbedder(), null, () -> Locale.GERMAN);
+        germanIndex.rebuildIndex();
+        PlayOption playOption = germanIndex.findPlayOption(
+                new ParsedUtterance(Intent.PLAY, 0.9f, null, null, null, false), "Spiel Top Hits in der Küche",
+                Locale.GERMAN, null);
+        assertNotNull(playOption);
+        assertEquals("SII_Kitchen_Speaker_Favorite", playOption.item().getName());
+    }
+
+    private static @Nullable String playOption(SemanticItemIndex index, String utterance,
+            @Nullable String speakerLocation) {
+        return playOption(index, new ParsedUtterance(Intent.PLAY, 0.9f, null, null, null, false), utterance,
+                speakerLocation);
+    }
+
+    private static @Nullable String playOption(SemanticItemIndex index, ParsedUtterance parsed, String utterance,
+            @Nullable String speakerLocation) {
+        PlayOption playOption = index.findPlayOption(parsed, utterance, Locale.ENGLISH, speakerLocation);
+        return playOption != null ? playOption.item().getName() + "=" + playOption.label() : null;
     }
 
     @Test
