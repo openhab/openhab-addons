@@ -124,6 +124,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
 
     private final Map<ForecastSubscription, Integer> activeForecastSubscriptions = new ConcurrentHashMap<>();
     private final Map<Integer, ForecastSubscription> forecastSubscriptionsById = new ConcurrentHashMap<>();
+    private final Map<Integer, BaseCommand> commandsById = new ConcurrentHashMap<>();
     private static final java.lang.reflect.Type FORECAST_LIST_TYPE = new TypeToken<List<Map<String, Object>>>() {
     }.getType();
 
@@ -266,6 +267,10 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
             return;
         }
         String json = gson.toJson(command);
+        Integer commandId = command.id;
+        if (commandId != null) {
+            commandsById.put(commandId, command);
+        }
         if (logger.isTraceEnabled()) {
             logger.trace("SEND | {}", redactToken(json));
         }
@@ -364,6 +369,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
     @Override
     public void onWebSocketClose(int statusCode, @NonNullByDefault({}) String reason) {
         logger.debug("Home Assistant WebSocket closed: {} ({})", reason, statusCode);
+        commandsById.clear();
         boolean expectedShutdown;
         synchronized (lifecycleLock) {
             expectedShutdown = shuttingDown;
@@ -381,6 +387,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
     public void onWebSocketError(@NonNullByDefault({}) Throwable cause) {
         String message = cause.getMessage();
         logger.debug("Home Assistant WebSocket error: {}", message, cause);
+        commandsById.clear();
         synchronized (lifecycleLock) {
             Session localSession = session;
             if (localSession != null) {
@@ -526,6 +533,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         if (id == null) {
             return;
         }
+        BaseCommand command = commandsById.remove(id);
         if (id == pendingGetConfigId) {
             handleGetConfigResult(result);
             return;
@@ -582,10 +590,18 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
             }
             return;
         }
-        if (logger.isDebugEnabled() && !result.success) {
-            logger.debug("Received error result for message id {}: {}", id,
+        if (!result.success) {
+            logger.warn("Received error result for {} (message id {}): {}",
+                    command != null ? describeCommand(command) : "unknown command", id,
                     error != null ? error.message : "unknown error");
         }
+    }
+
+    private String describeCommand(BaseCommand command) {
+        if (command instanceof CallServiceCommand callServiceCommand) {
+            return "call_service " + callServiceCommand.domain + "." + callServiceCommand.service;
+        }
+        return command.type;
     }
 
     private void reconnectAfterSubscriptionFailure() {
