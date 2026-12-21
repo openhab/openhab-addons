@@ -19,6 +19,11 @@ import static org.mockito.Mockito.*;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -141,6 +146,43 @@ class CurrentMapTest {
         assertThrows(EcovacsApiException.class, () -> map.refreshLayout(device));
 
         assertNotNull(map.describeRooms());
+    }
+
+    @Test
+    void commitsNewerMapIfRefreshesOverlap() throws Exception {
+        EcovacsDevice device = deviceWithMap();
+        List<SavedMap> groundFloor = List.of(new SavedMap("1", "Ground floor", true, 0),
+                new SavedMap("2", "First floor", false, 0));
+        List<SavedMap> firstFloor = List.of(new SavedMap("1", "Ground floor", false, 0),
+                new SavedMap("2", "First floor", true, 0));
+        when(device.sendCommand(any(GetSavedMapsCommand.class))).thenReturn(Optional.of(groundFloor))
+                .thenReturn(Optional.of(firstFloor));
+        MapLayout layout = device.sendCommand(new GetMapLayoutCommand("1"));
+        CountDownLatch olderLayoutRequested = new CountDownLatch(1);
+        CountDownLatch releaseOlderLayout = new CountDownLatch(1);
+        AtomicInteger layoutRequests = new AtomicInteger();
+        when(device.sendCommand(any(GetMapLayoutCommand.class))).thenAnswer(invocation -> {
+            if (layoutRequests.getAndIncrement() == 0) {
+                olderLayoutRequested.countDown();
+                assertTrue(releaseOlderLayout.await(10, TimeUnit.SECONDS));
+            }
+            return layout;
+        });
+        CurrentMap map = new CurrentMap();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            // the older refresh fetches the ground floor and waits for its layout while the newer one starts
+            Future<Boolean> older = executor.submit(() -> map.refreshLayout(device));
+            assertTrue(olderLayoutRequested.await(10, TimeUnit.SECONDS));
+            Future<Boolean> newer = executor.submit(() -> map.refreshLayout(device));
+            releaseOlderLayout.countDown();
+            assertTrue(older.get(10, TimeUnit.SECONDS));
+            assertTrue(newer.get(10, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(firstFloor, map.savedMaps());
     }
 
     private static EcovacsDevice deviceWithMap() throws Exception {

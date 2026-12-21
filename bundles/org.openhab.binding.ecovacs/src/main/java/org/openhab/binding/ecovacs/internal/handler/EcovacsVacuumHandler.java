@@ -149,6 +149,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     private @Nullable EcovacsDevice device;
     // increased on each teardown, so that a running settings check can tell that its result is obsolete
     private volatile int connectionGeneration;
+    private volatile @Nullable SettingsCheck pendingSettingsCheck;
     private long scheduledPollTimestamp;
 
     private @Nullable Boolean lastWasCharging;
@@ -549,11 +550,11 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
      * Channels removed before are checked again, so that a query missed once doesn't remove a channel permanently.
      */
     private void checkOptionalSettings() {
-        EcovacsDevice device = this.device;
-        if (device == null) {
+        SettingsCheck check = pendingSettingsCheck;
+        if (check == null || check.generation() != connectionGeneration) {
             return;
         }
-        int generation = connectionGeneration;
+        EcovacsDevice device = check.device();
         Map<String, SettingSupportCheck.Result> results = new LinkedHashMap<>();
         try {
             if (device.hasCapability(DeviceCapability.MAPPING)) {
@@ -568,7 +569,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             Thread.currentThread().interrupt();
             return;
         }
-        if (generation != connectionGeneration) {
+        if (check.generation() != connectionGeneration) {
             // the connection was torn down meanwhile, e.g. because the handler was disposed
             return;
         }
@@ -586,6 +587,12 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             updateThing(builder.build());
             scheduleNextPoll(0);
         }
+    }
+
+    /**
+     * The connection a settings check was scheduled for, so that it can tell whether it is still current.
+     */
+    private record SettingsCheck(EcovacsDevice device, int generation) {
     }
 
     private boolean restoreChannel(ThingBuilder builder, String channelId) {
@@ -738,6 +745,8 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     }
 
     private void connectToDevice() {
+        // the settings check belongs to this connection, see checkOptionalSettings()
+        int generation = connectionGeneration;
         doWithDevice(device -> {
             device.connect(this, scheduler);
             fetchInitialBatteryStatus(device);
@@ -747,6 +756,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             scheduleNextPoll(-1);
             logger.debug("{}: Device connected", serialNumber);
             updateStatus(ThingStatus.ONLINE);
+            pendingSettingsCheck = new SettingsCheck(device, generation);
             settingsCheckTask.submit();
         });
     }
@@ -814,6 +824,9 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                     if (!currentMap.hasLayout()) {
                         updateState(CHANNEL_ID_CURRENT_MAP_ROOMS, UnDefType.UNDEF);
                         updateState(CHANNEL_ID_CURRENT_MAP, UnDefType.UNDEF);
+                    } else {
+                        // e.g. the positions failed after loading the map of another floor
+                        updateCurrentMapChannel();
                     }
                 }
             }
