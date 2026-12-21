@@ -13,7 +13,6 @@
 package org.openhab.io.neeo.internal;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -134,11 +133,10 @@ public abstract class AbstractServlet extends HttpServlet implements AutoCloseab
         Objects.requireNonNull(req, "req cannot be null");
         Objects.requireNonNull(resp, "resp cannot be null");
 
+        // read the body once, so it can be logged and still be read by the service (via reader or input stream)
+        final CachedBodyRequest cachedReq = new CachedBodyRequest(req);
         if (logger.isDebugEnabled()) {
-            req.getReader().mark(150000);
-            logger.debug("doPost: {} with {}", getFullURL(req),
-                    new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
-            req.getReader().reset();
+            logger.debug("doPost: {} with {}", getFullURL(req), cachedReq.getBody());
         }
 
         final String pathInfo = NeeoUtil.decodeURIComponent(req.getPathInfo());
@@ -148,7 +146,7 @@ public abstract class AbstractServlet extends HttpServlet implements AutoCloseab
         if (service == null) {
             logger.debug("Unknown/unhandled route: {}", pathInfo);
         } else {
-            service.handlePost(req, paths, resp);
+            service.handlePost(cachedReq, paths, resp);
         }
     }
 
