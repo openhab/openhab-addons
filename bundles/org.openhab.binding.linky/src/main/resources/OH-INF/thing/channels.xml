@@ -4,6 +4,24 @@
 	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
 	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
 
+	<channel-type id="season">
+		<item-type>String</item-type>
+		<label>Season</label>
+		<description>This the current Season that applies on tariffs.</description>
+	</channel-type>
+
+	<channel-type id="schedule-value">
+		<item-type>String</item-type>
+		<label>Schedule Value</label>
+		<description>This status describes the tariff kind.</description>
+		<state>
+			<options>
+				<option value="HP">Heures Pleines</option>
+				<option value="HC">Heures Creuses</option>
+			</options>
+		</state>
+	</channel-type>
+
 	<channel-type id="tempo-value">
 		<item-type>Number</item-type>
 		<label>Tempo Color Information</label>

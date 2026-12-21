@@ -172,7 +172,7 @@ public class LinkyAuthServlet extends HttpServlet {
             final MultiMap<@Nullable String> params = new MultiMap<>();
             String queryString = req.getQueryString();
             if (queryString != null) {
-                UrlEncoded.decodeTo(queryString, params, StandardCharsets.UTF_8.name());
+                UrlEncoded.decodeTo(queryString, params, StandardCharsets.UTF_8);
             }
             final String usagePointId = params.getString("usage_point_id");
             final String code = params.getString("code");
@@ -217,7 +217,7 @@ public class LinkyAuthServlet extends HttpServlet {
 
         if (queryString != null) {
             final MultiMap<@Nullable String> params = new MultiMap<>();
-            UrlEncoded.decodeTo(queryString, params, StandardCharsets.UTF_8.name());
+            UrlEncoded.decodeTo(queryString, params, StandardCharsets.UTF_8);
             final String reqCode = params.getString("code");
             final String reqState = params.getString("state");
             final String reqError = params.getString("error");
