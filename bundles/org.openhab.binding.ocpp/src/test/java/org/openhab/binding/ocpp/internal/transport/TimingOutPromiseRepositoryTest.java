@@ -61,8 +61,10 @@ class TimingOutPromiseRepositoryTest {
 
         ExecutionException thrown = assertThrows(ExecutionException.class, () -> promise.get(5, TimeUnit.SECONDS));
         assertInstanceOf(TimeoutException.class, thrown.getCause());
-        // The library would retain the abandoned promise forever; the decorator must not.
-        assertFalse(repository.getPromise("call-1").isPresent(), "a timed-out promise must be removed");
+        // The single-threaded scheduler checks the repository after its timeout task has finished cleaning up.
+        boolean stillPresent = scheduler.submit(() -> repository.getPromise("call-1").isPresent()).get(5,
+                TimeUnit.SECONDS);
+        assertFalse(stillPresent, "a timed-out promise must be removed");
     }
 
     @Test
