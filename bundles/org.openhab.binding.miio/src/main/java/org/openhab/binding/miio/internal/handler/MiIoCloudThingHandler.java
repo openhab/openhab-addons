@@ -76,6 +76,11 @@ public class MiIoCloudThingHandler extends BaseThingHandler implements CloudLogi
     private String cloudDiscoveryMode = "disabled";
     private volatile long lastLoginTriggerTime = 0;
 
+    // Orders the status publication of a login task with re-triggered logins and disposal. Each scheduled login gets
+    // the current attempt number; a newer attempt (re-trigger, rejected token) or dispose() supersedes older tasks.
+    private final Object loginLock = new Object();
+    private int loginAttempt = 0; // guarded by loginLock
+
     public MiIoCloudThingHandler(Thing thing, CloudConnector cloudConnector) {
         super(thing);
         this.cloudConnector = cloudConnector;
@@ -101,7 +106,8 @@ public class MiIoCloudThingHandler extends BaseThingHandler implements CloudLogi
 
         validateAndGenerateClientId();
         setupCloudConnector();
-        loginFuture = scheduler.schedule(this::connectorLogin, 1, TimeUnit.SECONDS);
+        final int attempt = nextLoginAttempt();
+        loginFuture = scheduler.schedule(() -> connectorLogin(attempt), 1, TimeUnit.SECONDS);
         updateStatus(ThingStatus.OFFLINE, "@text/offline.cloud-initiating");
         updateState(CHANNEL_LOGIN_IMAGE, HOURGLASS_IMAGE);
         updateState(CHANNEL_TWOFA, UnDefType.NULL);
@@ -113,12 +119,26 @@ public class MiIoCloudThingHandler extends BaseThingHandler implements CloudLogi
         return value == null ? "" : value;
     }
 
-    private void connectorLogin() {
+    private int nextLoginAttempt() {
+        synchronized (loginLock) {
+            return ++loginAttempt;
+        }
+    }
+
+    private void connectorLogin(int attempt) {
         // isConnected(true) returns immediately when the shared cloud connector already holds a login token
         // (e.g. after the thing was re-initialized). No login state is reported to listeners in that case.
-        // The token check guards against a token that was rejected (ACCESS_DENIED) right after the login.
-        if (cloudConnector.isConnected(true) && cloudConnector.hasLoginToken()
-                && getThing().getStatus() != ThingStatus.ONLINE) {
+        if (!cloudConnector.isConnected(true)) {
+            return;
+        }
+        synchronized (loginLock) {
+            // Publish only for the current attempt: a re-triggered login or dispose() may have superseded this task
+            // while isConnected() was running. The token check guards against a token that was rejected
+            // (ACCESS_DENIED) right after the login.
+            if (attempt != loginAttempt || !cloudConnector.hasLoginToken()
+                    || getThing().getStatus() == ThingStatus.ONLINE) {
+                return;
+            }
             updateStatus(ThingStatus.ONLINE);
             updateState(CHANNEL_LOGIN_IMAGE, HAPPY_IMAGE);
         }
@@ -242,6 +262,7 @@ public class MiIoCloudThingHandler extends BaseThingHandler implements CloudLogi
             this.userId = "";
             this.serviceToken = "";
             this.ssecurity = "";
+            final int attempt = nextLoginAttempt();
             ScheduledFuture<?> existingLoginFuture = loginFuture;
             if (existingLoginFuture != null && !existingLoginFuture.isDone()) {
                 existingLoginFuture.cancel(true);
@@ -251,7 +272,7 @@ public class MiIoCloudThingHandler extends BaseThingHandler implements CloudLogi
                 cloudConnector.setCredentials(username, password, country, clientId, "", "", "");
                 cloudConnector.setLoginMode(loginMethod);
                 cloudConnector.setCloudDiscoveryMode(cloudDiscoveryMode);
-                connectorLogin();
+                connectorLogin(attempt);
             }, 2, TimeUnit.SECONDS);
         } else if (loginState == CloudLoginState.AWAITING_2FA) {
             logger.info("Two-factor authentication required. Please submit the 2FA code via the '{}' channel.",
@@ -276,6 +297,7 @@ public class MiIoCloudThingHandler extends BaseThingHandler implements CloudLogi
     @Override
     public void dispose() {
         logger.debug("Disposing Xiaomi Mi IO Cloudconnector handler '{}'", getThing().getUID());
+        nextLoginAttempt(); // a login task still running must not publish a status anymore
         ScheduledFuture<?> future = loginFuture;
         if (future != null) {
             future.cancel(true);
@@ -308,31 +330,43 @@ public class MiIoCloudThingHandler extends BaseThingHandler implements CloudLogi
         lastLoginTriggerTime = now;
         logger.info("Re-triggering login sequence for Cloud Connector '{}'", getThing().getUID());
 
-        ScheduledFuture<?> existingLoginFuture = loginFuture;
-        if (existingLoginFuture != null) {
-            existingLoginFuture.cancel(true);
-            loginFuture = null;
+        // Under loginLock, so that a superseded login task cannot publish ONLINE after the reset below
+        synchronized (loginLock) {
+            final int attempt = ++loginAttempt;
+            ScheduledFuture<?> existingLoginFuture = loginFuture;
+            if (existingLoginFuture != null) {
+                existingLoginFuture.cancel(true);
+                loginFuture = null;
+            }
+
+            // Clear stored token credentials from handler state so the connector uses interactive login
+            this.userId = "";
+            this.serviceToken = "";
+            this.ssecurity = "";
+
+            // Stop any in-progress connector and reset the login state
+            cloudConnector.resetLogin();
+
+            updateStatus(ThingStatus.OFFLINE, "@text/offline.cloud-retrigger");
+            updateState(CHANNEL_LOGIN_IMAGE, HOURGLASS_IMAGE);
+            updateState(CHANNEL_TWOFA, UnDefType.NULL);
+
+            loginFuture = scheduler.schedule(() -> {
+                updateThingProperties(Map.of(CONFIG_USER_ID, "", CONFIG_SERVICE_TOKEN, "", CONFIG_SSECURITY, ""));
+                cloudConnector.setCredentials(username, password, country, clientId, "", "", "");
+                cloudConnector.setLoginMode(loginMethod);
+                cloudConnector.setCloudDiscoveryMode(cloudDiscoveryMode);
+                connectorLogin(attempt);
+            }, 1, TimeUnit.SECONDS);
         }
+    }
 
-        // Clear stored token credentials from handler state so the connector uses interactive login
-        this.userId = "";
-        this.serviceToken = "";
-        this.ssecurity = "";
-
-        // Stop any in-progress connector and reset the login state
-        cloudConnector.resetLogin();
-
-        updateStatus(ThingStatus.OFFLINE, "@text/offline.cloud-retrigger");
-        updateState(CHANNEL_LOGIN_IMAGE, HOURGLASS_IMAGE);
-        updateState(CHANNEL_TWOFA, UnDefType.NULL);
-
-        loginFuture = scheduler.schedule(() -> {
-            updateThingProperties(Map.of(CONFIG_USER_ID, "", CONFIG_SERVICE_TOKEN, "", CONFIG_SSECURITY, ""));
-            cloudConnector.setCredentials(username, password, country, clientId, "", "", "");
-            cloudConnector.setLoginMode(loginMethod);
-            cloudConnector.setCloudDiscoveryMode(cloudDiscoveryMode);
-            connectorLogin();
-        }, 1, TimeUnit.SECONDS);
+    /**
+     * Returns the currently scheduled login task, so tests can wait until it has completed.
+     */
+    @Nullable
+    ScheduledFuture<?> getLoginFuture() {
+        return loginFuture;
     }
 
     private static RawType loadStatusImage(String filename) {
