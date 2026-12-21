@@ -128,11 +128,11 @@ public class VacuumEntity implements EntityType {
             case EntityType.PRIMARY_ATTR -> {
                 return CommandMapper.onParameterizedStringMapped(command, getType(), entityId,
                         (action, arg, params) -> switch (action) {
-                            case START_CMD -> "start";
-                            case STOP_CMD -> "stop";
+                            case START_CMD, "on" -> "start";
+                            case STOP_CMD, "off" -> "stop";
                             case PAUSE_CMD -> "pause";
-                            case RETURN_TO_BASE_CMD -> "return_to_base";
-                            case CLEAN_SPOT_CMD -> "clean_spot";
+                            case RETURN_TO_BASE_CMD, "dock", "home", "return" -> "return_to_base";
+                            case CLEAN_SPOT_CMD, "spot", "spot_clean" -> "clean_spot";
                             case LOCATE_CMD -> "locate";
                             case "clean_area" -> {
                                 List<String> areas = CommandMapper.csvToList(arg);
