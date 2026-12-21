@@ -563,7 +563,7 @@ The `vacuum` handler decouples passive device status from imperative cleaning co
 
 #### Area Cleaning Example
 
-To clean specific rooms, pass area IDs separated by a colon:
+To clean specific rooms, put a comma-separated list of Home Assistant area IDs after `clean_area:`.
 
 - `clean_area:kitchen,dining_room` - Cleans the designated areas
 
