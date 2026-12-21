@@ -18,7 +18,9 @@ import static org.mockito.Mockito.*;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
@@ -183,6 +186,62 @@ class CurrentMapTest {
         }
 
         assertEquals(firstFloor, map.savedMaps());
+    }
+
+    @Test
+    void publishesNewerRoomsIfRefreshesOverlap() throws Exception {
+        EcovacsDevice device = deviceWithMap();
+        when(device.sendCommand(any(GetSavedMapsCommand.class)))
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", true, 0),
+                        new SavedMap("2", "First floor", false, 0))))
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", false, 0),
+                        new SavedMap("2", "First floor", true, 0))));
+        when(device.sendCommand(any(GetMapRoomsCommand.class)))
+                .thenReturn(List.of(new MapRoom("0", "Kitchen", new MapPoint(1000, 500))))
+                .thenReturn(List.of(new MapRoom("0", "Bedroom", new MapPoint(1000, 500))));
+        CountDownLatch olderRoomsPublishing = new CountDownLatch(1);
+        CountDownLatch releaseOlderRooms = new CountDownLatch(1);
+        List<@Nullable String> publishedRooms = new CopyOnWriteArrayList<>();
+        CurrentMap.Publisher publisher = new CurrentMap.Publisher() {
+            @Override
+            public void publishRooms(@Nullable String rooms) {
+                if (publishedRooms.isEmpty() && olderRoomsPublishing.getCount() > 0) {
+                    // the older refresh is about to publish the rooms of the ground floor
+                    olderRoomsPublishing.countDown();
+                    try {
+                        assertTrue(releaseOlderRooms.await(10, TimeUnit.SECONDS));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                publishedRooms.add(rooms);
+            }
+
+            @Override
+            public void publishImage() {
+            }
+        };
+        CurrentMap map = new CurrentMap();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> older = executor.submit(() -> {
+                map.refresh(device, false, publisher);
+                return null;
+            });
+            assertTrue(olderRoomsPublishing.await(10, TimeUnit.SECONDS));
+            Future<?> newer = executor.submit(() -> {
+                map.refresh(device, false, publisher);
+                return null;
+            });
+            releaseOlderRooms.countDown();
+            older.get(10, TimeUnit.SECONDS);
+            newer.get(10, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(2, publishedRooms.size());
+        assertTrue(Objects.requireNonNull(publishedRooms.get(1)).contains("Bedroom"));
     }
 
     private static EcovacsDevice deviceWithMap() throws Exception {

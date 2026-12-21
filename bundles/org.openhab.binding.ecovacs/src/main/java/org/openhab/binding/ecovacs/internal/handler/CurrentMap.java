@@ -54,6 +54,53 @@ class CurrentMap {
     private String traceId = "";
     private final List<MapTrace.Point> trace = new ArrayList<>();
 
+    /**
+     * Receives the refreshed map data to publish.
+     */
+    interface Publisher {
+        /**
+         * @param rooms the description of the rooms, or null if there is no map
+         */
+        void publishRooms(@Nullable String rooms);
+
+        /**
+         * Publishes the image, which may be rendered from this map.
+         */
+        void publishImage();
+    }
+
+    /**
+     * Fetches the map and publishes it. Overlapping refreshes are serialized including their publication, so that an
+     * older refresh can't publish the rooms of the previous map after a newer one, e.g. after switching the map.
+     *
+     * @param withPositions whether to fetch the positions and the trace and to publish the image
+     */
+    void refresh(EcovacsDevice device, boolean withPositions, Publisher publisher)
+            throws EcovacsApiException, InterruptedException {
+        synchronized (refreshLock) {
+            try {
+                if (!refreshLayout(device)) {
+                    publisher.publishRooms(null);
+                    publisher.publishImage();
+                    return;
+                }
+                // the rooms don't depend on the positions and the trace, which are only needed for the image
+                publisher.publishRooms(describeRooms());
+                if (withPositions) {
+                    refreshPositions(device);
+                    publisher.publishImage();
+                }
+            } catch (EcovacsApiException e) {
+                if (!hasLayout()) {
+                    publisher.publishRooms(null);
+                }
+                // e.g. the positions failed after loading the map of another floor
+                publisher.publishImage();
+                throw e;
+            }
+        }
+    }
+
     @FunctionalInterface
     interface TraceSource {
         MapTrace fetch(int start) throws EcovacsApiException, InterruptedException;
