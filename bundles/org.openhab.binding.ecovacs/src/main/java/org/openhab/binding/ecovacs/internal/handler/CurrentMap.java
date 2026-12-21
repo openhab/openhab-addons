@@ -87,6 +87,9 @@ class CurrentMap {
                 // the rooms don't depend on the positions and the trace, which are only needed for the image
                 publisher.publishRooms(describeRooms());
                 if (withPositions) {
+                    // publish the image of the map together with its rooms, e.g. after switching the floor, and
+                    // update it once the positions and the trace are fetched
+                    publisher.publishImage();
                     refreshPositions(device);
                     publisher.publishImage();
                 }
