@@ -12,8 +12,10 @@
  */
 package org.openhab.binding.tedee.internal.handler;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.time.ZoneId;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -23,19 +25,49 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Tests the API-specific rules applied by {@link TedeePinRequestValidator}.
+ * Tests the API-specific rules and access window conversion applied by {@link TedeePinRequestValidator}.
  *
  * @author Alexander Goll - Initial contribution
  */
 @NonNullByDefault
 class TedeePinRequestValidatorTest {
 
+    private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
+
     @Test
-    void shouldAcceptValidCloudRequest() {
-        assertDoesNotThrow(() -> TedeePinRequestValidator.checkCloudRequest(request("""
-                {"pin":"918273","alias":"Cleaner","startDate":"2021-10-01T00:00:00.000Z","endDate":null,
-                 "dayStartTime":"2021-10-01T10:00:00Z","dayEndTime":"2021-10-01T18:00:00","weekDays":31}
-                """)));
+    void shouldConvertCloudAccessWindow() {
+        JsonObject converted = TedeePinRequestValidator.toCloudRequest(request("""
+                {"pin":"918273","alias":"Cleaner","startDate":"2026-01-01T08:00","endDate":"2026-02-01T00:00:00Z",
+                 "dayStartTime":"08:00","dayEndTime":"18:30:15","weekDays":31}
+                """), ZONE);
+
+        assertEquals(request("""
+                {"pin":"918273","alias":"Cleaner","startDate":"2026-01-01T08:00:00+01:00",
+                 "endDate":"2026-02-01T00:00:00Z","dayStartTime":"2000-01-01T08:00:00Z",
+                 "dayEndTime":"2000-01-01T18:30:15Z","weekDays":31}
+                """), converted);
+    }
+
+    @Test
+    void shouldConvertLocalAccessWindow() {
+        JsonObject converted = TedeePinRequestValidator.toLocalRequest(request("""
+                {"pin":"12345","alias":"","startDate":"2025-05-28T02:00","endDate":"2025-08-26T00:00:00Z",
+                 "dayStartTime":"08:00","dayEndTime":"16:00","weekDays":127}
+                """), ZONE);
+
+        assertEquals(request("""
+                {"pin":"12345","alias":"","startDate":1748390400,"endDate":1756166400,
+                 "dayStartTime":28800,"dayEndTime":57600,"weekDays":127}
+                """), converted);
+    }
+
+    @Test
+    void shouldOmitUnboundedValues() {
+        String json = "{\"pin\":\"918273\",\"alias\":\"Cleaner\",\"startDate\":null,\"endDate\":\"\",\"dayStartTime\":\" \"}";
+        JsonObject expected = request("{\"pin\":\"918273\",\"alias\":\"Cleaner\"}");
+
+        assertEquals(expected, TedeePinRequestValidator.toCloudRequest(request(json), ZONE));
+        assertEquals(expected, TedeePinRequestValidator.toLocalRequest(request(json), ZONE));
     }
 
     @Test
@@ -51,34 +83,31 @@ class TedeePinRequestValidatorTest {
     }
 
     @Test
-    void shouldRejectCloudDatesThatAreNotIsoDateTimes() {
-        assertInvalidCloud("{\"pin\":\"918273\",\"alias\":\"Cleaner\",\"startDate\":1748390400}");
-        assertInvalidCloud("{\"pin\":\"918273\",\"alias\":\"Cleaner\",\"endDate\":\"2021-12-31\"}");
-        assertInvalidCloud("{\"pin\":\"918273\",\"alias\":\"Cleaner\",\"dayStartTime\":\"10:00\"}");
+    void shouldRejectMalformedDatesAndTimesForBothApis() {
+        for (String window : new String[] { "\"startDate\":1748390400", "\"endDate\":\"2026-12-31\"",
+                "\"startDate\":\"tomorrow\"", "\"dayStartTime\":28800", "\"dayStartTime\":\"8 am\"",
+                "\"dayEndTime\":\"24:00\"" }) {
+            assertInvalidCloud("{\"pin\":\"918273\",\"alias\":\"Cleaner\"," + window + "}");
+            assertInvalidLocal("{\"pin\":\"918273\",\"alias\":\"Cleaner\"," + window + "}");
+        }
     }
 
     @Test
-    void shouldAcceptValidLocalRequest() {
-        assertDoesNotThrow(() -> TedeePinRequestValidator.checkLocalRequest(request("""
-                {"pin":"12345","alias":"","startDate":1748390400,"endDate":1756166400,
-                 "dayStartTime":28800,"dayEndTime":57600}
-                """)));
-        assertDoesNotThrow(() -> TedeePinRequestValidator
-                .checkLocalRequest(request("{\"pin\":\"12345\",\"alias\":\"\",\"startDate\":null,\"endDate\":0}")));
+    void shouldRejectEndDateNotAfterStartDateForBothApis() {
+        String json = "{\"pin\":\"918273\",\"alias\":\"Cleaner\",\"startDate\":\"2026-02-01T00:00\",\"endDate\":\"2026-01-01T00:00\"}";
+        assertInvalidCloud(json);
+        assertInvalidLocal(json);
     }
 
     @Test
-    void shouldRejectLocalValuesOutsideTheBridgeRange() {
-        assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"startDate\":\"2021-10-01T00:00:00Z\"}");
-        assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"startDate\":-1}");
-        assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"dayStartTime\":86400}");
-        assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"dayEndTime\":1.5}");
+    void shouldRejectLocalDatesOutsideTheBridgeRange() {
+        assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"startDate\":\"1969-12-31T23:00:00Z\"}");
+        assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"endDate\":\"2040-01-01T00:00:00Z\"}");
     }
 
     @Test
-    void shouldRejectLocalWindowsThatEndBeforeTheyStart() {
-        assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"startDate\":200,\"endDate\":100}");
-        assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"dayStartTime\":57600,\"dayEndTime\":28800}");
+    void shouldRejectLocalDailyWindowThatEndsBeforeItStarts() {
+        assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"dayStartTime\":\"16:00\",\"dayEndTime\":\"08:00\"}");
     }
 
     @Test
@@ -93,11 +122,13 @@ class TedeePinRequestValidatorTest {
     }
 
     private static void assertInvalidCloud(String json) {
-        assertThrows(InvalidPinRequestException.class, () -> TedeePinRequestValidator.checkCloudRequest(request(json)));
+        assertThrows(InvalidPinRequestException.class,
+                () -> TedeePinRequestValidator.toCloudRequest(request(json), ZONE));
     }
 
     private static void assertInvalidLocal(String json) {
-        assertThrows(InvalidPinRequestException.class, () -> TedeePinRequestValidator.checkLocalRequest(request(json)));
+        assertThrows(InvalidPinRequestException.class,
+                () -> TedeePinRequestValidator.toLocalRequest(request(json), ZONE));
     }
 
     private static JsonObject request(String json) {

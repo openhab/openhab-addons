@@ -105,61 +105,43 @@ The keypad is paired with a lock in Tedee app or webportal; it can not be config
 
 ### PIN Creation
 
-PINs can be created on a Lock Thing through either the Cloud API or the Local
-Bridge API. The `pin-command` channel accepts either `CREATE` (using the
-separate input channels) or a JSON object. For a Lock using the Local Bridge API:
+PINs can be created on a Lock Thing through either the Cloud API or the Local Bridge API. The `pin-command` channel accepts either `CREATE` (using the separate input channels) or a JSON object. The same format is used for both APIs; the binding converts the values for the API of the Lock's bridge:
 
 ```json
-{"pin":"827364","alias":"Cleaner","startDate":0,"endDate":0,"dayStartTime":28800,"dayEndTime":64800,"weekDays":"1,2,3,4,5"}
+{"pin":"827364","alias":"Cleaner","startDate":"2026-01-01T00:00","endDate":"2026-06-30T23:59","dayStartTime":"08:00","dayEndTime":"18:00","weekDays":"1,2,3,4,5"}
 ```
 
-For a Lock using the Cloud API:
+The separate input channels are `pin`, `pin-alias`, `pin-start-date`, `pin-end-date`, `pin-day-start-time`, `pin-day-end-time`, and `pin-weekdays`.
+Send `CREATE` to `pin-command` after setting those fields. Any other command that is not a JSON object is ignored and does not use the staged fields.`pin-result` reports `CREATED`, or an error with the reason, for example `ERROR: invalid PIN request: an alias is required by the Tedee Cloud API`.
 
-```json
-{"pin":"827364","alias":"Cleaner","startDate":"2026-01-01T00:00:00Z","dayStartTime":"2026-01-01T08:00:00Z","dayEndTime":"2026-01-01T18:00:00Z","weekDays":"1,2,3,4,5"}
-```
+The access window fields are optional; leave a field out or empty for no limit:
 
-The separate input channels are `pin`, `pin-alias`, `pin-start-date`,
-`pin-end-date`, `pin-day-start-time`, `pin-day-end-time`, and `pin-weekdays`.
-Send `CREATE` to `pin-command` after setting those fields. Any other command
-that is not a JSON object is ignored and does not use the staged fields. `pin-result`
-reports `CREATED`, or an error with the reason, for example
-`ERROR: invalid PIN request: an alias is required by the Tedee Cloud API`.
+| Field                          | Format                                                                                                    |
+|--------------------------------|-----------------------------------------------------------------------------------------------------------|
+| `startDate`, `endDate`         | ISO-8601 date-time, for example `2026-01-01T08:00` or `2026-01-01T08:00:00+01:00`                         |
+| `dayStartTime`, `dayEndTime`   | time of day, for example `08:00` or `18:30:00`                                                            |
 
-The request is checked against the rules of the API used by the Lock's bridge
-before it is sent:
+A date without offset, such as `2026-01-01T08:00`, is interpreted in the time zone configured in openHAB's regional settings. The daily times are applied by the Lock in its own time zone and are sent unchanged. `endDate` must be after `startDate`.
+
+The request is checked against the rules of the API used by the Lock's bridge before it is sent:
 
 | Field                          | Local Bridge API                                          | Cloud API                                                                   |
 |--------------------------------|-----------------------------------------------------------|-----------------------------------------------------------------------------|
 | `pin`                          | 5 to 8 digits                                             | 5 to 8 digits, at least 3 different digits, no ascending or descending run  |
 | `alias`                        | optional, at most 32 bytes                                | required                                                                    |
-| `startDate`, `endDate`         | Unix timestamp in seconds, `0` for unbounded              | ISO-8601 date-time, for example `2026-01-01T00:00:00Z`                      |
-| `dayStartTime`, `dayEndTime`   | seconds from midnight, `0` to `86399`, `0` for unbounded  | ISO-8601 date-time; only the time of day is used                            |
-
-For the Local Bridge API, `endDate` must be after `startDate` and
-`dayEndTime` must not be before `dayStartTime` when both are set.
+| `startDate`, `endDate`         | between 1970 and 2038                                     | any date                                                                    |
+| `dayStartTime`, `dayEndTime`   | `dayEndTime` must not be before `dayStartTime`            | no further restriction                                                      |
 
 PIN values are accepted as commands only and are not published as Item state.
-The value sent to the `pin` channel is used for a single `pin-command` and is
-then discarded, so every `CREATE` requires the PIN to be sent again.
+The value sent to the `pin` channel is used for a single `pin-command` and is then discarded, so every `CREATE` requires the PIN to be sent again.
 
-A JSON request may only contain the fields shown above, optionally together
-with `"action":"CREATE"`. Field values must be plain JSON values (strings,
-numbers or `null`); requests with other fields are rejected.
+A JSON request may only contain the fields shown above, optionally together with `"action":"CREATE"`. Field values must be plain JSON values (strings, numbers or `null`), and dates and times must be strings; requests with other fields are rejected.
 
-`pin-weekdays` takes the days on which the PIN is valid as a comma-separated
-list of day numbers from `1` (Monday) to `7` (Sunday), for example `1,2,5` for
-Monday, Tuesday and Friday. In a JSON request, `weekDays` takes the same list
-as a string, for example `"weekDays":"1,2,5"`.
+`pin-weekdays` takes the days on which the PIN is valid as a comma-separated list of day numbers from `1` (Monday) to `7` (Sunday), for example `1,2,5` for Monday, Tuesday and Friday. In a JSON request, `weekDays` takes the same list as a string, for example `"weekDays":"1,2,5"`.
 
-openHAB's event log (`events.log`) records every Item command, including the
-PIN values sent to `pin` and `pin-command`. Restrict access to the log files,
-or filter the `openhab.event.ItemCommandEvent` logger for these Items in
-`log4j2.xml`.
+openHAB's event log (`events.log`) records every Item command, including the PIN values sent to `pin` and `pin-command`. Restrict access to the log files, or filter the `openhab.event.ItemCommandEvent` logger for these Items in `log4j2.xml`.
 
-The separate input commands do not create a PIN independently.
-They populate transient fields in the Lock handler; all desired fields must be sent before
-the final `CREATE` command.
+The separate input commands do not create a PIN independently. They populate transient fields in the Lock handler; all desired fields must be sent before the final `CREATE` command.
 The values are lost if the Thing handler restarts.
 For example, the following commands create a PIN and can be used through individual gui fields.
 

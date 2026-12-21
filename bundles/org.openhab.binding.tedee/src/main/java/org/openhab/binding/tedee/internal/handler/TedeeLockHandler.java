@@ -13,6 +13,7 @@
 
 package org.openhab.binding.tedee.internal.handler;
 
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
@@ -28,6 +29,7 @@ import org.openhab.binding.tedee.internal.api.TedeeApiException;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
 import org.openhab.binding.tedee.internal.configuration.TedeeLockConfiguration;
 import org.openhab.binding.tedee.internal.handler.TedeePinRequestValidator.InvalidPinRequestException;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
@@ -66,6 +68,7 @@ public class TedeeLockHandler extends BaseThingHandler {
     private @Nullable ScheduledFuture<?> job;
     private final Logger logger = LoggerFactory.getLogger(TedeeLockHandler.class);
     private final Set<ScheduledFuture<?>> pendingCommands = new HashSet<>();
+    private final TimeZoneProvider timeZoneProvider;
 
     private long commandGeneration;
     private boolean disposed;
@@ -81,9 +84,11 @@ public class TedeeLockHandler extends BaseThingHandler {
      * Creates a handler for a Tedee lock.
      *
      * @param t the Tedee lock Thing
+     * @param timeZoneProvider provides the time zone of PIN dates given without offset
      */
-    public TedeeLockHandler(Thing t) {
+    public TedeeLockHandler(Thing t, TimeZoneProvider timeZoneProvider) {
         super(t);
+        this.timeZoneProvider = timeZoneProvider;
     }
 
     /**
@@ -201,13 +206,11 @@ public class TedeeLockHandler extends BaseThingHandler {
 
         JsonObject request;
         try {
-            request = jsonRequest ? allowedPinRequest(JsonParser.parseString(command).getAsJsonObject())
+            JsonObject input = jsonRequest ? allowedPinRequest(JsonParser.parseString(command).getAsJsonObject())
                     : createPinRequest();
-            if (provider instanceof TedeeCloudBridgeHandler) {
-                TedeePinRequestValidator.checkCloudRequest(request);
-            } else {
-                TedeePinRequestValidator.checkLocalRequest(request);
-            }
+            ZoneId zone = timeZoneProvider.getTimeZone();
+            request = provider instanceof TedeeCloudBridgeHandler ? TedeePinRequestValidator.toCloudRequest(input, zone)
+                    : TedeePinRequestValidator.toLocalRequest(input, zone);
         } catch (InvalidPinRequestException e) {
             updateState(TedeeBindingConstants.C_PIN_RESULT,
                     new StringType("ERROR: invalid PIN request: " + e.getMessage()));
@@ -286,11 +289,7 @@ public class TedeeLockHandler extends BaseThingHandler {
 
     private static void addIfPresent(JsonObject request, String name, @Nullable String value) {
         if (value != null && !value.isBlank()) {
-            if (value.matches("-?[0-9]+")) {
-                request.addProperty(name, Long.parseLong(value));
-            } else {
-                request.addProperty(name, value);
-            }
+            request.addProperty(name, value);
         }
     }
 

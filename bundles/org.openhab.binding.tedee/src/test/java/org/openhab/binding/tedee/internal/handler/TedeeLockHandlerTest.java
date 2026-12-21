@@ -32,6 +32,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -47,6 +48,7 @@ import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
 import org.openhab.binding.tedee.internal.configuration.TedeeLockConfiguration;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -58,7 +60,6 @@ import org.openhab.core.thing.binding.BridgeHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.State;
 
-import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
 /**
@@ -74,7 +75,9 @@ class TedeeLockHandlerTest {
 
     private final TedeeTransportProvider provider = mock(TedeeTransportProvider.class);
     private final Thing thing = mock(Thing.class);
-    private final TedeeLockHandler handler = new TedeeLockHandler(thing);
+    private static final TimeZoneProvider TIME_ZONE_PROVIDER = () -> ZoneId.of("Europe/Berlin");
+
+    private final TedeeLockHandler handler = new TedeeLockHandler(thing, TIME_ZONE_PROVIDER);
 
     /**
      * Verifies that the {@code UNLOCK} action invokes the unlock operation.
@@ -434,7 +437,6 @@ class TedeeLockHandlerTest {
         JsonObject expected = new JsonObject();
         expected.addProperty("pin", "827364");
         expected.addProperty("alias", "Cleaner");
-        expected.add("startDate", JsonNull.INSTANCE);
         expected.addProperty("weekDays", 127);
         assertEquals(expected, request.getValue());
         testHandler.dispose();
@@ -506,6 +508,25 @@ class TedeeLockHandlerTest {
     }
 
     @Test
+    void shouldConvertStagedAccessWindowForLocalBridge() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+        ArgumentCaptor<JsonObject> request = ArgumentCaptor.forClass(JsonObject.class);
+
+        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN), new StringType("12345"));
+        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_START_DATE), new StringType("2025-05-28T02:00"));
+        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_DAY_START_TIME), new StringType("08:00"));
+        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_DAY_END_TIME), new StringType("16:00"));
+        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND), new StringType("CREATE"));
+
+        verify(pinProvider, timeout(5000)).createPin(anyInt(), request.capture());
+        assertEquals(1748390400L, request.getValue().get("startDate").getAsLong());
+        assertEquals(28800, request.getValue().get("dayStartTime").getAsInt());
+        assertEquals(57600, request.getValue().get("dayEndTime").getAsInt());
+        testHandler.dispose();
+    }
+
+    @Test
     void shouldConvertWeekdayListInJsonRequest() throws Exception {
         TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
         TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
@@ -539,10 +560,11 @@ class TedeeLockHandlerTest {
         TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
 
         testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
-                new StringType("{\"pin\":\"918273\",\"startDate\":\"2021-10-01T00:00:00Z\"}"));
+                new StringType("{\"pin\":\"918273\",\"startDate\":\"2040-01-01T00:00:00Z\"}"));
 
-        assertEquals(new StringType(
-                "ERROR: invalid PIN request: startDate must be a whole number from 0 to 2147483647 for the Tedee Bridge API"),
+        assertEquals(
+                new StringType(
+                        "ERROR: invalid PIN request: startDate must be between 1970 and 2038 for the Tedee Bridge API"),
                 testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
         verify(pinProvider, never()).createPin(anyInt(), any());
         testHandler.dispose();
@@ -581,7 +603,7 @@ class TedeeLockHandlerTest {
         private final Map<String, State> states = new ConcurrentHashMap<>();
 
         TestableTedeeLockHandler(Thing thing, TedeeLockConfiguration configuration) {
-            super(thing);
+            super(thing, TIME_ZONE_PROVIDER);
             this.configuration = configuration;
         }
 
