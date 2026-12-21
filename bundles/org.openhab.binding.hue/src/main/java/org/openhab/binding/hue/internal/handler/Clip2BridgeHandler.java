@@ -175,11 +175,10 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     private int bridgeGeneration;
 
     /**
-     * Gate to ensure exclusive access to bridge I/O during update operations. It allows multiple threads
-     * through the gate concurrently if they each have acquired the read lock, but it allows only one thread
-     * through to run a software update operation.
+     * Gate to channel access to bridge I/O. It allows multiple threads through the gate concurrently if they
+     * each have acquired the read lock, but it allows only one thread to run a software update operation.
      */
-    private final ReentrantReadWriteLock ioGate = new ReentrantReadWriteLock();
+    private final ReentrantReadWriteLock ioGate = new ReentrantReadWriteLock(true); // fair lock
 
     /**
      * Flag to indicate if an update operation is in progress. This is used to prevent other threads from
@@ -473,46 +472,75 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         return Objects.nonNull(result) ? result : key;
     }
 
+    /**
+     * Get a gate for bridge I/O. Depending on the argument, this method either allows multiple
+     * threads through the gate concurrently, or blocks until it is possible for a single calling
+     * thread to run exclusively.
+     *
+     * @param requireExclusiveAccess true if the method must be called exclusively on its own thread.
+     * @return an Optional containing the lock if it was acquired, or empty if it timed out.
+     * @throws InterruptedException if the thread was interrupted while waiting for the lock.
+     */
+    private Optional<Lock> getIoGate(boolean requireExclusiveAccess) throws InterruptedException {
+        if (requireExclusiveAccess) {
+            Lock exclusive = ioGate.writeLock();
+            return exclusive.tryLock(Clip2Bridge.TIMEOUT_SECONDS, TimeUnit.SECONDS) ? Optional.of(exclusive)
+                    : Optional.empty();
+        } else {
+            Lock concurrent = ioGate.readLock();
+            concurrent.lock();
+            return Optional.of(concurrent);
+        }
+    }
+
+    private ApiException newTimeoutException() {
+        return new ApiException("Aborting bridge request: timed out waiting for access");
+    }
+
     @FunctionalInterface
-    private interface ThrowingMethod<T> {
+    private interface ThrowingRunnable {
+        void run() throws ApiException, AssetNotLoadedException, InterruptedException;
+    }
+
+    /**
+     * Call a runnable method while holding a communication gate. Depending on the second argument, this method
+     * either allows multiple threads through the gate concurrently, or blocks until it is possible for a single
+     * calling thread to run exclusively.
+     *
+     * @param runnable method to be called.
+     * @param requireExclusiveAccess true if the method must be called exclusively on its own thread.
+     */
+    private void runGated(ThrowingRunnable runnable, boolean requireExclusiveAccess)
+            throws ApiException, AssetNotLoadedException, InterruptedException {
+        Lock openGate = getIoGate(requireExclusiveAccess).orElseThrow(() -> newTimeoutException());
+        try {
+            runnable.run();
+        } finally {
+            openGate.unlock();
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingSupplier<T> {
         T getResult() throws ApiException, AssetNotLoadedException, InterruptedException;
     }
 
     /**
-     * Call a method while holding a communication gate. Depending on the requireExclusive parameter, this method either
-     * allows multiple threads through the gate concurrently, or blocks until it is possible for a single calling thread
-     * to run exclusively.
+     * Call a supplier function while holding a communication gate. Depending on the second argument, this method
+     * either allows multiple threads through the gate concurrently, or blocks until it is possible for a single
+     * calling thread to run exclusively.
      *
-     * @param targetMethod the method to be called.
-     * @param requireExclusive if true then the method is called exclusively on its own thread.
-     * @return return the return result of the method.
-     * @throws ApiException if a communication error occurred, or update was in progress, or a wait time out.
-     * @throws AssetNotLoadedException
-     * @throws InterruptedException
+     * @param supplier function to be called.
+     * @param requireExclusiveAccess true if the function must be called exclusively on its own thread.
+     * @return return the result of the supplier function.
      */
-    private <T> T callMethodGated(ThrowingMethod<T> targetMethod, boolean requireExclusive)
+    private <T> T supplyGated(ThrowingSupplier<T> supplier, boolean requireExclusiveAccess)
             throws ApiException, AssetNotLoadedException, InterruptedException {
-        if (updateInProgress) {
-            throw new ApiException("Aborting bridge request: update in progress");
-        }
-        final Lock gate;
-        final boolean gateOpen;
-        if (requireExclusive) {
-            gate = ioGate.writeLock();
-            gateOpen = gate.tryLock(Clip2Bridge.TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (!gateOpen) {
-                throw new ApiException("Aborting bridge request: timed out waiting for access");
-            }
-        } else {
-            gate = ioGate.readLock();
-            gate.lock();
-            gateOpen = true;
-        }
+        Lock openGate = getIoGate(requireExclusiveAccess).orElseThrow(() -> newTimeoutException());
         try {
-            return targetMethod.getResult();
+            return supplier.getResult();
         } finally {
-            if (gateOpen)
-                gate.unlock();
+            openGate.unlock();
         }
     }
 
@@ -528,7 +556,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      */
     public Resources getResources(ResourceReference reference)
             throws ApiException, AssetNotLoadedException, InterruptedException {
-        return callMethodGated(() -> getResourcesGated(reference), false);
+        return supplyGated(() -> getResourcesGated(reference), false);
     }
 
     private Resources getResourcesGated(ResourceReference reference)
@@ -555,7 +583,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         try {
-            callMethodGated(() -> handleCommandGated(channelUID, command), false);
+            runGated(() -> handleCommandGated(channelUID, command), false);
         } catch (ApiException | AssetNotLoadedException e) {
             logger.warn("handleCommand({}, {}) error {}", channelUID, command, e.getMessage(),
                     logger.isDebugEnabled() ? e : null);
@@ -564,7 +592,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    private Boolean handleCommandGated(ChannelUID channelUID, Command command)
+    private void handleCommandGated(ChannelUID channelUID, Command command)
             throws ApiException, InterruptedException, AssetNotLoadedException {
         if (CHANNEL_GROUP_AUTOMATION.equals(channelUID.getGroupId())) {
             if (RefreshType.REFRESH.equals(command)) {
@@ -578,7 +606,6 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
                 }
             }
         }
-        return false;
     }
 
     @Override
@@ -722,7 +749,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * @throws InterruptedException
      */
     public Resources putResource(Resource resource) throws ApiException, AssetNotLoadedException, InterruptedException {
-        return callMethodGated(() -> putResourceGated(resource), false);
+        return supplyGated(() -> putResourceGated(resource), false);
     }
 
     private Resources putResourceGated(Resource resource)
@@ -794,10 +821,10 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * @throws InterruptedException
      */
     private void updateProperties() throws ApiException, AssetNotLoadedException, InterruptedException {
-        callMethodGated(() -> updatePropertiesGated(), false);
+        runGated(() -> updatePropertiesGated(), false);
     }
 
-    private Boolean updatePropertiesGated() throws ApiException, AssetNotLoadedException, InterruptedException {
+    private void updatePropertiesGated() throws ApiException, AssetNotLoadedException, InterruptedException {
         logger.debug("updateProperties()");
         Map<String, String> properties = new HashMap<>(thing.getProperties());
 
@@ -847,7 +874,6 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             }
         }
         thing.setProperties(properties);
-        return false;
     }
 
     /**
@@ -992,7 +1018,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      */
     private @Nullable UpdateStatusV2 getCombinedSoftwareStatus() {
         try {
-            return callMethodGated(() -> getCombinedSoftwareStatusGated(), false);
+            return supplyGated(() -> getCombinedSoftwareStatusGated(), false);
         } catch (ApiException | AssetNotLoadedException e) {
             logger.debug("getCombinedSoftwareStatus() error: {}", e.getMessage());
         } catch (InterruptedException e) {
@@ -1070,7 +1096,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      */
     private void loadAutomationScriptIds() {
         try {
-            callMethodGated(() -> loadAutomationScriptIdsGated(), false);
+            runGated(() -> loadAutomationScriptIdsGated(), false);
         } catch (ApiException | AssetNotLoadedException e) {
             logger.warn("loadAutomationScriptIds() unexpected exception {}", e.getMessage(),
                     logger.isDebugEnabled() ? e : null);
@@ -1079,14 +1105,13 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    private Boolean loadAutomationScriptIdsGated() throws ApiException, InterruptedException, AssetNotLoadedException {
+    private void loadAutomationScriptIdsGated() throws ApiException, InterruptedException, AssetNotLoadedException {
         synchronized (automationScriptIds) {
             automationScriptIds.clear();
             automationScriptIds.addAll(getClip2Bridge().getResources(SCRIPT).getResources().stream()
                     .filter(r -> CategoryType.AUTOMATION == r.getCategory()).map(r -> r.getId())
                     .collect(Collectors.toSet()));
         }
-        return false;
     }
 
     /**
@@ -1094,7 +1119,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      */
     private void updateAutomationChannels() {
         try {
-            callMethodGated(() -> updateAutomationChannelsGated(), false);
+            runGated(() -> updateAutomationChannelsGated(), false);
         } catch (ApiException | AssetNotLoadedException e) {
             logger.warn("Unexpected exception '{}' while updating channels.", e.getMessage(),
                     logger.isDebugEnabled() ? e : null);
@@ -1103,8 +1128,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    private Boolean updateAutomationChannelsGated()
-            throws ApiException, InterruptedException, AssetNotLoadedException {
+    private void updateAutomationChannelsGated() throws ApiException, InterruptedException, AssetNotLoadedException {
         List<Resource> automations;
         automations = getClip2Bridge().getResources(BEHAVIOR).getResources().stream()
                 .filter(r -> automationScriptIds.contains(r.getScriptId())).toList();
@@ -1127,7 +1151,6 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
 
             logger.debug("Bridge created {} automation channels", automations.size());
         }
-        return false;
     }
 
     /**
@@ -1238,7 +1261,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             return getText("install.update.error.offline");
         }
         try {
-            return callMethodGated(() -> installUpdateGated(), true);
+            return supplyGated(() -> installUpdateGated(), true);
         } catch (ApiException | AssetNotLoadedException e) {
             logger.warn("installUpdate() aborted: timed out bridge busy");
             return getText("install.update.error.bridge-busy");
@@ -1284,7 +1307,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             getClip2Bridge().installUpdate();
         } catch (IOException | AssetNotLoadedException e) {
             updateInProgress = false;
-            logger.error("installUpdate() transport error: {}", e.getMessage());
+            logger.warn("installUpdate() transport error: {}", e.getMessage());
             return getText("install.update.error.install-failed");
         }
 
