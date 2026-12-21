@@ -135,13 +135,14 @@ public class VacuumEntity implements EntityType {
                             case CLEAN_SPOT_CMD -> "clean_spot";
                             case LOCATE_CMD -> "locate";
                             case "clean_area" -> {
-                                if (arg == null) {
+                                List<String> areas = CommandMapper.csvToList(arg);
+                                if (areas.isEmpty()) {
                                     LOGGER.warn(
                                             "Ignoring clean_area command for {}: missing area IDs. Command syntax: clean_area:<comma-separated-area-ids>",
                                             entityId);
                                     yield null;
                                 }
-                                params.put("cleaning_area_id", CommandMapper.csvToList(arg));
+                                params.put("cleaning_area_id", areas);
                                 yield "clean_area";
                             }
                             default -> action;
