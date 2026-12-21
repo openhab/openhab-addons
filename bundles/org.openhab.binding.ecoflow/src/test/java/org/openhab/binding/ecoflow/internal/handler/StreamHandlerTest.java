@@ -20,7 +20,9 @@ import java.util.List;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -72,6 +74,39 @@ class StreamHandlerTest {
         fixture.sendQuota(AI_SCHEDULE, true);
 
         assertModes(new StringType("self-powered"), new StringType("ai-schedule"));
+    }
+
+    @Test
+    void snapshotDoesNotOverwriteNewerValues() throws Exception {
+        fixture.answerDeviceDataRequest("{\"powGetPvSum\":1,\"powGetSysLoad\":2}",
+                () -> fixture.sendQuota("powGetPvSum", 5));
+
+        fixture.connect();
+
+        assertEquals(List.of(new QuantityType<>(5.0, Units.WATT)), fixture.getStates("pv-input#power"));
+        assertEquals(List.of(new QuantityType<>(2.0, Units.WATT)), fixture.getStates("status#load-power"));
+    }
+
+    @Test
+    void snapshotOverwritesOlderValues() throws Exception {
+        fixture.sendQuota("powGetPvSum", 5);
+        fixture.answerDeviceDataRequest("{\"powGetPvSum\":1}", () -> {
+        });
+
+        fixture.connect();
+
+        assertEquals(List.of(new QuantityType<>(5.0, Units.WATT), new QuantityType<>(1.0, Units.WATT)),
+                fixture.getStates("pv-input#power"));
+    }
+
+    @Test
+    void snapshotDoesNotOverwriteNewerOperatingMode() throws Exception {
+        fixture.answerDeviceDataRequest("{\"" + SELF_POWERED + "\":true,\"" + AI_SCHEDULE + "\":false}",
+                () -> fixture.sendQuota(AI_SCHEDULE, true));
+
+        fixture.connect();
+
+        assertModes(new StringType("ai-schedule"));
     }
 
     @Test

@@ -14,11 +14,9 @@ package org.openhab.binding.ecoflow.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +39,7 @@ class StreamMicroInverterHandlerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        when(fixture.api.getDeviceList()).thenReturn(DeviceHandlerFixture.deviceList(true));
+        setUpDeviceList();
     }
 
     @Test
@@ -64,7 +62,7 @@ class StreamMicroInverterHandlerTest {
 
     @Test
     void offlineMessageSupersedesPendingRequest() throws Exception {
-        runDuringDeviceDataRequest(() -> fixture.sendStatus(false));
+        fixture.answerDeviceDataRequest(null, () -> fixture.sendStatus(false));
 
         fixture.connect();
 
@@ -73,7 +71,7 @@ class StreamMicroInverterHandlerTest {
 
     @Test
     void disposalSupersedesPendingRequest() throws Exception {
-        runDuringDeviceDataRequest(() -> fixture.handler.dispose());
+        fixture.answerDeviceDataRequest(null, () -> fixture.handler.dispose());
 
         fixture.connect();
 
@@ -92,7 +90,7 @@ class StreamMicroInverterHandlerTest {
     @Test
     void onlineMessageSupersedesOutdatedDeviceList() throws Exception {
         when(fixture.api.getDeviceList()).thenAnswer(i -> {
-            runInOtherThread(() -> fixture.sendStatus(true));
+            DeviceHandlerFixture.runInOtherThread(() -> fixture.sendStatus(true));
             return DeviceHandlerFixture.deviceList(false);
         });
 
@@ -114,6 +112,64 @@ class StreamMicroInverterHandlerTest {
     }
 
     @Test
+    void bridgeOfflineSupersedesPendingRequest() throws Exception {
+        fixture.answerDeviceDataRequest(null, () -> fixture.setBridgeStatus(ThingStatus.OFFLINE));
+
+        fixture.connect();
+
+        assertState(ThingStatus.OFFLINE, false);
+    }
+
+    @Test
+    void quotaMessageIsNoOnlineProofWhileBridgeIsOffline() {
+        fixture.connect();
+        fixture.setBridgeStatus(ThingStatus.OFFLINE);
+        assertState(ThingStatus.OFFLINE, false);
+
+        fixture.sendQuota("powGetPv", 5);
+
+        assertState(ThingStatus.OFFLINE, false);
+    }
+
+    @Test
+    void recoversAfterBridgeWasOffline() {
+        fixture.connect();
+        fixture.setBridgeStatus(ThingStatus.OFFLINE);
+
+        fixture.setBridgeStatus(ThingStatus.ONLINE);
+        assertState(ThingStatus.UNKNOWN, false);
+        fixture.connect();
+
+        assertState(ThingStatus.ONLINE, true);
+    }
+
+    @Test
+    void stalledMessagesTriggerResubscription() throws Exception {
+        useHandlerWithExpiredMessages();
+        fixture.connect();
+
+        fixture.runWatchdogCheck(0);
+
+        verify(fixture.apiHandler).resubscribeToDevice(DeviceHandlerFixture.SERIAL);
+        assertState(ThingStatus.ONLINE, false);
+        fixture.connect();
+        assertState(ThingStatus.ONLINE, true);
+    }
+
+    @Test
+    void outdatedWatchdogCheckDoesNotAffectNewWatchdog() throws Exception {
+        useHandlerWithExpiredMessages();
+        fixture.connect();
+        fixture.sendStatus(false);
+        fixture.sendQuota("powGetPv", 5);
+
+        fixture.runWatchdogCheck(0);
+
+        verify(fixture.apiHandler, never()).resubscribeToDevice(any());
+        assertState(ThingStatus.ONLINE, true);
+    }
+
+    @Test
     void signalStrengthIsReportedInDecibelMilliwatts() {
         fixture.sendQuota("moduleWifiRssi", -57);
 
@@ -121,20 +177,22 @@ class StreamMicroInverterHandlerTest {
                 fixture.getStates("status#wifi-rssi"));
     }
 
+    private void setUpDeviceList() throws Exception {
+        when(fixture.api.getDeviceList()).thenReturn(DeviceHandlerFixture.deviceList(true));
+    }
+
+    private void useHandlerWithExpiredMessages() throws Exception {
+        fixture = new DeviceHandlerFixture<>(thing -> new StreamMicroInverterHandler(thing) {
+            @Override
+            protected int getMqttMessageTimeoutSeconds() {
+                return -1;
+            }
+        });
+        setUpDeviceList();
+    }
+
     private void assertState(ThingStatus status, boolean watchdogActive) {
         assertEquals(status, fixture.getStatus());
         assertEquals(watchdogActive, fixture.isWatchdogActive());
-    }
-
-    private void runDuringDeviceDataRequest(Runnable action) throws Exception {
-        when(fixture.api.getDeviceData(any())).thenAnswer(i -> {
-            runInOtherThread(action);
-            return null;
-        });
-    }
-
-    /** Fails instead of blocking if the action has to wait for a lock held by the calling thread. */
-    private static void runInOtherThread(Runnable action) throws Exception {
-        CompletableFuture.runAsync(action).get(10, TimeUnit.SECONDS);
     }
 }

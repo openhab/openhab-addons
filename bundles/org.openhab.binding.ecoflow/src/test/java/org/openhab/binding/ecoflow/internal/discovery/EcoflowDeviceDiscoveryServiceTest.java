@@ -51,6 +51,8 @@ class EcoflowDeviceDiscoveryServiceTest {
     @CsvSource(nullValues = "null", value = { //
             "BK01Z1234, null, STREAM Mikro-Wechselrichter-2013, stream-microinverter", //
             "BK01Z1234, null, STREAM AC Garage, stream-microinverter", //
+            "BK01Z1234, '', Garage, stream-microinverter", //
+            "XX1234, ' ', STREAM Max-1234, stream-max", //
             "XX1234, null, STREAM AC-1234, stream-ac", //
             "XX1234, null, STREAM AC Pro-1234, stream-pro", //
             "XX1234, DELTA 2, STREAM AC, delta2", //

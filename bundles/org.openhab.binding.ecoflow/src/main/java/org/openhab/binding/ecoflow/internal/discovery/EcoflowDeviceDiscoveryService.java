@@ -167,14 +167,14 @@ public class EcoflowDeviceDiscoveryService extends AbstractThingHandlerDiscovery
     }
 
     /**
-     * Determines the product name of a device. Newer devices (e.g. the STREAM series) don't report a product name
-     * in the device list, so fall back to the serial number prefix and then to the device name. The device name is
-     * localized by the EcoFlow app (e.g. 'STREAM Mikro-Wechselrichter-2013' for German accounts) and can be changed
-     * by the user, so it is only used if the serial number prefix is unknown.
+     * Determines the product name of a device. Newer devices (e.g. the STREAM series) report no product name or an
+     * empty one in the device list, so fall back to the serial number prefix and then to the device name. The device
+     * name is localized by the EcoFlow app (e.g. 'STREAM Mikro-Wechselrichter-2013' for German accounts) and can be
+     * changed by the user, so it is only used if the serial number prefix is unknown.
      */
     private Optional<String> resolveProductName(DeviceListResponseEntry device) {
         final String productName = device.productName;
-        if (productName != null) {
+        if (productName != null && !productName.isBlank()) {
             return Optional.of(productName);
         }
         Optional<String> bySerial = SERIAL_PREFIX_TO_PRODUCT_NAME.entrySet().stream()

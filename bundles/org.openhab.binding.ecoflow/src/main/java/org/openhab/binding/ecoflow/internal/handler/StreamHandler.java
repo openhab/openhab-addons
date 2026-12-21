@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -90,6 +91,18 @@ public class StreamHandler extends AbstractEcoflowHandler {
     protected void resetCachedState() {
         selfPoweredActive = false;
         aiScheduleActive = false;
+    }
+
+    @Override
+    protected void removeOutdatedValues(JsonObject snapshot, Set<String> newerIds) {
+        super.removeOutdatedValues(snapshot, newerIds);
+        // Only one mode can be active, so a newly activated mode also supersedes the flag of the other mode
+        if (newerIds.contains(KEY_AI_SCHEDULE_OPEN) && aiScheduleActive) {
+            snapshot.remove(KEY_SELF_POWERED_OPEN);
+        }
+        if (newerIds.contains(KEY_SELF_POWERED_OPEN) && selfPoweredActive) {
+            snapshot.remove(KEY_AI_SCHEDULE_OPEN);
+        }
     }
 
     @Override

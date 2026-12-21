@@ -20,9 +20,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -36,6 +38,7 @@ import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
@@ -55,31 +58,35 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
     static final String SERIAL = "SN123";
 
     final EcoflowApi api = mock(EcoflowApi.class);
+    final EcoflowApiHandler apiHandler = mock(EcoflowApiHandler.class);
     final T handler;
     private final List<Runnable> submittedTasks = new ArrayList<>();
     private final Map<String, List<State>> states = new HashMap<>();
-    private volatile ThingStatus status = ThingStatus.UNKNOWN;
-    private volatile boolean watchdogActive = false;
+    private final List<Runnable> watchdogChecks = new ArrayList<>();
+    private volatile ThingStatusInfo statusInfo = new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE,
+            null);
+    private volatile ThingStatus bridgeStatus = ThingStatus.ONLINE;
+    private volatile @Nullable ScheduledFuture<?> activeWatchdog = null;
 
     DeviceHandlerFixture(Function<Thing, T> handlerFactory) {
         ThingUID bridgeUID = new ThingUID("ecoflow", "ecoflow-api", "account");
         Thing thing = mock(Thing.class);
         when(thing.getUID()).thenReturn(new ThingUID("ecoflow", "device", SERIAL));
         when(thing.getBridgeUID()).thenReturn(bridgeUID);
-        when(thing.getStatus()).thenAnswer(i -> status);
+        when(thing.getStatus()).thenAnswer(i -> statusInfo.getStatus());
+        when(thing.getStatusInfo()).thenAnswer(i -> statusInfo);
         when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("serialNumber", SERIAL)));
         when(thing.getChannels()).thenReturn(List.of());
 
-        EcoflowApiHandler apiHandler = mock(EcoflowApiHandler.class);
         when(apiHandler.getApi()).thenReturn(api);
         Bridge bridge = mock(Bridge.class);
-        when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getStatus()).thenAnswer(i -> bridgeStatus);
         when(bridge.getHandler()).thenReturn(apiHandler);
 
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         when(callback.getBridge(any())).thenReturn(bridge);
         doAnswer(i -> {
-            status = ((ThingStatusInfo) i.getArgument(1)).getStatus();
+            statusInfo = i.getArgument(1);
             return null;
         }).when(callback).statusUpdated(any(), any());
         doAnswer(i -> {
@@ -106,10 +113,13 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
         when(scheduler.scheduleWithFixedDelay(any(), anyLong(), anyLong(), any())).thenAnswer(i -> {
             ScheduledFuture<?> future = mock(ScheduledFuture.class);
             when(future.cancel(anyBoolean())).thenAnswer(c -> {
-                watchdogActive = false;
+                if (future.equals(activeWatchdog)) {
+                    activeWatchdog = null;
+                }
                 return true;
             });
-            watchdogActive = true;
+            watchdogChecks.add(i.getArgument(0));
+            activeWatchdog = future;
             return future;
         });
         return scheduler;
@@ -133,16 +143,39 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
         handler.handleStatusMessage(json("{\"params\":{\"status\":" + (online ? 1 : 0) + "}}"));
     }
 
+    /** Returns the given data for the next request, after running the given action in another thread. */
+    void answerDeviceDataRequest(@Nullable String data, Runnable actionDuringRequest) throws Exception {
+        when(api.getDeviceData(any())).thenAnswer(i -> {
+            runInOtherThread(actionDuringRequest);
+            return data == null ? null : json(data);
+        });
+    }
+
+    /** Fails instead of blocking if the action has to wait for a lock held by the calling thread. */
+    static void runInOtherThread(Runnable action) throws Exception {
+        CompletableFuture.runAsync(action).get(10, TimeUnit.SECONDS);
+    }
+
     void sendQuota(String key, @Nullable Object value) {
         handler.handleQuotaMessage(json("{\"" + key + "\":" + value + "}"));
     }
 
     ThingStatus getStatus() {
-        return status;
+        return statusInfo.getStatus();
     }
 
     boolean isWatchdogActive() {
-        return watchdogActive;
+        return activeWatchdog != null;
+    }
+
+    /** Runs the check of the watchdog that was started as the n-th one. */
+    void runWatchdogCheck(int index) {
+        watchdogChecks.get(index).run();
+    }
+
+    void setBridgeStatus(ThingStatus status) {
+        bridgeStatus = status;
+        handler.bridgeStatusChanged(new ThingStatusInfo(status, ThingStatusDetail.NONE, null));
     }
 
     List<State> getStates(String channelId) {
