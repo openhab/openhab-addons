@@ -561,11 +561,12 @@ The `vacuum` handler decouples passive device status from imperative cleaning co
 | `clean_area`     | `cleaning_area_id(s)` | Clean specific room/zone IDs (colon-separated argument) |
 | `locate`         | —                     | Trigger audible locate signal on vacuum                 |
 
-#### Area Cleaning Example
+#### Area Cleaning
 
-To clean specific rooms, put a comma-separated list of Home Assistant area IDs after `clean_area:`.
+Before using `clean_area`, [map your vacuum's segments to Home Assistant areas](https://www.home-assistant.io/integrations/vacuum/#mapping-your-vacuum-areas-to-home-assistant-areas).
+Once configured, send `clean_area:<area-ids>` with a comma-separated list of Home Assistant area IDs:
 
-- `clean_area:kitchen,dining_room` - Cleans the designated areas
+- `clean_area:kitchen,dining_room` - Cleans the specified areas
 
 ---
 
