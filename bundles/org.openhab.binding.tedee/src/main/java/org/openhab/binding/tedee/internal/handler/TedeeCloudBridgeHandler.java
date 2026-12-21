@@ -69,6 +69,9 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     private volatile boolean disposed;
     private final AtomicBoolean deviceRefreshQueued = new AtomicBoolean();
     private volatile @Nullable ScheduledFuture<?> deviceRefreshJob;
+    private final Object refreshLock = new Object();
+    private boolean refreshRunning;
+    private boolean refreshRequested;
 
     private record KeypadRefreshSession(TedeeCloudApi api, Map<Integer, TedeeKeypadHandler> handlers) {
     }
@@ -112,9 +115,9 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         api = new TedeeCloudApi(client, cfg.personalAccessKey);
         registerChildKeypads();
 
-        scheduler.execute(this::check);
+        scheduler.execute(this::runRefresh);
 
-        job = scheduler.scheduleWithFixedDelay(this::check, cfg.pollInterval, cfg.pollInterval, TimeUnit.SECONDS);
+        job = scheduler.scheduleWithFixedDelay(this::runRefresh, cfg.pollInterval, cfg.pollInterval, TimeUnit.SECONDS);
     }
 
     private TedeeCloudApi apiOrThrow() {
@@ -225,6 +228,46 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         return api != null && getThing().getStatus() == ThingStatus.ONLINE;
     }
 
+    /**
+     * Runs a refresh unless one is already running, in which case that refresh runs once more after it finished.
+     *
+     * <p>
+     * Refreshes are serialized so that the response of an older refresh cannot overwrite the lock, keypad or
+     * bridge state already published by a newer one. No lock is held while the cloud requests are made.
+     */
+    private void runRefresh() {
+        synchronized (refreshLock) {
+            if (refreshRunning) {
+                refreshRequested = true;
+                return;
+            }
+            refreshRunning = true;
+        }
+
+        boolean finished = false;
+        try {
+            while (true) {
+                check();
+                synchronized (refreshLock) {
+                    if (disposed || !refreshRequested) {
+                        refreshRequested = false;
+                        refreshRunning = false;
+                        finished = true;
+                        return;
+                    }
+                    refreshRequested = false;
+                }
+            }
+        } finally {
+            if (!finished) {
+                synchronized (refreshLock) {
+                    refreshRequested = false;
+                    refreshRunning = false;
+                }
+            }
+        }
+    }
+
     private void check() {
         TedeeCloudApi currentApi = api;
 
@@ -234,9 +277,15 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
 
         try {
             List<TedeeLock> locks = currentApi.getLocks();
+            if (!isCurrentApi(currentApi)) {
+                return;
+            }
             updateStatus(ThingStatus.ONLINE);
             refreshKeypads(currentApi, locks);
         } catch (TedeeApiException e) {
+            if (!isCurrentApi(currentApi)) {
+                return;
+            }
             logger.warn("Tedee Cloud check failed: {}", e.getMessage());
 
             ThingStatusDetail detail = e.getStatus() == HttpStatus.UNAUTHORIZED_401
@@ -342,17 +391,10 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     }
 
     private void runDeviceRefresh() {
-        // Cleared before the requests so that a request arriving during this refresh queues another one.
+        // Cleared before the refresh so that a request arriving during this refresh queues another one.
         deviceRefreshQueued.set(false);
-        try {
-            TedeeCloudApi currentApi = api;
-            if (currentApi != null && !disposed && !registeredKeypads.isEmpty()) {
-                refreshKeypads(currentApi, currentApi.getLocks());
-            }
-        } catch (TedeeApiException e) {
-            logger.debug("Tedee Cloud lock refresh failed: {}", e.getMessage());
-        } catch (RuntimeException e) {
-            logger.error("Unexpected error during Tedee Cloud lock refresh", e);
+        if (!disposed && !registeredKeypads.isEmpty()) {
+            runRefresh();
         }
     }
 

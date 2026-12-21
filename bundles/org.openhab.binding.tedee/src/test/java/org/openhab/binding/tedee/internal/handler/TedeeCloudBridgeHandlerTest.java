@@ -149,11 +149,12 @@ class TedeeCloudBridgeHandlerTest {
             handler.initialize();
             TedeeKeypadHandler replacementHandler = mock(TedeeKeypadHandler.class);
             handler.registerKeypadHandler(456, replacementHandler);
-            assertTrue(newLockRequestStarted.await(5, TimeUnit.SECONDS));
 
+            // Refreshes are serialized, so the new session's refresh starts once the old one has finished.
             releaseOldKeypadRequest.countDown();
             assertTrue(oldKeypadRequestFinished.await(5, TimeUnit.SECONDS));
-            verify(replacementHandler, never()).updateKeypadData(any(), anyString());
+            assertTrue(newLockRequestStarted.await(5, TimeUnit.SECONDS));
+            verify(replacementHandler, never()).updateKeypadData(any(), any());
 
             releaseNewLockRequest.countDown();
         } finally {
@@ -228,6 +229,52 @@ class TedeeCloudBridgeHandlerTest {
 
             verify(keypad, timeout(5000).times(2)).updateKeypadData(any(), any());
         } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void shouldNotStartRefreshWhileAnotherIsInFlight() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        Request locksRequest = mock(Request.class, RETURNS_SELF);
+        Request keypadsRequest = mock(Request.class, RETURNS_SELF);
+        ContentResponse locksResponse = response(HttpStatus.OK_200,
+                "{\"result\":[{\"id\":123,\"name\":\"Front door\"}]}");
+        ContentResponse keypadsResponse = response(HttpStatus.OK_200,
+                "{\"result\":[{\"id\":456,\"isConnected\":true}]}");
+        CountDownLatch firstKeypadRequestStarted = new CountDownLatch(1);
+        CountDownLatch releaseFirstKeypadRequest = new CountDownLatch(1);
+        AtomicInteger keypadRequestCount = new AtomicInteger();
+        when(client.newRequest(LOCKS_URL)).thenReturn(locksRequest);
+        when(client.newRequest(KEYPADS_URL)).thenReturn(keypadsRequest);
+        when(locksRequest.send()).thenReturn(locksResponse);
+        when(keypadsRequest.send()).thenAnswer(invocation -> {
+            if (keypadRequestCount.incrementAndGet() == 1) {
+                firstKeypadRequestStarted.countDown();
+                releaseFirstKeypadRequest.await(10, TimeUnit.SECONDS);
+            }
+            return keypadsResponse;
+        });
+        TedeeKeypadHandler keypad = mock(TedeeKeypadHandler.class);
+
+        TestableTedeeCloudBridgeHandler handler = handler(client);
+        handler.registerKeypadHandler(456, keypad);
+        try {
+            handler.initialize();
+            assertTrue(firstKeypadRequestStarted.await(5, TimeUnit.SECONDS));
+
+            handler.refreshDevices();
+            handler.refreshDevices();
+
+            // The queued refresh is due after 500 ms; it must wait for the refresh in flight.
+            verify(client, after(2000).times(1)).newRequest(LOCKS_URL);
+
+            releaseFirstKeypadRequest.countDown();
+
+            verify(keypad, timeout(5000).times(2)).updateKeypadData(any(), any());
+            verify(client, after(1000).times(2)).newRequest(LOCKS_URL);
+        } finally {
+            releaseFirstKeypadRequest.countDown();
             handler.dispose();
         }
     }
