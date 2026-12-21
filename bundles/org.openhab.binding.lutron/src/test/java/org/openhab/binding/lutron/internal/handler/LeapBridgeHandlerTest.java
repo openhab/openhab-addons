@@ -457,18 +457,12 @@ class LeapBridgeHandlerTest {
     }
 
     @Test
-    void outputCommandDuringReconnectGoesToTheZoneOfTheNewDeviceList() throws Exception {
+    void outputCommandDuringReconnectIsSentOnTheNextConnection() throws Exception {
         BlockingQueue<String> firstRequests = new LinkedBlockingQueue<>();
         PipedOutputStream first = addConnection(false, recordRequests(firstRequests));
         BlockingQueue<String> recoveredRequests = new LinkedBlockingQueue<>();
         PipedOutputStream recovered = addConnection(false, recordRequests(recoveredRequests));
-        handler.initialize();
-        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
-        nextTask(0, TimeUnit.MINUTES).command().run();
-        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
-        awaitRequest(firstRequests, Request.getProject());
-        first.write(CASETA_STARTUP_RESPONSES.getBytes(StandardCharsets.UTF_8));
-        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        startCaseta(first, firstRequests);
 
         first.close();
         assertLostConnection();
@@ -476,10 +470,43 @@ class LeapBridgeHandlerTest {
                 OutputCommand.ACTION_ZONELEVEL, 75, null, null));
         nextTask(0, TimeUnit.MINUTES).command().run();
         assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
-        awaitRequest(recoveredRequests, Request.getProject());
-        recovered.write(CASETA_STARTUP_RESPONSES.replace("/zone/2", "/zone/7").getBytes(StandardCharsets.UTF_8));
 
-        awaitRequest(recoveredRequests, Request.goToLevel(7, 75));
+        awaitRequest(recoveredRequests, Request.goToLevel(2, 75));
+        recovered.write(CASETA_STARTUP_RESPONSES.getBytes(StandardCharsets.UTF_8));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    void outputCommandBetweenDisposeAndInitializeIsNotSent() throws Exception {
+        BlockingQueue<String> firstRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream first = addConnection(false, recordRequests(firstRequests));
+        BlockingQueue<String> nextRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream next = addConnection(false, recordRequests(nextRequests));
+        startCaseta(first, firstRequests);
+
+        // An edit of the bridge Thing can point it to another processor, where zone 2 belongs to another device
+        handler.dispose();
+        handler.sendCommand(new OutputCommand(TargetType.SWITCH, LutronOperation.EXECUTE, 4,
+                OutputCommand.ACTION_ZONELEVEL, 75, null, null));
+        startCaseta(next, nextRequests);
+        handler.sendCommand(new LeapCommand(Request.ping()));
+
+        List<String> sent = new ArrayList<>();
+        do {
+            String request = nextRequests.poll(5, TimeUnit.SECONDS);
+            assertNotNull(request, "Missing ping");
+            sent.add(request);
+        } while (!Request.ping().equals(sent.get(sent.size() - 1)));
+        assertFalse(sent.stream().anyMatch(request -> request.contains("GoToLevel")), sent::toString);
+    }
+
+    private void startCaseta(PipedOutputStream hub, BlockingQueue<String> requests) throws Exception {
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+        hub.write(CASETA_STARTUP_RESPONSES.getBytes(StandardCharsets.UTF_8));
         assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
     }
 
