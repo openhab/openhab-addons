@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.events.Event;
@@ -28,13 +29,15 @@ import org.openhab.core.events.EventFilter;
 import org.openhab.io.neeo.internal.servletservices.ServletService;
 import org.slf4j.LoggerFactory;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Tests that {@link AbstractServlet#doPost} logs the post body at DEBUG and still hands the full body to the service.
- * DEBUG is enabled for {@link AbstractServlet} in simplelogger.properties.
+ * Tests that {@link AbstractServlet#doPost} logs the post body at DEBUG and still hands the full body to the service,
+ * and passes the original request to the service when DEBUG is off.
  *
  * @author Mark Herwege - Initial contribution
  */
@@ -47,6 +50,8 @@ public class AbstractServletTest {
     private static class TestService implements ServletService {
         @Nullable
         String body;
+        @Nullable
+        HttpServletRequest request;
         boolean useStream;
 
         @Override
@@ -60,6 +65,7 @@ public class AbstractServletTest {
 
         @Override
         public void handlePost(HttpServletRequest req, String[] paths, HttpServletResponse resp) throws IOException {
+            request = req;
             if (useStream) {
                 body = new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             } else {
@@ -86,15 +92,21 @@ public class AbstractServletTest {
     private final AbstractServlet servlet = new AbstractServlet(mock(ServiceContext.class), "/neeo", service) {
         private static final long serialVersionUID = 1L;
     };
+    private final Logger servletLogger = (Logger) LoggerFactory.getLogger(AbstractServlet.class);
 
     private static HttpServletRequest request(String pathInfo, String body) throws IOException {
         return TestRequests.request(pathInfo, body.getBytes(StandardCharsets.UTF_8), null);
     }
 
     @BeforeEach
-    public void debugIsEnabled() {
-        // the regression only shows with DEBUG logging, see src/test/resources/simplelogger.properties
-        assertTrue(LoggerFactory.getLogger(AbstractServlet.class).isDebugEnabled());
+    public void enableDebug() {
+        // the regression only shows with DEBUG logging
+        servletLogger.setLevel(Level.DEBUG);
+    }
+
+    @AfterEach
+    public void resetLevel() {
+        servletLogger.setLevel(null);
     }
 
     @Test
@@ -120,6 +132,17 @@ public class AbstractServletTest {
         servlet.doPost(request("/neeostatus/updatedevice", body), mock(HttpServletResponse.class));
 
         assertEquals(body, service.body);
+    }
+
+    @Test
+    public void originalRequestIsPassedWhenDebugIsOff() throws IOException, ServletException {
+        servletLogger.setLevel(Level.INFO);
+        final HttpServletRequest req = request("/neeostatus/updatedevice", BODY);
+
+        servlet.doPost(req, mock(HttpServletResponse.class));
+
+        assertSame(req, service.request);
+        assertEquals(BODY, service.body);
     }
 
     @Test
