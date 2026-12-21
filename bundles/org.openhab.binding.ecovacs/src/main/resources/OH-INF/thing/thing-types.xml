@@ -321,6 +321,7 @@
 		<tags>
 			<point>Control</point>
 		</tags>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="work-mode">

@@ -46,6 +46,7 @@ import com.google.gson.JsonObject;
 class CurrentMap {
     private List<SavedMap> savedMaps = List.of();
     private String mapId = "";
+    private final Object refreshLock = new Object();
     private @Nullable MapRenderer renderer;
     private List<MapRoom> rooms = List.of();
     private List<List<MapPoint>> virtualWalls = List.of();
@@ -67,45 +68,48 @@ class CurrentMap {
      * @throws EcovacsApiException if the device rejects the query of its saved maps, which keeps the known data
      */
     boolean refreshLayout(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
-        List<SavedMap> savedMaps = Objects.requireNonNull(device.sendCommand(new GetSavedMapsCommand())
-                .orElseThrow(() -> new EcovacsApiException("Saved maps query was rejected")));
-        SavedMap activeMap = savedMaps.stream().filter(SavedMap::active).findFirst().orElse(null);
-        if (activeMap == null) {
-            synchronized (this) {
-                this.savedMaps = savedMaps;
-                clearMapData();
-            }
-            return false;
-        }
-        String mapId = activeMap.id();
-        final MapRenderer renderer;
-        final List<MapRoom> rooms;
-        final List<List<MapPoint>> virtualWalls;
-        try {
-            renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)), activeMap.angle());
-            rooms = device.sendCommand(new GetMapRoomsCommand(mapId));
-            virtualWalls = device.sendCommand(new GetVirtualWallsCommand(mapId));
-        } catch (EcovacsApiException e) {
-            synchronized (this) {
-                this.savedMaps = savedMaps;
-                if (!mapId.equals(this.mapId)) {
+        // overlapping polls must not commit an older map after a newer one, e.g. after switching the map
+        synchronized (refreshLock) {
+            List<SavedMap> savedMaps = Objects.requireNonNull(device.sendCommand(new GetSavedMapsCommand())
+                    .orElseThrow(() -> new EcovacsApiException("Saved maps query was rejected")));
+            SavedMap activeMap = savedMaps.stream().filter(SavedMap::active).findFirst().orElse(null);
+            if (activeMap == null) {
+                synchronized (this) {
+                    this.savedMaps = savedMaps;
                     clearMapData();
                 }
+                return false;
             }
-            throw e;
-        }
-        synchronized (this) {
-            if (!mapId.equals(this.mapId)) {
-                // positions and trace belong to the previous map
-                clearMapData();
+            String mapId = activeMap.id();
+            final MapRenderer renderer;
+            final List<MapRoom> rooms;
+            final List<List<MapPoint>> virtualWalls;
+            try {
+                renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)), activeMap.angle());
+                rooms = device.sendCommand(new GetMapRoomsCommand(mapId));
+                virtualWalls = device.sendCommand(new GetVirtualWallsCommand(mapId));
+            } catch (EcovacsApiException e) {
+                synchronized (this) {
+                    this.savedMaps = savedMaps;
+                    if (!mapId.equals(this.mapId)) {
+                        clearMapData();
+                    }
+                }
+                throw e;
             }
-            this.savedMaps = savedMaps;
-            this.mapId = mapId;
-            this.renderer = renderer;
-            this.rooms = rooms;
-            this.virtualWalls = virtualWalls;
+            synchronized (this) {
+                if (!mapId.equals(this.mapId)) {
+                    // positions and trace belong to the previous map
+                    clearMapData();
+                }
+                this.savedMaps = savedMaps;
+                this.mapId = mapId;
+                this.renderer = renderer;
+                this.rooms = rooms;
+                this.virtualWalls = virtualWalls;
+            }
+            return true;
         }
-        return true;
     }
 
     private synchronized void clearMapData() {
