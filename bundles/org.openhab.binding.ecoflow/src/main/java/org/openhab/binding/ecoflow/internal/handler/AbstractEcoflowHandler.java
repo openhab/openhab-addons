@@ -62,7 +62,12 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
     private final Map<String, ChannelMapping> mappingsByListId = new HashMap<>();
     private final Map<String, Map<String, ChannelMapping>> mappingsByMqttId = new HashMap<>();
     private final Map<String, Instant> mqttMessageTimestampsByGroup = new HashMap<>();
+
+    // Guards all status, channel state and watchdog transitions. The generation is incremented whenever work that was
+    // started earlier (e.g. a pending API request) must no longer be applied. Must not be held during API requests.
+    private final Object lifecycleLock = new Object();
     private boolean disposed = false;
+    private int lifecycleGeneration = 0;
 
     private static final int DEFAULT_MQTT_MESSAGE_TIMEOUT_SECONDS = 5 * 60;
 
@@ -122,7 +127,7 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
             logger.debug("Bridge unavailable while initializing Thing: {}", thing.getUID());
             return;
         }
-        synchronized (mqttMessageTimestampsByGroup) {
+        synchronized (lifecycleLock) {
             disposed = false;
         }
         serialNumber = getConfigAs(EcoflowDeltaConfiguration.class).serialNumber;
@@ -145,10 +150,14 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
     public void dispose() {
         super.dispose();
         initTask.cancel();
-        synchronized (mqttMessageTimestampsByGroup) {
+        synchronized (lifecycleLock) {
             disposed = true;
+            lifecycleGeneration++;
             mqttMessageWatchdogTask.cancel();
-            mqttMessageTimestampsByGroup.clear();
+            synchronized (mqttMessageTimestampsByGroup) {
+                mqttMessageTimestampsByGroup.clear();
+            }
+            resetCachedState();
         }
     }
 
@@ -168,22 +177,34 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
         }
 
         final EcoflowApi api = apiHandler.getApi();
+        final int generation = getLifecycleGeneration();
         try {
             Optional<DeviceListResponseEntry> deviceStatusOpt = api.getDeviceList().stream()
                     .filter(d -> d.serialNumber.equals(serialNumber)).findFirst();
             if (!deviceStatusOpt.isPresent()) {
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-device-not-present");
+                updateErrorStatus(generation, ThingStatusDetail.CONFIGURATION_ERROR,
+                        "@text/offline.config-error-device-not-present");
                 return;
             }
 
             DeviceListResponseEntry deviceStatus = deviceStatusOpt.get();
-            initializeChannelStates(api, deviceStatus.isOnline());
+            initializeChannelStates(api, deviceStatus.isOnline(), generation);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ConfigurationException e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getRawMessage());
+            updateErrorStatus(generation, ThingStatusDetail.CONFIGURATION_ERROR, e.getRawMessage());
         } catch (EcoflowApiException e) {
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            updateErrorStatus(generation, ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+        }
+    }
+
+    /**
+     * Called right before subscribing to the MQTT topics of the device, i.e. before any data of the new connection
+     * arrives.
+     */
+    public void handleMqttSubscribing() {
+        synchronized (lifecycleLock) {
+            resetCachedState();
         }
     }
 
@@ -192,6 +213,14 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
     }
 
     public void handleQuotaMessage(JsonObject payload) {
+        synchronized (lifecycleLock) {
+            if (!disposed) {
+                processQuotaMessage(payload);
+            }
+        }
+    }
+
+    private void processQuotaMessage(JsonObject payload) {
         final JsonObject params = extractParamsFromQuotaMessage(payload);
         if (params == null) {
             logger.warn("{}: No parameters in quota message payload: {}", serialNumber, payload);
@@ -215,12 +244,20 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
         @Nullable
         EcoflowApiHandler apiHandler = getApiHandler();
         if (apiHandler != null) {
+            // The status message is more recent than the result of any request that is still pending
+            final int generation = startNewLifecycleGeneration();
             try {
-                initializeChannelStates(apiHandler.getApi(), online);
+                initializeChannelStates(apiHandler.getApi(), online, generation);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (EcoflowApiException e) {
                 logger.warn("{}: Could not update thing state after status message {}", serialNumber, payload, e);
+                // A pending initialization was invalidated above, so make sure it's done again
+                synchronized (lifecycleLock) {
+                    if (isCurrentGeneration(generation)) {
+                        initTask.submit();
+                    }
+                }
             }
         }
     }
@@ -236,39 +273,82 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
         return payload.getAsJsonObject("params");
     }
 
-    private void initializeChannelStates(EcoflowApi api, boolean online)
-            throws EcoflowApiException, InterruptedException {
-        if (online) {
-            final JsonObject data = api.getDeviceData(serialNumber);
-            logger.trace("{}: Update channel states from JSON data {}", serialNumber, data);
+    /**
+     * Discards state that was cached from previously received data. Called when the device goes offline and before
+     * subscribing to its MQTT topics.
+     */
+    protected void resetCachedState() {
+    }
 
-            if (data != null) {
-                updateStatesFromJson(data, mappingsByListId);
+    private int getLifecycleGeneration() {
+        synchronized (lifecycleLock) {
+            return lifecycleGeneration;
+        }
+    }
+
+    private int startNewLifecycleGeneration() {
+        synchronized (lifecycleLock) {
+            return ++lifecycleGeneration;
+        }
+    }
+
+    private boolean isCurrentGeneration(int generation) {
+        return !disposed && generation == lifecycleGeneration;
+    }
+
+    private void updateErrorStatus(int generation, ThingStatusDetail detail, @Nullable String message) {
+        synchronized (lifecycleLock) {
+            if (isCurrentGeneration(generation)) {
+                updateStatus(detail, message);
             }
-            // Some devices (e.g. STREAM micro inverter) return no data here and only report via MQTT.
-            // The cloud reports the device as online though, so reflect that and rely on the stale
-            // message watchdog regardless of the 'get all quota' result.
-            setOnlineAndStartWatchdog();
-        } else {
-            for (Channel channel : getThing().getChannels()) {
-                updateState(channel.getUID(), UnDefType.NULL);
+        }
+    }
+
+    private void initializeChannelStates(EcoflowApi api, boolean online, int generation)
+            throws EcoflowApiException, InterruptedException {
+        final JsonObject data = online ? api.getDeviceData(serialNumber) : null;
+
+        synchronized (lifecycleLock) {
+            if (!isCurrentGeneration(generation)) {
+                logger.debug("{}: Ignoring outdated device status (online: {})", serialNumber, online);
+                return;
             }
-            mqttMessageWatchdogTask.cancel();
-            updateStatus(ThingStatus.OFFLINE);
+            if (online) {
+                logger.trace("{}: Update channel states from JSON data {}", serialNumber, data);
+                if (data != null) {
+                    updateStatesFromJson(data, mappingsByListId);
+                }
+                // Some devices (e.g. STREAM micro inverter) return no data here and only report via MQTT.
+                // The cloud reports the device as online though, so reflect that and rely on the stale
+                // message watchdog regardless of the 'get all quota' result.
+                setOnlineAndStartWatchdog();
+            } else {
+                lifecycleGeneration++;
+                mqttMessageWatchdogTask.cancel();
+                resetCachedState();
+                for (Channel channel : getThing().getChannels()) {
+                    updateState(channel.getUID(), UnDefType.NULL);
+                }
+                updateStatus(ThingStatus.OFFLINE);
+            }
         }
     }
 
     /**
-     * Sets the thing online and starts monitoring the MQTT messages, unless the handler was disposed in the meantime.
+     * Sets the thing online if it is not online yet, because a received quota message proves that the device is online.
      */
-    protected void setOnlineAndStartWatchdog() {
-        synchronized (mqttMessageTimestampsByGroup) {
-            if (disposed) {
-                return;
+    protected void handleOnlineByQuotaMessage() {
+        synchronized (lifecycleLock) {
+            if (!disposed && getThing().getStatus() != ThingStatus.ONLINE) {
+                lifecycleGeneration++;
+                setOnlineAndStartWatchdog();
             }
-            initMqttMessageTimestamps();
-            mqttMessageWatchdogTask.scheduleRecurring(2, TimeUnit.MINUTES, false);
         }
+    }
+
+    private void setOnlineAndStartWatchdog() {
+        initMqttMessageTimestamps();
+        mqttMessageWatchdogTask.scheduleRecurring(2, TimeUnit.MINUTES, false);
         updateStatus(ThingStatus.ONLINE);
     }
 

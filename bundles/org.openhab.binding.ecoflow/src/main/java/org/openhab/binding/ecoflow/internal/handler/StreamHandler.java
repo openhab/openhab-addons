@@ -86,6 +86,12 @@ public class StreamHandler extends AbstractEcoflowHandler {
     }
 
     @Override
+    protected void resetCachedState() {
+        selfPoweredActive = false;
+        aiScheduleActive = false;
+    }
+
+    @Override
     protected void updateStatesFromJson(JsonObject json, Map<String, ChannelMapping> mappings) {
         super.updateStatesFromJson(json, mappings);
         updateOperatingMode(json);
@@ -93,9 +99,9 @@ public class StreamHandler extends AbstractEcoflowHandler {
 
     /**
      * The operating mode is reported as one flag per mode. Incremental updates may only contain the changed flags, so
-     * the last known values need to be remembered.
+     * the last known values of the current connection need to be remembered.
      */
-    private synchronized void updateOperatingMode(JsonObject json) {
+    private void updateOperatingMode(JsonObject json) {
         final JsonElement selfPowered = json.get(KEY_SELF_POWERED_OPEN);
         final JsonElement aiSchedule = json.get(KEY_AI_SCHEDULE_OPEN);
         if (selfPowered == null && aiSchedule == null) {

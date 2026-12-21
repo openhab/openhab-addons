@@ -25,7 +25,6 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Thing;
-import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.types.Command;
 
 import com.google.gson.JsonObject;
@@ -71,9 +70,7 @@ public class StreamMicroInverterHandler extends AbstractEcoflowHandler {
     @Override
     protected @Nullable JsonObject extractParamsFromQuotaMessage(JsonObject payload) {
         // 'Get all quota' returns no data for this device, so a quota message also proves it is online
-        if (getThing().getStatus() != ThingStatus.ONLINE) {
-            setOnlineAndStartWatchdog();
-        }
+        handleOnlineByQuotaMessage();
         return payload;
     }
 
