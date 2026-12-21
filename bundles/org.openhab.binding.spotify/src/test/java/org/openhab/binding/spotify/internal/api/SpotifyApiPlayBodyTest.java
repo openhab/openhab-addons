@@ -32,18 +32,20 @@ import com.google.gson.JsonParser;
 @NonNullByDefault
 public class SpotifyApiPlayBodyTest {
 
-    private @NonNullByDefault({}) Locale defaultLocale;
+    private Locale defaultLocale = Locale.ROOT;
 
     @BeforeEach
+    @SuppressWarnings("PMD.SetDefaultLocale") // The regression only shows under a locale with non-ASCII digits
     public void setUp() {
-        defaultLocale = Locale.getDefault();
+        defaultLocale = Locale.getDefault(Locale.Category.FORMAT);
         // A locale whose default digits (Arabic-Indic) are not valid in JSON numbers
-        Locale.setDefault(Locale.forLanguageTag("ar-EG"));
+        Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG"));
     }
 
     @AfterEach
+    @SuppressWarnings("PMD.SetDefaultLocale")
     public void tearDown() {
-        Locale.setDefault(defaultLocale);
+        Locale.setDefault(Locale.Category.FORMAT, defaultLocale);
     }
 
     @Test
