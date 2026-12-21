@@ -35,6 +35,7 @@ import org.openhab.binding.tedee.internal.configuration.TedeeCloudConfiguration;
 import org.openhab.binding.tedee.internal.discovery.TedeeCloudDiscoveryService;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
@@ -109,6 +110,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         }
 
         api = new TedeeCloudApi(client, cfg.personalAccessKey);
+        registerChildKeypads();
 
         scheduler.execute(this::check);
 
@@ -295,6 +297,22 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         api = null;
         registeredKeypads.clear();
         super.dispose();
+    }
+
+    /**
+     * Registers the handlers of keypads that are already initialized. When the bridge configuration changes, the
+     * framework disposes and initializes this handler again while its child handlers stay initialized, so they do
+     * not register themselves again.
+     */
+    private void registerChildKeypads() {
+        for (Thing child : getThing().getThings()) {
+            if (child.getHandler() instanceof TedeeKeypadHandler keypadHandler) {
+                int keypadId = keypadHandler.getKeypadId();
+                if (keypadId > 0) {
+                    registerKeypadHandler(keypadId, keypadHandler);
+                }
+            }
+        }
     }
 
     void registerKeypadHandler(int keypadId, TedeeKeypadHandler handler) {

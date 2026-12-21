@@ -37,7 +37,7 @@ import org.openhab.core.types.UnDefType;
  */
 @NonNullByDefault
 public class TedeeKeypadHandler extends BaseThingHandler {
-    private int keypadId;
+    private volatile int keypadId;
     private volatile boolean disposed;
 
     public TedeeKeypadHandler(Thing thing) {

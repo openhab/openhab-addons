@@ -26,6 +26,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -38,6 +39,7 @@ import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.tedee.internal.configuration.TedeeCloudConfiguration;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 
 /**
@@ -200,6 +202,31 @@ class TedeeCloudBridgeHandlerTest {
             // additional refresh run so that it would be counted.
             verify(keypad, timeout(5000).times(2)).updateKeypadData(any(), any());
             verify(keypad, after(2000).times(2)).updateKeypadData(any(), any());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void shouldKeepPollingInitializedKeypadsAfterBridgeReinitialization() throws Exception {
+        HttpClient client = clientReturning("{\"result\":[{\"id\":456,\"isConnected\":true}]}");
+        TedeeKeypadHandler keypad = mock(TedeeKeypadHandler.class);
+        when(keypad.getKeypadId()).thenReturn(456);
+        Thing keypadThing = mock(Thing.class);
+        when(keypadThing.getHandler()).thenReturn(keypad);
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getThings()).thenReturn(List.of(keypadThing));
+
+        TestableTedeeCloudBridgeHandler handler = new TestableTedeeCloudBridgeHandler(bridge, client);
+        try {
+            handler.initialize();
+            verify(keypad, timeout(5000)).updateKeypadData(any(), any());
+
+            // A configuration change disposes and initializes the bridge handler, but not its children.
+            handler.dispose();
+            handler.initialize();
+
+            verify(keypad, timeout(5000).times(2)).updateKeypadData(any(), any());
         } finally {
             handler.dispose();
         }
