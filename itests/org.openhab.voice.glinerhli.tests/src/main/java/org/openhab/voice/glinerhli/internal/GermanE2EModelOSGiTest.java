@@ -165,6 +165,17 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                         new StringType("FM")), //
                 command("Pausiere den Lautsprecher im Büro", "Office_Speaker_Playback", PlayPauseType.PAUSE), //
                 command("Spiele die Musik in der Küche ab", "Kitchen_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Spiel Musik in der Küche", "Kitchen_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Spiel etwas Musik in der Küche", "Kitchen_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Kannst du die Musik im Büro abspielen", "Office_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Spiel meine Musik in der Küche", "Kitchen_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Spiel die Musik im Büro wieder ab", "Office_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Spiel Top Hits in der Küche", "Kitchen_Speaker_Favorite", new StringType("fav1")), //
+                command("Spiele Morning Jazz auf dem Lautsprecher in der Küche", "Kitchen_Speaker_Favorite",
+                        new StringType("fav2")), //
+                commandIn("gOffice", "Spiel Top Hits", "Office_Speaker_Favorite", new StringType("fav1")), //
+                command("Hör auf, in der Küche Musik zu spielen", "Kitchen_Speaker_Playback", PlayPauseType.PAUSE), //
+                commandIn("gKitchen", "Spiel Top Hits hier", "Kitchen_Speaker_Favorite", new StringType("fav1")), //
                 command("Nächster Titel in der Küche", "Kitchen_Speaker_Playback", NextPreviousType.NEXT), //
                 command("Vorheriger Titel im Büro", "Office_Speaker_Playback", NextPreviousType.PREVIOUS), //
                 command("Stell die Lautstärke im Büro auf 50 Prozent", "Office_Speaker_Volume",
@@ -391,6 +402,11 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Was kommt heute im Fernsehen?"), //
                 reject("Schalte die Spülmaschine ein"), //
                 reject("Spiele Bohemian Rhapsody"), //
+                reject("Spiel Taylor Swift auf dem Lautsprecher in der Küche"), //
+                reject("Spiel Musik von Taylor Swift im Büro"), //
+                reject("Spiel Taylor Swift auf allen Lautsprechern"), //
+                reject("Spiel Top Hits auf allen Lautsprechern"), //
+                reject("Spiel Morning Jazz im Büro"), //
                 reject("Starte den Staubsauger"), //
                 reject("Stell den Backofen auf 200 Grad"), //
                 reject("Öffne die Garagentür"), //

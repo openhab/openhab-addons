@@ -70,6 +70,7 @@ import org.openhab.voice.glinerhli.internal.item.ItemSupport;
 import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
 import org.openhab.voice.glinerhli.internal.mapping.CommandMapper;
 import org.openhab.voice.glinerhli.internal.model.ModelManager;
+import org.openhab.voice.glinerhli.internal.retrieval.PlayOption;
 import org.openhab.voice.glinerhli.internal.retrieval.ScoredItem;
 import org.openhab.voice.glinerhli.internal.retrieval.SemanticItemIndex;
 import org.osgi.framework.BundleContext;
@@ -431,6 +432,16 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             }
             float similarityThreshold = (float) currentConfig.similarityThreshold;
             if (matches.isEmpty() || matches.getFirst().score() < similarityThreshold) {
+                // A play request may name an option of the player's equipment instead, e.g. a favorite station
+                PlayOption playOption = parsed.intent() == Intent.PLAY
+                        ? engines.itemIndex().findPlayOption(parsed, text, locale, speakerLocation)
+                        : null;
+                if (playOption != null) {
+                    logger.debug("Play option for '{}': {} of {}", text, playOption.label(),
+                            playOption.item().getName());
+                    return new Retrieval(new ParsedUtterance(Intent.SET_VALUE, parsed.intentScore(), parsed.device(),
+                            parsed.location(), playOption.label(), false), List.of(playOption.item()));
+                }
                 Retrieval inRoom = speakerLocation != null
                         ? retrieveMediaInLocation(locale, text, parsed, speakerLocation, engines)
                         : null;

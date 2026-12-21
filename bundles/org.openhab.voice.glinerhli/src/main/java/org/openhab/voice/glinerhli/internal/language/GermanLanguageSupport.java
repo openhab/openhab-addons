@@ -74,7 +74,7 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
                 entry(Intent.TOGGLE, keywords("umschalt\\w*|wechsel\\w*")), //
                 entry(Intent.STOP, keywords("stopp?\\w*|anhalt\\w*|halt")), //
                 entry(Intent.PAUSE, keywords("paus\\w*")), //
-                entry(Intent.PLAY, keywords("abspiel\\w*|fortsetz\\w*|weiterspiel\\w*|wiedergabe")), //
+                entry(Intent.PLAY, keywords("spiel|spiele|abspiel\\w*|fortsetz\\w*|weiterspiel\\w*|wiedergabe")), //
                 entry(Intent.NEXT, keywords("nächst\\w*|naechst\\w*|überspring\\w*|ueberspring\\w*|weiter")), //
                 entry(Intent.PREVIOUS, keywords("vorherig\\w*|zurück|zurueck")), //
                 entry(Intent.OPEN, keywords("öffn\\w*|oeffn\\w*|aufmach\\w*|auf")), //
@@ -329,14 +329,15 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             Map.entry("laut", Set.of("volume")));
 
     /**
-     * Function words, which neither name a target nor make a state query about something else.
+     * Words that name nothing to control, query or play, e.g. "der" or "etwas".
      */
     private static final Set<String> STOP_WORDS = Set.of("im", "der", "die", "das", "dem", "den", "des", "ein", "eine",
             "einen", "einer", "am", "auf", "und", "wie", "was", "wer", "wann", "wo", "welche", "welcher", "welches",
             "ist", "sind", "war", "gibt", "haben", "hat", "wir", "uns", "unser", "unsere", "läuft", "laeuft", "gerade",
             "aktuell", "jetzt", "heute", "noch", "mal", "denn", "eigentlich", "hoch", "viel", "sag", "zeig", "ob",
             "offen", "geschlossen", "schalte", "dimme", "stell", "alle", "in", "es", "ich", "mir", "mich", "von",
-            "bitte", "hier", "dieser", "diese", "dieses", "diesem", "diesen");
+            "bitte", "hier", "dieser", "diese", "dieses", "diesem", "diesen", "etwas", "ab", "wieder", "mein", "meine",
+            "meinen", "du", "kannst", "könntest", "koenntest", "spielen");
 
     private static final Set<String> SPEAKER_ROOM_PHRASES = Set.of("hier", "hier drin", "hier drinnen", "dieser raum",
             "diesem raum", "in diesem raum", "dieses zimmer", "diesem zimmer", "in diesem zimmer");

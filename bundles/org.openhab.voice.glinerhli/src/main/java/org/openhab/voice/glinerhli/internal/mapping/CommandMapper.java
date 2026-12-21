@@ -665,7 +665,8 @@ public class CommandMapper {
 
     /**
      * Formats a concise spoken confirmation after dispatching one or more commands.
-     * A new value is said the same way as the state of the first Item, e.g. "30%".
+     * A new value is said by the label of the first Item's command option for it, e.g. "Morning Jazz", otherwise the
+     * same way as its state, e.g. "30%".
      */
     public String formatCommandConfirmation(List<Item> items, Command command, Locale locale, ZoneId zoneId) {
         String names = items.stream().map(ItemSupport::displayName).reduce((a, b) -> a + ", " + b).orElse("");
@@ -689,7 +690,8 @@ public class CommandMapper {
             // HSBType is a PercentType. Its value would be spoken as the brightness.
             case HSBType color -> i18n.getText(locale, "glinerhli.confirm.color", "Changed the color of {0}.", names);
             case State state -> i18n.getText(locale, "glinerhli.confirm.set", "Set {0} to {1}.", names,
-                    formatLocalizedStateValue(items.getFirst(), state, locale, zoneId, i18n));
+                    Objects.requireNonNullElseGet(commandOptionLabel(items.getFirst(), command, locale),
+                            () -> formatLocalizedStateValue(items.getFirst(), state, locale, zoneId, i18n)));
             default -> i18n.getText(locale, "glinerhli.confirm.set", "Set {0} to {1}.", names, command.toFullString());
         };
     }
@@ -706,5 +708,23 @@ public class CommandMapper {
                 || command instanceof PlayPauseType || command instanceof NextPreviousType
                 || command instanceof IncreaseDecreaseType || command instanceof PercentType
                 || (command instanceof QuantityType<?> quantity && Units.PERCENT.equals(quantity.getUnit()));
+    }
+
+    /**
+     * Returns the label of the item's command option for the command, e.g. "Morning Jazz" for "fav1", or
+     * {@code null} if it has none. State options are spoken by {@link #formatLocalizedStateValue}.
+     */
+    private static @Nullable String commandOptionLabel(Item item, Command command, Locale locale) {
+        CommandDescription cmdDesc = item.getCommandDescription(locale);
+        if (cmdDesc != null) {
+            String value = command.toFullString();
+            for (CommandOption option : cmdDesc.getCommandOptions()) {
+                String label = option.getLabel();
+                if (label != null && !label.isBlank() && option.getCommand().equals(value)) {
+                    return label.trim();
+                }
+            }
+        }
+        return null;
     }
 }

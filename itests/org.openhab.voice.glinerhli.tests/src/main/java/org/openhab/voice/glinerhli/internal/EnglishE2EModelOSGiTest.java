@@ -172,6 +172,19 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 command("Pause the office speaker", "Office_Speaker_Playback", PlayPauseType.PAUSE), //
                 command("Play the living room receiver", "LivingRoom_Receiver_Playback", PlayPauseType.PLAY), //
                 command("Resume the music in the office", "Office_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Play music in the kitchen", "Kitchen_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Play some music in the kitchen", "Kitchen_Speaker_Playback", PlayPauseType.PLAY), //
+                commandIn("gOffice", "Play some music", "Office_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Play us some music in the kitchen", "Kitchen_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Play the music in the office again", "Office_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Continue the music in the kitchen", "Kitchen_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Unpause the music in the office", "Office_Speaker_Playback", PlayPauseType.PLAY), //
+                command("Play Top Hits in the kitchen", "Kitchen_Speaker_Favorite", new StringType("fav1")), //
+                command("Play Morning Jazz on the kitchen speaker", "Kitchen_Speaker_Favorite", new StringType("fav2")), //
+                command("Play BBC Radio Four in the office", "Office_Speaker_Favorite", new StringType("fav3")), //
+                commandIn("gOffice", "Play Top Hits", "Office_Speaker_Favorite", new StringType("fav1")), //
+                commandIn("gKitchen", "Play Top Hits in this room", "Kitchen_Speaker_Favorite", new StringType("fav1")), //
+                command("Play the radio in the kitchen", "Kitchen_Speaker_Input", new StringType("FM")), //
                 command("Next song in the kitchen", "Kitchen_Speaker_Playback", NextPreviousType.NEXT), //
                 command("Previous song on the living room receiver", "LivingRoom_Receiver_Playback",
                         NextPreviousType.PREVIOUS), //
@@ -426,6 +439,12 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Open the garage door"), //
                 reject("Play some jazz"), //
                 reject("Play Bohemian Rhapsody"), //
+                reject("Play Taylor Swift on the kitchen speaker"), //
+                reject("Play Taylor Swift music in the kitchen"), //
+                reject("Play Taylor Swift on all speakers"), //
+                reject("Play Top Hits"), //
+                reject("Play Top Hits on all speakers"), //
+                reject("Play Morning Jazz in the office"), //
                 reject("Turn on the lights in the attic"), //
                 reject("Turn on the coffee machine"), //
                 reject("Turn on the washing machine"), //

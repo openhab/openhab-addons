@@ -197,13 +197,12 @@ final class ItemRanker {
 
         if (query.allScope()) {
             List<Candidate> matches = resolveAllScopeMatches(candidates);
-            if (intent == Intent.QUERY_STATE) {
-                // As for a single item, every matched item must explain the whole question, otherwise a general
-                // knowledge question such as "how warm are all the planets" would be answered with sensor values
+            if (intent == Intent.QUERY_STATE || intent == Intent.PLAY) {
+                // Same check as for a single match below. "How warm are all the planets" is not about the sensors.
                 for (Candidate match : matches) {
                     List<String> unexplained = unexplainedTerms(query.queryTerms(), match.itemTokens());
                     if (!unexplained.isEmpty()) {
-                        logger.debug("Rejecting state query '{}' as {} does not explain {}", query.rawUtterance(),
+                        logger.debug("Rejecting '{}' as {} does not explain {}", query.rawUtterance(),
                                 match.scored().item().getName(), unexplained);
                         return List.of();
                     }
@@ -234,13 +233,13 @@ final class ItemRanker {
                     selectable.stream().limit(3).map(c -> c.scored().item().getName()).toList());
             return List.of();
         }
-        if (intent == Intent.QUERY_STATE) {
-            // A state query must be about the item as a whole: in "how much electricity does a power plant produce" or
-            // "how warm is the sun", words remain that the item does not explain, so the question is about something
-            // else, e.g. general knowledge
+        if (intent == Intent.QUERY_STATE || intent == Intent.PLAY) {
+            // Words the item does not explain mean the request is about something else. "How warm is the sun" asks
+            // about general knowledge. "Play Taylor Swift in the kitchen" names what to play. A play command cannot
+            // carry that.
             List<String> unexplained = unexplainedTerms(query.queryTerms(), best.itemTokens());
             if (!unexplained.isEmpty()) {
-                logger.debug("Rejecting state query '{}' as {} does not explain {}", query.rawUtterance(),
+                logger.debug("Rejecting '{}' as {} does not explain {}", query.rawUtterance(),
                         best.scored().item().getName(), unexplained);
                 return List.of();
             }

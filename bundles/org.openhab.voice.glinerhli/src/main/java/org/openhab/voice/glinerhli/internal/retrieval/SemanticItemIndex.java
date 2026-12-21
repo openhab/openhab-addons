@@ -77,6 +77,7 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
     private final SemanticHierarchy hierarchy;
     private final ItemNames names;
     private final ItemRanker ranker;
+    private final PlayOptionFinder playOptionFinder;
     private final ItemPermissionResolver itemPermissionResolver;
     private final TextEmbedder embedder;
     /**
@@ -145,6 +146,7 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
         this.names = new ItemNames(metadataRegistry, semanticTagRegistry, semanticsService);
         this.itemPermissionResolver = itemPermissionResolver;
         this.ranker = new ItemRanker(itemRegistry, hierarchy, names, this::isAccessible);
+        this.playOptionFinder = new PlayOptionFinder(itemRegistry, hierarchy, itemPermissionResolver);
         this.embedder = embedder;
         this.indexExecutor = indexExecutor;
         this.localeProvider = localeProvider;
@@ -271,6 +273,23 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
             embedderLock.readLock().unlock();
         }
         return ranker.rank(query, queryVector, index.values(), topK);
+    }
+
+    /**
+     * Finds the option a play request names, e.g. the "Morning Jazz" favorite in "play Morning Jazz in the kitchen",
+     * see {@link PlayOptionFinder#find}.
+     *
+     * @param parsed Stage 1 extraction result
+     * @param utterance original user utterance
+     * @param locale active user utterance locale
+     * @param speakerLocation location group item of the speaker, if known
+     * @return the option, or {@code null} if none or several match
+     */
+    public @Nullable PlayOption findPlayOption(ParsedUtterance parsed, String utterance, Locale locale,
+            @Nullable String speakerLocation) {
+        checkLocale();
+        return playOptionFinder.find(parsed, utterance, LanguageRegistry.forLocale(locale), locale, speakerLocation,
+                index.values());
     }
 
     /**

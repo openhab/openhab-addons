@@ -345,14 +345,14 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         GlinerHliConfiguration config = new GlinerHliConfiguration();
         config.shortResponse = " Done. ";
 
-        // You do not see a mode change right away. The answer says both values.
+        // You do not see a mode change right away. The answer says both values, by their option labels.
         GlinerHumanLanguageInterpreter setAll = createInterpreter(
                 stubExtractor(new ParsedUtterance(Intent.SET_VALUE, 0.95f, "lights", "patio", "cozy", true)),
                 uniformEmbedder(), config);
         String response = setAll.interpret(Locale.ENGLISH, "Set all patio lights to cozy");
         assertCommands(Map.of("IT_Patio_Light", new PercentType(30), "IT_Patio_Light_Mode", new StringType("COZY")));
-        assertTrue(response.contains("Set Patio Light to 30%."), response);
-        assertTrue(response.contains("Set Patio Light Mode to "), response);
+        assertTrue(response.contains("Set Patio Light to Cozy."), response);
+        assertTrue(response.contains("Set Patio Light Mode to Cozy."), response);
 
         GlinerHumanLanguageInterpreter turnUp = createInterpreter(
                 stubExtractor(new ParsedUtterance(Intent.INCREASE, 0.95f, "light", "patio", null, false)),
@@ -391,6 +391,45 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         Conversation.Message answer = Objects.requireNonNull(conversation.getLastMessage());
         assertEquals(ConversationRole.OPENHAB, answer.role());
         assertEquals(response, answer.content());
+    }
+
+    @Test
+    public void playsTheOptionAPlayRequestNames() throws InterpretationException {
+        GroupItem speaker = new GroupItem("IT_Kitchen_Speaker");
+        speaker.setLabel("Kitchen Speaker");
+        speaker.addTag("Speaker");
+        speaker.addGroupName("IT_Kitchen");
+
+        PlayerItem player = new PlayerItem("IT_Kitchen_Speaker_Playback");
+        player.setLabel("Playback");
+        player.addTag("MediaControl");
+        player.addGroupName(speaker.getName());
+
+        StringItem favorite = new StringItem("IT_Kitchen_Speaker_Favorite");
+        favorite.setLabel("Favorite");
+        favorite.addTag("MediaControl");
+        favorite.addGroupName(speaker.getName());
+
+        registerItems(new TestItemProvider().add(speaker).add(player).add(favorite).withCommandDescription(
+                favorite.getName(),
+                CommandDescriptionBuilder.create().withCommandOption(new CommandOption("fav1", "Top Hits")).build()));
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.PLAY, 0.92f, null, "kitchen", null, false)), uniformEmbedder(),
+                new GlinerHliConfiguration());
+
+        assertEquals("Set Favorite to Top Hits.",
+                interpreter.interpret(Locale.ENGLISH, "Play Top Hits in the kitchen"));
+        ItemCommandEvent event = singleCommandEvent();
+        assertEquals(favorite.getName(), event.getItemName());
+        assertEquals(new StringType("fav1"), event.getItemCommand());
+
+        eventPublisher.clear();
+        GlinerHumanLanguageInterpreter allSpeakers = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.PLAY, 0.92f, null, null, null, true)), uniformEmbedder(),
+                new GlinerHliConfiguration());
+        assertThrows(InterpretationException.class,
+                () -> allSpeakers.interpret(Locale.ENGLISH, "Play Top Hits on all speakers"));
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
     }
 
     @Test

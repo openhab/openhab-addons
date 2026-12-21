@@ -56,12 +56,9 @@ public final class ItemCapabilities {
         if (effective == null) {
             return false;
         }
-        if (intent != Intent.QUERY_STATE && isReadOnly(effective)) {
-            return false;
-        }
         String baseType = ItemUtil.getMainItemType(effective.getType());
 
-        return switch (intent) {
+        boolean supported = switch (intent) {
             case TURN_ON, TURN_OFF ->
                 effective.getAcceptedCommandTypes().contains(OnOffType.class) || CoreItemFactory.SWITCH.equals(baseType)
                         || CoreItemFactory.DIMMER.equals(baseType) || CoreItemFactory.COLOR.equals(baseType);
@@ -95,6 +92,8 @@ public final class ItemCapabilities {
                     || effective.getAcceptedCommandTypes().contains(NextPreviousType.class);
             case QUERY_STATE -> true;
         };
+        // Reading the state description is slow. It comes last.
+        return supported && (intent == Intent.QUERY_STATE || !isReadOnly(effective));
     }
 
     /**
