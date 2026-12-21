@@ -299,15 +299,17 @@ public class MatterWebsocketService {
                 if (state == ServiceState.STARTING && triggerNotify && notifyFuture == null
                         && process.equals(nodeProcess)) {
                     notifyFuture = scheduler.schedule(() -> {
-                        this.notifyFuture = null;
-                        // only flip to READY if this is still the current, live process
-                        if (process.equals(nodeProcess) && process.isAlive() && state == ServiceState.STARTING) {
-                            synchronized (this) {
-                                retryDelaySeconds = STARTUP_RETRY_DELAY_SECONDS;
+                        // Same lock as stopNode() and the exit handler. A stopped process never becomes READY.
+                        synchronized (this) {
+                            this.notifyFuture = null;
+                            // only flip to READY if this is still the current, live process
+                            if (!process.equals(nodeProcess) || !process.isAlive() || state != ServiceState.STARTING) {
+                                return;
                             }
+                            retryDelaySeconds = STARTUP_RETRY_DELAY_SECONDS;
                             state = ServiceState.READY;
-                            notifyReadyListeners();
                         }
+                        notifyReadyListeners();
                     }, STARTUP_DELAY_SECONDS, TimeUnit.SECONDS);
                 }
                 if (logger.isTraceEnabled()) {

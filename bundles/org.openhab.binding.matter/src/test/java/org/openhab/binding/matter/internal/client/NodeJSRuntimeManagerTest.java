@@ -331,6 +331,19 @@ class NodeJSRuntimeManagerTest {
     }
 
     @Test
+    void newerCachedReleaseIsUsedWithoutTheIndex() throws IOException {
+        // Nothing is served, as without internet access
+        Path platformDir = tempDir.resolve("cache");
+        // The releases used when the index is not available
+        createNode(platformDir.resolve("v24.21.0"), "v24.21.0", "v24.21.0");
+        createNode(platformDir.resolve("v22.24.0"), "v22.24.0", "v22.24.0");
+        Path newest = createNode(platformDir.resolve(RELEASE), RELEASE, RELEASE);
+
+        assertEquals(newest, manager.getDownloadedNode(platformDir));
+        assertEquals(List.of("/index.json"), requests);
+    }
+
+    @Test
     void zipEntryOutsideTheTargetIsRejected() throws IOException {
         Path zip = tempDir.resolve("node.zip");
         try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {

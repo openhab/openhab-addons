@@ -121,7 +121,15 @@ class NodeJSRuntimeManager {
     }
 
     public synchronized String getNodePath() throws IOException {
-        return getNodePath(Paths.get(CACHE_DIR, platform + "-" + arch), readVersion(nodeExecutable));
+        String systemVersion = null;
+        try {
+            systemVersion = readVersion(nodeExecutable);
+        } catch (InterruptedIOException e) {
+            throw e;
+        } catch (IOException e) {
+            logger.debug("Not using the system installed Node.js: {}", e.getMessage());
+        }
+        return getNodePath(Paths.get(CACHE_DIR, platform + "-" + arch), systemVersion);
     }
 
     /**
@@ -153,6 +161,14 @@ class NodeJSRuntimeManager {
      */
     Path getDownloadedNode(Path platformDir) throws IOException {
         String version = getLatestVersion();
+        if (version == null) {
+            // A newer release than the default may already be cached
+            Path installed = findNewestInstalled(platformDir);
+            if (installed != null) {
+                return installed;
+            }
+            version = defaultVersion;
+        }
         Path nodePath = findInstalled(platformDir.resolve(version), version);
         if (nodePath != null) {
             return nodePath;
@@ -233,7 +249,10 @@ class NodeJSRuntimeManager {
         }
     }
 
-    private String getLatestVersion() throws IOException {
+    /**
+     * Returns the latest release from the Node.js index, or null if the index is not available.
+     */
+    private @Nullable String getLatestVersion() throws IOException {
         try {
             ContentResponse response = client.newRequest(baseUrl + "index.json").method(HttpMethod.GET)
                     .timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS).send();
@@ -247,18 +266,17 @@ class NodeJSRuntimeManager {
                         .max((a, b) -> compareVersions(a.version, b.version)).orElse(null);
                 if (latest != null) {
                     return latest.version;
-                } else {
-                    logger.debug("Could not find latest version of Node.js, using default version: {}", defaultVersion);
                 }
             }
+            logger.debug("Could not find the latest Node.js {} release in the index", baseVersion);
         } catch (InterruptedException e) {
             // The start was cancelled. Stop here instead of downloading.
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while fetching the latest Node.js version", e);
         } catch (Exception e) {
-            logger.debug("Could not fetch latest version of Node.js, using default version: {}", defaultVersion, e);
+            logger.debug("Could not fetch the latest Node.js version", e);
         }
-        return defaultVersion;
+        return null;
     }
 
     /**
@@ -346,10 +364,6 @@ class NodeJSRuntimeManager {
             Files.delete(archive);
             // For example a glibc build on Alpine, or a userdata folder that does not allow running programs
             if (!reportsVersion(findExecutable(tempDir, version, nodeExecutable), version)) {
-                // The check also fails when the start is cancelled
-                if (Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedIOException("Interrupted while checking the Node.js version");
-                }
                 unusableVersion = version;
                 throw new IOException("Node.js " + version + " does not run on this system");
             }
@@ -556,21 +570,26 @@ class NodeJSRuntimeManager {
         }
     }
 
-    private boolean reportsVersion(@Nullable Path nodePath, String version) {
+    private boolean reportsVersion(@Nullable Path nodePath, String version) throws IOException {
         String reported = nodePath == null ? null : readVersion(nodePath.toString());
         return reported != null && ("v" + reported).equals(version);
     }
 
     /**
      * Returns major.minor.patch, or null if the executable does not run.
+     * Throws if it does not exit in time or the start is cancelled. It may still run when tried again.
      */
-    private @Nullable String readVersion(String executable) {
-        Process process = null;
+    private @Nullable String readVersion(String executable) throws IOException {
+        Process process;
         try {
             process = new ProcessBuilder(executable, "--version").redirectError(Redirect.DISCARD).start();
+        } catch (IOException e) {
+            return null;
+        }
+        try {
             if (!process.waitFor(VERSION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                logger.debug("{} --version did not exit within {} seconds", executable, VERSION_TIMEOUT_SECONDS);
-                return null;
+                throw new IOException(
+                        executable + " --version did not exit within " + VERSION_TIMEOUT_SECONDS + " seconds");
             }
             try (BufferedReader reader = process.inputReader(StandardCharsets.UTF_8)) {
                 String versionLine = reader.readLine();
@@ -582,13 +601,9 @@ class NodeJSRuntimeManager {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception e) {
-            return null;
+            throw new InterruptedIOException("Interrupted while checking the Node.js version");
         } finally {
-            if (process != null) {
-                process.destroyForcibly();
-            }
+            process.destroyForcibly();
         }
     }
 
