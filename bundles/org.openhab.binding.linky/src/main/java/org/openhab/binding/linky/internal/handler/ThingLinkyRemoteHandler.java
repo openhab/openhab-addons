@@ -281,7 +281,7 @@ public class ThingLinkyRemoteHandler extends ThingBaseRemoteHandler {
 
                 if (lcPollingJob != null) {
                     lcPollingJob.cancel(false);
-                    if (initialPollingJob == lcPollingJob) {
+                    if (lcPollingJob.equals(initialPollingJob)) {
                         initialPollingJob = null;
                     }
                 }
