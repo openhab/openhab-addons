@@ -14,6 +14,7 @@ package org.openhab.voice.glinerhli.internal;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.library.types.HSBType;
@@ -43,6 +44,13 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
     @Override
     protected Locale locale() {
         return Locale.GERMAN;
+    }
+
+    @Override
+    protected Map<String, String> itemSynonyms() {
+        return Map.of("Office_DeskLight", "Leselampe", //
+                "gLivingRoom", "Stube", //
+                "gLivingRoom_Receiver", "Stereoanlage");
     }
 
     @Override
@@ -173,6 +181,16 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 command("Schalte das Schloss der Garagentür ein", "Garage_BackDoor_Lock", OnOffType.ON), //
                 command("Schalte das Schloss der Garagentür aus", "Garage_BackDoor_Lock", OnOffType.OFF), //
                 command("Schalte das Schloss der Haustür ein", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.ON), //
+                // Synonyms of an item, a location and an equipment, see itemSynonyms()
+                command("Schalte die Leselampe aus", "Office_DeskLight", OnOffType.OFF), //
+                command("Schalte das Deckenlicht in der Stube ein", "LivingRoom_CeilingLight", OnOffType.ON), //
+                command("Stell die Lautstärke der Stereoanlage auf 30 Prozent", "LivingRoom_Receiver_Volume",
+                        QuantityType.valueOf("30 %")), //
+                // Labels and synonyms of semantic tags: the labels do not name the floor or the device
+                command("Schalte das Licht im Flur oben ein", "FirstFloor_Corridor_Light", OnOffType.ON), //
+                command("Mach das Licht im Flur unten aus", "GroundFloor_Corridor_Light", OnOffType.OFF), //
+                command("Schalte den LED-Streifen in der Garage ein", "Garage_Light", OnOffType.ON), //
+                command("Schalte den AV-Receiver aus", "LivingRoom_Receiver_Power", OnOffType.OFF), //
                 // Speaker's location
                 commandIn("gOffice", "Stell die Lautstärke auf 30 Prozent", "Office_Speaker_Volume",
                         QuantityType.valueOf("30 %")), //
@@ -253,6 +271,9 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 // Lights
                 query("Ist das Regallicht in der Küche an?", "Kitchen Shelf Light is ON"), //
                 query("Ist das Licht in der Garage an?", "Garage Light is OFF"), //
+                // Synonyms
+                query("Ist die Leselampe an?", "Office Desk Light is ON"), //
+                query("Wie warm ist es in der Stube?", "20,3 °C"), //
                 // Energy and moon
                 // The test runtime lacks a currency provider, so the tariff state stays unavailable
                 query("Wie hoch ist der Stromtarif?", "Electricity Tariff is"), //
@@ -407,6 +428,11 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 rejectWithoutLocation("Schalte die Klimaanlage ein"), //
                 rejectWithoutLocation("Pausiere die Musik"), //
                 reject("Schalte die Heizung im Flur ein"), //
+                // Semantic tags shared by several locations: four corridors, and the bathroom and the toilet
+                reject("Schalte das Licht im Flur ein"), //
+                reject("Schalte das Licht im Gäste WC ein"), //
+                // A synonym does not move an item to another location
+                reject("Schalte die Leselampe in der Küche ein"), //
                 // Short commands need the speaker's location
                 rejectWithoutLocation("Licht an"), //
                 rejectWithoutLocation("Licht aus"), //

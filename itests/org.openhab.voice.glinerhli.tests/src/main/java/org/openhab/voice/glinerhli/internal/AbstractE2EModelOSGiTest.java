@@ -18,10 +18,12 @@ import static org.openhab.voice.glinerhli.internal.GlinerHliConstants.SERVICE_PI
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -39,6 +41,9 @@ import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemBuilderFactory;
+import org.openhab.core.items.ManagedMetadataProvider;
+import org.openhab.core.items.Metadata;
+import org.openhab.core.items.MetadataKey;
 import org.openhab.core.items.events.ItemCommandEvent;
 import org.openhab.core.types.Command;
 import org.openhab.core.voice.text.HumanLanguageInterpreter;
@@ -149,10 +154,21 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
      */
     protected abstract String readinessQuery();
 
+    /**
+     * The demo snapshot has no metadata. Users add synonyms in their own language, so each language provides its own.
+     *
+     * @return the synonyms metadata values to add, by item name
+     */
+    protected Map<String, String> itemSynonyms() {
+        return Map.of();
+    }
+
     private static final String I18N_PID = "org.openhab.i18n";
+    private static final String SYNONYMS_NAMESPACE = "synonyms";
 
     private final Logger logger = LoggerFactory.getLogger(getClass());
     private final List<ItemCommandEvent> commandEvents = new CopyOnWriteArrayList<>();
+    private final List<MetadataKey> addedSynonyms = new ArrayList<>();
     private @Nullable Configuration configuration;
     private @Nullable Configuration i18nConfiguration;
 
@@ -174,6 +190,12 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
                 "Skipping real-model evaluation because models are absent in " + modelsDir.toAbsolutePath());
 
         registerItems(DemoItems.load(Objects.requireNonNull(getService(ItemBuilderFactory.class))));
+        ManagedMetadataProvider metadataProvider = Objects.requireNonNull(getService(ManagedMetadataProvider.class));
+        itemSynonyms().forEach((itemName, synonyms) -> {
+            MetadataKey key = new MetadataKey(SYNONYMS_NAMESPACE, itemName);
+            metadataProvider.add(new Metadata(key, synonyms, Map.of()));
+            addedSynonyms.add(key);
+        });
         registerService(new EventSubscriber() {
             @Override
             public Set<String> getSubscribedEventTypes() {
@@ -220,6 +242,12 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
         Configuration i18nConfig = i18nConfiguration;
         if (i18nConfig != null) {
             i18nConfig.delete();
+        }
+        if (!addedSynonyms.isEmpty()) {
+            ManagedMetadataProvider metadataProvider = Objects
+                    .requireNonNull(getService(ManagedMetadataProvider.class));
+            addedSynonyms.forEach(metadataProvider::remove);
+            addedSynonyms.clear();
         }
     }
 

@@ -29,24 +29,30 @@ import org.junit.jupiter.api.Test;
 class ItemDocumentTest {
 
     private final ItemDocument document = new ItemDocument("Kitchen_CeilingLight", List.of("Kitchen", "Ground Floor"),
-            List.of("Ceiling Lamp"), "Kitchen Light", "Dimmer", List.of("Control", "Light"), List.of("Bright", "Dim"));
+            List.of("Cooking Area"), List.of("Room"), List.of("Ceiling Lamp"), List.of(), List.of(), "Kitchen Light",
+            List.of("Main Light"), "Dimmer", List.of("Control", "Light"), List.of("Lamp"), List.of("Bright", "Dim"));
 
     @Test
     void rendersTheEmbeddedText() {
-        assertEquals("Location: Kitchen, Ground Floor | Equipment: Ceiling Lamp | Point: Kitchen Light | Type: Dimmer"
-                + " | Semantic Tags: Control, Light | Options: Bright, Dim", document.text());
+        assertEquals("Location: Kitchen, Ground Floor | Equipment: Ceiling Lamp | Point: Kitchen Light"
+                + " | Synonyms: Main Light | Type: Dimmer | Semantic Tags: Control, Light | Options: Bright, Dim",
+                document.text());
         assertEquals("Location: General | Equipment: Standalone | Point: Fan | Type: Switch | Semantic Tags: ",
-                new ItemDocument("Fan", List.of(), List.of(), "Fan", "Switch", List.of(), List.of()).text());
+                new ItemDocument("Fan", List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), "Fan",
+                        List.of(), "Switch", List.of(), List.of(), List.of()).text());
     }
 
     @Test
     void separatesLocationWordsFromWordsNamingTheItem() {
         ItemDocument.Tokens tokens = document.tokens();
-        assertEquals(Set.of("kitchen", "ground", "floor"), tokens.location());
-        assertTrue(tokens.target().containsAll(Set.of("kitchen", "ceiling", "light", "lamp", "dimmer", "control")));
-        assertFalse(tokens.target().contains("bright"), "option labels are values, not names");
-        assertFalse(tokens.grounding().contains("kitchen"));
-        assertTrue(tokens.grounding().containsAll(Set.of("ceiling", "light")));
-        assertEquals(Set.of("light"), tokens.label());
+        assertEquals(Set.of("kitchen", "ground", "floor", "cooking", "area"), tokens.location().own());
+        assertEquals(List.of(Set.of("room")), tokens.location().tagNames());
+        assertTrue(tokens.target().own()
+                .containsAll(Set.of("kitchen", "ceiling", "light", "lamp", "dimmer", "control", "main")));
+        assertFalse(tokens.target().own().contains("bright"), "option labels are values, not names");
+        assertEquals(List.of(Set.of("lamp")), tokens.target().tagNames());
+        assertFalse(tokens.grounding().own().contains("kitchen"));
+        assertTrue(tokens.grounding().own().containsAll(Set.of("ceiling", "light")));
+        assertEquals(List.of(Set.of("light"), Set.of("main", "light")), tokens.names());
     }
 }

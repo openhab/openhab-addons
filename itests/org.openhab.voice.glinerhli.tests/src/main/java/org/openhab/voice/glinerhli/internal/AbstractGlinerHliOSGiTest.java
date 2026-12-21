@@ -27,7 +27,9 @@ import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.i18n.UnitProvider;
 import org.openhab.core.items.ItemRegistry;
+import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.semantics.SemanticTagRegistry;
+import org.openhab.core.semantics.SemanticsService;
 import org.openhab.core.test.java.JavaOSGiTest;
 import org.openhab.core.voice.security.ItemPermissionResolver;
 import org.openhab.voice.glinerhli.internal.embedding.TextEmbedder;
@@ -45,6 +47,8 @@ public abstract class AbstractGlinerHliOSGiTest extends JavaOSGiTest {
 
     protected @NonNullByDefault({}) ItemRegistry itemRegistry;
     protected @NonNullByDefault({}) SemanticTagRegistry semanticTagRegistry;
+    protected @NonNullByDefault({}) MetadataRegistry metadataRegistry;
+    protected @NonNullByDefault({}) SemanticsService semanticsService;
     protected @NonNullByDefault({}) UnitProvider unitProvider;
     protected @NonNullByDefault({}) LocaleProvider localeProvider;
     protected @NonNullByDefault({}) TimeZoneProvider timeZoneProvider;
@@ -60,6 +64,8 @@ public abstract class AbstractGlinerHliOSGiTest extends JavaOSGiTest {
         registerVolatileStorageService();
         semanticTagRegistry = waitForAssert(() -> requireService(SemanticTagRegistry.class));
         itemRegistry = requireService(ItemRegistry.class);
+        metadataRegistry = requireService(MetadataRegistry.class);
+        semanticsService = waitForAssert(() -> requireService(SemanticsService.class));
         unitProvider = requireService(UnitProvider.class);
         localeProvider = requireService(LocaleProvider.class);
         timeZoneProvider = requireService(TimeZoneProvider.class);
@@ -82,8 +88,9 @@ public abstract class AbstractGlinerHliOSGiTest extends JavaOSGiTest {
      */
     protected GlinerHumanLanguageInterpreter createInterpreter(IntentExtractor extractor, TextEmbedder embedder,
             GlinerHliConfiguration config) {
-        return new GlinerHumanLanguageInterpreter(itemRegistry, eventPublisher, semanticTagRegistry, permissionResolver,
-                systemLocale::get, timeZoneProvider, i18n, config, extractor, embedder);
+        return new GlinerHumanLanguageInterpreter(itemRegistry, eventPublisher, semanticTagRegistry, metadataRegistry,
+                semanticsService, permissionResolver, systemLocale::get, timeZoneProvider, i18n, config, extractor,
+                embedder);
     }
 
     protected static IntentExtractor stubExtractor(ParsedUtterance result) {

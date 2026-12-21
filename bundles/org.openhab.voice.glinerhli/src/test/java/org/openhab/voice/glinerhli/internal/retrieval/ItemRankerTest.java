@@ -32,12 +32,14 @@ import org.openhab.core.items.GenericItem;
 import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
+import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.library.items.NumberItem;
 import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
 import org.openhab.core.semantics.Equipment;
 import org.openhab.core.semantics.Location;
 import org.openhab.core.semantics.SemanticTagRegistry;
+import org.openhab.core.semantics.SemanticsService;
 import org.openhab.core.types.CommandDescriptionBuilder;
 import org.openhab.core.types.CommandOption;
 import org.openhab.voice.glinerhli.internal.Intent;
@@ -57,6 +59,7 @@ class ItemRankerTest {
     private final Map<String, Item> items = new HashMap<>();
     private final Set<String> inaccessible = new HashSet<>();
     private @NonNullByDefault({}) SemanticHierarchy hierarchy;
+    private @NonNullByDefault({}) ItemNames names;
     private @NonNullByDefault({}) ItemRanker ranker;
 
     @BeforeEach
@@ -67,8 +70,9 @@ class ItemRankerTest {
         doReturn(Location.class).when(tagRegistry).getTagClassById("Room");
         doReturn(Equipment.class).when(tagRegistry).getTagClassById("Lightbulb");
         hierarchy = new SemanticHierarchy(itemRegistry, tagRegistry);
+        names = new ItemNames(mock(MetadataRegistry.class), tagRegistry, mock(SemanticsService.class));
         Predicate<Item> accessible = item -> !inaccessible.contains(item.getName());
-        ranker = new ItemRanker(itemRegistry, hierarchy, accessible);
+        ranker = new ItemRanker(itemRegistry, hierarchy, names, accessible);
 
         add(new GroupItem("Kitchen"), "Kitchen", null, "Room");
         add(new GroupItem("LivingRoom"), "Living Room", null, "Room");
@@ -103,7 +107,7 @@ class ItemRankerTest {
         List<IndexedItem> indexed = new ArrayList<>();
         for (Item item : items.values()) {
             if (!(item instanceof GroupItem)) {
-                ItemDocument document = ItemDocument.describe(item, hierarchy, Locale.ENGLISH);
+                ItemDocument document = ItemDocument.describe(item, hierarchy, names, Locale.ENGLISH);
                 indexed.add(new IndexedItem(item.getName(), document.text(), EMBEDDING, document.tokens()));
             }
         }
