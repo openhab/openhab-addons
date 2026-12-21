@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -46,9 +47,11 @@ import org.openhab.binding.hassbridge.internal.api.dto.CompressedEntityState;
 import org.openhab.binding.hassbridge.internal.api.dto.EntityState;
 import org.openhab.binding.hassbridge.internal.api.dto.EntityStateCompressedEvent;
 import org.openhab.binding.hassbridge.internal.entity.impl.EventEntity;
+import org.openhab.binding.hassbridge.internal.entity.impl.ImageEntity;
 import org.openhab.binding.hassbridge.internal.registry.HomeAssistantRegistry;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.io.net.http.WebSocketFactory;
+import org.openhab.core.library.types.RawType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
@@ -623,12 +626,15 @@ class HassBridgeDeviceHandlerTest {
         bridgeHandler.onCompressedEvent(oldSnapshot);
 
         handler.initialize();
+        // registering the entities changes the subscription, and Home Assistant answers it with a new snapshot
+        bridgeHandler.onCompressedEvent(oldSnapshot);
 
         verify(callback, atLeastOnce()).statusUpdated(any(Thing.class),
                 argThat(statusInfo -> statusInfo.getStatus() == ThingStatus.ONLINE));
         Assertions.assertEquals(oldEntityId,
                 thingRef.get().getChannels().get(0).getConfiguration().get(HassBridgeDeviceHandler.CONFIG_ENTITY_ID));
         Assertions.assertNull(bridgeHandler.getCachedEntityState(newEntityId));
+        clearInvocations(callback);
 
         handler.handleConfigurationUpdate(Map.of("entityIds", List.of(newEntityId)));
         Assertions.assertEquals(List.of(newEntityId), handler.getThing().getConfiguration().get("entityIds"));
@@ -792,6 +798,55 @@ class HassBridgeDeviceHandlerTest {
         verify(fixture.callback, never()).channelTriggered(any(Thing.class), any(ChannelUID.class), any(String.class));
     }
 
+    @Test
+    void keepsStatusWhileSnapshotIsIncomplete() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        fixture.thing.setStatusInfo(ThingStatusInfoBuilder.create(ThingStatus.ONLINE).build());
+        // the reconnect snapshot is being cached: the first entity is cached, later ones are not yet
+        when(fixture.bridgeHandler.isEntityStateSnapshotComplete()).thenReturn(false);
+        fixture.cache(new EntityState(ENTITY_ID, "unavailable", Map.of()));
+
+        fixture.handler.channelLinked(fixture.channelUID);
+
+        verify(fixture.callback, never()).statusUpdated(any(Thing.class), any(ThingStatusInfo.class));
+    }
+
+    @Test
+    void waitsForEntityStatesWhileSnapshotIsIncomplete() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        when(fixture.bridgeHandler.isEntityStateSnapshotComplete()).thenReturn(false);
+
+        fixture.handler.onEntityStateSnapshot(fixture.cache(fixture.entityState));
+
+        verify(fixture.callback).statusUpdated(any(Thing.class), argThat(info -> info.getStatus() == ThingStatus.OFFLINE
+                && info.getStatusDetail() == ThingStatusDetail.CONFIGURATION_PENDING));
+        verify(fixture.callback, never()).statusUpdated(any(Thing.class),
+                argThat(info -> info.getStatus() == ThingStatus.ONLINE));
+    }
+
+    @Test
+    void dropsImageOfOlderStateThatCompletesLast() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        when(fixture.callback.isChannelLinked(fixture.channelUID)).thenReturn(true);
+        when(fixture.bridgeHandler.getEntityType(any(EntityState.class))).thenReturn(new ImageEntity());
+        List<Consumer<RawType>> pendingFetches = new ArrayList<>();
+        doAnswer(invocation -> pendingFetches.add(invocation.getArgument(2))).when(fixture.bridgeHandler)
+                .fetchImage(any(String.class), any(), any());
+        RawType olderImage = new RawType(new byte[] { 1 }, "image/png");
+        RawType newerImage = new RawType(new byte[] { 2 }, "image/png");
+
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "/api/image_proxy/1",
+                Map.of("image_last_updated", new JsonPrimitive("2026-12-21T08:00:00")))));
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "/api/image_proxy/1",
+                Map.of("image_last_updated", new JsonPrimitive("2026-12-21T08:01:00")))));
+        // the newer fetch finishes first
+        pendingFetches.get(1).accept(newerImage);
+        pendingFetches.get(0).accept(olderImage);
+
+        verify(fixture.callback).stateUpdated(fixture.channelUID, newerImage);
+        verify(fixture.callback, never()).stateUpdated(fixture.channelUID, olderImage);
+    }
+
     private static final class HandlerFixture {
         private final Thing thing;
         private final ChannelUID channelUID;
@@ -821,6 +876,7 @@ class HassBridgeDeviceHandlerTest {
             when(bridge.getUID()).thenReturn(bridgeUID);
             when(callback.getBridge(bridgeUID)).thenReturn(bridge);
             when(bridge.getHandler()).thenReturn(bridgeHandler);
+            when(bridgeHandler.isEntityStateSnapshotComplete()).thenReturn(true);
             when(callback.isChannelLinked(channelUID)).thenReturn(false);
             when(bridgeHandler.getEntityType(entityState)).thenReturn(new EventEntity());
 

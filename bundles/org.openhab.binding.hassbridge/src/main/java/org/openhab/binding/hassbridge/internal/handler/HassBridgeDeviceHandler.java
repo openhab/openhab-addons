@@ -166,7 +166,12 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE && bridgeHandler != null) {
             buildChannels(false);
         } else {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+            // Under the same lock as updateAvailabilityStatus(): the bridge marks its snapshot incomplete before it
+            // goes
+            // offline, so a concurrent availability update either finished before this one or skips the update.
+            synchronized (this) {
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+            }
         }
     }
 
@@ -295,8 +300,10 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
      * Derives the Thing status from the cached states of the mapped entities. The Thing is ONLINE once any of them has
      * a state other than {@code unavailable}, and OFFLINE when Home Assistant reports all known ones as
      * {@code unavailable}, which happens when the integration or device providing them is down. {@code unknown} means
-     * the entity is available but has no value yet, so it counts as available. While no state is cached, for example
-     * after a reconnect before the initial snapshot has arrived, the Thing keeps waiting for entity states.
+     * the entity is available but has no value yet, so it counts as available. The status is only derived from a
+     * complete entity state snapshot of a connected bridge: until the bridge has received the snapshot, a
+     * Thing without a status yet waits for entity states and any other Thing keeps its status, and the bridge
+     * completing the snapshot triggers a new evaluation.
      */
     private void updateAvailabilityStatus() {
         HassBridgeBridgeHandler bridgeHandler = getBridgeHandler();
@@ -309,7 +316,18 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         // that window. A handler that is still registered only sees UNINITIALIZED then, as the framework sets
         // INITIALIZING before initialize(), so neither case may bring back a status for a Thing that is shutting down.
         synchronized (this) {
-            if (disposed || getThing().getStatus() == ThingStatus.UNINITIALIZED) {
+            ThingStatus status = getThing().getStatus();
+            if (disposed || status == ThingStatus.UNINITIALIZED) {
+                return;
+            }
+            if (!bridgeHandler.isEntityStateSnapshotComplete()) {
+                // The cache may be filled only partially, for example while the initial snapshot after a reconnect is
+                // being cached, or hold the last states of a disconnected bridge, whose status bridgeStatusChanged()
+                // sets.
+                if (status == ThingStatus.INITIALIZING || status == ThingStatus.UNKNOWN) {
+                    updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_PENDING,
+                            "Waiting for Home Assistant entity states");
+                }
                 return;
             }
             // Read the cache under the same lock as the status update: the bridge caches a state before dispatching
@@ -732,11 +750,11 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
 
         HassBridgeBridgeHandler bridgeHandler = getBridgeHandler();
         EntityType entityType = bridgeHandler != null ? bridgeHandler.getEntityType(entityState) : null;
-        if (entityType == null) {
+        if (bridgeHandler == null || entityType == null) {
             return;
         }
 
-        EntityContext context = createEntityContext(bridgeHandler, channels, channelDataDispatcher);
+        EntityContext context = createEntityContext(bridgeHandler, entityState, channels, channelDataDispatcher);
 
         // Process state updates
         Map<String, ParsedData> parsedStates = entityType.parseState(entityState, context);
@@ -857,12 +875,21 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     /**
      * Constructs an {@link EntityContext} tailored for state updates on specific channels.
      */
-    private EntityContext createEntityContext(@Nullable HassBridgeBridgeHandler bridgeHandler, List<Channel> channels,
-            BiConsumer<Channel, ParsedData> channelDataDispatcher) {
+    private EntityContext createEntityContext(HassBridgeBridgeHandler bridgeHandler, EntityState entityState,
+            List<Channel> channels, BiConsumer<Channel, ParsedData> channelDataDispatcher) {
         Predicate<String> shouldProcessAttribute = attr -> channels.stream().filter(c -> attr.equals(getAttribute(c)))
                 .anyMatch(this::shouldDispatchChannel);
-        return new EntityContext(bridgeHandler, shouldProcessAttribute,
-                (attribute, data) -> dispatchToAttributeChannels(channels, attribute, data, channelDataDispatcher));
+        // Asynchronous results such as fetched images complete later on another thread. Publish them in the same
+        // order as all other channel states, and only while the state that started them is still the cached one: a
+        // different newer state starts its own fetch, so an older fetch finishing last must not overwrite its result.
+        return new EntityContext(bridgeHandler, shouldProcessAttribute, (attribute, data) -> {
+            synchronized (channelStateLock) {
+                if (!disposed && entityToChannelsMap.containsKey(entityState.entityId())
+                        && entityState.equals(bridgeHandler.getCachedEntityState(entityState.entityId()))) {
+                    dispatchToAttributeChannels(channels, attribute, data, channelDataDispatcher);
+                }
+            }
+        });
     }
 
     /**
