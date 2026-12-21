@@ -79,6 +79,8 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
 
     // Last content id (eventId / VOD titleId / recordingId / app logoPath) we already resolved metadata for
     private volatile @Nullable String lastResolvedContentId;
+    // Guards changes of lastResolvedContentId together with the media image channel updates
+    private final Object contentLock = new Object();
 
     public LGHorizonBoxHandler(Thing thing, LGHorizonDynamicStateDescriptionProvider dynamicStateDescriptionProvider) {
         super(thing);
@@ -409,10 +411,9 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
                 ? playerState.getAsJsonObject("source")
                 : null;
         if (source == null || sourceType == null || sourceType.isBlank()) {
-            lastResolvedContentId = null;
+            invalidateContent();
             clearTitleMetadata();
             clearChannelSelections();
-            clearMediaImage();
             return;
         }
 
@@ -440,10 +441,9 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             }
             default -> {
                 // localDVR and anything else: not implemented
-                lastResolvedContentId = null;
+                invalidateContent();
                 clearTitleMetadata();
                 clearChannelSelections();
-                clearMediaImage();
             }
         }
     }
@@ -486,11 +486,45 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         return contentId.equals(lastResolvedContentId);
     }
 
+    /**
+     * Makes the given content the current one, unless it already is.
+     *
+     * @param contentId id of the content now playing
+     * @return true if the content changed and its metadata should be resolved
+     */
+    private boolean claimContent(String contentId) {
+        synchronized (contentLock) {
+            if (contentId.equals(lastResolvedContentId)) {
+                return false;
+            }
+            lastResolvedContentId = contentId;
+            return true;
+        }
+    }
+
+    /**
+     * Forgets the current content and clears the media image channels, so pending lookups for it are discarded.
+     */
+    private void invalidateContent() {
+        synchronized (contentLock) {
+            lastResolvedContentId = null;
+            updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+            updateState(CHANNEL_MEDIA_IMAGE_URL, UnDefType.UNDEF);
+        }
+    }
+
+    private void invalidateContentIfCurrent(String contentId) {
+        synchronized (contentLock) {
+            if (isStillCurrent(contentId)) {
+                invalidateContent();
+            }
+        }
+    }
+
     private void resolveEventMetadata(String eventId) {
-        if (eventId.equals(lastResolvedContentId)) {
+        if (!claimContent(eventId)) {
             return;
         }
-        lastResolvedContentId = eventId;
         LGHorizonAccountHandler account = getAccountHandler();
         if (account == null) {
             return;
@@ -503,8 +537,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             }
             if (detail == null) {
                 clearTitleMetadata();
-                clearMediaImage();
-                lastResolvedContentId = null;
+                invalidateContentIfCurrent(eventId);
                 return;
             }
             // For linear/reviewBuffer/replay, "title" is the show/program title and "episodeName" is the episode's own
@@ -516,15 +549,14 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
                 ChannelDto channel = account.getChannels(language).get(detail.channelId);
                 imageUrl = channel == null ? null : channel.getStreamImage();
             }
-            updateImageFromUrlOrClear(eventId, imageUrl);
+            updateImageFromUrl(eventId, imageUrl);
         });
     }
 
     private void resolveVodMetadata(String titleId) {
-        if (titleId.equals(lastResolvedContentId)) {
+        if (!claimContent(titleId)) {
             return;
         }
-        lastResolvedContentId = titleId;
         LGHorizonAccountHandler account = getAccountHandler();
         if (account == null) {
             return;
@@ -538,8 +570,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             }
             if (detail == null) {
                 clearTitleMetadata();
-                clearMediaImage();
-                lastResolvedContentId = null;
+                invalidateContentIfCurrent(titleId);
                 return;
             }
             // For an episode, the field "title" holds the EPISODE's own name - the show name is in the separate
@@ -550,15 +581,14 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             } else {
                 applyTitleMetadata(detail.title, null, null, null);
             }
-            clearMediaImage();
+            updateImageFromUrl(titleId, null);
         });
     }
 
     private void resolveRecordingMetadata(String recordingId) {
-        if (recordingId.equals(lastResolvedContentId)) {
+        if (!claimContent(recordingId)) {
             return;
         }
-        lastResolvedContentId = recordingId;
         LGHorizonAccountHandler account = getAccountHandler();
         if (account == null) {
             return;
@@ -572,8 +602,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             }
             if (detail == null) {
                 clearTitleMetadata();
-                clearMediaImage();
-                lastResolvedContentId = null;
+                invalidateContentIfCurrent(recordingId);
                 return;
             }
             // nDVR is conditional on "source": for a "show"-sourced (standalone) recording, "title"
@@ -585,7 +614,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
                 ChannelDto channel = account.getChannels(language).get(detail.channelId);
                 imageUrl = channel == null ? null : channel.getStreamImage();
             }
-            updateImageFromUrlOrClear(recordingId, imageUrl);
+            updateImageFromUrl(recordingId, imageUrl);
         });
     }
 
@@ -624,37 +653,33 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         return resolved != null ? resolved : "";
     }
 
-    private void updateImageFromUrl(String contentId, String url) {
+    private void updateImageFromUrl(String contentId, @Nullable String url) {
+        if (url == null) {
+            synchronized (contentLock) {
+                if (!isStillCurrent(contentId)) {
+                    return;
+                }
+                updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
+                updateState(CHANNEL_MEDIA_IMAGE_URL, UnDefType.UNDEF);
+            }
+            return;
+        }
         LGHorizonAccountHandler account = getAccountHandler();
         if (account == null) {
             return;
         }
+        if (!isStillCurrent(contentId)) {
+            return;
+        }
+        // Download outside the lock, it is a slow network call
         RawType image = account.fetchImage(url);
-        if (!isStillCurrent(contentId)) {
-            return;
+        synchronized (contentLock) {
+            if (!isStillCurrent(contentId)) {
+                return;
+            }
+            updateState(CHANNEL_MEDIA_IMAGE, image != null ? image : UnDefType.UNDEF);
+            updateState(CHANNEL_MEDIA_IMAGE_URL, new StringType(url));
         }
-        if (image == null) {
-            clearMediaImage();
-            return;
-        }
-        updateState(CHANNEL_MEDIA_IMAGE, image);
-        updateState(CHANNEL_MEDIA_IMAGE_URL, new StringType(url));
-    }
-
-    private void clearMediaImage() {
-        updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
-        updateState(CHANNEL_MEDIA_IMAGE_URL, UnDefType.UNDEF);
-    }
-
-    private void updateImageFromUrlOrClear(String contentId, @Nullable String url) {
-        if (!isStillCurrent(contentId)) {
-            return;
-        }
-        if (url == null) {
-            clearMediaImage();
-            return;
-        }
-        updateImageFromUrl(contentId, url);
     }
 
     private void handleAppsState(JsonObject status) {
@@ -672,10 +697,8 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
 
         String logoPath = getString(appsState, "logoPath").orElse(null);
         if (logoPath == null) {
-            lastResolvedContentId = null;
-            clearMediaImage();
-        } else if (!logoPath.equals(lastResolvedContentId)) {
-            lastResolvedContentId = logoPath;
+            invalidateContent();
+        } else if (claimContent(logoPath)) {
             scheduler.execute(() -> updateImageFromUrl(logoPath, logoPath));
         }
     }
