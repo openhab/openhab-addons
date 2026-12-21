@@ -14,7 +14,6 @@ package org.openhab.binding.hassbridge.internal.api;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.hassbridge.internal.api.dto.EntityStateCompressedEvent;
@@ -88,13 +87,13 @@ public interface HomeAssistantConnectionListener {
 
     /**
      * Called with the initial snapshot of a {@code subscribe_entities} subscription: the current states of all
-     * requested entities that exist in Home Assistant.
+     * requested entities that exist in Home Assistant. Requested entities missing from it do not exist.
      *
-     * @param requestedEntityIds the entity IDs the subscription requested; requested entities missing from the
-     *            snapshot do not exist
+     * @param subscriptionRequestId the ID of the request the subscription was made for, as passed to
+     *            {@code HomeAssistantWebSocketClient.updateEntitySubscriptions}
      * @param snapshot the payload with the initial entity states
      */
-    void onInitialEntityStates(Set<String> requestedEntityIds, EntityStateCompressedEvent snapshot);
+    void onInitialEntityStates(long subscriptionRequestId, EntityStateCompressedEvent snapshot);
 
     /**
      * Called when a compressed entity event is received from Home Assistant via the WebSocket

@@ -173,8 +173,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             buildChannels(false);
         } else {
             // Under the same lock as updateAvailabilityStatus(): the bridge marks its snapshot incomplete before it
-            // goes
-            // offline, so a concurrent availability update either finished before this one or skips the update.
+            // goes offline, so a concurrent availability update either finished before this one or skips the update.
             synchronized (this) {
                 updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
             }
@@ -877,15 +876,16 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         Predicate<String> shouldProcessAttribute = attr -> channels.stream().filter(c -> attr.equals(getAttribute(c)))
                 .anyMatch(this::shouldDispatchChannel);
         // Asynchronous results such as fetched images complete later on another thread. Publish them in the same
-        // order as all other channel states, and only for the latest state update of the entity: a newer update,
-        // even one with an equal state, publishes its own result, so an older fetch finishing last must not overwrite
-        // it.
+        // order as all other channel states, and only for the latest state update of the entity while its state is
+        // still the cached one: a newer update, even one with an equal state, publishes its own result, so an older
+        // fetch finishing last must not overwrite it, and a removed entity publishes nothing.
         String entityId = entityState.entityId();
         long sequence = stateUpdateSequence.incrementAndGet();
         latestStateUpdates.put(entityId, sequence);
         return new EntityContext(bridgeHandler, shouldProcessAttribute, (attribute, data) -> {
             synchronized (channelStateLock) {
-                if (!disposed && Objects.equals(latestStateUpdates.get(entityId), sequence)) {
+                if (!disposed && Objects.equals(latestStateUpdates.get(entityId), sequence)
+                        && entityState.equals(bridgeHandler.getCachedEntityState(entityId))) {
                     dispatchToCurrentAttributeChannels(entityId, channels, attribute, data, channelDataDispatcher);
                 }
             }
@@ -894,7 +894,8 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
 
     /**
      * Dispatches an asynchronous result to those of the channels that still belong to the entity and attribute: the
-     * channels may have been remapped since the result was requested.
+     * channels may have been remapped since the result was requested. The Thing and the mapping are updated one after
+     * the other, so both must still assign the channel to the entity.
      */
     private void dispatchToCurrentAttributeChannels(String entityId, List<Channel> channels, String attribute,
             ParsedData data, BiConsumer<Channel, ParsedData> channelDataDispatcher) {
@@ -902,6 +903,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         for (Channel channel : channels) {
             Channel currentChannel = getThing().getChannel(channel.getUID());
             if (currentChannel != null && entityChannels.contains(currentChannel.getUID())
+                    && entityId.equals(getConfiguredEntityId(currentChannel))
                     && attribute.equals(getAttribute(currentChannel))) {
                 channelDataDispatcher.accept(currentChannel, data);
             }

@@ -891,17 +891,54 @@ class HassBridgeDeviceHandlerTest {
     /**
      * Delivers a snapshot like Home Assistant does: as the initial states of the bridge's current subscription.
      */
-    @SuppressWarnings("unchecked")
     private static void sendInitialEntityStates(HassBridgeBridgeHandler bridgeHandler,
             EntityStateCompressedEvent snapshot) {
         try {
-            Field field = HassBridgeBridgeHandler.class.getDeclaredField("subscribedEntityIds");
+            Field field = HassBridgeBridgeHandler.class.getDeclaredField("entitySubscriptionRequestId");
             field.setAccessible(true);
-            bridgeHandler.onInitialEntityStates((Set<String>) Objects.requireNonNull(field.get(bridgeHandler)),
-                    snapshot);
+            bridgeHandler.onInitialEntityStates(field.getLong(bridgeHandler), snapshot);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
+    }
+
+    @Test
+    void dropsImageOfEntityRemovedBeforeFetchCompletes() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        when(fixture.callback.isChannelLinked(fixture.channelUID)).thenReturn(true);
+        when(fixture.bridgeHandler.getEntityType(any(EntityState.class))).thenReturn(new ImageEntity());
+        List<Consumer<RawType>> pendingFetches = new ArrayList<>();
+        doAnswer(invocation -> pendingFetches.add(invocation.getArgument(2))).when(fixture.bridgeHandler)
+                .fetchImage(any(String.class), any(), any());
+        RawType image = new RawType(new byte[] { 1 }, "image/png");
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "/api/image_proxy/1", Map.of())));
+
+        when(fixture.bridgeHandler.getCachedEntityState(ENTITY_ID)).thenReturn(null);
+        fixture.handler.onEntityStatesRemoved();
+        pendingFetches.getFirst().accept(image);
+
+        verify(fixture.callback, never()).stateUpdated(fixture.channelUID, image);
+    }
+
+    @Test
+    void dropsImageForChannelConfiguredForAnotherEntityBeforeMappingIsUpdated() throws ReflectiveOperationException {
+        HandlerFixture fixture = new HandlerFixture(ChannelKind.STATE);
+        when(fixture.callback.isChannelLinked(fixture.channelUID)).thenReturn(true);
+        when(fixture.bridgeHandler.getEntityType(any(EntityState.class))).thenReturn(new ImageEntity());
+        List<Consumer<RawType>> pendingFetches = new ArrayList<>();
+        doAnswer(invocation -> pendingFetches.add(invocation.getArgument(2))).when(fixture.bridgeHandler)
+                .fetchImage(any(String.class), any(), any());
+        RawType image = new RawType(new byte[] { 1 }, "image/png");
+        fixture.handler.onEntityStateUpdate(fixture.cache(new EntityState(ENTITY_ID, "/api/image_proxy/1", Map.of())));
+
+        // the rebuilt Thing assigns the channel to another entity; the mapping still lists it under the old one
+        Configuration configuration = new Configuration();
+        configuration.put(HassBridgeDeviceHandler.CONFIG_ENTITY_ID, "image.other");
+        ((ThingImpl) fixture.thing).setChannels(List.of(ChannelBuilder.create(fixture.channelUID)
+                .withKind(ChannelKind.STATE).withConfiguration(configuration).build()));
+        pendingFetches.getFirst().accept(image);
+
+        verify(fixture.callback, never()).stateUpdated(fixture.channelUID, image);
     }
 
     private static final class HandlerFixture {
