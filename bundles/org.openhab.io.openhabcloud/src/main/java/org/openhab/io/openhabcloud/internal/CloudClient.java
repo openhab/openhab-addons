@@ -745,12 +745,12 @@ public class CloudClient {
      * @param actionButton2 an action button in the format "Title=Action"
      * @param actionButton3 an action button in the format "Title=Action"
      */
-    public void sendNotification(String userId, String message, @Nullable String icon, @Nullable String tag,
+    public boolean sendNotification(String userId, String message, @Nullable String icon, @Nullable String tag,
             @Nullable String title, @Nullable String referenceId, @Nullable String onClickAction,
             @Nullable String mediaAttachmentUrl, @Nullable String actionButton1, @Nullable String actionButton2,
             @Nullable String actionButton3) {
-        sendNotificationInternal(userId, message, icon, tag, title, referenceId, onClickAction, mediaAttachmentUrl,
-                actionButton1, actionButton2, actionButton3);
+        return sendNotificationInternal(userId, message, icon, tag, title, referenceId, onClickAction,
+                mediaAttachmentUrl, actionButton1, actionButton2, actionButton3);
     }
 
     /**
@@ -767,15 +767,15 @@ public class CloudClient {
      * @param actionButton2 an action button in the format "Title=Action"
      * @param actionButton3 an action button in the format "Title=Action"
      */
-    public void sendBroadcastNotification(String message, @Nullable String icon, @Nullable String tag,
+    public boolean sendBroadcastNotification(String message, @Nullable String icon, @Nullable String tag,
             @Nullable String title, @Nullable String referenceId, @Nullable String onClickAction,
             @Nullable String mediaAttachmentUrl, @Nullable String actionButton1, @Nullable String actionButton2,
             @Nullable String actionButton3) {
-        sendNotificationInternal(null, message, icon, tag, title, referenceId, onClickAction, mediaAttachmentUrl,
+        return sendNotificationInternal(null, message, icon, tag, title, referenceId, onClickAction, mediaAttachmentUrl,
                 actionButton1, actionButton2, actionButton3);
     }
 
-    private void sendNotificationInternal(@Nullable String userId, String message, @Nullable String icon,
+    private boolean sendNotificationInternal(@Nullable String userId, String message, @Nullable String icon,
             @Nullable String tag, @Nullable String title, @Nullable String referenceId, @Nullable String onClickAction,
             @Nullable String mediaAttachmentUrl, @Nullable String actionButton1, @Nullable String actionButton2,
             @Nullable String actionButton3) {
@@ -812,12 +812,14 @@ public class CloudClient {
                     notificationMessage.put("actions", actionArray);
                 }
                 socket.emit(userId == null ? "broadcastnotification" : "notification", notificationMessage);
+                return true;
             } catch (JSONException e) {
                 logger.debug("{}", e.getMessage());
             }
         } else {
             logger.debug("No connection, notification is not sent");
         }
+        return false;
     }
 
     /**
@@ -827,7 +829,7 @@ public class CloudClient {
      * @param icon name of the icon for this notification
      * @param severity severity name for this notification
      */
-    public void sendLogNotification(String message, @Nullable String icon, @Nullable String severity) {
+    public boolean sendLogNotification(String message, @Nullable String icon, @Nullable String severity) {
         if (isConnected()) {
             JSONObject notificationMessage = new JSONObject();
             try {
@@ -835,12 +837,14 @@ public class CloudClient {
                 notificationMessage.put("icon", icon);
                 notificationMessage.put("severity", severity);
                 socket.emit("lognotification", notificationMessage);
+                return true;
             } catch (JSONException e) {
                 logger.debug("{}", e.getMessage());
             }
         } else {
             logger.debug("No connection, notification is not sent");
         }
+        return false;
     }
 
     /**

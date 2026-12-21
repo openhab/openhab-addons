@@ -93,6 +93,11 @@ Alternatively, you can configure the settings in the file `conf/services/openhab
 
 # Maximum disk space for notification attachments in MB. Optional, default is 1024.
 #notificationHistoryMediaMaxSize=
+
+# Hosts an attachment given as a web address may be downloaded from, comma separated.
+# "*" allows any host on the internet; a host on the local network has to be listed by name or address.
+# Optional, default is empty: only attachments from Image items and inline pictures are kept.
+#notificationHistoryMediaHosts=
 ```
 
 Note: The optionally exposed items will show up after they receive an update to their state.
@@ -206,8 +211,11 @@ The history is stored in `$OPENHAB_USERDATA/openhabcloud/history` and does not d
 The attachment of a notification is copied when the notification is sent.
 This matters for an `item:` attachment, which the app otherwise resolves when the notification is opened: a camera snapshot item would show the current picture instead of the one that went with the notification.
 Attachments are kept for a shorter time than the notifications and are limited in total size, see the configuration above.
+A picture from an Image item or an inline `data:` picture is always kept.
+An attachment given as a web address is only downloaded from a host listed in `notificationHistoryMediaHosts`.
+JPEG, PNG, GIF, WebP and MP4 attachments are shown as pictures, anything else is only offered as a download.
 
-The history is available through the REST API at `/rest/notifications`.
+The history is available to administrators through the REST API at `/rest/notifications`.
 Setting `notificationHistory` to `false` stops recording and removes the REST endpoint, which also hides the page in the Main UI.
 
 ### Examples

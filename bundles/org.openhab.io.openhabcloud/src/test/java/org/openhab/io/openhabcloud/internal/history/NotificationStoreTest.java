@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
 public class NotificationStoreTest {
 
     private static final long DAY = Duration.ofDays(1).toMillis();
+    private static final long UNLIMITED = Long.MAX_VALUE;
 
     @TempDir
     @Nullable
@@ -45,37 +47,43 @@ public class NotificationStoreTest {
         return d;
     }
 
-    private NotificationRecord add(NotificationStore store, long ts, String message, String tag) {
+    private NotificationStore open() throws IOException {
+        NotificationStore store = new NotificationStore(dir());
+        store.load();
+        return store;
+    }
+
+    private NotificationRecord add(NotificationStore store, long ts, String message, String tag) throws IOException {
         NotificationRecord r = new NotificationRecord();
         r.id = store.nextId(ts);
         r.timestamp = ts;
         r.message = message;
         r.tag = tag;
-        store.add(r);
+        store.add(r, 5000);
         return r;
     }
 
-    private NotificationRecord withMedia(NotificationStore store, NotificationRecord r, int size) throws IOException {
-        r.mediaFile = r.id + ".jpg";
-        Files.write(store.getMediaDir().resolve(r.mediaFile), new byte[size]);
-        r.mediaStatus = NotificationRecord.MEDIA_STORED;
-        r.mediaSize = size;
-        store.update(r);
+    private boolean withMedia(NotificationStore store, NotificationRecord r, int size, long maxBytes)
+            throws IOException {
+        Path part = store.getMediaDir().resolve(r.id + ".jpg" + NotificationStore.PART_SUFFIX);
+        Files.write(part, new byte[size]);
+        return store.commitMedia(r.id, part, r.id + ".jpg", "image/jpeg", size, maxBytes, () -> true);
+    }
+
+    private NotificationRecord get(NotificationStore store, String id) {
+        NotificationRecord r = store.get(id);
+        assertNotNull(r);
         return r;
     }
 
     @Test
-    public void updatesSurviveReloadAndKeepOrder() throws IOException {
-        NotificationStore store = new NotificationStore(dir());
-        store.load();
+    public void changesSurviveReloadAndKeepOrder() throws IOException {
+        NotificationStore store = open();
         NotificationRecord a = add(store, 1000, "first", "Alarm");
         add(store, 1000, "second", "EV");
-        a.mediaStatus = NotificationRecord.MEDIA_FAILED;
-        store.update(a);
+        store.failMedia(a.id, "no picture");
 
-        NotificationStore reread = new NotificationStore(dir());
-        reread.load();
-        List<NotificationRecord> all = reread.find(r -> true);
+        List<NotificationRecord> all = open().find(r -> true);
         assertEquals(2, all.size());
         assertEquals("second", all.get(0).message);
         assertEquals(NotificationRecord.MEDIA_FAILED, all.get(1).mediaStatus);
@@ -83,66 +91,136 @@ public class NotificationStoreTest {
     }
 
     @Test
+    public void aDeletionIsOnDiskBeforeItIsReported() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord a = add(store, 1000, "a", "Alarm");
+        add(store, 2000, "b", "Alarm");
+        assertTrue(withMedia(store, a, 10, UNLIMITED));
+
+        assertTrue(store.remove(a.id));
+
+        assertEquals(List.of("b"), open().find(r -> true).stream().map(r -> r.message).toList());
+        assertFalse(Files.exists(store.getMediaDir().resolve(a.id + ".jpg")));
+        assertFalse(store.remove(a.id));
+    }
+
+    @Test
+    public void aFailedDeletionKeepsTheRecord() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord a = add(store, 1000, "a", "Alarm");
+        Path file = dir().resolve(NotificationStore.FILE_NAME);
+        Files.delete(file);
+        Files.createDirectory(file);
+
+        assertThrows(IOException.class, () -> store.remove(a.id));
+        assertThrows(IOException.class, store::clear);
+        assertNotNull(store.get(a.id));
+    }
+
+    @Test
+    public void theEntryLimitHoldsOnEveryAdd() throws IOException {
+        NotificationStore store = open();
+        for (int i = 0; i < 4; i++) {
+            NotificationRecord r = new NotificationRecord();
+            r.id = store.nextId(1000 + i);
+            r.timestamp = 1000 + i;
+            r.message = "n" + i;
+            store.add(r, 3);
+        }
+        assertEquals(List.of("n3", "n2", "n1"), store.find(r -> true).stream().map(r -> r.message).toList());
+        assertEquals(3, open().size());
+    }
+
+    @Test
+    public void theStorageLimitHoldsOnEveryPicture() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord a = add(store, 1000, "a", "Cam");
+        NotificationRecord b = add(store, 2000, "b", "Cam");
+        NotificationRecord c = add(store, 3000, "c", "Cam");
+        assertTrue(withMedia(store, a, 100, 250));
+        assertTrue(withMedia(store, b, 100, 250));
+        assertTrue(withMedia(store, c, 100, 250));
+        assertFalse(withMedia(store, add(store, 4000, "d", "Cam"), 300, 250));
+
+        assertEquals(NotificationRecord.MEDIA_EXPIRED, get(store, a.id).mediaStatus);
+        assertEquals(200, store.mediaBytes());
+        try (var files = Files.list(store.getMediaDir())) {
+            assertEquals(2, files.count());
+        }
+    }
+
+    @Test
+    public void aPictureOfARemovedRecordIsNotKept() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord a = add(store, 1000, "a", "Cam");
+        store.remove(a.id);
+        assertFalse(withMedia(store, a, 10, UNLIMITED));
+        try (var files = Files.list(store.getMediaDir())) {
+            assertEquals(0, files.count());
+        }
+    }
+
+    @Test
+    public void aClosedStoreChangesNothing() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord a = add(store, 1000, "a", "Cam");
+        store.close();
+        assertFalse(withMedia(store, a, 10, UNLIMITED));
+        add(store, 2000, "late", "Cam");
+        assertEquals(1, open().size());
+    }
+
+    @Test
     public void pruneDropsOldRecordsAndExpiresOldPictures() throws IOException {
-        NotificationStore store = new NotificationStore(dir());
-        store.load();
+        NotificationStore store = open();
         long now = 200 * DAY;
-        NotificationRecord ancient = withMedia(store, add(store, now - 100 * DAY, "ancient", "Alarm"), 10);
-        NotificationRecord old = withMedia(store, add(store, now - 40 * DAY, "old", "Alarm"), 10);
-        NotificationRecord fresh = withMedia(store, add(store, now - DAY, "fresh", "Alarm"), 10);
+        NotificationRecord ancient = add(store, now - 100 * DAY, "ancient", "Alarm");
+        NotificationRecord old = add(store, now - 40 * DAY, "old", "Alarm");
+        NotificationRecord fresh = add(store, now - DAY, "fresh", "Alarm");
+        for (NotificationRecord r : List.of(ancient, old, fresh)) {
+            withMedia(store, r, 10, UNLIMITED);
+        }
         Files.write(store.getMediaDir().resolve("stray.jpg"), new byte[1]);
+        Files.write(store.getMediaDir().resolve("busy.jpg.part"), new byte[1]);
 
         store.prune(now, Duration.ofDays(90), 5000, Duration.ofDays(30), 1_000_000);
 
         assertNull(store.get(ancient.id));
-        NotificationRecord o = store.get(old.id);
-        assertNotNull(o);
+        NotificationRecord o = get(store, old.id);
         assertEquals(NotificationRecord.MEDIA_EXPIRED, o.mediaStatus);
         assertNull(o.mediaFile);
-        assertEquals(NotificationRecord.MEDIA_STORED, fresh.mediaStatus);
+        assertEquals(NotificationRecord.MEDIA_STORED, get(store, fresh.id).mediaStatus);
         try (var files = Files.list(store.getMediaDir())) {
-            assertEquals(List.of(fresh.id + ".jpg"), files.map(p -> p.getFileName().toString()).toList());
+            assertEquals(List.of(fresh.id + ".jpg", "busy.jpg.part"),
+                    files.map(p -> p.getFileName().toString()).sorted().toList());
         }
-        NotificationStore reread = new NotificationStore(dir());
-        reread.load();
-        assertEquals(2, reread.size());
-    }
-
-    @Test
-    public void pruneKeepsNewestWithinCaps() throws IOException {
-        NotificationStore store = new NotificationStore(dir());
-        store.load();
-        long now = 10 * DAY;
-        for (int i = 0; i < 5; i++) {
-            withMedia(store, add(store, now - (5 - i) * 1000, "n" + i, "EV"), 100);
-        }
-        store.prune(now, Duration.ofDays(90), 3, Duration.ofDays(30), 250);
-        List<NotificationRecord> left = store.find(r -> true);
-        assertEquals(List.of("n4", "n3", "n2"), left.stream().map(r -> r.message).toList());
-        assertEquals(NotificationRecord.MEDIA_STORED, left.get(0).mediaStatus);
-        assertEquals(NotificationRecord.MEDIA_STORED, left.get(1).mediaStatus);
-        assertEquals(NotificationRecord.MEDIA_EXPIRED, left.get(2).mediaStatus);
-        assertEquals(200, store.mediaBytes());
+        assertEquals(2, open().size());
     }
 
     @Test
     public void hideMarksOnlyMatchingRecords() throws IOException {
-        NotificationStore store = new NotificationStore(dir());
-        store.load();
-        NotificationRecord a = add(store, 1000, "a", "Alarm");
+        NotificationStore store = open();
+        NotificationRecord a = new NotificationRecord();
+        a.id = store.nextId(1000);
+        a.timestamp = 1000;
+        a.tag = "Alarm";
         a.referenceId = "gate";
+        store.add(a, 5000);
         NotificationRecord b = add(store, 2000, "b", "Alarm");
+
         store.markHidden(r -> "gate".equals(r.referenceId), 5000);
-        assertEquals(5000, a.hiddenAt);
-        assertEquals(0, b.hiddenAt);
-        assertEquals(java.util.Map.of("Alarm", 2), store.tagCounts());
+
+        assertEquals(5000, get(open(), a.id).hiddenAt);
+        assertEquals(0, get(store, b.id).hiddenAt);
+        assertEquals(Map.of("Alarm", 2), store.tagCounts());
     }
 
     @Test
-    public void typeIsSniffedWhenTheSourceDoesNotSay() {
-        assertEquals("image/jpeg",
-                NotificationHistoryService.cleanType(null, new byte[] { (byte) 0xff, (byte) 0xd8, 0, 0 }));
-        assertEquals("image/png", NotificationHistoryService.cleanType("image/png; charset=x", new byte[1]));
-        assertEquals("bin", NotificationHistoryService.extension("application/octet-stream"));
+    public void theSourceIsKeptOnlyAsAShortLabel() {
+        assertEquals("item:Camera", NotificationRecord.sourceLabel("item:Camera"));
+        assertEquals("data:image/png", NotificationRecord.sourceLabel("data:image/png;base64,iVBORw0KGgo="));
+        assertEquals("https://cam.example.org/snap.jpg",
+                NotificationRecord.sourceLabel("https://user:secret@cam.example.org/snap.jpg?token=abc#x"));
+        assertNull(NotificationRecord.sourceLabel(" "));
     }
 }

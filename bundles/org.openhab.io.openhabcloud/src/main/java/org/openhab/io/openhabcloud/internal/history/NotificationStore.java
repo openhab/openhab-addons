@@ -22,6 +22,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -43,7 +45,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>
  * Records are appended to a JSON-lines file; an update appends the record again and the last line with an id wins
- * when the file is read back. {@link #prune} rewrites the file without the superseded lines.
+ * when the file is read back, a deletion appends a line with {@code "deleted": true}. {@link #prune} rewrites the file
+ * without the superseded lines. A change is only applied in memory once it is on disk.
  *
  * @author Stamate Viorel - Initial contribution
  */
@@ -52,6 +55,9 @@ public class NotificationStore {
 
     static final String FILE_NAME = "notifications.jsonl";
     static final String MEDIA_DIR = "media";
+    static final String PART_SUFFIX = ".part";
+    private static final String DELETED = "deleted";
+    private static final Duration STALE_PART = Duration.ofHours(1);
 
     private final Logger logger = LoggerFactory.getLogger(NotificationStore.class);
 
@@ -61,6 +67,7 @@ public class NotificationStore {
     private final LinkedHashMap<String, NotificationRecord> records = new LinkedHashMap<>();
     private long lastTimestamp;
     private int sequence;
+    private boolean closed;
 
     public NotificationStore(Path dir) {
         this.dir = dir;
@@ -80,8 +87,13 @@ public class NotificationStore {
                 continue;
             }
             try {
-                NotificationRecord r = NotificationRecord.fromJson(new JSONObject(line));
-                records.put(r.id, r);
+                JSONObject o = new JSONObject(line);
+                if (o.optBoolean(DELETED)) {
+                    records.remove(o.getString("id"));
+                } else {
+                    NotificationRecord r = NotificationRecord.fromJson(o);
+                    records.put(r.id, r);
+                }
             } catch (JSONException e) {
                 bad++;
             }
@@ -91,70 +103,148 @@ public class NotificationStore {
         }
     }
 
+    /** After this the store changes nothing on disk any more: work still queued from before is dropped. */
+    public synchronized void close() {
+        closed = true;
+    }
+
     public Path getMediaDir() {
         return mediaDir;
     }
 
     /** Ids sort by time, are unique within this store and are safe as file names. */
     public synchronized String nextId(long timestamp) {
-        if (timestamp == lastTimestamp) {
+        if (timestamp <= lastTimestamp) {
             sequence++;
         } else {
             lastTimestamp = timestamp;
             sequence = 0;
         }
-        return String.format(Locale.ROOT, "%013d-%d", timestamp, sequence);
+        return String.format(Locale.ROOT, "%013d-%d", lastTimestamp, sequence);
     }
 
-    public synchronized void add(NotificationRecord r) {
+    /** Adds a record and drops the oldest ones beyond {@code maxEntries}. */
+    public synchronized void add(NotificationRecord r, int maxEntries) throws IOException {
+        if (closed) {
+            return;
+        }
+        appendLine(r.toJson());
         records.put(r.id, r);
-        appendLine(r);
-    }
-
-    /** Persists a change made to a record already in the store. */
-    public synchronized void update(NotificationRecord r) {
-        if (records.containsKey(r.id)) {
-            appendLine(r);
+        if (records.size() > maxEntries) {
+            List<NotificationRecord> sorted = sortedNewestFirst();
+            for (NotificationRecord old : sorted.subList(maxEntries, sorted.size())) {
+                appendLine(tombstone(old.id));
+                records.remove(old.id);
+                deleteMedia(old);
+            }
         }
     }
 
     public synchronized @Nullable NotificationRecord get(String id) {
-        return records.get(id);
+        NotificationRecord r = lookup(id);
+        return r == null ? null : r.copy();
     }
 
-    public synchronized boolean remove(String id) {
-        NotificationRecord r = records.remove(id);
-        if (r == null) {
+    /** @return false when there is no such record */
+    public synchronized boolean remove(String id) throws IOException {
+        NotificationRecord r = lookup(id);
+        if (r == null || closed) {
             return false;
         }
+        appendLine(tombstone(id));
+        records.remove(id);
         deleteMedia(r);
-        rewrite();
         return true;
     }
 
-    public synchronized int clear() {
+    public synchronized int clear() throws IOException {
+        if (closed) {
+            return 0;
+        }
+        writeAll(List.of());
         int n = records.size();
         records.values().forEach(this::deleteMedia);
         records.clear();
-        rewrite();
         return n;
     }
 
     /** Marks every visible record matching the filter as hidden on the phones. */
-    public synchronized void markHidden(Predicate<NotificationRecord> filter, long when) {
+    public synchronized void markHidden(Predicate<NotificationRecord> filter, long when) throws IOException {
+        if (closed) {
+            return;
+        }
         for (NotificationRecord r : records.values()) {
             if (r.hiddenAt == 0 && filter.test(r)) {
+                NotificationRecord changed = r.copy();
+                changed.hiddenAt = when;
+                appendLine(changed.toJson());
                 r.hiddenAt = when;
-                appendLine(r);
             }
         }
+    }
+
+    /**
+     * Moves a finished {@code .part} file in place as the picture of record {@code id}, if the record still exists and
+     * {@code valid} still holds, making room by expiring the oldest pictures beyond {@code maxBytes}. The move and the
+     * record change happen under the lock {@link #prune} takes, so a picture is never seen without its record.
+     *
+     * @return false when the picture was not kept; the part file is then deleted
+     */
+    public synchronized boolean commitMedia(String id, Path part, String fileName, String type, long size,
+            long maxBytes, BooleanSupplier valid) throws IOException {
+        NotificationRecord r = lookup(id);
+        if (closed || r == null || !valid.getAsBoolean() || size > maxBytes) {
+            Files.deleteIfExists(part);
+            return false;
+        }
+        long total = mediaBytes() + size;
+        List<NotificationRecord> oldestFirst = sortedNewestFirst();
+        Collections.reverse(oldestFirst);
+        for (NotificationRecord old : oldestFirst) {
+            if (total <= maxBytes) {
+                break;
+            }
+            if (NotificationRecord.MEDIA_STORED.equals(old.mediaStatus)) {
+                total -= old.mediaSize;
+                expire(old);
+            }
+        }
+        NotificationRecord changed = r.copy();
+        changed.mediaStatus = NotificationRecord.MEDIA_STORED;
+        changed.mediaFile = fileName;
+        changed.mediaType = type;
+        changed.mediaSize = size;
+        changed.mediaError = null;
+        Files.move(part, mediaDir.resolve(fileName), StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE);
+        try {
+            appendLine(changed.toJson());
+        } catch (IOException e) {
+            Files.deleteIfExists(mediaDir.resolve(fileName));
+            throw e;
+        }
+        records.put(id, changed);
+        return true;
+    }
+
+    /** Records why no picture was kept for record {@code id}. */
+    public synchronized void failMedia(String id, String error) throws IOException {
+        NotificationRecord r = lookup(id);
+        if (closed || r == null) {
+            return;
+        }
+        NotificationRecord changed = r.copy();
+        changed.mediaStatus = NotificationRecord.MEDIA_FAILED;
+        changed.mediaError = error;
+        appendLine(changed.toJson());
+        records.put(id, changed);
     }
 
     public synchronized List<NotificationRecord> find(Predicate<NotificationRecord> filter) {
         List<NotificationRecord> result = new ArrayList<>();
         for (NotificationRecord r : records.values()) {
             if (filter.test(r)) {
-                result.add(r);
+                result.add(r.copy());
             }
         }
         result.sort((a, b) -> b.id.compareTo(a.id));
@@ -188,40 +278,68 @@ public class NotificationStore {
     }
 
     /**
-     * Drops records older than {@code maxAge} or beyond {@code maxEntries}, deletes images older than
-     * {@code mediaMaxAge} or beyond {@code mediaMaxBytes} in total (oldest first, the record stays), removes files in
-     * the media folder that no record points to, and rewrites the file.
+     * Drops records older than {@code maxAge} or beyond {@code maxEntries}, expires pictures older than
+     * {@code mediaMaxAge} or beyond {@code mediaMaxBytes} in total (oldest first, the record stays), rewrites the file
+     * and only then deletes the files, including those in the media folder no record points to.
      */
-    public synchronized void prune(long now, Duration maxAge, int maxEntries, Duration mediaMaxAge,
-            long mediaMaxBytes) {
+    public synchronized void prune(long now, Duration maxAge, int maxEntries, Duration mediaMaxAge, long mediaMaxBytes)
+            throws IOException {
+        if (closed) {
+            return;
+        }
         long oldest = now - maxAge.toMillis();
-        List<NotificationRecord> sorted = new ArrayList<>(records.values());
-        sorted.sort((a, b) -> b.id.compareTo(a.id));
         long mediaOldest = now - mediaMaxAge.toMillis();
         long mediaTotal = 0;
-        int kept = 0;
-        for (NotificationRecord r : sorted) {
-            if (r.timestamp < oldest || kept >= maxEntries) {
-                records.remove(r.id);
-                deleteMedia(r);
+        LinkedHashMap<String, NotificationRecord> kept = new LinkedHashMap<>();
+        List<NotificationRecord> dropped = new ArrayList<>();
+        for (NotificationRecord r : sortedNewestFirst()) {
+            if (r.timestamp < oldest || kept.size() >= maxEntries) {
+                dropped.add(r);
                 continue;
             }
-            kept++;
-            if (NotificationRecord.MEDIA_STORED.equals(r.mediaStatus)) {
-                if (r.timestamp < mediaOldest || mediaTotal + r.mediaSize > mediaMaxBytes) {
-                    deleteMedia(r);
-                    r.mediaStatus = NotificationRecord.MEDIA_EXPIRED;
-                    r.mediaFile = null;
+            NotificationRecord k = r.copy();
+            if (NotificationRecord.MEDIA_STORED.equals(k.mediaStatus)) {
+                if (k.timestamp < mediaOldest || mediaTotal + k.mediaSize > mediaMaxBytes) {
+                    dropped.add(r);
+                    k.mediaStatus = NotificationRecord.MEDIA_EXPIRED;
+                    k.mediaFile = null;
                 } else {
-                    mediaTotal += r.mediaSize;
+                    mediaTotal += k.mediaSize;
                 }
             }
+            kept.put(k.id, k);
         }
-        deleteOrphanMedia();
-        rewrite();
+        List<NotificationRecord> oldestFirst = new ArrayList<>(kept.values());
+        Collections.reverse(oldestFirst);
+        List<JSONObject> lines = new ArrayList<>();
+        oldestFirst.forEach(r -> lines.add(r.toJson()));
+        writeAll(lines);
+        records.clear();
+        oldestFirst.forEach(r -> records.put(r.id, r));
+        dropped.forEach(this::deleteMedia);
+        deleteOrphanMedia(now);
     }
 
-    private void deleteOrphanMedia() {
+    private void expire(NotificationRecord r) throws IOException {
+        NotificationRecord changed = r.copy();
+        changed.mediaStatus = NotificationRecord.MEDIA_EXPIRED;
+        changed.mediaFile = null;
+        appendLine(changed.toJson());
+        records.put(r.id, changed);
+        deleteMedia(r);
+    }
+
+    private @Nullable NotificationRecord lookup(String id) {
+        return records.get(id);
+    }
+
+    private List<NotificationRecord> sortedNewestFirst() {
+        List<NotificationRecord> sorted = new ArrayList<>(records.values());
+        sorted.sort((a, b) -> b.id.compareTo(a.id));
+        return sorted;
+    }
+
+    private void deleteOrphanMedia(long now) {
         Set<String> known = new HashSet<>();
         for (NotificationRecord r : records.values()) {
             String f = r.mediaFile;
@@ -232,8 +350,12 @@ public class NotificationStore {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(mediaDir)) {
             for (Path p : files) {
                 String name = p.getFileName().toString();
-                // a capture still writing uses a .part name
-                if (!known.contains(name) && !name.endsWith(".part")) {
+                if (known.contains(name)) {
+                    continue;
+                }
+                // a capture still writing uses a .part name; one left over from a crash is cleaned up later
+                if (!name.endsWith(PART_SUFFIX)
+                        || Files.getLastModifiedTime(p).toMillis() < now - STALE_PART.toMillis()) {
                     Files.deleteIfExists(p);
                 }
             }
@@ -253,31 +375,26 @@ public class NotificationStore {
         }
     }
 
-    private void appendLine(NotificationRecord r) {
+    private static JSONObject tombstone(String id) {
+        return new JSONObject().put("id", id).put(DELETED, true);
+    }
+
+    private void appendLine(JSONObject line) throws IOException {
         try (BufferedWriter w = Files.newBufferedWriter(file, StandardCharsets.UTF_8, StandardOpenOption.CREATE,
                 StandardOpenOption.APPEND)) {
-            w.write(r.toJson().toString());
+            w.write(line.toString());
             w.write('\n');
-        } catch (IOException e) {
-            logger.warn("Could not write notification history {}: {}", file, e.getMessage());
         }
     }
 
-    private void rewrite() {
+    private void writeAll(List<JSONObject> lines) throws IOException {
         Path tmp = dir.resolve(FILE_NAME + ".tmp");
         try (BufferedWriter w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-            for (NotificationRecord r : records.values()) {
-                w.write(r.toJson().toString());
+            for (JSONObject line : lines) {
+                w.write(line.toString());
                 w.write('\n');
             }
-        } catch (IOException e) {
-            logger.warn("Could not write notification history {}: {}", tmp, e.getMessage());
-            return;
         }
-        try {
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            logger.warn("Could not replace notification history {}: {}", file, e.getMessage());
-        }
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 }

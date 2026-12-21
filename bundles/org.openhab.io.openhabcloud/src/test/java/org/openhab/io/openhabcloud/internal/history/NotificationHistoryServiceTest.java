@@ -16,10 +16,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.net.InetAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 
@@ -30,7 +35,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.library.items.ImageItem;
+import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.types.RawType;
+import org.openhab.core.library.types.StringType;
 
 /**
  * Tests for {@link NotificationHistoryService}.
@@ -49,17 +56,27 @@ public class NotificationHistoryServiceTest {
     private final ItemRegistry itemRegistry = mock(ItemRegistry.class);
     private final HttpClient httpClient = mock(HttpClient.class);
     private final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+    private final List<Runnable> queued = new ArrayList<>();
+    private final Executor queue = queued::add;
 
     private NotificationHistoryService service(Map<String, Object> config) {
-        doAnswer(inv -> {
-            ((Runnable) inv.getArgument(0)).run();
-            return null;
-        }).when(scheduler).execute(any(Runnable.class));
         doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(Runnable.class), anyLong(),
                 anyLong(), any());
         Path dir = tempDir;
         assertNotNull(dir);
-        return new NotificationHistoryService(itemRegistry, httpClient, dir, scheduler, config);
+        return new NotificationHistoryService(itemRegistry, httpClient, dir, scheduler, queue, queue, config);
+    }
+
+    private void runQueued() {
+        while (!queued.isEmpty()) {
+            queued.remove(0).run();
+        }
+    }
+
+    private NotificationRecord only(NotificationHistoryService service) {
+        List<NotificationRecord> all = service.getStore().find(r -> true);
+        assertEquals(1, all.size());
+        return all.get(0);
     }
 
     @Test
@@ -71,11 +88,11 @@ public class NotificationHistoryServiceTest {
 
         service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Motion", "f7:camera", "Alarm", "Back door", "ref",
                 null, "item:Camera", null, null, null, true);
-        camera.setState(new RawType(new byte[] { (byte) 0xff, (byte) 0xd8, 9 }, "image/jpeg"));
+        camera.setState(new RawType(new byte[] { (byte) 0xff, (byte) 0xd8, (byte) 0xff, 9 }, "image/jpeg"));
+        assertEquals(0, service.getStore().size(), "nothing is written on the sender's thread");
+        runQueued();
 
-        List<NotificationRecord> all = service.getStore().find(r -> true);
-        assertEquals(1, all.size());
-        NotificationRecord r = all.get(0);
+        NotificationRecord r = only(service);
         assertEquals(NotificationRecord.MEDIA_STORED, r.mediaStatus);
         assertEquals("image/jpeg", r.mediaType);
         String file = r.mediaFile;
@@ -83,18 +100,19 @@ public class NotificationHistoryServiceTest {
         assertArrayEquals(JPEG, Files.readAllBytes(service.getStore().getMediaDir().resolve(file)));
         assertTrue(r.sent);
         assertEquals("Back door", r.title);
+        assertEquals("item:Camera", r.mediaUrl);
     }
 
     @Test
     public void anItemWithoutPictureIsRecordedAsFailed() {
-        ImageItem camera = new ImageItem("Camera");
-        when(itemRegistry.get("Camera")).thenReturn(camera);
+        when(itemRegistry.get("Camera")).thenReturn(new ImageItem("Camera"));
         NotificationHistoryService service = service(Map.of());
 
         service.recordSent(NotificationRecord.KIND_USER, "me@example.org", "Hello", null, null, null, null, null,
                 "item:Camera", null, null, null, false);
+        runQueued();
 
-        NotificationRecord r = service.getStore().find(x -> true).get(0);
+        NotificationRecord r = only(service);
         assertEquals(NotificationRecord.MEDIA_FAILED, r.mediaStatus);
         assertFalse(r.sent);
         assertEquals("me@example.org", r.userId);
@@ -102,12 +120,82 @@ public class NotificationHistoryServiceTest {
     }
 
     @Test
+    public void aWebAddressIsNotDownloadedFromAHostThatIsNotAllowed() {
+        StringItem url = new StringItem("Url");
+        url.setState(new StringType("http://192.168.1.1/admin.jpg?token=secret"));
+        when(itemRegistry.get("Url")).thenReturn(url);
+        NotificationHistoryService service = service(Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "*"));
+
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Hi", null, null, null, null, null, "item:Url",
+                null, null, null, true);
+        runQueued();
+
+        NotificationRecord r = only(service);
+        assertEquals(NotificationRecord.MEDIA_FAILED, r.mediaStatus);
+        verifyNoInteractions(httpClient);
+    }
+
+    @Test
+    public void onlyListedOrPublicHostsAreAllowed() throws Exception {
+        NotificationHistoryService none = service(Map.of());
+        assertThrows(NotificationHistoryService.MediaException.class,
+                () -> none.checkAllowed(new URI("https://cdn.example.org/a.jpg")));
+
+        NotificationHistoryService listed = service(
+                Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "192.168.1.20, *"));
+        listed.checkAllowed(new URI("http://192.168.1.20/snapshot.jpg"));
+        assertThrows(NotificationHistoryService.MediaException.class,
+                () -> listed.checkAllowed(new URI("http://192.168.1.21/snapshot.jpg")));
+        assertThrows(NotificationHistoryService.MediaException.class,
+                () -> listed.checkAllowed(new URI("http://localhost:8080/rest/items")));
+        assertThrows(NotificationHistoryService.MediaException.class,
+                () -> listed.checkAllowed(new URI("file:///etc/passwd")));
+
+        assertFalse(NotificationHistoryService.isPublic(InetAddress.getByName("10.0.0.1")));
+        assertFalse(NotificationHistoryService.isPublic(InetAddress.getByName("100.64.0.1")));
+        assertFalse(NotificationHistoryService.isPublic(InetAddress.getByName("169.254.169.254")));
+        assertFalse(NotificationHistoryService.isPublic(InetAddress.getByName("fd00::1")));
+        assertTrue(NotificationHistoryService.isPublic(InetAddress.getByName("93.184.216.34")));
+    }
+
+    @Test
+    public void anInlinePictureIsKeptButNotInTheList() {
+        NotificationHistoryService service = service(Map.of());
+        String svg = "data:image/svg+xml;base64," + java.util.Base64.getEncoder()
+                .encodeToString("<svg onload=alert(1)/>".getBytes(StandardCharsets.UTF_8));
+
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Hi", null, null, null, null, null, svg, null, null,
+                null, true);
+        runQueued();
+
+        NotificationRecord r = only(service);
+        assertEquals("data:image/svg+xml", r.mediaUrl);
+        assertEquals(NotificationHistoryService.DOWNLOAD_TYPE, r.mediaType, "only offered as a download");
+    }
+
+    @Test
+    public void queuedWorkIsDroppedOnceSwitchedOff() {
+        ImageItem camera = new ImageItem("Camera");
+        camera.setState(new RawType(JPEG, "image/jpeg"));
+        when(itemRegistry.get("Camera")).thenReturn(camera);
+        NotificationHistoryService service = service(Map.of());
+
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Motion", null, null, null, null, null,
+                "item:Camera", null, null, null, true);
+        service.modified(Map.of(NotificationHistoryService.CFG_ENABLED, false));
+        runQueued();
+
+        assertEquals(0, service.getStore().size());
+    }
+
+    @Test
     public void suppressedNotificationsAreKeptAsNotSent() {
         NotificationHistoryService service = service(Map.of());
 
         service.recordSuppressed("Gate open", "f7:door", "Gate", null, null, "do not disturb");
+        runQueued();
 
-        NotificationRecord r = service.getStore().find(x -> true).get(0);
+        NotificationRecord r = only(service);
         assertFalse(r.sent);
         assertEquals("do not disturb", r.reason);
         assertEquals(NotificationRecord.MEDIA_NONE, r.mediaStatus);
@@ -120,6 +208,7 @@ public class NotificationHistoryServiceTest {
         service.recordSuppressed("Gate open", null, null, null, null, null);
         service.recordSent(NotificationRecord.KIND_LOG, null, "Log", null, null, null, null, null, null, null, null,
                 null, true);
+        runQueued();
 
         assertEquals(0, service.getStore().size());
     }
@@ -129,9 +218,17 @@ public class NotificationHistoryServiceTest {
         NotificationHistoryService service = service(Map.of());
         service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Gate open", null, "Gate", null, "gate-1", null,
                 null, null, null, null, true);
-
         service.recordHiddenByReferenceId("gate-1");
+        runQueued();
 
-        assertTrue(service.getStore().find(x -> true).get(0).hiddenAt > 0);
+        assertTrue(only(service).hiddenAt > 0);
+    }
+
+    @Test
+    public void theTypeComesFromTheBytes() {
+        assertEquals("image/jpeg", NotificationHistoryService.sniffType(JPEG));
+        assertEquals(NotificationHistoryService.DOWNLOAD_TYPE,
+                NotificationHistoryService.sniffType("<svg/>xxxxxxxxxx".getBytes(StandardCharsets.UTF_8)));
+        assertEquals("bin", NotificationHistoryService.extension(NotificationHistoryService.DOWNLOAD_TYPE));
     }
 }

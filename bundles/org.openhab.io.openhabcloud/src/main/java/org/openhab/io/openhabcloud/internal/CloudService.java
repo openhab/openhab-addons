@@ -142,13 +142,13 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
             @Nullable String mediaAttachmentUrl, @Nullable String actionButton1, @Nullable String actionButton2,
             @Nullable String actionButton3) {
         logger.debug("Sending message '{}' to user id {}", message, userId);
+        boolean sent = cloudClient.sendNotification(userId, message, icon, tag, title, referenceId, onClickAction,
+                mediaAttachmentUrl, actionButton1, actionButton2, actionButton3);
         NotificationHistoryService h = history;
         if (h != null) {
             h.recordSent(NotificationRecord.KIND_USER, userId, message, icon, tag, title, referenceId, onClickAction,
-                    mediaAttachmentUrl, actionButton1, actionButton2, actionButton3, isCloudConnected());
+                    mediaAttachmentUrl, actionButton1, actionButton2, actionButton3, sent);
         }
-        cloudClient.sendNotification(userId, message, icon, tag, title, referenceId, onClickAction, mediaAttachmentUrl,
-                actionButton1, actionButton2, actionButton3);
     }
 
     /**
@@ -161,12 +161,12 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
      */
     public void sendLogNotification(String message, @Nullable String icon, @Nullable String severity) {
         logger.debug("Sending log message '{}'", message);
+        boolean sent = cloudClient.sendLogNotification(message, icon, severity);
         NotificationHistoryService h = history;
         if (h != null) {
             h.recordSent(NotificationRecord.KIND_LOG, null, message, icon, severity, null, null, null, null, null, null,
-                    null, isCloudConnected());
+                    null, sent);
         }
-        cloudClient.sendLogNotification(message, icon, severity);
     }
 
     /**
@@ -189,13 +189,13 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
             @Nullable String mediaAttachmentUrl, @Nullable String actionButton1, @Nullable String actionButton2,
             @Nullable String actionButton3) {
         logger.debug("Sending broadcast message '{}' to all users", message);
+        boolean sent = cloudClient.sendBroadcastNotification(message, icon, tag, title, referenceId, onClickAction,
+                mediaAttachmentUrl, actionButton1, actionButton2, actionButton3);
         NotificationHistoryService h = history;
         if (h != null) {
             h.recordSent(NotificationRecord.KIND_BROADCAST, null, message, icon, tag, title, referenceId, onClickAction,
-                    mediaAttachmentUrl, actionButton1, actionButton2, actionButton3, isCloudConnected());
+                    mediaAttachmentUrl, actionButton1, actionButton2, actionButton3, sent);
         }
-        cloudClient.sendBroadcastNotification(message, icon, tag, title, referenceId, onClickAction, mediaAttachmentUrl,
-                actionButton1, actionButton2, actionButton3);
     }
 
     /**
@@ -252,11 +252,6 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
             h.recordHiddenByReferenceId(referenceId);
         }
         cloudClient.hideBroadcastNotificationByReferenceId(referenceId);
-    }
-
-    private boolean isCloudConnected() {
-        CloudClient client = cloudClient;
-        return client != null && client.isConnected();
     }
 
     private String substringBefore(String str, String separator) {

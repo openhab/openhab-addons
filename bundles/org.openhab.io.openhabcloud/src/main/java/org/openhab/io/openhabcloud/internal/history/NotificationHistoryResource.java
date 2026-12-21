@@ -12,6 +12,7 @@
  */
 package org.openhab.io.openhabcloud.internal.history;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Locale;
@@ -57,7 +58,8 @@ import jakarta.ws.rs.core.Response.Status;
 @JakartarsApplicationSelect("(" + JakartarsWhiteboardConstants.JAKARTA_RS_NAME + "=" + RESTConstants.JAX_RS_NAME + ")")
 @JSONRequired
 @Path(NotificationHistoryResource.PATH)
-@RolesAllowed({ Role.USER, Role.ADMIN })
+// messages to single users and camera pictures: administrators only
+@RolesAllowed({ Role.ADMIN })
 @NonNullByDefault
 public class NotificationHistoryResource implements RESTResource {
 
@@ -131,25 +133,38 @@ public class NotificationHistoryResource implements RESTResource {
         if (!Files.isRegularFile(path)) {
             return Response.status(Status.NOT_FOUND).build();
         }
-        String type = r.mediaType == null ? MediaType.APPLICATION_OCTET_STREAM : r.mediaType;
+        String type = r.mediaType;
+        boolean inline = type != null && NotificationHistoryService.INLINE_TYPES.contains(type);
+        Response.ResponseBuilder response = Response.ok(path.toFile(),
+                inline ? type : NotificationHistoryService.DOWNLOAD_TYPE);
+        if (!inline) {
+            response.header("Content-Disposition", "attachment; filename=\"" + file + "\"");
+        }
         // a stored picture never changes, so the browser may keep it
-        return Response.ok(path.toFile(), type).header("Cache-Control", "private, max-age=2592000, immutable").build();
+        return response.header("X-Content-Type-Options", "nosniff").header("Content-Security-Policy", "sandbox")
+                .header("Cache-Control", "private, max-age=2592000, immutable").build();
     }
 
     @DELETE
     @Path("/{id}")
-    @RolesAllowed({ Role.ADMIN })
     public Response delete(@PathParam("id") String id) {
-        boolean removed = ID.matcher(id).matches() && history.getStore().remove(id);
-        return Response.status(removed ? Status.NO_CONTENT : Status.NOT_FOUND).build();
+        try {
+            boolean removed = ID.matcher(id).matches() && history.getStore().remove(id);
+            return Response.status(removed ? Status.NO_CONTENT : Status.NOT_FOUND).build();
+        } catch (IOException e) {
+            return Response.serverError().entity(e.getMessage()).build();
+        }
     }
 
     @DELETE
-    @RolesAllowed({ Role.ADMIN })
     @Produces(MediaType.APPLICATION_JSON)
     public Response clear() {
-        int removed = history.getStore().clear();
-        return Response.ok(new JSONObject().put("removed", removed).toString(), MediaType.APPLICATION_JSON).build();
+        try {
+            int removed = history.getStore().clear();
+            return Response.ok(new JSONObject().put("removed", removed).toString(), MediaType.APPLICATION_JSON).build();
+        } catch (IOException e) {
+            return Response.serverError().entity(e.getMessage()).build();
+        }
     }
 
     private static boolean matches(NotificationRecord r, String needle) {

@@ -12,8 +12,10 @@
  */
 package org.openhab.io.openhabcloud.internal.history;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -48,6 +50,7 @@ public class NotificationRecord {
     public @Nullable String tag;
     public @Nullable String referenceId;
     public @Nullable String onClickAction;
+    /** Where the picture came from, for display only: never a full web address or the picture itself. */
     public @Nullable String mediaUrl;
     public List<String> actionButtons = new ArrayList<>();
     /** false when it never left the house: cloud not connected, or suppressed by a rule */
@@ -91,6 +94,55 @@ public class NotificationRecord {
         return o;
     }
 
+    public NotificationRecord copy() {
+        return fromJson(toJson());
+    }
+
+    /**
+     * A short label for a media attachment source: an item name, the type of an inline picture, or a web address
+     * without credentials, query or fragment.
+     */
+    public static @Nullable String sourceLabel(@Nullable String source) {
+        if (source == null || source.isBlank()) {
+            return null;
+        }
+        String s = source.trim();
+        String lower = s.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("item:")) {
+            return cap(s, 200);
+        }
+        if (lower.startsWith("data:")) {
+            int end = s.length();
+            for (char c : new char[] { ';', ',' }) {
+                int i = s.indexOf(c);
+                if (i > 0 && i < end) {
+                    end = i;
+                }
+            }
+            return cap(s.substring(0, end), 60);
+        }
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            try {
+                URI uri = new URI(s);
+                String host = uri.getHost();
+                if (host != null) {
+                    String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+                    return cap(uri.getScheme() + "://" + host + (uri.getPort() > 0 ? ":" + uri.getPort() : "") + path,
+                            200);
+                }
+            } catch (Exception e) {
+                // fall through
+            }
+            return s.substring(0, s.indexOf("://") + 3) + "…";
+        }
+        int colon = s.indexOf(':');
+        return colon > 0 ? cap(s.substring(0, colon + 1), 20) + "…" : null;
+    }
+
+    private static String cap(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max) + "…";
+    }
+
     /** The form served over REST: no file names from the media folder. */
     public JSONObject toPublicJson() {
         JSONObject o = toJson();
@@ -110,7 +162,7 @@ public class NotificationRecord {
         r.tag = opt(o, "tag");
         r.referenceId = opt(o, "referenceId");
         r.onClickAction = opt(o, "onClickAction");
-        r.mediaUrl = opt(o, "mediaUrl");
+        r.mediaUrl = sourceLabel(opt(o, "mediaUrl"));
         JSONArray buttons = o.optJSONArray("actionButtons");
         if (buttons != null) {
             for (int i = 0; i < buttons.length(); i++) {

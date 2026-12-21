@@ -58,5 +58,13 @@
 			<default>1024</default>
 			<advanced>true</advanced>
 		</parameter>
+		<parameter name="notificationHistoryMediaHosts" type="text">
+			<label>Attachment Download Hosts</label>
+			<description><![CDATA[Hosts an attachment given as a web address may be downloaded from, comma separated, for
+				example <code>cdn.example.com, *.example.org, 192.168.1.20</code>. <code>*</code> allows any host on the
+				internet. A host on this machine or the local network is only allowed when it is listed by its own name or
+				address. Pictures from an Image item are always kept. Empty: web addresses are not downloaded.]]></description>
+			<advanced>true</advanced>
+		</parameter>
 	</config-description>
 </config-description:config-descriptions>
