@@ -174,11 +174,11 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     private int bridgeGeneration;
 
     /**
-     * Lock to ensure exclusive access to bridge communication during update operations. It allows multiple
-     * threads to communicate concurrently if they each have acquired the read lock, but it allows only one
-     * thread to acquire the write lock to run a software update operation.
+     * Gate to ensure exclusive access to bridge communication during update operations. It allows multiple
+     * threads through the gate concurrently if they each have acquired the read lock, but it allows only one
+     * thread through to run a software update operation.
      */
-    private final ReentrantReadWriteLock exclusiveCommunicationLock = new ReentrantReadWriteLock();
+    private final ReentrantReadWriteLock exclusiveCommunicationGate = new ReentrantReadWriteLock();
 
     /**
      * Flag to indicate if an update operation is in progress. This is used to prevent other threads from
@@ -487,15 +487,20 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         if (updateInProgress) {
             throw new ApiException("Aborting bridge request: update in progress");
         }
-        // read lock allows multiple threads to communicate concurrently, but blocks if an update is in progress
-        exclusiveCommunicationLock.readLock().lock();
+        // readLock() allows multiple threads through the gate concurrently, but blocks if an update is in progress
+        exclusiveCommunicationGate.readLock().lock();
         try {
-            logger.debug("getResources() {}", reference);
-            checkAssetsLoaded();
-            return getClip2Bridge().getResources(reference);
+            return getResourcesGated(reference);
         } finally {
-            exclusiveCommunicationLock.readLock().unlock();
+            exclusiveCommunicationGate.readLock().unlock();
         }
+    }
+
+    private Resources getResourcesGated(ResourceReference reference)
+            throws ApiException, AssetNotLoadedException, InterruptedException {
+        logger.debug("getResources() {}", reference);
+        checkAssetsLoaded();
+        return getClip2Bridge().getResources(reference);
     }
 
     /**
@@ -521,28 +526,32 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             logger.debug("handleCommand({}, {}) ignored: update in progress", channelUID, command);
             return;
         }
-        // read lock allows multiple threads to communicate concurrently, but blocks if an update is in progress
-        exclusiveCommunicationLock.readLock().lock();
+        // readLock() allows multiple threads through the gate concurrently, but blocks if an update is in progress
+        exclusiveCommunicationGate.readLock().lock();
         try {
-            try {
-                if (RefreshType.REFRESH.equals(command)) {
-                    updateAutomationChannelsNow();
-                    return;
-                } else {
-                    Resources resources = getClip2Bridge().putResource(new Resource(ResourceType.BEHAVIOR_INSTANCE)
-                            .setId(channelUID.getIdWithoutGroup()).setEnabled(command));
-                    if (resources.hasErrors()) {
-                        logger.warn("handleCommand({}, {}) succeeded with errors: {}", channelUID, command,
-                                String.join("; ", resources.getErrors()));
-                    }
-                }
-            } catch (ApiException | AssetNotLoadedException e) {
-                logger.warn("handleCommand({}, {}) error {}", channelUID, command, e.getMessage(),
-                        logger.isDebugEnabled() ? e : null);
-            } catch (InterruptedException e) {
-            }
+            handleCommandGated(channelUID, command);
         } finally {
-            exclusiveCommunicationLock.readLock().unlock();
+            exclusiveCommunicationGate.readLock().unlock();
+        }
+    }
+
+    private void handleCommandGated(ChannelUID channelUID, Command command) {
+        try {
+            if (RefreshType.REFRESH.equals(command)) {
+                updateAutomationChannelsNow();
+                return;
+            } else {
+                Resources resources = getClip2Bridge().putResource(new Resource(ResourceType.BEHAVIOR_INSTANCE)
+                        .setId(channelUID.getIdWithoutGroup()).setEnabled(command));
+                if (resources.hasErrors()) {
+                    logger.warn("handleCommand({}, {}) succeeded with errors: {}", channelUID, command,
+                            String.join("; ", resources.getErrors()));
+                }
+            }
+        } catch (ApiException | AssetNotLoadedException e) {
+            logger.warn("handleCommand({}, {}) error {}", channelUID, command, e.getMessage(),
+                    logger.isDebugEnabled() ? e : null);
+        } catch (InterruptedException e) {
         }
     }
 
@@ -690,15 +699,20 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         if (updateInProgress) {
             throw new ApiException("Aborting bridge request: update in progress");
         }
-        // read lock allows multiple threads to communicate concurrently, but blocks if an update is in progress
-        exclusiveCommunicationLock.readLock().lock();
+        // readLock() allows multiple threads through the gate concurrently, but blocks if an update is in progress
+        exclusiveCommunicationGate.readLock().lock();
         try {
-            logger.debug("putResource() {}", resource);
-            checkAssetsLoaded();
-            return getClip2Bridge().putResource(resource);
+            return putResourceGated(resource);
         } finally {
-            exclusiveCommunicationLock.readLock().unlock();
+            exclusiveCommunicationGate.readLock().unlock();
         }
+    }
+
+    private Resources putResourceGated(Resource resource)
+            throws ApiException, AssetNotLoadedException, InterruptedException {
+        logger.debug("putResource() {}", resource);
+        checkAssetsLoaded();
+        return getClip2Bridge().putResource(resource);
     }
 
     /**
@@ -766,61 +780,65 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         if (updateInProgress) {
             return;
         }
-        // read lock allows multiple threads to communicate concurrently, but blocks if an update is in progress
-        exclusiveCommunicationLock.readLock().lock();
+        // readLock() allows multiple threads through the gate concurrently, but blocks if an update is in progress
+        exclusiveCommunicationGate.readLock().lock();
         try {
-            logger.debug("updateProperties()");
-            Map<String, String> properties = new HashMap<>(thing.getProperties());
-
-            for (Resource bridge : getClip2Bridge().getResources(BRIDGE).getResources()) {
-                // set the serial number
-                String bridgeId = bridge.getBridgeId();
-                if (Objects.nonNull(bridgeId)) {
-                    properties.put(Thing.PROPERTY_SERIAL_NUMBER, bridgeId);
-                }
-                break;
-            }
-
-            for (Resource device : getClip2Bridge().getResources(DEVICE).getResources()) {
-                MetaData metaData = device.getMetaData();
-                if (Objects.nonNull(metaData) && Archetype.BRIDGES.contains(metaData.getArchetype())) {
-                    // set resource properties
-                    properties.put(PROPERTY_RESOURCE_ID, device.getId());
-                    properties.put(PROPERTY_RESOURCE_TYPE, device.getType().toString());
-
-                    // set metadata properties
-                    String metaDataName = metaData.getName();
-                    if (Objects.nonNull(metaDataName)) {
-                        properties.put(PROPERTY_RESOURCE_NAME, metaDataName);
-                    }
-                    properties.put(PROPERTY_RESOURCE_ARCHETYPE, metaData.getArchetype().toString());
-
-                    // set product data properties
-                    ProductData productData = device.getProductData();
-                    if (Objects.nonNull(productData)) {
-                        // set generic thing properties
-                        properties.put(Thing.PROPERTY_MODEL_ID, productData.getModelId());
-                        properties.put(Thing.PROPERTY_VENDOR, productData.getManufacturerName());
-                        properties.put(Thing.PROPERTY_FIRMWARE_VERSION, productData.getSoftwareVersion());
-                        String hardwarePlatformType = productData.getHardwarePlatformType();
-                        if (Objects.nonNull(hardwarePlatformType)) {
-                            properties.put(Thing.PROPERTY_HARDWARE_VERSION, hardwarePlatformType);
-                        }
-
-                        // set hue specific properties
-                        properties.put(PROPERTY_PRODUCT_NAME, productData.getProductName());
-                        properties.put(PROPERTY_PRODUCT_ARCHETYPE, productData.getProductArchetype().toString());
-                        properties.put(PROPERTY_PRODUCT_CERTIFIED, productData.getCertified().toString());
-
-                        bridgeGeneration = HueBridgeModel.getGeneration(productData.getModelId());
-                    }
-                    break; // we only needed the BRIDGE_V2 or BRIDGE_V3 resource
-                }
-            }
-            thing.setProperties(properties);
+            updatePropertiesGated();
         } finally {
-            exclusiveCommunicationLock.readLock().unlock();
+            exclusiveCommunicationGate.readLock().unlock();
         }
+    }
+
+    private void updatePropertiesGated() throws ApiException, AssetNotLoadedException, InterruptedException {
+        logger.debug("updateProperties()");
+        Map<String, String> properties = new HashMap<>(thing.getProperties());
+
+        for (Resource bridge : getClip2Bridge().getResources(BRIDGE).getResources()) {
+            // set the serial number
+            String bridgeId = bridge.getBridgeId();
+            if (Objects.nonNull(bridgeId)) {
+                properties.put(Thing.PROPERTY_SERIAL_NUMBER, bridgeId);
+            }
+            break;
+        }
+
+        for (Resource device : getClip2Bridge().getResources(DEVICE).getResources()) {
+            MetaData metaData = device.getMetaData();
+            if (Objects.nonNull(metaData) && Archetype.BRIDGES.contains(metaData.getArchetype())) {
+                // set resource properties
+                properties.put(PROPERTY_RESOURCE_ID, device.getId());
+                properties.put(PROPERTY_RESOURCE_TYPE, device.getType().toString());
+
+                // set metadata properties
+                String metaDataName = metaData.getName();
+                if (Objects.nonNull(metaDataName)) {
+                    properties.put(PROPERTY_RESOURCE_NAME, metaDataName);
+                }
+                properties.put(PROPERTY_RESOURCE_ARCHETYPE, metaData.getArchetype().toString());
+
+                // set product data properties
+                ProductData productData = device.getProductData();
+                if (Objects.nonNull(productData)) {
+                    // set generic thing properties
+                    properties.put(Thing.PROPERTY_MODEL_ID, productData.getModelId());
+                    properties.put(Thing.PROPERTY_VENDOR, productData.getManufacturerName());
+                    properties.put(Thing.PROPERTY_FIRMWARE_VERSION, productData.getSoftwareVersion());
+                    String hardwarePlatformType = productData.getHardwarePlatformType();
+                    if (Objects.nonNull(hardwarePlatformType)) {
+                        properties.put(Thing.PROPERTY_HARDWARE_VERSION, hardwarePlatformType);
+                    }
+
+                    // set hue specific properties
+                    properties.put(PROPERTY_PRODUCT_NAME, productData.getProductName());
+                    properties.put(PROPERTY_PRODUCT_ARCHETYPE, productData.getProductArchetype().toString());
+                    properties.put(PROPERTY_PRODUCT_CERTIFIED, productData.getCertified().toString());
+
+                    bridgeGeneration = HueBridgeModel.getGeneration(productData.getModelId());
+                }
+                break; // we only needed the BRIDGE_V2 or BRIDGE_V3 resource
+            }
+        }
+        thing.setProperties(properties);
     }
 
     /**
@@ -967,20 +985,24 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         if (updateInProgress) {
             return null;
         }
-        // read lock allows multiple threads to communicate concurrently, but blocks if an update is in progress
-        exclusiveCommunicationLock.readLock().lock();
+        // readLock() allows multiple threads through the gate concurrently, but blocks if an update is in progress
+        exclusiveCommunicationGate.readLock().lock();
         try {
-            try {
-                Map<String, @Nullable UpdateStatusV2> statusMap = getClip2Bridge().getUpdateStatusMap();
-                statusMap.entrySet().forEach(e -> putSoftwareStatus(e.getKey(), e.getValue()));
-                return refreshSoftwareStatusUI(); // call this anyway to refresh the UI even if the map is empty
-            } catch (AssetNotLoadedException e) {
-                logger.debug("getCombinedSoftwareStatus() error: {}", e.getMessage());
-            }
-            return null;
+            return getCombinedSoftwareStatusGated();
         } finally {
-            exclusiveCommunicationLock.readLock().unlock();
+            exclusiveCommunicationGate.readLock().unlock();
         }
+    }
+
+    private @Nullable UpdateStatusV2 getCombinedSoftwareStatusGated() {
+        try {
+            Map<String, @Nullable UpdateStatusV2> statusMap = getClip2Bridge().getUpdateStatusMap();
+            statusMap.entrySet().forEach(e -> putSoftwareStatus(e.getKey(), e.getValue()));
+            return refreshSoftwareStatusUI(); // call this anyway to refresh the UI even if the map is empty
+        } catch (AssetNotLoadedException e) {
+            logger.debug("getCombinedSoftwareStatus() error: {}", e.getMessage());
+        }
+        return null;
     }
 
     /**
@@ -1048,23 +1070,27 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         if (updateInProgress) {
             return;
         }
-        // read lock allows multiple threads to communicate concurrently, but blocks if an update is in progress
-        exclusiveCommunicationLock.readLock().lock();
+        // readLock() allows multiple threads through the gate concurrently, but blocks if an update is in progress
+        exclusiveCommunicationGate.readLock().lock();
         try {
-            try {
-                synchronized (automationScriptIds) {
-                    automationScriptIds.clear();
-                    automationScriptIds.addAll(getClip2Bridge().getResources(SCRIPT).getResources().stream()
-                            .filter(r -> CategoryType.AUTOMATION == r.getCategory()).map(r -> r.getId())
-                            .collect(Collectors.toSet()));
-                }
-            } catch (ApiException | AssetNotLoadedException e) {
-                logger.warn("loadAutomationScriptIds() unexpected exception {}", e.getMessage(),
-                        logger.isDebugEnabled() ? e : null);
-            } catch (InterruptedException e) {
-            }
+            loadAutomationScriptIdsLocked();
         } finally {
-            exclusiveCommunicationLock.readLock().unlock();
+            exclusiveCommunicationGate.readLock().unlock();
+        }
+    }
+
+    private void loadAutomationScriptIdsLocked() {
+        try {
+            synchronized (automationScriptIds) {
+                automationScriptIds.clear();
+                automationScriptIds.addAll(getClip2Bridge().getResources(SCRIPT).getResources().stream()
+                        .filter(r -> CategoryType.AUTOMATION == r.getCategory()).map(r -> r.getId())
+                        .collect(Collectors.toSet()));
+            }
+        } catch (ApiException | AssetNotLoadedException e) {
+            logger.warn("loadAutomationScriptIds() unexpected exception {}", e.getMessage(),
+                    logger.isDebugEnabled() ? e : null);
+        } catch (InterruptedException e) {
         }
     }
 
@@ -1075,41 +1101,45 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         if (updateInProgress) {
             return;
         }
-        // read lock allows multiple threads to communicate concurrently, but blocks if an update is in progress
-        exclusiveCommunicationLock.readLock().lock();
+        // readLock() allows multiple threads through the gate concurrently, but blocks if an update is in progress
+        exclusiveCommunicationGate.readLock().lock();
         try {
-            List<Resource> automations;
-            try {
-                automations = getClip2Bridge().getResources(BEHAVIOR).getResources().stream()
-                        .filter(r -> automationScriptIds.contains(r.getScriptId())).toList();
-            } catch (ApiException | AssetNotLoadedException e) {
-                logger.warn("Unexpected exception '{}' while updating channels.", e.getMessage(),
-                        logger.isDebugEnabled() ? e : null);
-                return;
-            } catch (InterruptedException e) {
-                return;
-            }
-
-            if (automations.size() != automationsCache.size() || automations.stream().anyMatch(automation -> {
-                Resource cachedAutomation = automationsCache.get(automation.getId());
-                return Objects.isNull(cachedAutomation) || !automation.getName().equals(cachedAutomation.getName());
-            })) {
-                synchronized (automationsCache) {
-                    automationsCache.clear();
-                    automationsCache.putAll(automations.stream().collect(Collectors.toMap(a -> a.getId(), a -> a)));
-                }
-
-                Stream<Channel> newChannels = automations.stream().map(a -> createAutomationChannel(a));
-                Stream<Channel> oldchannels = thing.getChannels().stream()
-                        .filter(c -> !CHANNEL_TYPE_AUTOMATION.equals(c.getChannelTypeUID()));
-
-                updateThing(editThing().withChannels(Stream.concat(oldchannels, newChannels).toList()).build());
-                onResources(automations);
-
-                logger.debug("Bridge created {} automation channels", automations.size());
-            }
+            updateAutomationChannelsLocked();
         } finally {
-            exclusiveCommunicationLock.readLock().unlock();
+            exclusiveCommunicationGate.readLock().unlock();
+        }
+    }
+
+    private void updateAutomationChannelsLocked() {
+        List<Resource> automations;
+        try {
+            automations = getClip2Bridge().getResources(BEHAVIOR).getResources().stream()
+                    .filter(r -> automationScriptIds.contains(r.getScriptId())).toList();
+        } catch (ApiException | AssetNotLoadedException e) {
+            logger.warn("Unexpected exception '{}' while updating channels.", e.getMessage(),
+                    logger.isDebugEnabled() ? e : null);
+            return;
+        } catch (InterruptedException e) {
+            return;
+        }
+
+        if (automations.size() != automationsCache.size() || automations.stream().anyMatch(automation -> {
+            Resource cachedAutomation = automationsCache.get(automation.getId());
+            return Objects.isNull(cachedAutomation) || !automation.getName().equals(cachedAutomation.getName());
+        })) {
+            synchronized (automationsCache) {
+                automationsCache.clear();
+                automationsCache.putAll(automations.stream().collect(Collectors.toMap(a -> a.getId(), a -> a)));
+            }
+
+            Stream<Channel> newChannels = automations.stream().map(a -> createAutomationChannel(a));
+            Stream<Channel> oldchannels = thing.getChannels().stream()
+                    .filter(c -> !CHANNEL_TYPE_AUTOMATION.equals(c.getChannelTypeUID()));
+
+            updateThing(editThing().withChannels(Stream.concat(oldchannels, newChannels).toList()).build());
+            onResources(automations);
+
+            logger.debug("Bridge created {} automation channels", automations.size());
         }
     }
 
@@ -1222,69 +1252,74 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             return getText("install.update.error.offline");
         }
 
-        // try to acquire exclusive communication lock; waits for ongoing traffic to clear
+        // try to acquire the communication gate exclusively; waits for ongoing traffic to clear
+        boolean isGated = false;
         try {
-            if (!exclusiveCommunicationLock.writeLock().tryLock(Clip2Bridge.TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            isGated = exclusiveCommunicationGate.writeLock().tryLock(Clip2Bridge.TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!isGated) {
                 logger.warn("installUpdate() aborted: timed out bridge busy");
                 return getText("install.update.error.bridge-busy");
             }
+            return installUpdateGated();
         } catch (InterruptedException e) {
             logger.warn("installUpdate() interrupted while waiting for lock");
             Thread.currentThread().interrupt();
             return getText("install.update.error.interrupted");
+        } finally {
+            if (isGated) {
+                exclusiveCommunicationGate.writeLock().unlock();
+            }
         }
+    }
+
+    private String installUpdateGated() {
+        // double-check to prevent any race window
+        if (updateInProgress) {
+            return getText("install.update.error.already-in-progress");
+        }
+
+        UpdateStatusV2 status = getCombinedSoftwareStatus();
+        if (status == null) {
+            logger.warn("installUpdate() cannot be executed: state unknown");
+            return getText("install.update.error.state-unknown");
+        }
+        if (status != UpdateStatusV2.READY_TO_INSTALL) {
+            logger.warn("installUpdate() cannot be executed: not ready");
+            return getText("install.update.error.not-ready");
+        }
+
+        updateInProgress = true;
+
+        UpdateStatusV2 installingStatus = UpdateStatusV2.INSTALLING;
+        String installingKey = installingStatus.i18nKey();
+
+        if (softwareStatusMap.get(BridgeConfig.V1_BRIDGE) == UpdateStatusV2.READY_TO_INSTALL) {
+            putSoftwareStatus(BridgeConfig.V1_BRIDGE, installingStatus);
+        }
+        if (softwareStatusMap.get(BridgeConfig.V1_ANY_DEVICE) == UpdateStatusV2.READY_TO_INSTALL) {
+            putSoftwareStatus(BridgeConfig.V1_ANY_DEVICE, installingStatus);
+        }
+
+        updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.FIRMWARE_UPDATING, installingKey);
+        refreshSoftwareStatusUI();
 
         try {
-            // double-check to prevent any race window
-            if (updateInProgress) {
-                return getText("install.update.error.already-in-progress");
-            }
-
-            UpdateStatusV2 status = getCombinedSoftwareStatus();
-            if (status == null) {
-                logger.warn("installUpdate() cannot be executed: state unknown");
-                return getText("install.update.error.state-unknown");
-            }
-            if (status != UpdateStatusV2.READY_TO_INSTALL) {
-                logger.warn("installUpdate() cannot be executed: not ready");
-                return getText("install.update.error.not-ready");
-            }
-
-            updateInProgress = true;
-
-            UpdateStatusV2 installingStatus = UpdateStatusV2.INSTALLING;
-            String installingKey = installingStatus.i18nKey();
-
-            if (softwareStatusMap.get(BridgeConfig.V1_BRIDGE) == UpdateStatusV2.READY_TO_INSTALL) {
-                putSoftwareStatus(BridgeConfig.V1_BRIDGE, installingStatus);
-            }
-            if (softwareStatusMap.get(BridgeConfig.V1_ANY_DEVICE) == UpdateStatusV2.READY_TO_INSTALL) {
-                putSoftwareStatus(BridgeConfig.V1_ANY_DEVICE, installingStatus);
-            }
-
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.FIRMWARE_UPDATING, installingKey);
-            refreshSoftwareStatusUI();
-
-            try {
-                getClip2Bridge().installUpdate();
-            } catch (IOException | AssetNotLoadedException e) {
-                updateInProgress = false;
-                logger.error("installUpdate() transport error: {}", e.getMessage());
-                return getText("install.update.error.install-failed");
-            }
-
-            cancelTask(afterUpdateTask, false);
-
-            // don't interrupt the update; wait full UPDATE_DURATION_SECONDS whether updating bridge or a device only
-            afterUpdateTask = scheduler.schedule(() -> {
-                logger.debug("Firmware update timer elapsed. Re-initiating connection.");
-                checkConnection();
-            }, UPDATE_DURATION_SECONDS, TimeUnit.SECONDS);
-
-            return getText("install.update.success");
-        } finally {
-            exclusiveCommunicationLock.writeLock().unlock();
+            getClip2Bridge().installUpdate();
+        } catch (IOException | AssetNotLoadedException e) {
+            updateInProgress = false;
+            logger.error("installUpdate() transport error: {}", e.getMessage());
+            return getText("install.update.error.install-failed");
         }
+
+        cancelTask(afterUpdateTask, false);
+
+        // don't interrupt the update; wait full UPDATE_DURATION_SECONDS whether updating bridge or a device only
+        afterUpdateTask = scheduler.schedule(() -> {
+            logger.debug("Firmware update timer elapsed. Re-initiating connection.");
+            checkConnection();
+        }, UPDATE_DURATION_SECONDS, TimeUnit.SECONDS);
+
+        return getText("install.update.success");
     }
 
     /**
